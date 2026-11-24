@@ -371,7 +371,12 @@ func handleNpcFaceSquare(s *ScriptState) error {
 	if err := requireActiveNpc(s, "NPC_FACESQUARE"); err != nil {
 		return err
 	}
-	_, x, z := unpackCoord(s.PopInt())
+	// TS NpcOps.ts:88-92: `check(state.popInt(), CoordValid)` — an
+	// out-of-range coord (including the -1 null) aborts the script.
+	_, x, z, err := checkCoord(s.PopInt(), "NPC_FACESQUARE")
+	if err != nil {
+		return err
+	}
 	s.activeNpc().FaceCoord(x, z)
 	return nil
 }
@@ -393,6 +398,11 @@ func handleNpcChangeType(s *ScriptState) error {
 	if err := checkNpcType(s, newType, "NPC_CHANGETYPE"); err != nil {
 		return err
 	}
+	// TS NpcOps.ts:460: `check(duration, DurationValid)` — a duration below
+	// 1 aborts the script; it is not a silent no-op.
+	if err := checkDuration(duration); err != nil {
+		return fmt.Errorf("NPC_CHANGETYPE: %w", err)
+	}
 	s.activeNpc().ChangeType(newType, duration)
 	return nil
 }
@@ -412,6 +422,9 @@ func handleNpcChangeTypeKeepAll(s *ScriptState) error {
 	}
 	if err := checkNpcType(s, newType, "NPC_CHANGETYPE_KEEPALL"); err != nil {
 		return err
+	}
+	if err := checkDuration(duration); err != nil { // TS NpcOps.ts:468
+		return fmt.Errorf("NPC_CHANGETYPE_KEEPALL: %w", err)
 	}
 	s.activeNpc().ChangeTypeKeepAll(newType, duration)
 	return nil
@@ -1261,7 +1274,7 @@ func handleNpcStatAdd(s *ScriptState) error {
 	}
 	base := s.activeNpc().NpcBaseStat(stat)
 	cur := s.activeNpc().NpcStat(stat)
-	added := cur + (constant + (base*percent)/100)
+	added := cur + statDelta(constant, base, percent)
 	added = min(added, 255)
 	s.activeNpc().SetNpcStat(stat, added)
 	return nil
@@ -1293,7 +1306,7 @@ func handleNpcStatSub(s *ScriptState) error {
 	}
 	base := s.activeNpc().NpcBaseStat(stat)
 	cur := s.activeNpc().NpcStat(stat)
-	subbed := cur - (constant + (base*percent)/100)
+	subbed := cur - statDelta(constant, base, percent)
 	subbed = max(subbed, 0)
 	s.activeNpc().SetNpcStat(stat, subbed)
 	return nil
@@ -1476,7 +1489,7 @@ func handleNpcStatHeal(s *ScriptState) error {
 	cur := s.activeNpc().NpcStat(stat)
 	healed := min(
 		// TS `| 0` ≡ Go int truncation
-		cur+(constant+(base*percent)/100), base)
+		cur+statDelta(constant, base, percent), base)
 	s.activeNpc().SetNpcStat(stat, healed)
 	// TS NpcOps.ts:251-253 @2e3bcf43:
 	//
