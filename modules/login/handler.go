@@ -376,6 +376,15 @@ func (h *handler) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	// Messages.ts/getUnreadMessageCount; LoginServer success replies send
 	// `messageCount: 0`).
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
+	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
+		// TS LoginServer.ts:357-366 @1d25566c: the reply for an account
+		// with no save yet (response 4) carries account_id, staffmodlevel,
+		// muted_until and messageCount — and NOT `members`. The world reads
+		// the missing field as falsy (World.ts:1920), so an account's very
+		// first session on a world is a non-member one whatever the account
+		// says. Upstream's omission; reproduced.
+		resp.Members = false
+	}
 	resp.MessageCount = 0
 	return resp, nil
 }
