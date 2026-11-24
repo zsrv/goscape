@@ -1,6 +1,7 @@
 package world
 
 import (
+	"math"
 	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -121,9 +122,19 @@ func (n *Npc) wanderMode(s *Server) {
 	// ChangeType to a different-moverestrict type takes effect immediately
 	// on the next wander roll (2787f1fb removed the frozen field entirely).
 	if n.liveMoveRestrict() != MoveRestrictNoMove && rand.IntN(8) == 0 {
+		// TS Npc.wander (Npc.ts:705-707 @1d25566c):
+		//
+		//	const dx = Math.round(Math.random() * (range * 2) - range);
+		//	const dz = Math.round(Math.random() * (range * 2) - range);
+		//
+		// Rounding a uniform real over [-range, range) gives the two END
+		// offsets half the probability of every other: -range comes from an
+		// interval of width 0.5, +range likewise. goscape drew uniformly from
+		// the 2*range+1 integers, so npcs reached the edge of their wander
+		// area twice as often as in TS. Math.round(x) is floor(x + 0.5).
 		rng := int(n.typ.WanderRange)
-		dx := rand.IntN(rng*2+1) - rng
-		dz := rand.IntN(rng*2+1) - rng
+		dx := wanderOffset(rng)
+		dz := wanderOffset(rng)
 		if n.startX+dx != n.x || n.startZ+dz != n.z {
 			n.QueueWaypoint(n.startX+dx, n.startZ+dz)
 		}
@@ -997,6 +1008,11 @@ func (n *Npc) inOperableDistance(target entity) bool {
 	return inOperableDistanceCheb(n.x, n.z, tx, tz)
 }
 
+// wanderOffset is TS `Math.round(Math.random() * (range * 2) - range)`.
+func wanderOffset(rng int) int {
+	return int(math.Floor(rand.Float64()*float64(rng*2) - float64(rng) + 0.5))
+}
+
 // approachEntitySize returns target (width, length) for the NPC-side
 // LoS sizing call in inApproachDistance. Mirrors TS PathingEntity.width
 // and .length per concrete entity type:
@@ -1015,6 +1031,13 @@ func approachEntitySize(e entity) (width, length int) {
 	case *Npc:
 		size := int(t.size)
 		return size, size
+	case *entitypkg.Loc:
+		// TS passes `target.width, target.length` (PathingEntity.ts:433
+		// @1d25566c) — for a Loc, the entity's own dimensions. goscape
+		// treated every non-pathing target as 1x1, so an npc approaching a
+		// multi-tile loc (ai_aploc: a 2x2 or larger scenery object) cast its
+		// line of sight from a 1x1 source at the loc's corner.
+		return t.Width, t.Length
 	default:
 		return 1, 1
 	}
