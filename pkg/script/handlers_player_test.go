@@ -7070,8 +7070,10 @@ func TestClearQueueDispatch(t *testing.T) {
 }
 
 // TestHandlePOpPlayerT_Happy pins: protected gate set, Self2 present,
-// spellId pops, StopAction + SetInteractionScriptPlayer fire.
-// Mirrors TS PlayerOps.ts:1127-1135.
+// spellId pops, StopAction + SetInteractionScriptPlayerT fire with the
+// spell as the COMPONENT. Mirrors TS PlayerOps.ts:1139-1147
+// (`setInteraction(SCRIPT, target, APPLAYERT, spellId)`). It must not go
+// through SetInteractionScriptPlayer, which would store the spell as the op.
 func TestHandlePOpPlayerT_Happy(t *testing.T) {
 	mp := &mockPlayer{}
 	mp2 := &mockPlayer{}
@@ -7090,12 +7092,15 @@ func TestHandlePOpPlayerT_Happy(t *testing.T) {
 	if mp.stopActionCalls != 1 {
 		t.Errorf("StopAction: got %d calls, want 1", mp.stopActionCalls)
 	}
-	if len(mp.lastSetInteractionScriptPlayer) != 1 {
-		t.Fatalf("SetInteractionScriptPlayer: got %d, want 1", len(mp.lastSetInteractionScriptPlayer))
+	if len(mp.lastSetInteractionScriptPlayerT) != 1 {
+		t.Fatalf("SetInteractionScriptPlayerT: got %d, want 1", len(mp.lastSetInteractionScriptPlayerT))
 	}
-	got := mp.lastSetInteractionScriptPlayer[0]
-	if got.player2 != mp2 || got.op != 1234 {
-		t.Errorf("call args: got {%v %d}, want {%v 1234}", got.player2, got.op, mp2)
+	got := mp.lastSetInteractionScriptPlayerT[0]
+	if got.player2 != mp2 || got.spellCom != 1234 {
+		t.Errorf("call args: got {%v %d}, want {%v 1234}", got.player2, got.spellCom, mp2)
+	}
+	if n := len(mp.lastSetInteractionScriptPlayer); n != 0 {
+		t.Errorf("SetInteractionScriptPlayer (APPLAYER<n> path): got %d calls, want 0", n)
 	}
 }
 

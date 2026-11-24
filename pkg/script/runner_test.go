@@ -530,6 +530,12 @@ type mockPlayer struct {
 		op      int
 	}
 
+	// P_OPPLAYERT capture.
+	lastSetInteractionScriptPlayerT []struct {
+		player2  ActivePlayer
+		spellCom int
+	}
+
 	// NAI-115 T7: P_OPOBJ-side captures.
 	queueWaypointCalls []struct{ x, z int }
 	objOpCalls         []struct {
@@ -1154,6 +1160,13 @@ func (m *mockPlayer) SetInteractionScriptPlayer(player2 ActivePlayer, op int) {
 		player2 ActivePlayer
 		op      int
 	}{player2, op})
+}
+
+func (m *mockPlayer) SetInteractionScriptPlayerT(player2 ActivePlayer, spellCom int) {
+	m.lastSetInteractionScriptPlayerT = append(m.lastSetInteractionScriptPlayerT, struct {
+		player2  ActivePlayer
+		spellCom int
+	}{player2, spellCom})
 }
 
 func (m *mockPlayer) HasInteraction() bool { return m.hasInteractionValue }
