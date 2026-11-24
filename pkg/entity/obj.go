@@ -80,8 +80,19 @@ func (o *Obj) ObjCount() int { return o.Count }
 
 // IsValidFor reports whether the obj is consumable by the given player
 // UID. Mirrors TS Obj.ts:52-62 with goscape's UID-int receiver instead
-// of TS bigint hash64. Reveal>-1 means private; non-receiver players
-// see invalid. Count<1 means depleted.
+// of TS bigint hash64:
+//
+//	if (this.reveal > -1 && hash64 && hash64 !== this.receiver64) return false;
+//	if (this.count < 1) return false;
+//	return super.isValid();          // Entity.isValid(): this.isActive
+//
+// Reveal>-1 means private; non-receiver players see invalid. Count<1 means
+// depleted. The trailing isActive check is what makes an obj that has
+// already been removed from its zone invalid: Zone.RemoveObj clears
+// IsActive but leaves Count alone, so without it OBJ_TAKEITEM would hand
+// out an item someone else had just picked up (a script holding active_obj
+// across a suspend, or a second player's pending op on the same obj), and
+// OBJ_COUNT would report the stale stack size instead of 0.
 //
 // NAI-153-D2: TS uses hash64 (bigint username hash); goscape uses
 // ReceiverID = composeUID(username37, slot) per
@@ -97,7 +108,7 @@ func (o *Obj) IsValidFor(playerUID int) bool {
 	if o.Count < 1 {
 		return false
 	}
-	return true
+	return o.IsActive
 }
 
 // IsRespawnLifecycle reports whether o is engine-spawned RESPAWN
