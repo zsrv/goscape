@@ -250,14 +250,28 @@ func handleLineOfSight(s *ScriptState) error {
 	return nil
 }
 
-// handleMapBlocked (MAP_BLOCKED, opcode 1009) reports whether the tile at
-// the unpacked coord blocks walking. Mirrors TS ServerOps.ts:282-286
-// (244: F2P-world short-circuit deleted; only isMapBlocked decides).
+// handleMapBlocked (MAP_BLOCKED) reports whether the tile at the unpacked
+// coord blocks walking. Mirrors TS ServerOps.ts:130-138 @1d25566c:
+//
+//	if (!Environment.node.members && !World.gameMap.isFreeToPlay(coord.x, coord.z)) {
+//	    state.pushInt(1);
+//	    return;
+//	}
+//	state.pushInt(isMapBlocked(coord.x, coord.z, coord.level) ? 1 : 0);
+//
+// On a non-members world every tile outside the free-to-play area reports as
+// blocked, whatever its collision. The gate has a history: TS 225 has it, TS
+// 244/245.2 do not (and the rev-244 port removed it accordingly), and TS
+// re-added it at 254. It was not picked back up when 254 was ported.
 func handleMapBlocked(s *ScriptState) error {
 	coord := s.PopInt()
 	level, x, z, err := checkCoord(coord, "MAP_BLOCKED")
 	if err != nil {
 		return err
+	}
+	if s.World.MapMembers() == 0 && !s.World.IsFreeToPlay(x, z) {
+		s.PushInt(1)
+		return nil
 	}
 	if s.World.IsMapBlocked(level, x, z) {
 		s.PushInt(1)
