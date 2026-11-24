@@ -36,7 +36,7 @@ func handleOpPlayer(p *Player, payload []byte, op int) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpPlayerHandler.ts:15-19 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -96,7 +96,7 @@ func handleOpPlayerT(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpPlayerTHandler.ts:16-20 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -166,7 +166,7 @@ func handleOpPlayerU(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpPlayerUHandler.ts:19-23 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}

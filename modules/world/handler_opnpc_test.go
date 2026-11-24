@@ -981,3 +981,46 @@ func TestHandleOpNpcOpIndexOutOfRange(t *testing.T) {
 		t.Error("target should remain nil")
 	}
 }
+
+// TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects pins the handler gates
+// to the bare `delayed` flag, as in TS (`if (player.delayed)`,
+// OpNpcHandler.ts:16; `npc.delayed`, :22-31). The flag is cleared later in the
+// same tick — in processPlayers (World.ts:689) and Npc.turn (Npc.ts:113), both
+// AFTER client input is decoded — so on the tick where currentTick ==
+// delayedUntil a click is still rejected. goscape's gates also compared
+// currentTick with delayedUntil and let that click through one tick early.
+func TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects(t *testing.T) {
+	t.Run("delayed player", func(t *testing.T) {
+		s, p, _ := makeOpNpcFixture(t)
+		p.delayed = true
+		p.delayedUntil = 10
+		s.currentTick = 10 // the delay ends this tick, but the flag is still set
+
+		_ = handleOpNpc1(p, p2Payload(1))
+
+		if p.target != nil {
+			t.Error("click accepted on the delay-expiry tick; TS rejects while the flag is set")
+		}
+	})
+	t.Run("delayed npc", func(t *testing.T) {
+		s, p, _ := makeOpNpcFixture(t)
+		s.npcs[1].delayed = true
+		s.npcs[1].delayedUntil = 10
+		s.currentTick = 10
+
+		_ = handleOpNpc1(p, p2Payload(1))
+
+		if p.target != nil {
+			t.Error("click on a delayed npc accepted on its delay-expiry tick; TS rejects while the flag is set")
+		}
+	})
+	t.Run("not delayed", func(t *testing.T) {
+		_, p, _ := makeOpNpcFixture(t)
+
+		_ = handleOpNpc1(p, p2Payload(1))
+
+		if p.target == nil {
+			t.Error("control: click on a normal npc by a normal player was rejected")
+		}
+	})
+}

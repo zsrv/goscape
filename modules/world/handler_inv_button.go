@@ -24,7 +24,7 @@ import (
 // (rootLayer nil → protect=true). TS:49-60.
 func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	// Gate 1: delayed — FIRST at the 254 pin. TS InvButtonHandler.ts:15-18.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -136,7 +136,7 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 	}
 
 	// Gate 5: delayed → revert the client visual. TS InvButtonDHandler.ts:40-44.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
 		return nil
 	}

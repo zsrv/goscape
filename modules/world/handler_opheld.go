@@ -38,7 +38,7 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	s := p.client.server
 
 	// Gate 1: delayed — FIRST at the 254 pin. TS OpHeldHandler.ts:16-19.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -155,7 +155,7 @@ func handleOpHeldT(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed — FIRST at the 254 pin. TS OpHeldTHandler.ts:17-20.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -297,7 +297,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 
 	// Gate 1: delayed FIRST among the handler gates.
 	// TS OpHeldUHandler.ts:16-19 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 

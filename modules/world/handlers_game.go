@@ -268,7 +268,7 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
