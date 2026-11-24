@@ -371,12 +371,15 @@ func buildRunWeightInvServer(t *testing.T, p *Player, invTypeID, objTypeID, objW
 	return s
 }
 
-// Wire sizes for a capacity=1 inv (empty or 1 item, count<255):
+// Wire sizes for a capacity=1 inv holding 1 item (count<255):
 //
 //	UpdateInvFull wire = 1 opcode + 2 len + (2 com + 1 size + 2 id + 1 count) = 9 bytes.
 //	UpdateRunWeight wire = 1 opcode + 2 payload = 3 bytes.
 const (
-	updateInvFull1SlotBytes = 9 // capacity=1 inv, any fill state
+	updateInvFull1SlotBytes = 9 // capacity=1 inv with its slot in use
+	// An empty inventory sends no slots at all: TS UpdateInvFullEncoder
+	// trims to the last slot in use (opcode + len2 + com2 + count1).
+	updateInvFullEmptyBytes = 6
 	updateRunWeightBytes    = 3
 )
 
@@ -447,15 +450,15 @@ func TestUpdateInvs_FirstSeenEmitsEvenIfWeightZero(t *testing.T) {
 	p.invListenOnCom(invTypeID, 149, p.uid)
 
 	// Tick 1 — empty inv, RunWeight=true, FirstSeen=true.
-	// Expect: UpdateInvFull(9) + UpdateRunWeight(3) = 12 bytes.
+	// Expect: empty UpdateInvFull(6) + UpdateRunWeight(3) = 9 bytes.
 	received := drainConn(t, cc)
 	p.updateInvs()
 	p.client.flushWrite()
 	got := <-received
 
-	wantLen := updateInvFull1SlotBytes + updateRunWeightBytes
+	wantLen := updateInvFullEmptyBytes + updateRunWeightBytes
 	if len(got) != wantLen {
-		t.Errorf("got %d bytes, want %d (UpdateInvFull + UpdateRunWeight(0))", len(got), wantLen)
+		t.Errorf("got %d bytes, want %d (empty UpdateInvFull + UpdateRunWeight(0))", len(got), wantLen)
 	}
 }
 
@@ -529,13 +532,13 @@ func TestUpdateInvs_SharedInvDoesNotCountToRunWeight(t *testing.T) {
 	}
 
 	// Tick — FirstSeen=true, shared inv, RunWeight=true.
-	// Expect only UpdateInvFull (9 bytes); no UpdateRunWeight.
+	// Expect only the empty UpdateInvFull (6 bytes); no UpdateRunWeight.
 	received := drainConn(t, cc)
 	p.updateInvs()
 	p.client.flushWrite()
 	got := <-received
 
-	wantLen := updateInvFull1SlotBytes // NO UpdateRunWeight
+	wantLen := updateInvFullEmptyBytes // NO UpdateRunWeight
 	if len(got) != wantLen {
 		t.Errorf("got %d bytes, want %d (UpdateInvFull only; SCOPE_SHARED skips RunWeight)", len(got), wantLen)
 	}

@@ -55,6 +55,9 @@ func TestUpdateInvFull_ClampsSizeToComponentGrid(t *testing.T) {
 
 	p, cc := newInvListenerTestPlayer(t, s, 2)
 	inv := inventory.New(93, 28, inventory.StackNormal)
+	for slot := range 28 { // every slot in use, so only the grid limits the count
+		inv.Set(slot, &inventory.Item{Id: 100 + slot, Count: 1})
+	}
 
 	received := drainConn(t, cc)
 	sendUpdateInvFullCom(p, 5000, inv)
@@ -67,6 +70,51 @@ func TestUpdateInvFull_ClampsSizeToComponentGrid(t *testing.T) {
 	}
 	if size := got[5]; size != 4 {
 		t.Errorf("UpdateInvFull size byte: got %d, want 4 (clamped to 2x2 component grid, not inv capacity 28)", size)
+	}
+}
+
+// TestUpdateInvFull_TrimsToLastUsedSlot pins TS UpdateInvFullEncoder.ts:17-25
+// @1d25566c: "only send up to the last slot in use (anything beyond is
+// cleared by the client)". The count byte is the index of the last occupied
+// slot plus one; an empty inventory sends a count of 0 and no slots.
+func TestUpdateInvFull_TrimsToLastUsedSlot(t *testing.T) {
+	cases := []struct {
+		name     string
+		occupied []int
+		wantSize int
+	}{
+		{"empty", nil, 0},
+		{"slot 0 only", []int{0}, 1},
+		{"slots 0 and 5: gap in the middle is sent", []int{0, 5}, 6},
+		{"last slot", []int{27}, 28},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.componentTypes = &objtype.ComponentTypeConfigs{Configs: make([]*objtype.ComponentType, 5001)}
+			s.componentTypes.Configs[5000] = &objtype.ComponentType{Width: 4, Height: 7}
+			p, cc := newInvListenerTestPlayer(t, s, 2)
+			inv := inventory.New(93, 28, inventory.StackNormal)
+			for _, slot := range tc.occupied {
+				inv.Set(slot, &inventory.Item{Id: 100 + slot, Count: 1})
+			}
+
+			received := drainConn(t, cc)
+			sendUpdateInvFullCom(p, 5000, inv)
+			p.client.flushWrite()
+			got := <-received
+
+			if len(got) < 6 {
+				t.Fatalf("packet too short: %d bytes", len(got))
+			}
+			if size := int(got[5]); size != tc.wantSize {
+				t.Errorf("size byte: got %d, want %d", size, tc.wantSize)
+			}
+			// 3 bytes per slot (p2 id+1, p1 count) for counts below 255.
+			if want := 6 + 3*tc.wantSize; len(got) != want {
+				t.Errorf("packet length: got %d, want %d", len(got), want)
+			}
+		})
 	}
 }
 

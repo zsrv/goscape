@@ -39,9 +39,28 @@ func sendUpdateInvFullCom(p *Player, com int, inv *inventory.Inventory) {
 			}
 		}
 	}
-	if size > 0xff {
-		size = 0xff
+	// TS UpdateInvFullEncoder.ts:17-25 @1d25566c:
+	//
+	//	// only send up to the last slot in use (anything beyond is cleared by the client)
+	//	let max = 0;
+	//	for (let slot = 0; slot < size; slot++) { if (inv.get(slot)) max = slot + 1; }
+	//	buf.p2(component); buf.p1(max);
+	//
+	// goscape sent every slot up to `size`, so the packet for a nearly
+	// empty bank was hundreds of bytes of zeros.
+	//
+	// DEVIATION U19-D1: the count byte and the loop are capped at 255. TS
+	// writes p1(max) — max modulo 256 — and then still encodes `max` slots,
+	// which for max > 255 desynchronises the client's packet stream. No
+	// shipped interface has a grid that large in use; goscape keeps the
+	// packet well formed rather than reproduce a stream corruption.
+	last := 0
+	for slot := range size {
+		if inv.Get(slot) != nil {
+			last = slot + 1
+		}
 	}
+	size = min(last, 0xff)
 	buf.P1(uint8(size))
 	for slot := range size {
 		item := inv.Get(slot)

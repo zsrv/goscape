@@ -44,7 +44,14 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 
 	// Gate 4: iop slot. TS InvButtonHandler.ts:29-32 @2e3bcf43:
 	// `!com.iop || com.iop[message.op - 1] === null`.
-	if com.InventoryOptions == nil || op-1 < 0 || op-1 >= len(com.InventoryOptions) || com.InventoryOptions[op-1] == "" {
+	//
+	// At this pin every decoded iop entry is a string — `com.iop[i] =
+	// dat.gjstr()` (Component.ts:142-145 @1d25566c), which yields '' for a
+	// blank option, never null — so the `=== null` half only rejects a
+	// component built without options at all. A BLANK option is accepted
+	// and its [inv_buttonN] script runs: content hides an option's menu
+	// text while still handling the click. goscape also rejected "".
+	if com.InventoryOptions == nil {
 		return nil
 	}
 
