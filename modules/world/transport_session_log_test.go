@@ -89,42 +89,6 @@ func TestRemovePlayerOnTick_EmitsLoggedOutSessionLog(t *testing.T) {
 	}
 }
 
-// TestRemovePlayerOnDisconnect_EmitsLoggedOutSessionLog confirms the
-// disconnect path (which enqueues removePlayerOnTick on the relay queue)
-// also produces the "Logged out" log once drained on-tick. logger-transport-4
-// fires from removePlayerOnTick, so this is parity with the graceful path.
-func TestRemovePlayerOnDisconnect_EmitsLoggedOutSessionLog(t *testing.T) {
-	s := newTestServer(t)
-	_, invTypes := newTestPlayerForLoadSave(t)
-	s.invTypes = invTypes
-
-	c, _ := newTestClient(t)
-	c.server = s
-	p := newPlayer(c)
-	p.session = "sess-disc"
-	p.username = "bob"
-	if err := s.addPlayer(p); err != nil {
-		t.Fatalf("addPlayer: %v", err)
-	}
-
-	s.removePlayerOnDisconnect(p)
-	s.drainRemovals()
-
-	s.sessionLogsMu.Lock()
-	defer s.sessionLogsMu.Unlock()
-	var found bool
-	for _, lg := range s.sessionLogs {
-		if lg.EventType == LoggerEventTypeModerator && lg.Event == "Logged out" && lg.SessionUUID == "sess-disc" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("no MODERATOR \"Logged out\" session log emitted on disconnect path; got %d logs: %+v",
-			len(s.sessionLogs), s.sessionLogs)
-	}
-}
-
 // Compile-time guard: errors.AsType[net.Error] in disconnectSessionLogEvent
 // requires fakeNetTimeoutErr to satisfy net.Error; assert it here so the
 // "TCP socket timeout" subtest fails loudly at compile time if the

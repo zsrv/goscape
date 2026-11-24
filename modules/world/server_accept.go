@@ -199,12 +199,21 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			s.onDemand.clientClosed(&clientODAdapter{c: c})
 		}
 		if c.player != nil {
-			// Post-login: the tick co-owns bufw/c.in until it processes
-			// the removal — no flush here (it would race the tick's own
-			// flushWrite) and no pool return (dropConnRef defers that to
-			// whichever owner exits last).
-			s.removePlayerOnDisconnect(c.player)
-			c.player = nil
+			// Post-login: the tick co-owns bufw/c.in — no flush here (it
+			// would race the tick's own flushWrite) and no pool return
+			// (dropConnRef defers that to whichever owner exits last).
+			//
+			// The player is NOT removed. TS's socket 'close' handler only
+			// does `client.player.client = new NullClientSocket()`
+			// (TcpServer.ts:43-51 @1d25566c): the player stays in the world,
+			// still attackable, until World.processLogouts lets them go — a
+			// logout request after 50 ticks without a connection, honouring
+			// preventLogoutUntil, canAccess() and the queues, then the
+			// [logout] script; or a forced logout after 100 ticks without a
+			// response. closeConn below marks the client disconnected, which
+			// is all the tick needs. goscape used to remove the player on
+			// the next tick, so closing the client was an instant, script-
+			// less escape from combat.
 		} else if c.shouldFlushOnTeardown() {
 			if err := c.flushWrite(); err != nil {
 				s.logNet.Warn("failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())

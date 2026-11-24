@@ -22,11 +22,11 @@ var slotToBodyTable = map[int]int{
 func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.InvTypeConfigs, currentTick int) {
 	buf := packet.NewPacket(nil)
 
-	// Production flow: client.go's sendLoginOK calls
+	// Production flow: client.go's queueLogin calls
 	// p.SetAppearanceInv(invs.Worn) immediately after newPlayer, so by the
 	// time any tick runs, p.appearanceInv is already bound. The -1 sentinel
 	// default in newPlayer is retained as test-only safety: tests that build
-	// a Player via newPlayer(c) without going through sendLoginOK have
+	// a Player via newPlayer(c) without going through queueLogin have
 	// appearanceInv == -1, and the fallback below maps that to invs.Worn for
 	// byte-equivalent behavior. Mirrors TS Player.ts:1318:
 	// `let worn = this.getInventory(this.appearanceInv);`.
