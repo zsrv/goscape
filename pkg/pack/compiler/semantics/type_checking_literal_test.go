@@ -80,13 +80,26 @@ func TestVisitCharacterLiteral(t *testing.T) {
 	}
 }
 
-func TestVisitNullLiteral_DefaultsToInt(t *testing.T) {
+// TestVisitNullLiteral_NoHintIsAmbiguous pins runescript 0.9.7 (RuneScriptTS
+// 257f2e3): a null literal with no type hint is MetaError plus
+// NULL_AMBIGUOUS. This test used to be ..._DefaultsToInt and pinned the 0.9.6
+// behaviour, where it silently became an int.
+func TestVisitNullLiteral_NoHintIsAmbiguous(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	nl := &ast.NullLiteral{}
 	tc.Visit(nl)
 	gotType, _ := nl.Type.(typ.Type)
-	if gotType != typ.PrimitiveInt {
-		t.Errorf("nl.Type = %v, want PrimitiveInt", nl.Type)
+	if gotType != typ.MetaError {
+		t.Errorf("nl.Type = %v, want MetaError", nl.Type)
+	}
+	found := false
+	for _, d := range tc.diagnostics.List() {
+		if strings.Contains(d.Message, "Cannot infer type of 'null' from context.") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected MessageNullAmbiguous; got %v", tc.diagnostics.List())
 	}
 }
 

@@ -68,7 +68,9 @@ const (
 
 	// Binary expr
 	MessageBinopInvalidTypes = "Operator '%s' cannot be applied to '%s', '%s'."
-	MessageBinopTupleType    = "%s side of binary expressions can only have one type but has '%s'."
+	// MessageNullAmbiguous mirrors TS NULL_AMBIGUOUS (runescript 0.9.7).
+	MessageNullAmbiguous  = "Cannot infer type of 'null' from context."
+	MessageBinopTupleType = "%s side of binary expressions can only have one type but has '%s'."
 
 	// Call expr
 	MessageCommandReferenceUnresolved      = "'%s' cannot be resolved to a command."
