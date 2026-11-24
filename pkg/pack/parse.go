@@ -3,6 +3,7 @@ package pack
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -10,16 +11,21 @@ import (
 // LoadDirExt / LoadDirExtFull.
 type LoadDirCallback func(lines []string, file string)
 
-// LoadFile returns the file's lines with all \r stripped (split on \n),
-// or nil if the path is missing.
+// LoadFile returns the file's lines, or nil if the path is missing.
 //
-// TS source: Parse.ts:17-23 (9aadcec4). Routes through readTextNormalize
-// so mid-line \r bytes are stripped before splitting.
+// TS source: Parse.ts:7-13 @ 1d25566c —
+// readTextFile(path).split(/\r?\n/). A lone \r that is not followed by
+// \n stays in the line (the rev-244 pin stripped every \r; this one does
+// not).
 func LoadFile(path string) []string {
 	if !FileExists(path) {
 		return nil
 	}
-	return strings.Split(readTextNormalize(path), "\n")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return splitLinesCRLF("")
+	}
+	return splitLinesCRLF(string(data))
 }
 
 // LoadFileFull returns LoadFile's output with single-line ("//") and
@@ -181,7 +187,14 @@ func LoadDirExtFull(path, ext string, cb LoadDirCallback) error {
 //
 // Scripts still go through LoadFileFull; only config families use this.
 func LoadFileConfigLines(path string) []string {
-	raw := LoadFile(path)
+	if !FileExists(path) {
+		return []string{}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return []string{}
+	}
+	raw := splitLinesReadline(string(data))
 	lines := make([]string, 0, len(raw))
 	for _, line := range raw {
 		if len(line) == 0 || strings.HasPrefix(line, "//") {
@@ -246,30 +259,43 @@ func ReadConfigs(srcDir, ext string) (map[string][]string, error) {
 	return configs, nil
 }
 
-// readTextNormalize returns the file content with ALL \r stripped, or
-// "" if the file does not exist.
-//
-// TS source: Parse.ts:6-12 (9aadcec4). Behavioural delta vs the 225
-// contract: a stray \r NOT followed by \n (mid-line or trailing on
-// the last line) is stripped rather than preserved in the line content.
-func readTextNormalize(path string) string {
-	if !FileExists(path) {
-		return ""
+// splitLinesCRLF ports String.prototype.split(/\r?\n/), the line split of
+// Parse.ts loadFile and every NameMap.ts reader at 1d25566c: the separator
+// is \n or \r\n, so a \r survives anywhere else — mid-line, or at the end
+// of a last line that has no \n.
+func splitLinesCRLF(s string) []string {
+	lines := strings.Split(s, "\n")
+	for i := range len(lines) - 1 {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return strings.ReplaceAll(string(data), "\r", "")
+	return lines
 }
 
-func splitLinesCRLF(s string) []string {
-	// TS 244: .replace(/\r/g, '').split('\n') — strip ALL \r first,
-	// then split on \n.  The previous contract (split /\r?\n/ via
-	// TrimSuffix) only handled \r\n pairs; a mid-line \r was
-	// preserved in the line content.
-	//
-	// TS source: Parse.ts:6-12 + NameMap.ts:11-12,26-27,44-45,59
-	// (9aadcec4).
-	return strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+// decodeASCII ports Node's 'ascii' decoding, which the NameMap.ts readers
+// (.if, .order, .pack, .constant) pass to readFileSync: every byte is
+// taken with bit 7 cleared, so a UTF-8 "é" (C3 A9) reads as "C)" rather
+// than as one character.
+func decodeASCII(data []byte) string {
+	out := make([]byte, len(data))
+	for i, b := range data {
+		out[i] = b & 0x7f
+	}
+	return string(out)
+}
+
+// readlineEnding is the set of line terminators node:readline splits on,
+// as observed under Node 24: \r\n, \n, a lone \r, U+2028 and U+2029 (but
+// not \v, \f or U+0085).
+var readlineEnding = regexp.MustCompile("\r\n|\n|\r|\u2028|\u2029")
+
+// splitLinesReadline splits text the way the node:readline interface that
+// drives readConfigs does: \n, \r\n, a lone \r, U+2028 and U+2029 each end
+// a line (so a CR-only file is many lines, not one), and a trailing
+// terminator does not produce a final empty line.
+func splitLinesReadline(s string) []string {
+	lines := readlineEnding.Split(s, -1)
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	return lines
 }
