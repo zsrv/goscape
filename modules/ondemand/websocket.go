@@ -2,31 +2,64 @@ package ondemand
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"math"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 )
 
 // WebSocketHandler upgrades HTTP requests with `Upgrade: websocket` to a
 // WebSocket and bridges binary frames into the world module's TCP connection
-// handler. Mirrors web.ts:125-127 in Engine-TS.
+// handler. Mirrors the `/` route's wsHandler and the FastifyWebsocket options
+// of Engine-TS web.ts:63-136 @1d25566c:
 //
-// # Origin allowlist
+//	await fastify.register(FastifyWebsocket, {
+//	    options: {
+//	        maxPayload: 1600,
+//	        perMessageDeflate: false,
+//	        verifyClient: function (info, next) {
+//	            if (Environment.web.allowedOrigin && info.req.headers.origin !== Environment.web.allowedOrigin) {
+//	                next(false);
+//	                return;
+//	            }
+//	            next(true);
+//	        }
+//	    }
+//	});
 //
-// PORTING-EXCEPTION (rev244-b3-ws-origin): TS 244 (9aadcec4) has the entire
-// open/origin-check block commented out as a TODO (web.ts:125-154). goscape
-// retains its pre-existing origin check (AllowedOrigins allowlist enforced
-// before upgrade handshake) as a deliberate security improvement — the TS
-// upstream TODO acknowledges this is important but defers implementation.
-// The configured AllowedOrigins slice is enforced BEFORE the upgrade
-// handshake. An empty slice ⇒ allow all (mirrors TS WEB_CORS_ALLOWED_ORIGINS
-// empty-default at Environment.ts:13). A non-empty slice ⇒ the request's
-// Origin header must exactly match one entry; otherwise the request is
-// rejected with 403 before any upgrade is attempted. TS terminates the
-// connection AFTER the upgrade (web.ts:127-129) in the 225 baseline; the
-// 244 pin comments this out entirely. See docs/PORTING.md.
+// # Origin
+//
+// verifyClient runs before the upgrade; `next(false)` makes the ws library
+// abort the handshake with 401. goscape checks its AllowedOrigins list at
+// the same point and answers 401. (An older pin had the check commented
+// out, and goscape's was documented as an addition; at this pin it is TS's.)
+// The one difference is that goscape takes a list where TS takes a single
+// origin.
+//
+// # Message size and compression
+//
+// maxPayload is MaxPayloadBytes (default 1600): a larger inbound message
+// closes the connection with 1009 and none of it reaches the world (see
+// wsMessageConn). perMessageDeflate: false — no compression is negotiated.
+//
+// # What a WS connection may do
+//
+// TS dispatches each message by connection state — `if (client.state === 0)
+// World.onClientData(client); else if (client.state === 2)
+// OnDemand.onClientData(client);` (web.ts:108-112) — so a WS client logs
+// in, plays, or switches to the on-demand protocol exactly as a TCP client
+// does. There is no switch that withholds on-demand from WS connections at
+// this pin. goscape hands the connection to the world's state machine,
+// which treats it like any other; the `ws_ondemand` option that used to be
+// declared here, and was never enforced, is gone.
 //
 // # Fallthrough
 //
@@ -35,8 +68,8 @@ import (
 // static dispatch chain. This lets us register a single GET / route when
 // the WS bridge is enabled.
 //
-// After upgrade, the WS connection is wrapped via websocket.NetConn so that
-// binary frames stream through as raw bytes — the world module's
+// After upgrade, the WS connection is wrapped as a net.Conn (wsMessageConn)
+// so that binary messages arrive as raw bytes — the world module's
 // connection state machine reads RS2 framing off the net.Conn as if it were
 // a TCP connection. HandleConn takes ownership of the wrapped net.Conn and
 // blocks for the lifetime of the connection.
@@ -46,9 +79,9 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Pre-upgrade origin allowlist (see doc comment above).
+	// verifyClient: refused before the upgrade, 401 (see doc comment above).
 	if !a.originAllowed(r.Header.Get("Origin")) {
-		http.Error(w, "origin not allowed", http.StatusForbidden)
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}
 
@@ -57,39 +90,142 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		// mirror TS); InsecureSkipVerify disables coder/websocket's stricter
 		// same-host default so the pre-upgrade gate above is authoritative.
 		InsecureSkipVerify: true,
+		// perMessageDeflate: false.
+		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
 		a.log.Debug("websocket upgrade failed", "err", err, "sourceIPs", a.clientIP(r))
 		return
 	}
 
-	// Wrap the WebSocket as net.Conn. Binary frames flow as raw bytes; the
+	// Wrap the WebSocket as net.Conn. Binary messages flow as raw bytes; the
 	// world module's per-connection state machine is unaware of the WS
 	// framing. We pass context.Background() because the wrapped conn lives
 	// for the duration of HandleConn (which owns close), not r.Context()
 	// (which is cancelled when this handler returns per http.Hijacker docs).
-	netConn := websocket.NetConn(context.Background(), wsConn, websocket.MessageBinary)
-
-	// NOTE: websocket.NetConn internally calls c.SetReadLimit(-1) to disable
-	// per-message read limits (see coder/websocket netconn.go:49) because
-	// netConn streams across messages. We re-apply our configured limit
-	// AFTER NetConn so the cap mirrors TS maxPayloadLength: 2_000 at
-	// web.ts:125 for inbound traffic.
-	if a.cfg.WebSocket.MaxPayloadBytes > 0 {
-		wsConn.SetReadLimit(a.cfg.WebSocket.MaxPayloadBytes)
-	}
+	netConn := newWSMessageConn(context.Background(), wsConn, a.cfg.WebSocket.MaxPayloadBytes)
 
 	// HandleConn takes ownership of netConn (including closing it) and
 	// blocks for the lifetime of the connection.
 	a.worldConn.HandleConn(netConn)
 }
 
-// originAllowed implements the empty-default-allow-all origin policy. An
-// empty AllowedOrigins slice permits any Origin (including missing); a
-// non-empty slice requires exact match against the Origin header.
+// originAllowed is TS verifyClient's test: with nothing configured any
+// Origin (including none) passes; otherwise the Origin header must equal a
+// configured origin exactly.
 func (a *OnDemand) originAllowed(origin string) bool {
 	if len(a.cfg.WebSocket.AllowedOrigins) == 0 {
 		return true
 	}
 	return slices.Contains(a.cfg.WebSocket.AllowedOrigins, origin)
+}
+
+// wsMessageConn is the net.Conn the world reads a WebSocket client through.
+// Writes, Close, addresses and the write deadline are websocket.NetConn's.
+// Reads are its own, one whole message at a time, for the sake of the size
+// limit:
+//
+// TS's ws library enforces maxPayload on the message. One that is too large
+// is never emitted — the 'message' handler does not run for it, so no byte
+// of it is buffered for World.onClientData — and the socket is closed with
+// 1009. websocket.NetConn instead streams a message to its reader as it
+// arrives and applies the limit as it goes: the first limit+1 bytes of an
+// oversized message have already been handed over when the connection is
+// closed. The world would act on them (a login block at the front of an
+// oversized message would be processed). Reading the message whole
+// (websocket.Conn.Read) rejects it whole.
+type wsMessageConn struct {
+	net.Conn
+	ws *websocket.Conn
+
+	// rest is what Read has not yet returned of the current message.
+	rest []byte
+
+	// The read deadline, as websocket.NetConn implements it: a timer that
+	// cancels the context of a read in progress, or marks the next one
+	// expired. A cancelled read closes the connection.
+	readMu      sync.Mutex
+	readCtx     context.Context
+	readCancel  context.CancelFunc
+	readTimer   *time.Timer
+	readExpired atomic.Bool
+	readEOFed   bool
+}
+
+// newWSMessageConn wraps ws. maxPayload <= 0 means no limit.
+func newWSMessageConn(ctx context.Context, ws *websocket.Conn, maxPayload int64) *wsMessageConn {
+	c := &wsMessageConn{
+		// NetConn sets the read limit to -1; the real one is applied below.
+		Conn: websocket.NetConn(ctx, ws, websocket.MessageBinary),
+		ws:   ws,
+	}
+	if maxPayload > 0 {
+		ws.SetReadLimit(maxPayload)
+	}
+	c.readCtx, c.readCancel = context.WithCancel(ctx)
+	c.readTimer = time.AfterFunc(math.MaxInt64, func() {
+		if !c.readMu.TryLock() {
+			// A read is in progress: cancel it.
+			c.readCancel()
+			return
+		}
+		defer c.readMu.Unlock()
+		// Future reads fail until the deadline is reset.
+		c.readExpired.Store(true)
+	})
+	c.readTimer.Stop()
+	return c
+}
+
+func (c *wsMessageConn) Read(p []byte) (int, error) {
+	c.readMu.Lock()
+	defer c.readMu.Unlock()
+
+	for len(c.rest) == 0 {
+		if c.readExpired.Load() {
+			return 0, fmt.Errorf("failed to read: %w", context.DeadlineExceeded)
+		}
+		if c.readEOFed {
+			return 0, io.EOF
+		}
+		typ, data, err := c.ws.Read(c.readCtx)
+		if err != nil {
+			switch websocket.CloseStatus(err) {
+			case websocket.StatusNormalClosure, websocket.StatusGoingAway:
+				c.readEOFed = true
+				return 0, io.EOF
+			}
+			return 0, err
+		}
+		if typ != websocket.MessageBinary {
+			err := fmt.Errorf("unexpected frame type read (expected %v): %v", websocket.MessageBinary, typ)
+			c.ws.Close(websocket.StatusUnsupportedData, err.Error())
+			return 0, err
+		}
+		c.rest = data
+	}
+	n := copy(p, c.rest)
+	c.rest = c.rest[n:]
+	return n, nil
+}
+
+func (c *wsMessageConn) SetReadDeadline(t time.Time) error {
+	c.readExpired.Store(false)
+	if t.IsZero() {
+		c.readTimer.Stop()
+	} else {
+		c.readTimer.Reset(max(time.Until(t), 1))
+	}
+	return nil
+}
+
+func (c *wsMessageConn) SetDeadline(t time.Time) error {
+	_ = c.Conn.SetWriteDeadline(t)
+	return c.SetReadDeadline(t)
+}
+
+func (c *wsMessageConn) Close() error {
+	c.readTimer.Stop()
+	c.readCancel()
+	return c.Conn.Close()
 }

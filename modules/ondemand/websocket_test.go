@@ -2,6 +2,8 @@ package ondemand
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"io"
 	"net"
 	"net/http"
@@ -89,7 +91,7 @@ func newTestOnDemand(t *testing.T, cfg WebSocketConfig, handler *fakeConnHandler
 // preserving the existing static dispatch chain for non-WS clients.
 func TestWebSocketHandler_NonUpgradeRequest_FallsThroughToRootHandler(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/", nil)
 	resp, err := http.DefaultClient.Do(req)
@@ -110,15 +112,15 @@ func TestWebSocketHandler_NonUpgradeRequest_FallsThroughToRootHandler(t *testing
 	}
 }
 
-// TestWebSocketHandler_OriginRejected_403BeforeUpgrade asserts that when
-// AllowedOrigins is non-empty and the request Origin does not match, the
-// upgrade is rejected with 403 BEFORE the handshake — strict superset of
-// TS web.ts:127-129 which terminates AFTER upgrade.
-func TestWebSocketHandler_OriginRejected_403BeforeUpgrade(t *testing.T) {
+// TestWebSocketHandler_OriginRejected_401BeforeUpgrade pins TS verifyClient
+// (web.ts:68-75 @1d25566c): with an allowed origin configured, a request
+// from another origin gets `next(false)`, which the ws library turns into a
+// 401 before any upgrade. This test used to pin goscape's 403.
+func TestWebSocketHandler_OriginRejected_401BeforeUpgrade(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
 		Enable:          true,
-		MaxPayloadBytes: 2000,
+		MaxPayloadBytes: 1600,
 		AllowedOrigins:  []string{"https://example.com"},
 	}, fake)
 
@@ -131,13 +133,13 @@ func TestWebSocketHandler_OriginRejected_403BeforeUpgrade(t *testing.T) {
 		HTTPHeader: http.Header{"Origin": []string{"https://evil.example"}},
 	})
 	if err == nil {
-		t.Fatalf("dial succeeded; want 403")
+		t.Fatalf("dial succeeded; want 401")
 	}
 	if resp == nil {
 		t.Fatalf("nil response on dial failure: %v", err)
 	}
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", resp.StatusCode)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
 	}
 	if conns, _ := fake.snapshot(); len(conns) != 0 {
 		t.Fatalf("handler invoked on rejected origin: %d conns", len(conns))
@@ -149,7 +151,7 @@ func TestWebSocketHandler_OriginRejected_403BeforeUpgrade(t *testing.T) {
 // default at Environment.ts:13).
 func TestWebSocketHandler_OriginEmptyList_AllowsAllOrigins(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
 
@@ -171,7 +173,7 @@ func TestWebSocketHandler_OriginExactMatch_AllowsUpgrade(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
 		Enable:          true,
-		MaxPayloadBytes: 2000,
+		MaxPayloadBytes: 1600,
 		AllowedOrigins:  []string{"https://example.com"},
 	}, fake)
 
@@ -190,8 +192,7 @@ func TestWebSocketHandler_OriginExactMatch_AllowsUpgrade(t *testing.T) {
 }
 
 // TestWebSocketHandler_ReadLimitEnforced asserts that messages larger than
-// MaxPayloadBytes cause a WS close (mirrors TS maxPayloadLength: 2_000 at
-// web.ts:125).
+// MaxPayloadBytes cause a WS close (mirrors TS maxPayload at web.ts:66).
 func TestWebSocketHandler_ReadLimitEnforced(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
@@ -244,7 +245,7 @@ func TestWebSocketHandler_ReadLimitEnforced(t *testing.T) {
 // of the world handler.
 func TestWebSocketHandler_BridgesToConnHandler(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
 
@@ -284,7 +285,7 @@ func TestWebSocketHandler_BridgesToConnHandler(t *testing.T) {
 func TestWebSocketHandler_NilConnHandler(t *testing.T) {
 	a := &OnDemand{
 		log: discardLogger(),
-		cfg: Config{WebSocket: WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}},
+		cfg: Config{WebSocket: WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", a.WebSocketHandler)
@@ -300,4 +301,109 @@ func TestWebSocketHandler_NilConnHandler(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, resp.Body)
+}
+
+// TestWebSocketDefaultMaxPayloadIs1600 pins the default against TS
+// `maxPayload: 1600` (web.ts:66 @1d25566c), and where the line falls: a
+// 1600-byte message is delivered, a 1601-byte one closes the connection
+// with 1009 (message too big). goscape's default was 2000, an older pin's
+// value.
+func TestWebSocketDefaultMaxPayloadIs1600(t *testing.T) {
+	var cfg Config
+	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("test", flag.ContinueOnError))
+	if cfg.WebSocket.MaxPayloadBytes != 1600 {
+		t.Fatalf("default max payload: got %d, want 1600", cfg.WebSocket.MaxPayloadBytes)
+	}
+
+	send := func(t *testing.T, size int) (delivered int, closeStatus websocket.StatusCode) {
+		t.Helper()
+		fake := newFakeConnHandler()
+		_, srv := newTestOnDemand(t, cfg.WebSocket, fake)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/", nil)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		defer conn.Close(websocket.StatusInternalError, "")
+		_ = conn.Write(ctx, websocket.MessageBinary, make([]byte, size))
+
+		closed := make(chan websocket.StatusCode, 1)
+		go func() {
+			_, _, err := conn.Read(ctx)
+			closed <- websocket.CloseStatus(err)
+		}()
+
+		// Wait until the whole message has reached the world handler or
+		// the bridge has torn the connection down.
+		deadline := time.After(2 * time.Second)
+		for {
+			if _, data := fake.snapshot(); len(data) >= size {
+				return len(data), -1
+			}
+			select {
+			case <-fake.done:
+				_, data := fake.snapshot()
+				select {
+				case closeStatus = <-closed:
+				case <-time.After(time.Second):
+					closeStatus = -1
+				}
+				return len(data), closeStatus
+			case <-deadline:
+				t.Fatal("neither delivered nor closed within 2s")
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+
+	if n, _ := send(t, 1600); n != 1600 {
+		t.Errorf("a 1600-byte message: %d bytes reached the world handler, want 1600", n)
+	}
+	if n, status := send(t, 1601); n != 0 || status != websocket.StatusMessageTooBig {
+		t.Errorf("a 1601-byte message: %d bytes delivered, close status %d; want 0 and %d (1009)", n, status, websocket.StatusMessageTooBig)
+	}
+}
+
+// TestWSMessageConn_ReadDeadline: the world sets a read deadline before
+// every read (its idle timeout). An expired deadline fails the read with a
+// timeout error, as websocket.NetConn's does.
+func TestWSMessageConn_ReadDeadline(t *testing.T) {
+	got := make(chan error, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			got <- err
+			return
+		}
+		c := newWSMessageConn(context.Background(), ws, 1600)
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+		_, err = c.Read(make([]byte, 8))
+		got <- err
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/", nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	go conn.Read(ctx) // complete the close handshake when the server gives up
+
+	select {
+	case err := <-got:
+		if err == nil {
+			t.Fatal("Read returned nil with nothing sent; want a deadline error")
+		}
+		if nerr, ok := errors.AsType[net.Error](err); !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) && !(ok && nerr.Timeout()) {
+			t.Errorf("Read error: %v; want one caused by the deadline", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Read did not return after its deadline")
+	}
 }
