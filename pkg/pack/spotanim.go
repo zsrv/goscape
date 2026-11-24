@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/colorconv"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // spotanimNumberKeys mirrors TS SpotAnimConfig.ts:8-12 numberKeys[].
@@ -29,25 +30,25 @@ var spotanimBooleanKeys = map[string]struct{}{}
 func parseSpotAnimConfigFor(modelPack, seqPack *PackFile) ParseFn {
 	return func(key, value string) (ConfigValue, bool, error) {
 		if _, ok := spotanimNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
 			switch key {
 			case "resizeh", "resizev":
 				if n < 0 || n > 512 {
-					return nil, true, fmt.Errorf("%s out of range [0,512]: %d: %w", key, n, ErrOutOfRange)
+					return nil, true, fmt.Errorf("%s out of range [0,512]: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "angle":
 				if n < 0 || n > 360 {
-					return nil, true, fmt.Errorf("%s out of range [0,360]: %d: %w", key, n, ErrOutOfRange)
+					return nil, true, fmt.Errorf("%s out of range [0,360]: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "ambient", "contrast":
 				if n < -128 || n > 127 {
-					return nil, true, fmt.Errorf("%s out of range [-128,127]: %d: %w", key, n, ErrOutOfRange)
+					return nil, true, fmt.Errorf("%s out of range [-128,127]: %v: %w", key, n, ErrOutOfRange)
 				}
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 		if _, ok := spotanimBooleanKeys[key]; ok {
 			if !IsConfigBoolean(value) {

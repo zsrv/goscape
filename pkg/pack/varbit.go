@@ -2,7 +2,8 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // parseVarbitConfigFor returns the per-key=value parser for .varbit
@@ -28,16 +29,12 @@ func parseVarbitConfigFor(varpPack *PackFile) ParseFn {
 	return func(key, value string) (ConfigValue, bool, error) {
 		switch key {
 		case "startbit", "endbit":
-			// strconv.ParseInt(value, 0, 64) accepts decimal AND
-			// 0x-prefixed hex with a single call — equivalent to the TS
-			// branch on value.startsWith('0x') plus regex validation plus
-			// NaN check (VarbitConfig.ts:10-32, same shape as varp
-			// clientcode).
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			// TS VarbitConfig.ts:10-32: the shared numberKeys block.
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid %s: %s", key, value)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		case "basevar":
 			// TS VarbitConfig.ts:33-39: VarpPack.getByName; -1 → null
 			// (invalid property value).

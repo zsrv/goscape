@@ -3,9 +3,9 @@ package pack
 import (
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // persistableVarpTypes mirrors TS VarpConfig.ts:6 @2e3bcf43:
@@ -32,14 +32,12 @@ var persistableVarpTypes = []string{"int", "coord", "boolean", "obj", "namedobj"
 func parseVarpConfig(key, value string) (ConfigValue, bool, error) {
 	switch key {
 	case "clientcode":
-		// strconv.ParseInt(value, 0, 64) accepts decimal AND 0x-prefixed
-		// hex with a single call — equivalent to the TS branch on
-		// value.startsWith('0x') plus regex validation plus NaN check.
-		n, err := strconv.ParseInt(value, 0, 64)
-		if err != nil {
+		// TS VarpConfig.ts:27-46: the shared numberKeys block.
+		n, ok := parseConfigNumber(value)
+		if !ok {
 			return nil, true, fmt.Errorf("invalid clientcode: %s", value)
 		}
-		return int(n), true, nil
+		return jsnum.ToInt(n), true, nil
 	case "protect", "transmit":
 		if !IsConfigBoolean(value) {
 			return nil, true, fmt.Errorf("invalid boolean: %s", value)
