@@ -35,7 +35,17 @@ MODIFIED scripts/_unpack/274/all.flo cf014fb36dd3c31bd4f26cfaec07d753bcdb622667a
 MODIFIED scripts/_unpack/274/all.loc 49314a98ddfe0fc4b4ee6135ceafa0de194ec9a0f550726b646d4b2af1608f11
 MODIFIED scripts/_unpack/274/all.npc 49e5b74b75cdd867c14b9f4c135334964a8487af38a232af326ae628b398af73
 MODIFIED scripts/_unpack/274/all.obj caad201bacb91a4725c58bb0f8a729001cd4d8b8d4ebb9c3a24ddd4d1d763184
-MODIFIED scripts/_unpack/274/all.seq 8ae87930f592d9d3cd1aaa7e79cb273e01233b08363cb262951dfc4d8a90bfa7
+# all.seq: the checksum below is NOT the TS reference run's. Engine-TS 8139461a
+# renamed two seq keys (stretches -> reachforward, duplicatebehavior ->
+# duplicatebehaviour) and deleted tools/unpack/config in the same commit, so no
+# TS unpack output with the new spellings can exist. goscape's seq writer emits
+# the new spellings (b92e77f8) so that unpacked output stays re-packable at the
+# rev-274 pin. The TS reference run produced
+#   8ae87930f592d9d3cd1aaa7e79cb273e01233b08363cb262951dfc4d8a90bfa7
+# and the value below is that same file with exactly those two keys renamed
+# (109 lines): reverting the two spellings in goscape's output reproduces the
+# TS checksum byte for byte.
+MODIFIED scripts/_unpack/274/all.seq fc0ebbd47b6e07d440255fa819650447c35eb727345da453df8eda28c9b45351
 MODIFIED scripts/_unpack/274/all.spotanim a4578af5956ada62c53449889ef76988889fe4ac69b1339dd674b74be549f3e8
 MODIFIED scripts/_unpack/274/all.varbit 97297a6c686baa38f11ef7f75bf661848dfb0f355b51d128fd24f361fe7d2fad
 MODIFIED scripts/_unpack/274/all.varp 28818de5bf24eed60303cb927aa3ae996197ff3c09198adfa476547e3c8cd2a2
