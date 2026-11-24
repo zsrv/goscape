@@ -157,6 +157,7 @@ func TestValidateTarget_ObjPrivateReveal(t *testing.T) {
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleDespawn, 42, 1)
 	obj.Reveal = 50      // private (reveal > -1)
 	obj.ReceiverID = 999 // owned by a different player
+	obj.IsActive = true  // in its zone (Zone.AddObj)
 	p.target = obj
 
 	if p.validateTarget() {
@@ -166,6 +167,13 @@ func TestValidateTarget_ObjPrivateReveal(t *testing.T) {
 	obj.ReceiverID = 555 // now owned by this player
 	if !p.validateTarget() {
 		t.Error("gate 3: validateTarget should be true once this player is the obj receiver")
+	}
+
+	// TS Obj.isValid ends in `return super.isValid()` (isActive): once the
+	// obj has been removed from its zone the target is invalid, receiver or not.
+	obj.IsActive = false
+	if p.validateTarget() {
+		t.Error("gate 3: validateTarget should be false for an obj that was removed from its zone")
 	}
 }
 
