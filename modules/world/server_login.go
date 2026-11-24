@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"slices"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -404,6 +405,14 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		result == loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK {
 		c.staffModLevel = resp.GetStaffModLevel()
 		c.members = resp.GetMembers()
+		// TS World.ts:1892 — the mute deadline travels with the login
+		// response and is put on the Player. goscape used to drop it, so
+		// p.mutedUntil was only ever set by a mute issued while the player
+		// was online: a muted account could chat again after relogging.
+		c.mutedUntil = time.Time{}
+		if mu := resp.GetMutedUntil(); mu != nil {
+			c.mutedUntil = mu.AsTime()
+		}
 		c.username = safeName
 		c.savePayload = resp.GetSave()
 		c.sessionUUID = resp.GetSessionUuid()
