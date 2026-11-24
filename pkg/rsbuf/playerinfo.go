@@ -145,9 +145,7 @@ func (pi *PlayerInfo) writeLocalPlayer(self *Player, renderer *Renderer) int {
 		pi.buf.PBit(1, jump)
 		pi.buf.PBit(1, extend)
 		if extend == 1 {
-			for _, b := range highDef {
-				pi.updates.P1(b)
-			}
+			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
 		}
 	case self.RunDir != -1:
 		// Mirrors info.rs:91 + run() at info.rs:226-243.
@@ -161,9 +159,7 @@ func (pi *PlayerInfo) writeLocalPlayer(self *Player, renderer *Renderer) int {
 		pi.buf.PBit(3, int(self.RunDir))
 		pi.buf.PBit(1, extend)
 		if extend == 1 {
-			for _, b := range highDef {
-				pi.updates.P1(b)
-			}
+			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
 		}
 	case self.WalkDir != -1:
 		// Mirrors info.rs:93 + walk() at info.rs:246-262.
@@ -176,17 +172,13 @@ func (pi *PlayerInfo) writeLocalPlayer(self *Player, renderer *Renderer) int {
 		pi.buf.PBit(3, int(self.WalkDir))
 		pi.buf.PBit(1, extend)
 		if extend == 1 {
-			for _, b := range highDef {
-				pi.updates.P1(b)
-			}
+			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
 		}
 	case hdLen > 0:
 		// Mirrors info.rs:94-95 + extend() at info.rs:265-274.
 		pi.buf.PBit(1, 1)
 		pi.buf.PBit(2, 0)
-		for _, b := range highDef {
-			pi.updates.P1(b)
-		}
+		renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
 	default:
 		// idle (info.rs:97).
 		pi.buf.PBit(1, 0)
@@ -254,9 +246,7 @@ func (pi *PlayerInfo) writePlayers(b *Buf, self *Player, renderer *Renderer) {
 			pi.buf.PBit(3, int(other.RunDir))
 			pi.buf.PBit(1, extend)
 			if extend == 1 {
-				for _, b2 := range highDef {
-					pi.updates.P1(b2)
-				}
+				renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
 			}
 		case other.WalkDir != -1:
 			extend := 0
@@ -268,16 +258,12 @@ func (pi *PlayerInfo) writePlayers(b *Buf, self *Player, renderer *Renderer) {
 			pi.buf.PBit(3, int(other.WalkDir))
 			pi.buf.PBit(1, extend)
 			if extend == 1 {
-				for _, b2 := range highDef {
-					pi.updates.P1(b2)
-				}
+				renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
 			}
 		case hdLen > 0 && pi.fits(playerBitsExtend, hdLen):
 			pi.buf.PBit(1, 1)
 			pi.buf.PBit(2, 0)
-			for _, b2 := range highDef {
-				pi.updates.P1(b2)
-			}
+			renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
 		default:
 			// idle: no movement, and either no high-def or it no longer
 			// fits the budget (info.rs:125 `else { self.idle(); }`).
@@ -344,14 +330,9 @@ func (pi *PlayerInfo) writeNewPlayers(b *Buf, self *Player, renderer *Renderer) 
 		// (includes APPEARANCE block) and save tick.
 		if other.LastAppearance != -1 && !self.Build.HasAppearance(otherPid, uint32(other.LastAppearance)) {
 			self.Build.SaveAppearance(otherPid, uint32(other.LastAppearance))
-			for _, b2 := range lowDef {
-				pi.updates.P1(b2)
-			}
+			renderer.writePlayerBlock(pi.updates, blockLowDefFull, int(otherPid), int(self.Origin))
 		} else {
-			noApp := renderer.LowDefNoAppOf(int(otherPid))
-			for _, b2 := range noApp {
-				pi.updates.P1(b2)
-			}
+			renderer.writePlayerBlock(pi.updates, blockLowDefNoApp, int(otherPid), int(self.Origin))
 		}
 	}
 }
