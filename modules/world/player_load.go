@@ -26,6 +26,14 @@ const (
 	SavVersion uint16 = 7
 )
 
+// The tile a player is moved to when a non-members world loads a save that
+// sits outside the free-to-play area — Lumbridge. TS World.ts:1914
+// `player.teleport(3221, 3219, 0)`.
+const (
+	f2pLoginFallbackX = 3221
+	f2pLoginFallbackZ = 3219
+)
+
 var (
 	// ErrSavInvalidMagic is returned by LoadSave when the leading 2 bytes
 	// do not match SavMagic. Mirrors TS 'Invalid save file' throw.
@@ -63,6 +71,36 @@ func VerifySave(sav []byte) bool {
 	p.Pos = bodyLen
 	got := p.G4()
 	return got == expected
+}
+
+// saveCoord returns the position LoadSave would place the player at, without
+// decoding the rest of the save. ok is false when sav is the empty-save
+// bootstrap (a new player, who starts at the newPlayer default) or does not
+// look like a save (bad magic/version, or too short to hold the position);
+// LoadSave decides what happens to those.
+//
+// It exists for the one login decision that depends on where the save puts
+// the player and has to be made BEFORE the login reply is sent: the F2P-world
+// members-area reject (TS World.ts:1903-1913, reply 17). TS has the whole
+// Player loaded at that point; goscape replies from the connection goroutine
+// and decodes the save later, on the tick, so it peeks at the position — the
+// first body field after the 4-byte header: x (2), z (2), level (1).
+func saveCoord(sav []byte) (x, z, level int, ok bool) {
+	// 2 magic + 2 version + 5 position.
+	if len(sav) < 9 {
+		return 0, 0, 0, false
+	}
+	pkt := packet.NewPacket(sav)
+	if pkt.G2() != SavMagic {
+		return 0, 0, 0, false
+	}
+	if version := pkt.G2(); version < 1 || version > SavVersion {
+		return 0, 0, 0, false
+	}
+	x = int(pkt.G2())
+	z = int(pkt.G2())
+	level = int(pkt.G1())
+	return x, z, level, true
 }
 
 // LoadSave populates p from sav. If len(sav) < 2 it applies the

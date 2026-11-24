@@ -269,10 +269,73 @@ func (c *client) handleLogin() error {
 			return c.sendLoginError(reply)
 		}
 
+		// TS World.onLoginMessage (World.ts:1903-1913 @2e3bcf43), after the
+		// save is loaded and before the player is queued for login:
+		//
+		//	if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+		//	    // in a p2p zone when logging into f2p
+		//	    if (player.members) {
+		//	        client.send(Uint8Array.from([17]));
+		//	        client.close();
+		//	        this.loginThread.postMessage({ type: 'player_force_logout', username });
+		//	        return;
+		//	    }
+		//	    player.teleport(3221, 3219, 0);
+		//	}
+		//
+		// The member half has to happen here, before the login-OK reply; the
+		// non-member relocation is applied when the save is decoded
+		// (processLogins). The login server has already marked the account
+		// logged in, hence the force-logout.
+		if c.members && c.saveInMembersAreaOnFreeWorld() {
+			c.log.Info("login rejected: member save is in a members-only area on a free world",
+				"safename", safeName)
+			c.forceLogoutLoginSession(safeName)
+			return c.sendLoginError(loginresp.OpMembersOnlyArea.Opcode)
+		}
+
 		c.log.Info("login accepted", "safename", safeName, "reply", reply, "reconnecting", reconnecting)
 		return c.sendLoginOK()
 
 	}
+}
+
+// saveInMembersAreaOnFreeWorld reports whether this is a non-members world
+// and the accepted session's save places the player outside the free-to-play
+// area — the condition of TS World.ts:1903. A new player (empty save) starts
+// at the default spawn, which is free-to-play, so an absent position is "no".
+//
+// Safe from the connection goroutine: cfg is immutable after boot and the
+// free map is written only while the map loads, before the listener accepts.
+func (c *client) saveInMembersAreaOnFreeWorld() bool {
+	s := c.server
+	if s == nil || s.cfg.NodeMembers || s.gamemap == nil {
+		return false
+	}
+	x, z, _, ok := saveCoord(c.savePayload)
+	if !ok {
+		return false
+	}
+	return !s.gamemap.IsFreeToPlay(x, z)
+}
+
+// forceLogoutLoginSession tells the login server to drop the logged-in flag
+// it set when it accepted this session, without writing a save — TS
+// `loginThread.postMessage({ type: 'player_force_logout', username })`. Used
+// when the world turns away a session the login server had accepted.
+// Best-effort and bounded like the other login bridges.
+func (c *client) forceLogoutLoginSession(username string) {
+	s := c.server
+	if s == nil || s.loginClient == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.bridgesCtx, bridgeCallTimeout)
+	defer cancel()
+	s.loginClient.PlayerForceLogout(ctx, &loginpb.PlayerForceLogoutRequest{
+		NodeId:   int32(s.cfg.NodeID),
+		Profile:  s.cfg.NodeProfile,
+		Username: username,
+	})
 }
 
 // callPlayerLoginRPC runs the PlayerLogin RPC against c.server.loginClient,
