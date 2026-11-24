@@ -295,13 +295,14 @@ func TestNpcTurnDoesNotDecrementQueueWhileDelayed(t *testing.T) {
 // from a silent dispatch failure).
 //
 // Pre-enqueue ONE entry: TriggerAiQueue1 (delay=0). Call turn(). Assert:
-//   - len(n.queue) == 0 — proves both the original AND the amplifier-
-//     appended TriggerAiQueue2 entry drained in the same pass.
+//   - len(n.queue) == 1 after the first turn and 0 after the second — the
+//     amplifier-appended TriggerAiQueue2 entry waits one turn (TS LinkList
+//     cursor semantics; the amplifier is the last entry when it runs).
 //   - n.timerInterval == 42 — proves the amplifier actually ran.
 //
 // Failure modes covered:
 //
-//	A: processNpcQueue switches to snapshot-len iteration → queue len = 1 after turn.
+//	A: processNpcQueue goes back to indexing the live slice → queue len = 0 after turn 1.
 //	B: amplifier silently no-ops (dispatch wired wrong) → timerInterval unchanged.
 func TestNpcTurnReentryQueueAppendDuringIteration(t *testing.T) {
 	s, n := buildNpcForIntegration(t)
@@ -349,11 +350,20 @@ func TestNpcTurnReentryQueueAppendDuringIteration(t *testing.T) {
 
 	n.turn(s)
 
-	// Assertion 1: queue fully drained — proves mid-iteration append visible.
-	if len(n.queue) != 0 {
-		t.Errorf("queue len: got %d, want 0 — amplifier-appended TriggerAiQueue2 "+
-			"entry did not drain in same pass (regression to snapshot-len iteration?)",
+	// Assertion 1: TS `for (const request of this.queue.all())` caches the
+	// cursor before the body runs (LinkList.head()/next()), and the amplifier
+	// is the LAST entry — so the TriggerAiQueue2 entry it appends is NOT
+	// visited in this turn. It drains on the next one. (A live-slice index
+	// loop picked it up immediately: one turn early for every ai_queue script
+	// that queues a follow-up.)
+	if len(n.queue) != 1 {
+		t.Fatalf("queue len after turn 1: got %d, want 1 — the entry appended by the last "+
+			"queue entry must wait for the next turn (TS LinkList cursor semantics)",
 			len(n.queue))
+	}
+	n.turn(s)
+	if len(n.queue) != 0 {
+		t.Errorf("queue len after turn 2: got %d, want 0", len(n.queue))
 	}
 
 	// Assertion 2: amplifier side-effect fired — proves amplifier actually ran

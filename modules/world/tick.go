@@ -832,32 +832,35 @@ func (s *Server) processPlayerQueue(p *Player) {
 	s.processPlayerQueueForType(p, true)
 }
 
-// processPlayerQueueForType is the per-kind helper. Walks p.queue
-// firing only entries whose weak/non-weak kind matches the filter,
-// in insertion order; entries of the other kind are skipped without
-// being consumed (the other pass picks them up).
+// processPlayerQueueForType is the per-kind helper: one pass over the
+// non-weak entries of p.queue (TS `this.queue`) or over the weak ones (TS
+// `this.weakQueue`), in insertion order. goscape keeps both kinds in one
+// slice; filtering by kind preserves each list's own order.
 //
-// Iterates by index so an entry of the matching kind appended mid-pass
-// (via a fired script calling EnqueueScript again of the same kind) is
-// visible in the same pass — this preserves TS's authentic "speedup
-// quirk" within a single LinkList. A WEAK entry appended during the
-// non-weak pass is skipped by this pass's filter but picked up by the
-// subsequent weak pass on the same tick, matching TS processWeakQueue
-// running AFTER processQueue. A NON-weak entry appended during the
-// weak pass fires NEXT tick (the non-weak pass has already returned) —
-// also TS-faithful (processQueue does not re-run after processWeakQueue).
+// Mirrors TS Player.processQueue / processWeakQueue (Player.ts:898-928
+// @2e3bcf43), including HOW the list is walked: `for (const request of
+// this.queue.all())` iterates a LinkList whose cursor is cached before each
+// body runs. linkListWalk reproduces that (see its doc comment); the cases
+// that matter here are:
 //
-// Removal happens BEFORE firing so a re-entrant EnqueueScript doesn't
-// collide with the index pointer.
+//   - A script that re-queues itself (or queues a follow-up of the same kind)
+//     while it is the LAST entry is not picked up in this pass. With delay N
+//     the follow-up therefore fires N+1 ticks later, and a delay-0 self-requeue
+//     runs once per tick rather than looping inside one tick. goscape used to
+//     index a live slice, which always picked the new entry up immediately —
+//     one tick early on every iteration.
+//   - Queued while an EARLIER entry fires, the new entry is reached in the
+//     same pass (the "queue speedup" the TS comment calls authentic).
+//   - A WEAK entry queued during the non-weak pass is seen by the weak pass
+//     that follows; a NON-weak entry queued during the weak pass waits for the
+//     next tick (processQueue does not re-run).
+//   - An entry removed by the running script (clearqueue, or the weak-queue
+//     clear in closeModal) while the cursor is parked on it is still visited
+//     once, and ends the pass.
 func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
-	i := 0
-	for i < len(p.queue) {
-		req := &p.queue[i]
-		if (req.Type == script.QueueWeak) != weak {
-			i++
-			continue
-		}
-		// TS Player.ts:877-881 — logout-acceleration for LONG entries
+	match := func(r *playerQueueRequest) bool { return (r.Type == script.QueueWeak) == weak }
+	linkListWalk(&p.queue, playerQueueSeq, match, func(req *playerQueueRequest, _ bool) {
+		// TS Player.ts:900-903 — logout-acceleration for LONG entries
 		// marked ACCELERATE (args[0] == 0). Force-fires this tick by
 		// zeroing the remaining delay before the post-decrement runs.
 		// Weak entries are not LONG (distinct enum values), so this
@@ -866,74 +869,69 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 			len(req.IntArgs) > 0 && req.IntArgs[0] == 0 {
 			req.Delay = 0
 		}
-		// TS Player.ts:883 / Player.ts:898 — `const delay = request.delay--;`
+		// TS Player.ts:905 / :918 — `const delay = request.delay--;`
 		// reads the PRE-decrement value, then decrements; the gate is
 		// `delay <= 0`. So a queue entry enqueued with delay=N fires after
-		// N ticks, not N-1. Decrementing first and gating on the new value
-		// fired one tick early.
+		// N ticks, not N-1.
 		delay := req.Delay
 		req.Delay--
-		if delay > 0 {
-			i++
-			continue
-		}
-		// TS Player.processQueue (Player.ts:883-884) and processWeakQueue
-		// (Player.ts:898-899) both gate EVERY entry on
-		// `canAccess() && delay <= 0` — there is no per-type exception.
-		// STRONG's only special behavior is the modal-close pre-pass in
-		// processPlayerQueue above (TS processQueues L854-865); the entry
-		// itself still waits for canAccess. M4 widens the gate from
-		// delayed-only to full CanAccess (delayed || modal || protected);
-		// M5 drops the bogus STRONG-fires-while-delayed exception (TS has
-		// none — a STRONG queue closes the modal but still waits for the
-		// busy/delay/protect state to clear before firing).
-		if !p.CanAccess() {
-			i++
-			continue
+		// TS gates EVERY entry on `this.canAccess() && delay <= 0` — there
+		// is no per-type exception. STRONG's only special behavior is the
+		// modal-close pre-pass in processPlayerQueue above; the entry itself
+		// still waits for canAccess (delayed || modal || protected).
+		if delay > 0 || !p.CanAccess() {
+			return
 		}
 		sf := req.Script
 		intArgs := req.IntArgs
 		stringArgs := req.StringArgs
 		queueType := req.Type
-		p.queue = append(p.queue[:i], p.queue[i+1:]...)
-		if sf != nil {
-			if queueType == script.QueueLong && len(intArgs) > 0 {
-				// TS Player.ts:887-889 — LONG's first int arg is the
-				// logoutAction indicator (0 = ACCELERATE, others reserved).
-				// Strip before the script sees it. The prepend happens at
-				// LONGQUEUE enqueue (handlers.go:988) and LONGQUEUEVARARG
-				// enqueue (handlers_player_vararg.go:80-81); both fixed-arg
-				// and vararg LONG handlers prepend, so the strip is
-				// symmetric.
-				intArgs = intArgs[1:]
-			}
-			// TS Player.ts:891,903 — processQueues + processWeakQueue
-			// both fire scripts as protected (executeScript(script, true)).
-			// Player queue family fires as TriggerQueue (TS Player.processQueues
-			// → ScriptRunner.init uses ServerTriggerType.QUEUE).
-			s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
+		// TS `request.unlink()` BEFORE the script runs (a no-op for an entry
+		// the previous script already unlinked). req must not be used past
+		// this point: the slice it points into is about to change.
+		linkListRemove(&p.queue, playerQueueSeq, req.seq)
+		if sf == nil {
+			return
 		}
-		// Don't advance i: we just removed the current element, so i
-		// now points to what was the next element (or past end).
-	}
+		if queueType == script.QueueLong && len(intArgs) > 0 {
+			// TS Player.ts:908-910 — LONG's first int arg is the
+			// logoutAction indicator (0 = ACCELERATE, others reserved).
+			// Strip before the script sees it. The prepend happens at
+			// LONGQUEUE enqueue (handlers.go) and LONGQUEUEVARARG enqueue
+			// (handlers_player_vararg.go); both prepend, so the strip is
+			// symmetric.
+			intArgs = intArgs[1:]
+		}
+		// TS Player.ts:912,923 — processQueue + processWeakQueue both fire
+		// scripts as protected (executeScript(script, true)), as
+		// ServerTriggerType.QUEUE.
+		s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
+	})
 }
 
 // processPlayerEngineQueues drains each player's engineQueue (NAI-144).
-// Mirrors TS Player.processEngineQueue (Engine-TS/.../Player.ts:641-651):
-// per entry, decrement Delay; if CanAccess() && Delay <= 0, fire (as a
-// protected script) and remove. Iteration is index-based and re-evaluates
-// len(p.engineQueue) each pass so a script that re-enqueues during fire
-// (TS LinkList chain semantics) is visible same-tick (T6 pin).
+// Mirrors TS Player.processEngineQueue (Player.ts:661-671 @2e3bcf43):
 //
-// Distinct from processPlayerQueue: no QueueStrong modal-close pre-pass;
-// gated by CanAccess() not by req.Type==QueueStrong; no STRONG-style
-// preemption.
+//	for (const request of this.engineQueue.all()) {
+//	    const delay = request.delay--;
+//	    if (this.canAccess() && delay <= 0) {
+//	        const script = ScriptRunner.init(request.script, this, null, request.args);
+//	        this.executeScript(script, true);
+//	        request.unlink();
+//	    }
+//	}
+//
+// The list is walked with LinkList cursor semantics (linkListWalk): an engine
+// entry queued by the last entry's script waits for the next tick. Unlike the
+// normal queues, the entry is unlinked AFTER its script has run.
+//
+// Distinct from processPlayerQueue: no QueueStrong modal-close pre-pass.
 //
 // DEVIATION-NAI-144-D4: TS canAccess() (Player.ts:805-812) returns true
 // unconditionally when World.shutdown=true; goscape has no equivalent
 // shutdown flag and omits this branch. All other gates (delayed, modal,
 // protect-equivalent) are functionally identical between TS and goscape's
-// CanAccess() — see player_script.go:308-322 for the full mapping.
+// CanAccess() — see player_script.go for the full mapping.
 //
 // Tick-loop slot: between processPlayerTimers and processPathing,
 // matching TS World.ts:725.
@@ -943,32 +941,26 @@ func (s *Server) processPlayerEngineQueues() {
 	for _, p := range players {
 		func(p *Player) {
 			defer recoverPlayer(p, "processPlayerEngineQueues", s.log)
-			i := 0
-			for i < len(p.engineQueue) {
-				req := &p.engineQueue[i]
-				// TS Player.ts:643 — post-decrement: read old delay, decrement,
-				// gate on `canAccess() && delay <= 0`. Gating on the new value
-				// fired one tick early.
+			all := func(*playerQueueRequest) bool { return true }
+			linkListWalk(&p.engineQueue, playerQueueSeq, all, func(req *playerQueueRequest, _ bool) {
+				// Post-decrement: read old delay, decrement, gate on
+				// `canAccess() && delay <= 0`.
 				delay := req.Delay
 				req.Delay--
 				if delay > 0 || !p.CanAccess() {
-					i++
-					continue
+					return
 				}
 				sf := req.Script
 				intArgs := req.IntArgs
 				stringArgs := req.StringArgs
-				p.engineQueue = append(p.engineQueue[:i], p.engineQueue[i+1:]...)
+				id := req.seq
 				if sf != nil {
-					// TS Player.ts:646 — executeScript(script, true): protected.
-					// engineQueue fires as TriggerQueue (same family as
-					// PlayerQueueRequest — TS Player.processEngineQueue uses
-					// ScriptRunner.init's default ServerTriggerType.QUEUE).
+					// executeScript(script, true): protected; fires as
+					// TriggerQueue (ScriptRunner.init's default).
 					s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
 				}
-				// Don't advance i — the slice shrunk by one; index now points
-				// at what was the next entry (or past end).
-			}
+				linkListRemove(&p.engineQueue, playerQueueSeq, id)
+			})
 		}(p)
 	}
 }
