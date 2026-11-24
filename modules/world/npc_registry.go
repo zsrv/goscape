@@ -160,7 +160,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		}
 	}
 	if duration > -1 {
-		n.lifecycleTick = duration
+		n.setLifeCycle(duration) // TS World.ts:1302-1304
 	}
 	return nil
 }
@@ -319,6 +319,6 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 		s.npcs[n.nid] = nil
 		n.Cleanup()
 	} else if n.lifecycle == NpcLifecycleRespawn && duration > -1 {
-		n.lifecycleTick = s.scaleByPlayerCount(duration)
+		n.setLifeCycle(s.scaleByPlayerCount(duration)) // TS World.ts:1331-1333
 	}
 }

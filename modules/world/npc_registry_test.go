@@ -1000,3 +1000,60 @@ func TestSpawnLoopNidGap(t *testing.T) {
 			thirdNid, wantThirdNid)
 	}
 }
+
+// TestNpcSetLifeCycle_ClampsToOne pins TS Entity.setLifeCycle (Entity.ts:36-43
+// @1d25566c): -1 is stored as the "nothing pending" sentinel, every other
+// value is clamped to at least 1.
+func TestNpcSetLifeCycle_ClampsToOne(t *testing.T) {
+	n := &Npc{}
+	for _, tc := range []struct{ in, want int }{
+		{-1, -1}, {0, 1}, {1, 1}, {2, 2}, {50, 50}, {-5, 1},
+	} {
+		n.setLifeCycle(tc.in)
+		if n.lifecycleTick != tc.want {
+			t.Errorf("setLifeCycle(%d): lifecycleTick got %d, want %d", tc.in, n.lifecycleTick, tc.want)
+		}
+	}
+}
+
+// TestRemoveNpc_ZeroDurationRespawnsNextTurn pins the reason the clamp
+// exists. TS World.removeNpc(npc, 0) — what the crash-recovery paths call
+// (World.ts:681-690 → goscape recoverNpc / handleNpcScriptError) — stores
+// lifecycleTick = max(1, 0) = 1, so the NPC respawns on its next turn. Without
+// the clamp the stored 0 was decremented to -1 by turn() and `=== 0` never
+// matched: the NPC stayed dead forever.
+func TestRemoveNpc_ZeroDurationRespawnsNextTurn(t *testing.T) {
+	s := newTestServer(t)
+	typ := &objtype.NpcType{Size: 1, Stats: []uint16{0, 0, 0, 10, 0, 0}}
+	n := newRegisteredNpc(t, s, typ, true)
+
+	s.removeNpc(n, 0)
+	if !n.dead {
+		t.Fatal("setup: removeNpc did not mark the npc dead")
+	}
+	if n.lifecycleTick != 1 {
+		t.Fatalf("lifecycleTick after removeNpc(n, 0): got %d, want 1 (Math.max(1, tick))", n.lifecycleTick)
+	}
+
+	n.turn(s)
+
+	if n.dead {
+		t.Error("npc removed with duration 0 did not respawn on its next turn")
+	}
+}
+
+// TestRemoveNpc_ScaledToZeroStillRespawns covers the content-reachable
+// variant: a respawn rate of 1 is scaled by the player count
+// (scaleByPlayerCount) down to 0 as soon as a player is online.
+func TestRemoveNpc_ScaledToZeroStillRespawns(t *testing.T) {
+	s := newTestServer(t)
+	typ := &objtype.NpcType{Size: 1}
+	n := newRegisteredNpc(t, s, typ, true)
+
+	scaled := s.scaleByPlayerCount(1)
+	s.removeNpc(n, 1)
+
+	if want := max(1, scaled); n.lifecycleTick != want {
+		t.Errorf("lifecycleTick: got %d, want %d (scaled duration %d clamped to >= 1)", n.lifecycleTick, want, scaled)
+	}
+}

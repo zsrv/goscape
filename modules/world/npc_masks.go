@@ -93,9 +93,9 @@ func (n *Npc) changeTypeImpl(newType, duration int, reset bool) {
 	}
 
 	if newType == n.baseType && n.lifecycle == NpcLifecycleRespawn {
-		n.lifecycleTick = -1
+		n.setLifeCycle(-1)
 	} else {
-		n.lifecycleTick = duration
+		n.setLifeCycle(duration)
 	}
 }
 

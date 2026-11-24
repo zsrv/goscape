@@ -101,7 +101,7 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 				"lifecycle", n.lifecycle,
 				"err", r,
 				"stack", string(debug.Stack()))
-			n.lifecycleTick = 1 // TS setLifeCycle(1): retry next tick
+			n.setLifeCycle(1) // TS Npc.ts:148: retry next tick
 			fired = true
 		}
 	}()

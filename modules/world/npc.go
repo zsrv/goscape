@@ -469,6 +469,29 @@ func (n *Npc) SetWalkTrigger(queueID int) { n.walktrigger = queueID }
 // NpcOps.ts:489.
 func (n *Npc) SetWalkTriggerArg(arg int) { n.walktriggerArg = arg }
 
+// setLifeCycle schedules the NPC's next lifecycle transition (respawn,
+// type revert or despawn) `tick` turns from now. Mirrors TS
+// Entity.setLifeCycle (Entity.ts:36-43 @1d25566c):
+//
+//	if (tick === -1) { this.lifecycleTick = tick; }
+//	else { this.lifecycleTick = Math.max(1, tick); }
+//
+// -1 is the "no transition pending" sentinel and is stored as is. Anything
+// else is clamped to at least 1 (Engine-TS 8139461a): turn() tests
+// `--lifecycleTick === 0`, so a stored 0 becomes -1 on the next turn and the
+// transition never fires. That is reachable — the crash-recovery path removes
+// an NPC with duration 0, and scaleByPlayerCount turns a respawn rate of 1
+// into 0 as soon as one player is online — and without the clamp such an NPC
+// stays dead for good. Every lifecycleTick write goes through here.
+// (TS also records lastLifecycleTick; nothing reads it for NPCs.)
+func (n *Npc) setLifeCycle(tick int) {
+	if tick == -1 {
+		n.lifecycleTick = -1
+		return
+	}
+	n.lifecycleTick = max(1, tick)
+}
+
 // revertType restores the NPC to its baseType after a temporary CHANGETYPE
 // or KEEPALL morph.
 //
