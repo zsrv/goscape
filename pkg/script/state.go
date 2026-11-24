@@ -186,6 +186,11 @@ type WorldVars interface {
 	// NpcOps.ts:120).
 	LookupPlayerByUID(uid int) ActivePlayer
 
+	// LookupPlayerByHash64 is TS World.getPlayerByHash64: the logged-in
+	// player whose Hash64() equals hash64, or nil. Used by FINDHERO and
+	// NPC_FINDHERO (PlayerOps.ts:1210, NpcOps.ts:136 @1d25566c).
+	LookupPlayerByHash64(hash64 int) ActivePlayer
+
 	// LookupNpcBySlot resolves the NPC slot to its live ActiveNpc, or
 	// nil if the slot is out of range / unoccupied. Slot-only — does
 	// NOT verify the high-16 type bits, unlike NpcLookup.FindNpcByUID.

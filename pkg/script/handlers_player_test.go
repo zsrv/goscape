@@ -7881,3 +7881,37 @@ func TestRequireActivePlayer_IsOperandAware(t *testing.T) {
 		}
 	})
 }
+
+// TestStatOps_CheckOrder pins the validation order of STAT_ADD / STAT_SUB /
+// STAT_BOOST / STAT_DRAIN / STAT_HEAL (PlayerOps.ts @1d25566c): all three
+// operands are popped, then `check(stat, PlayerStatValid); check(constant,
+// NumberNotNull); check(percent, NumberNotNull);`. With several bad operands
+// the first check in that order is the error the script gets.
+func TestStatOps_CheckOrder(t *testing.T) {
+	const badStat, null = 99, -1
+	for _, op := range []Opcode{OpStatAdd, OpStatSub, OpStatBoost, OpStatDrain, OpStatHeal} {
+		for _, tc := range []struct {
+			stat, constant, percent int32
+			want                    string
+		}{
+			{badStat, null, null, "stat id out of range"},
+			{badStat, 1, null, "stat id out of range"},
+			{0, null, null, "input number was null"},
+			{0, 1, null, "input number was null"},
+		} {
+			sf := &ScriptFile{
+				Name:             "[stat,order]",
+				Opcodes:          []Opcode{OpPushConstantInt, OpPushConstantInt, OpPushConstantInt, op, OpReturn},
+				IntOperands:      []int32{tc.stat, tc.constant, tc.percent, 0, 0},
+				StringOperands:   []string{"", "", "", "", ""},
+				InstructionCount: 5,
+			}
+			state := Init(sf, &mockPlayer{}, false, nil, nil)
+			err := Execute(state)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%v(stat=%d, constant=%d, percent=%d): err = %v, want it to contain %q",
+					op, tc.stat, tc.constant, tc.percent, err, tc.want)
+			}
+		}
+	}
+}
