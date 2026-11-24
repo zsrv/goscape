@@ -49,6 +49,14 @@ type PlayerLookup interface {
 	// shape (world coords, not zone-index; ZoneMap.Get masks internally).
 	// Empty/nil slice on miss. Used by MAP_PLAYERCOUNT (NAI-35).
 	ZonePlayers(level, zoneX, zoneZ int) []ActivePlayer
+
+	// ZonePlayerCursor opens a live walk over the valid players of the
+	// zone at (level, zoneX, zoneZ): TS Zone.getAllPlayersSafe(true)
+	// (Zone.ts:411-417) as a resumable cursor. See ZoneCursor for the
+	// contract. The zone must not be read before the cursor's first Next.
+	// Never nil; an off-grid zone is an empty walk. Used by the HUNTALL /
+	// HUNTNEXT iterator.
+	ZonePlayerCursor(level, zoneX, zoneZ int) ZoneCursor[ActivePlayer]
 }
 
 // WorldVars is the minimal surface that pkg/script needs from the
@@ -154,14 +162,22 @@ type WorldVars interface {
 	// TS World.getObj consumed via OBJ_FIND. NAI-154.
 	GetObj(level, x, z, objId, receiverUID int) ActiveObj
 
-	// ZoneObjs returns every obj in the zone owning (level, zoneX, zoneZ),
-	// in storage order, without per-tile or per-receiver filtering. The
-	// zoneX/zoneZ params are coord-grid coords (not zone indices) — the
-	// implementation does the >>3 shift internally. The caller
-	// (OBJ_FINDNEXT) applies its own validity gates as needed. Mirrors TS
-	// Zone.getAllObjsSafe(true) consumed by ObjIterator.generator
-	// (ScriptIterators.ts:400). Empty/nil slice on miss. NAI-154.
+	// ZoneObjs returns the valid objs of the zone owning (level, zoneX,
+	// zoneZ) as one slice, last-added first (TS Zone.getAllObjsSafe(true)),
+	// without per-tile or per-receiver filtering. The zoneX/zoneZ params are
+	// coord-grid coords (not zone indices) — the implementation does the >>3
+	// shift internally. Empty/nil slice on miss. NAI-154. ObjIterator no
+	// longer reads it: an iterator that outlives its instruction walks
+	// ZoneObjCursor.
 	ZoneObjs(level, zoneX, zoneZ int) []ActiveObj
+
+	// ZoneObjCursor opens a live walk over the valid objs of the zone
+	// owning (level, zoneX, zoneZ): TS Zone.getAllObjsSafe(true)
+	// (Zone.ts:435-441) as a resumable cursor. See ZoneCursor for the
+	// contract. The zone must not be read before the cursor's first Next.
+	// Never nil; an off-grid zone is an empty walk. Used by the
+	// OBJ_FINDALLZONE / OBJ_FINDNEXT iterator.
+	ZoneObjCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveObj]
 
 	// LookupPlayerByUID resolves a packed Player UID to the matching
 	// ActivePlayer, or nil if no logged-in player has that UID. Used by
@@ -248,12 +264,22 @@ type NpcLookup interface {
 	FindClosestNpcByCategory(level, x, z, dist, cat, huntvis int) ActiveNpc
 
 	// ZoneNpcs returns all NPCs subscribed to the zone at (level, zoneX, zoneZ),
-	// filtered by IsValid. Mirrors TS Zone.getAllNpcsSafe(true) consumed by
-	// NpcIterator.generator (ScriptIterators.ts:330,341). zoneX/zoneZ are
-	// coord-grid coords (not zone indices); the impl converts via
+	// filtered by IsValid, as one slice. Mirrors TS Zone.getAllNpcsSafe(true)
+	// consumed by NpcIterator.generator (ScriptIterators.ts:330,341). zoneX/zoneZ
+	// are coord-grid coords (not zone indices); the impl converts via
 	// ZoneMap.Get which masks internally. Empty/nil slice on miss.
-	// No error path. Used by NPC_FINDALL/FINDALLANY/FINDALLZONE iterators.
+	// No error path. Used by NpcIterator.Drain — the scans that run inside one
+	// instruction (NPC_FIND, NPC_FINDCAT, NPC_HUNT, NPC_FINDEXACT), where a
+	// slice taken on zone entry cannot differ from the live walk. Iterators
+	// that outlive the instruction walk ZoneNpcCursor instead.
 	ZoneNpcs(level, zoneX, zoneZ int) []ActiveNpc
+
+	// ZoneNpcCursor opens a live walk over the valid NPCs of the zone at
+	// (level, zoneX, zoneZ): TS Zone.getAllNpcsSafe(true) (Zone.ts:423-429)
+	// as a resumable cursor. See ZoneCursor for the contract. The zone must
+	// not be read before the cursor's first Next. Never nil; an off-grid
+	// zone is an empty walk. Used by every NpcIterator.
+	ZoneNpcCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveNpc]
 
 	// FindNpcByUID resolves a packed NPC UID `(typeId<<16)|nid` to the
 	// matching ActiveNpc. The lookup verifies BOTH the slot has a live
@@ -421,27 +447,27 @@ type ScriptState struct {
 
 	// npcIterator holds the active NPC_FIND iterator state. Set by
 	// FINDALL/FINDALLANY/FINDALLZONE; consumed by FINDNEXT. Lifetime is
-	// single-tick — Stale() check enforced at FINDNEXT against
-	// s.World.CurrentTick(). Nil = no active iterator. Mirrors TS
+	// single-tick — enforced inside NpcIterator.Next, the TS way (see
+	// ErrOldIterator). Nil = no active iterator. Mirrors TS
 	// ScriptState.npcIterator (ScriptState.ts:125). Lowercase = package-
 	// private; handlers in pkg/script access directly. NAI-33.
 	npcIterator *NpcIterator
 
 	// locIterator holds the active LOC_FIND iterator state. Set by
 	// LOC_FINDALLZONE; consumed by LOC_FINDNEXT. Lifetime is single-tick
-	// — Stale() check enforced at FINDNEXT against s.World.CurrentTick().
+	// — enforced inside LocIterator.Next (see ErrOldIterator).
 	// Nil = no active iterator. Mirrors TS ScriptState.locIterator. NAI-119.
 	locIterator *LocIterator
 
 	// objIterator holds the active OBJ_FIND iterator state. Set by
 	// OBJ_FINDALLZONE; consumed by OBJ_FINDNEXT. Lifetime is single-tick —
-	// Stale() check enforced at FINDNEXT against s.World.CurrentTick().
+	// enforced inside ObjIterator.Next (see ErrOldIterator).
 	// Nil = no active iterator. Mirrors TS ScriptState.objIterator. NAI-154.
 	objIterator *ObjIterator
 
 	// playerIterator holds the active player hunt-command iterator. Set
-	// by HUNTALL; consumed by HUNTNEXT. Single-tick lifetime — Stale()
-	// enforced by the consumer. Mirrors TS ScriptState.playerIterator
+	// by HUNTALL; consumed by HUNTNEXT. Single-tick lifetime — enforced
+	// inside PlayerIterator.Next (see ErrOldIterator). Mirrors TS ScriptState.playerIterator
 	// (ScriptState.ts:124 @2e3bcf43, IterableIterator<Player>).
 	//
 	// 2e3bcf43 (254 pin-advance): the 244-era untyped huntIterator

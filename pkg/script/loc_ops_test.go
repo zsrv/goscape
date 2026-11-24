@@ -83,6 +83,12 @@ func (f *fakeLocOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc {
 	return f.inZoneSafe
 }
 
+// ZoneLocCursor walks f.inZoneSafe (already valid-only, in yield order), read
+// at the first Next.
+func (f *fakeLocOps) ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc] {
+	return lazySliceCursor(func() []ActiveLoc { return f.inZoneSafe })
+}
+
 func (f *fakeLocOps) GetLoc(level, x, z, typ int) ActiveLoc {
 	f.getLocCalls = append(f.getLocCalls, getLocCall{level, x, z, typ})
 	return f.getLocReturn

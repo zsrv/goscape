@@ -403,6 +403,7 @@ func handleObjFindAllZone(s *ScriptState) error {
 	if s.World == nil {
 		return nil
 	}
+	s.objIterator.Close() // release the walk being replaced
 	s.objIterator = NewZoneObjIterator(s.World, s.World.CurrentTick(), level, x, z)
 	return nil
 }
@@ -411,7 +412,9 @@ func handleObjFindAllZone(s *ScriptState) error {
 // ObjIterator and either sets the active obj slot + pushes 1 on hit, or
 // pushes 0 on miss / nil-iterator. Mirrors TS ObjOps.ts:191-201.
 //
-// Stale-iterator semantics mirror LOC_FINDNEXT — return error on stale.
+// Stale-iterator semantics mirror LOC_FINDNEXT — the error comes from
+// ObjIterator.Next, only in a later tick with a valid obj still to offer
+// (ScriptIterators.ts:401-403; see ErrOldIterator).
 // Pointer-set: setActiveObjSlot threads IntOperand 0/1 per TS
 // state.pointerAdd(ActiveObj[intOperand]).
 func handleObjFindNext(s *ScriptState) error {
@@ -420,10 +423,10 @@ func handleObjFindNext(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	if it.Stale(s.World.CurrentTick()) {
-		return fmt.Errorf("OBJ_FINDNEXT: tried to use an old iterator. Create a new iterator instead.")
+	obj, ok, err := it.Next(s.World.CurrentTick())
+	if err != nil {
+		return fmt.Errorf("OBJ_FINDNEXT: %w", err)
 	}
-	obj, ok := it.Next()
 	if !ok {
 		s.PushInt(0)
 		return nil

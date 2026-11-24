@@ -1163,7 +1163,7 @@ func TestObjFindNextExhaustionPushesZero(t *testing.T) {
 	w := newObjIterTestWorld([]ActiveObj{obj})
 	iter := NewZoneObjIterator(w, 100, 0, 3200, 3300)
 	// Drain.
-	if _, ok := iter.Next(); !ok {
+	if _, ok, _ := iter.Next(noTick); !ok {
 		t.Fatal("setup: iterator should yield once")
 	}
 	s := newObjFindNextState(t, 100, iter, 0)
