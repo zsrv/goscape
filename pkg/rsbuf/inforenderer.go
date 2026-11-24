@@ -94,12 +94,13 @@ func msgAnim(anim, delay int32) []byte {
 
 // msgSay: PlayerInfoSay / NpcInfoSay (messages.ts:82-96, 262-276), a
 // newline-terminated string. TS writes one byte per character
-// (`charCodeAt(i) & 0xff`, rsbuf/packet.ts:36-41); say holds the text one
-// byte per character already, so its bytes go out as they are.
+// (`charCodeAt(i) & 0xff`, rsbuf/packet.ts:36-41), which is what
+// packet.PJStr does for a Go string, whether it holds text or bytes read
+// off the wire; see its doc comment.
 func msgSay(say string) []byte {
-	out := make([]byte, 0, len(say)+1)
-	out = append(out, say...)
-	return append(out, 10)
+	out := packet.NewPacket(make([]byte, 0, len(say)+1))
+	out.PJStrLF(say)
+	return out.Data
 }
 
 // msgDamage: PlayerInfoDamage / NpcInfoDamage (messages.ts:98-120,
