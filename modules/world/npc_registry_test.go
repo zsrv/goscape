@@ -437,10 +437,8 @@ func TestResetEntityForRespawnInvokesUnfocus(t *testing.T) {
 // resetDefaults (Npc.ts:412-422 @2e3bcf43) clears target/targetOp/apRange/
 // apRangeCalled/targetSubject/timerInterval — the faceEntity/mask tail was
 // REMOVED by ee28c1aa (facing is derived per-turn by setFaceEntity()).
-// goscape's (n *Npc).resetDefaults() is the NAI-11-stripped subset
-// (target/targetOp only); the apRange/apRangeCalled/targetSubject/
-// timerInterval resets the stripped subset omits must be re-applied inline
-// by resetEntityForRespawn so the respawn surface reaches full TS-fidelity.
+// (n *Npc).resetDefaults() is the full port of that function, so the
+// respawn surface reaches TS fidelity through the one call.
 func TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity(t *testing.T) {
 	s := newTestServer(t)
 	typ := &objtype.NpcType{
