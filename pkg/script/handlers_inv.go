@@ -50,6 +50,21 @@ func resolveInvOrErr(s *ScriptState, typeID int, op string) (*inventory.Inventor
 	return inv, nil
 }
 
+// invGetSlot ports the slot half of TS Player.invGetSlot (Player.ts:1526-1537):
+// a slot outside the container throws 'invGetSlot: Invalid slot: N', which
+// aborts the script; an in-range slot returns its item, or nil when empty.
+// Inventory.validSlot is `slot >= 0 && slot < capacity` (Inventory.ts:229-231).
+//
+// inventory.Get alone cannot stand in for it: its bounds guard turns an
+// out-of-range slot into nil, which is how INV_GETOBJ / INV_GETNUM used to
+// answer -1 / 0 and INV_DELSLOT used to succeed where TS aborts.
+func invGetSlot(inv *inventory.Inventory, slot int, op string) (*inventory.Item, error) {
+	if !inv.ValidSlot(slot) {
+		return nil, fmt.Errorf("%s: invGetSlot: Invalid slot: %d", op, slot)
+	}
+	return inv.Get(slot), nil
+}
+
 // selectProtectedActivePlayerSlot returns the slot-routed protect-flag
 // for the current opcode's intOperand, mirroring TS's
 // `ProtectedActivePlayer[state.intOperand]` (ScriptPointer.ts:39) — a
@@ -109,7 +124,9 @@ func handleInvTotal(s *ScriptState) error {
 }
 
 // handleInvGetObj (INV_GETOBJ) pops [inv, slot] and pushes the obj id
-// at that slot, or -1 if the slot is empty / out of range.
+// at that slot, or -1 if the slot is empty. An out-of-range slot aborts the
+// script: TS reads through Player.invGetSlot (InvOps.ts:278-283), which throws
+// 'invGetSlot: Invalid slot'.
 func handleInvGetObj(s *ScriptState) error {
 	slot := s.PopInt()
 	typeID := s.PopInt()
@@ -120,7 +137,10 @@ func handleInvGetObj(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	it := inv.Get(slot)
+	it, err := invGetSlot(inv, slot, "INV_GETOBJ")
+	if err != nil {
+		return err
+	}
 	if it == nil {
 		s.PushInt(-1)
 		return nil
@@ -130,7 +150,8 @@ func handleInvGetObj(s *ScriptState) error {
 }
 
 // handleInvGetNum (INV_GETNUM) pops [inv, slot] and pushes the count at
-// that slot, or 0 if the slot is empty / out of range.
+// that slot, or 0 if the slot is empty. An out-of-range slot aborts the
+// script, as for INV_GETOBJ (InvOps.ts:270-275 → Player.invGetSlot).
 func handleInvGetNum(s *ScriptState) error {
 	slot := s.PopInt()
 	typeID := s.PopInt()
@@ -141,7 +162,10 @@ func handleInvGetNum(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	it := inv.Get(slot)
+	it, err := invGetSlot(inv, slot, "INV_GETNUM")
+	if err != nil {
+		return err
+	}
 	if it == nil {
 		s.PushInt(0)
 		return nil
@@ -571,8 +595,13 @@ func handleInvDel(s *ScriptState) error {
 }
 
 // handleInvDelSlot (INV_DELSLOT) ports TS InvOps.ts:144-159. Pops
-// [inv, slot] and clears that slot. Out-of-range slots are silently
-// ignored by inventory.Delete (matches TS).
+// [inv, slot] and clears that slot.
+//
+// TS reads the slot through Player.invGetSlot first (InvOps.ts:153), so an
+// out-of-range slot throws 'invGetSlot: Invalid slot' and aborts the script,
+// and an EMPTY slot returns before invDelSlot is reached (InvOps.ts:154-156):
+// nothing is written and the slot is not marked dirty, so no inventory update
+// is transmitted for it.
 //
 // Validator chain (NAI-131): InvTypeValid → protect/scope.
 func handleInvDelSlot(s *ScriptState) error {
@@ -601,6 +630,13 @@ func handleInvDelSlot(s *ScriptState) error {
 	if inv == nil {
 		return fmt.Errorf("INV_DELSLOT: no inv for type %d", typeID)
 	}
+	it, err := invGetSlot(inv, slot, "INV_DELSLOT")
+	if err != nil {
+		return err
+	}
+	if it == nil {
+		return nil
+	}
 	inv.Delete(slot)
 	return nil
 }
@@ -608,8 +644,10 @@ func handleInvDelSlot(s *ScriptState) error {
 // handleInvSetSlot (INV_SETSLOT) ports TS InvOps.ts:600-616. Pops
 // [inv, slot, obj, count] (popInts(4) order — count on top). Validates
 // via TS check chain, enforces protect/scope and dummyitem gates, then
-// replaces the slot with {obj, count}. Out-of-range slot is silently
-// ignored by inv.Set (matches TS Inventory.set behavior).
+// replaces the slot with {obj, count}. An out-of-range slot aborts the script:
+// TS writes through Player.invSet (InvOps.ts:612), which throws
+// 'invSet: Invalid slot' (Player.ts:1563-1565) — after every validator and
+// gate above it, so those errors still win.
 //
 // Validator chain (NAI-131): InvTypeValid → ObjTypeValid → ObjStackValid
 // → protect/scope → dummyitem.
@@ -652,6 +690,9 @@ func handleInvSetSlot(s *ScriptState) error {
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_SETSLOT: no inv for type %d", typeID)
+	}
+	if !inv.ValidSlot(slot) {
+		return fmt.Errorf("INV_SETSLOT: invSet: Invalid slot: %d", slot)
 	}
 	inv.Set(slot, &inventory.Item{Id: obj, Count: count})
 	return nil
@@ -848,9 +889,14 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 	if toInv == nil {
 		return fmt.Errorf("INV_MOVEFROMSLOT: no inv for to-type %d", toTypeID)
 	}
+	// TS Player.invMoveFromSlot (Player.ts:1692-1699): both inventories are
+	// resolved first, then the slot is range-checked, then an empty slot throws.
+	if !fromInv.ValidSlot(fromSlot) {
+		return fmt.Errorf("INV_MOVEFROMSLOT: invMoveFromSlot: Invalid from slot: %d", fromSlot)
+	}
 	it := fromInv.Get(fromSlot)
 	if it == nil {
-		return fmt.Errorf("INV_MOVEFROMSLOT: from slot %d empty", fromSlot)
+		return fmt.Errorf("INV_MOVEFROMSLOT: invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
 	}
 	id, cnt := it.Id, it.Count
 	fromInv.Delete(fromSlot)
@@ -1026,7 +1072,14 @@ func handleInvDropSlot(s *ScriptState) error {
 	if inv == nil {
 		return fmt.Errorf("INV_DROPSLOT: inv unresolved (id=%d)", invID)
 	}
-	it := inv.Get(slot)
+	// TS InvOps.ts:224-227 — Player.invGetSlot throws 'Invalid slot' for a
+	// slot outside the container; only an in-range empty slot is '$slot is
+	// empty'. The slot is therefore in range for the invDel below, whose own
+	// beginSlot check (Player.ts:1577-1579) can never fire from here.
+	it, err := invGetSlot(inv, slot, "INV_DROPSLOT")
+	if err != nil {
+		return err
+	}
 	if it == nil {
 		return fmt.Errorf("INV_DROPSLOT: $slot is empty (slot=%d)", slot)
 	}
@@ -1097,7 +1150,11 @@ func handleInvDropSlot(s *ScriptState) error {
 // handleInvMoveToSlot (INV_MOVETOSLOT) ports TS InvOps.ts:353-368. Pops
 // [fromInv, toInv, fromSlot, toSlot] (popInts(4) — toSlot on top) and
 // swaps the two slot contents (nil-safe both directions). Matches TS
-// Player.invMoveToSlot.
+// Player.invMoveToSlot (Player.ts:1647-1679), including its two range checks:
+// an out-of-range fromSlot throws 'Invalid from slot', then an out-of-range
+// toSlot throws 'Invalid to slot', and either aborts the script before
+// anything is written. Without them an out-of-range fromSlot read as "empty"
+// and DELETED the item at toSlot (and vice versa).
 //
 // Validator chain (NAI-131): from-InvTypeValid → to-InvTypeValid →
 // from-protect/scope → to-protect/scope.
@@ -1145,13 +1202,20 @@ func handleInvMoveToSlot(s *ScriptState) error {
 		}
 	}
 
+	// Order as in TS: from inventory, from slot, to inventory, to slot.
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVETOSLOT: no inv for from-type %d", fromTypeID)
 	}
+	if !fromInv.ValidSlot(fromSlot) {
+		return fmt.Errorf("INV_MOVETOSLOT: invMoveToSlot: Invalid from slot: %d", fromSlot)
+	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
 		return fmt.Errorf("INV_MOVETOSLOT: no inv for to-type %d", toTypeID)
+	}
+	if !toInv.ValidSlot(toSlot) {
+		return fmt.Errorf("INV_MOVETOSLOT: invMoveToSlot: Invalid to slot: %d", toSlot)
 	}
 	// Snapshot both ends; Set/Delete may rewrite the original slot when
 	// from == to, so copy the item fields out first.
@@ -2039,7 +2103,12 @@ func handleBothDropSlot(s *ScriptState) error {
 		return fmt.Errorf("BOTH_DROPSLOT: fromPlayer inv missing")
 	}
 
-	it := inv.Get(slot)
+	// TS InvOps.ts:693-696 — fromPlayer.invGetSlot throws 'Invalid slot' for a
+	// slot outside the container, before the '$slot is empty' test.
+	it, err := invGetSlot(inv, slot, "BOTH_DROPSLOT")
+	if err != nil {
+		return err
+	}
 	if it == nil {
 		return fmt.Errorf("BOTH_DROPSLOT: $slot is empty (slot=%d)", slot)
 	}
