@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -447,6 +448,14 @@ type Player struct {
 	// validation (S6p closure of S6m-D3 / S6o-D3). Nil until first
 	// listener registers; safe to read, range, len-check while nil.
 	invListeners map[int]InventoryListener
+	// invListenerOrder is the order of TS's `invListeners: InventoryListener[]`
+	// (Player.ts:328 @2e3bcf43): the coms of invListeners, oldest first.
+	// invListenOnCom appends (after splicing out an existing listener on the
+	// same com), invStopListenOnCom splices. The map stays the lookup index;
+	// this slice is what every TS loop over the array iterates — updateInvs
+	// (so inventory packets leave in a fixed order), refreshInvs and
+	// clearComListeners. Read it through invListenerComs().
+	invListenerOrder []int
 
 	// === scenery-window state (sub-spec 3a) ===
 	// buildArea mirrors TS Player.buildArea (Player.ts:320) — a
@@ -933,7 +942,11 @@ func (p *Player) updateInvs() {
 	srv := p.client.server
 	runWeightChanged := false // NEW: TS NetworkPlayer.ts:338
 	firstSeen := false        // NEW: TS NetworkPlayer.ts:339
-	for com, l := range p.invListeners {
+	// TS NetworkPlayer.updateInvs iterates the invListeners ARRAY by index
+	// (NetworkPlayer.ts:347-348 @2e3bcf43). Ranging the map sent the
+	// UPDATE_INV_* packets in a different order every tick.
+	for _, com := range p.invListenerComs() {
+		l := p.invListeners[com]
 		var self script.ActivePlayer
 		if l.Source == -1 {
 			// SCOPE_SHARED listener — invLookupView.Get ignores self for shared.
@@ -1441,6 +1454,11 @@ func (p *Player) invListenOnCom(invType, com, source int) {
 	if p.invListeners == nil {
 		p.invListeners = make(map[int]InventoryListener)
 	}
+	// TS: `const sameCom = findIndex(l => l.com === com); if (sameCom !== -1)
+	// splice(sameCom, 1);` then push — a com that changes inventory type
+	// moves to the END of the array (Player.ts:1499-1509).
+	p.invListenerOrder = slices.DeleteFunc(p.invListenerComs(), func(c int) bool { return c == com })
+	p.invListenerOrder = append(p.invListenerOrder, com)
 	p.invListeners[com] = InventoryListener{
 		Type:      invType,
 		Com:       com,
@@ -1463,22 +1481,55 @@ func (p *Player) invStopListenOnCom(com int) {
 	if _, ok := p.invListeners[com]; !ok {
 		return
 	}
+	p.invListenerOrder = slices.DeleteFunc(p.invListenerComs(), func(c int) bool { return c == com })
 	delete(p.invListeners, com)
 	sendUpdateInvStopTransmit(p, com)
 }
 
-// clearComListeners removes every inv-listener whose Component.RootLayer
-// equals rootCom and writes UpdateInvStopTransmit per removal. No-op
+// invListenerComs returns the coms of p.invListeners in TS array order
+// (see invListenerOrder). The returned slice IS p.invListenerOrder; a caller
+// that removes listeners while walking it must index it live, as TS does.
+//
+// Listeners are meant to be added and removed only through invListenOnCom /
+// invStopListenOnCom, which keep the two in step. Should the map have been
+// written directly — test fixtures do — the order is repaired first: coms no
+// longer in the map are dropped and unknown ones appended in ascending order.
+func (p *Player) invListenerComs() []int {
+	inSync := len(p.invListenerOrder) == len(p.invListeners)
+	if inSync {
+		for _, com := range p.invListenerOrder {
+			if _, ok := p.invListeners[com]; !ok {
+				inSync = false
+				break
+			}
+		}
+	}
+	if !inSync {
+		p.invListenerOrder = slices.DeleteFunc(p.invListenerOrder, func(c int) bool {
+			_, ok := p.invListeners[c]
+			return !ok
+		})
+		var missing []int
+		for com := range p.invListeners {
+			if !slices.Contains(p.invListenerOrder, com) {
+				missing = append(missing, com)
+			}
+		}
+		slices.Sort(missing)
+		p.invListenerOrder = append(p.invListenerOrder, missing...)
+	}
+	return p.invListenerOrder
+}
+
+// clearComListeners removes the inv-listeners whose Component.RootLayer
+// equals rootCom and writes UpdateInvStopTransmit per removal — in TS's
+// index-loop way, which skips the listener after each one it removes. No-op
 // when rootCom is -1 (slot was unset; mirrors TS L729-731). No-op when
 // the player has no Server bound (goscape defensive; TS skips this
 // check since TS Components are a global singleton — Component.get is
 // always reachable).
 //
 // Mirrors TS Player.ts:728-739. Closes NAI-53-D-CLEARCOMLISTENERS-PER-SLOT.
-//
-// Iteration safety: Go's spec guarantees `delete` during `range` over a
-// map is well-defined — deleted keys are not re-yielded. Calling
-// invStopListenOnCom (which deletes) inside the range loop is safe.
 func (p *Player) clearComListeners(rootCom int) {
 	if rootCom == -1 {
 		return
@@ -1487,7 +1538,22 @@ func (p *Player) clearComListeners(rootCom int) {
 		return
 	}
 	s := p.client.server
-	for com := range p.invListeners {
+	// TS Player.clearComListeners (Player.ts:753-758 @2e3bcf43):
+	//
+	//	for (let i = 0; i < this.invListeners.length; i++) {
+	//	    const { com } = this.invListeners[i];
+	//	    if (Component.get(com).rootLayer === root) { this.invStopListenOnCom(com); }
+	//	}
+	//
+	// invStopListenOnCom splices the array the loop is indexing, so the
+	// listener that slides into slot i is skipped by the i++: of two
+	// ADJACENT listeners under the same root, only the first is removed and
+	// the client is only told to stop transmitting that one. That is
+	// upstream's behaviour and it is reproduced here by indexing the live
+	// slice; goscape used to remove every match.
+	p.invListenerComs() // repair the order before indexing it live
+	for i := 0; i < len(p.invListenerOrder); i++ {
+		com := p.invListenerOrder[i]
 		c := s.lookupComponent(com)
 		if c == nil {
 			// goscape defensive; TS assumes Component.get(com) is non-nil.

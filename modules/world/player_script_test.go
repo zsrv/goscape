@@ -2683,3 +2683,29 @@ func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
 		t.Errorf("waypointIndex: got %d, want -1 (waypoints cleared)", p.waypointIndex)
 	}
 }
+
+// TestAddXP_Int32WrapBeforeCap pins TS Player.addXp (Player.ts:1829-1834
+// @2e3bcf43):
+//
+//	this.stats[stat] += xp * multi;                       // Int32Array store
+//	if (this.stats[stat] > 2_000_000_000) { this.stats[stat] = 2_000_000_000; }
+//
+// The sum is stored modulo 2^32 before the cap is tested, so the cap only
+// catches totals in (2_000_000_000, 2^31-1]; a larger total wraps negative.
+// Expected values are `new Int32Array([cur])[0] += xp` under bun.
+func TestAddXP_Int32WrapBeforeCap(t *testing.T) {
+	for _, tc := range []struct{ cur, xp, want int32 }{
+		{1_999_999_000, 5_000, 2_000_000_000},        // over the cap, no wrap: capped
+		{2_000_000_000, 147_483_647, 2_000_000_000},  // exactly 2^31-1: capped
+		{2_000_000_000, 147_483_648, -2_147_483_648}, // 2^31: wraps
+		{2_000_000_000, 200_000_000, -2_094_967_296}, // wraps
+		{1_000, 500, 1_500},
+	} {
+		p, _ := newTestPlayer(t)
+		p.stats[0] = tc.cur
+		p.AddXP(0, int(tc.xp), false)
+		if p.stats[0] != tc.want {
+			t.Errorf("stats %d + xp %d: got %d, want %d", tc.cur, tc.xp, p.stats[0], tc.want)
+		}
+	}
+}

@@ -87,7 +87,23 @@ func (p *Player) unsetMapFlag() {
 //     written, MaskFaceCoord ORed. Mirrors (*Npc).SetInteraction at
 //     modules/world/npc_interaction.go:657-666.
 //   - Loc/Obj target + InteractionScript: instant=false — faceAngle only.
-func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int) {
+func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int) bool {
+	// TS PathingEntity.setInteraction (PathingEntity.ts:526-529 @2e3bcf43):
+	//
+	//	if (!target.isValid(this instanceof Player ? this.hash64 : undefined)) {
+	//	    return false;
+	//	}
+	//
+	// An interaction is never set on a target that is already invalid — a
+	// dead or delayed npc, a removed loc, an obj that has been picked up or
+	// is not visible to this player, a player who is logging out or
+	// invisible. goscape set it regardless and relied on next tick's
+	// validateTarget to clear it, by which time the click had already
+	// cancelled whatever the player was doing and started them walking.
+	if !p.targetIsValid(target) {
+		return false
+	}
+
 	p.target = target
 	p.targetOp = op
 	// TS PathingEntity.ts:520 truthy: com=0 → -1. Lookup-side checks
@@ -171,6 +187,7 @@ func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int
 		p.targetX = fx
 		p.targetZ = fz
 	}
+	return true
 }
 
 // validateTarget enforces per-tick target validity for the player
@@ -214,12 +231,17 @@ func (p *Player) validateTarget() bool {
 	}
 
 	// Gate 3: target.isValid(hash64) (TS L1197).
-	switch t := p.target.(type) {
+	return p.targetIsValid(p.target)
+}
+
+// targetIsValid is TS `target.isValid(this.hash64)` for a player looking at
+// target — shared by SetInteraction's entry gate and validateTarget.
+func (p *Player) targetIsValid(target entity) bool {
+	switch t := target.(type) {
+	case nil:
+		return false
 	case *Npc:
-		// TS Npc.isValid (Npc.ts:370-375): !delayed && isActive. goscape's
-		// Npc.IsValid() now mirrors this exactly (npc.go:453), so the
-		// spelled-out check below is redundant defense in depth — kept for
-		// readability at the gate 4 call site shared with (*Npc).validateTarget.
+		// TS Npc.isValid (Npc.ts:370-375): !delayed && isActive.
 		return !t.dead && !t.delayed
 	case *entitypkg.Obj:
 		// TS Obj.isValid(hash64) (Obj.ts:52-62): private-reveal + count.
@@ -227,7 +249,7 @@ func (p *Player) validateTarget() bool {
 	default:
 		// Player → !loggingOut && visibility==DEFAULT && isActive;
 		// Loc/other → intrinsic isActive (TS Entity.isValid base).
-		return p.target.IsValid()
+		return target.IsValid()
 	}
 }
 

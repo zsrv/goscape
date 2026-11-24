@@ -71,7 +71,14 @@ func (p *Player) resolveMovement() {
 	// Gate body explicitly clears walkDir/runDir to avoid stale prior-tick
 	// values bleeding into the current tick's outbound info block (the
 	// existing "no waypoints" branch below sets the same pattern).
-	if p.moveClickRequest && p.Busy() && (len(p.queue) > 0 || len(p.engineQueue) > 0) {
+	//
+	// `this.queue.head() != null` is the PRIMARY queue: TS keeps weak
+	// entries in a separate weakQueue (Player.ts:677 @2e3bcf43), goscape
+	// keeps them in p.queue with Type == QueueWeak. Counting them here
+	// froze a player who clicked to walk with a modal open and only a weak
+	// script queued, where TS lets them walk (and the walk then closes the
+	// modal and clears the weak queue).
+	if p.moveClickRequest && p.Busy() && (p.hasPrimaryQueue() || len(p.engineQueue) > 0) {
 		p.walkDir = -1
 		p.runDir = -1
 		return
