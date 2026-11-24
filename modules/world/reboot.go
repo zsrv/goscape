@@ -65,15 +65,22 @@ func (s *Server) shutdownTicksRemaining() int {
 // && s.currentTick >= s.shutdownTick. Mirrors TS World.processShutdown
 // (World.ts:1198-1226). NAI-182.
 func (s *Server) processShutdown() {
-	// (a) For every connected player, request logout. TS calls
-	// player.logout() + player.client.close() inline; goscape reuses
-	// the existing logout machinery (processLogouts drain path) by
-	// flagging p.loggingOut. The current tick's processLogouts will
-	// then run the standard logout sequence.
+	// (a) TS World.processShutdown (World.ts:1208-1214 @1d25566c):
+	//
+	//	for (const player of this.playerLoop.all()) {
+	//	    if (isClientConnected(player)) { player.logout(); player.client.close(); }
+	//	}
+	//
+	// Every client is logged out and disconnected. Removing the players is
+	// processLogouts' job: its `if (this.shutdown || ...)` arm sets
+	// loggingOut and FORCES the logout past preventLogoutUntil
+	// (World.ts:743-746). goscape used to set loggingOut here instead,
+	// without the force — so during a shutdown a player in combat stayed
+	// connected and playing until their combat timer ran out.
 	for p := range s.players.all() {
-		if p.client != nil {
-			p.loggingOut = true
+		if isClientConnected(p) {
 			p.setCloseReason(closeReasonCodeShutdown)
+			logoutAndClose(p)
 		}
 	}
 

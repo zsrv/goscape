@@ -140,21 +140,59 @@ func TestIsPendingShutdown_AndTicksRemaining(t *testing.T) {
 	}
 }
 
-// TestProcessShutdown_MarksAllConnectedPlayersForLogout verifies that
-// processShutdown sets loggingOut on every player with a live client. NAI-182 B5.
-func TestProcessShutdown_MarksAllConnectedPlayersForLogout(t *testing.T) {
+// TestProcessShutdown_LogsOutAndClosesEveryClient pins TS
+// World.processShutdown (World.ts:1208-1214 @1d25566c): every connected
+// client is sent the logout packet and has its socket closed. It does NOT
+// set loggingOut — removing the player is processLogouts' job (next test).
+func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.slot = 1
 	s.players.set(1, p)
-	go io.Copy(io.Discard, cc)
+	drained := drainConn(t, cc)
 
 	s.shutdownTick = s.currentTick
 	s.processShutdown()
 
-	if !p.loggingOut {
-		t.Errorf("player slot=%d: loggingOut not set after processShutdown", p.slot)
+	if got := <-drained; len(got) != 1 {
+		t.Errorf("client received %d bytes, want the 1-byte logout packet", len(got))
+	}
+	if isClientConnected(p) {
+		t.Error("client still connected after processShutdown")
+	}
+	if p.loggingOut {
+		t.Error("loggingOut set by processShutdown; TS leaves that to processLogouts' shutdown arm")
+	}
+}
+
+// TestProcessLogouts_ShutdownForcesPastPreventLogout pins TS
+// World.processLogouts' `if (this.shutdown || ...) { player.loggingOut =
+// true; force = true; }` (World.ts:743-746): once the world is shutting down
+// a player's preventLogoutUntil no longer protects them.
+func TestProcessLogouts_ShutdownForcesPastPreventLogout(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	p.username = "bob"
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	go io.Copy(io.Discard, cc)
+	p.lastConnected, p.lastResponse = s.currentTick, s.currentTick
+	p.preventLogoutUntil = s.currentTick + 1000 // in combat
+
+	s.processLogouts()
+	if !s.registered(p) {
+		t.Fatal("precondition: no shutdown, preventLogoutUntil running — player must stay")
+	}
+
+	s.shutdownTick = s.currentTick
+	s.processLogouts()
+	if s.registered(p) {
+		t.Error("player still in the world during shutdown; the shutdown arm must force the logout")
 	}
 }
 
