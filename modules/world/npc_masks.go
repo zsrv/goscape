@@ -275,7 +275,11 @@ func (n *Npc) ResetMasks() {
 // mirroring TS PathingEntity.resetPathingEntity (PathingEntity.ts:577-587).
 // Called from processCleanup (tick.go) before ResetMasks.
 //
-// Fields reset here (matching TS L579-586):
+// Fields reset here (matching TS L594-604 @1d25566c):
+//   - moveSpeed = defaultMoveSpeed() (TS L594). This is what ends the INSTANT
+//     speed a level-changing teleport — or the constructor — set, so the npc
+//     can walk again next tick. goscape used to skip it ("no observable
+//     delta") because its updateMovement ignored the speed.
 //   - walkDir = -1, runDir = -1 (TS L579-580; migrated from ResetMasks, NAI-157)
 //   - jump = false (TS L581; rev-274 — now a real wire field, see below)
 //   - tele = false (TS L582)
@@ -289,11 +293,7 @@ func (n *Npc) ResetMasks() {
 // now load-bearing (set by Teleport D5 / validateDistanceWalked, consumed by
 // rsbuf.ComputeNpc, cleared here at end-of-tick).
 //
-// TS fields with no matching reset here (all CONFIRMED-EXCEPTION net-equivalent):
-//   - moveSpeed = defaultMoveSpeed() (TS L578) — moveSpeed IS plumbed on *Npc
-//     (set by ai/script paths, consumed at npc_interaction.go:347) but the per-
-//     tick reset is omitted. Verdict NONE (pathing-10): Go's updateMovement
-//     doesn't gate the WALK-reset path on moveSpeed, so no observable delta.
+// TS fields with no matching reset here:
 //   - interacted (TS L587) — no equivalent field on *Npc (goscape's NPC
 //     interaction model has no `interacted` flag; never read on NPC).
 //
@@ -303,6 +303,7 @@ func (n *Npc) ResetMasks() {
 // interaction path), so the per-tick-vs-event distinction is unobservable today —
 // but this makes the field TS-faithful for when an NPC AP-range read-gate is ported.
 func (n *Npc) resetPathingEntity() {
+	n.moveSpeed = n.defaultMoveSpeed()
 	n.walkDir = -1
 	n.runDir = -1
 	n.jump = false // rev-274: PathingEntity.ts:581 — see doc-block above

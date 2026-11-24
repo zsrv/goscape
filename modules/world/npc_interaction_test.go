@@ -412,7 +412,13 @@ func TestNpcUpdateMovement_StuckDoesNotResetWanderCounter(t *testing.T) {
 	}
 }
 
-func TestNpcUpdateMovementRunConsumesTwoSteps(t *testing.T) {
+// The RUN arm of TS PathingEntity.processMovement (PathingEntity.ts:144-150
+// @1d25566c). Driven through processMovement: Npc.updateMovement sets the
+// speed back to the npc default, WALK, before calling it (Npc.ts:355-357), so
+// an npc never reaches this arm in play — see
+// TestNpcUpdateMovement_SpeedGoesBackToWalk. These three tests used to call
+// updateMovement, which in goscape did not touch the speed.
+func TestNpcProcessMovementRunConsumesTwoSteps(t *testing.T) {
 	s := newServerForScriptTest(t)
 	typ := &objtype.NpcType{}
 	n := NewNpc(1, 42, 100, 100, 0, typ)
@@ -421,10 +427,8 @@ func TestNpcUpdateMovementRunConsumesTwoSteps(t *testing.T) {
 	n.waypoints[0] = coordgrid.PackCoord(0, 105, 100)
 	n.waypointIndex = 0
 
-	moved := n.updateMovement(s)
-
-	if !moved {
-		t.Error("moved: false, want true")
+	if !n.processMovement(s) {
+		t.Error("processMovement: false, want true")
 	}
 	if n.x != 102 {
 		t.Errorf("x: got %d, want 102 (two steps east in run mode)", n.x)
@@ -437,7 +441,7 @@ func TestNpcUpdateMovementRunConsumesTwoSteps(t *testing.T) {
 	}
 }
 
-func TestNpcUpdateMovementRunWithOneWaypointStep(t *testing.T) {
+func TestNpcProcessMovementRunWithOneWaypointStep(t *testing.T) {
 	s := newServerForScriptTest(t)
 	typ := &objtype.NpcType{}
 	n := NewNpc(1, 42, 100, 100, 0, typ)
@@ -446,10 +450,8 @@ func TestNpcUpdateMovementRunWithOneWaypointStep(t *testing.T) {
 	n.waypoints[0] = coordgrid.PackCoord(0, 101, 100) // arrives after 1 step
 	n.waypointIndex = 0
 
-	moved := n.updateMovement(s)
-
-	if !moved {
-		t.Error("moved: false, want true")
+	if !n.processMovement(s) {
+		t.Error("processMovement: false, want true")
 	}
 	if n.x != 101 {
 		t.Errorf("x: got %d, want 101", n.x)
@@ -2014,6 +2016,10 @@ func TestPatrolMode_FreshNpcSameLevelDoesNotForceTeleport(t *testing.T) {
 	if err := s.addNpc(n, -1, true); err != nil {
 		t.Fatalf("addNpc: %v", err)
 	}
+	// The tick it was added in ends: an npc starts at INSTANT speed and
+	// walks only once resetPathingEntity has set its default
+	// (PathingEntity.ts:38, 594 @1d25566c).
+	n.resetPathingEntity()
 
 	n.patrolMode(s)
 
@@ -2744,8 +2750,9 @@ func TestNpcValidateAndAdvanceStep_DoneWaypoint_NoRecursion(t *testing.T) {
 // tile consumes the walk slot on it (no recursion) — walkDir comes back -1,
 // so the run arm (gated on walkDir != -1 per TS processMovement L149) never
 // fires this tick. The next tick covers both remaining waypoints.
-// (Supersedes the pre-rev-254 NAI-176 cross-arm recursion pin.)
-func TestNpcUpdateMovement_RunSpeed_DoneWaypointCostsWalkSlot(t *testing.T) {
+// (Supersedes the pre-rev-254 NAI-176 cross-arm recursion pin.) Driven
+// through processMovement — see TestNpcProcessMovementRunConsumesTwoSteps.
+func TestNpcProcessMovement_RunSpeed_DoneWaypointCostsWalkSlot(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	// Allocate zones so CanTravel returns true.
@@ -2774,10 +2781,7 @@ func TestNpcUpdateMovement_RunSpeed_DoneWaypointCostsWalkSlot(t *testing.T) {
 	n.queueWaypoints(packed)
 
 	// Tick 1: current-tile waypoint consumes the walk slot; no movement.
-	moved := n.updateMovement(s)
-	if moved {
-		t.Fatalf("tick 1: got moved=true, want false (done waypoint costs the slot)")
-	}
+	n.processMovement(s)
 	if n.walkDir != -1 || n.runDir != -1 {
 		t.Fatalf("tick 1: walkDir=%d runDir=%d, want -1/-1", n.walkDir, n.runDir)
 	}
@@ -2786,10 +2790,7 @@ func TestNpcUpdateMovement_RunSpeed_DoneWaypointCostsWalkSlot(t *testing.T) {
 	}
 
 	// Tick 2: walk + run steps cover both remaining waypoints.
-	moved = n.updateMovement(s)
-	if !moved {
-		t.Fatalf("tick 2: got moved=false, want true")
-	}
+	n.processMovement(s)
 	if n.walkDir != int(coordgrid.DirectionEast) {
 		t.Fatalf("tick 2 walkDir: got %d, want East (%d)", n.walkDir, coordgrid.DirectionEast)
 	}
