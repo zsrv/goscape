@@ -135,7 +135,9 @@ func objAddCommon(s *ScriptState, op string, receiverID int) error {
 // handleObjAdd (OBJ_ADD, opcode 3500) drops a private (caller-only) obj
 // at the unpacked coord. Mirrors TS ObjOps.ts:20-55.
 func handleObjAdd(s *ScriptState) error {
-	if s.Self == nil {
+	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
+	// reads state.activePlayer), so that is the slot that must be bound.
+	if s.activePlayer() == nil {
 		return fmt.Errorf("OBJ_ADD: no active player")
 	}
 	if s.World == nil {

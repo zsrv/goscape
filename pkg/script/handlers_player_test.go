@@ -2,6 +2,7 @@ package script
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -7769,4 +7770,72 @@ func TestPTransmogrifyBounds(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRequireActivePlayer_IsOperandAware pins the player gates to the slot
+// the instruction addresses — TS ScriptState.activePlayer picks
+// _activePlayer or _activePlayer2 by intOperand and throws only if THAT one
+// is null (ScriptState.ts:185-191 @1d25566c).
+//
+// The case that matters in content: an NPC-anchored script has no primary
+// player; `.huntnext` binds the secondary, and `.mes` / `.sound_synth` then
+// address it (general sound.rs2 `[proc,.sound_area]`, bloated_toad.rs2
+// `[proc,toad_explode]`). The old slot-0 test aborted those with
+// "no active player".
+func TestRequireActivePlayer_IsOperandAware(t *testing.T) {
+	state := func(operand int32) *ScriptState {
+		return &ScriptState{
+			Script:      &ScriptFile{IntOperands: []int32{operand}},
+			IntStack:    make([]int, StackCapacity),
+			StringStack: make([]string, StackCapacity),
+		}
+	}
+
+	t.Run("dot command with only the secondary bound runs", func(t *testing.T) {
+		s := state(1)
+		victim := &mockPlayer{}
+		s.Self2 = victim
+		s.Pointers = PtrActivePlayer2 // no primary at all
+		s.PushString("boom")
+		if err := handleMes(s); err != nil {
+			t.Fatalf(".mes with only the secondary bound: %v", err)
+		}
+		if len(victim.messages) != 1 || victim.messages[0] != "boom" {
+			t.Errorf("secondary's messages: got %v, want [boom]", victim.messages)
+		}
+	})
+
+	t.Run("dot command with only the primary bound is rejected", func(t *testing.T) {
+		s := state(1)
+		s.Self = &mockPlayer{}
+		s.Pointers = PtrActivePlayer
+		s.PushString("x")
+		if err := handleMes(s); !errors.Is(err, ErrNoActivePlayer) {
+			t.Errorf(".mes with no secondary: got %v, want ErrNoActivePlayer", err)
+		}
+	})
+
+	t.Run("plain command still needs the primary", func(t *testing.T) {
+		s := state(0)
+		s.Self2 = &mockPlayer{}
+		s.Pointers = PtrActivePlayer2
+		s.PushString("x")
+		if err := handleMes(s); !errors.Is(err, ErrNoActivePlayer) {
+			t.Errorf("mes with no primary: got %v, want ErrNoActivePlayer", err)
+		}
+	})
+
+	t.Run("protected gate follows the operand too", func(t *testing.T) {
+		s := state(1)
+		s.Self = &mockPlayer{}
+		s.Self2 = &mockPlayer{}
+		s.Pointers = PtrActivePlayer | PtrActivePlayer2 | PtrProtectedActivePlayer // primary protected only
+		if err := requireProtectedActivePlayer(s, "P_X"); !errors.Is(err, ErrScriptNotProtected) {
+			t.Errorf("dot-protected with only primary protection: got %v, want ErrScriptNotProtected", err)
+		}
+		s.Pointers |= PtrProtectedActivePlayer2
+		if err := requireProtectedActivePlayer(s, "P_X"); err != nil {
+			t.Errorf("dot-protected with secondary protection: %v", err)
+		}
+	})
 }

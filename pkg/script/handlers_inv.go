@@ -27,9 +27,7 @@ import (
 // read/write silently used Self's inv even when the protect-flag gate
 // was checking Self2 (selectProtectedActivePlayerSlot at the call sites)
 // — the gate and the access targeted different players. Now both route
-// through the same intOperand bit. INV_DROPALL's direct s.Inv.Get at
-// L2175 stays s.Self by intent (TS does not assert _activePlayer2 in
-// that handler — see the inline note there).
+// through the same intOperand bit, INV_DROPALL included.
 func resolveInv(s *ScriptState, typeID int) *inventory.Inventory {
 	if s.Inv == nil {
 		return nil
@@ -2157,9 +2155,7 @@ func handleInvDropAll(s *ScriptState) error {
 		return err
 	}
 
-	// Protect gate: ProtectedActivePlayer[intOperand] — only the protect-flag
-	// pointer is operand-routed. The handler operates entirely on s.Self
-	// (slot-0) regardless of operand; TS does not assert _activePlayer2.
+	// Protect gate: ProtectedActivePlayer[intOperand].
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared {
 		protectFlag, err := selectProtectedActivePlayerSlot(s, "INV_DROPALL")
 		if err != nil {
@@ -2173,7 +2169,13 @@ func handleInvDropAll(s *ScriptState) error {
 	if s.Inv == nil {
 		return nil
 	}
-	inv := s.Inv.Get(s.Self, invID)
+	// TS InvOps.ts:735 @1d25566c — `state.activePlayer.getInventory(invType.id)`:
+	// the operand-resolved player, the same one the dropped objs are
+	// attributed to below. This read s.Self on the stated ground that "TS
+	// does not assert _activePlayer2"; TS uses the operand-aware getter
+	// throughout, so `.inv_dropall` would have dropped the PRIMARY player's
+	// inventory in the secondary's name.
+	inv := s.Inv.Get(s.activePlayer(), invID)
 	if inv == nil {
 		return nil
 	}
