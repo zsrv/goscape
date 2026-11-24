@@ -2,6 +2,7 @@ package pack
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -916,6 +917,67 @@ func TestResolveLocModels_RawPlusShapedVariant(t *testing.T) {
 	}
 	if modelFlags[1] != 0x4 {
 		t.Errorf("modelFlags[1] = 0x%x, want 0x4 (shape-suffix variant)", modelFlags[1])
+	}
+}
+
+// TestResolveLocModels_MultiModelShapeSort pins the TS shape sort
+// (LocConfig.ts:350-356): with several source models the resolved list is
+// one shape-ordered run — every centrepiece_straight first, then ascending
+// shape — not per-model groups. Equal shapes keep source-model order
+// (Array.prototype.sort is stable).
+func TestResolveLocModels_MultiModelShapeSort(t *testing.T) {
+	mp := newTestPF("model", map[int]string{
+		0: "a",
+		1: "a" + LocShapeSuffix[0],
+		2: "a" + LocShapeSuffix[22],
+		3: "b",
+		4: "b" + LocShapeSuffix[0],
+		5: "b" + LocShapeSuffix[11],
+	})
+	models, err := resolveLocModels([]string{"a", "b"}, mp, make([]int, 6), "test")
+	if err != nil {
+		t.Fatalf("resolveLocModels: %v", err)
+	}
+	want := []locModelShape{
+		{model: 0, shape: locShapeCentrepieceStraight},
+		{model: 3, shape: locShapeCentrepieceStraight},
+		{model: 1, shape: 0},
+		{model: 4, shape: 0},
+		{model: 5, shape: 11},
+		{model: 2, shape: 22},
+	}
+	if !slices.Equal(models, want) {
+		t.Fatalf("got %v, want %v", models, want)
+	}
+}
+
+// TestPackLocConfigs_MultiModelShapeSort_Bytes pins the opcode-1 body for
+// two source models: (model, shape) pairs in sorted order.
+func TestPackLocConfigs_MultiModelShapeSort_Bytes(t *testing.T) {
+	mp := newTestPF("model", map[int]string{
+		0: "a" + LocShapeSuffix[2],
+		1: "b",
+		2: "b" + LocShapeSuffix[0],
+	})
+	locPack := newTestPF("loc", map[int]string{0: "myloc"})
+	configs := map[string][]ConfigLine{
+		"myloc": {{Key: "model", Value: "a"}, {Key: "model2", Value: "b"}, {Key: "name", Value: "x"}},
+	}
+	_, client, err := packLocConfigs(configs, locPack, mp, make([]int, 3))
+	if err != nil {
+		t.Fatalf("packLocConfigs: %v", err)
+	}
+	want := []byte{
+		0, 1, // config count
+		1, 3,
+		0, 1, 10, // b (centrepiece_straight) sorts first
+		0, 2, 0, // b_1 (shape 0)
+		0, 0, 2, // a_3 (shape 2)
+		2, 'x', 10, // name
+		0,
+	}
+	if !bytes.Equal(client.Dat.Data, want) {
+		t.Fatalf("got % x, want % x", client.Dat.Data, want)
 	}
 }
 

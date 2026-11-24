@@ -2,6 +2,7 @@ package pack
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -243,7 +244,8 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 // LocConfig.ts:333,345. May be nil (callers that don't need flag
 // tracking pass nil).
 //
-// Returns the (model, shape) list to feed opcode 1.
+// Returns the (model, shape) list to feed opcode 1 / 5, sorted by shape
+// (centrepiece_straight first) per TS LocConfig.ts:350-356.
 func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int, debugname string) ([]locModelShape, error) {
 	var models []locModelShape
 	for _, raw := range srcModels {
@@ -275,6 +277,24 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 	if len(srcModels) > 0 && len(models) == 0 {
 		return nil, fmt.Errorf("%s: failed to find suitable loc models", debugname)
 	}
+
+	// TS LocConfig.ts:350-356: the collected list is sorted by shape with
+	// centrepiece_straight first. Only observable with more than one
+	// source model (a single model is already probed in this order): the
+	// per-model groups are interleaved into one shape-ordered list.
+	// Array.prototype.sort is stable, so equal shapes keep model order.
+	slices.SortStableFunc(models, func(a, b locModelShape) int {
+		switch {
+		case a.shape == b.shape:
+			return 0
+		case a.shape == locShapeCentrepieceStraight:
+			return -1
+		case b.shape == locShapeCentrepieceStraight:
+			return 1
+		default:
+			return a.shape - b.shape
+		}
+	})
 	return models, nil
 }
 
