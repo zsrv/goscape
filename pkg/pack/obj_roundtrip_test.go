@@ -38,7 +38,7 @@ func TestPackObjRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadParamTypes: %v", err)
 	}
-	objs, err := objtype.LoadObjTypes(outDir, paramTypes)
+	objs, err := objtype.LoadObjTypes(outDir, paramTypes, true)
 	if err != nil {
 		t.Fatal(err)
 	}
