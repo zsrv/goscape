@@ -341,15 +341,19 @@ func resolveConstantValue(expr ast.Expression) any {
 		}
 		return e.Value
 	case *ast.BooleanLiteral:
-		// Boolean values are pushed as ints 0/1 — resolveConstantValue
-		// returns the raw bool for switch-case key matching.
+		// TS returns the raw boolean (`reference ?? value`); the writer
+		// maps it to 1/0 (BinaryScriptWriter.ts findCaseKeyValue).
 		return e.Value
 	case *ast.CharacterLiteral:
 		return e.Value
 	case *ast.CoordLiteral:
 		return e.Value
 	case *ast.NullLiteral:
-		return nil
+		// TS NullLiteral is a Literal<number> whose value is -1
+		// (NullLiteral.ts:19), so `case null` resolves to the key -1; it
+		// is not the "constant was not defined" null that
+		// visitSwitchStatement reports.
+		return e.Value()
 	}
 	return nil
 }

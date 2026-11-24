@@ -240,13 +240,20 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 }
 
 // resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
-// Numeric keys flow through; symbol keys are mapped via IdProvider.
+// Numeric keys flow through, boolean keys become 1/0, symbol keys are
+// mapped via IdProvider.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
 		return int32(v)
 	case int32:
 		return v
+	case bool:
+		// TS L243-245: `typeof key === 'boolean'` → key ? 1 : 0.
+		if v {
+			return 1
+		}
+		return 0
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
 	}
