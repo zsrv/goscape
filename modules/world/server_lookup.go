@@ -166,6 +166,7 @@ func (s *Server) notifyPlayerBan(staff, username string, until time.Time) {
 	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
 		other.loggingOut = true
 		other.setCloseReason(closeReasonCodeKick)
+		logoutAndClose(other) // TS World.ts:2281-2284
 	}
 	s.loginBridgeMod.NotifyPlayerBan(staff, username, until)
 }

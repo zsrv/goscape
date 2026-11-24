@@ -125,6 +125,7 @@ func (s *Server) KickPlayer(username37 uint64) {
 		}
 		p.loggingOut = true
 		p.setCloseReason(closeReasonCodeKick)
+		logoutAndClose(p) // TS World.ts:2012-2015 (RELAY_KICK)
 	})
 }
 
