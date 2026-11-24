@@ -869,3 +869,46 @@ func TestLoadObjs_TypeIDNilEntry_Drops(t *testing.T) {
 		t.Errorf("nil Configs entry: got %d spawns, want 0", len(gm.ObjSpawns()))
 	}
 }
+
+// TestCanTravel_F2PGate pins TS GameMap.ts canTravel (GameMap.ts:440-445
+// @1d25566c): on a non-members world a step is refused when its DESTINATION
+// tile (x+offsetX, z+offsetZ) is outside the free-to-play area, before
+// collision is consulted. A members world never applies the gate.
+func TestCanTravel_F2PGate(t *testing.T) {
+	const level, x, z = 0, 3200, 3200 // zone (400, 400); x+8 is the next zone east
+
+	newMap := func(members bool) *GameMap {
+		gm := newTestGameMap()
+		gm.SetMembers(members)
+		// Open ground in both zones so collision never refuses the step.
+		gm.Pathfinder.Flags.AllocateIfAbsent(x, z, level)
+		gm.Pathfinder.Flags.AllocateIfAbsent(x+8, z, level)
+		return gm
+	}
+	step := func(gm *GameMap, fromX, dx int) bool {
+		return gm.CanTravel(level, fromX, z, dx, 0, 1, 0, collision.TypeNormal)
+	}
+
+	t.Run("members world ignores the free map", func(t *testing.T) {
+		gm := newMap(true)
+		if !step(gm, x, 1) {
+			t.Error("members world: step refused; the F2P gate must not apply")
+		}
+	})
+	t.Run("f2p world refuses a step onto a members tile", func(t *testing.T) {
+		gm := newMap(false)
+		setFreemapAt(gm, x, z) // only the west zone is F2P
+		if !step(gm, x, 1) {
+			t.Error("f2p → f2p step inside the free zone refused")
+		}
+		// From the last free tile (x+7) one step east lands in the members zone.
+		if step(gm, x+7, 1) {
+			t.Error("f2p → members step allowed; TS canTravel returns false")
+		}
+		// The gate looks at the destination only: stepping back INTO the
+		// free zone from a members tile is allowed.
+		if !step(gm, x+8, -1) {
+			t.Error("members → f2p step refused; the gate tests the destination tile")
+		}
+	})
+}

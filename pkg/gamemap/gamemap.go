@@ -37,7 +37,7 @@ type GameMap struct {
 	staticLocs       []*entity.Loc     // parsed static locs with absolute world coords
 	npcSpawns        []NpcSpawn
 	objSpawns        []ObjSpawn
-	members          bool                    // NodeMembers flag — set via SetMembers before Init. Mirrors TS GameMap.members. NAI-151.
+	members          bool                    // NodeMembers flag — defaults to true (the world.node-members default); set via SetMembers before Init. Mirrors TS GameMap.members / Environment.node.members. NAI-151.
 	objTypes         *objtype.ObjTypeConfigs // optional; consumed by loadObjs gate. nil-OK preserves t.TempDir() test fixtures with empty caches. NAI-151.
 	locTypes         *objtype.LocTypeConfigs // optional; when set before Init, loadLocs uses lt.Width/lt.Length per LocType (NAI-100). nil-OK preserves t.TempDir() test fixtures.
 	log              *slog.Logger
@@ -52,7 +52,13 @@ func New(log *slog.Logger) *GameMap {
 		mData:            map[uint16][]byte{},
 		lData:            map[uint16][]byte{},
 		landsByMapSquare: map[uint16][]int8{},
-		log:              log,
+		// A members world unless told otherwise: the same default as the
+		// world.node-members flag and TS Environment.node.members. The flag
+		// now also gates CanTravel, so a map that was never told its world
+		// type must not behave like an F2P world with an empty free map
+		// (which would refuse every step).
+		members: true,
+		log:     log,
 	}
 }
 
@@ -66,10 +72,11 @@ func (gm *GameMap) SetLocTypes(cfgs *objtype.LocTypeConfigs) {
 	gm.locTypes = cfgs
 }
 
-// SetMembers registers the world's NodeMembers flag for use by loadObjs.
-// Must be called BEFORE Init; calling later has no effect on already-
-// loaded static objs. Default false. Mirrors TS GameMap.members.
-// NAI-151.
+// SetMembers registers the world's NodeMembers flag, used by the map loaders
+// (loadGround/loadLocs/loadNpcs/loadObjs F2P filtering) and by CanTravel.
+// Must be called BEFORE Init for the loaders; calling later has no effect on
+// already-loaded static content. Default true (see New). Mirrors TS
+// GameMap.members. NAI-151.
 func (gm *GameMap) SetMembers(m bool) {
 	gm.members = m
 }
@@ -159,7 +166,23 @@ func (gm *GameMap) ChangeRoofCollision(x, z, level int, add bool) {
 // blocked NPCs).
 // collisionType is the entity's getCollisionStrategy() (TypeNormal,
 // TypeBlocked, TypeIndoors, TypeOutdoors).
+//
+// On a non-members world a step whose DESTINATION tile is outside the
+// free-to-play area is refused before collision is consulted — TS
+// GameMap.ts canTravel (GameMap.ts:440-445 @1d25566c):
+//
+//	if (!Environment.node.members && !World.gameMap.isFreeToPlay(x + offsetX, z + offsetZ)) {
+//	    return false;
+//	}
+//	return rsmod.canTravel(level, x, z, offsetX, offsetZ, size, extraFlag, collision);
+//
+// The map loaders keep collision for the one-tile members strip that borders
+// F2P (bordersFreeToPlay), so without this gate players and NPCs on an F2P
+// world could walk onto those members tiles.
 func (gm *GameMap) CanTravel(level, x, z, offsetX, offsetZ, size, extraFlag int, collisionType collision.Type) bool {
+	if !gm.members && !gm.IsFreeToPlay(x+offsetX, z+offsetZ) {
+		return false
+	}
 	return gm.Pathfinder.StepValidator.CanTravel(
 		level, x, z, offsetX, offsetZ, size, extraFlag, collisionType,
 	)
