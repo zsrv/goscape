@@ -273,10 +273,16 @@ func isFollowOp(p *Player) bool {
 // interactTickState carries per-tick interaction state from the pre-move
 // pass to the post-move pass (see the Player.interactTick field comment).
 type interactTickState struct {
-	// active is true when processInteractionPreMove ran past its guards
-	// (had a target, client, not delayed) and did NOT already finalize via
-	// the level-mismatch clear. Only then does the post-move pass run.
-	active           bool
+	// active is true when processInteractionPreMove ran (the player is
+	// wired to a server) and did NOT already finalize via the
+	// validateTarget-failure clear, which is a `return` out of TS
+	// processInteraction. Only then does the post-move pass run.
+	active bool
+	// hadTarget records whether the player had an interaction target on
+	// entry. The pass runs either way — TS processInteraction is not
+	// conditional on a target — but the NodeDebug "interaction tick" frame
+	// is only meaningful (and only emitted) when there was one.
+	hadTarget        bool
 	interacted       bool
 	followOp         bool
 	initialTarget    entity
@@ -320,13 +326,27 @@ func (p *Player) processInteractionPreMove() {
 	p.nextTarget = nil
 	p.interactTick = interactTickState{}
 
-	if p.target == nil {
-		return
-	}
 	if p.client == nil || p.client.server == nil {
 		return
 	}
 	s := p.client.server
+	// NOTE: there is deliberately no `if p.target == nil { return }` here.
+	// TS Player.processInteraction (Player.ts:1248-1314 @1d25566c) runs its
+	// `if (!interacted) { ... }` block for EVERY player every tick, target or
+	// not: pathToPathingTarget() (a no-op without a pathing target), then
+	//
+	//	if (this.hasWaypoints() && this.canAccess()) { this.processWalktrigger(); }
+	//
+	// then updateMovement(), and after it the tail map-flag clear. goscape
+	// used to return early for target-less players, so a walktrigger set on
+	// a player who was simply WALKING — the freeze/stun/bind scripts set
+	// `walktrigger(frozen)` and rely on [walktrigger,frozen] to stop the
+	// player — never fired until their next click: a frozen player carried
+	// on to their destination. With node_client_routefinder off, plain
+	// walking never fired walktriggers at all (TS MoveClickHandler does not
+	// fire them at click time in that mode).
+	hadTarget := p.target != nil
+	p.interactTick.hadTarget = hadTarget
 	// interaction-7: the goscape-only `delayed && currentTick<delayedUntil`
 	// short-circuit that used to live here pre-empted the post-step HEAD
 	// (TS Player.ts:1227-1239) for a delayed player, skipping
@@ -343,11 +363,13 @@ func (p *Player) processInteractionPreMove() {
 	// pass). Trigger-lookup capture is gated on NodeDebug to avoid the
 	// per-tick hot-path cost when instrumentation is disabled.
 	p.interactTick.active = true
-	p.interactTick.initialTarget = p.target
-	p.interactTick.initialTargetX, p.interactTick.initialTargetZ, _ = p.target.Coords()
-	if s.cfg.NodeDebug {
-		p.interactTick.opTriggerPresent = getOpTrigger(p, s) != nil
-		p.interactTick.apTriggerPresent = getApTrigger(p, s) != nil
+	if hadTarget {
+		p.interactTick.initialTarget = p.target
+		p.interactTick.initialTargetX, p.interactTick.initialTargetZ, _ = p.target.Coords()
+		if s.cfg.NodeDebug {
+			p.interactTick.opTriggerPresent = getOpTrigger(p, s) != nil
+			p.interactTick.apTriggerPresent = getApTrigger(p, s) != nil
+		}
 	}
 	p.lastInteractBranchPre = 0
 	p.lastInteractBranchPost = 0
@@ -455,17 +477,22 @@ func (p *Player) processInteractionPostMove() {
 		p.ClearInteraction()
 	}
 
-	// Tail mapflag clear (TS L1266-1268). When the player has consumed at
-	// least one step this tick and no waypoints remain, clear the client's
-	// pending map-click indicator.
+	// Tail mapflag clear (TS Player.ts:1311-1313). When the player has
+	// consumed at least one step this tick and no waypoints remain, clear
+	// the client's pending map-click indicator. Like the rest of the tail it
+	// applies to target-less players too: this is what removes the flag when
+	// an ordinary walk reaches its destination.
 	if !p.hasWaypoints() && p.stepsTaken > 0 {
 		sendUnsetMapFlag(p)
 	}
 
-	// NAI-79 Stage 1 — Frame B emit at tail (NodeDebug-gated internally).
-	emitInteractionTickFrame(s, p, true, st.initialTarget,
-		st.initialTargetX, st.initialTargetZ, st.opTriggerPresent,
-		st.apTriggerPresent, interacted)
+	// NAI-79 Stage 1 — Frame B emit at tail (NodeDebug-gated internally);
+	// only when the tick started with an interaction target.
+	if st.hadTarget {
+		emitInteractionTickFrame(s, p, true, st.initialTarget,
+			st.initialTargetX, st.initialTargetZ, st.opTriggerPresent,
+			st.apTriggerPresent, interacted)
+	}
 }
 
 // hasWaypoints reports whether the player has an active waypoint queue.
