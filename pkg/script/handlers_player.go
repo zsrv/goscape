@@ -2250,11 +2250,20 @@ func handlePOpHeld(s *ScriptState) error {
 	return fmt.Errorf("P_OPHELD: unimplemented")
 }
 
-// handlePOpPlayerT (P_OPPLAYERT, opcode 2085). Protected gate. Pops
-// spellId; validates via NumberNotNull. If Self2 absent, silently returns
-// (TS PlayerOps.ts:1130-1132). Otherwise StopAction +
-// SetInteractionScriptPlayer(Self2, spellId). Mirrors TS
-// PlayerOps.ts:1127-1135.
+// handlePOpPlayerT (P_OPPLAYERT). Protected gate. Pops spellId; validates
+// via NumberNotNull. If Self2 absent, silently returns (TS
+// PlayerOps.ts:1194-1197). Otherwise StopAction +
+// SetInteractionScriptPlayerT(Self2, spellId). Mirrors TS
+// PlayerOps.ts:1192-1200:
+//
+//	state.activePlayer.setInteraction(Interaction.SCRIPT, target,
+//	    ServerTriggerType.APPLAYERT, spellId);
+//
+// The spell is the interaction's COMPONENT (targetSubject.com); the op is
+// the fixed APPLAYERT trigger. This used to call SetInteractionScriptPlayer
+// (Self2, spellId), which stores spellId as the op and -1 as the component:
+// no APPLAYER<n> trigger matches a component id, so the interaction was
+// cleared instead of running [applayert,<spell>] / [opplayert,<spell>].
 func handlePOpPlayerT(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPPLAYERT"); err != nil {
 		return err
@@ -2267,7 +2276,7 @@ func handlePOpPlayerT(s *ScriptState) error {
 		return nil // silent — TS PlayerOps.ts:1130-1132
 	}
 	s.activePlayer().StopAction()
-	s.activePlayer().SetInteractionScriptPlayer(s.Self2, spellID)
+	s.activePlayer().SetInteractionScriptPlayerT(s.Self2, spellID)
 	return nil
 }
 
