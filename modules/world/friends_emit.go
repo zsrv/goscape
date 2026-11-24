@@ -56,15 +56,23 @@ func sendChatFilterSettings(p *Player, publicChat, privateChat, tradeDuel int) {
 
 // sendMessagePrivate writes one MESSAGE_PRIVATE packet to the recipient.
 // from is the sender's username37. pmId is the friends-server-assigned
-// PM correlation id. staffLvl is the sender's staff level; the wire
-// applies the TS-faithful `+1 if > 0` adjustment so the client renders
-// the correct staff icon. chat is the unpacked text; goscape applies
-// WordEnc.filter (via s.wordenc) and then WordPack.Pack's the result
-// for the wire — mirrors TS MessagePrivateEncoder.ts:20.
+// PM correlation id. staffLvl is the sender's staff level, written as the
+// crown byte after the clamp TS MessagePrivateEncoder.ts:12-19 applies at
+// this revision:
+//
+//	let staffLvl: number = message.staffModLevel;
+//	if (staffLvl > 3) {
+//	    staffLvl = 3;
+//	}
+//
+// (Revision 225's encoder instead adds 1 to any level above 0 — the client's
+// crown numbering changed at 244 — so this function differs on rev-225.)
+// chat is the unpacked text; goscape applies WordEnc.filter (via s.wordenc)
+// and then WordPack.Pack's the result for the wire, as the encoder does.
 func sendMessagePrivate(p *Player, from uint64, pmId uint32, staffLvl int32, chat string) {
 	adjusted := staffLvl
-	if adjusted > 0 {
-		adjusted += 1
+	if adjusted > 3 {
+		adjusted = 3
 	}
 	buf := packet.NewPacket(nil)
 	buf.P8(from)
