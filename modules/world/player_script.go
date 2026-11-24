@@ -1361,14 +1361,23 @@ func (p *Player) runIfCloseTrigger(s *Server, slotCom int) {
 // single IF_CLOSE — the wire packet is a close-all-modals signal on
 // the client, so 1 and 2 are functionally identical. Self-displacement
 // of main is NOT a close (TS uses |= MAIN with no prior bit check).
+//
+// Each displaced slot is cleared only inside its own `if` (TS
+// Player.ts:1996-2008 @1d25566c); a slot whose state bit is clear is left
+// exactly as it is, stale id and all.
 func (p *Player) OpenMain(com int) {
-	if p.modalState&(modalStateChat|modalStateSide) != modalStateNone {
+	if p.modalState&modalStateChat != modalStateNone {
+		// close chat modal if we're opening a new main modal
 		p.refreshModalClose = true
+		p.modalState &^= modalStateChat
+		p.modalChat = -1
 	}
-	p.modalState &^= modalStateChat
-	p.modalChat = -1
-	p.modalState &^= modalStateSide
-	p.modalSide = -1
+	if p.modalState&modalStateSide != modalStateNone {
+		// close side modal if we're opening a new main modal
+		p.refreshModalClose = true
+		p.modalState &^= modalStateSide
+		p.modalSide = -1
+	}
 	p.modalState |= modalStateMain
 	p.modalMain = com
 	p.refreshModal = true
@@ -1387,14 +1396,38 @@ func (p *Player) OpenMain(com int) {
 // h-interface-1: TS writes `new IfClose()` per displaced slot
 // (Player.ts:2032-2042 for MAIN/SIDE). See OpenMain
 // for the close-coalescing rationale.
+//
+// Literal port, upstream's slip included. TS (Player.ts:2033-2047
+// @1d25566c):
+//
+//	if ((this.modalState & ModalState.MAIN) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    this.modalState &= ~ModalState.MAIN;
+//	    this.modalChat = -1;          // sic — not modalMain
+//	}
+//	if ((this.modalState & ModalState.SIDE) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    this.modalState &= ~ModalState.SIDE;
+//	    this.modalChat = -1;          // sic — not modalSide
+//	}
+//
+// The displaced main/side interface loses its STATE BIT but keeps its id
+// in modalMain/modalSide. Until the next closeModal that stale id still
+// makes the interface's components visible (IsComponentVisible), still gets
+// its [if_close] script and still has its inventory listeners cleared then.
+// goscape nulled the displaced slot, which is tidier and is not what TS
+// does.
 func (p *Player) OpenChat(com int) {
-	if p.modalState&(modalStateMain|modalStateSide) != modalStateNone {
+	if p.modalState&modalStateMain != modalStateNone {
 		p.refreshModalClose = true
+		p.modalState &^= modalStateMain
+		p.modalChat = -1
 	}
-	p.modalState &^= modalStateMain
-	p.modalMain = -1
-	p.modalState &^= modalStateSide
-	p.modalSide = -1
+	if p.modalState&modalStateSide != modalStateNone {
+		p.refreshModalClose = true
+		p.modalState &^= modalStateSide
+		p.modalChat = -1
+	}
 	p.modalState |= modalStateChat
 	p.modalChat = com
 	p.refreshModal = true
@@ -1411,14 +1444,27 @@ func (p *Player) OpenChat(com int) {
 // h-interface-1: TS writes `new IfClose()` per displaced slot
 // (Player.ts:2056-2066 for MAIN/CHAT). See OpenMain
 // for the close-coalescing rationale.
+//
+// Literal port, upstream's slip included (see OpenChat). TS
+// (Player.ts:2057-2071 @1d25566c) clears modalChat when it displaces MAIN
+// and modalSide when it displaces CHAT:
+//
+//	if (MAIN) { write(new IfClose()); modalState &= ~MAIN; this.modalChat = -1; }
+//	if (CHAT) { write(new IfClose()); modalState &= ~CHAT; this.modalSide = -1; }
+//
+// so a displaced main keeps its id in modalMain, and a displaced chat keeps
+// its id in modalChat unless a main was displaced in the same call.
 func (p *Player) OpenSide(com int) {
-	if p.modalState&(modalStateMain|modalStateChat) != modalStateNone {
+	if p.modalState&modalStateMain != modalStateNone {
 		p.refreshModalClose = true
+		p.modalState &^= modalStateMain
+		p.modalChat = -1
 	}
-	p.modalState &^= modalStateMain
-	p.modalMain = -1
-	p.modalState &^= modalStateChat
-	p.modalChat = -1
+	if p.modalState&modalStateChat != modalStateNone {
+		p.refreshModalClose = true
+		p.modalState &^= modalStateChat
+		p.modalSide = -1
+	}
 	p.modalState |= modalStateSide
 	p.modalSide = com
 	p.refreshModal = true
@@ -1443,9 +1489,9 @@ func (p *Player) OpenSide(com int) {
 func (p *Player) OpenMainModalSide(mainCom, sideCom int) {
 	if p.modalState&modalStateChat != modalStateNone {
 		p.refreshModalClose = true
+		p.modalState &^= modalStateChat
+		p.modalChat = -1
 	}
-	p.modalState &^= modalStateChat
-	p.modalChat = -1
 	p.modalState |= modalStateMain
 	p.modalMain = mainCom
 	p.modalState |= modalStateSide

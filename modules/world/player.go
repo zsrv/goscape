@@ -556,9 +556,8 @@ type Player struct {
 
 // encodeOut mirrors TS NetworkPlayer.encodeOut(). It sends modal open/close
 // packets for any state changes since the last tick. All modal-state fields
-// start equal to their lastXxx counterparts on a new Player (modal coms zero,
-// overlay/lastOverlay -1 per TS Player.ts:358-359), so this is a no-op until
-// state changes.
+// start equal to their lastXxx counterparts on a new Player (all -1 per TS
+// Player.ts:352-360), so this is a no-op until state changes.
 func (p *Player) encodeOut() {
 	modalChanged := p.modalMain != p.lastModalMain ||
 		p.modalChat != p.lastModalChat ||
@@ -706,27 +705,36 @@ func newPlayer(c *client) *Player {
 		uid:           -1,
 		npcId:         -1, // TS Player.ts:412 @1d25566c — not transmogrified
 
-		x:              3094,
-		z:              3106,
-		level:          0,
-		originX:        -1,
-		originZ:        -1,
-		lastTickX:      -1,
-		lastTickZ:      -1,
-		lastLevel:      -1,
-		lastStepX:      -1,
-		lastStepZ:      -1,
-		walkDir:        -1,
-		runDir:         -1,
-		waypointIndex:  -1,
-		runenergy:      10000,
-		lastRunEnergy:  -1,
-		moveSpeed:      MoveSpeedInstant,
-		moveStrategy:   playerMoveStrategy(c),
-		blockWalk:      BlockWalkPlayer, // TS Player.ts:422 @1d25566c
-		combatLevel:    3,
-		colors:         [5]int{0, 0, 0, 0, 0},
-		body:           [7]int{0, 10, 18, 26, 33, 36, 42},
+		x:             3094,
+		z:             3106,
+		level:         0,
+		originX:       -1,
+		originZ:       -1,
+		lastTickX:     -1,
+		lastTickZ:     -1,
+		lastLevel:     -1,
+		lastStepX:     -1,
+		lastStepZ:     -1,
+		walkDir:       -1,
+		runDir:        -1,
+		waypointIndex: -1,
+		runenergy:     10000,
+		lastRunEnergy: -1,
+		moveSpeed:     MoveSpeedInstant,
+		moveStrategy:  playerMoveStrategy(c),
+		blockWalk:     BlockWalkPlayer, // TS Player.ts:422 @1d25566c
+		combatLevel:   3,
+		colors:        [5]int{0, 0, 0, 0, 0},
+		body:          [7]int{0, 10, 18, 26, 33, 36, 42},
+		// TS Player.ts:352-360 @1d25566c: every modal slot and its last-sent
+		// twin start at -1 ("nothing there"). goscape left main/chat/side at
+		// Go's zero, which is a valid component id.
+		modalMain:      -1,
+		lastModalMain:  -1,
+		modalChat:      -1,
+		lastModalChat:  -1,
+		modalSide:      -1,
+		lastModalSide:  -1,
 		modalTutorial:  -1,
 		overlay:        -1,
 		lastOverlay:    -1,

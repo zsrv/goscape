@@ -75,13 +75,22 @@ func TestIsComponentVisible_MatchesModalMain(t *testing.T) {
 	}
 }
 
-func TestIsComponentVisible_MainBitOffEvenWithMatchingId(t *testing.T) {
+// TestIsComponentVisible_ComparesSlotsNotStateBits pins TS
+// Player.isComponentVisible (Player.ts:2124-2126 @1d25566c): `this.modalMain
+// === com.rootLayer || ...` — the slot values, with no reference to
+// modalState. A slot left holding an id by openChatModal/openSideModal's
+// displacement keeps that interface's components visible.
+func TestIsComponentVisible_ComparesSlotsNotStateBits(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.modalState = 0
 	p.modalMain = 200
 	com := &objtype.ComponentType{RootLayer: 200}
+	if !p.IsComponentVisible(com) {
+		t.Errorf("IsComponentVisible: got false, want true (modalMain holds the root; modalState is not consulted)")
+	}
+	p.modalMain = -1
 	if p.IsComponentVisible(com) {
-		t.Errorf("IsComponentVisible: got true, want false (modalState=0)")
+		t.Errorf("IsComponentVisible: got true, want false (no slot holds the root)")
 	}
 }
 

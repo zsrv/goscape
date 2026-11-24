@@ -140,8 +140,14 @@ func TestOpenChat_DisplacesMain_SetsRefreshModalClose(t *testing.T) {
 	if p.modalChat != 501 {
 		t.Errorf("modalChat: got %d, want 501", p.modalChat)
 	}
-	if p.modalMain != -1 {
-		t.Errorf("modalMain: got %d, want -1 (cleared by chat open)", p.modalMain)
+	// TS openChatModal's MAIN arm writes `this.modalChat = -1` — not
+	// modalMain (Player.ts:2034-2038 @1d25566c). The displaced main keeps
+	// its id; only its state bit goes.
+	if p.modalMain != 500 {
+		t.Errorf("modalMain: got %d, want 500 (TS leaves the displaced main's id in its slot)", p.modalMain)
+	}
+	if p.modalState&modalStateMain != modalStateNone {
+		t.Error("modalState: MAIN bit must be cleared")
 	}
 }
 
@@ -247,5 +253,62 @@ func TestOpenMainModalSide_MainSidePriorOnly_DoesNotSetRefreshModalClose(t *test
 	}
 	if p.modalMain != 960 || p.modalSide != 961 {
 		t.Errorf("modal slots: main=%d (want 960), side=%d (want 961)", p.modalMain, p.modalSide)
+	}
+}
+
+// TestModalOpen_DisplacementMatchesTS walks TS's four open*Modal methods
+// (Player.ts:1995-2104 @1d25566c) through every displacement, asserting the
+// slot values TS leaves behind — including the two methods that clear the
+// wrong slot:
+//
+//	openChatModal: MAIN open → modalChat = -1 (sic);  SIDE open → modalChat = -1 (sic)
+//	openSideModal: MAIN open → modalChat = -1 (sic);  CHAT open → modalSide = -1 (sic)
+//
+// Slots start at -1, as in TS. Every expected row was produced by running
+// the four TS methods, extracted verbatim, through the same sequence under
+// bun.
+func TestModalOpen_DisplacementMatchesTS(t *testing.T) {
+	type slots struct{ main, chat, side int }
+	const M, C, S = modalStateMain, modalStateChat, modalStateSide
+	cases := []struct {
+		name      string
+		setup     func(p *Player)
+		open      func(p *Player)
+		want      slots
+		wantState int
+	}{
+		{"fresh player: slots are -1", func(*Player) {}, func(*Player) {}, slots{-1, -1, -1}, modalStateNone},
+		{"chat over main: main id stays", func(p *Player) { p.OpenMain(10) },
+			func(p *Player) { p.OpenChat(20) }, slots{10, 20, -1}, C},
+		{"chat over side: side id stays", func(p *Player) { p.OpenSide(30) },
+			func(p *Player) { p.OpenChat(20) }, slots{-1, 20, 30}, C},
+		{"chat over main+side: both ids stay", func(p *Player) { p.OpenMainModalSide(10, 30) },
+			func(p *Player) { p.OpenChat(20) }, slots{10, 20, 30}, C},
+		{"side over main: main id stays", func(p *Player) { p.OpenMain(10) },
+			func(p *Player) { p.OpenSide(30) }, slots{10, -1, 30}, S},
+		{"side over chat: chat id stays", func(p *Player) { p.OpenChat(20) },
+			func(p *Player) { p.OpenSide(30) }, slots{-1, 20, 30}, S},
+		{"main over chat: chat cleared", func(p *Player) { p.OpenChat(20) },
+			func(p *Player) { p.OpenMain(10) }, slots{10, -1, -1}, M},
+		{"main over side: side cleared", func(p *Player) { p.OpenSide(30) },
+			func(p *Player) { p.OpenMain(10) }, slots{10, -1, -1}, M},
+		{"main over a stale chat id (bit already clear): left alone",
+			func(p *Player) { p.OpenChat(20); p.OpenSide(30) }, // chat id 20 is stale now
+			func(p *Player) { p.OpenMain(10) }, slots{10, 20, -1}, M},
+		{"main+side over chat: chat cleared", func(p *Player) { p.OpenChat(20) },
+			func(p *Player) { p.OpenMainModalSide(10, 30) }, slots{10, -1, 30}, M | S},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPlayer(t)
+			tc.setup(p)
+			tc.open(p)
+			if got := (slots{p.modalMain, p.modalChat, p.modalSide}); got != tc.want {
+				t.Errorf("slots (main, chat, side): got %v, want %v", got, tc.want)
+			}
+			if got := p.modalState &^ modalStateTut; got != tc.wantState {
+				t.Errorf("modalState: got %#x, want %#x", got, tc.wantState)
+			}
+		})
 	}
 }
