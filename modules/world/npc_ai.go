@@ -29,13 +29,17 @@ func (n *Npc) turn(s *Server) {
 	if !n.delayed {
 		n.lifecycleTick--
 		if n.lifecycleTick == 0 {
-			if s.fireNpcLifecycle(n) {
-				return
-			}
+			s.fireNpcLifecycle(n)
 		}
 	}
 
 	// === isValid gate (NAI-5 — matches TS Npc.ts:154) ===
+	// TS does not end the turn after a lifecycle transition: it falls through
+	// to this check, so an NPC that has just respawned or reverted (active,
+	// not delayed) runs its hunt/regen/timer/queue/movement in the SAME turn,
+	// while one that has just despawned stops here. goscape used to return
+	// straight after any transition, which put those clocks one tick behind
+	// TS after every respawn and revert.
 	if n.dead || n.delayed {
 		return
 	}
@@ -69,9 +73,9 @@ func (n *Npc) turn(s *Server) {
 // type-revert / despawn) under a recover that retries next tick on panic,
 // mirroring TS Npc.ts:122-150 (try { … } catch { … this.setLifeCycle(1) }).
 //
-// Returns fired=true when a transition ran (respawn or despawn) so turn()
-// skips this tick's movement — preserving goscape's behavior of not
-// overwriting a teleport with a walk path on the transition tick.
+// Returns fired=true when a transition was attempted (respawn, revert or
+// despawn); the caller does not act on it — the turn continues either way,
+// as in TS — it is there for tests.
 //
 // On panic the transition is logged and lifecycleTick is re-armed to 1 (TS
 // setLifeCycle(1) — retry next tick) instead of letting the panic bubble to
@@ -88,26 +92,30 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 				"err", r,
 				"stack", string(debug.Stack()))
 			n.lifecycleTick = 1 // TS setLifeCycle(1): retry next tick
-			fired = true        // skip movement this tick
+			fired = true
 		}
 	}()
 	switch n.lifecycle {
 	case NpcLifecycleRespawn:
 		if n.dead {
-			// Respawn: flip dead, reset position, revert type.
-			n.dead = false
-			prevX, prevZ, prevLevel := n.x, n.z, n.level
-			n.x, n.z, n.level = n.startX, n.startZ, n.startLevel
-			// Zone-only refresh — deliberately NOT the collision-following
-			// refreshNpcZonePresence: TS routes respawn through World.addNpc
-			// (World.ts:1295-1316) which seeds collision at the start tile
-			// (goscape: revertType → addNpc); the death-tile flags were
-			// already cleared by removeNpc at death, so a presence-move here
-			// would phantom-remove at the death tile.
-			refreshNpcZone(s, n, prevX, prevZ, prevLevel)
-			n.revertType()
+			// Respawn NPC (npc_del) — TS Npc.ts:124-127:
+			//   if (!this.isActive) { World.addNpc(this, -1, false); }
+			// addNpc does all of it: moves to (startX, startZ), re-activates,
+			// enters the zone, plants collision at the start tile, runs
+			// resetEntity(true) and queues ai_spawn. It never consults
+			// resetOnRevert. goscape used to move the NPC by hand and then
+			// call revertType(), which is wrong twice over: on the default
+			// path it ran removeNpc on a tile the NPC had not planted flags
+			// on (clearing collision another NPC may own there) before
+			// adding it back, and for an NPC that died while KEEPALL-morphed
+			// (resetOnRevert=false) it only flipped the type — no collision,
+			// no resetEntity (hitpoints stayed 0), no ai_spawn.
+			//
+			// TS addNpc assigns only x and z: the NPC respawns on the level
+			// it died on, so n.level is left alone here as well.
+			_ = s.addNpc(n, -1, false) // err only on slot-full; firstSpawn=false skips alloc
 		} else {
-			// Revert morphed NPC (post-changetype).
+			// Revert NPC (npc_changetype) — TS Npc.ts:128-131.
 			n.revertType()
 		}
 		return true
