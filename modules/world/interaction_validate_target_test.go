@@ -115,6 +115,7 @@ func TestValidateTarget_NpcChangetype_False(t *testing.T) {
 func TestValidateTarget_LocChangetype_False(t *testing.T) {
 	p := validateTargetTestPlayer()
 	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
+	loc.IsActive = true // in its zone
 	p.target = loc
 	p.targetSubject.typ = loc.Type()
 	if !p.validateTarget() {
@@ -233,5 +234,25 @@ func TestProcessInteraction_Changetype_ClearsInteraction(t *testing.T) {
 
 	if p.target != nil {
 		t.Fatal("changetype should clear the interaction via validateTarget gate 2; p.target is non-nil")
+	}
+}
+
+// TestValidateTarget_RemovedStaticLoc_False pins TS Player.validateTarget's
+// `return this.target.isValid(this.hash64)` (Player.ts:1233-1245) for a Loc:
+// Entity.isValid is `this.isActive`. A static loc another player has just
+// removed stays in its zone's list, inactive, until it respawns; a player
+// still walking to it must lose the interaction rather than run its op script.
+func TestValidateTarget_RemovedStaticLoc_False(t *testing.T) {
+	p := validateTargetTestPlayer()
+	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleRespawn, 5, 10, 0)
+	loc.IsActive = true
+	p.target = loc
+	p.targetSubject.typ = loc.Type()
+	if !p.validateTarget() {
+		t.Fatal("precondition: an active loc is a valid target")
+	}
+	loc.IsActive = false // Zone.RemoveLoc on a static loc
+	if p.validateTarget() {
+		t.Error("validateTarget: true for a removed (inactive) loc; TS target.isValid() is false")
 	}
 }

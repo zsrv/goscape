@@ -236,6 +236,7 @@ func TestNpcSetInteractionNoLongerFocuses(t *testing.T) {
 	preFaceX, preFaceZ := npc.faceAngleX, npc.faceAngleZ
 
 	loc := entitypkg.NewLoc(0, 105, 108, 1, 1, entitypkg.LifecycleForever, 0, 10, 0)
+	loc.IsActive = true // in its zone
 
 	ok := npc.SetInteraction(InteractionEngine, loc, 1, -1)
 	if !ok {
