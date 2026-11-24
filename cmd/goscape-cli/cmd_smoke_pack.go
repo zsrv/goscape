@@ -374,7 +374,7 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 	var reg *pack.Registry
 	var modelFlags []int
 	pcErr := safeRun(func() error {
-		reg = &pack.Registry{SrcDir: srcDir}
+		reg = pack.NewPackRegistry(srcDir)
 		if _, err := reg.EnsureModel(); err != nil {
 			return err
 		}
