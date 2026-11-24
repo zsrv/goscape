@@ -23,14 +23,13 @@ type NonPathing struct {
 // dispatch turnLoc / (future) turnObj.
 func (np *NonPathing) Parent() any { return np.parent }
 
-// SetLifeCycle schedules the entity's next lifecycle transition at
-// currentTick + duration and (de)registers it in the supplied
+// SetLifeCycle schedules the entity's next lifecycle transition `duration`
+// zone passes from now and (de)registers it in the supplied
 // LifecycleTracker. duration <= 0 untracks. Mirrors TS
 // NonPathingEntity.setLifeCycle (Engine-TS/.../NonPathingEntity.ts:11-25).
 //
-// Distinct from [Entity.SetLifecycle](transitionTick, currentTick): this method
-// takes a duration relative to currentTick and (de)registers in a
-// LifecycleTracker. The casing difference is deliberate and mirrors TS
+// Distinct from [Entity.SetLifecycle](tick, currentTick): this method also
+// (de)registers in a LifecycleTracker. The casing difference is deliberate and mirrors TS
 // setLifeCycle vs setLifecycle.
 //
 // Idempotent: a second call always Unregisters the previous tracker
@@ -47,12 +46,12 @@ func (np *NonPathing) SetLifeCycle(duration, currentTick int, tracker LifecycleT
 		// Defensive nil-tracker guard (goscape; TS skips this check): in the
 		// fully-wired server tracker is always non-nil when duration>0, but
 		// test fixtures may build a NonPathing without going through Server.
-		// SetLifecycle still records the absolute transition tick.
+		// SetLifecycle still records the countdown.
 		if tracker != nil {
 			tracker.Register(np)
 			np.tracker = tracker
 		}
-		np.SetLifecycle(currentTick+duration, currentTick)
+		np.SetLifecycle(duration, currentTick)
 	} else {
 		np.SetLifecycle(-1, currentTick)
 	}

@@ -7,8 +7,18 @@ type Entity struct {
 	Level, X, Z, Width, Length int
 	Lifecycle                  Lifecycle
 
-	LifecycleTick     int // tick on which the next transition fires
-	LastLifecycleTick int // tick on which the last transition fired
+	// LifecycleTick is TS Entity.lifecycleTick: a COUNTDOWN, the number of
+	// zone passes left before the next transition (-1: none scheduled). The
+	// owner's turn decrements it once per World.processZones and acts when
+	// it reaches 0 (Loc.ts:54-74, Obj.ts:26-49 @1d25566c).
+	//
+	// It used to hold an absolute tick (set-tick + duration) tested with
+	// `== now`. That fires a tick late: TS's first decrement happens in the
+	// processZones of the SAME tick the duration was set, so a duration D
+	// set at tick T acts at T+D-1 (and D = 1 acts the same tick).
+	LifecycleTick int
+	// LastLifecycleTick is the world tick on which SetLifecycle last ran.
+	LastLifecycleTick int
 }
 
 // NewEntity constructs the immutable portion of an Entity. Runtime fields
@@ -28,22 +38,21 @@ func NewEntity(level, x, z, width, length int, lc Lifecycle) Entity {
 // an `UpdateLifecycle(tick)` helper; both were removed for L49 because they
 // had no TS analog and no production callers — production gates on the
 // stored IsActive flag (loc_turn.go / obj_turn.go) and inlines the
-// transition check (`LifecycleTick != now`). Using the tick-derived form
+// transition check on the LifecycleTick countdown. Using the tick-derived form
 // was the root cause of the M30 obj-follow bug, so the construct is
 // intentionally absent to prevent reintroducing that drift.
 
-// SetLifecycle schedules the next transition at `transitionTick`, recording
-// `currentTick` as the tick on which the transition was scheduled.
-func (e *Entity) SetLifecycle(transitionTick, currentTick int) {
-	// TS Entity.setLifeCycle (Entity.ts:36-42 @1d25566c) clamps every
-	// non-sentinel tick to at least 1. Engine-TS 8139461a added the clamp:
-	// tick 0 would make an entity look due for transition on the very first
-	// cycle, since currentTick starts at 1. -1 stays as-is; it is the
-	// "no transition scheduled" sentinel, not a tick.
-	if transitionTick == -1 {
-		e.LifecycleTick = transitionTick
+// SetLifecycle sets the transition countdown to `tick` zone passes, recording
+// `currentTick` as the tick on which it was set. TS Entity.setLifeCycle
+// (Entity.ts:36-42 @1d25566c).
+func (e *Entity) SetLifecycle(tick, currentTick int) {
+	// Every value but the -1 sentinel is clamped to at least 1 (Engine-TS
+	// 8139461a): a countdown of 0 would be decremented straight past zero
+	// and never act. -1 is "no transition scheduled", not a count.
+	if tick == -1 {
+		e.LifecycleTick = tick
 	} else {
-		e.LifecycleTick = max(1, transitionTick)
+		e.LifecycleTick = max(1, tick)
 	}
 	e.LastLifecycleTick = currentTick
 }

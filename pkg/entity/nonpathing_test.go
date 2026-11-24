@@ -21,8 +21,9 @@ func TestSetLifeCyclePositiveDurationRegisters(t *testing.T) {
 	if len(tr.registered) != 1 || tr.registered[0] != np {
 		t.Errorf("Register: got %v, want [np]", tr.registered)
 	}
-	if np.LifecycleTick != 105 {
-		t.Errorf("LifecycleTick: got %d, want 105 (currentTick=100 + duration=5)", np.LifecycleTick)
+	// A countdown of zone passes (TS Entity.lifecycleTick), not an absolute tick.
+	if np.LifecycleTick != 5 {
+		t.Errorf("LifecycleTick: got %d, want 5 (the duration, as a countdown)", np.LifecycleTick)
 	}
 	if np.LastLifecycleTick != 100 {
 		t.Errorf("LastLifecycleTick: got %d, want 100", np.LastLifecycleTick)
@@ -43,8 +44,8 @@ func TestSetLifeCycleSecondCallUnregistersFirst(t *testing.T) {
 	if len(tr.registered) != 2 {
 		t.Errorf("Register count: got %d, want 2", len(tr.registered))
 	}
-	if np.LifecycleTick != 113 {
-		t.Errorf("LifecycleTick: got %d, want 113", np.LifecycleTick)
+	if np.LifecycleTick != 3 {
+		t.Errorf("LifecycleTick: got %d, want 3", np.LifecycleTick)
 	}
 	if np.tracker != tr {
 		t.Errorf("np.tracker after second call: got %v, want %v", np.tracker, tr)
@@ -87,8 +88,8 @@ func TestSetLifeCyclePositiveDurationNilTrackerSchedulesButSkipsRegister(t *test
 	np := &NonPathing{Entity: NewEntity(0, 100, 200, 1, 1, LifecycleDespawn)}
 	np.parent = np
 	np.SetLifeCycle(5, 100, nil)
-	if np.LifecycleTick != 105 {
-		t.Errorf("LifecycleTick: got %d, want 105", np.LifecycleTick)
+	if np.LifecycleTick != 5 {
+		t.Errorf("LifecycleTick: got %d, want 5", np.LifecycleTick)
 	}
 	if np.tracker != nil {
 		t.Error("np.tracker must remain nil when SetLifeCycle was called with tracker=nil")
