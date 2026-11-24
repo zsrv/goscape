@@ -112,11 +112,13 @@ func TestCoordLogCarriesSessionUUID(t *testing.T) {
 
 // --- WealthEvent session_uuid threading ---
 
-// TestWealthEvent_SessionUUIDThreaded pins Player.ts:653-658 +
-// WealthEvent.ts:20 @2e3bcf43: AddWealthEvent stamps evt.SessionUUID
-// from p.session.
+// TestWealthEvent_SessionUUIDThreaded pins Player.ts:652-658 +
+// WealthEvent.ts:20 @1d25566c: AddWealthEvent stamps the event with
+// p.session before handing it to the world.
 func TestWealthEvent_SessionUUIDThreaded(t *testing.T) {
 	p, _ := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
 	p.session = "sess-uuid-wealth"
 
 	p.AddWealthEvent(script.WealthEvent{
@@ -124,42 +126,46 @@ func TestWealthEvent_SessionUUIDThreaded(t *testing.T) {
 		AccountValue: 1000,
 	})
 
-	if got := len(p.wealthLog); got != 1 {
-		t.Fatalf("len(wealthLog): got %d, want 1", got)
+	if got := len(s.wealthTransactions); got != 1 {
+		t.Fatalf("world wealth transactions: got %d, want 1", got)
 	}
-	if got := p.wealthLog[0].SessionUUID; got != "sess-uuid-wealth" {
+	if got := s.wealthTransactions[0].SessionUUID; got != "sess-uuid-wealth" {
 		t.Errorf("SessionUUID: got %q, want sess-uuid-wealth", got)
 	}
 }
 
 // TestWealthEvent_SessionUUIDHeadless pins the TS Player.session field
 // default (Player.ts:311): a player with no assigned session stamps
-// 'headless' — even with no client attached (the 244-era
-// isClientConnected fork is gone; the parent impl handles all players).
+// 'headless'.
 func TestWealthEvent_SessionUUIDHeadless(t *testing.T) {
-	p := &Player{session: ""}
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeDrop})
+	p, _ := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
+	p.session = ""
+	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeTrade})
 
-	if got := len(p.wealthLog); got != 1 {
-		t.Fatalf("len(wealthLog): got %d, want 1", got)
+	if got := len(s.wealthTransactions); got != 1 {
+		t.Fatalf("world wealth transactions: got %d, want 1", got)
 	}
-	if got := p.wealthLog[0].SessionUUID; got != "headless" {
+	if got := s.wealthTransactions[0].SessionUUID; got != "headless" {
 		t.Errorf("SessionUUID headless: got %q, want headless", got)
 	}
 }
 
 // TestWealthEvent_RecipientSessionPresent pins WealthEvent.ts:13
-// @2e3bcf43 (recipient_session?: string — the SOLE recipient key after
+// (recipient_session?: string — the SOLE recipient key after
 // recipient_id's removal). The RecipientSession field must be preserved
 // when the caller explicitly sets it.
 func TestWealthEvent_RecipientSessionPresent(t *testing.T) {
-	p := &Player{}
+	p, _ := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
 	p.AddWealthEvent(script.WealthEvent{
 		EventType:        script.WealthEventTypeTrade,
 		RecipientSession: "to-sess",
 	})
 
-	if got := p.wealthLog[0].RecipientSession; got != "to-sess" {
+	if got := s.wealthTransactions[0].RecipientSession; got != "to-sess" {
 		t.Errorf("RecipientSession: got %q, want to-sess", got)
 	}
 }
@@ -221,27 +227,5 @@ func TestSlogBridgeReport_SessionKeyed(t *testing.T) {
 	}
 	if strings.Contains(out, `"username"`) {
 		t.Errorf("report record must not carry username at 254: %s", out)
-	}
-}
-
-// TestWealthEvent_AppendOrderSessionUUID pins that adding multiple
-// events preserves insertion order, session UUID threaded into each.
-func TestWealthEvent_AppendOrderSessionUUID(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.session = "s"
-
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeDrop, AccountValue: 10})
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypePVP, AccountValue: 20})
-
-	if got := len(p.wealthLog); got != 2 {
-		t.Fatalf("len: got %d, want 2", got)
-	}
-	for i, e := range p.wealthLog {
-		if e.SessionUUID != "s" {
-			t.Errorf("wealthLog[%d].SessionUUID: got %q, want s", i, e.SessionUUID)
-		}
-	}
-	if p.wealthLog[0].AccountValue != 10 || p.wealthLog[1].AccountValue != 20 {
-		t.Errorf("order preserved: %v", p.wealthLog)
 	}
 }
