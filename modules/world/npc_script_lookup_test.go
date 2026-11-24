@@ -122,42 +122,57 @@ func TestServerNpcLookup_FindClosestByCategory(t *testing.T) {
 	}
 }
 
-// TestServerNpcLookup_FindAtExactCoord places an NPC at (50,50,0) of type 7
-// and verifies hit + four miss sub-cases (off-by-one x, off-by-one z, wrong
-// level, wrong type). The "wrong type" sub-case closes spec §5.4 #3 coverage
-// gap: a mock in handler tests cannot simulate the type filter world-side.
-func TestServerNpcLookup_FindAtExactCoord(t *testing.T) {
+// Compile-time assertion: serverNpcLookup satisfies script.NpcLookup.
+var _ script.NpcLookup = serverNpcLookup{}
+
+// TestServerNpcLookup_FindClosest_OnlyNpcsTheZoneYields pins the candidate
+// set of NPC_FIND / NPC_FINDCAT to the TS NpcIterator (Zone.getAllNpcsSafe →
+// npc.isValid(): active and not delayed). The old linear scan of s.npcs also
+// returned NPCs that were dead and waiting to respawn, or in npc_delay.
+func TestServerNpcLookup_FindClosest_OnlyNpcsTheZoneYields(t *testing.T) {
 	s := setupLookupServer(t)
-	exact := setupNpc(t, s, 50, 50, 0)
-	exact.typeId = 7
+	dead := setupNpc(t, s, 50, 50, 0) // nearest, but removed
+	dead.typeId = 7
+	delayed := setupNpc(t, s, 51, 50, 0) // next nearest, but delayed
+	delayed.typeId = 7
+	live := setupNpc(t, s, 55, 50, 0)
+	live.typeId = 7
 
-	lookup := s.npcLookup
+	s.removeNpc(dead, 50) // RESPAWN lifecycle: stays in s.npcs, leaves its zone
+	delayed.delayed = true
 
-	// Hit.
-	got := lookup.FindNpcAtExactCoord(0, 50, 50, 7)
-	if got == nil {
-		t.Fatal("exact coord lookup should find the NPC")
+	if got := s.npcLookup.FindClosestNpcByType(0, 50, 50, 30, 7, 0); got != script.ActiveNpc(live) {
+		t.Errorf("FindClosestNpcByType: got %v, want the live NPC (dead and delayed NPCs are not candidates)", got)
+	}
+	if got := s.npcLookup.FindClosestNpcByCategory(0, 50, 50, 30, 5, 0); got != script.ActiveNpc(live) {
+		t.Errorf("FindClosestNpcByCategory: got %v, want the live NPC", got)
 	}
 
-	// Compile-time assertion: serverNpcLookup satisfies script.NpcLookup.
-	var _ script.NpcLookup = s.npcLookup
+	s.removeNpc(live, 50)
+	if got := s.npcLookup.FindClosestNpcByType(0, 50, 50, 30, 7, 0); got != nil {
+		t.Errorf("FindClosestNpcByType with no valid candidate: got %v, want nil", got)
+	}
+}
 
-	// Miss sub-cases.
-	for _, tc := range []struct {
-		name    string
-		l, x, z int
-		typeID  int
-	}{
-		{"off by one x", 0, 51, 50, 7},
-		{"off by one z", 0, 50, 51, 7},
-		{"wrong level", 1, 50, 50, 7},
-		{"wrong type", 0, 50, 50, 8},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := lookup.FindNpcAtExactCoord(tc.l, tc.x, tc.z, tc.typeID); got != nil {
-				t.Errorf("%s: expected nil, got %v", tc.name, got)
-			}
-		})
+// TestServerNpcLookup_FindClosest_TieGoesToLastInIteratorOrder pins the `<=`
+// in TS NpcOps.ts:351 (`if (npcDistance <= closestDistance)`): among NPCs at
+// the same distance the LAST one the iterator yields wins. Within a zone the
+// iterator runs in reverse list order, so that is the NPC that entered the
+// zone FIRST — not the highest nid, which the old scan picked.
+func TestServerNpcLookup_FindClosest_TieGoesToLastInIteratorOrder(t *testing.T) {
+	s := setupLookupServer(t)
+	first := setupNpc(t, s, 52, 50, 0) // enters the zone first
+	first.typeId = 7
+	second := setupNpc(t, s, 50, 52, 0) // same zone, same distance from (50,50)
+	second.typeId = 7
+	if first.nid > second.nid {
+		t.Fatalf("setup: expected ascending nids, got %d then %d", first.nid, second.nid)
+	}
+
+	got := s.npcLookup.FindClosestNpcByType(0, 50, 50, 30, 7, 0)
+	if got != script.ActiveNpc(first) {
+		t.Errorf("tie: got nid %d, want nid %d (first to enter the zone = last in reverse iteration)",
+			got.(*Npc).nid, first.nid)
 	}
 }
 
