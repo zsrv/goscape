@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
-	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 )
 
 // RunServerCompiler is the goscape equivalent of TS runServerCompiler's
@@ -54,18 +53,16 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	cfg := runescript.Config{
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
-		// Match Engine-TS's bundled @lostcityrs/runescript@0.9.4 leniency:
-		// disable the two RuneScriptTS-HEAD pointer-checker features that
-		// post-date v0.9.4 (overlay-aware IF_BUTTON P_ACTIVE_PLAYER
-		// override + opportunistic static-label-arg propagation). Direct
-		// runescript.Compile callers keep the strict (zero-value)
-		// RuneScriptTS-HEAD defaults; the goscape compile boundary picks
-		// leniency because real Content scripts were authored against
-		// v0.9.4. See memory pointer_checker_runescriptts_version_divergence.
-		Features: semantics.StrictFeatureLevel{
-			DisableOverlayInterfaceProtection: true,
-			DisableStaticLabelArgPropagation:  true,
-		},
+		// Features is left at its zero value: every pointer-checker feature
+		// on, as at the rev-274 pin, where Compiler.ts calls
+		// CompileServerScript({ symbols }) with no feature overrides and the
+		// bundled compiler is @lostcityrs/runescript 0.9.7. That release
+		// contains both features goscape used to switch off here to mimic
+		// 0.9.4 (rev ≤ 245.2): the overlay-aware if_button/inv_button
+		// p_active_player rule (RuneScriptTS fe0ae0a) and static label
+		// argument pointer checking (50c9bb1) — its published bundle carries
+		// `overlayInterfaces` and `staticLabelArgsByCall`. With them off,
+		// goscape accepted scripts the pinned compiler rejects.
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},
