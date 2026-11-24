@@ -183,27 +183,39 @@ func TestSeqTypeDecode_DelayZeroEmptyAnimFrames_UsesDefault(t *testing.T) {
 	}
 }
 
-// cfg-media-1: TS SeqType.decode L105 derefs AnimFrame.instances[frames[i]].delay
-// unconditionally — an OOR frames[i] throws TypeError, aborting the config
-// parse. goscape pre-fix wrapped the deref in bounds guard; post-fix drops the
-// upper-bound guard to match TS for POPULATED registries. The nil-animFrames
-// and empty-Instances guards are preserved (CONFIRMED-EXCEPTION).
-func TestSeqTypeDecode_DelayZeroOutOfRangeFramesIndex_Panics(t *testing.T) {
-	animFrames := &AnimFrameConfigs{
-		Instances: []*AnimFrame{{Delay: 7}}, // length 1
+// TS SeqType.ts:107-109 @1d25566c reads the fallback delay as
+// `AnimFrame.instances[this.frames[i]]?.delay ?? 0`: a frame id with no
+// AnimFrame behind it gives 0, which the next line turns into 1. The seq
+// loads.
+//
+// This test used to be ..._Panics. It pinned an unguarded index that
+// mirrored an older TS, which dereferenced without `?.` and threw.
+func TestSeqTypeDecode_DelayZeroMissingFrame_UsesOne(t *testing.T) {
+	tests := []struct {
+		name      string
+		instances []*AnimFrame
+		frame     uint16
+	}{
+		{"past the end of the frame table", []*AnimFrame{{Delay: 7}}, 999},
+		{"a gap in the frame table", []*AnimFrame{{Delay: 7}, nil, {Delay: 9}}, 1},
 	}
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic on OOR frames[i]=999 against Instances len 1 (TS L105 unguarded must abort parse), got no panic")
-		}
-	}()
-	_, _ = decodeSeq(animFrames, func(p *packet.Packet) {
-		p.P1(1)
-		p.P1(1)
-		p.P2(0x03e7) // frames[0] = 999 (OOR vs Instances len 1)
-		p.P2(0x0000) // iframes[0] = 0
-		p.P2(0x0000) // delay[0] = 0 → triggers L105 fallback → OOR access
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st, err := decodeSeq(&AnimFrameConfigs{Instances: tt.instances}, func(p *packet.Packet) {
+				p.P1(1)
+				p.P1(1)
+				p.P2(tt.frame) // frames[0]
+				p.P2(0x0000)   // iframes[0] = 0
+				p.P2(0x0000)   // delay[0] = 0 → fallback → no such frame
+			})
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if st.Delay[0] != 1 || st.Duration != 1 {
+				t.Errorf("Delay[0]=%d Duration=%d, want 1 and 1", st.Delay[0], st.Duration)
+			}
+		})
+	}
 }
 
 func TestSeqTypeDecode_Loops(t *testing.T) {
