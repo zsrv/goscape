@@ -9,7 +9,7 @@ import (
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 )
 
-// newPendingLoginClient builds a client that has completed sendLoginOK: the
+// newPendingLoginClient builds a client that has completed queueLogin: the
 // tick's buffer ref is taken and the Player is queued in s.newPlayers, but
 // processLogins has not registered it yet (slot still -1).
 func newPendingLoginClient(t *testing.T, s *Server) *client {
@@ -25,7 +25,7 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 	p := newPlayer(c)
 	c.player = p
 
-	c.teardownRefs.Add(1) // sendLoginOK: tick co-owns the buffers
+	c.teardownRefs.Add(1) // queueLogin: tick co-owns the buffers
 	s.appendNewPlayer(p)
 	return c
 }
@@ -35,27 +35,22 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 // World.ts:1576-1579 @2e3bcf43) for a Player that is still only queued in
 // s.newPlayers.
 //
-// Regression: drainRemovals runs at the top of the tick body and
-// processLogins later in the same body, so a socket dying in that window
-// delivered the removal while the Player was still pending.
-// removePlayerInternal's slot-identity guard made the cleanup a no-op but
-// dropTickRef still returned c.bufw/c.bufr/c.in to their pools; processLogins
-// then registered the player anyway and the same tick's processClientsOut
-// wrote into and flushed a bufio.Writer whose underlying writer had been
-// Reset(nil) — panicking with a nil pointer dereference inside
-// bufio.(*Writer).Flush, which killed the whole tick loop.
+// Regression: a removal that reached a still-pending Player made
+// removePlayerInternal's slot-identity guard a no-op but dropTickRef still
+// returned c.bufw/c.bufr/c.in to their pools; processLogins then registered
+// the player anyway and the same tick's processClientsOut wrote into and
+// flushed a bufio.Writer whose underlying writer had been Reset(nil) —
+// panicking with a nil pointer dereference inside bufio.(*Writer).Flush,
+// which killed the whole tick loop. (The removal used to arrive from the
+// socket-close path; a closed socket no longer removes anyone, but the guard
+// still protects every other caller.)
 func TestRemovePlayerOnTick_PendingLoginIsNoOp(t *testing.T) {
 	s := newTestServer(t)
 	c := newPendingLoginClient(t, s)
 	p := c.player
 
-	// Socket dies before the tick ever saw the player: handleTCPConn's
-	// teardown enqueues the removal and drops the conn's ref.
-	s.removePlayerOnDisconnect(p)
+	s.removePlayerOnTick(p)
 	c.dropConnRef()
-
-	// One tick body: removals drain first, then logins, then client-out.
-	s.drainRemovals()
 
 	if got := c.teardownRefs.Load(); got != 1 {
 		t.Fatalf("teardownRefs after removing a pending login: got %d, want 1 "+

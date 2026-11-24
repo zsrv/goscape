@@ -195,63 +195,29 @@ func TestSendLoginErrorVariousCodes(t *testing.T) {
 	}
 }
 
-func TestSendLoginOKSendsOpOKAndTransitionsState(t *testing.T) {
+func TestLoginReplySendsOpOKAndTransitionsState(t *testing.T) {
+	s := newTestServer(t)
 	c, clientConn := newTestClient(t)
+	c.server = s
 
-	received := make(chan [3]byte, 1)
-	go func() {
-		var buf [3]byte
-		clientConn.SetReadDeadline(time.Now().Add(time.Second))
-		if _, err := io.ReadFull(clientConn, buf[:]); err == nil {
-			received <- buf
-		}
-	}()
-
-	if err := c.sendLoginOK(); err != nil {
-		t.Fatalf("sendLoginOK: %v", err)
+	// TS World.ts:894-900 @2e3bcf43: [2, min(staffModLevel,2), 1].
+	if got, want := loginReplyViaTick(t, s, c, clientConn), ([3]byte{loginresp.OpOK.Opcode, 0, 1}); got != want {
+		t.Errorf("login OK bytes: got %v, want %v", got, want)
 	}
-
-	select {
-	case got := <-received:
-		// TS World.ts:946-950 @43e02957: [2, min(staffModLevel,2), 1].
-		if want := [3]byte{loginresp.OpOK.Opcode, 0, 1}; got != want {
-			t.Errorf("login OK bytes: got %v, want %v", got, want)
-		}
-	case <-time.After(time.Second):
-		t.Error("timed out waiting for login OK bytes")
-	}
-
 	if c.state != ClientStateGame {
-		t.Errorf("state after sendLoginOK: got %v, want ClientStateGame", c.state)
+		t.Errorf("state after queueLogin: got %v, want ClientStateGame", c.state)
 	}
 }
 
-func TestSendLoginOKStaffSendsCappedStaffByte(t *testing.T) {
+func TestLoginReplyStaffSendsCappedStaffByte(t *testing.T) {
+	s := newTestServer(t)
 	c, clientConn := newTestClient(t)
+	c.server = s
 	c.staffModLevel = 1
 
-	received := make(chan [3]byte, 1)
-	go func() {
-		var buf [3]byte
-		clientConn.SetReadDeadline(time.Now().Add(time.Second))
-		if _, err := io.ReadFull(clientConn, buf[:]); err == nil {
-			received <- buf
-		}
-	}()
-
-	if err := c.sendLoginOK(); err != nil {
-		t.Fatalf("sendLoginOK: %v", err)
-	}
-
-	select {
-	case got := <-received:
-		// 254 drops the opcode-18 mod fork: staff level rides in byte 2 of
-		// the always-opcode-2 reply (TS World.ts:946-950 @43e02957).
-		if want := [3]byte{loginresp.OpOK.Opcode, 1, 1}; got != want {
-			t.Errorf("staff login OK bytes: got %v, want %v", got, want)
-		}
-	case <-time.After(time.Second):
-		t.Error("timed out waiting for staff login OK bytes")
+	// Staff level rides in byte 2 of the always-opcode-2 reply.
+	if got, want := loginReplyViaTick(t, s, c, clientConn), ([3]byte{loginresp.OpOK.Opcode, 1, 1}); got != want {
+		t.Errorf("staff login OK bytes: got %v, want %v", got, want)
 	}
 }
 
@@ -511,18 +477,18 @@ func TestAddPlayerConcurrentSafety(t *testing.T) {
 	<-done
 }
 
-func TestSendLoginOKQueuesPlayer(t *testing.T) {
+func TestQueueLoginQueuesPlayer(t *testing.T) {
 	s := newTestServer(t)
 	c, clientConn := newTestClient(t)
 	c.server = s
 
 	go io.Copy(io.Discard, clientConn)
 
-	if err := c.sendLoginOK(); err != nil {
-		t.Fatalf("sendLoginOK: %v", err)
+	if err := c.queueLogin(); err != nil {
+		t.Fatalf("queueLogin: %v", err)
 	}
 	if c.player == nil {
-		t.Fatal("c.player should be set after sendLoginOK")
+		t.Fatal("c.player should be set after queueLogin")
 	}
 	s.playersMu.RLock()
 	queued := len(s.newPlayers)
@@ -1014,50 +980,42 @@ func TestLookupPlayerBySlot_EmptySlotReturnsNil(t *testing.T) {
 	}
 }
 
-// TestIsUsernameLoggingOut_HitWhenPlayerLoggingOut pins the lookup that
-// guards handleLogin against admitting a new session while the prior
-// one is still draining. Mirrors TS World.ts:2194-2199
-// (logoutRequests.has(username) → reply byte 5).
-func TestIsUsernameLoggingOut_HitWhenPlayerLoggingOut(t *testing.T) {
+// TestIsUsernameLoggingOut_TracksPendingSaves pins isUsernameLoggingOut as
+// TS `this.logoutRequests.has(username)` (World.ts:803, 2238 @2e3bcf43): the
+// set of players who have LEFT the world and whose final save is still on
+// its way to the login server.
+func TestIsUsernameLoggingOut_TracksPendingSaves(t *testing.T) {
+	s := newTestServer(t)
+
+	if s.isUsernameLoggingOut("bob") {
+		t.Error("empty server: got true, want false")
+	}
+
+	s.beginLogoutRequest("bob")
+	if !s.isUsernameLoggingOut("bob") {
+		t.Error("save in flight: got false, want true")
+	}
+	if s.isUsernameLoggingOut("alice") {
+		t.Error("another name: got true, want false")
+	}
+
+	s.endLogoutRequest("bob")
+	if s.isUsernameLoggingOut("bob") {
+		t.Error("save acknowledged: got true, want false")
+	}
+}
+
+// TestIsUsernameLoggingOut_IgnoresInWorldPlayers: a player who is still in
+// the world — logging out or not — is not in logoutRequests. Such a player
+// is the business of processLogins' reconnect and already-logged-in
+// branches; treating loggingOut as "mid-logout" (what goscape used to do)
+// turned a reconnect during the logout wait into reply 5.
+func TestIsUsernameLoggingOut_IgnoresInWorldPlayers(t *testing.T) {
 	s := newTestServer(t)
 	s.players.set(1, &Player{username: "bob", loggingOut: true})
 
-	if !s.isUsernameLoggingOut("bob") {
-		t.Error("isUsernameLoggingOut(bob): got false, want true")
-	}
-}
-
-// TestIsUsernameLoggingOut_MissWhenLoggingOutFalse: a live player with
-// the same name but loggingOut=false must NOT trigger the guard — that
-// path is the OpDuplicate handled by the login-server RPC, not by this
-// pre-RPC check (which only fires for in-flight logouts on THIS world).
-func TestIsUsernameLoggingOut_MissWhenLoggingOutFalse(t *testing.T) {
-	s := newTestServer(t)
-	s.players.set(1, &Player{username: "bob", loggingOut: false})
-
 	if s.isUsernameLoggingOut("bob") {
-		t.Error("isUsernameLoggingOut(bob, loggingOut=false): got true, want false")
-	}
-}
-
-// TestIsUsernameLoggingOut_MissWhenNameDiffers verifies the lookup is
-// keyed by safe-name and ignores other logging-out players.
-func TestIsUsernameLoggingOut_MissWhenNameDiffers(t *testing.T) {
-	s := newTestServer(t)
-	s.players.set(1, &Player{username: "alice", loggingOut: true})
-
-	if s.isUsernameLoggingOut("bob") {
-		t.Error("isUsernameLoggingOut(bob) with only alice logging out: got true, want false")
-	}
-}
-
-// TestIsUsernameLoggingOut_EmptyServer guards against false-positives on
-// a freshly initialized server with no players.
-func TestIsUsernameLoggingOut_EmptyServer(t *testing.T) {
-	s := newTestServer(t)
-
-	if s.isUsernameLoggingOut("bob") {
-		t.Error("isUsernameLoggingOut on empty server: got true, want false")
+		t.Error("in-world player with loggingOut set: got true, want false")
 	}
 }
 

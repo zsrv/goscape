@@ -1,0 +1,177 @@
+package world
+
+import (
+	"context"
+	"log/slog"
+	"strconv"
+
+	"github.com/zsrv/goscape/pkg/friendspb"
+	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
+	"github.com/zsrv/goscape/pkg/loginpb"
+)
+
+// This file holds the parts of TS World.processLogins (World.ts:800-939
+// @2e3bcf43) that decide what happens to an accepted login OTHER than
+// entering the world: the three rejections and the reconnect handover.
+
+// playerInWorldByUsername returns the in-world player with this username,
+// or nil — the `for (const other of this.playerLoop.all()) { if
+// (player.username !== other.username) continue; ... }` scan that both the
+// reconnect and the already-logged-in branches of TS processLogins run.
+// Tick goroutine only.
+func (s *Server) playerInWorldByUsername(username string) *Player {
+	if username == "" {
+		return nil
+	}
+	s.playersMu.RLock()
+	defer s.playersMu.RUnlock()
+	for other := range s.players.all() {
+		if other.username == username {
+			return other
+		}
+	}
+	return nil
+}
+
+// rejectQueuedLogin answers a login that queueLogin handed to the tick with a
+// single reply byte and closes it — TS `player.client.send(Uint8Array.from(
+// [reply])); player.client.close();`. The player never entered the world, so
+// no removal path will ever run for it: this is the tick's last touch of the
+// connection, and the tick's buffer ref is released here.
+func (s *Server) rejectQueuedLogin(p *Player, reply byte) {
+	c := p.client
+	if c.connected() {
+		c.bufw.WriteByte(reply)
+		_ = c.flushWrite()
+		c.closeConn()
+	}
+	c.dropTickRef()
+}
+
+// forceLogoutQueuedLogin is TS World.forceLogout(player, response)
+// (World.ts:1605-1618 @2e3bcf43) for a login that is being turned away after
+// the login server accepted it: the login server is told to drop the
+// logged-in flag it set (no save is written — the player never loaded into
+// the world), then the client gets the reply byte and is closed.
+func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
+	if s.loginClient != nil && p.username != "" {
+		req := &loginpb.PlayerForceLogoutRequest{
+			NodeId:   int32(s.cfg.NodeID),
+			Profile:  s.cfg.NodeProfile,
+			Username: p.username,
+		}
+		// Off the tick: the RPC blocks. saveWg so a shutdown waits for it —
+		// an account left flagged logged-in cannot log in anywhere.
+		s.saveWg.Go(func() {
+			ctx, cancel := context.WithTimeout(s.bridgesCtx, bridgeCallTimeout)
+			defer cancel()
+			s.loginClient.PlayerForceLogout(ctx, req)
+		})
+	}
+	s.rejectQueuedLogin(p, reply)
+}
+
+// reconnectPlayer hands the session of other — a player who is still in the
+// world — to the client that has just logged in as the same account with the
+// reconnect opcode. p is the provisional Player queueLogin built for that
+// client; it is discarded. TS World.processLogins (World.ts:815-844
+// @2e3bcf43):
+//
+//	if (isClientConnected(other)) {
+//	    player.addSessionLog(MODERATOR, 'Logged to world ' + id + ' replacing session', other.client.uuid);
+//	    other.client.close();
+//	}
+//	if (other instanceof NetworkPlayer && player instanceof NetworkPlayer) {
+//	    other.client = player.client;
+//	    other.session = other.client.uuid;
+//	    other.client.send(Uint8Array.from([15]));
+//	}
+//	rsbuf.cleanupPlayerBuildArea(other.slot);
+//	other.onReconnect();
+//	this.friendThread.postMessage({ type: 'player_login', ... });
+//
+// This is what makes a dropped connection survivable: the player kept
+// playing (and being attacked) while disconnected, and the client that comes
+// back resumes that same player — position, queues, timers, combat and all —
+// instead of being logged in afresh from the last save.
+func (s *Server) reconnectPlayer(other, p *Player) {
+	oc, nc := other.client, p.client
+
+	if oc != nil && oc != nc {
+		if oc.connected() {
+			p.AddSessionLog(LoggerEventTypeModerator,
+				"Logged to world "+strconv.Itoa(s.cfg.NodeID)+" replacing session", oc.sessionUUID)
+			oc.closeConn()
+		}
+		// The tick is finished with the old connection's buffers.
+		oc.dropTickRef()
+	}
+
+	other.client = nc
+	other.session = nc.sessionUUID
+	nc.bufw.WriteByte(loginresp.OpReconnectOK.Opcode) // [15], the whole reply
+
+	if s.rsbuf != nil {
+		s.rsbuf.CleanupPlayerBuildArea(int32(other.slot))
+	}
+
+	// TS Player.onReconnect (Player.ts:536-578 @2e3bcf43). goscape's
+	// onReconnect covers the packet resync; the state it does not set —
+	// because on the fresh-login path processLogins sets it just before —
+	// is applied here.
+	other.reconnecting = true // buildArea.clear(true) + rebuildNormal(true)
+	onReconnect(s, other)
+	other.masks |= other.entitymask // resync face_entity
+	other.masks |= MaskAppearance   // resync appearance
+	other.tele = true
+	other.jump = true
+
+	// The connection is live again as of this tick.
+	other.lastConnected = s.currentTick
+	other.lastResponse = s.currentTick
+
+	s.friendsPlayerLogin(other)
+}
+
+// friendsPlayerLogin tells the friends server the player is on this world —
+// TS `this.friendThread.postMessage({ type: 'player_login', username,
+// chatModePrivate, staffLvl })`, sent both when a player enters the world
+// (World.ts:933-938) and when a reconnect takes over a session (L846-851).
+func (s *Server) friendsPlayerLogin(p *Player) {
+	if s.friendsClient == nil || p.username == "" {
+		return
+	}
+	username37 := p.username37
+	worldID := int32(s.cfg.NodeID)
+	profile := s.cfg.NodeProfile
+	privateChat := int32(p.privateChat)
+	staffLvl := p.staffModLevel
+	// arch-29.13: enqueue on the single global friends dispatcher instead of
+	// firing an ad hoc goroutine, so this PlayerLogin executes strictly
+	// before any later friends mutation for this player (e.g. a same-tick or
+	// later-tick PlayerLogout) — restoring the TS friendThread.postMessage
+	// FIFO guarantee. The onResponse callback runs synchronously on the
+	// dispatcher's worker goroutine, outside the per-call ctx's cancellation
+	// reach, so it MUST stay fast and non-blocking — a blocking callback
+	// stalls every queued friends mutation (see the FriendsClient.PlayerLogin
+	// contract). This Warn-only body satisfies that, and it touches only
+	// s.logTick, never tick-owned player state. The per-call timeout bounds
+	// the gRPC call and lives on the dispatcher's worker
+	// (context.WithTimeout(bridgesCtx, callTimeout) per dequeue).
+	s.friendsMutationDispatcher.enqueue(func(ctx context.Context) {
+		s.friendsClient.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
+			WorldId:     worldID,
+			Profile:     profile,
+			Username37:  username37,
+			PrivateChat: privateChat,
+			StaffLvl:    staffLvl,
+		}, func(accepted bool) {
+			if !accepted {
+				s.logTick.Warn("friends-server rejected player login (cap reached or RPC error)",
+					slog.Int("world_id", int(worldID)),
+					slog.Uint64("username37", username37),
+				)
+			}
+		})
+	})
+}

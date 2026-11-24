@@ -115,6 +115,16 @@ type Server struct {
 	// by bridgesCancel mid-flight.
 	saveWg sync.WaitGroup
 
+	// logoutRequests is TS World.logoutRequests (World.ts:786-795, 811,
+	// 2238 @2e3bcf43): the usernames of players who have LEFT the world and
+	// whose final save has not yet been accepted by the login server. A
+	// login for one of them is turned away with reply 5 until it has. The
+	// value counts in-flight saves for the name. Guarded by
+	// logoutRequestsMu: read on connection goroutines (handleLogin) and
+	// written by the tick and by the save goroutines.
+	logoutRequests   map[string]int
+	logoutRequestsMu sync.Mutex
+
 	// players bundles the rev-254 World player containers (TS
 	// World.ts:145-148 @2e3bcf43, upstream a8186b95): the protocol slot
 	// array (`players: (Player|null)[2048]`, lowest-free assignment via
