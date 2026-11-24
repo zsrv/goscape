@@ -127,7 +127,6 @@ func fireApTriggerPlayer(p *Player, srv *Server, target *Player) {
 	// framework. AP-Player same-tick retry active under the realigned
 	// Self=clicker binding (NAI-70).
 	savedTarget := p.target
-	savedWP := p.waypoints
 	savedIdx := p.waypointIndex
 	p.target = nil
 	p.waypointIndex = -1
@@ -142,7 +141,10 @@ func fireApTriggerPlayer(p *Player, srv *Server, target *Player) {
 	} else if p.apRangeCalled {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
-		p.waypoints = savedWP
+		// Index only: TS keeps a reference to the same waypoints array
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
+		// clearWaypoints only resets the index, so whatever the script wrote
+		// into the array stays written.
 		p.waypointIndex = savedIdx
 	}
 	// else: attack path — TS L1168 leaves waypoints CLEARED. Matters for

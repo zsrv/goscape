@@ -142,6 +142,38 @@ func (s *Server) runScript(
 	s.resumeOrFinish(state, self)
 }
 
+// runScriptDiscardingSuspend is TS Player.runScript(script, true)
+// (Player.ts:2170-2199 @1d25566c) called on its own, the way
+// Player.processWalktrigger does. executeScript is runScript PLUS the
+// bookkeeping that parks a suspended script on its player, npc or the world
+// queue; a bare runScript has none of it. A walktrigger that suspends
+// (p_delay and the like) therefore takes effect up to that point — the
+// player IS delayed — and its continuation is simply dropped.
+//
+// goscape ran walktriggers through runScript/resumeOrFinish, which stored
+// the suspended script as the player's activeScript and resumed it later.
+func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, trigger script.ServerTriggerType) {
+	if sf == nil {
+		return
+	}
+	// `if (!force && protect && (this.protect || this.delayed)) return -1;`
+	if p.protectedScriptActive() || p.delayed {
+		return
+	}
+	state := s.buildPlayerScriptState(sf, p, nil, trigger, true, nil, nil)
+	p.protect = true
+	if err := script.Execute(state); err != nil {
+		s.logScriptExecuteError("script execute error", state, err, "username", p.Username())
+		s.handlePlayerScriptError(state, p, err)
+	}
+	// `if (protect) this.protect = false;` plus the pointer-driven clears.
+	p.protect = false
+	if state.Execution == script.Finished || state.Execution == script.Aborted {
+		script.Release(state)
+	}
+	// Any other state: not stored anywhere.
+}
+
 // resumeOrFinish is the shared post-Execute handler for both fresh runs
 // (from runScript) and resumed runs (from processActiveScripts). It
 // drives the state-store / state-clear decision in one place so the

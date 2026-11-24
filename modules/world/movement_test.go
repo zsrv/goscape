@@ -62,8 +62,8 @@ func TestResolveMovementAdvancesOneTileWalking(t *testing.T) {
 	if p.runDir != -1 {
 		t.Errorf("runDir: got %d, want -1 (walking)", p.runDir)
 	}
-	if p.lastTickX != 3094 || p.lastTickZ != 3106 {
-		t.Errorf("lastTick: got (%d,%d), want (3094,3106)", p.lastTickX, p.lastTickZ)
+	if p.stepsTaken != 1 {
+		t.Errorf("stepsTaken: got %d, want 1", p.stepsTaken)
 	}
 }
 
@@ -195,22 +195,57 @@ func TestPlayerStepCrossZoneRefreshSubscription(t *testing.T) {
 	}
 }
 
-// TestResolveMovementResetsStepsTaken — NAI-44 T3.
-// stepsTaken must be reset at the start of each tick's movement cycle so
-// processInteraction (which runs after processPathing) reads the per-tick
-// step count, not a cumulative total. Goscape's stepsTaken increment at
-// movement.go:88 has no consumer pre-NAI-44; T5's processInteraction port
-// is the first reader.
-func TestResolveMovementResetsStepsTaken(t *testing.T) {
+// TestResetMasks_RecordsMovementBookkeeping pins where TS keeps the per-tick
+// movement bookkeeping: PathingEntity.resetPathingEntity, at tick END
+// (PathingEntity.ts:593-602 @1d25566c) —
+//
+//	this.walkDir = -1; this.runDir = -1;
+//	this.lastTickX = this.x; this.lastTickZ = this.z; this.lastLevel = this.level;
+//	this.stepsTaken = 0;
+//
+// — and NOT at the top of updateMovement, where goscape used to do it.
+func TestResetMasks_RecordsMovementBookkeeping(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.stepsTaken = 5 // simulate cumulative count from prior tick
+	p.x, p.z, p.level = 3094, 3106, 1
+	p.lastTickX, p.lastTickZ, p.lastLevel = 1, 2, 0
+	p.stepsTaken = 2
+	p.walkDir, p.runDir = 3, 4
 
+	// resolveMovement leaves all of it alone (no waypoints: nothing to do).
 	p.resolveMovement()
+	if p.stepsTaken != 2 || p.lastTickX != 1 || p.lastTickZ != 2 || p.lastLevel != 0 {
+		t.Errorf("resolveMovement touched the bookkeeping: stepsTaken=%d lastTick=(%d,%d,%d)",
+			p.stepsTaken, p.lastTickX, p.lastTickZ, p.lastLevel)
+	}
 
-	// resolveMovement returns early on waypointIndex < 0 (no path), so
-	// stepsTaken should be reset to 0 and stay there (no steps taken).
+	p.ResetMasks()
 	if p.stepsTaken != 0 {
-		t.Errorf("stepsTaken: got %d, want 0 (reset at top of resolveMovement)", p.stepsTaken)
+		t.Errorf("stepsTaken: got %d, want 0", p.stepsTaken)
+	}
+	if p.lastTickX != 3094 || p.lastTickZ != 3106 || p.lastLevel != 1 {
+		t.Errorf("lastTick: got (%d,%d,%d), want (3094,3106,1)", p.lastTickX, p.lastTickZ, p.lastLevel)
+	}
+	if p.walkDir != -1 || p.runDir != -1 {
+		t.Errorf("walkDir/runDir: got (%d,%d), want (-1,-1)", p.walkDir, p.runDir)
+	}
+}
+
+// TestValidateDistanceWalked_SeesTeleportBeforeMovement is the consequence:
+// a teleport earlier in the player's turn (queue, timer, op script) is
+// measured against the position the tick STARTED at, so the >2-tile
+// displacement is sent as a jump. With lastTick re-read at the top of
+// resolveMovement — after the teleport — the distance came out as zero.
+func TestValidateDistanceWalked_SeesTeleportBeforeMovement(t *testing.T) {
+	p, _ := newTestPlayer(t)
+	p.x, p.z, p.level = 3200, 3200, 0
+	p.ResetMasks() // end of the previous tick
+
+	p.x, p.z = 3210, 3200 // a script moves the player this tick, without flagging a jump
+	p.resolveMovement()
+	p.validateDistanceWalked()
+
+	if !p.jump {
+		t.Error("jump not set for a 10-tile displacement within one tick")
 	}
 }
 

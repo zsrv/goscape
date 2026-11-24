@@ -373,7 +373,6 @@ func fireApTriggerNpc(p *Player, srv *Server, npc *Npc) {
 	// the NAI-69 effectiveApRange fix; the old "AP-Npc has no
 	// apRangeCalled persistence" note was the same misconception).
 	savedTarget := p.target
-	savedWP := p.waypoints
 	savedIdx := p.waypointIndex
 	p.target = nil
 	p.waypointIndex = -1
@@ -388,7 +387,10 @@ func fireApTriggerNpc(p *Player, srv *Server, npc *Npc) {
 	} else if p.apRangeCalled {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
-		p.waypoints = savedWP
+		// Index only: TS keeps a reference to the same waypoints array
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
+		// clearWaypoints only resets the index, so whatever the script wrote
+		// into the array stays written.
 		p.waypointIndex = savedIdx
 	}
 	// else: attack path (no p_op_*, no p_aprange) — TS L1168 falls through
@@ -473,7 +475,6 @@ func fireApTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 	// TS Player.ts:1145-1162 AP save/clear/exec/capture/restore +
 	// nextTarget-conditional waypoint clear. NAI-68.
 	savedTarget := p.target
-	savedWP := p.waypoints
 	savedIdx := p.waypointIndex
 	p.target = nil
 	p.waypointIndex = -1
@@ -488,7 +489,10 @@ func fireApTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 	} else if p.apRangeCalled {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
-		p.waypoints = savedWP
+		// Index only: TS keeps a reference to the same waypoints array
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
+		// clearWaypoints only resets the index, so whatever the script wrote
+		// into the array stays written.
 		p.waypointIndex = savedIdx
 	}
 	// else: attack path (no p_op_*, no p_aprange) — TS L1168 falls through
@@ -791,7 +795,6 @@ func fireApTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 	// TS Player.ts:1145-1162 AP save/clear/exec/capture/restore +
 	// nextTarget-conditional waypoint clear. NAI-68.
 	savedTarget := p.target
-	savedWP := p.waypoints
 	savedIdx := p.waypointIndex
 	p.target = nil
 	p.waypointIndex = -1
@@ -806,7 +809,10 @@ func fireApTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 	} else if p.apRangeCalled {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
-		p.waypoints = savedWP
+		// Index only: TS keeps a reference to the same waypoints array
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
+		// clearWaypoints only resets the index, so whatever the script wrote
+		// into the array stays written.
 		p.waypointIndex = savedIdx
 	}
 	// else: attack path (no p_op_*, no p_aprange) — TS L1168 falls through

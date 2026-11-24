@@ -94,6 +94,10 @@ type playerTimer struct {
 	Clock      int
 	IntArgs    []int
 	StringArgs []string
+	// seq is the timer's position in TS's `timers: Map` iteration order
+	// (insertion order): assigned from Player.timerSeq when the id is first
+	// set, kept when an existing id is set again. See processPlayerTimersOf.
+	seq uint64
 }
 
 // Player is the game-side representation of a connected player.
@@ -274,6 +278,8 @@ type Player struct {
 	// timers is a per-player repeating-script map keyed by script lookup
 	// key. Allocated lazily on first SetTimer call.
 	timers map[uint32]*playerTimer
+	// timerSeq is the last playerTimer.seq handed out.
+	timerSeq uint64
 
 	// varps holds per-player int-typed vars; sized to
 	// len(server.varpTypes.Configs) at login by initPlayerVarps, which
