@@ -52,3 +52,57 @@ func parseConfigNumber(value string) (float64, bool) {
 	}
 	return number, true
 }
+
+// parseLenientInt ports the bare `parseInt(x)` + `isNaN` pair the config
+// parsers use for values they do not validate with a regex (inv stock
+// counts, obj count/manwear, hunt check values, npc vislevel, seq delay):
+// the longest numeric prefix is taken ("5abc" is 5, " 0x10" is 16) and
+// only a value with no leading number at all is invalid.
+func parseLenientInt(s string) (float64, bool) {
+	f := jsnum.ParseInt(s)
+	return f, !math.IsNaN(f)
+}
+
+// keySuffixIndex ports `parseInt(suffix) - 1` used as a JavaScript array
+// index (frame1 → 0, recol10s → 9). ok is false when the result is not an
+// index — no number in the suffix, or zero/negative — in which case the TS
+// assignment `arr[index] = value` only sets a named property that the
+// length-driven pack loop never visits, so the line contributes nothing.
+func keySuffixIndex(suffix string) (int, bool) {
+	f := jsnum.ParseInt(suffix)
+	if math.IsNaN(f) || f < 1 {
+		return 0, false
+	}
+	return jsnum.ToInt(f) - 1, true
+}
+
+// setSparse ports `arr[index] = value` for the slices that stand in for
+// TS sparse arrays: the slice grows to index+1 and holes read as 0.
+func setSparse(arr []int, index, value int) []int {
+	for len(arr) <= index {
+		arr = append(arr, 0)
+	}
+	arr[index] = value
+	return arr
+}
+
+// parseConfigCoord ports the coord block shared by lookupParamValue
+// (ParamConfig.ts:83-99) and the npc patrol keys (NpcConfig.ts:242-253):
+// five lenient parseInt fields, none NaN, all within level 0..3,
+// mX/mZ 0..255, lX/lZ 0..63. Missing fields are NaN (parseInt(undefined)).
+func parseConfigCoord(parts []string) (level, mX, mZ, lX, lZ int, ok bool) {
+	var f [5]float64
+	for i := range f {
+		if i >= len(parts) {
+			return 0, 0, 0, 0, 0, false
+		}
+		f[i] = jsnum.ParseInt(parts[i])
+		if math.IsNaN(f[i]) || f[i] < 0 {
+			return 0, 0, 0, 0, 0, false
+		}
+	}
+	if f[0] > 3 || f[1] > 255 || f[2] > 255 || f[3] > 63 || f[4] > 63 {
+		return 0, 0, 0, 0, 0, false
+	}
+	return int(f[0]), int(f[1]), int(f[2]), int(f[3]), int(f[4]), true
+}

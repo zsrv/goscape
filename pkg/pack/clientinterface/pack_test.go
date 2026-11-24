@@ -136,31 +136,42 @@ func TestPack_StringFieldsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAtoiOr0 pins parseInt-equivalent semantics for 0x/0X-prefixed hex,
-// the form Content uses for colour/activecolour/overcolour. Without the
-// hex branch, strconv.Atoi returns 0 for every "0xRRGGBB", zeroing all
-// label/rect/paragraph colour P4s and diverging from TS at offset ~3430
-// of the client/interface payload on real Content.
+// TestAtoiOr0 pins JavaScript parseInt semantics for the interface
+// numerics (interface/PackShared.ts: `client.p2(parseInt(src.x))` and
+// friends), observed through the uint32 a p4 write stores. Expectations
+// are `new DataView(...).setUint32(0, parseInt(s))` under Node 24.
+//
+// The previous implementation was strconv.Atoi with a hex branch: it read
+// "12px", " 7", "1.9" and "-0x10" as 0 where parseInt reads 12, 7, 1 and
+// -16. (It also returned 0xFF000000 pre-wrapped to int32; the stored
+// uint32 is the same either way, which is what this test now compares.)
 func TestAtoiOr0(t *testing.T) {
 	tests := []struct {
 		in   string
-		want int
+		want uint32
 	}{
 		{"", 0},
 		{"0", 0},
 		{"123", 123},
-		{"-7", -7},
+		{"-7", 4294967289},
 		{"0xFF0000", 0xFF0000},
 		{"0xFFFFFF", 0xFFFFFF},
 		{"0X00FF00", 0x00FF00},
 		{"0xff0000", 0xff0000},
-		{"0xFF000000", -16777216}, // 0xFF000000 wraps to int32 -16777216
+		{"0xFF000000", 0xFF000000},
 		{"abc", 0},
 		{"0xZZ", 0},
+		{"12px", 12},
+		{" 7", 7},
+		{"1.9", 1},
+		{"-0x10", 4294967280},
+		{"+5", 5},
+		{"010", 10},
+		{"4294967301", 5},
 	}
 	for _, tt := range tests {
-		if got := atoiOr0(tt.in); got != tt.want {
-			t.Errorf("atoiOr0(%q) = %d, want %d", tt.in, got, tt.want)
+		if got := uint32(atoiOr0(tt.in)); got != tt.want {
+			t.Errorf("uint32(atoiOr0(%q)) = %d, want %d", tt.in, got, tt.want)
 		}
 	}
 }

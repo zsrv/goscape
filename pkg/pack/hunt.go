@@ -2,7 +2,6 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/util/jsnum"
@@ -350,8 +349,9 @@ func parseHuntConfigFor(
 			if condition != "=" && condition != ">" && condition != "<" && condition != "!" {
 				return nil, true, fmt.Errorf("invalid condition %q in check_inv: %s", condition, value)
 			}
-			val, err := strconv.Atoi(conditionWithVal[1:])
-			if err != nil {
+			valNum, ok := parseLenientInt(conditionWithVal[1:]) // TS: bare parseInt + isNaN
+			val := jsnum.ToInt(valNum)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid val in check_inv: %s", value)
 			}
 			return huntCheckInv{inv: inv, obj: obj, condition: condition, val: val}, true, nil
@@ -378,8 +378,9 @@ func parseHuntConfigFor(
 			if condition != "=" && condition != ">" && condition != "<" && condition != "!" {
 				return nil, true, fmt.Errorf("invalid condition %q in check_invparam: %s", condition, value)
 			}
-			val, err := strconv.Atoi(conditionWithVal[1:])
-			if err != nil {
+			valNum, ok := parseLenientInt(conditionWithVal[1:]) // TS: bare parseInt + isNaN
+			val := jsnum.ToInt(valNum)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid val in check_invparam: %s", value)
 			}
 			return huntCheckInvParam{inv: inv, param: param, condition: condition, val: val}, true, nil
@@ -408,8 +409,9 @@ func parseHuntConfigFor(
 			if condition != "=" && condition != ">" && condition != "<" && condition != "!" {
 				return nil, true, fmt.Errorf("invalid condition %q in check_invcat: %s", condition, value)
 			}
-			val, err := strconv.Atoi(conditionWithVal[1:])
-			if err != nil {
+			valNum, ok := parseLenientInt(conditionWithVal[1:]) // TS: bare parseInt + isNaN
+			val := jsnum.ToInt(valNum)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid val in check_invcat: %s", value)
 			}
 			return huntCheckInvCat{inv: inv, category: category, condition: condition, val: val}, true, nil
@@ -440,8 +442,9 @@ func parseHuntConfigFor(
 			if condition != "=" && condition != ">" && condition != "<" && condition != "!" && condition != "&" {
 				return nil, true, fmt.Errorf("invalid condition %q in extracheck_var: %s", condition, value)
 			}
-			val, err := strconv.Atoi(conditionWithVal[1:])
-			if err != nil {
+			valNum, ok := parseLenientInt(conditionWithVal[1:]) // TS: bare parseInt + isNaN
+			val := jsnum.ToInt(valNum)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid val in extracheck_var: %s", value)
 			}
 			return huntCheckVarParsed{varp: varp, condition: condition, val: val}, true, nil

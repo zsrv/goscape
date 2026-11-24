@@ -3,12 +3,13 @@ package pixpack
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/io/packet"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // ConvertImage reads <srcDir>/<name>.png, optionally reads
@@ -109,19 +110,20 @@ func loadTiling(srcDir, name string, defaultTileX, defaultTileY int) (int, int, 
 		return 0, 0, err
 	default:
 		// TS: .split(/\r?\n/, 1)[0].trim().split('x').map(Number)
+		// Number(), not parseInt: each field must be a number as a whole
+		// (surrounding whitespace allowed, "4.0" and "0x10" are integers,
+		// "4px" is NaN), and Number.isInteger rejects NaN and fractions.
+		// Fields after the second are ignored by the destructuring.
 		first, _, _ := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
-		xs, ys, ok := strings.Cut(strings.TrimSpace(first), "x")
-		if !ok {
+		fields := strings.Split(strings.TrimSpace(first), "x")
+		if len(fields) < 2 {
 			return 0, 0, fmt.Errorf("invalid image metadata: %s", path)
 		}
-		tileX, err = strconv.Atoi(xs)
-		if err != nil {
+		fx, fy := jsnum.Number(fields[0]), jsnum.Number(fields[1])
+		if fx != math.Trunc(fx) || fy != math.Trunc(fy) || math.IsInf(fx, 0) || math.IsInf(fy, 0) {
 			return 0, 0, fmt.Errorf("invalid image metadata: %s", path)
 		}
-		tileY, err = strconv.Atoi(ys)
-		if err != nil {
-			return 0, 0, fmt.Errorf("invalid image metadata: %s", path)
-		}
+		tileX, tileY = jsnum.ToInt(fx), jsnum.ToInt(fy)
 	}
 
 	if tileX <= 0 || tileY <= 0 || defaultTileX%tileX != 0 || defaultTileY%tileY != 0 {

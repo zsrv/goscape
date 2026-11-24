@@ -2,7 +2,6 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/util/jsnum"
@@ -71,27 +70,23 @@ func parseSeqConfigFor(animPack, objPack *PackFile) ParseFn {
 			return idx, true, nil
 		}
 		if strings.HasPrefix(key, "delay") {
-			n, err := strconv.Atoi(value)
-			if err != nil {
+			// TS SeqConfig.ts:77-83: bare parseInt + isNaN.
+			n, ok := parseLenientInt(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid delay: %s", value)
 			}
-			return n, true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 		if key == "walkmerge" {
 			parts := strings.Split(value, ",")
 			labels := make([]int, 0, len(parts))
 			for _, part := range parts {
-				_, after, ok := strings.Cut(part, "_")
-				// goscape defensive: TS SeqConfig.ts:88-91 uses indexOf('_')+1 without
-				// validating presence; we reject malformed labels rather than emitting NaN.
-				if !ok {
-					return nil, true, fmt.Errorf("invalid walkmerge label: %s", part)
-				}
-				n, err := strconv.Atoi(after)
-				if err != nil {
-					return nil, true, fmt.Errorf("invalid walkmerge label: %s", part)
-				}
-				labels = append(labels, n)
+				// TS SeqConfig.ts:88-91: parseInt of whatever follows the
+				// first '_' (the whole part when there is none), pushed
+				// without a NaN check. A label with no number is NaN, which
+				// the pack-time p1(labels[i]) writes as 0.
+				after := part[strings.IndexByte(part, '_')+1:]
+				labels = append(labels, jsnum.ToInt(jsnum.ParseInt(after)))
 			}
 			return labels, true, nil
 		}
@@ -173,32 +168,29 @@ func packSeqConfigs(configs map[string][]ConfigLine, seqPack *PackFile, modelFla
 		for _, line := range cfg {
 			switch {
 			case strings.HasPrefix(line.Key, "frame"):
-				idx, err := strconv.Atoi(line.Key[len("frame"):])
-				if err != nil {
+				idx, ok := keySuffixIndex(line.Key[len("frame"):])
+				if !ok {
 					continue
 				}
-				idx--
 				for len(frames) <= idx {
 					frames = append(frames, 0)
 				}
 				frames[idx] = line.Value.(int)
 			case strings.HasPrefix(line.Key, "iframe"):
-				idx, err := strconv.Atoi(line.Key[len("iframe"):])
-				if err != nil {
+				idx, ok := keySuffixIndex(line.Key[len("iframe"):])
+				if !ok {
 					continue
 				}
-				idx--
 				for len(iframes) <= idx {
 					iframes = append(iframes, 0)
 				}
 				iframes[idx] = line.Value.(int)
 				hasIframe[idx] = true
 			case strings.HasPrefix(line.Key, "delay"):
-				idx, err := strconv.Atoi(line.Key[len("delay"):])
-				if err != nil {
+				idx, ok := keySuffixIndex(line.Key[len("delay"):])
+				if !ok {
 					continue
 				}
-				idx--
 				for len(delays) <= idx {
 					delays = append(delays, 0)
 				}
