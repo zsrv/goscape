@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"testing"
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
@@ -657,5 +658,72 @@ func TestCloseModalNoListenersStillClosesAndWritesIfClose(t *testing.T) {
 	// Wire: 1 byte OpIfClose only.
 	if len(got) != 1 {
 		t.Errorf("got %d bytes, want 1 (IfClose only); bytes=%v", len(got), got)
+	}
+}
+
+// TestCloseModal_ProtectClearedBeforeNoModalReturn pins the order of TS
+// Player.closeModal's opening lines (Player.ts:760-770 @1d25566c):
+//
+//	if (clearWeakQueue) { this.weakQueue.clear(); }
+//	if (!this.delayed) { this.protect = false; }
+//	if (this.modalState === ModalState.NONE) { return; }
+func TestCloseModal_ProtectClearedBeforeNoModalReturn(t *testing.T) {
+	t.Run("no modal open, not delayed: protect cleared", func(t *testing.T) {
+		p, _ := newTestPlayer(t)
+		p.protect = true
+		p.CloseModal(true)
+		if p.protect {
+			t.Error("protect still set; TS clears it before the no-modal early return")
+		}
+	})
+	t.Run("delayed: protect kept", func(t *testing.T) {
+		p, _ := newTestPlayer(t)
+		p.protect = true
+		p.delayed = true
+		p.modalState = modalStateMain
+		p.modalMain = 42
+		p.CloseModal(true)
+		if !p.protect {
+			t.Error("protect cleared for a delayed player; TS guards the clear with !this.delayed")
+		}
+		if p.modalMain != -1 {
+			t.Error("the modal itself must still close")
+		}
+	})
+}
+
+// TestCloseModal_IfCloseFallsBackToGlobalScript pins TS
+// `ScriptProvider.getByTrigger(ServerTriggerType.IF_CLOSE, this.modalMain)`
+// (Player.ts:783 @1d25566c): getByTrigger tries the interface's own script,
+// then the global [if_close,_]. goscape used the specific-only lookup.
+func TestCloseModal_IfCloseFallsBackToGlobalScript(t *testing.T) {
+	s := newTestServer(t)
+	s.scriptProvider = script.NewProvider()
+	s.scriptProvider.Register(&script.ScriptFile{
+		Name:      "[if_close,_]",
+		LookupKey: script.LookupKeyForGlobal(script.TriggerIfClose),
+		Opcodes: []script.Opcode{
+			script.OpPushConstantString, script.OpMes, script.OpReturn,
+		},
+		IntOperands:      []int32{0, 0, 0},
+		StringOperands:   []string{"global-if-close", "", ""},
+		InstructionCount: 3,
+	})
+	s.configsView = serverConfigsView{s: s}
+	s.invLookup = invLookupView{s: s}
+	s.npcLookup = serverNpcLookup{s: s}
+	p, cc := newTestPlayer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	p.modalState = modalStateMain
+	p.modalMain = 42 // no [if_close,42] registered
+
+	received := drainConn(t, cc)
+	p.CloseModal(true)
+	p.client.flushWrite()
+	got := <-received
+
+	if !bytes.Contains(got, []byte("global-if-close")) {
+		t.Errorf("the global [if_close,_] script did not run for an interface without its own; wire: %q", got)
 	}
 }
