@@ -461,7 +461,27 @@ func (z *Zone) RemoveObj(obj *entity.Obj, currentTick int) {
 // (Zone.ts:309-312) lives at the caller (*Server).RevealObj (M9), which has
 // ObjType-config and world-members access; this low-level method assumes the
 // reveal has already been authorized.
+//
+// The event is queued with the obj's ORIGINAL receiver, as TS does
+// (Zone.ts:339-346 @1d25566c):
+//
+//	const initialReceiver = obj.receiver64;
+//	obj.receiver64 = Obj.NO_RECEIVER;
+//	...
+//	this.queueEvent(obj, new ZoneEvent(ZoneEventType.ENCLOSED, initialReceiver, new ObjReveal(...)));
+//
+// Being ENCLOSED it still reaches everyone through the shared buffer; the
+// receiver only matters to UpdatedThisTick, which decides whether a player
+// who ENTERS the zone on this tick is also sent the obj by the full replay
+// (`ObjReveal && event.receiver64 !== player.hash64` → skip the replay,
+// Zone.ts:141-143). The client ignores an OBJ_REVEAL addressed to its own
+// slot — it already has the obj — so the original receiver must get it
+// from the replay instead, and with their uid on the event they do.
+// goscape queued the event as public, so the replay skipped the obj for
+// EVERY newcomer: an owner who walked into the zone on the tick their drop
+// went public saw nothing there.
 func (z *Zone) RevealObj(obj *entity.Obj, receiverSlot int) {
+	initialReceiver := obj.ReceiverID
 	obj.ReceiverID = PublicReceiver
 	obj.Reveal = -1
 	obj.LastChange = -1
@@ -471,7 +491,7 @@ func (z *Zone) RevealObj(obj *entity.Obj, receiverSlot int) {
 	})
 	z.queueEvent(&obj.NonPathing, ZoneEvent{
 		Type:       ZoneEventEnclosed,
-		ReceiverID: PublicReceiver,
+		ReceiverID: initialReceiver,
 		Bytes:      bytes,
 	})
 }
