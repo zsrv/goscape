@@ -2478,9 +2478,12 @@ func TestBothMoveInv_NoSelf_Secondary_Errors(t *testing.T) {
 	state.PushInt(testInvMain)
 	state.PushInt(testInvMain)
 
+	// TS InvOps.ts BOTH_MOVEINV: `if (!fromPlayer || !toPlayer) throw new
+	// Error('player is null')` — with the secondary bound and the primary
+	// missing, that null check is what fires.
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "no active player") {
-		t.Errorf("expected 'no active player' error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "player is null") {
+		t.Errorf("expected 'player is null' error, got %v", err)
 	}
 }
 
@@ -2898,6 +2901,9 @@ func TestInvDropItemDelayed_ProtectGate_Operand1_RequiresPtr2(t *testing.T) {
 		s, _, _ := makeDropItemDelayedState(t, true, objtype.InvTypeScopeTemp, 5)
 		s.Script.IntOperands[s.PC] = 1
 		s.Pointers |= PtrProtectedActivePlayer // wrong slot
+		// The secondary player is bound; only its PROTECTED access is missing.
+		s.Self2 = &mockPlayer{}
+		s.Pointers |= PtrActivePlayer2
 
 		pushDropItemDelayedArgs(s, testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100, 0)
 		err := handleInvDropItemDelayed(s)
@@ -2937,6 +2943,10 @@ func TestInvDropItemDelayed_ProtectGate_Operand1_RequiresPtr2(t *testing.T) {
 func TestInvDropItemDelayed_BadOperand_Errors(t *testing.T) {
 	s, _, _ := makeDropItemDelayedState(t, false, objtype.InvTypeScopeTemp, 5)
 	s.Script.IntOperands[s.PC] = 2
+	// A non-zero operand addresses the secondary slot; bind it so the
+	// operand-range check is what rejects the call.
+	s.Self2 = &mockPlayer{}
+	s.Pointers |= PtrActivePlayer2
 
 	pushDropItemDelayedArgs(s, testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100, 0)
 	err := handleInvDropItemDelayed(s)
@@ -4197,6 +4207,15 @@ func runInvOpProtectSlot1(t *testing.T, op Opcode, intInputs []int, protectFlags
 	}
 	state := Init(sf, mp, false, nil, nil)
 	state.Pointers |= PtrActivePlayer | protectFlags
+	// operand=1 addresses the secondary player: bind it, so what these
+	// tests vary is only which PROTECTED pointer the script holds.
+	state.Self2 = &mockPlayer{
+		uidValue:    54321,
+		coordPacked: coordgrid.PackCoord(0, 3200, 3200),
+		x:           3200,
+		z:           3200,
+	}
+	state.Pointers |= PtrActivePlayer2
 	state.Inv = newTestInvLookup()
 	mc := newTestInvConfigs()
 	mc.invs[testInvMain].Protect = true // gate must fire on slot routing
@@ -4320,6 +4339,10 @@ func TestInvWriteOpcodes_ProtectGate_BadOperand_Errors(t *testing.T) {
 			}
 			state := Init(sf, mp, false, nil, nil)
 			state.Pointers |= PtrActivePlayer | PtrProtectedActivePlayer | PtrProtectedActivePlayer2
+			// A non-zero operand addresses the secondary slot; bind it so
+			// the operand-range check is what rejects the call.
+			state.Self2 = &mockPlayer{}
+			state.Pointers |= PtrActivePlayer2
 			state.Inv = newTestInvLookup()
 			mc := newTestInvConfigs()
 			mc.invs[testInvMain].Protect = true
