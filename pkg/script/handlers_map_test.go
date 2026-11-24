@@ -380,23 +380,21 @@ func TestMapBlocked_MembersWorldBlockedTilePushes1(t *testing.T) {
 	}
 }
 
-// TestMapBlocked_F2PWorldNonF2PTilePushes1 was the 225 pin for the F2P-world
-// gate (MapMembers==0 && !IsFreeToPlay → push 1). The gate was deleted in
-// TS 244 (ServerOps.ts:282-286). Re-pointed to 244 contract: free-world +
-// non-F2P + unblocked tile must push 0 (isMapBlocked decides).
-// rev-244 B4 re-points this test; see TestMapBlocked_NoF2PGate244 for the
-// discriminating regression test.
+// TestMapBlocked_F2PWorldNonF2PTilePushes1 pins the F2P-world gate
+// (MapMembers==0 && !IsFreeToPlay → push 1) of TS ServerOps.ts:130-138
+// @2e3bcf43: a tile outside the free area reports blocked on a non-members
+// world even though its collision is clear. (TS 244/245.2 have no gate; it
+// came back at 254.)
 func TestMapBlocked_F2PWorldNonF2PTilePushes1(t *testing.T) {
 	w := &mapBlockedWorld{
 		mapMembers: 0,     // free world
-		mapBlocked: false, // tile is NOT blocked → isMapBlocked=false
-		freeToPlay: false, // tile is NOT F2P (old gate would have fired)
+		mapBlocked: false, // collision says the tile is clear
+		freeToPlay: false, // but it is a members tile
 	}
 	state := runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
 
-	// 244: gate gone → isMapBlocked(false) → push 0.
-	if state.ISP != 1 || state.IntStack[0] != 0 {
-		t.Errorf("244 no-F2P-gate: free-world non-F2P unblocked tile: got top=%d ISP=%d, want top=0 ISP=1",
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("free-world members tile: got top=%d ISP=%d, want top=1 ISP=1 (F2P gate)",
 			state.IntStack[0], state.ISP)
 	}
 }
@@ -419,20 +417,30 @@ func TestMapBlocked_F2PWorldF2PTilePushesIsBlocked(t *testing.T) {
 	}
 }
 
-// TestMapBlocked_NoF2PGate244 asserts that a free-world (MapMembers==0) +
-// non-F2P tile + UNBLOCKED tile pushes 0, not 1. TS 244 ServerOps.ts:282-286
-// deleted the F2P-world gate entirely; only isMapBlocked decides the result.
-// Discriminating condition: 225 code pushes 1 (gate fires); 244 must push 0.
-func TestMapBlocked_NoF2PGate244(t *testing.T) {
+// TestMapBlocked_F2PWorldF2PTileClearPushes0: the gate only fires for tiles
+// OUTSIDE the free area — a clear free-to-play tile on a free world is not
+// blocked — and never on a members world.
+func TestMapBlocked_F2PWorldF2PTileClearPushes0(t *testing.T) {
 	w := &mapBlockedWorld{
-		mapMembers: 0,     // free world (members==0)
-		mapBlocked: false, // tile is NOT blocked → isMapBlocked returns false
-		freeToPlay: false, // tile is NOT F2P → old gate would have fired
+		mapMembers: 0,
+		mapBlocked: false,
+		freeToPlay: true,
 	}
 	state := runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
-
 	if state.ISP != 1 || state.IntStack[0] != 0 {
-		t.Errorf("244 no-F2P-gate: free-world non-F2P unblocked tile: got top=%d ISP=%d, want top=0 ISP=1",
+		t.Errorf("free-world clear F2P tile: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+
+	// Members world, members tile, clear collision: no gate.
+	w = &mapBlockedWorld{
+		mapMembers: 1,
+		mapBlocked: false,
+		freeToPlay: false,
+	}
+	state = runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("members-world clear tile: got top=%d ISP=%d, want top=0 ISP=1",
 			state.IntStack[0], state.ISP)
 	}
 }
