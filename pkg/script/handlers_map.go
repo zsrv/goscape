@@ -328,14 +328,21 @@ func absMax(a, b int) int {
 }
 
 // locFootprintCovers reports whether the loc's footprint covers (x, z).
-// Width/length come from the LocType, swapped when the loc's angle is
-// AngleNorth or AngleSouth. Mirrors the shared footprint loop of TS
-// MAP_LOCADDUNSAFE / MAP_LOC (ServerOps.ts:229-236 / 257-264 @dee467c8).
-func locFootprintCovers(l ActiveLoc, lt *objtype.LocType, x, z int) bool {
+// Mirrors the shared footprint loop of TS MAP_LOCADDUNSAFE / MAP_LOC
+// (ServerOps.ts:228-236 / 257-264 @1d25566c):
+//
+//	const width  = loc.angle === NORTH || loc.angle === SOUTH ? loc.length : loc.width;
+//	const length = loc.angle === NORTH || loc.angle === SOUTH ? loc.width : loc.length;
+//
+// `loc.width` / `loc.length` are the Loc ENTITY's dimensions, set when it was
+// created; they do not follow a later loc_change. goscape read the current
+// LocType's instead — the mirror image of the collision sites in
+// modules/world, which use the type's where goscape used the entity's.
+func locFootprintCovers(l ActiveLoc, x, z int) bool {
 	lx, lz, _ := l.Coords()
-	width, length := lt.Width, lt.Length
+	width, length := l.Dims()
 	if l.Angle() == loc.AngleNorth || l.Angle() == loc.AngleSouth {
-		width, length = lt.Length, lt.Width
+		width, length = length, width
 	}
 	for index := range width * length {
 		deltaX := lx + (index % width)
@@ -397,7 +404,7 @@ func handleMapLocAddUnsafe(s *ScriptState) error {
 				if !l.Active() && l.Layer() == int(loc.LayerWall) {
 					continue
 				}
-				if locFootprintCovers(l, lt, x, z) {
+				if locFootprintCovers(l, x, z) {
 					s.PushInt(1)
 					return nil
 				}
@@ -441,7 +448,7 @@ func handleMapLoc(s *ScriptState) error {
 				if lt == nil || lt.Active != 1 {
 					continue
 				}
-				if locFootprintCovers(l, lt, x, z) {
+				if locFootprintCovers(l, x, z) {
 					s.PushInt(1)
 					return nil
 				}

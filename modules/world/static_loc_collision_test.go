@@ -224,7 +224,9 @@ func TestNAI96_AngleSwap_North_2x3(t *testing.T) {
 	s.gamemap = gamemap.New(discardLogger())
 
 	// LocType: BlockWalk=true, Active=0 (LayerGround doesn't gate on active).
-	lt := &objtype.LocType{BlockWalk: true, Active: 0}
+	// Collision reads the footprint from the TYPE (TS `type.length,
+	// type.width`, World.ts:1352-1356), so the 2x3 goes here.
+	lt := &objtype.LocType{BlockWalk: true, Active: 0, Width: 2, Length: 3}
 	s.locTypes = &objtype.LocTypeConfigs{Configs: []*objtype.LocType{nil, lt}}
 
 	// Loc: width=2, length=3, angle=North, LayerGround shape (Centrepiece).
@@ -270,7 +272,7 @@ func TestNAI96_AngleSwap_East_2x3(t *testing.T) {
 	s := newZoneTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 
-	lt := &objtype.LocType{BlockWalk: true, Active: 0}
+	lt := &objtype.LocType{BlockWalk: true, Active: 0, Width: 2, Length: 3} // collision reads the TYPE footprint
 	s.locTypes = &objtype.LocTypeConfigs{Configs: []*objtype.LocType{nil, lt}}
 
 	const absX, absZ, level = 3220, 3220, 0
@@ -304,5 +306,65 @@ func TestNAI96_AngleSwap_East_2x3(t *testing.T) {
 					absX, absZ, level, dx, dz, has, want, flag)
 			}
 		}
+	}
+}
+
+// TestChangeLoc_CollisionFollowsTheCurrentLocType pins which footprint the
+// collision calls use: the LocType's, looked up from the loc's current id —
+// TS `changeLocCollision(loc.shape, loc.angle, type.blockrange, type.length,
+// type.width, ...)` in addLoc / changeLoc / removeLoc / revertLoc
+// (World.ts:1352-1463 @1d25566c) — not the Loc entity's own width/length,
+// which are fixed at construction.
+//
+// A 1x1 loc is changed into a 2x2 type and back. With the entity's dims
+// goscape flagged a single tile for the 2x2 form.
+func TestChangeLoc_CollisionFollowsTheCurrentLocType(t *testing.T) {
+	s := newZoneTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	small := &objtype.LocType{BlockWalk: true, Active: 1, Width: 1, Length: 1}
+	big := &objtype.LocType{BlockWalk: true, Active: 1, Width: 2, Length: 2}
+	s.locTypes = &objtype.LocTypeConfigs{Configs: []*objtype.LocType{nil, small, big}}
+
+	const absX, absZ, level = 3220, 3220, 0
+	for dx := range 3 {
+		for dz := range 3 {
+			s.gamemap.Pathfinder.Flags.AllocateIfAbsent(absX+dx, absZ+dz, level)
+		}
+	}
+	flagged := func() int {
+		n := 0
+		for dx := range 3 {
+			for dz := range 3 {
+				if s.gamemap.Pathfinder.Flags.Get(absX+dx, absZ+dz, level)&collision.FlagLoc != 0 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	l := entitypkg.NewLoc(level, absX, absZ, 1, 1, entitypkg.LifecycleRespawn, 1,
+		int(loc.ShapeCentrepieceStraight), int(loc.AngleWest))
+	s.AddLoc(l, -1)
+	if got := flagged(); got != 1 {
+		t.Fatalf("1x1 form: %d tiles flagged, want 1", got)
+	}
+
+	s.ChangeLoc(l, 2, l.Shape(), l.Angle(), 100)
+	if got := flagged(); got != 4 {
+		t.Errorf("after change to the 2x2 type: %d tiles flagged, want 4", got)
+	}
+	if w, ln := l.Dims(); w != 1 || ln != 1 {
+		t.Errorf("the loc entity's own dims changed to %dx%d; TS keeps loc.width/length", w, ln)
+	}
+
+	s.RevertLoc(l)
+	if got := flagged(); got != 1 {
+		t.Errorf("after revert to the 1x1 type: %d tiles flagged, want 1", got)
+	}
+
+	s.RemoveLoc(l, 10)
+	if got := flagged(); got != 0 {
+		t.Errorf("after removal: %d tiles flagged, want 0", got)
 	}
 }

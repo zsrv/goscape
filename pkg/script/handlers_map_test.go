@@ -774,6 +774,7 @@ func TestMapLocAddUnsafe_GroundLayer1x1AtCoordPushes1(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 1, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2, // LayerGround
 		angle:  0, // AngleWest (no width/length swap)
 		active: true,
@@ -797,6 +798,7 @@ func TestMapLocAddUnsafe_GroundLayer2x1FootprintCoversCoord(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 2, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2, // LayerGround
 		angle:  0, // AngleWest
 		active: true,
@@ -822,6 +824,7 @@ func TestMapLocAddUnsafe_GroundLayerNorthAngleSwapsWidthLength(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 1, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2,                   // LayerGround
 		angle:  int(loc.AngleNorth), // 1
 		active: true,
@@ -982,6 +985,7 @@ func TestMapLocAddUnsafe_SouthWestNeighborZoneBleedFound(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	straddler := fakeActiveLoc{
 		id: 42, x: 95, z: 95, level: 0,
+		width: 2, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2, // LayerGround
 		angle:  0, // AngleWest (no swap)
 		active: true,
@@ -1036,6 +1040,7 @@ func TestMapLocAddUnsafe_WideWallFootprintNowChecked(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	wideWall := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 2, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  0, // LayerWall
 		angle:  0,
 		active: true,
@@ -1133,6 +1138,7 @@ func TestMapLoc_SouthWestNeighborZoneBleedFound(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	straddler := fakeActiveLoc{
 		id: 42, x: 95, z: 95, level: 0,
+		width: 2, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2,
 		angle:  0,
 		active: true,

@@ -58,6 +58,12 @@ func (l *Loc) Angle() int { return (l.CurrentInfo >> 19) & 0x3 }
 // Mirrors TS Loc.layer reading from baseInfo (Loc.ts:42-44).
 func (l *Loc) Layer() int { return (l.BaseInfo >> 21) & 0x3 }
 
+// Dims returns the loc's own width and length — TS loc.width / loc.length,
+// fixed at construction from the type the loc was created as. A loc that is
+// later changed to another type keeps them; code that needs the CURRENT
+// type's footprint (collision) reads the LocType instead.
+func (l *Loc) Dims() (width, length int) { return l.Width, l.Length }
+
 // IsChanged reports whether the loc's CurrentInfo has been mutated away
 // from BaseInfo. Mirrors TS Loc.isChanged (Loc.ts:26-28).
 func (l *Loc) IsChanged() bool { return l.CurrentInfo != l.BaseInfo }

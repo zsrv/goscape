@@ -17,6 +17,8 @@ type fakeActiveLoc struct {
 	shape       int
 	layer       int
 	active      bool
+	// width/length are the loc entity's own dimensions; zero means 1.
+	width, length int
 }
 
 func (f fakeActiveLoc) LocType() int              { return f.id }
@@ -24,6 +26,7 @@ func (f fakeActiveLoc) Coords() (x, z, level int) { return f.x, f.z, f.level }
 func (f fakeActiveLoc) Angle() int                { return f.angle }
 func (f fakeActiveLoc) Shape() int                { return f.shape }
 func (f fakeActiveLoc) Layer() int                { return f.layer }
+func (f fakeActiveLoc) Dims() (int, int)          { return max(f.width, 1), max(f.length, 1) }
 func (f fakeActiveLoc) Active() bool              { return f.active }
 
 // fakeConfigs implements the Configs interface with the LocType and
