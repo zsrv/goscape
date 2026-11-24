@@ -116,11 +116,10 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 		s.rsbuf.CleanupPlayerBuildArea(int32(other.slot))
 	}
 
-	// TS Player.onReconnect (Player.ts:535-577 @1d25566c). goscape's
-	// onReconnect covers the packet resync; the state it does not set —
-	// because on the fresh-login path processLogins sets it just before —
-	// is applied here.
-	other.reconnecting = true // buildArea.clear(true) + rebuildNormal(true)
+	// TS Player.onReconnect (Player.ts:535-579 @1d25566c). goscape's
+	// onReconnect covers the packet resync; the masks and tele/jump it
+	// ends with are applied here.
+	other.reconnecting = true // the `true` of rebuildNormal(true)
 	onReconnect(s, other)
 	other.masks |= other.entitymask // resync face_entity
 	other.masks |= MaskAppearance   // resync appearance

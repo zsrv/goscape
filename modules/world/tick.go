@@ -441,8 +441,6 @@ func (s *Server) processLogins() {
 
 		p.lastConnected = s.currentTick
 		p.lastResponse = s.currentTick
-		p.originX = p.x
-		p.originZ = p.z
 
 		// NAI-S2-D-PLAYERLOGIN-AT-PROCESSLOGINS: register the player on
 		// the friends server when they enter the world. Mirrors TS's
@@ -463,90 +461,26 @@ func (s *Server) processLogins() {
 
 		p.masks |= MaskAppearance
 
-		// First-tick PlayerInfo must emit a teleport block so the client can
-		// set localPlayer to a real scene-local position. Without this the
-		// client's RebuildNormal adjustment drops localPlayer to negative
-		// absolute X = -(sceneBaseTileX * 128) and crashes in getHeightmapY.
+		// L924-925: `player.tele = true; player.moveClickRequest = false;`.
+		// The first PLAYER_INFO places the local player with a teleport
+		// block. jump is NOT set: on a login TS sends that block (and the
+		// add-leaf other players see) with jump = 0. Only onReconnect sets
+		// it (Player.ts:577). goscape set both.
 		p.tele = true
-		p.jump = true
+		p.moveClickRequest = false
 
-		// NAI-182 — reconnect branches to onReconnect's TS-faithful
-		// resync path; fresh login runs the standard onLogin emit
-		// sequence. p.reconnecting is set by the login codec
-		// (server.go:650) based on OpReqGameReconnect.
-		if p.reconnecting {
-			onReconnect(s, p)
-			// rebuildNormal will clear p.reconnecting later in processInfo.
-		} else {
-			// Fresh-login emit sequence per TS Player.onLogin
-			// (Player.ts:486-504 @43e02957). DEVIATION-NAI-182-D4 omits
-			// IF_CLOSE.
-			sendChatFilterSettings(p, p.publicChat, p.privateChat, p.tradeDuel)
-			// Friends-list bootstrap status right after CHAT_FILTER_SETTINGS
-			// (TS Player.ts:496-501 @43e02957). With a friends server,
-			// status 1 ("connecting"); the relayed list later completes with
-			// a status-2 emit (bridges.go OnFriendlistUpdate, TS
-			// World.ts:2008). Without one, status 2 immediately plus the
-			// empty UPDATE_IGNORELIST bootstrap. 254 INVERTS the 245.2
-			// conditional (was `if (!FRIEND_SERVER) UpdateIgnoreList([])`);
-			// retires DEVIATION-NAI-182-D5-NO-DEFENSIVE-IGNORELIST-LOGIN-EMIT.
-			// Gate mirrors TS Environment.FRIEND_SERVER: s.friendsClient is
-			// non-nil iff FriendsServerEnabled and the client dialed
-			// (world.go:66-75) — same gate as the PlayerLogin RPC below.
-			if s.friendsClient != nil {
-				sendFriendlistLoaded(p, 1)
-			} else {
-				sendFriendlistLoaded(p, 2)
-				sendUpdateIgnoreList(p, nil)
-			}
-			// TS UpdatePidEncoder (unchanged @2e3bcf43): p2 + pbool.
-			// TS Player.ts:500 `new UpdatePid(this.slot, this.members)` —
-			// the wire value is the player's slot; members is the
-			// player's own membership flag.
-			sendUpdatePid(p, p.slot, p.members)
-			sendResetClientVarCache(p)
-			if s.varpTypes != nil {
-				for i, vt := range s.varpTypes.Configs {
-					if vt != nil && vt.Transmit {
-						p.writeVarp(i, p.varps[i])
-					}
-				}
-			}
-			sendResetAnims(p)
+		// L929: `player.onLogin()` — always, including for a client that
+		// used the reconnect opcode but found no player of its own in the
+		// world (the `if (player.reconnecting)` block at L825 only takes
+		// over an existing session; with none, control reaches here).
+		// goscape ran the onReconnect resync on that path, which leaves out
+		// CHAT_FILTER_SETTINGS, FRIENDLIST_LOADED and UPDATE_PID.
+		onLogin(s, p)
 
-			// Post-onLogin UPDATE_REBOOT_TIMER emit if shutdown pending.
-			// Mirrors TS World.processLogins (World.ts:944-946).
-			if s.shutdownTick != -1 {
-				sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
-			}
+		// L931-933.
+		if s.shutdownTick != -1 {
+			sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
 		}
-
-		// Fire the LOGIN trigger if the cache has one. Sub-spec RuneScript S3.
-		// DEVIATION SEC1-D1: TS has no per-player catch here (a throw
-		// reaches cycle()'s catch and the process exits). goscape contains
-		// the panic to this player: recoverPlayer logs, flags requestLogout
-		// and closes the socket, so one corrupt save/script cannot take the
-		// world down. Closure so the deferred recover runs per player.
-		if s.scriptProvider != nil {
-			func() {
-				defer recoverPlayer(p, "loginTrigger", s.logTick)
-				sf := s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1)
-				s.runScriptFn(sf, p, nil, script.TriggerLogin, true, nil, nil)
-			}()
-		}
-
-		// TS Player.ts:511-512 — establish the "imaginary previous step
-		// from the west" so followX/Z reads a valid coord before the
-		// player takes their first step. Mirrors the teleport-time
-		// init at player_script.go:565-566. Required for player-follow:
-		// a follower's pathToPathingTarget arm at interaction.go:802-809
-		// reads the leader's followX/Z (= leader.lastStepX/Z, refreshed
-		// by NAI-174 T1's unconditional top writes). Without this init,
-		// a stationary post-login leader has followX/Z = (-1, -1) and
-		// followers queue queueWaypoint(-1, -1) → SW partial-path stall
-		// (NAI-174 Bug 1 — half of NAI-173-FU-FOLLOW-MODE-INVESTIGATION).
-		p.lastStepX = p.x - 1
-		p.lastStepZ = p.z
 
 		// p.input is allocated in newPlayer (TS Player.ts:428 ctor
 		// parity; the 254 InputTracking has no tick-scheduled state).
