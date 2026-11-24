@@ -132,3 +132,43 @@ func (s *ScriptState) activeObj() ActiveObj {
 	}
 	return s.OtherActiveObj
 }
+
+// suspendOperand is the int operand of the instruction that suspended the
+// script. Execute advances PC past a handler that returns nil — including
+// one that has just set a suspended Execution state — so that instruction is
+// at PC-1.
+func (s *ScriptState) suspendOperand() int32 {
+	pc := s.PC - 1
+	if s.Script == nil || pc < 0 || pc >= len(s.Script.IntOperands) {
+		return 0
+	}
+	return s.Script.IntOperands[pc]
+}
+
+// SuspendPlayer is the player a script that has just suspended (p_delay,
+// p_arrivedelay, p_pausebutton, p_countdialog) must be parked on: the
+// operand-resolved player of the suspending instruction — Self for the plain
+// command, Self2 for the `.`-prefixed one.
+//
+// TS stores the continuation with `script.activePlayer.activeScript = script`
+// (Player.ts:2220-2222, Npc.ts:223-226, World.ts:547-548 @2e3bcf43), and
+// script.activePlayer is the operand-aware getter evaluated at the suspending
+// instruction (TS leaves pc on it). So after `.p_delay(4)` it is the DELAYED
+// player who holds the script and resumes it when their delay ends — not the
+// player who ran it.
+func (s *ScriptState) SuspendPlayer() ActivePlayer {
+	if s.suspendOperand() == 0 {
+		return s.Self
+	}
+	return s.Self2
+}
+
+// SuspendNpc is SuspendPlayer for npc_delay / npc_arrivedelay: the
+// operand-resolved npc of the suspending instruction (TS
+// `script.activeNpc.activeScript = script`).
+func (s *ScriptState) SuspendNpc() ActiveNpc {
+	if s.suspendOperand() == 0 {
+		return s.ActiveNpc
+	}
+	return s.OtherActiveNpc
+}
