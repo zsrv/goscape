@@ -3,6 +3,7 @@ package world
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"slices"
 	"testing"
 	"time"
@@ -2591,5 +2592,94 @@ func TestRecomputeCombatLevel_Change_RebuildTrue_UsesWornInv(t *testing.T) {
 	if p.appearanceInv != customInvId {
 		t.Errorf("appearanceInv: got %d, want %d (2e3bcf43 uses this.appearanceInv on rebuild — TS Player.ts:1889/1909)",
 			p.appearanceInv, customInvId)
+	}
+}
+
+// TestTeleJump_IsTeleportPlusInstantAndJump pins (*Player).TeleJump to TS
+// PathingEntity.teleJump (PathingEntity.ts:283-287 @2e3bcf43):
+//
+//	this.teleport(x, z, level);
+//	this.moveSpeed = MoveSpeed.INSTANT;
+//	this.jump = true;
+//
+// The INSTANT move speed on a SAME-level telejump is the part goscape was
+// missing: it is what keeps the movement phase from stepping the player along
+// queued waypoints on the tick of the jump.
+func TestTeleJump_IsTeleportPlusInstantAndJump(t *testing.T) {
+	p, cc, s := teleTestPlayer(t)
+	go io.Copy(io.Discard, cc)
+	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3300, 3300, 0)
+	p.moveSpeed = MoveSpeedWalk
+	p.jump, p.tele = false, false
+
+	p.TeleJump(3300, 3300, 0) // same level
+
+	if p.x != 3300 || p.z != 3300 || p.level != 0 {
+		t.Fatalf("coords: got (%d,%d,%d), want (3300,3300,0)", p.x, p.z, p.level)
+	}
+	if !p.tele || !p.jump {
+		t.Errorf("tele/jump: got %v/%v, want true/true", p.tele, p.jump)
+	}
+	if p.moveSpeed != MoveSpeedInstant {
+		t.Errorf("moveSpeed: got %v, want MoveSpeedInstant (TS teleJump sets it unconditionally)", p.moveSpeed)
+	}
+	// teleport()'s tail: lastStep = (x-1, z).
+	if p.lastStepX != 3299 || p.lastStepZ != 3300 {
+		t.Errorf("lastStep: got (%d,%d), want (3299,3300)", p.lastStepX, p.lastStepZ)
+	}
+}
+
+// TestTeleJump_GoesThroughTeleportGuards pins that TeleJump inherits
+// teleport()'s guards instead of bypassing them: the level clamp and, for a
+// non-staff player, the unallocated-zone reject. The two tail writes are
+// unconditional in TS, so moveSpeed/jump are set even when the move is refused.
+func TestTeleJump_GoesThroughTeleportGuards(t *testing.T) {
+	t.Run("level is clamped to 0..3", func(t *testing.T) {
+		p, cc, s := teleTestPlayer(t)
+		go io.Copy(io.Discard, cc)
+		s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3300, 3300, 3)
+		p.TeleJump(3300, 3300, 9)
+		if p.level != 3 {
+			t.Errorf("level: got %d, want 3 (clamped)", p.level)
+		}
+	})
+	t.Run("unallocated zone is refused for staffModLevel < 3", func(t *testing.T) {
+		p, cc, _ := teleTestPlayer(t)
+		go io.Copy(io.Discard, cc)
+		p.staffModLevel = 2
+		x0, z0 := p.x, p.z
+		p.moveSpeed = MoveSpeedWalk
+		p.jump = false
+		p.TeleJump(6000, 6000, 0) // nothing allocated there
+		if p.x != x0 || p.z != z0 {
+			t.Errorf("coords: moved to (%d,%d); want unchanged (%d,%d)", p.x, p.z, x0, z0)
+		}
+		if p.moveSpeed != MoveSpeedInstant || !p.jump {
+			t.Errorf("moveSpeed/jump: got %v/%v, want Instant/true (unconditional tail)", p.moveSpeed, p.jump)
+		}
+	})
+	t.Run("staffModLevel 3 may enter an unallocated zone", func(t *testing.T) {
+		p, cc, _ := teleTestPlayer(t)
+		go io.Copy(io.Discard, cc)
+		p.staffModLevel = 3
+		p.TeleJump(6000, 6000, 0)
+		if p.x != 6000 || p.z != 6000 {
+			t.Errorf("coords: got (%d,%d), want (6000,6000) (TS exempts staffModLevel >= 3)", p.x, p.z)
+		}
+	})
+}
+
+// TestUnsetMapFlag_ClearsWaypoints pins the script-facing UnsetMapFlag
+// (P_EXACTMOVE, TS PlayerOps.ts:900) to TS Player.unsetMapFlag
+// (Player.ts:2251-2254): clearWaypoints() and the packet, not the packet alone.
+func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
+	p, cc, _ := teleTestPlayer(t)
+	go io.Copy(io.Discard, cc)
+	p.waypointIndex = 2
+
+	p.UnsetMapFlag()
+
+	if p.waypointIndex != -1 {
+		t.Errorf("waypointIndex: got %d, want -1 (waypoints cleared)", p.waypointIndex)
 	}
 }
