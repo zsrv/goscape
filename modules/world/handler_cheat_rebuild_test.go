@@ -3,6 +3,8 @@ package world
 import (
 	"bytes"
 	"errors"
+	"net"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -10,221 +12,230 @@ import (
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 )
 
-// TestHandleClientCheat_Rebuild_NoContentPath_PrivateError pins that
-// the handler short-circuits when ContentPath is empty: private message
-// to invoker only, no broadcast, no worker engagement.
-func TestHandleClientCheat_Rebuild_NoContentPath_PrivateError(t *testing.T) {
-	p, conn := newTestPlayer(t)
-	s := newTestServer(t)
-	p.client.server = s
-	s.cfg.NodeProduction = false
-	s.cfg.ContentPath = "" // unconfigured
-	p.staffModLevel = 4
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	received := drainConn(t, conn)
-	dispatchCheat(t, p, "rebuild")
-	p.client.flushWrite()
-	out := <-received
-
-	if !bytes.Contains(out, []byte("Rebuild failed")) {
-		t.Errorf("missing 'Rebuild failed' message; got %q", out)
-	}
-	if !bytes.Contains(out, []byte("content-path")) {
-		t.Errorf("error message should mention content-path; got %q", out)
-	}
-	if bytes.Contains(out, []byte("Rebuilding scripts...")) {
-		t.Errorf("must not emit 'Rebuilding scripts...' when content-path is empty; got %q", out)
-	}
+// rebuildCheatFixture is a non-production world with a developer (who types
+// ::rebuild), a second developer and an ordinary player, all in the world.
+type rebuildCheatFixture struct {
+	s                     *Server
+	dev, otherDev, player *Player
+	conns                 map[*Player]net.Conn
 }
 
-// TestHandleClientCheat_Rebuild_DispatchesAndBroadcastsInProgress pins
-// that the handler returns immediately, enqueues a request to the
-// worker (rebuildBusy true while packFn blocks), and emits "Rebuilding
-// scripts..." to the invoker.
-func TestHandleClientCheat_Rebuild_DispatchesAndBroadcastsInProgress(t *testing.T) {
-	p, conn := newTestPlayer(t)
-	s := newTestServer(t)
-	p.client.server = s
-	s.cfg.NodeProduction = false
-	s.cfg.ContentPath = "/content"
-	s.cfg.CachePath = "/cache"
-	p.staffModLevel = 4
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+func newRebuildCheatFixture(t *testing.T) *rebuildCheatFixture {
+	t.Helper()
+	f := &rebuildCheatFixture{s: newTestServer(t), conns: map[*Player]net.Conn{}}
+	f.s.cfg.NodeProduction = false
+	f.s.cfg.ContentPath = "/content"
+	f.s.cfg.CachePath = t.TempDir()
+	add := func(slot, staff int) *Player {
+		p, conn := newTestPlayer(t)
+		p.client.server = f.s
+		p.staffModLevel = int32(staff)
+		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+		p.slot = slot
+		f.s.players.set(slot, p)
+		f.conns[p] = conn
+		return p
+	}
+	f.dev, f.otherDev, f.player = add(1, 4), add(2, 4), add(3, 0)
+	return f
+}
 
-	// Block packFn so the worker stays busy across the assertion.
+// lines flushes p and returns the MESSAGE_GAME lines it was sent.
+func (f *rebuildCheatFixture) lines(t *testing.T, p *Player) []string {
+	t.Helper()
+	received := drainConn(t, f.conns[p])
+	p.client.flushWrite()
+	var out []string
+	for _, pk := range decodeGameStream(t, <-received, [4]uint32{1, 2, 3, 4}) {
+		if pk.name == "MESSAGE_GAME" {
+			out = append(out, string(bytes.TrimSuffix(pk.payload, []byte("\n"))))
+		}
+	}
+	return out
+}
+
+// runWorker starts the pack worker and returns after the test's cleanup is
+// registered.
+func (f *rebuildCheatFixture) runWorker(t *testing.T) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.s.runRebuildWorker()
+	}()
+	t.Cleanup(func() {
+		close(f.s.quit)
+		<-done
+	})
+}
+
+// awaitResult waits for the worker to finish a pack, then runs the tick's
+// top-of-body drain.
+func (f *rebuildCheatFixture) awaitResult(t *testing.T) {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for len(f.s.rebuildResult) == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("timed out waiting for rebuildResult")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	f.s.drainRebuildEvents()
+}
+
+// TestHandleClientCheat_Rebuild_MessageGoesToInvokerOnly pins TS
+// ClientCheatHandler.ts:151-153 @1d25566c:
+//
+//	player.messageGame('Rebuilding scripts...');
+//	World.rebuild();
+//
+// The line is the invoking player's alone. goscape used to send it to every
+// developer online as well (broadcastRebuildStaff), and this file's tests
+// pinned that.
+func TestHandleClientCheat_Rebuild_MessageGoesToInvokerOnly(t *testing.T) {
+	f := newRebuildCheatFixture(t)
 	release := make(chan struct{})
 	entered := make(chan struct{})
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
 		close(entered)
 		<-release
 		return nil
 	}
+	f.runWorker(t)
+	t.Cleanup(func() { close(release) }) // runs before runWorker's cleanup
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.runRebuildWorker()
-	}()
-	t.Cleanup(func() {
-		close(release)
-		<-s.rebuildResult // drain so worker can complete
-		close(s.quit)
-		<-done
-	})
+	dispatchCheat(t, f.dev, "rebuild")
 
-	received := drainConn(t, conn)
-	dispatchCheat(t, p, "rebuild")
-	p.client.flushWrite()
-	out := <-received
-
-	if !bytes.Contains(out, []byte("Rebuilding scripts...")) {
-		t.Errorf("missing 'Rebuilding scripts...' start message; got %q", out)
-	}
-	if bytes.Contains(out, []byte("Rebuilt:")) {
-		t.Errorf("must not emit 'Rebuilt:' before tick drains result; got %q", out)
-	}
-
-	// Confirm worker is in fact busy (i.e., dispatchRebuildRequest fed it).
+	// The handler returned at once and the request reached the worker.
 	select {
 	case <-entered:
 	case <-time.After(2 * time.Second):
-		t.Fatal("packFn never entered — dispatch did not reach worker")
+		t.Fatal("packFn never entered — the request did not reach the worker")
+	}
+	f.s.rebuildMu.Lock()
+	busy := f.s.rebuildBusy
+	f.s.rebuildMu.Unlock()
+	if !busy {
+		t.Error("rebuildBusy: got false while packFn blocks")
 	}
 
-	s.rebuildMu.Lock()
-	busy := s.rebuildBusy
-	invoker := s.rebuildManualInvoker
-	s.rebuildMu.Unlock()
-	if !busy {
-		t.Errorf("expected rebuildBusy=true while packFn blocks")
+	if got, want := f.lines(t, f.dev), []string{"Rebuilding scripts..."}; !slices.Equal(got, want) {
+		t.Errorf("invoker: got %q, want %q", got, want)
 	}
-	if invoker != p {
-		t.Errorf("expected rebuildManualInvoker == p; got %v", invoker)
+	if got := f.lines(t, f.otherDev); len(got) != 0 {
+		t.Errorf("another developer: got %q, want nothing", got)
+	}
+	if got := f.lines(t, f.player); len(got) != 0 {
+		t.Errorf("ordinary player: got %q, want nothing", got)
 	}
 }
 
-// TestHandleClientCheat_Rebuild_Async_HappyPath_DrainsAndReloads pins
-// the full async-success path: dispatch → worker runs packFn → result
-// drained on tick → reloadFn invoked → "Rebuilt: ..." emitted to invoker.
-func TestHandleClientCheat_Rebuild_Async_HappyPath_DrainsAndReloads(t *testing.T) {
-	p, conn := newTestPlayer(t)
-	s := newTestServer(t)
-	p.client.server = s
-	s.cfg.NodeProduction = false
-	s.cfg.ContentPath = "/content"
-	s.cfg.CachePath = "/cache"
-	p.staffModLevel = 4
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+// TestHandleClientCheat_Rebuild_NoContentPath: TS World.rebuild posts to the
+// dev thread only `if (this.devThread)` (World.ts:1829-1835); the cheat's
+// own line is sent first regardless. goscape's pack worker exists only with
+// a content path. This test used to pin a goscape-only "Rebuild failed:
+// --world.content-path is not configured." in place of the TS line.
+func TestHandleClientCheat_Rebuild_NoContentPath(t *testing.T) {
+	f := newRebuildCheatFixture(t)
+	f.s.cfg.ContentPath = ""
 
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error { return nil }
+	dispatchCheat(t, f.dev, "rebuild")
 
+	if got, want := f.lines(t, f.dev), []string{"Rebuilding scripts..."}; !slices.Equal(got, want) {
+		t.Errorf("invoker: got %q, want %q", got, want)
+	}
+	if len(f.s.rebuildReq) != 0 {
+		t.Error("a pack was requested with no content path")
+	}
+}
+
+// TestHandleClientCheat_Rebuild_Success_BroadcastsToEveryone pins what the
+// world says while a rebuild runs (World.ts:1764-1779, 276-280): the dev
+// thread's `dev_progress` broadcast "Packing changes", then — from reload()
+// on a debug world — "Loaded N scripts.". Both through broadcastMes, i.e.
+// to every player. goscape sent "Rebuilt: <duration>." to developers only.
+func TestHandleClientCheat_Rebuild_Success_BroadcastsToEveryone(t *testing.T) {
+	f := newRebuildCheatFixture(t)
+	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error { return nil }
 	var reloadCalls atomic.Int32
 	var reloadArg atomic.Bool
-	s.reloadFn = func(clearInvs bool) error {
+	f.s.reloadFn = func(clearInvs bool) error {
 		reloadCalls.Add(1)
 		reloadArg.Store(clearInvs)
+		// What Reload itself broadcasts on a debug world (reload.go).
+		f.s.broadcast("Loaded 3 scripts.")
 		return nil
 	}
+	f.runWorker(t)
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.runRebuildWorker()
-	}()
-	t.Cleanup(func() {
-		close(s.quit)
-		<-done
-	})
+	dispatchCheat(t, f.dev, "rebuild")
+	f.awaitResult(t)
 
-	received := drainConn(t, conn)
-	dispatchCheat(t, p, "rebuild")
-
-	// Wait for the worker to post a result, then run the tick drain
-	// directly (mirrors the top-of-tick select in runTickLoopWithRate).
-	select {
-	case r := <-s.rebuildResult:
-		s.handleRebuildResult(r)
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for rebuildResult")
+	if c := reloadCalls.Load(); c != 1 || !reloadArg.Load() {
+		t.Errorf("reloadFn: called %d times with clearInvs=%v, want once with true", c, reloadArg.Load())
 	}
-
-	p.client.flushWrite()
-	out := <-received
-
-	if !bytes.Contains(out, []byte("Rebuilding scripts...")) {
-		t.Errorf("missing 'Rebuilding scripts...'; got %q", out)
+	everyone := []string{"Packing changes", "Loaded 3 scripts."}
+	if got, want := f.lines(t, f.dev), append([]string{"Rebuilding scripts..."}, everyone...); !slices.Equal(got, want) {
+		t.Errorf("invoker: got %q, want %q", got, want)
 	}
-	if !bytes.Contains(out, []byte("Rebuilt:")) {
-		t.Errorf("missing 'Rebuilt:' success message; got %q", out)
-	}
-	if bytes.Contains(out, []byte("Rebuild failed")) {
-		t.Errorf("happy path must not emit 'Rebuild failed'; got %q", out)
-	}
-	if c := reloadCalls.Load(); c != 1 {
-		t.Errorf("expected reloadFn called once; got %d", c)
-	}
-	if !reloadArg.Load() {
-		t.Errorf("expected reloadFn(true); got reloadFn(false)")
+	for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
+		if got := f.lines(t, p); !slices.Equal(got, everyone) {
+			t.Errorf("%s: got %q, want %q", name, got, everyone)
+		}
 	}
 }
 
-// TestHandleClientCheat_Rebuild_Async_PackError_BroadcastsFailureAndSkipsReload
-// pins that packFn errors arrive at the tick drain as a failure message
-// and reloadFn is NOT invoked.
-func TestHandleClientCheat_Rebuild_Async_PackError_BroadcastsFailureAndSkipsReload(t *testing.T) {
-	p, conn := newTestPlayer(t)
-	s := newTestServer(t)
-	p.client.server = s
-	s.cfg.NodeProduction = false
-	s.cfg.ContentPath = "/content"
-	s.cfg.CachePath = "/cache"
-	p.staffModLevel = 4
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
-		return errors.New("pack boom")
+// TestHandleClientCheat_Rebuild_PackError_BroadcastsToEveryone pins the
+// `dev_failure` arm (World.ts:1768-1774):
+//
+//	this.broadcastMes(msg.error.replaceAll(`${Environment.build.srcDir}/scripts/`, ''));
+//	this.broadcastMes('Check the console for more information.');
+//
+// and that reload is not run. goscape sent "Rebuild failed: <error>" to
+// developers only.
+func TestHandleClientCheat_Rebuild_PackError_BroadcastsToEveryone(t *testing.T) {
+	f := newRebuildCheatFixture(t)
+	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+		return errors.New("/content/scripts/quests/cook.rs2:12: pack boom")
 	}
-
 	var reloadCalls atomic.Int32
-	s.reloadFn = func(clearInvs bool) error {
+	f.s.reloadFn = func(clearInvs bool) error {
 		reloadCalls.Add(1)
 		return nil
 	}
+	f.runWorker(t)
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.runRebuildWorker()
-	}()
-	t.Cleanup(func() {
-		close(s.quit)
-		<-done
-	})
+	dispatchCheat(t, f.dev, "rebuild")
+	f.awaitResult(t)
 
-	received := drainConn(t, conn)
-	dispatchCheat(t, p, "rebuild")
-
-	select {
-	case r := <-s.rebuildResult:
-		s.handleRebuildResult(r)
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for rebuildResult")
-	}
-
-	p.client.flushWrite()
-	out := <-received
-
-	if !bytes.Contains(out, []byte("Rebuilding scripts...")) {
-		t.Errorf("missing 'Rebuilding scripts...'; got %q", out)
-	}
-	if !bytes.Contains(out, []byte("Rebuild failed: pack boom")) {
-		t.Errorf("missing 'Rebuild failed: pack boom'; got %q", out)
-	}
-	if bytes.Contains(out, []byte("Rebuilt:")) {
-		t.Errorf("must not emit 'Rebuilt:' on packFn error; got %q", out)
-	}
 	if c := reloadCalls.Load(); c != 0 {
-		t.Errorf("expected reloadFn NOT called on pack error; got %d", c)
+		t.Errorf("reloadFn called %d times on a pack error, want 0", c)
+	}
+	everyone := []string{"Packing changes", "quests/cook.rs2:12: pack boom", "Check the console for more information."}
+	if got, want := f.lines(t, f.dev), append([]string{"Rebuilding scripts..."}, everyone...); !slices.Equal(got, want) {
+		t.Errorf("invoker: got %q, want %q", got, want)
+	}
+	for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
+		if got := f.lines(t, p); !slices.Equal(got, everyone) {
+			t.Errorf("%s: got %q, want %q", name, got, everyone)
+		}
+	}
+}
+
+// TestHandleRebuildResult_ReloadError_TellsNobody: TS's message handler
+// wraps reload() in try/catch and console.errors a throw (World.ts:
+// 1765-1787). goscape told developers "Rebuild failed: reload returned
+// error (see server log).".
+func TestHandleRebuildResult_ReloadError_TellsNobody(t *testing.T) {
+	f := newRebuildCheatFixture(t)
+	f.s.reloadFn = func(clearInvs bool) error { return errors.New("reload boom") }
+
+	f.s.handleRebuildResult(rebuildResult{duration: time.Millisecond})
+
+	for name, p := range map[string]*Player{"developer": f.dev, "ordinary player": f.player} {
+		if got := f.lines(t, p); len(got) != 0 {
+			t.Errorf("%s: got %q, want nothing", name, got)
+		}
 	}
 }

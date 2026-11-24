@@ -325,6 +325,7 @@ func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
+		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		bridgesCtx:       bridgesCtx,
 		bridgesCancel:    bridgesCancel,
