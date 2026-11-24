@@ -673,6 +673,7 @@ func newPlayer(c *client) *Player {
 		// byte of UPDATE_PID (Player.ts:501) and the warnMembersInNonMembers
 		// derivation in the LastLoginInfo handler (Player.ts:2196).
 		members:       c.members,
+		mutedUntil:    c.mutedUntil, // TS World.ts:1919
 		username:      c.username,
 		displayName:   util.ToDisplayName(c.username),
 		username37:    util.ToBase37(c.username),

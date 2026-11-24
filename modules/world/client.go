@@ -61,6 +61,11 @@ type client struct {
 	// command gates (::tele, ::getcoord) and by Chat for the rights byte.
 	staffModLevel int32
 	members       bool
+	// mutedUntil is the account's mute deadline from the login response
+	// (zero when not muted). Copied onto Player.mutedUntil at newPlayer(),
+	// mirroring TS World.ts:1919 `player.muted_until = muted_until ? new
+	// Date(muted_until) : null`.
+	mutedUntil time.Time
 	// username is the safe-form ("snake_case") account name from the RS2 login
 	// packet, set after successful login at server.go's login handler. Copied
 	// onto Player.username at newPlayer(); also drives Player.username37 (the
