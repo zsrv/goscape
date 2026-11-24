@@ -917,7 +917,13 @@ type ActivePlayer interface {
 	LastLoginInfo()
 
 	// InvTotalParamStack sums slot.count × objType.Params[paramID]
-	// across non-empty inv slots. Mirrors TS Player.invTotalParamStack.
+	// across non-empty inv slots.
+	//
+	// No longer called by the script package: INV_TOTALPARAM_STACK computes
+	// the sum in invTotalParam (handlers_inv.go), because this method answers
+	// 0 for every bad input where TS Player._invTotalParam throws. Kept on
+	// the interface only so the world-side implementation keeps compiling
+	// against it; it can be dropped together with that implementation.
 	InvTotalParamStack(invID, paramID int) int
 
 	// AddWealthEvent appends a wealth-affecting event to the server-side

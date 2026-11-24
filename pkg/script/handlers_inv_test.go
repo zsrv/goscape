@@ -3218,35 +3218,40 @@ func TestPerformInvAdd_DirectCall(t *testing.T) {
 	}
 }
 
-// TestHandleInvTotalParamStack pins the pop-order [param, inv] and
-// the pushInt of the delegated sum. Mirrors TS InvOps.ts:792-796.
-// TS popInts(2) → [inv, param] means param is on top of stack (popped
-// first), then inv.
+// TestHandleInvTotalParamStack: INV_TOTALPARAM_STACK sums slot.count × param
+// value over the inventory the script resolves, in the handler (TS
+// InvOps.ts:789-793 → Player._invTotalParam). It no longer delegates to
+// ActivePlayer.InvTotalParamStack — that answered 0 for every bad input,
+// where TS aborts; this test used to pin the delegation and is rewritten.
+// The edge cases are in TestInvTotalParam_TSVectors.
 func TestHandleInvTotalParamStack(t *testing.T) {
+	lookup := newTestInvLookup()
+	mc := newTestInvConfigs()
 	mp := &mockPlayer{invTotalParamStackReturn: 42}
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-		Self:        mp,
-		Pointers:    PtrActivePlayer,
+	sf := &ScriptFile{
+		Name:             "test_INV_TOTALPARAM_STACK",
+		Opcodes:          []Opcode{OpInvTotalParamStack, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
 	}
-	// Push order: inv first (deeper), param on top (popped first).
-	s.PushInt(5) // inv
-	s.PushInt(7) // param (top of stack)
+	s := Init(sf, mp, false, nil, nil)
+	s.Pointers |= PtrActivePlayer
+	s.Inv = lookup
+	s.Configs = mc
+	// coins x10 with params[1]=5 → 50.
+	lookup.invs[testInvMain].Set(0, &inventory.Item{Id: testObjCoin, Count: 10})
+	s.PushInt(testInvMain) // inv
+	s.PushInt(1)           // param (top of stack)
 
-	if err := handleInvTotalParamStack(s); err != nil {
+	if err := Execute(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	if len(mp.invTotalParamStackArgs) != 1 {
-		t.Fatalf("delegate: got %d calls, want 1", len(mp.invTotalParamStackArgs))
+	if v := s.PopInt(); v != 50 {
+		t.Errorf("pushed: got %d, want 50", v)
 	}
-	got := mp.invTotalParamStackArgs[0]
-	if got.InvID != 5 || got.ParamID != 7 {
-		t.Errorf("delegate args: got %+v, want {InvID:5, ParamID:7}", got)
-	}
-	if v := s.PopInt(); v != 42 {
-		t.Errorf("pushed: got %d, want 42", v)
+	if len(mp.invTotalParamStackArgs) != 0 {
+		t.Errorf("handler delegated to ActivePlayer.InvTotalParamStack (%d calls); it must compute the sum itself", len(mp.invTotalParamStackArgs))
 	}
 }
 
