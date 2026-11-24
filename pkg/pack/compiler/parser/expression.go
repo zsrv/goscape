@@ -15,37 +15,37 @@ func (p *Parser) parseExpression() ast.Expression {
 	switch p.ts.LA(1) {
 	// Literals
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
-		return p.parseIntegerLiteral()
+		return exprOrNil(p.parseIntegerLiteral())
 	case lexer.COORD_LITERAL:
-		return p.parseCoordLiteral()
+		return exprOrNil(p.parseCoordLiteral())
 	case lexer.BOOLEAN_LITERAL:
-		return p.parseBooleanLiteral()
+		return exprOrNil(p.parseBooleanLiteral())
 	case lexer.CHAR_LITERAL:
-		return p.parseCharacterLiteral()
+		return exprOrNil(p.parseCharacterLiteral())
 	case lexer.NULL_LITERAL:
-		return p.parseNullLiteral()
+		return exprOrNil(p.parseNullLiteral())
 	case lexer.QUOTE_OPEN:
 		return p.parseStringLiteralOrJoined()
 
 	// Variables
 	case lexer.DOLLAR:
-		return p.parseLocalVariableOrArray()
+		return exprOrNil(p.parseLocalVariableOrArray())
 	case lexer.MOD, lexer.DOTMOD:
-		return p.parseGameVariable()
+		return exprOrNil(p.parseGameVariable())
 	case lexer.CARET:
-		return p.parseConstantVariable()
+		return exprOrNil(p.parseConstantVariable())
 
 	// Call shapes
 	case lexer.TILDE:
-		return p.parseProcCall()
+		return exprOrNil(p.parseProcCall())
 	case lexer.AT:
-		return p.parseJumpCall()
+		return exprOrNil(p.parseJumpCall())
 
 	// Parenthesized expression or calc
 	case lexer.LPAREN:
-		return p.parseParenthesizedExpression()
+		return exprOrNil(p.parseParenthesizedExpression())
 	case lexer.CALC:
-		return p.parseCalcExpression()
+		return exprOrNil(p.parseCalcExpression())
 	}
 
 	// Bare identifier — covers all identifier-start tokens per grammar
@@ -56,11 +56,11 @@ func (p *Parser) parseExpression() ast.Expression {
 			return nil
 		}
 		if p.ts.LA(1) == lexer.LPAREN {
-			return p.parseCommandCallTail(name /*star=*/, false)
+			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
 		}
 		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN {
 			p.ts.Consume() // MUL
-			return p.parseCommandCallTail(name /*star=*/, true)
+			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
 		}
 		return name
 	}
