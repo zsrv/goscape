@@ -1854,11 +1854,24 @@ func newNpcFindExactState(t *testing.T, operand int32, coord, npcTypeID int, loa
 	return s
 }
 
+// The NPC_FINDEXACT tests drive the handler through the ZONE-mode NpcIterator
+// it is defined in terms of (TS NpcOps.ts:108-126): candidates come from
+// NpcLookup.ZoneNpcs for the zone containing the coord, in the order that
+// returns them.
+const findExactCoord = (0 << 28) | (3200 << 14) | 3300
+
+func findExactZone(npcs ...ActiveNpc) map[uint64][]ActiveNpc {
+	// ZoneNpcs is called with the zone's base tile (zoneX*8, zoneZ*8).
+	return map[uint64][]ActiveNpc{mockZoneKey(0, (3200>>3)*8, (3300>>3)*8): npcs}
+}
+
 func TestNpcFindExact_Match(t *testing.T) {
-	foundNpc := &mockNpc{typeID: 7}
-	lookup := &mockNpcLookup{atCoord: foundNpc}
-	coord := (0 << 28) | (3200 << 14) | 3300
-	s := newNpcFindExactState(t, 0, coord, 7, map[int]bool{7: true}, lookup)
+	other := &mockNpc{typeID: 7, x: 3201, z: 3300}  // right type, wrong tile
+	wrong := &mockNpc{typeID: 8, x: 3200, z: 3300}  // right tile, wrong type
+	found := &mockNpc{typeID: 7, x: 3200, z: 3300}  // the match
+	second := &mockNpc{typeID: 7, x: 3200, z: 3300} // a later match: not reached
+	lookup := &mockNpcLookup{byZone: findExactZone(other, wrong, found, second)}
+	s := newNpcFindExactState(t, 0, findExactCoord, 7, map[int]bool{7: true}, lookup)
 
 	if err := handleNpcFindExact(s); err != nil {
 		t.Fatalf("handleNpcFindExact: %v", err)
@@ -1866,30 +1879,57 @@ func TestNpcFindExact_Match(t *testing.T) {
 	if got := s.PopInt(); got != 1 {
 		t.Errorf("push: got %d, want 1", got)
 	}
-	if s.ActiveNpc != foundNpc {
-		t.Error("ActiveNpc should be the found NPC")
+	if s.ActiveNpc != found {
+		t.Error("ActiveNpc should be the first NPC of the type standing on the coord, in zone order")
 	}
 	if s.Pointers&PtrActiveNpc == 0 {
 		t.Error("PtrActiveNpc should be set on hit")
 	}
-	if lookup.atCoordCalls != 1 {
-		t.Errorf("atCoordCalls: got %d, want 1", lookup.atCoordCalls)
+	if lookup.zoneNpcsCalls != 1 {
+		t.Errorf("zoneNpcsCalls: got %d, want 1 (single ZONE-mode zone)", lookup.zoneNpcsCalls)
 	}
-	wantArgs := []int{0, 3200, 3300, 7}
-	if !slices.Equal(lookup.lastArgs, wantArgs) {
-		t.Errorf("lastArgs: got %v, want %v", lookup.lastArgs, wantArgs)
+}
+
+// TestNpcFindExact_ReplacesSharedIterator pins `state.npcIterator = new
+// NpcIterator(..., ZONE)` (TS NpcOps.ts:115): the script's shared iterator is
+// replaced and left partly consumed, so a following npc_findnext continues
+// over THIS zone from just past the match.
+func TestNpcFindExact_ReplacesSharedIterator(t *testing.T) {
+	found := &mockNpc{typeID: 7, x: 3200, z: 3300}
+	after := &mockNpc{typeID: 9, x: 3203, z: 3301}
+	lookup := &mockNpcLookup{byZone: findExactZone(found, after)}
+	s := newNpcFindExactState(t, 0, findExactCoord, 7, map[int]bool{7: true}, lookup)
+	stale := NewZoneNpcIterator(lookup, 0, 0, 100, 100) // e.g. left by an earlier npc_findallzone
+	s.npcIterator = stale
+
+	if err := handleNpcFindExact(s); err != nil {
+		t.Fatalf("handleNpcFindExact: %v", err)
+	}
+	if s.PopInt() != 1 {
+		t.Fatal("expected a hit")
+	}
+	if s.npcIterator == stale {
+		t.Fatal("npcIterator was not replaced by NPC_FINDEXACT")
+	}
+	next, ok := s.npcIterator.Next()
+	if !ok || next != after {
+		t.Errorf("iterator after findexact: got (%v, %v), want the NPC after the match", next, ok)
 	}
 }
 
 func TestNpcFindExact_NoNpcAtCoord(t *testing.T) {
-	lookup := &mockNpcLookup{atCoord: nil}
-	s := newNpcFindExactState(t, 0, 0, 7, map[int]bool{7: true}, lookup)
+	elsewhere := &mockNpc{typeID: 7, x: 3201, z: 3301}
+	lookup := &mockNpcLookup{byZone: findExactZone(elsewhere)}
+	s := newNpcFindExactState(t, 0, findExactCoord, 7, map[int]bool{7: true}, lookup)
 
 	if err := handleNpcFindExact(s); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.PopInt(); got != 0 {
 		t.Errorf("push: got %d, want 0", got)
+	}
+	if s.Pointers&PtrActiveNpc != 0 {
+		t.Error("PtrActiveNpc must not be set on a miss")
 	}
 }
 
@@ -1902,8 +1942,8 @@ func TestNpcFindExact_InvalidCoord(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "NPC_FINDEXACT: coord out of range") {
 		t.Errorf("wrong error: %v", err)
 	}
-	if lookup.atCoordCalls != 0 {
-		t.Errorf("lookup should NOT be called; calls=%d", lookup.atCoordCalls)
+	if lookup.zoneNpcsCalls != 0 {
+		t.Errorf("lookup should NOT be called; calls=%d", lookup.zoneNpcsCalls)
 	}
 }
 
@@ -2018,8 +2058,8 @@ func TestNpcFindExact_InvalidNpcType(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "NPC_FINDEXACT: no NpcType") {
 		t.Errorf("wrong error: %v", err)
 	}
-	if lookup.atCoordCalls != 0 {
-		t.Errorf("lookup should NOT be called; calls=%d", lookup.atCoordCalls)
+	if lookup.zoneNpcsCalls != 0 {
+		t.Errorf("lookup should NOT be called; calls=%d", lookup.zoneNpcsCalls)
 	}
 }
 

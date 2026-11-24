@@ -1218,7 +1218,6 @@ func (m *mockPlayer) SetInteractionScriptObj(obj ActiveObj, op int) {
 type mockNpcLookup struct {
 	byType     ActiveNpc
 	byCategory ActiveNpc
-	atCoord    ActiveNpc
 	// byZone returns the NPC slice keyed by (level, zoneX, zoneZ) tuple
 	// packed via mockZoneKey(level, zoneX, zoneZ). nil entry = empty.
 	byZone map[uint64][]ActiveNpc
@@ -1227,7 +1226,6 @@ type mockNpcLookup struct {
 
 	byTypeCalls     int
 	byCategoryCalls int
-	atCoordCalls    int
 	zoneNpcsCalls   int
 	byUIDCalls      int
 
@@ -1252,12 +1250,6 @@ func (m *mockNpcLookup) FindClosestNpcByCategory(level, x, z, dist, cat, huntvis
 	m.byCategoryCalls++
 	m.lastArgs = []int{level, x, z, dist, cat, huntvis}
 	return m.byCategory
-}
-
-func (m *mockNpcLookup) FindNpcAtExactCoord(level, x, z, typeID int) ActiveNpc {
-	m.atCoordCalls++
-	m.lastArgs = []int{level, x, z, typeID}
-	return m.atCoord
 }
 
 func (m *mockNpcLookup) ZoneNpcs(level, zoneX, zoneZ int) []ActiveNpc {

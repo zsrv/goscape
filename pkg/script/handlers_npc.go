@@ -821,9 +821,29 @@ func handleNpcFindCat(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindExact (NPC_FINDEXACT, opcode 2515) pops (coord, npcType).
-// Iterates NPCs at exactly (level, x, z) of the popped coord whose type
-// matches. Mirrors TS NpcOps.ts:94-112. Pointer-set conditional on hit.
+// handleNpcFindExact (NPC_FINDEXACT) pops (coord, npcType) and looks for an
+// NPC of that type standing exactly on the coord. Literal port of TS
+// NpcOps.ts:108-126 @1d25566c:
+//
+//	state.npcIterator = new NpcIterator(World.currentTick, level, x, z, 0, 0, NpcIteratorType.ZONE);
+//	for (const npc of state.npcIterator) {
+//	    if (npc.type === npcType.id && npc.x === position.x && npc.level === position.level && npc.z === position.z) {
+//	        state.activeNpc = npc; state.pointerAdd(...); state.pushInt(1); return;
+//	    }
+//	}
+//	state.pushInt(0);
+//
+// Two things follow from doing it through the ZONE iterator, and both were
+// lost when this used a linear scan of the server's NPC array:
+//
+//   - Only NPCs the zone yields are candidates (Zone.getAllNpcsSafe: active
+//     and not delayed), in the zone's reverse list order — not dead NPCs
+//     awaiting respawn, and not "lowest nid first".
+//   - The script's shared npcIterator is REPLACED and left partly consumed,
+//     so an npc_findnext after npc_findexact continues over this zone rather
+//     than over whatever npc_findall had set up before.
+//
+// Pointer-set is conditional on a hit.
 func handleNpcFindExact(s *ScriptState) error {
 	npcTypeID := s.PopInt()
 	coord := s.PopInt()
@@ -836,16 +856,28 @@ func handleNpcFindExact(s *ScriptState) error {
 		return err
 	}
 
-	var npc ActiveNpc
-	if s.Npcs != nil {
-		npc = s.Npcs.FindNpcAtExactCoord(level, x, z, npcTypeID)
-	}
-	if npc == nil {
+	// Mirror the FINDALL family's nil-Npcs degradation (test fixtures).
+	if s.Npcs == nil {
 		s.PushInt(0)
 		return nil
 	}
-	setActiveNpcSlot(s, npc)
-	s.PushInt(1)
+	tick := 0
+	if s.World != nil {
+		tick = s.World.CurrentTick()
+	}
+	s.npcIterator = NewZoneNpcIterator(s.Npcs, tick, level, x, z)
+	for {
+		npc, ok := s.npcIterator.Next()
+		if !ok {
+			break
+		}
+		if npc.NpcType() == npcTypeID && npc.NpcX() == x && npc.NpcLevel() == level && npc.NpcZ() == z {
+			setActiveNpcSlot(s, npc)
+			s.PushInt(1)
+			return nil
+		}
+	}
+	s.PushInt(0)
 	return nil
 }
 
