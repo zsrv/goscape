@@ -102,7 +102,7 @@ func (r *Renderer) LowDefNoAppOf(slot int) []byte {
 func (r *Renderer) ComputeNpcs(npcs []NpcSource) {
 	for _, n := range npcs {
 		nid := n.Nid()
-		if nid < 1 || nid >= len(r.npcHighDef) {
+		if nid < 0 || nid >= len(r.npcHighDef) {
 			continue
 		}
 		masks := n.Masks()
@@ -142,7 +142,7 @@ func (r *Renderer) ComputeNpcs(npcs []NpcSource) {
 
 // NpcHighDefOf returns cached NPC high-def bytes (nil if no masks).
 func (r *Renderer) NpcHighDefOf(nid int) []byte {
-	if nid < 1 || nid >= len(r.npcHighDef) {
+	if nid < 0 || nid >= len(r.npcHighDef) {
 		return nil
 	}
 	return r.npcHighDef[nid]
@@ -150,7 +150,7 @@ func (r *Renderer) NpcHighDefOf(nid int) []byte {
 
 // NpcLowDefOf returns cached NPC low-def bytes (FACE_COORD always included).
 func (r *Renderer) NpcLowDefOf(nid int) []byte {
-	if nid < 1 || nid >= len(r.npcLowDef) {
+	if nid < 0 || nid >= len(r.npcLowDef) {
 		return nil
 	}
 	return r.npcLowDef[nid]
