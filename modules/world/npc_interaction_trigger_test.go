@@ -236,7 +236,9 @@ func TestFireAiOpTriggerObjHappyPath(t *testing.T) {
 	}
 }
 
-func TestFireAiOpTriggerObjNoScriptClears(t *testing.T) {
+// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// true;` — a mode with no script keeps its target.
+func TestFireAiOpTriggerObjNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.scriptProvider = script.NewProvider()
 
@@ -249,8 +251,8 @@ func TestFireAiOpTriggerObjNoScriptClears(t *testing.T) {
 
 	n.fireAiOpTriggerObj(s, obj)
 
-	if n.target != nil {
-		t.Error("target: expected nil after no-script-found clearInteraction")
+	if n.target == nil {
+		t.Error("target: cleared when no script exists for the mode; TS keeps it")
 	}
 }
 
@@ -319,7 +321,9 @@ func TestFireAiOpTriggerLocHappyPath(t *testing.T) {
 	}
 }
 
-func TestFireAiOpTriggerLocNoScriptClears(t *testing.T) {
+// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// true;` — a mode with no script keeps its target.
+func TestFireAiOpTriggerLocNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.scriptProvider = script.NewProvider()
 
@@ -333,8 +337,8 @@ func TestFireAiOpTriggerLocNoScriptClears(t *testing.T) {
 
 	n.fireAiOpTriggerLoc(s, loc)
 
-	if n.target != nil {
-		t.Error("target: expected nil after no-script-found clearInteraction")
+	if n.target == nil {
+		t.Error("target: cleared when no script exists for the mode; TS keeps it")
 	}
 }
 
@@ -406,7 +410,9 @@ func TestFireAiOpTriggerNpcHappyPath(t *testing.T) {
 	}
 }
 
-func TestFireAiOpTriggerNpcNoScriptClears(t *testing.T) {
+// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// true;` — a mode with no script keeps its target.
+func TestFireAiOpTriggerNpcNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.scriptProvider = script.NewProvider()
 
@@ -419,8 +425,8 @@ func TestFireAiOpTriggerNpcNoScriptClears(t *testing.T) {
 
 	n.fireAiOpTriggerNpc(s, target)
 
-	if n.target != nil {
-		t.Error("target: expected nil after no-script-found clearInteraction")
+	if n.target == nil {
+		t.Error("target: cleared when no script exists for the mode; TS keeps it")
 	}
 }
 
@@ -486,7 +492,9 @@ func TestFireAiOpTriggerPlayerHappyPath(t *testing.T) {
 	}
 }
 
-func TestFireAiOpTriggerPlayerNoScriptClears(t *testing.T) {
+// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// true;` — a mode with no script keeps its target.
+func TestFireAiOpTriggerPlayerNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.scriptProvider = script.NewProvider() // empty
 
@@ -498,8 +506,8 @@ func TestFireAiOpTriggerPlayerNoScriptClears(t *testing.T) {
 
 	n.fireAiOpTriggerPlayer(s, p)
 
-	if n.target != nil {
-		t.Error("target: expected nil after no-script-found clearInteraction")
+	if n.target == nil {
+		t.Error("target: cleared when no script exists for the mode; TS keeps it")
 	}
 }
 
