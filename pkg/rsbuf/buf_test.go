@@ -158,7 +158,7 @@ func TestRemovePlayer_RemovesFromZoneMap(t *testing.T) {
 
 	b.RemovePlayer(5)
 
-	if _, ok := b.zoneMap.Zone(50, 0, 50).players[5]; ok {
+	if b.zoneMap.Zone(50, 0, 50).players.has(5) {
 		t.Error("RemovePlayer: pid still in zoneMap")
 	}
 }
@@ -223,7 +223,7 @@ func TestRemoveNpc_RemovesFromZoneMap(t *testing.T) {
 
 	b.RemoveNpc(50)
 
-	if _, ok := b.zoneMap.Zone(50, 0, 50).npcs[50]; ok {
+	if b.zoneMap.Zone(50, 0, 50).npcs.has(50) {
 		t.Error("RemoveNpc: nid still in zoneMap")
 	}
 }
@@ -374,7 +374,7 @@ func TestComputePlayer_CrossZoneMoveUpdatesZoneMap(t *testing.T) {
 		VisibilityDefault, 0, true, 0, nil, -1, -1, -1, -1, -1, -1, -1,
 		-1, -1, -1, -1, -1, -1, -1, nil, nil, 0, 0, 0, -1, -1, -1,
 		-1, -1, -1, -1, -1, -1, -1)
-	if _, ok := b.zoneMap.Zone(50, 0, 50).players[5]; !ok {
+	if !b.zoneMap.Zone(50, 0, 50).players.has(5) {
 		t.Fatal("after tick 1: zoneMap zone(50,0,50) should contain pid 5")
 	}
 
@@ -384,10 +384,10 @@ func TestComputePlayer_CrossZoneMoveUpdatesZoneMap(t *testing.T) {
 		-1, -1, -1, -1, -1, -1, -1, nil, nil, 0, 0, 0, -1, -1, -1,
 		-1, -1, -1, -1, -1, -1, -1)
 
-	if _, ok := b.zoneMap.Zone(50, 0, 50).players[5]; ok {
+	if b.zoneMap.Zone(50, 0, 50).players.has(5) {
 		t.Error("after cross-zone move: old zone (50,0,50) still contains pid 5")
 	}
-	if _, ok := b.zoneMap.Zone(64, 0, 50).players[5]; !ok {
+	if !b.zoneMap.Zone(64, 0, 50).players.has(5) {
 		t.Error("after cross-zone move: new zone (64,0,50) missing pid 5")
 	}
 }
@@ -407,7 +407,7 @@ func TestComputePlayer_SameZoneMoveDoesNotTouchZoneMap(t *testing.T) {
 		-1, -1, -1, -1, -1, -1, -1, nil, nil, 0, 0, 0, -1, -1, -1,
 		-1, -1, -1, -1, -1, -1, -1)
 
-	if _, ok := b.zoneMap.Zone(50, 0, 50).players[5]; !ok {
+	if !b.zoneMap.Zone(50, 0, 50).players.has(5) {
 		t.Error("after same-zone move: zone (6,0,6) lost pid 5 (zoneMap should be untouched)")
 	}
 	if b.players[5].Coord != coordgrid.PackCoord(0, 55, 50) {
@@ -541,16 +541,16 @@ func TestComputeNpc_CrossZoneMoveUpdatesZoneMap(t *testing.T) {
 	b.AddNpc(50, 100)
 	b.ComputeNpc(50, 100, 50, 0, 50, false, false, -1, -1, true, 0,
 		-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, nil, -1, -1, -1)
-	if _, ok := b.zoneMap.Zone(50, 0, 50).npcs[50]; !ok {
+	if !b.zoneMap.Zone(50, 0, 50).npcs.has(50) {
 		t.Fatal("after first compute: zone (6,0,6) should contain nid 50")
 	}
 
 	b.ComputeNpc(50, 100, 64, 0, 50, false, false, -1, -1, true, 0,
 		-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, nil, -1, -1, -1)
-	if _, ok := b.zoneMap.Zone(50, 0, 50).npcs[50]; ok {
+	if b.zoneMap.Zone(50, 0, 50).npcs.has(50) {
 		t.Error("after cross-zone: old zone still contains nid 50")
 	}
-	if _, ok := b.zoneMap.Zone(64, 0, 50).npcs[50]; !ok {
+	if !b.zoneMap.Zone(64, 0, 50).npcs.has(50) {
 		t.Error("after cross-zone: new zone missing nid 50")
 	}
 }

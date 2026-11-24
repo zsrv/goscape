@@ -10,8 +10,8 @@ func TestZoneMap_ZoneCreatesOnMiss(t *testing.T) {
 	if z == nil {
 		t.Fatal("Zone returned nil for unknown coord")
 	}
-	if len(z.players) != 0 || len(z.npcs) != 0 {
-		t.Errorf("new zone: players=%d, npcs=%d, want both 0", len(z.players), len(z.npcs))
+	if z.players.len() != 0 || z.npcs.len() != 0 {
+		t.Errorf("new zone: players=%d, npcs=%d, want both 0", z.players.len(), z.npcs.len())
 	}
 }
 
@@ -62,17 +62,17 @@ func TestZone_PlayerNpcSetsIndependent(t *testing.T) {
 	z := newZone()
 	z.AddPlayer(5)
 	z.AddNpc(5)
-	if _, ok := z.players[5]; !ok {
+	if !z.players.has(5) {
 		t.Error("AddPlayer(5): players[5] missing")
 	}
-	if _, ok := z.npcs[5]; !ok {
+	if !z.npcs.has(5) {
 		t.Error("AddNpc(5): npcs[5] missing")
 	}
 	z.RemovePlayer(5)
-	if _, ok := z.players[5]; ok {
+	if z.players.has(5) {
 		t.Error("RemovePlayer(5): players[5] still present")
 	}
-	if _, ok := z.npcs[5]; !ok {
+	if !z.npcs.has(5) {
 		t.Error("RemovePlayer(5) leaked into npcs")
 	}
 }
@@ -81,7 +81,7 @@ func TestZone_RemoveAbsentIsNoop(t *testing.T) {
 	z := newZone()
 	z.RemovePlayer(99) // never added
 	z.RemoveNpc(99)
-	if len(z.players) != 0 || len(z.npcs) != 0 {
+	if z.players.len() != 0 || z.npcs.len() != 0 {
 		t.Errorf("RemovePlayer/RemoveNpc(absent) populated empty sets")
 	}
 }
@@ -90,7 +90,7 @@ func TestZone_AddIdempotent(t *testing.T) {
 	z := newZone()
 	z.AddPlayer(7)
 	z.AddPlayer(7)
-	if len(z.players) != 1 {
-		t.Errorf("double AddPlayer(7): len = %d, want 1", len(z.players))
+	if z.players.len() != 1 {
+		t.Errorf("double AddPlayer(7): len = %d, want 1", z.players.len())
 	}
 }
