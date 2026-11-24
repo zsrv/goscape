@@ -5223,3 +5223,54 @@ func TestNpcHuntAll_ExhaustedFindNextPushesZero(t *testing.T) {
 		t.Fatalf("NPC_FINDNEXT exhausted: got %d, want 0", got)
 	}
 }
+
+// TestNpcChangeType_DurationBelowOneAborts pins TS NpcOps.ts:472-486
+// @1d25566c: `check(duration, DurationValid)` (range 1..2147483647) on both
+// NPC_CHANGETYPE and NPC_CHANGETYPE_KEEPALL. A zero or negative duration
+// aborts the script instead of reaching Npc.changeType.
+func TestNpcChangeType_DurationBelowOneAborts(t *testing.T) {
+	for _, op := range []Opcode{OpNpcChangeType, OpNpcChangeTypeKeepAll} {
+		for _, dur := range []int32{0, -1} {
+			npc := &mockNpc{typeID: 7}
+			sf := &ScriptFile{
+				Name:             "[npcchangetype,duration]",
+				Opcodes:          []Opcode{OpPushConstantInt, OpPushConstantInt, op, OpReturn},
+				IntOperands:      []int32{42, dur, 0, 0},
+				StringOperands:   []string{"", "", "", ""},
+				InstructionCount: 4,
+			}
+			state := Init(sf, nil, false, nil, nil)
+			state.ActiveNpc = npc
+			state.Pointers |= PtrActiveNpc
+			state.Configs = &mockConfigs{npcs: map[int]*objtype.NpcType{42: {ConfigType: objtype.ConfigType{ID: 42}}}}
+			if err := Execute(state); err == nil {
+				t.Errorf("%v duration=%d: Execute succeeded, want an abort", op, dur)
+			}
+			if len(npc.changeTypeCalls) != 0 {
+				t.Errorf("%v duration=%d: ChangeType was called", op, dur)
+			}
+		}
+	}
+}
+
+// TestNpcFaceSquare_InvalidCoordAborts pins TS NpcOps.ts:103-107:
+// `check(state.popInt(), CoordValid)`.
+func TestNpcFaceSquare_InvalidCoordAborts(t *testing.T) {
+	npc := &mockNpc{typeID: 7}
+	sf := &ScriptFile{
+		Name:             "[npcfacesquare,null]",
+		Opcodes:          []Opcode{OpPushConstantInt, OpNpcFaceSquare, OpReturn},
+		IntOperands:      []int32{-1, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
+	}
+	state := Init(sf, nil, false, nil, nil)
+	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
+	if err := Execute(state); err == nil {
+		t.Error("Execute succeeded for a null coord, want an abort")
+	}
+	if len(npc.faceCoordCalls) != 0 {
+		t.Error("FaceCoord was called for a null coord")
+	}
+}

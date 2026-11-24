@@ -56,17 +56,59 @@ func TestNpcDamageClampsAtZero(t *testing.T) {
 	}
 }
 
-func TestNpcDamageNegativeAmountClampsToZero(t *testing.T) {
+// TestNpcDamageNegativeAmountIsNotClamped pins TS Npc.applyDamage
+// (Npc.ts:489-498 @1d25566c), which has no lower clamp on the amount:
+//
+//	if (current - damage <= 0) { levels[HP] = 0; damage = current; }
+//	else { levels[HP] = current - damage; }
+//
+// A negative amount therefore raises hitpoints and is emitted unchanged.
+// (Vectors produced by running that body under bun.)
+func TestNpcDamageNegativeAmountIsNotClamped(t *testing.T) {
 	npc := npcWithHP(t, 10, 10)
 	npc.Damage(-3, 1)
-	if npc.CurHP() != 10 {
-		t.Errorf("curHP: got %d, want 10 (negative amount must not heal)", npc.CurHP())
+	if npc.CurHP() != 13 {
+		t.Errorf("curHP: got %d, want 13 (current - damage, no clamp)", npc.CurHP())
 	}
-	if npc.damageAmt != 0 {
-		t.Errorf("damageAmt: got %d, want 0 (negative amount clamped)", npc.damageAmt)
+	if npc.damageAmt != -3 {
+		t.Errorf("damageAmt: got %d, want -3 (emitted as given)", npc.damageAmt)
 	}
 	if npc.masks&rsbuf.NpcMaskDamage == 0 {
-		t.Error("NpcMaskDamage bit not set (mask should still flip even at zero damage)")
+		t.Error("NpcMaskDamage bit not set")
+	}
+}
+
+// TestNpcFaceCoordPersistsFaceAngle pins TS Npc.faceSquare →
+// PathingEntity.focus(fineX, fineZ, true) (Npc.ts:519-521,
+// PathingEntity.ts:341-353): the persistent faceAngle is written along with
+// this tick's faceSquare, so an observer who first sees the NPC on a later
+// tick is sent the new orientation.
+func TestNpcFaceCoordPersistsFaceAngle(t *testing.T) {
+	npc := npcWithHP(t, 10, 10)
+	npc.FaceCoord(3222, 3218)
+	if npc.faceSquareX != 3222*2+1 || npc.faceSquareZ != 3218*2+1 {
+		t.Errorf("faceSquare: got (%d,%d), want (%d,%d)", npc.faceSquareX, npc.faceSquareZ, 3222*2+1, 3218*2+1)
+	}
+	if npc.faceAngleX != 3222*2+1 || npc.faceAngleZ != 3218*2+1 {
+		t.Errorf("faceAngle: got (%d,%d), want (%d,%d) — focus() must persist it", npc.faceAngleX, npc.faceAngleZ, 3222*2+1, 3218*2+1)
+	}
+	if npc.masks&rsbuf.NpcMaskFaceCoord == 0 {
+		t.Error("NpcMaskFaceCoord bit not set")
+	}
+}
+
+// TestNpcSayEmptyIsNoOp pins TS Npc.say's `if (!text) return;`
+// (Npc.ts:510-513).
+func TestNpcSayEmptyIsNoOp(t *testing.T) {
+	npc := npcWithHP(t, 10, 10)
+	npc.Say(nil)
+	npc.Say([]byte{})
+	if npc.masks&rsbuf.NpcMaskSay != 0 {
+		t.Error("NpcMaskSay set for an empty message")
+	}
+	npc.Say([]byte("hi"))
+	if npc.masks&rsbuf.NpcMaskSay == 0 || string(npc.sayText) != "hi" {
+		t.Error("non-empty say: mask/text not set")
 	}
 }
 

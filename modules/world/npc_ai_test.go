@@ -102,6 +102,11 @@ func TestWanderModeStuckTeleportBoundary(t *testing.T) {
 
 func TestRespawnAfterKill(t *testing.T) {
 	n := newWanderNpc(t)
+	// The turn carries on after the respawn transition (TS Npc.turn does not
+	// return after revert/respawn), so on the respawn tick a wander-mode NPC
+	// has its usual 1-in-8 chance of rolling a step off its spawn tile. Pin
+	// the type to nomove so the coordinates below assert the respawn itself.
+	n.typ.MoveRestrict = int(MoveRestrictNoMove)
 	n.x, n.z = 3094+5, 3106+5
 	n.Kill()
 	s := &Server{}

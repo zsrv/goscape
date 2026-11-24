@@ -234,6 +234,20 @@ func floatToInt32(f float64) int {
 	return int(int32(int64(math.Mod(math.Trunc(f), 1<<32))))
 }
 
+// statDelta is the amount the STAT_* and NPC_STAT* ops add or remove:
+//
+//	(constant + (base * percent) / 100) | 0
+//
+// (TS PlayerOps.ts STAT_ADD/SUB/BOOST/DRAIN/HEAL, NpcOps.ts NPC_STATADD/SUB/
+// HEAL). The division is a float division and the truncation toward zero is
+// applied to the SUM. Truncating the quotient first — `constant +
+// (base*percent)/100` in integer arithmetic — differs by one whenever the
+// quotient is fractional and the two terms have opposite signs: constant -3,
+// base 50, percent 5 is trunc(-0.5) = 0 in TS, not -3 + 2 = -1.
+func statDelta(constant, base, percent int) int {
+	return floatToInt32(float64(constant) + float64(base)*float64(percent)/100)
+}
+
 // -- Bitwise --
 
 func handleAnd(s *ScriptState) error {

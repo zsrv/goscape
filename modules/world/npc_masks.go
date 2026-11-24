@@ -32,6 +32,11 @@ func (n *Npc) Animate(id, delay int) {
 }
 
 func (n *Npc) Say(msg []byte) {
+	// TS Npc.say (Npc.ts:510-513): `if (!text) return;` — an empty string
+	// sets neither the text nor the SAY mask.
+	if len(msg) == 0 {
+		return
+	}
 	n.sayText = msg
 	n.masks |= rsbuf.NpcMaskSay
 }
@@ -137,16 +142,30 @@ func (n *Npc) SpotAnim(id, height, delay int) {
 	n.masks |= rsbuf.NpcMaskSpotAnim
 }
 
+// FaceCoord turns the NPC to face the tile (x, z). TS Npc.faceSquare
+// (Npc.ts:519-521): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
+// true)`, and focus (PathingEntity.ts:341-353) writes the persistent
+// faceAngle as well as this tick's faceSquare + mask.
+//
+// Setting only faceSquare — which is cleared every tick — meant an observer
+// who saw the NPC on a later tick got its previous orientation back
+// (effectiveFaceCoord falls back to faceAngle). The player twin of this was
+// fixed as player-core-1.
 func (n *Npc) FaceCoord(x, z int) {
-	n.faceSquareX = x*2 + 1
-	n.faceSquareZ = z*2 + 1
-	n.masks |= rsbuf.NpcMaskFaceCoord
+	n.focus(x*2+1, z*2+1, true)
 }
 
-// Damage applies `amount` damage of `dmgType` to the NPC this tick.
-// HP clamp is unchanged: levels[HP] decrements by amount (clamped at 0);
-// on overkill the emitted amount clamps to the pre-hit HP. Negative amount
-// coerces to 0 defensively.
+// Damage applies `amount` damage of `dmgType` to the NPC this tick. Literal
+// port of TS Npc.applyDamage (Npc.ts:489-498 @1d25566c):
+//
+//	const current = this.levels[NpcStat.HITPOINTS];
+//	if (current - damage <= 0) { this.levels[HITPOINTS] = 0; damage = current; }
+//	else { this.levels[HITPOINTS] = current - damage; }
+//
+// On overkill the emitted amount is the pre-hit HP. There is no lower clamp:
+// a NEGATIVE amount raises hitpoints (uncapped) and is emitted as it is. That
+// is TS's behaviour and no content relies on it either way; goscape used to
+// coerce negatives to 0.
 //
 // rev-244: implements the hitmarkSlot alternation from TS Npc.ts:484-494
 // (Npc.ts:475-494, 244). hitmarkSlot%2==0 → first slot (damageAmt/damageType
@@ -154,15 +173,14 @@ func (n *Npc) FaceCoord(x, z int) {
 // NpcMaskDamage2). hitmarkSlot increments always. Slot resets to 0 each tick
 // in ResetMasks (PathingEntity.ts:610). This is a pure output op.
 func (n *Npc) Damage(amount, dmgType int) {
-	if amount < 0 {
-		amount = 0
-	}
 	cur := n.levels[objtype.NpcStatHitpoints]
 	preHit := cur
-	clamped := min(amount, cur)
-	cur -= amount
-	if cur < 0 {
+	clamped := amount
+	if cur-amount <= 0 {
 		cur = 0
+		clamped = preHit
+	} else {
+		cur -= amount
 	}
 	n.levels[objtype.NpcStatHitpoints] = cur
 	if n.server != nil && n.server.cfg.NodeDebug && n.server.log != nil {
