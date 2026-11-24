@@ -334,16 +334,14 @@ func WriteCompilerSymbols(srcDir, outDir, symbolsDir string) error {
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
-// loadCompilerConstantsOrdered walks scriptsDir recursively for *.constant
-// files (in filepath.WalkDir order, which is lexicographic on Linux) and
-// returns the constants as an ordered slice of [name, value] pairs, in the
-// order they were inserted (per-file line order, last-writer-wins for
-// duplicates: only the LAST entry for a given name appears, at its last
-// position). The result follows TS FsCache.ts listDir alphabetical traversal
-// order + within-file line order, matching the reference constant.sym output.
+// loadCompilerConstantsOrdered returns the compiler constants as an ordered
+// slice of [name, value] pairs, in insertion order (file order, then line
+// order; last-writer-wins for duplicates: only the LAST entry for a given
+// name appears, at its last position).
 //
 // This is intentionally separate from loadCompilerConstants (which returns
-// a map) so the exporter can produce an ordered constant.sym.
+// a map) so the exporter can produce an ordered constant.sym. Both read
+// through forEachCompilerConstant.
 func loadCompilerConstantsOrdered(scriptsDir string) ([][2]string, error) {
 	// Two-pass: first collect all (name, value, seqNo) triples tracking
 	// insertion position; last-writer-wins replaces value + position.
@@ -354,52 +352,15 @@ func loadCompilerConstantsOrdered(scriptsDir string) ([][2]string, error) {
 	m := map[string]*entry{}
 	seq := 0
 
-	info, err := os.Stat(scriptsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	err := forEachCompilerConstant(scriptsDir, func(name, value string) {
+		if e, ok := m[name]; ok {
+			// Last-writer-wins: update value + move to current position.
+			e.value = value
+			e.seq = seq
+		} else {
+			m[name] = &entry{value: value, seq: seq}
 		}
-		return nil, fmt.Errorf("stat %s: %w", scriptsDir, err)
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
-	}
-
-	err = filepath.WalkDir(scriptsDir, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".constant") {
-			return nil
-		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return fmt.Errorf("read %s: %w", path, readErr)
-		}
-		for lineNo, raw := range strings.Split(string(data), "\n") {
-			line := strings.TrimSuffix(raw, "\r")
-			if len(line) == 0 || strings.HasPrefix(line, "//") {
-				continue
-			}
-			parts := strings.SplitN(line, "=", 3)
-			if len(parts) < 2 {
-				return fmt.Errorf("%s:%d: line missing '=': %q", path, lineNo+1, line)
-			}
-			name := strings.TrimPrefix(strings.TrimSpace(parts[0]), "^")
-			value := strings.TrimSpace(parts[1])
-			if len(value) >= 2 && strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"") {
-				value = value[1 : len(value)-1]
-			}
-			if e, ok := m[name]; ok {
-				// Last-writer-wins: update value + move to current position.
-				e.value = value
-				e.seq = seq
-			} else {
-				m[name] = &entry{value: value, seq: seq}
-			}
-			seq++
-		}
-		return nil
+		seq++
 	})
 	if err != nil {
 		return nil, err
