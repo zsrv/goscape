@@ -1015,6 +1015,68 @@ func TestHuntPlayersCheckInvObjParamFails(t *testing.T) {
 	}
 }
 
+// TestHuntPlayersCheckInvObjCat pins the third check_inv branch, new at the
+// 274 pin (TS Npc.ts:1041-1042 `else if (hunt.checkObjCat !== -1) quantity =
+// player.invTotalCat(hunt.checkInv, hunt.checkObjCat)`): the quantity is the
+// summed COUNT of every item whose ObjType.category matches. goscape decoded
+// CheckObjCat but never read it, so the condition was always tested against 0.
+func TestHuntPlayersCheckInvObjCat(t *testing.T) {
+	const invID, catFood, catOther = 0, 7, 8
+	objA, objB, objC := 100, 101, 102
+
+	newFixture := func(t *testing.T) (*Server, *Npc) {
+		s, n, p := newHuntPlayersCheckInvFixture(t)
+		s.objTypes.Configs[objA] = &objtype.ObjType{ID: objA, Category: catFood}
+		s.objTypes.Configs[objB] = &objtype.ObjType{ID: objB, Category: catFood}
+		s.objTypes.Configs[objC] = &objtype.ObjType{ID: objC, Category: catOther}
+		inv := inventory.New(invID, 28, inventory.StackNormal)
+		inv.Items[0] = &inventory.Item{Id: objA, Count: 3}
+		inv.Items[1] = &inventory.Item{Id: objB, Count: 4}
+		inv.Items[2] = &inventory.Item{Id: objC, Count: 50} // other category: ignored
+		p.invs = map[int]*inventory.Inventory{invID: inv}
+		return s, n
+	}
+	huntFor := func(cat int, cond string, val int) *objtype.HuntType {
+		return &objtype.HuntType{
+			CheckNotCombat:     -1,
+			CheckNotCombatSelf: -1,
+			CheckInv:           invID,
+			CheckObj:           -1,
+			CheckObjParam:      -1,
+			CheckObjCat:        cat,
+			CheckInvCondition:  cond,
+			CheckInvVal:        val,
+		}
+	}
+
+	t.Run("category total passes the condition", func(t *testing.T) {
+		s, n := newFixture(t)
+		// 3 + 4 = 7 > 6
+		if hunted := n.huntPlayers(s, huntFor(catFood, ">", 6)); len(hunted) != 1 {
+			t.Errorf("huntPlayers: got %d, want 1 (category total 7 > 6)", len(hunted))
+		}
+	})
+	t.Run("category total fails the condition", func(t *testing.T) {
+		s, n := newFixture(t)
+		// 7 > 7 is false; with the quantity stuck at 0 this also failed, so
+		// pair it with the passing case above.
+		if hunted := n.huntPlayers(s, huntFor(catFood, ">", 7)); len(hunted) != 0 {
+			t.Errorf("huntPlayers: got %d, want 0 (category total 7 > 7 is false)", len(hunted))
+		}
+	})
+	t.Run("only the named category is counted", func(t *testing.T) {
+		s, n := newFixture(t)
+		// catOther holds 50; "< 10" must fail for it and pass for a category
+		// nobody carries (total 0).
+		if hunted := n.huntPlayers(s, huntFor(catOther, "<", 10)); len(hunted) != 0 {
+			t.Errorf("huntPlayers(catOther < 10): got %d, want 0 (total 50)", len(hunted))
+		}
+		if hunted := n.huntPlayers(s, huntFor(99, "<", 10)); len(hunted) != 1 {
+			t.Errorf("huntPlayers(unused category < 10): got %d, want 1 (total 0)", len(hunted))
+		}
+	})
+}
+
 // TestHuntPlayersCheckInvMissingInvDefensive pins NAI-22 Bundle 2:
 // when p.invs[CheckInv] is nil, quantity defaults to 0 and
 // CheckHuntCondition decides. This is the goscape-vs-TS divergence

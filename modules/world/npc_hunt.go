@@ -300,8 +300,13 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 				continue
 			}
 
-			// checkInv (TS Npc.ts:959-969): if CheckInv is set, compute quantity
-			// per CheckObj or CheckObjParam branch, then evaluate CheckHuntCondition.
+			// checkInv (TS Npc.ts:1034-1046 @1d25566c): if CheckInv is set,
+			// compute quantity per the CheckObj, CheckObjParam or CheckObjCat
+			// branch — in that order, first one set wins — then evaluate
+			// CheckHuntCondition. The category branch (`check_inv=inv,cat,...`,
+			// player.invTotalCat) is new at the 274 pin; goscape decoded
+			// CheckObjCat but never read it, so such a hunt always tested its
+			// condition against 0.
 			// Defensive: missing inv → quantity=0 (TS Player._invTotalParam throws
 			// 'Invalid inventory type' here, but goscape huntPlayers must continue
 			// iteration on one bad player; live players have all standard invs in
@@ -314,6 +319,8 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 					} else if hunt.CheckObjParam != -1 {
 						quantity = invTotalParam(pInv, hunt.CheckObjParam,
 							s.objTypes, s.paramTypes)
+					} else if hunt.CheckObjCat != -1 {
+						quantity = invTotalCat(pInv, hunt.CheckObjCat, s.objTypes)
 					}
 				}
 				if !hunt.CheckHuntCondition(quantity,
@@ -369,6 +376,36 @@ func invTotalParam(inv *inventory.Inventory, param int,
 			}
 		}
 		total += int(pt.DefaultInt)
+	}
+	return total
+}
+
+// invTotalCat sums the stack counts of every item in inv whose ObjType
+// category is `category`. Mirrors TS Player.invTotalCat (Player.ts:1709-1716):
+//
+//	container.itemsFiltered.filter(obj => ObjType.get(obj.id).category == category)
+//	    .reduce((count, obj) => count + obj.count, 0)
+//
+// The same computation as the INV_TOTALCAT script handler
+// (pkg/script/handlers_inv.go), for the hunt path which has no ScriptState.
+// Returns 0 when the obj registry is unavailable — defensive, like
+// invTotalParam: huntPlayers must not abort its iteration.
+func invTotalCat(inv *inventory.Inventory, category int, objs *objtype.ObjTypeConfigs) int {
+	if inv == nil || objs == nil {
+		return 0
+	}
+	total := 0
+	for _, it := range inv.Items {
+		if it == nil || it.Id < 0 || it.Id >= len(objs.Configs) {
+			continue
+		}
+		ot := objs.Configs[it.Id]
+		if ot == nil {
+			continue
+		}
+		if ot.Category == category {
+			total += it.Count
+		}
 	}
 	return total
 }
