@@ -32,11 +32,9 @@ func (s *Server) addCycleTime(stat int, start time.Time) {
 }
 
 // resetCycleTimes zeroes the ten timing entries at tick start. The two
-// bandwidth counters are NOT touched here: BANDWIDTH_IN resets at its
-// TS-cited point (World.ts:629, head of client-in); BANDWIDTH_OUT resets
-// at tick start — see PORTING-EXCEPTION (rev244-b4-bwout-reset) in
-// tick.go (TS resets at World.ts:1111, but goscape writes throughout
-// the tick).
+// bandwidth counters are NOT touched here: each resets where TS resets it,
+// BANDWIDTH_IN at the head of client-in (World.ts:604 @1d25566c) and
+// BANDWIDTH_OUT at the head of client-out (World.ts:1099).
 func (s *Server) resetCycleTimes() {
 	for i := statCycle; i <= statCleanup; i++ {
 		s.cycleStats[i] = 0
