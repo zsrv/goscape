@@ -53,7 +53,7 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpNpcHandler.ts:16-20 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -74,7 +74,7 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	// npc.dead = goscape analog of TS getNpc returning undefined for despawned npcs
 	// (dead npcs linger in s.npcs until cleanup); npc.dead predates 244 B2.
 	npc := s.npcs[nid]
-	if npc == nil || npc.dead || (npc.delayed && s.currentTick < npc.delayedUntil) {
+	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -127,7 +127,7 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpNpcTHandler.ts:16-20 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -156,7 +156,7 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	// npc.dead = goscape analog of TS getNpc returning undefined for despawned npcs
 	// (dead npcs linger in s.npcs until cleanup); npc.dead predates 244 B2.
 	npc := s.npcs[nid]
-	if npc == nil || npc.dead || (npc.delayed && s.currentTick < npc.delayedUntil) {
+	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -200,7 +200,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpNpcUHandler.ts:18-22 @2e3bcf43.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -248,7 +248,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	// npc.dead = goscape analog of TS getNpc returning undefined for despawned npcs
 	// (dead npcs linger in s.npcs until cleanup); npc.dead predates 244 B2.
 	npc := s.npcs[nid]
-	if npc == nil || npc.dead || (npc.delayed && s.currentTick < npc.delayedUntil) {
+	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
