@@ -149,9 +149,20 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 			if err != nil {
 				return fmt.Errorf("versionlist: read %s: %w", path, err)
 			}
+			// TS reads these through a DataView, which throws "Offset is
+			// outside the bounds of the DataView" on a short file (an
+			// empty .anim gets here: it is packed as an empty cache
+			// entry). Report that as an error rather than panicking.
+			truncated := fmt.Errorf("versionlist: animset %q (id %d): %s ends before its frame list does", name, id, path)
 			anim := packet.NewPacket(raw)
+			if len(raw) < 2 {
+				return truncated
+			}
 			frameCount := int(anim.G2())
 			for range frameCount {
+				if anim.Pos+3 > len(raw) {
+					return truncated
+				}
 				frame := int(anim.G2())
 				if frame < 0 || frame >= len(frameBase) {
 					return fmt.Errorf("versionlist: animset %q frame id %d out of range [0,%d)", name, frame, len(frameBase))

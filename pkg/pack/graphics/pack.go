@@ -69,11 +69,15 @@ func Pack(reg *pack.Registry, srcDir string, modelFlags []int, cache *filestream
 		if err != nil {
 			return fmt.Errorf("graphics.Pack: read %q: %w", file, err)
 		}
+		// TS graphics/pack.ts:46-58: an empty source file is still written, as
+		// an empty payload (cache.write appends the 2-byte version trailer),
+		// so the id exists in the cache and is not reported as missing.
+		packed := []byte{}
 		if len(data) > 0 {
-			compressed := gziputil.CompressGz(data, 0, len(data))
-			if compressed != nil {
-				cache.Write(1, id, compressed, 1)
-			}
+			packed = gziputil.CompressGz(data, 0, len(data))
+		}
+		if packed != nil {
+			cache.Write(1, id, packed, 1)
 		}
 	}
 
@@ -98,11 +102,15 @@ func Pack(reg *pack.Registry, srcDir string, modelFlags []int, cache *filestream
 		if err != nil {
 			return fmt.Errorf("graphics.Pack: read %q: %w", file, err)
 		}
+		// TS graphics/pack.ts:83-95: an empty source file is still written, as
+		// an empty payload (cache.write appends the 2-byte version trailer),
+		// so the id exists in the cache and is not reported as missing.
+		packed := []byte{}
 		if len(data) > 0 {
-			compressed := gziputil.CompressGz(data, 0, len(data))
-			if compressed != nil {
-				cache.Write(2, id, compressed, 1)
-			}
+			packed = gziputil.CompressGz(data, 0, len(data))
+		}
+		if packed != nil {
+			cache.Write(2, id, packed, 1)
 		}
 	}
 

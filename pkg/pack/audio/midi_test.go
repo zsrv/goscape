@@ -120,9 +120,14 @@ func TestPackMidi_SongWritesToArchive3(t *testing.T) {
 	}
 }
 
-// TestPackMidi_EmptyFileSkipped verifies that a zero-length .mid file is NOT
-// written to the cache. TS midi/pack.ts:16 `if (data.length)` guard.
-func TestPackMidi_EmptyFileSkipped(t *testing.T) {
+// TestPackMidi_EmptyFileWritesEmptyEntry pins midi/pack.ts:38-50 @ 1d25566c:
+// a zero-length .mid is not compressed but is still written, as an empty
+// payload — cache.write(3, id, new Uint8Array(), 1) stores the 2-byte
+// version trailer alone, so the id exists in the cache.
+//
+// This test used to be ..._EmptyFileSkipped and pinned the pre-274 packer,
+// whose `if (data.length)` guard skipped the write altogether.
+func TestPackMidi_EmptyFileWritesEmptyEntry(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
 	jinglesDir := filepath.Join(src, "jingles")
@@ -145,8 +150,8 @@ func TestPackMidi_EmptyFileSkipped(t *testing.T) {
 		t.Fatalf("PackMidi: %v", err)
 	}
 
-	if cache.Has(3, 0) {
-		t.Error("cache.Has(3, 0) = true for empty .mid, want false")
+	if got := cache.Read(3, 0, false); !bytes.Equal(got, []byte{0, 1}) {
+		t.Errorf("cache.Read(3, 0) = %v for an empty .mid, want the version trailer [0 1]", got)
 	}
 }
 

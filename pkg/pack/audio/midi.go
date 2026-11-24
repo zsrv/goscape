@@ -57,11 +57,14 @@ func PackMidi(reg *pack.Registry, srcDir string, cache *filestream.FileStream) e
 		if err != nil {
 			return fmt.Errorf("audio.PackMidi: read %q: %w", file, err)
 		}
+		// TS midi/pack.ts:38-50: an empty source file is still written, as
+		// an empty payload (cache.write appends the 2-byte version trailer).
+		packed := []byte{}
 		if len(data) > 0 {
-			compressed := gziputil.CompressGz(data, 0, len(data))
-			if compressed != nil {
-				cache.Write(3, id, compressed, 1)
-			}
+			packed = gziputil.CompressGz(data, 0, len(data))
+		}
+		if packed != nil {
+			cache.Write(3, id, packed, 1)
 		}
 	}
 

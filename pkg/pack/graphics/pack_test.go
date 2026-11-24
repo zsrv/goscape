@@ -148,9 +148,14 @@ func TestPack_AnimWritesToArchive2(t *testing.T) {
 	}
 }
 
-// TestPack_EmptyFileSkipped verifies that a zero-length .ob2 or .anim file
-// is NOT written to the cache. TS pack.ts:17 `if (data.length)` guard.
-func TestPack_EmptyFileSkipped(t *testing.T) {
+// TestPack_EmptyFileWritesEmptyEntry pins graphics/pack.ts:46-58 and 83-95 @
+// 1d25566c: a zero-length .ob2 or .anim is not compressed but is still
+// written, as an empty payload — cache.write(n, id, new Uint8Array(), 1)
+// stores the 2-byte version trailer alone, so the id exists in the cache.
+//
+// This test used to be TestPack_EmptyFileSkipped and pinned the pre-274
+// packer, whose `if (data.length)` guard skipped the write altogether.
+func TestPack_EmptyFileWritesEmptyEntry(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
 	modelsDir := filepath.Join(src, "models")
@@ -177,11 +182,11 @@ func TestPack_EmptyFileSkipped(t *testing.T) {
 		t.Fatalf("Pack: %v", err)
 	}
 
-	if cache.Has(1, 0) {
-		t.Error("cache.Has(1, 0) = true for empty .ob2, want false")
+	if got := cache.Read(1, 0, false); !bytes.Equal(got, []byte{0, 1}) {
+		t.Errorf("cache.Read(1, 0) = %v for an empty .ob2, want the version trailer [0 1]", got)
 	}
-	if cache.Has(2, 0) {
-		t.Error("cache.Has(2, 0) = true for empty .anim, want false")
+	if got := cache.Read(2, 0, false); !bytes.Equal(got, []byte{0, 1}) {
+		t.Errorf("cache.Read(2, 0) = %v for an empty .anim, want the version trailer [0 1]", got)
 	}
 }
 
