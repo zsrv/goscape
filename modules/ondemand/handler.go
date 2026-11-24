@@ -1,7 +1,9 @@
 package ondemand
 
 import (
+	"io"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -97,7 +99,39 @@ func isValidMapName(s string) bool {
 	return underscore > 1 && underscore < len(s)-1
 }
 
+// worldmapPath is where the packer writes the world map archive, relative to
+// the cache root — TS 'data/pack/mapview/worldmap.jag' (web.ts:252
+// @1d25566c), written by `goscape-cli worldmap`.
+var worldmapPath = filepath.Join("mapview", "worldmap.jag")
+
 func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
+	// GET / — TS `handler: (_req, reply) => reply.redirect('/rs2.cgi', 302)`
+	// (web.ts:82-87 @1d25566c). The WebSocket upgrade on the same route is
+	// WebSocketHandler's; a plain request for the root is sent to the
+	// client page. (goscape answered 404.)
+	if r.URL.Path == "/" {
+		w.Header().Set("Location", "/rs2.cgi")
+		w.WriteHeader(http.StatusFound)
+		return
+	}
+
+	// GET /worldmap.jag — the first of TS's "map editor routes", registered
+	// only on a debug world (web.ts:249-260 @1d25566c):
+	//
+	//	if (Environment.node.debug) {
+	//	    fastify.get('/worldmap.jag', async (_req, reply) => {
+	//	        const filePath = 'data/pack/mapview/worldmap.jag';
+	//	        if (!fileExists(filePath)) { reply.status(404); return; }
+	//	        return reply.type('application/octet-stream').send(fs.createReadStream(filePath));
+	//	    });
+	//
+	// With debug off there is no such route and the request falls through
+	// to the static files like any other path.
+	if a.cfg.Debug && r.URL.Path == "/worldmap.jag" {
+		a.serveWorldmap(w, r)
+		return
+	}
+
 	// /crc — archive checksums (unchanged from 225).
 	if strings.HasPrefix(r.URL.Path, "/crc") {
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -159,8 +193,6 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: redirect / to rs2.cgi?
-
 	// public/ static-file fallback — mirrors web.ts:114-119.
 	// http.Dir handles path-traversal safety (rejects ".." escape and absolute
 	// paths via cleaning + filepath.Join scoped to the root).
@@ -170,6 +202,25 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 
 	a.log.Debug("unmatched path", "path", r.URL.Path, "sourceIPs", a.clientIP(r))
 	http.NotFound(w, r)
+}
+
+// serveWorldmap streams <cache_path>/mapview/worldmap.jag as
+// application/octet-stream, or answers a bare 404 when it is not a regular
+// file (TS fileExists: `fs.statSync(filePath).isFile()`).
+func (a *OnDemand) serveWorldmap(w http.ResponseWriter, _ *http.Request) {
+	f, err := os.Open(filepath.Join(a.cfg.CachePath, worldmapPath))
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f)
 }
 
 // serveArchive serves archive/file from the module's FileStream under cacheMu.

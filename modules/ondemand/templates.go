@@ -6,9 +6,13 @@ import (
 	"html/template"
 )
 
-// templatesFS embeds the rs2.cgi HTML bootstrap templates. They are ports of
-// Engine-TS's view/client.ejs and view/java.ejs to Go html/template syntax
-// (EJS <%= var %> -> {{.Var}}); see rs2cgi.go for the request dispatch.
+// templatesFS embeds the rs2.cgi HTML bootstrap templates. They are
+// Engine-TS's view/client.ejs and view/java.ejs @1d25566c with the EJS
+// substitutions rewritten for Go html/template (<%= var %> -> {{.Var}}) and
+// nothing else changed, with one addition: client.html keeps the
+// `{{if .Token}}` cookie line of goscape's ws_token_protection option, which
+// TS no longer has. With that option off (the default) the page is TS's.
+// See rs2cgi.go for the request dispatch.
 //
 //go:embed templates/client.html templates/java.html
 var templatesFS embed.FS
