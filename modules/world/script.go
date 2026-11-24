@@ -189,7 +189,23 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// never do this.
 		script.Release(state)
 	case script.Suspended, script.PauseButton, script.CountDialog:
-		self.StoreActiveScript(state)
+		// TS Player.executeScript (Player.ts:2216-2218 @1d25566c):
+		//
+		//	script.activePlayer.activeScript = script;
+		//	script.activePlayer.protect = protect;
+		//
+		// script.activePlayer is the operand-resolved player of the
+		// suspending instruction, NOT necessarily the player who ran the
+		// script: after `.p_delay(4)` (pvp_dragon_spear.rs2) or `.p_delay(1)`
+		// (gnomeball_pass.rs2) the continuation belongs to the DELAYED
+		// player, who resumes it when their delay ends. goscape parked it on
+		// the runner, who is not delayed and so resumed it on the very next
+		// tick — and sat protected (input dropped) in between.
+		holder := state.SuspendPlayer()
+		if holder == nil {
+			holder = self
+		}
+		holder.StoreActiveScript(state)
 		// TS Player.ts:2141 — `script.activePlayer.protect = protect` to
 		// preserve protected access across the suspend. Goscape derives
 		// from state.Pointers&PAP (which Init at runner.go:38 sets iff
@@ -199,7 +215,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// without re-deriving here (its clear persists until the next
 		// Execute cycle re-runs and re-evaluates this branch).
 		// NAI-111-D1.
-		if p, ok := self.(*Player); ok && state.Pointers&script.PtrProtectedActivePlayer != 0 {
+		if p, ok := holder.(*Player); ok && state.Pointers&script.PtrProtectedActivePlayer != 0 {
 			p.protect = true
 		}
 	case script.WorldSuspended:
@@ -242,8 +258,8 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// `npc_delay(22); npc_del;`; dropping the continuation left the plant
 		// delayed-but-never-deleted, so its hostile ai_timer resumed and
 		// attacked the player after they had picked the fruit.
-		if state.ActiveNpc != nil {
-			state.ActiveNpc.StoreActiveScript(state)
+		if holder := state.SuspendNpc(); holder != nil {
+			holder.StoreActiveScript(state)
 		} else {
 			s.logScript.Warn("player script reached NpcSuspended with nil ActiveNpc; dropping",
 				"script", state.Script.Name)
@@ -315,16 +331,16 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 		// The "(probably not needed)" TS comment notes this case isn't
 		// expected from world-queued scripts in practice, but the binding
 		// exists for completeness.
-		if state.Self != nil {
-			state.Self.StoreActiveScript(state)
+		if holder := state.SuspendPlayer(); holder != nil {
+			holder.StoreActiveScript(state)
 		} else {
 			s.logScript.Warn("world-queue script Suspended with nil Self; dropping",
 				"script", state.Script.Name)
 		}
 	case script.NpcSuspended:
 		// TS World.ts:550-552 — bind to script.activeNpc.activeScript.
-		if state.ActiveNpc != nil {
-			state.ActiveNpc.StoreActiveScript(state)
+		if holder := state.SuspendNpc(); holder != nil {
+			holder.StoreActiveScript(state)
 		} else {
 			s.logScript.Warn("world-queue script NpcSuspended with nil ActiveNpc; dropping",
 				"script", state.Script.Name)

@@ -465,7 +465,14 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// PERF-3: terminal — identity guard done; recycle stack buffers.
 		script.Release(state)
 	case script.NpcSuspended:
-		npc.StoreActiveScript(state)
+		// TS Npc.executeScript (Npc.ts:228-229): `script.activeNpc.activeScript
+		// = script` — the operand-resolved npc of the suspending instruction
+		// (`.npc_delay` parks it on the secondary npc).
+		if holder := state.SuspendNpc(); holder != nil {
+			holder.StoreActiveScript(state)
+		} else {
+			npc.StoreActiveScript(state)
+		}
 	case script.WorldSuspended:
 		// NAI-37 / NAI-156: npc-bound script suspended to world queue.
 		// Symmetric to resumeOrFinish (player path, NAI-155).
@@ -497,8 +504,8 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// content path can't silently lose the continuation. (TS's
 		// protect-cleanup tail at Npc.ts:232-239 runs after this switch — see
 		// the ProtectedActivePlayer release below.)
-		if state.Self != nil {
-			state.Self.StoreActiveScript(state)
+		if holder := state.SuspendPlayer(); holder != nil {
+			holder.StoreActiveScript(state)
 		} else {
 			// TS would null-deref (script.activePlayer is null); clear
 			// defensively. Genuinely unreachable.
