@@ -330,8 +330,8 @@ type Player struct {
 
 	// === move-click path (NAI-77 T3) ===
 	// userPath is the most recent move-click path packed via
-	// coordgrid.PackCoord. Persisted by moveClickInner for the per-tick
-	// WalkTriggerSetting fallback (NAI-77 T3). Mirrors TS Player.userPath.
+	// coordgrid.PackCoord. Persisted by moveClickInner. Mirrors TS
+	// Player.userPath.
 	// Default: nil (no pending path).
 	userPath []int
 

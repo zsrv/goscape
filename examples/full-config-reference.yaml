@@ -354,8 +354,6 @@ world:
   # closed. Socket writes run on a per-client writer goroutine, never on
   # the world tick goroutine (SEC1 M-2).
   tcp_server_write_timeout: 2s
-  # CLI: --world.tcp-idle-timeout (default: 120s)
-  tcp_server_idle_timeout: 120s
   # TCP keepalive idle period before the first probe; 0 disables.
   # CLI: --world.tcp-keepalive-period (default: 30s)
   tcp_keepalive_period: 30s
@@ -399,19 +397,12 @@ world:
   node_id: 10
   # Whether members content is available. CLI: --world.node-members (default: true)
   node_members: true
-  # Auto-upgrade accounts that log into this world to members.
-  # CLI: --world.node-auto-subscribe-members (default: true)
-  node_auto_subscribe_members: true
   # addxp multiplier. CLI: --world.node-xp-rate (default: 1)
   node_xp_rate: 1
-  # Max live NPCs. CLI: --world.node-max-npcs (default: 16383)
-  node_max_npcs: 16383
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
-  # WalkTrigger dispatch mode: 0=PLAYERPACKET (default), 1=PLAYERSETUP,
-  # 2=PLAYERMOVEMENT. CLI: --world.node-walk-trigger-setting (default: 0)
-  node_walktrigger_setting: 0
-  # Min wealth value for the wealth event. CLI: --world.node-minimum-wealth-value-event (default: 10)
+  # A drop or pickup worth less than this is not recorded as a wealth event.
+  # CLI: --world.node-minimum-wealth-value-event (default: 10)
   node_minimum_wealth_value_event: 10
   # Run in production mode (gates the login rate limits below).
   # CLI: --world.node-production (default: false)
@@ -432,7 +423,8 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
-  # CLI: --world.node-debug-profile (default: false)
+  # Log each tick's timings, and warn about any script that takes more than
+  # 1ms. CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
   node_debug_socket: false
@@ -441,15 +433,6 @@ world:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
-  # TCP read-header timeout (yaml-only; default: 0 = none).
-  #tcp_server_read_header_timeout: 0s
-
-  # --- Deprecated / unused (accepted but read by no live code path) ---
-  # DEPRECATED: TS hardcoded World.PLAYERS=2047 at rev-274; nothing reads this.
-  #node_max_players: 2047
-  # Unused at rev-254 (TS still defines the env var; nothing reads it).
-  #node_submit_input: false
-  #node_limit_bytes_per_tracking_session: 50000
 
 
 # ----------------------------------------------------------------------------

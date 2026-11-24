@@ -2242,3 +2242,39 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 		t.Error("victim.activeScript: want nil after the continuation finished")
 	}
 }
+
+// TestExecuteScript_DebugProfileCPUWarning pins the debugProfile arm of TS
+// ScriptRunner.execute (ScriptRunner.ts:159-169 @1d25566c): a script that
+// ran longer than the threshold is reported to its player —
+// `Warning [cpu time]: Script: <name>, time: <N>us, opcount: <n>` through
+// wrappedMessageGame — and only when the option is on. The option
+// (world.node_debug_profile) existed in goscape with no reader.
+func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
+	// Any run time is "too long" for the test.
+	old := scriptCPUWarnThreshold
+	scriptCPUWarnThreshold = -1
+	t.Cleanup(func() { scriptCPUWarnThreshold = old })
+
+	run := func(t *testing.T, profile bool) []string {
+		s := newTestServer(t)
+		s.cfg.NodeDebugProfile = profile
+		p, _ := newTestPlayer(t)
+		p.client.server = s
+		read := captureMessages(t, p)
+		sf := &script.ScriptFile{
+			Name:        "[proc,slow]",
+			Opcodes:     []script.Opcode{script.OpReturn},
+			IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+		}
+		s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
+		return read()
+	}
+
+	got := run(t, true)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Warning [cpu time]: Script: [proc,slow], time: ") || !strings.HasSuffix(got[0], "us, opcount: 1") {
+		t.Errorf("debug-profile world: got %q, want one cpu-time warning for [proc,slow] with opcount 1", got)
+	}
+	if got := run(t, false); len(got) != 0 {
+		t.Errorf("profile off: got %q, want nothing", got)
+	}
+}

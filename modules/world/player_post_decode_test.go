@@ -108,8 +108,7 @@ func newPostDecodeTestPlayerWithConn(t *testing.T) (*Player, *Server, net.Conn) 
 	s := &Server{
 		log: discardLogger(),
 		cfg: Config{
-			NodeWalktriggerSetting: WalkTriggerSettingPlayerpacket,
-			NodeClientRoutefinder:  true,
+			NodeClientRoutefinder: true,
 		},
 	}
 	p.client.server = s
@@ -300,8 +299,6 @@ func TestProcessPostDecode_NoPathingNoWalktrigger(t *testing.T) {
 		for _, routefinder := range []bool{false, true} {
 			p, s := newPostDecodeTestPlayer(t)
 			s.cfg.NodeClientRoutefinder = routefinder
-			// Even the legacy non-PLAYERPACKET settings must be inert now.
-			s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayersetup
 			s.scriptProvider = script.NewProvider()
 			s.scriptProvider.Register(&script.ScriptFile{
 				Name:        "[walk_test_inert]",
