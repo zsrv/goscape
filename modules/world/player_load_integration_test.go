@@ -3,10 +3,14 @@ package world
 import (
 	"errors"
 	"io"
+	"net"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -86,28 +90,140 @@ func TestProcessLogins_ValidSavePayload_LoadsSuccessfully(t *testing.T) {
 	// player joined" outcome.
 }
 
-func TestProcessLogins_CorruptSavePayload_FallsBackToBootstrap(t *testing.T) {
+// loginWithSave queues a login for username carrying sav and returns its
+// client and the client end of the connection; the caller runs
+// processLogins.
+func loginWithSave(t *testing.T, s *Server, username string, sav []byte, members bool) (*client, net.Conn) {
+	t.Helper()
+	c, clientConn := queuedLogin(t, s, username, false)
+	c.savePayload = sav
+	c.player.members = members
+	return c, clientConn
+}
+
+// expectForceLogout checks that the login server was told to drop the
+// session it had accepted for username.
+func expectForceLogout(t *testing.T, fake *fakeLoginClient, username string) {
+	t.Helper()
+	select {
+	case req := <-fake.forceLogoutReqs:
+		if req.GetUsername() != username {
+			t.Errorf("PlayerForceLogout username: got %q, want %q", req.GetUsername(), username)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("no PlayerForceLogout: the login server still has the account flagged logged in")
+	}
+}
+
+// TestProcessLogins_CorruptSave_RejectsWith13 pins TS World.onLoginMessage's
+// catch (World.ts:1945-1958 @1d25566c): a save PlayerLoading.load throws on
+// is answered with reply 13, the login server gets player_force_logout, and
+// the player never enters the world.
+//
+// goscape used to log the error and log the account in as an empty
+// character, whose next save overwrote the real one.
+func TestProcessLogins_CorruptSave_RejectsWith13(t *testing.T) {
 	_, invTypes := newTestPlayerForLoadSave(t)
-	// 4-byte payload: bodyLen = len-4 = 0 < 4, so LoadSave returns
-	// ErrSavCorrupt at the body-length guard before reaching the magic check.
-	corrupt := []byte{0x00, 0x01, 0x02, 0x03}
+	valid := validSAVBytes(t)
 
-	// Sanity: VerifySave rejects the corrupt bytes (size < 8 → false).
-	if VerifySave(corrupt) {
-		t.Fatal("VerifySave should reject 4-byte corrupt payload")
-	}
-	// processLogins should log + fall back to empty bootstrap (deviation
-	// NAI-PLAYERLOADING-D-DECODE-ERR-FALLS-BACK-TO-BOOTSTRAP at tick.go:174).
-	s, p := runProcessLogins(t, corrupt, invTypes)
+	badMagic := slices.Clone(valid)
+	badMagic[0] ^= 0xff
+	badCRC := slices.Clone(valid)
+	badCRC[len(badCRC)-1] ^= 0xff
+	badBody := slices.Clone(valid)
+	badBody[10] ^= 0xff // CRC no longer matches
+	newerVersion := slices.Clone(valid)
+	newerVersion[2], newerVersion[3] = 0xff, 0xff
 
-	if p.slot < 1 || p.slot > 2047 {
-		t.Errorf("player must still be added on corrupt SAV: slot=%d", p.slot)
+	for name, sav := range map[string][]byte{
+		"invalid save file (magic)":   badMagic,
+		"incorrect checksum (crc)":    badCRC,
+		"incorrect checksum (body)":   badBody,
+		"unsupported save version":    newerVersion,
+		"truncated":                   valid[:len(valid)/2],
+		"four junk bytes":             {0x00, 0x01, 0x02, 0x03},
+		"magic and version, no body":  valid[:4],
+		"header and position, no crc": valid[:9],
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.invTypes = invTypes
+			fake := newFakeLoginClient()
+			s.loginClient = fake
+
+			c, clientConn := loginWithSave(t, s, "bob", sav, false)
+			p := c.player
+			done := make(chan byte, 1)
+			go func() { done <- readLoginReject(t, clientConn) }()
+			s.processLogins()
+
+			if got := <-done; got != loginresp.OpInvalidSave.Opcode {
+				t.Errorf("reply: got %d, want %d", got, loginresp.OpInvalidSave.Opcode)
+			}
+			assertRejected(t, s, c, 0)
+			if p.slot != -1 || p.active {
+				t.Errorf("the player must not be given a slot: slot=%d active=%v", p.slot, p.active)
+			}
+			if s.playerInWorldByUsername("bob") != nil {
+				t.Error("bob entered the world with a save that does not decode")
+			}
+			expectForceLogout(t, fake, "bob")
+		})
 	}
-	if s.players.get(p.slot) != p {
-		t.Error("players[slot] not set")
+}
+
+// TestProcessLogins_CorruptSave_DecidedFirst pins the order: the save is
+// decoded in onLoginMessage, before every other reason to turn the login
+// away — the mid-logout reply 5 (World.ts:1922), the members-area reply 17
+// (L1929) and all of processLogins.
+func TestProcessLogins_CorruptSave_DecidedFirst(t *testing.T) {
+	_, invTypes := newTestPlayerForLoadSave(t)
+	// A member's save in a members area, on a free world, that fails its
+	// checksum: its position still reads as a members tile.
+	sav := savAt(t, 2957, 3215, 0)
+	sav[len(sav)-1] ^= 0xff
+
+	s := f2pTestServer(t)
+	s.invTypes = invTypes
+	s.loginClient = newFakeLoginClient()
+	s.beginLogoutRequest("bob")
+	s.shutdownTick = s.currentTick + 25
+
+	_, clientConn := loginWithSave(t, s, "bob", sav, true)
+	done := make(chan byte, 1)
+	go func() { done <- readLoginReject(t, clientConn) }()
+	s.processLogins()
+
+	if got := <-done; got != loginresp.OpInvalidSave.Opcode {
+		t.Errorf("reply: got %d, want %d", got, loginresp.OpInvalidSave.Opcode)
 	}
-	if p.invs == nil {
-		t.Error("invs map should be bootstrapped after fallback")
+}
+
+// TestProcessLogins_SaveDecodedBeforeEnteringWorld: the save is loaded
+// before the player is registered (TS loads in onLoginMessage; processLogins
+// then does `getZone(player.x, player.z, player.level).enter(player)`,
+// World.ts:928), so the zone the player enters is the one the save puts
+// them in. goscape used to register first — into the zone of the
+// constructor's default position — and decode afterwards.
+func TestProcessLogins_SaveDecodedBeforeEnteringWorld(t *testing.T) {
+	_, invTypes := newTestPlayerForLoadSave(t)
+	s := newTestServer(t)
+	s.invTypes = invTypes
+
+	c, clientConn := loginWithSave(t, s, "bob", savAt(t, 2957, 3215, 1), false)
+	p := c.player
+	spawnX, spawnZ, spawnLevel := p.x, p.z, p.level
+	go io.Copy(io.Discard, clientConn)
+	s.processLogins()
+
+	if p.slot == -1 {
+		t.Fatal("bob did not enter the world")
+	}
+	if got := s.zoneMap.Get(1, 2957, 3215).PlayersCount(); got != 1 {
+		t.Errorf("players in the save's zone: got %d, want 1", got)
+	}
+	if got := s.zoneMap.Get(spawnLevel, spawnX, spawnZ).PlayersCount(); got != 0 {
+		t.Errorf("players in the default-spawn zone: got %d, want 0", got)
 	}
 }
 
@@ -261,84 +377,66 @@ func f2pTestServer(t *testing.T) *Server {
 	return s
 }
 
-func TestSaveCoord(t *testing.T) {
-	sav := savAt(t, 2957, 3215, 1)
-	x, z, level, ok := saveCoord(sav)
-	if !ok || x != 2957 || z != 3215 || level != 1 {
-		t.Errorf("saveCoord(valid): got (%d,%d,%d,%v), want (2957,3215,1,true)", x, z, level, ok)
-	}
-	// It must agree with what LoadSave decodes.
-	p, invTypes := newTestPlayerForLoadSave(t)
-	if err := LoadSave(p, sav, invTypes, nil); err != nil {
-		t.Fatalf("LoadSave: %v", err)
-	}
-	if p.x != x || p.z != z || p.level != level {
-		t.Errorf("LoadSave position (%d,%d,%d) != saveCoord (%d,%d,%d)", p.x, p.z, p.level, x, z, level)
-	}
-
-	if _, _, _, ok := saveCoord(nil); ok {
-		t.Error("saveCoord(empty save): ok=true, want false (new player bootstrap)")
-	}
-	bad := append([]byte(nil), sav...)
-	bad[0] ^= 0xff // wrong magic
-	if _, _, _, ok := saveCoord(bad); ok {
-		t.Error("saveCoord(bad magic): ok=true, want false")
-	}
-	if _, _, _, ok := saveCoord(sav[:6]); ok {
-		t.Error("saveCoord(truncated): ok=true, want false")
-	}
-}
-
-// TestSaveInMembersAreaOnFreeWorld pins the condition of TS World.ts:1930 —
-// `!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)`.
-func TestSaveInMembersAreaOnFreeWorld(t *testing.T) {
+// TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17 pins the
+// member half of TS World.ts:1929-1941:
+//
+//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+//	    if (player.members) {
+//	        client.send(Uint8Array.from([17]));
+//	        client.close();
+//	        this.loginThread.postMessage({ type: 'player_force_logout', username });
+//	        return;
+//	    }
+//	    player.teleport(3221, 3219, 0);
+//	}
+func TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17(t *testing.T) {
+	_, invTypes := newTestPlayerForLoadSave(t)
 	membersTile := savAt(t, 2957, 3215, 0) // Falador-ish; not in the test free map
 	freeTile := savAt(t, f2pLoginFallbackX, f2pLoginFallbackZ, 0)
 
-	s := f2pTestServer(t)
-	c := &client{server: s}
+	t.Run("member, members tile, free world: 17 and force-logout", func(t *testing.T) {
+		s := f2pTestServer(t)
+		s.invTypes = invTypes
+		fake := newFakeLoginClient()
+		s.loginClient = fake
 
-	c.savePayload = membersTile
-	if !c.saveInMembersAreaOnFreeWorld() {
-		t.Error("free world, save on a members tile: got false, want true")
-	}
-	c.savePayload = freeTile
-	if c.saveInMembersAreaOnFreeWorld() {
-		t.Error("free world, save on a free tile: got true, want false")
-	}
-	c.savePayload = nil
-	if c.saveInMembersAreaOnFreeWorld() {
-		t.Error("free world, new player (empty save): got true, want false")
-	}
+		c, clientConn := loginWithSave(t, s, "bob", membersTile, true)
+		done := make(chan byte, 1)
+		go func() { done <- readLoginReject(t, clientConn) }()
+		s.processLogins()
 
-	s.cfg.NodeMembers = true
-	c.savePayload = membersTile
-	if c.saveInMembersAreaOnFreeWorld() {
-		t.Error("members world: got true, want false (the check is for free worlds only)")
-	}
-}
-
-// TestForceLogoutLoginSession pins the `player_force_logout` the world sends
-// when it turns away a session the login server had accepted (TS
-// World.ts:1935-1938).
-func TestForceLogoutLoginSession(t *testing.T) {
-	s := f2pTestServer(t)
-	fake := newFakeLoginClient()
-	s.loginClient = fake
-	s.cfg.NodeID = 7
-	s.cfg.NodeProfile = "main"
-	c := &client{server: s}
-
-	c.forceLogoutLoginSession("some_user")
-
-	select {
-	case req := <-fake.forceLogoutReqs:
-		if req.GetUsername() != "some_user" || req.GetNodeId() != 7 || req.GetProfile() != "main" {
-			t.Errorf("PlayerForceLogout request: got %+v", req)
+		if got := <-done; got != loginresp.OpMembersOnlyArea.Opcode {
+			t.Errorf("reply: got %d, want %d", got, loginresp.OpMembersOnlyArea.Opcode)
 		}
-	default:
-		t.Fatal("PlayerForceLogout was not called")
+		assertRejected(t, s, c, 0)
+		expectForceLogout(t, fake, "bob")
+	})
+
+	enters := func(t *testing.T, s *Server, sav []byte, members bool) {
+		t.Helper()
+		s.invTypes = invTypes
+		c, clientConn := loginWithSave(t, s, "bob", sav, members)
+		go io.Copy(io.Discard, clientConn)
+		s.processLogins()
+		if c.player.slot == -1 {
+			t.Error("the login was turned away; want it to enter the world")
+		}
 	}
+	t.Run("member, free tile, free world: enters", func(t *testing.T) {
+		enters(t, f2pTestServer(t), freeTile, true)
+	})
+	t.Run("member, new player (empty save), free world: enters", func(t *testing.T) {
+		s := f2pTestServer(t)
+		p, _ := newTestPlayer(t)
+		s.gamemap.SetFreeMapForTest(p.x, p.z) // the constructor's spawn tile
+		enters(t, s, nil, true)
+	})
+	t.Run("member, members tile, members world: enters", func(t *testing.T) {
+		s := f2pTestServer(t)
+		s.cfg.NodeMembers = true
+		s.gamemap.SetMembers(true)
+		enters(t, s, membersTile, true)
+	})
 }
 
 // TestProcessLogins_F2PWorldRelocatesMembersAreaSave pins the non-member half

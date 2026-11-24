@@ -441,6 +441,9 @@ func (c *client) connected() bool {
 // player); client.state = 1` (World.ts:1943-1944 @1d25566c), the reply is
 // decided and sent by processLogins on the next tick —
 //
+//	[13]                           the save does not decode
+//	[17]                           member standing in a members area, on a
+//	                               free world
 //	[2, min(staffModLevel, 2), 1]  entered the world
 //	[15]                           reconnected: took over the session of a
 //	                               player who is still in the world
@@ -450,7 +453,7 @@ func (c *client) connected() bool {
 //	[7]                            world full
 //
 // goscape used to answer [2, staff, 1] from here, on the connection
-// goroutine, before the tick had decided anything. That made the other four
+// goroutine, before the tick had decided anything. That made the other
 // replies unreachable, and with them the reconnect handover.
 func (c *client) queueLogin() error {
 	if c.server != nil {
