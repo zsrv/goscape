@@ -5,25 +5,19 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
-const (
-	NpcViewDistanceZones = 15
-	PreferredNpcs        = 255
-	NpcTerminator        = 16383
-)
+// NpcTerminator is the 14-bit value that ends the newly visible npcs when
+// update blocks follow (info.ts:294). It must never be a live nid.
+const NpcTerminator = 16383
 
-// NpcInfo holds reusable scratch buffers for NpcInfo encoding.
-// One instance per *Buf; reset and reused across all per-tick Encode
-// calls (one per player). Mirrors upstream NpcInfo struct at
-// info.rs:411-419 — the rsbuf-internal singleton (`NPC_INFO:
-// Lazy<Mutex<NpcInfo>>` at lib.rs:37) collected onto the *Buf instance.
+// NpcInfo encodes NPC_INFO payloads. One instance per *Buf; its two scratch
+// buffers are reset and reused by every Encode call. A port of TS
+// NpcInfoEncoder (rsbuf/info.ts:269-471 @1d25566c).
 type NpcInfo struct {
-	buf     *packet.Packet
-	updates *packet.Packet
+	buf     *packet.Packet // bit-packed entries
+	updates *packet.Packet // the mask blocks they refer to
 }
 
-// NewNpcInfo allocates fresh scratch buffers sized for typical
-// NpcInfo packets (~5000 bytes upstream Packet::new(5000)).
-// Mirrors NpcInfo::new at info.rs:421-428.
+// NewNpcInfo allocates the scratch buffers (info.ts:275-276).
 func NewNpcInfo() *NpcInfo {
 	return &NpcInfo{
 		buf:     packet.NewPacket(make([]byte, 0, 5000)),
@@ -31,253 +25,269 @@ func NewNpcInfo() *NpcInfo {
 	}
 }
 
-// Bit-budget constants for fits() arithmetic. Mirror upstream
-// NpcInfo's BITS_ADD/RUN/WALK/EXTEND (info.rs:413,418-420) — each names the
-// full leaf size so fits() accounts for the bits about to be written when it
-// gates the high-def 'extend' block. (npcBitsAdd counts the rev-274 jump bit
-// as an exact leaf size; upstream's BITS_ADD is a fits() budget heuristic that
-// upstream left at 36 — goscape keeps the exact 37 per the project's
-// constant-names-the-leaf convention, sibling to playerBitsAdd=23.)
-// The Run/Walk/Extend siblings were retired at NAI-30 B4 T4.6 (mirroring the
-// PlayerInfo retirement) and reintroduced at rsbuf-npc-1, where writeNpcs
-// gained the per-tracked-NPC byte-budget gate (sibling of rsbuf-player-1's
-// playerBitsRun/Walk/Extend).
+// Sizes, in bits, of the entries fits() is asked about (info.ts:270-273).
+// The entry that introduces an npc is 37 bits on the wire since the jump
+// bit was added; TS still budgets 36 for it, and so does this.
 const (
-	npcBitsAdd      = 14 + 11 + 5 + 5 + 1 + 1 // 37 (rev-274: +jump bit, crate 66911610; 254: nid widened 13→14 bits, crate 304955d5)
-	npcBitsRun      = 1 + 2 + 3 + 3 + 1       // 10
-	npcBitsWalk     = 1 + 2 + 3 + 1           // 7
-	npcBitsExtend   = 1 + 2                   // 3
-	maxNpcInfoBytes = 4997
+	npcBitsAdd    = 14 + 11 + 5 + 5 + 1 // 36
+	npcBitsRun    = 1 + 2 + 3 + 3 + 1   // 10
+	npcBitsWalk   = 1 + 2 + 3 + 1       // 7
+	npcBitsExtend = 1 + 2               // 3
 )
 
-// Encode produces the NpcInfo payload for `pid` as a fresh []byte
-// (no opcode/length prefix; caller wraps with OpNpcInfo). TS
-// NpcInfoEncoder.encode (rsbuf/info.ts:278-302 @1d25566c).
+// Encode produces the NPC_INFO payload for the observer pid as a fresh
+// []byte (no opcode or length prefix). TS NpcInfoEncoder.encode
+// (info.ts:278-302).
 //
-// dx, dz and rebuild are the observer's movement since the last tick, as
-// for PlayerInfo.Encode. An observer that moved further than the npc view
+// pos, dx, dz and rebuild are as for PlayerInfo.Encode
+// (NetworkPlayer.ts:291). An observer that moved further than the npc view
 // distance on either axis, or changed level, drops every tracked npc
 // before encoding (info.ts:280-282).
 //
-// Returns nil if pid is out of range or slot is unpopulated.
-func (ni *NpcInfo) Encode(b *Buf, pid int32, dx, dz int, rebuild bool, renderer *Renderer) []byte {
+// Returns nil if pid is out of range or the slot is empty.
+func (ni *NpcInfo) Encode(b *Buf, pos int, pid int32, dx, dz int, rebuild bool) []byte {
 	if pid < 0 || int(pid) >= len(b.players) {
 		return nil
 	}
-	self := b.players[pid]
-	if self == nil {
+	player := b.players[pid]
+	if player == nil {
 		return nil
 	}
 
 	if rebuild || dx > preferredViewDistance || dz > preferredViewDistance {
-		self.Build.rebuildNpcs()
+		player.Build.rebuildNpcs()
 	}
 
 	ni.buf.Reset()
 	ni.updates.Reset()
 
 	ni.buf.AccessBits()
+	bytes := ni.writeNpcs(b, player, pos)
+	ni.writeNewNpcs(b, player, bytes)
 
-	ni.writeNpcs(b, self, renderer)
-	ni.writeNewNpcs(b, self, renderer)
-
-	// Mirrors info.rs:456-462: emit the 14-bit 16383 terminator before
-	// AccessBytes when there are pending mask-payload updates, then append
-	// updates after byte alignment. Without the terminator, the Java
-	// client's getNpcPosNewVis (Client-Java client.java:5787-5821) reads
-	// bits past the new-NPCs section into the mask-payload bytes (no
-	// bit-budget exit at first-tick counts) and crashes parsing garbage.
-	// PlayerInfo's analogous pattern at playerinfo.go:89-97 uses 11-bit 2047.
+	// The terminator is written here and nowhere else: only when blocks
+	// follow, so the client knows where the entries stop.
 	if len(ni.updates.Data) > 0 {
 		ni.buf.PBit(14, NpcTerminator)
 		ni.buf.AccessBytes()
-		for _, b2 := range ni.updates.Data {
-			ni.buf.P1(b2)
-		}
+		ni.buf.PData(ni.updates.Data)
 	} else {
 		ni.buf.AccessBytes()
 	}
 
-	// Return a copy — caller may write more, and ni.buf.Data is reused
-	// next call. Mirrors PlayerInfo.Encode tail (playerinfo.go:350-352).
-	out := make([]byte, len(ni.buf.Data))
-	copy(out, ni.buf.Data)
-	return out
+	// A copy: ni.buf is reused by the next call.
+	return append([]byte(nil), ni.buf.Data...)
 }
 
-// writeNpcs emits the per-tracked-NPC delta loop. Mirrors upstream
-// NpcInfo::write_npcs at info.rs:466-509. T3.3 replaces T3.2's
-// PBit(8, 0) skeleton with the full 5-remove-condition + 4-mode-branch
-// loop. Observer-decrement on remove mirrors info.rs:480.
+// writeNpcs writes one entry per tracked npc: a removal, or its movement
+// and, room permitting, its update block (info.ts:304-332).
 //
-// Deliberate divergences from PlayerInfo's writePlayers (see
-// playerinfo.go:451-530 for comparison):
-//   - View distance is the package constant preferredViewDistance,
-//     not the per-player self.Build.ViewDistance. NPC view distance
-//     isn't dynamically resized until NAI-32; this matches the
-//     legacy encoder behavior carried over (NpcViewDistanceZones).
-//   - No visibility gate. NPCs have no Visibility field, so
-//     PlayerInfo's HARD/SOFT-with-staff-mod rejects are absent by
-//     design, not oversight.
-//   - Bounds-check and nil-slot check are combined into a single
-//     defensive branch (lines 219-222), where PlayerInfo splits them
-//     into two branches (playerinfo.go:457-465). Both shapes are
-//     equivalent; the combined form is slightly cleaner.
-func (ni *NpcInfo) writeNpcs(b *Buf, self *Player, renderer *Renderer) {
-	tracked := self.Build.Npcs.Iter()
-	ni.buf.PBit(8, len(tracked))
-	selfPos := coordgrid.UnpackCoord(self.Coord)
-	for _, nid := range tracked {
-		if int(nid) >= len(b.npcs) || b.npcs[nid] == nil {
-			ni.removeNpc(self, nid)
-			ni.decObservers(b, nid)
+// bytes is the running count the budget is checked against; every entry
+// adds its block size plus one whether or not the block was written.
+func (ni *NpcInfo) writeNpcs(b *Buf, player *Player, bytesStart int) int {
+	bytes := bytesStart
+	ni.buf.PBit(8, player.Build.Npcs.Len())
+
+	at := coordgrid.UnpackCoord(player.Coord)
+	for _, nid := range player.Build.Npcs.Iter() {
+		var other *Npc
+		if int(nid) < len(b.npcs) {
+			other = b.npcs[nid]
+		}
+		if other == nil {
+			ni.remove(player, nid)
 			continue
 		}
-		other := b.npcs[nid]
-		otherPos := coordgrid.UnpackCoord(other.Coord)
-		if other.NID == -1 || other.Tele || otherPos.Level != selfPos.Level ||
-			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, preferredViewDistance) ||
+		otherAt := coordgrid.UnpackCoord(other.Coord)
+		if other.NID == -1 || other.Tele || otherAt.Level != at.Level ||
+			!withinDistanceSW(at.X, at.Z, otherAt.X, otherAt.Z, preferredViewDistance) ||
 			!other.Active {
-			ni.removeNpc(self, nid)
-			ni.decObservers(b, nid)
+			ni.remove(player, nid)
+			other.Observers = max(other.Observers-1, 0)
 			continue
 		}
-		highDef := renderer.NpcHighDefOf(int(nid))
-		hdLen := len(highDef)
+
+		length := b.npcRenderer.highs[nid]
 		switch {
 		case other.RunDir != -1:
-			// rsbuf-npc-1: emit the extend bit only when the high-def block
-			// is non-empty AND it still fits the byte budget, mirroring Rust
-			// write_npcs `len>0 && self.fits(...)` (info.rs:484). The movement
-			// leaf is always emitted; only the high-def block is conditional.
-			// Sibling of writePlayers' run arm (playerinfo.go).
-			extend := 0
-			if hdLen > 0 && ni.fits(npcBitsRun, hdLen) {
-				extend = 1
-			}
-			ni.buf.PBit(1, 1)
-			ni.buf.PBit(2, 2)
-			ni.buf.PBit(3, int(other.WalkDir))
-			ni.buf.PBit(3, int(other.RunDir))
-			ni.buf.PBit(1, extend)
-			if extend == 1 {
-				for _, b2 := range highDef {
-					ni.updates.P1(b2)
-				}
-			}
+			ni.run(b, other, length > 0 && ni.fits(bytes+1, npcBitsRun, length))
 		case other.WalkDir != -1:
-			extend := 0
-			if hdLen > 0 && ni.fits(npcBitsWalk, hdLen) {
-				extend = 1
-			}
-			ni.buf.PBit(1, 1)
-			ni.buf.PBit(2, 1)
-			ni.buf.PBit(3, int(other.WalkDir))
-			ni.buf.PBit(1, extend)
-			if extend == 1 {
-				for _, b2 := range highDef {
-					ni.updates.P1(b2)
-				}
-			}
-		case hdLen > 0 && ni.fits(npcBitsExtend, hdLen):
-			// Idle-with-extend arm: emit high-def only when it fits the
-			// budget (info.rs:487 `else if len>0 && self.fits(...)`).
-			ni.buf.PBit(1, 1)
-			ni.buf.PBit(2, 0)
-			for _, b2 := range highDef {
-				ni.updates.P1(b2)
-			}
+			ni.walk(b, other, length > 0 && ni.fits(bytes+1, npcBitsWalk, length))
+		case length > 0 && ni.fits(bytes+1, npcBitsExtend, length):
+			ni.extend(b, other)
 		default:
-			// idle: no movement, and either no high-def or it no longer fits
-			// the budget (info.rs:489 `else { self.idle(); }`).
-			ni.buf.PBit(1, 0)
+			ni.idle()
 		}
+		bytes += length + 1
+	}
+
+	return bytes
+}
+
+// writeNewNpcs introduces nearby npcs the observer does not track yet,
+// until the tracked set is full or the next one would not fit
+// (info.ts:334-358). When it stops for the budget it simply stops: the
+// terminator belongs to Encode.
+func (ni *NpcInfo) writeNewNpcs(b *Buf, player *Player, bytesStart int) {
+	bytes := bytesStart
+	at := coordgrid.UnpackCoord(player.Coord)
+	for _, nid := range player.Build.GetNearbyNpcs(&b.npcs, b.zoneMap, at.X, at.Level, at.Z) {
+		if player.Build.Npcs.Contains(nid) {
+			continue
+		}
+		if player.Build.Npcs.Len() >= preferredNpcs {
+			return
+		}
+
+		other := b.npcs[nid]
+		if other == nil {
+			continue
+		}
+
+		length := b.npcRenderer.lows[nid] + b.npcRenderer.highs[nid]
+		if !ni.fits(bytes+1, npcBitsAdd, length) {
+			return
+		}
+
+		otherAt := coordgrid.UnpackCoord(other.Coord)
+		ni.add(b, player, other, other.NID, other.NType, otherAt.X-at.X, otherAt.Z-at.Z, other.Jump)
+		other.Observers++
+		bytes += length + 1
 	}
 }
 
-// removeNpc emits the 3-bit remove leaf (PBit(1,1)+PBit(2,3) = "1 11")
-// and removes nid from self's tracking set. Mirrors info.rs:478-480.
-func (ni *NpcInfo) removeNpc(self *Player, nid int32) {
+// add writes the entry that introduces other and starts tracking it
+// (info.ts:360-369).
+func (ni *NpcInfo) add(b *Buf, player *Player, other *Npc, nid, ntype int32, x, z int, jump bool) {
+	ni.buf.PBit(14, int(nid))
+	ni.buf.PBit(11, int(ntype))
+	ni.buf.PBit(5, x)
+	ni.buf.PBit(5, z)
+	ni.buf.PBit(1, bit(jump))
+	ni.buf.PBit(1, 1)
+	ni.lowdefinition(b, other)
+	player.Build.Npcs.Insert(other.NID)
+}
+
+// remove writes the entry that drops a tracked npc and stops tracking it
+// (info.ts:371-375).
+func (ni *NpcInfo) remove(player *Player, other int32) {
 	ni.buf.PBit(1, 1)
 	ni.buf.PBit(2, 3)
-	self.Build.Npcs.Remove(nid)
+	player.Build.Npcs.Remove(other)
 }
 
-// decObservers decrements b.npcs[nid].Observers, flooring at 0.
-// Mirrors info.rs:480 `other.observers = (other.observers - 1).max(0)`.
-func (ni *NpcInfo) decObservers(b *Buf, nid int32) {
-	if int(nid) >= len(b.npcs) || b.npcs[nid] == nil {
-		return
-	}
-	if b.npcs[nid].Observers > 0 {
-		b.npcs[nid].Observers--
-	}
-}
-
-// writeNewNpcs discovers nearby NPCs and emits add-leaves until the
-// byte budget or preferredNpcs cap is hit. Mirrors upstream
-// NpcInfo::write_new_npcs at info.rs:511-585. T3.4 replaces T3.2's
-// no-op skeleton with the full discovery loop. Each successful add
-// increments b.npcs[nid].Observers (mirrors info.rs:540).
-//
-// On byte-budget overflow, emits the 14-bit NpcTerminator (16383)
-// sentinel and returns — distinct from PlayerInfo's pre-AccessBytes
-// 11-bit 2047 sentinel which fires at Encode level. NpcInfo's 16383
-// terminator is purely a per-loop byte-budget cutoff signal.
-func (ni *NpcInfo) writeNewNpcs(b *Buf, self *Player, renderer *Renderer) {
-	selfPos := coordgrid.UnpackCoord(self.Coord)
-	candidates := self.Build.GetNearbyNpcs(&b.npcs, b.zoneMap, selfPos.X, selfPos.Level, selfPos.Z)
-
-	for _, nid := range candidates {
-		if self.Build.Npcs.Contains(nid) {
-			continue
-		}
-		if self.Build.Npcs.Len() >= preferredNpcs {
-			return
-		}
-		other := b.npcs[nid]
-		if other == nil || !other.Active {
-			continue
-		}
-
-		lowDef := renderer.NpcLowDefOf(int(nid))
-		if !ni.fits(npcBitsAdd, len(lowDef)) {
-			// Byte budget overflow — emit terminator and return.
-			ni.buf.PBit(14, NpcTerminator)
-			return
-		}
-
-		otherPos := coordgrid.UnpackCoord(other.Coord)
-		dx := clampInt(otherPos.X-selfPos.X, -15, 15)
-		dz := clampInt(otherPos.Z-selfPos.Z, -15, 15)
-		jump := 0
-		if other.Jump {
-			jump = 1
-		}
-
-		ni.buf.PBit(14, int(nid))
-		ni.buf.PBit(11, int(other.NType))
-		ni.buf.PBit(5, dx&0x1f)
-		ni.buf.PBit(5, dz&0x1f)
-		// rev-274 (crate 66911610 info.rs:251, TS rsbuf/info.ts:365 @dee467c8):
-		// jump bit between dz and the extend bit; mirrors the player add-leaf.
-		ni.buf.PBit(1, jump)
-		ni.buf.PBit(1, 1) // extend always set for add
-
-		self.Build.Npcs.Insert(nid)
-		other.Observers++
-
-		for _, b2 := range lowDef {
-			ni.updates.P1(b2)
-		}
+// run writes a two-step movement entry (info.ts:377-388).
+func (ni *NpcInfo) run(b *Buf, other *Npc, extend bool) {
+	ni.buf.PBit(1, 1)
+	ni.buf.PBit(2, 2)
+	ni.buf.PBit(3, int(other.WalkDir))
+	ni.buf.PBit(3, int(other.RunDir))
+	if extend {
+		ni.buf.PBit(1, 1)
+		ni.highdefinition(b, other)
+	} else {
+		ni.buf.PBit(1, 0)
 	}
 }
 
-// fits reports whether adding bitsToAdd + bytesToAdd will fit within
-// maxNpcInfoBytes. Mirrors info.rs:577 (analogous to PlayerInfo's
-// fits at playerinfo.go:604-608, identical formula).
-func (ni *NpcInfo) fits(bitsToAdd, bytesToAdd int) bool {
-	totalBits := ni.buf.BitPos + bitsToAdd + 7
-	totalBytes := (totalBits >> 3) + len(ni.updates.Data) + bytesToAdd
-	return totalBytes <= maxNpcInfoBytes
+// walk writes a one-step movement entry (info.ts:390-400).
+func (ni *NpcInfo) walk(b *Buf, other *Npc, extend bool) {
+	ni.buf.PBit(1, 1)
+	ni.buf.PBit(2, 1)
+	ni.buf.PBit(3, int(other.WalkDir))
+	if extend {
+		ni.buf.PBit(1, 1)
+		ni.highdefinition(b, other)
+	} else {
+		ni.buf.PBit(1, 0)
+	}
+}
+
+// extend writes an entry for an npc that did not move but has an update
+// block (info.ts:402-406).
+func (ni *NpcInfo) extend(b *Buf, other *Npc) {
+	ni.buf.PBit(1, 1)
+	ni.buf.PBit(2, 0)
+	ni.highdefinition(b, other)
+}
+
+// idle writes the entry for an npc with nothing to report (info.ts:408-410).
+func (ni *NpcInfo) idle() {
+	ni.buf.PBit(1, 0)
+}
+
+// highdefinition writes other's update block for this tick (info.ts:412-414).
+func (ni *NpcInfo) highdefinition(b *Buf, other *Npc) {
+	ni.writeBlocks(b, other.NID, other.Masks)
+}
+
+// lowdefinition writes the block that introduces other to an observer: its
+// masks for this tick, the entity it is facing if any, and always a face
+// coord (info.ts:416-437). The facing rules, including that only the first
+// observer in a tick has the face entity forced, are those of
+// PlayerInfo.lowdefinition.
+func (ni *NpcInfo) lowdefinition(b *Buf, other *Npc) {
+	renderer := b.npcRenderer
+	nid := other.NID
+	masks := other.Masks
+
+	if other.FaceEntity != -1 && !renderer.has(nid, NpcMaskFaceEntity) {
+		renderer.cache(nid, NpcMaskFaceEntity, msgFaceEntity(other.FaceEntity))
+		masks |= NpcMaskFaceEntity
+	}
+
+	if !renderer.has(nid, NpcMaskFaceCoord) {
+		switch {
+		case other.FaceX != -1:
+			renderer.cache(nid, NpcMaskFaceCoord, msgFaceCoord(other.FaceX, other.FaceZ))
+		case other.OrientationX != -1:
+			renderer.cache(nid, NpcMaskFaceCoord, msgFaceCoord(other.OrientationX, other.OrientationZ))
+		default:
+			at := coordgrid.UnpackCoord(other.Coord)
+			renderer.cache(nid, NpcMaskFaceCoord, msgFaceCoord(int32(coordgrid.Fine(at.X, 1)), int32(coordgrid.Fine(at.Z, 1))))
+		}
+	}
+
+	masks |= NpcMaskFaceCoord
+	ni.writeBlocks(b, nid, masks)
+}
+
+// writeBlocks appends a one-byte mask header and the payloads it names to
+// updates, in the order the client reads them (info.ts:439-466).
+func (ni *NpcInfo) writeBlocks(b *Buf, nid int32, masks uint32) {
+	renderer := b.npcRenderer
+	ni.updates.P1(uint8(masks))
+
+	if masks&NpcMaskDamage2 != 0 {
+		renderer.write(ni.updates, nid, NpcMaskDamage2)
+	}
+	if masks&NpcMaskAnim != 0 {
+		renderer.write(ni.updates, nid, NpcMaskAnim)
+	}
+	if masks&NpcMaskFaceEntity != 0 {
+		renderer.write(ni.updates, nid, NpcMaskFaceEntity)
+	}
+	if masks&NpcMaskSay != 0 {
+		renderer.write(ni.updates, nid, NpcMaskSay)
+	}
+	if masks&NpcMaskDamage != 0 {
+		renderer.write(ni.updates, nid, NpcMaskDamage)
+	}
+	if masks&NpcMaskChangeType != 0 {
+		renderer.write(ni.updates, nid, NpcMaskChangeType)
+	}
+	if masks&NpcMaskSpotAnim != 0 {
+		renderer.write(ni.updates, nid, NpcMaskSpotAnim)
+	}
+	if masks&NpcMaskFaceCoord != 0 {
+		renderer.write(ni.updates, nid, NpcMaskFaceCoord)
+	}
+}
+
+// fits reports whether an entry of bitsToAdd bits with a block of
+// bytesToAdd bytes still fits, given that bytes are already spoken for
+// (info.ts:468-470).
+func (ni *NpcInfo) fits(bytes, bitsToAdd, bytesToAdd int) bool {
+	return ((ni.buf.BitPos+bitsToAdd+7)>>3)+bytes+bytesToAdd <= maxInfoBytes
 }

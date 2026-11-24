@@ -5,26 +5,20 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
-const (
-	PreferredPlayers  = 255
-	MaxPacketBytes    = 4997
-	ViewDistanceZones = 15
-)
-
-// PlayerInfo holds reusable scratch buffers for PlayerInfo encoding.
-// One instance per *Buf; reset and reused across all per-tick Encode
-// calls (one per player). Mirrors upstream PlayerInfo struct at
-// info.rs:13-16 — the rsbuf-internal singleton (`PLAYER_INFO:
-// Lazy<Mutex<PlayerInfo>>` at lib.rs:36) collected onto the *Buf
-// instance.
+// PlayerInfo encodes PLAYER_INFO payloads. One instance per *Buf; its two
+// scratch buffers are reset and reused by every Encode call. A port of TS
+// PlayerInfoEncoder (rsbuf/info.ts:12-267 @1d25566c).
 type PlayerInfo struct {
-	buf     *packet.Packet
+	// buf is the bit-packed half of the packet: the observer's own
+	// movement, one entry per tracked player, then the newly visible
+	// players.
+	buf *packet.Packet
+	// updates collects the mask blocks those entries refer to, in the
+	// same order. It is appended to buf at the end.
 	updates *packet.Packet
 }
 
-// NewPlayerInfo allocates fresh scratch buffers sized for typical
-// PlayerInfo packets (~5000 bytes upstream Packet::new(5000)).
-// Mirrors PlayerInfo::new at info.rs:24-30.
+// NewPlayerInfo allocates the scratch buffers (info.ts:18-19).
 func NewPlayerInfo() *PlayerInfo {
 	return &PlayerInfo{
 		buf:     packet.NewPacket(make([]byte, 0, 5000)),
@@ -32,327 +26,378 @@ func NewPlayerInfo() *PlayerInfo {
 	}
 }
 
-// Bit-budget constants for fits() arithmetic. Mirror upstream
-// PlayerInfo::BITS_ADD/RUN/WALK/EXTEND at info.rs:19-22. Each names the
-// full leaf size so fits() accounts for the bits about to be written when
-// it decides whether the high-def block still fits the packet budget
-// (rsbuf-player-1: writePlayers gates each tracked-other's extend on the
-// budget exactly as Rust write_players does at info.rs:118-127).
+// Sizes, in bits, of the entries fits() is asked about (info.ts:13-16).
 const (
 	playerBitsAdd    = 11 + 5 + 5 + 1 + 1 // 23
 	playerBitsRun    = 1 + 2 + 3 + 3 + 1  // 10
 	playerBitsWalk   = 1 + 2 + 3 + 1      // 7
 	playerBitsExtend = 1 + 2              // 3
 
-	// Per-packet byte budget. Mirrors upstream literal at info.rs:407.
-	maxPlayerInfoBytes = 4997
+	// maxInfoBytes is the budget fits() holds a packet to (info.ts:265,469).
+	maxInfoBytes = 4997
 )
 
-// Encode produces the PlayerInfo payload for `pid` as a fresh []byte
-// (no opcode/length prefix; caller wraps with OpPlayerInfo). TS
-// PlayerInfoEncoder.encode (rsbuf/info.ts:21-49 @1d25566c).
+// Encode produces the PLAYER_INFO payload for the observer pid as a fresh
+// []byte (no opcode or length prefix). TS PlayerInfoEncoder.encode
+// (info.ts:21-49).
 //
-// dx and dz are how far the observer moved on each axis since the last
-// tick, and rebuild says it changed level (NetworkPlayer.ts:287). An
+// pos is the write position of the client's output buffer when the packet
+// is built (NetworkPlayer.ts:287 passes `this.client.out.pos`): the budget
+// starts that many bytes down. dx and dz are how far the observer moved on
+// each axis since the last tick and rebuild says it changed level; an
 // observer that jumped further than it can see, or changed level, starts
-// its tracked set over; any other tick only lets the view distance adjust
-// (info.ts:24-28).
+// its tracked set over, and any other tick only lets the view distance
+// adjust (info.ts:24-28).
 //
-// Returns nil if pid is out of range or slot is unpopulated.
-func (pi *PlayerInfo) Encode(b *Buf, pid int32, dx, dz int, rebuild bool, renderer *Renderer) []byte {
+// Returns nil if pid is out of range or the slot is empty.
+func (pi *PlayerInfo) Encode(b *Buf, pos int, pid int32, dx, dz int, rebuild bool) []byte {
 	if pid < 0 || int(pid) >= len(b.players) {
 		return nil
 	}
-	self := b.players[pid]
-	if self == nil {
+	player := b.players[pid]
+	if player == nil {
 		return nil
 	}
 
-	build := self.Build
+	build := player.Build
 	if rebuild || dx > build.ViewDistance || dz > build.ViewDistance {
-		pos := coordgrid.UnpackCoord(self.Coord)
-		build.rebuildPlayers(&b.players, b.playerGrid, self.PID, pos.X, pos.Level, pos.Z)
+		at := coordgrid.UnpackCoord(player.Coord)
+		build.rebuildPlayers(&b.players, b.playerGrid, player.PID, at.X, at.Level, at.Z)
 	} else {
 		build.resize()
 	}
 
-	// Reset scratch buffers (mirrors info.rs:53-56 zeroing).
 	pi.buf.Reset()
 	pi.updates.Reset()
 
 	pi.buf.AccessBits()
+	bytes1 := pi.writeLocalPlayer(b, player)
+	bytes2 := pi.writePlayers(b, player, bytes1+pos)
+	pi.writeNewPlayers(b, player, bytes2)
 
-	// Local player section (info.rs:72-100).
-	pi.writeLocalPlayer(self, renderer)
-
-	// Tracked-others delta loop (info.rs:102-134).
-	pi.writePlayers(b, self, renderer)
-
-	pi.writeNewPlayers(b, self, renderer)
-
-	// Mirrors info.rs:62-68: append updates buffer if non-empty,
-	// preceded by the 11-bit `2047` sentinel. NB: detect "non-empty"
-	// via `len(pi.updates.Data) > 0`, not `pi.updates.Pos`. In the
-	// project's packet.Packet shape (pkg/io/packet/buffer.go:20),
-	// Pos is the READ pointer; writes append to len(Data).
 	if len(pi.updates.Data) > 0 {
 		pi.buf.PBit(11, 2047)
 		pi.buf.AccessBytes()
-		for _, b2 := range pi.updates.Data {
-			pi.buf.P1(b2)
-		}
+		pi.buf.PData(pi.updates.Data)
 	} else {
 		pi.buf.AccessBytes()
 	}
 
-	// Return a copy — the caller may write more to its OpPlayerInfo
-	// wrapper, and pi.buf.Data is reused next call.
-	out := make([]byte, len(pi.buf.Data))
-	copy(out, pi.buf.Data)
-	return out
+	// A copy: pi.buf is reused by the next call.
+	return append([]byte(nil), pi.buf.Data...)
 }
 
-// writeLocalPlayer emits the local player's per-tick movement bits
-// (or idle/extend), branching on tele/run/walk/masks. Mirrors upstream
-// PlayerInfo::write_local_player at info.rs:72-100.
-//
-// Returns the high-def payload length for the local player (consumed
-// by the new-players byte-budget math at info.rs:60).
-func (pi *PlayerInfo) writeLocalPlayer(self *Player, renderer *Renderer) int {
-	pos := coordgrid.UnpackCoord(self.Coord)
-	originPos := coordgrid.UnpackCoord(self.Origin)
-	highDef := renderer.HighDefOf(int(self.PID))
-	hdLen := len(highDef)
-
+// writeLocalPlayer writes the observer's own entry and returns the size of
+// its update block, which opens the byte count the rest of the packet is
+// budgeted against (info.ts:51-65).
+func (pi *PlayerInfo) writeLocalPlayer(b *Buf, player *Player) int {
+	length := b.playerRenderer.highs[player.PID]
+	at := coordgrid.UnpackCoord(player.Coord)
+	origin := coordgrid.UnpackCoord(player.Origin)
 	switch {
-	case self.Tele:
-		// Mirrors info.rs:80-89: teleport leaf with local-window coords.
-		localX := pos.X - (((originPos.X >> 3) - 6) << 3)
-		localZ := pos.Z - (((originPos.Z >> 3) - 6) << 3)
-		jump := 0
-		if self.Jump {
-			jump = 1
-		}
-		extend := 0
-		if hdLen > 0 {
-			extend = 1
-		}
-		pi.buf.PBit(1, 1)
-		pi.buf.PBit(2, 3)
-		// pos.Level (player.coord.y in upstream) — NOT originPos.Level.
-		// info.rs:84. Tele test fixture has both equal to 0, so a swap
-		// would not be caught by the test alone; T2.9 round-trip parity
-		// against the legacy encoder (retired at NAI-30 B4 T4.6) locked
-		// the choice.
-		pi.buf.PBit(2, pos.Level)
-		pi.buf.PBit(7, localX)
-		pi.buf.PBit(7, localZ)
-		pi.buf.PBit(1, jump)
-		pi.buf.PBit(1, extend)
-		if extend == 1 {
-			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
-		}
-	case self.RunDir != -1:
-		// Mirrors info.rs:91 + run() at info.rs:226-243.
-		extend := 0
-		if hdLen > 0 {
-			extend = 1
-		}
-		pi.buf.PBit(1, 1)
-		pi.buf.PBit(2, 2)
-		pi.buf.PBit(3, int(self.WalkDir))
-		pi.buf.PBit(3, int(self.RunDir))
-		pi.buf.PBit(1, extend)
-		if extend == 1 {
-			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
-		}
-	case self.WalkDir != -1:
-		// Mirrors info.rs:93 + walk() at info.rs:246-262.
-		extend := 0
-		if hdLen > 0 {
-			extend = 1
-		}
-		pi.buf.PBit(1, 1)
-		pi.buf.PBit(2, 1)
-		pi.buf.PBit(3, int(self.WalkDir))
-		pi.buf.PBit(1, extend)
-		if extend == 1 {
-			renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
-		}
-	case hdLen > 0:
-		// Mirrors info.rs:94-95 + extend() at info.rs:265-274.
-		pi.buf.PBit(1, 1)
-		pi.buf.PBit(2, 0)
-		renderer.writePlayerBlock(pi.updates, blockHighDef, int(self.PID), int(self.Origin))
+	case player.Tele:
+		pi.teleport(b, player, player,
+			at.X-(((origin.X>>3)-6)<<3), at.Level, at.Z-(((origin.Z>>3)-6)<<3),
+			player.Jump, length > 0)
+	case player.RunDir != -1:
+		pi.run(b, player, player, length > 0)
+	case player.WalkDir != -1:
+		pi.walk(b, player, player, length > 0)
+	case length > 0:
+		pi.extend(b, player, player)
 	default:
-		// idle (info.rs:97).
-		pi.buf.PBit(1, 0)
+		pi.idle()
 	}
-	return hdLen
+	return length
 }
 
-// writePlayers emits the per-tracked-other delta loop. Mirrors upstream
-// PlayerInfo::write_players at info.rs:102-134.
-func (pi *PlayerInfo) writePlayers(b *Buf, self *Player, renderer *Renderer) {
-	tracked := self.Build.Players.Iter()
-	pi.buf.PBit(8, len(tracked))
+// writePlayers writes one entry per tracked player: a removal, or its
+// movement and, room permitting, its update block (info.ts:67-92).
+//
+// bytes is the running count the budget is checked against. Every entry
+// adds its block size plus two whether or not the block was written, so it
+// runs ahead of the bytes actually produced.
+func (pi *PlayerInfo) writePlayers(b *Buf, player *Player, bytesStart int) int {
+	bytes := bytesStart
+	pi.buf.PBit(8, player.Build.Players.Len())
 
-	selfPos := coordgrid.UnpackCoord(self.Coord)
-	for _, otherPid := range tracked {
-		if int(otherPid) >= len(b.players) {
-			pi.removeOther(self, otherPid)
-			continue
+	at := coordgrid.UnpackCoord(player.Coord)
+	for _, pid := range player.Build.Players.Iter() {
+		var other *Player
+		if int(pid) < len(b.players) {
+			other = b.players[pid]
 		}
-		other := b.players[otherPid]
 		if other == nil {
-			pi.removeOther(self, otherPid)
+			pi.remove(player, pid)
+			continue
+		}
+		otherAt := coordgrid.UnpackCoord(other.Coord)
+		if other.PID == -1 || other.Tele || otherAt.Level != at.Level ||
+			!withinDistanceSW(at.X, at.Z, otherAt.X, otherAt.Z, player.Build.ViewDistance) ||
+			!other.Active || other.Visibility == VisibilityHard {
+			pi.remove(player, pid)
+			continue
+		}
+		// Not in TS, which hides only HARD (info.ts:73): a SOFT-hidden
+		// player is dropped for observers below staff mod level 1. It
+		// cannot fire today: Player.SetVisibility refuses SOFT, as TS does.
+		if other.Visibility == VisibilitySoft && player.StaffModLevel < 1 {
+			pi.remove(player, pid)
 			continue
 		}
 
-		otherPos := coordgrid.UnpackCoord(other.Coord)
-		// Six remove conditions (mirrors info.rs:114). A 7th goscape-specific
-		// condition (Visibility==VisibilitySoft && self.StaffModLevel<1)
-		// preserves NAI-9 visibility behavior carried over from the legacy
-		// encoder (retired at NAI-30 B4 T4.6); absent from upstream Rust by
-		// design. T2.9 round-trip parity validates the union remains correct.
-		if other.PID == -1 ||
-			other.Tele ||
-			otherPos.Level != selfPos.Level ||
-			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, self.Build.ViewDistance) ||
-			!other.Active ||
-			other.Visibility == VisibilityHard {
-			pi.removeOther(self, otherPid)
-			continue
-		}
-		// 7th reject: SOFT visibility + insufficient staff mod level
-		// (matches goscape's NAI-9 behavior; upstream info.rs only checks HARD).
-		if other.Visibility == VisibilitySoft && self.StaffModLevel < 1 {
-			pi.removeOther(self, otherPid)
-			continue
-		}
-
-		highDef := renderer.HighDefWithChatOf(int(otherPid))
-		hdLen := len(highDef)
-		// Gate each extend on the packet byte budget, mirroring Rust
-		// write_players at info.rs:118-127 (`len>0 && self.fits(...)`): the
-		// movement leaf is always emitted, but the high-def block is only
-		// appended when it still fits. fits() is evaluated here, at the leaf
-		// start, so pi.buf.BitPos reflects the about-to-be-written leaf.
-		// (rsbuf-player-1.)
+		length := b.playerRenderer.highs[pid]
 		switch {
 		case other.RunDir != -1:
-			extend := 0
-			if hdLen > 0 && pi.fits(playerBitsRun, hdLen) {
-				extend = 1
-			}
-			pi.buf.PBit(1, 1)
-			pi.buf.PBit(2, 2)
-			pi.buf.PBit(3, int(other.WalkDir))
-			pi.buf.PBit(3, int(other.RunDir))
-			pi.buf.PBit(1, extend)
-			if extend == 1 {
-				renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
-			}
+			pi.run(b, player, other, length > 0 && pi.fits(bytes+2, playerBitsRun, length))
 		case other.WalkDir != -1:
-			extend := 0
-			if hdLen > 0 && pi.fits(playerBitsWalk, hdLen) {
-				extend = 1
-			}
-			pi.buf.PBit(1, 1)
-			pi.buf.PBit(2, 1)
-			pi.buf.PBit(3, int(other.WalkDir))
-			pi.buf.PBit(1, extend)
-			if extend == 1 {
-				renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
-			}
-		case hdLen > 0 && pi.fits(playerBitsExtend, hdLen):
-			pi.buf.PBit(1, 1)
-			pi.buf.PBit(2, 0)
-			renderer.writePlayerBlock(pi.updates, blockHighDefWithChat, int(otherPid), int(self.Origin))
+			pi.walk(b, player, other, length > 0 && pi.fits(bytes+2, playerBitsWalk, length))
+		case length > 0 && pi.fits(bytes+2, playerBitsExtend, length):
+			pi.extend(b, player, other)
 		default:
-			// idle: no movement, and either no high-def or it no longer
-			// fits the budget (info.rs:125 `else { self.idle(); }`).
-			pi.buf.PBit(1, 0)
+			pi.idle()
 		}
+		bytes += length + 2
 	}
+
+	return bytes
 }
 
-// removeOther emits the 3-bit remove leaf and updates the build set.
-// Mirrors PlayerInfo::remove at info.rs:189-197.
-func (pi *PlayerInfo) removeOther(self *Player, otherPid int32) {
-	pi.buf.PBit(1, 1)
-	pi.buf.PBit(2, 3)
-	self.Build.Players.Remove(otherPid)
-}
-
-// writeNewPlayers discovers nearby players and emits add-leaves until
-// the byte budget or preferredPlayers cap is hit. Mirrors upstream
-// PlayerInfo::write_new_players at info.rs:136-166.
-func (pi *PlayerInfo) writeNewPlayers(b *Buf, self *Player, renderer *Renderer) {
-	selfPos := coordgrid.UnpackCoord(self.Coord)
-	candidates := self.Build.GetNearbyPlayers(&b.players, b.playerGrid, b.zoneMap, self.PID, selfPos.X, selfPos.Level, selfPos.Z)
-
-	for _, otherPid := range candidates {
-		if self.Build.Players.Contains(otherPid) {
+// writeNewPlayers introduces nearby players the observer does not track
+// yet, until the tracked set is full or the next one would not fit
+// (info.ts:94-117).
+//
+// What a candidate is charged is the renderer's allowance for introducing
+// it plus its update block size, not the size of the block written.
+func (pi *PlayerInfo) writeNewPlayers(b *Buf, player *Player, bytesStart int) {
+	bytes := bytesStart
+	at := coordgrid.UnpackCoord(player.Coord)
+	for _, pid := range player.Build.GetNearbyPlayers(&b.players, b.playerGrid, b.zoneMap, player.PID, at.X, at.Level, at.Z) {
+		if player.Build.Players.Contains(pid) {
 			continue
 		}
-		if self.Build.Players.Len() >= preferredPlayers {
+		if player.Build.Players.Len() >= preferredPlayers {
 			return
 		}
-		other := b.players[otherPid]
+
+		other := b.players[pid]
 		if other == nil || other.Visibility == VisibilityHard {
 			continue
 		}
-		if other.Visibility == VisibilitySoft && self.StaffModLevel < 1 {
+		// Not in TS; see writePlayers.
+		if other.Visibility == VisibilitySoft && player.StaffModLevel < 1 {
 			continue
 		}
 
-		// Byte budget: BITS_ADD + low-def payload size.
-		lowDef := renderer.LowDefFullOf(int(otherPid))
-		if !pi.fits(playerBitsAdd, len(lowDef)) {
+		length := b.playerRenderer.lows[pid] + b.playerRenderer.highs[pid]
+		if !pi.fits(bytes+2, playerBitsAdd, length) {
 			return
 		}
 
-		otherPos := coordgrid.UnpackCoord(other.Coord)
-		dx := clampInt(otherPos.X-selfPos.X, -15, 15)
-		dz := clampInt(otherPos.Z-selfPos.Z, -15, 15)
-		jump := 0
-		if other.Jump {
-			jump = 1
-		}
-
-		pi.buf.PBit(11, int(otherPid))
-		pi.buf.PBit(5, dx&0x1f)
-		pi.buf.PBit(5, dz&0x1f)
-		pi.buf.PBit(1, jump)
-		pi.buf.PBit(1, 1) // extend bit always set for add
-
-		self.Build.Players.Insert(otherPid)
-
-		// Choose low-def variant per appearance dedup.
-		// Mirrors info.rs:296-310: if other.lastAppearance != -1 AND
-		// build's stored tick != lastAppearance, send LowDefFullOf
-		// (includes APPEARANCE block) and save tick.
-		if other.LastAppearance != -1 && !self.Build.HasAppearance(otherPid, uint32(other.LastAppearance)) {
-			self.Build.SaveAppearance(otherPid, uint32(other.LastAppearance))
-			renderer.writePlayerBlock(pi.updates, blockLowDefFull, int(otherPid), int(self.Origin))
-		} else {
-			renderer.writePlayerBlock(pi.updates, blockLowDefNoApp, int(otherPid), int(self.Origin))
-		}
+		otherAt := coordgrid.UnpackCoord(other.Coord)
+		pi.add(b, player, other, other.PID, otherAt.X-at.X, otherAt.Z-at.Z, other.Jump)
+		bytes += length + 2
 	}
 }
 
-// fits reports whether adding bitsToAdd + bytesToAdd will fit within
-// maxPlayerInfoBytes. Mirrors info.rs:404-408.
-func (pi *PlayerInfo) fits(bitsToAdd, bytesToAdd int) bool {
-	totalBits := pi.buf.BitPos + bitsToAdd + 7
-	totalBytes := (totalBits >> 3) + len(pi.updates.Data) + bytesToAdd
-	return totalBytes <= maxPlayerInfoBytes
+// add writes the entry that introduces other and starts tracking it
+// (info.ts:119-127).
+func (pi *PlayerInfo) add(b *Buf, player, other *Player, pid int32, x, z int, jump bool) {
+	pi.buf.PBit(11, int(pid))
+	pi.buf.PBit(5, x)
+	pi.buf.PBit(5, z)
+	pi.buf.PBit(1, bit(jump))
+	pi.buf.PBit(1, 1)
+	pi.lowdefinition(b, player, other)
+	player.Build.Players.Insert(other.PID)
 }
 
-// clampInt clamps v to [lo, hi]. Canonical helper for the (pi *PlayerInfo)
-// and (ni *NpcInfo) method blocks. Replaced the legacy free clamp function
-// at NAI-30 B4 T4.6 (rename, not delete + add) when EncodeLegacy retired.
-func clampInt(v, lo, hi int) int {
-	return min(max(v, lo), hi)
+// remove writes the entry that drops a tracked player and stops tracking
+// it (info.ts:129-133).
+func (pi *PlayerInfo) remove(player *Player, other int32) {
+	pi.buf.PBit(1, 1)
+	pi.buf.PBit(2, 3)
+	player.Build.Players.Remove(other)
+}
+
+// teleport writes the observer's own placement on its map (info.ts:135-148).
+func (pi *PlayerInfo) teleport(b *Buf, player, other *Player, x, y, z int, jump, extend bool) {
+	pi.buf.PBit(1, 1)
+	pi.buf.PBit(2, 3)
+	pi.buf.PBit(2, y)
+	pi.buf.PBit(7, x)
+	pi.buf.PBit(7, z)
+	pi.buf.PBit(1, bit(jump))
+	if extend {
+		pi.buf.PBit(1, 1)
+		pi.highdefinition(b, player, other)
+	} else {
+		pi.buf.PBit(1, 0)
+	}
+}
+
+// run writes a two-step movement entry (info.ts:150-161).
+func (pi *PlayerInfo) run(b *Buf, player, other *Player, extend bool) {
+	pi.buf.PBit(1, 1)
+	pi.buf.PBit(2, 2)
+	pi.buf.PBit(3, int(other.WalkDir))
+	pi.buf.PBit(3, int(other.RunDir))
+	if extend {
+		pi.buf.PBit(1, 1)
+		pi.highdefinition(b, player, other)
+	} else {
+		pi.buf.PBit(1, 0)
+	}
+}
+
+// walk writes a one-step movement entry (info.ts:163-173).
+func (pi *PlayerInfo) walk(b *Buf, player, other *Player, extend bool) {
+	pi.buf.PBit(1, 1)
+	pi.buf.PBit(2, 1)
+	pi.buf.PBit(3, int(other.WalkDir))
+	if extend {
+		pi.buf.PBit(1, 1)
+		pi.highdefinition(b, player, other)
+	} else {
+		pi.buf.PBit(1, 0)
+	}
+}
+
+// extend writes an entry for a player that did not move but has an update
+// block (info.ts:175-179).
+func (pi *PlayerInfo) extend(b *Buf, player, other *Player) {
+	pi.buf.PBit(1, 1)
+	pi.buf.PBit(2, 0)
+	pi.highdefinition(b, player, other)
+}
+
+// idle writes the entry for a player with nothing to report (info.ts:181-183).
+func (pi *PlayerInfo) idle() {
+	pi.buf.PBit(1, 0)
+}
+
+// highdefinition writes other's update block for this tick. An observer is
+// not sent its own chat (info.ts:185-191).
+func (pi *PlayerInfo) highdefinition(b *Buf, player, other *Player) {
+	masks := other.Masks
+	if player.PID == other.PID {
+		masks &^= MaskChat
+	}
+	pi.writeBlocks(b, player, other, masks)
+}
+
+// lowdefinition writes the block that introduces other to an observer: its
+// masks for this tick plus what a client meeting it for the first time
+// needs (info.ts:193-222).
+//
+//   - Appearance, when the observer has not been sent other's current one.
+//     Otherwise the bit is cleared even if other's masks carry it.
+//   - The entity other is facing, if any. This is only forced by the first
+//     observer to meet other in a tick: forcing it caches the payload, and
+//     TS skips the whole step once a payload is cached (info.ts:204), so a
+//     second observer in the same tick gets the facing only when other's
+//     own masks carry it. Kept as it is in TS.
+//   - A face coord, always: this tick's if other turned, else its resting
+//     orientation, else its own tile. The first one cached in a tick is the
+//     one every observer gets.
+func (pi *PlayerInfo) lowdefinition(b *Buf, player, other *Player) {
+	renderer := b.playerRenderer
+	pid := other.PID
+	masks := other.Masks
+
+	if other.LastAppearance != -1 && !player.Build.HasAppearance(pid, uint32(other.LastAppearance)) {
+		player.Build.SaveAppearance(pid, uint32(other.LastAppearance))
+		masks |= MaskAppearance
+	} else {
+		masks &^= MaskAppearance
+	}
+
+	if other.FaceEntity != -1 && !renderer.has(pid, MaskFaceEntity) {
+		renderer.cache(pid, MaskFaceEntity, false, msgFaceEntity(other.FaceEntity))
+		masks |= MaskFaceEntity
+	}
+
+	if !renderer.has(pid, MaskFaceCoord) {
+		switch {
+		case other.FaceX != -1:
+			renderer.cache(pid, MaskFaceCoord, false, msgFaceCoord(other.FaceX, other.FaceZ))
+		case other.OrientationX != -1:
+			renderer.cache(pid, MaskFaceCoord, false, msgFaceCoord(other.OrientationX, other.OrientationZ))
+		default:
+			at := coordgrid.UnpackCoord(other.Coord)
+			renderer.cache(pid, MaskFaceCoord, false, msgFaceCoord(int32(coordgrid.Fine(at.X, 1)), int32(coordgrid.Fine(at.Z, 1))))
+		}
+	}
+
+	masks |= MaskFaceCoord
+	pi.writeBlocks(b, player, other, masks)
+}
+
+// writeBlocks appends a mask header and the payloads it names to updates,
+// in the order the client reads them (info.ts:224-263).
+func (pi *PlayerInfo) writeBlocks(b *Buf, player, other *Player, masks uint32) {
+	renderer := b.playerRenderer
+	if masks > 0xff {
+		pi.updates.IP2(uint16(masks | MaskBig))
+	} else {
+		pi.updates.P1(uint8(masks))
+	}
+
+	if masks&MaskAppearance != 0 {
+		renderer.write(pi.updates, other.PID, MaskAppearance)
+	}
+	if masks&MaskAnim != 0 {
+		renderer.write(pi.updates, other.PID, MaskAnim)
+	}
+	if masks&MaskFaceEntity != 0 {
+		renderer.write(pi.updates, other.PID, MaskFaceEntity)
+	}
+	if masks&MaskSay != 0 {
+		renderer.write(pi.updates, other.PID, MaskSay)
+	}
+	if masks&MaskDamage != 0 {
+		renderer.write(pi.updates, other.PID, MaskDamage)
+	}
+	if masks&MaskFaceCoord != 0 {
+		renderer.write(pi.updates, other.PID, MaskFaceCoord)
+	}
+	if masks&MaskChat != 0 {
+		renderer.write(pi.updates, other.PID, MaskChat)
+	}
+	if masks&MaskSpotAnim != 0 {
+		renderer.write(pi.updates, other.PID, MaskSpotAnim)
+	}
+	if masks&MaskExactMove != 0 && other.ExactMove != nil {
+		// Scene-local to the observer, so written per observer and never
+		// cached (info.ts:255-259).
+		origin := coordgrid.UnpackCoord(player.Origin)
+		x := int32(((origin.X >> 3) - 6) << 3)
+		z := int32(((origin.Z >> 3) - 6) << 3)
+		move := other.ExactMove
+		pi.updates.P1(uint8(move.StartX - x))
+		pi.updates.P1(uint8(move.StartZ - z))
+		pi.updates.P1(uint8(move.EndX - x))
+		pi.updates.P1(uint8(move.EndZ - z))
+		pi.updates.P2(uint16(move.Begin))
+		pi.updates.P2(uint16(move.Finish))
+		pi.updates.P1(uint8(move.Dir))
+	}
+	if masks&MaskDamage2 != 0 {
+		renderer.write(pi.updates, other.PID, MaskDamage2)
+	}
+}
+
+// fits reports whether an entry of bitsToAdd bits with a block of
+// bytesToAdd bytes still fits, given that bytes are already spoken for
+// (info.ts:264-266). Only the bit-packed half is measured; everything else
+// is the caller's running count.
+func (pi *PlayerInfo) fits(bytes, bitsToAdd, bytesToAdd int) bool {
+	return ((pi.buf.BitPos+bitsToAdd+7)>>3)+bytes+bytesToAdd <= maxInfoBytes
+}
+
+func bit(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }

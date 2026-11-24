@@ -1,44 +1,24 @@
 package rsbuf
 
-import (
-	"github.com/zsrv/goscape/pkg/coordgrid"
-	"github.com/zsrv/goscape/pkg/io/packet"
-)
+import "github.com/zsrv/goscape/pkg/io/packet"
 
-// Renderer caches per-slot mask-payload byte slices for the current tick.
-// ComputePlayers must run once per tick before any encoder reads.
+// Renderer builds, per tick, whole mask blocks for every player and npc
+// from the world's PlayerSource/NpcSource views of them.
+//
+// The info encoders no longer read it. They assemble each block for the
+// observer it is going to, from the per-mask payloads Buf.ComputePlayer and
+// Buf.ComputeNpc cache (inforenderer.go), as Engine-TS does. What is left
+// here is what the world's tick still calls (ComputePlayers, ComputeNpcs)
+// and the accessors tests use to look at a tick's blocks. It can go when
+// those calls do.
 type Renderer struct {
-	highDef         [2048][]byte // CHAT stripped from header AND payload (consumed by writeLocalPlayer for self per info.rs:289-291)
-	highDefWithChat [2048][]byte // CHAT preserved (consumed by writePlayers for tracked others)
+	highDef         [2048][]byte // the player's masks with CHAT stripped (what its own client gets)
+	highDefWithChat [2048][]byte // the player's masks (what observers get)
 	lowDefFull      [2048][]byte // includes forced APPEARANCE + FACE_COORD
 	lowDefNoApp     [2048][]byte // forces FACE_COORD but NOT APPEARANCE
 
-	// exact holds, per slot, what is needed to re-base the EXACT_MOVE
-	// coordinates in a cached block for the observer it is being sent to.
-	exact [2048]exactMoveCache
-
 	npcHighDef [16384][]byte
 	npcLowDef  [16384][]byte // forces FACE_COORD baseline
-}
-
-// playerBlockKind names the four per-slot cached player mask blocks.
-type playerBlockKind int
-
-const (
-	blockHighDef         playerBlockKind = iota // self: CHAT stripped
-	blockHighDefWithChat                        // tracked others
-	blockLowDefFull                             // add leaf, with APPEARANCE
-	blockLowDefNoApp                            // add leaf, appearance already known
-	playerBlockKinds
-)
-
-// exactMoveCache records where the EXACT_MOVE payload sits in each cached
-// block of one slot (off[kind], -1 = none) and the move's absolute
-// coordinates, so writePlayerBlock can rewrite the four coordinate bytes
-// relative to the observer's origin.
-type exactMoveCache struct {
-	off                        [playerBlockKinds]int
-	startX, startZ, endX, endZ int
 }
 
 // NewRenderer returns an empty renderer.
@@ -54,22 +34,14 @@ func (r *Renderer) ComputePlayers(players []PlayerSource) {
 		masks := p.Masks()
 
 		// High-def carries only the player's live mask updates. When masks
-		// is 0, leave highDef nil so the encoder takes the idle path with
-		// no extend bit and no orphan mask-header byte leaking into the
-		// packet (mirrors TS PlayerRenderer.computeInfo: `if masks === 0
-		// return;`, renderer.ts:41-43).
-		ex := &r.exact[slot]
-		*ex = exactMoveCache{
-			off:    [playerBlockKinds]int{-1, -1, -1, -1},
-			startX: p.ExactStartX(), startZ: p.ExactStartZ(),
-			endX: p.ExactEndX(), endZ: p.ExactEndZ(),
-		}
+		// is 0, leave highDef nil (TS PlayerRenderer.computeInfo: `if masks
+		// === 0 return;`, renderer.ts:41-43).
 		if masks == 0 {
 			r.highDef[slot] = nil
 			r.highDefWithChat[slot] = nil
 		} else {
-			r.highDef[slot], ex.off[blockHighDef] = buildPayload(p, masks, true)                  // CHAT stripped (self per info.rs:289-291)
-			r.highDefWithChat[slot], ex.off[blockHighDefWithChat] = buildPayload(p, masks, false) // CHAT preserved (tracked others)
+			r.highDef[slot] = buildPayload(p, masks, true)          // CHAT stripped
+			r.highDefWithChat[slot] = buildPayload(p, masks, false) // CHAT preserved
 		}
 
 		// Low-def carries baselines for newly-visible players (appearance
@@ -84,7 +56,7 @@ func (r *Renderer) ComputePlayers(players []PlayerSource) {
 			r.lowDefFull[slot] = nil
 		} else {
 			fullMasks := masks | MaskAppearance | MaskFaceCoord
-			r.lowDefFull[slot], ex.off[blockLowDefFull] = buildPayload(p, fullMasks, false)
+			r.lowDefFull[slot] = buildPayload(p, fullMasks, false)
 		}
 
 		// lowDefNoApp always includes FACE_COORD so newly-visible players
@@ -92,7 +64,7 @@ func (r *Renderer) ComputePlayers(players []PlayerSource) {
 		// CHAT preserved per Rust `lowdefinition` (same rationale as
 		// lowDefFull above).
 		noAppMasks := (masks | MaskFaceCoord) &^ MaskAppearance
-		r.lowDefNoApp[slot], ex.off[blockLowDefNoApp] = buildPayload(p, noAppMasks, false)
+		r.lowDefNoApp[slot] = buildPayload(p, noAppMasks, false)
 	}
 }
 
@@ -189,64 +161,15 @@ func (r *Renderer) NpcLowDefOf(nid int) []byte {
 	return r.npcLowDef[nid]
 }
 
-// buildPayload renders one mask block (header + payloads) for p. exactOff is
-// the offset of the EXACT_MOVE payload in the returned bytes, or -1.
-func buildPayload(p PlayerSource, masks int, suppressChat bool) (block []byte, exactOff int) {
+// buildPayload renders one mask block (header + payloads) for p. Its
+// EXACT_MOVE coordinates, if any, are relative to p's own map origin.
+func buildPayload(p PlayerSource, masks int, suppressChat bool) []byte {
 	if suppressChat {
-		masks &^= MaskChat // CHAT bit stripped per info.rs:289-291; header AND payload omit CHAT
+		masks &^= MaskChat // header AND payload omit CHAT
 	}
 	buf := packet.NewPacket(nil)
 	writeMaskHeader(buf, masks)
-	exactOff = writeMaskPayloads(buf, p, masks)
+	writeMaskPayloads(buf, p, masks)
 	// packet.Packet writes append to Data; Pos is the read cursor and stays 0.
-	return append([]byte(nil), buf.Data...), exactOff
-}
-
-// writePlayerBlock appends slot's cached block of the given kind to dst for
-// an observer whose build-area origin is observerOrigin (packed coord), and
-// returns the number of bytes written.
-//
-// Every mask payload is identical for all observers except EXACT_MOVE, whose
-// coordinates are scene-local to the receiving client (see writeExactMove).
-// The cache holds them relative to the MOVER's origin; here they are rewritten
-// for this observer. Sending the cached bytes unchanged — what goscape used to
-// do — showed forced movement (agility obstacles and the like) displaced by
-// the difference between the two origins to anyone whose origin differed from
-// the mover's, which is routine.
-func (r *Renderer) writePlayerBlock(dst *packet.Packet, kind playerBlockKind, slot int, observerOrigin int) int {
-	if slot < 1 || slot >= len(r.highDef) {
-		return 0
-	}
-	var block []byte
-	switch kind {
-	case blockHighDef:
-		block = r.highDef[slot]
-	case blockHighDefWithChat:
-		block = r.highDefWithChat[slot]
-	case blockLowDefFull:
-		block = r.lowDefFull[slot]
-	case blockLowDefNoApp:
-		block = r.lowDefNoApp[slot]
-	}
-	ex := &r.exact[slot]
-	off := ex.off[kind]
-	if off < 0 || off+4 > len(block) {
-		for _, b := range block {
-			dst.P1(b)
-		}
-		return len(block)
-	}
-	o := coordgrid.UnpackCoord(observerOrigin)
-	baseX, baseZ := exactMoveLocalBase(o.X), exactMoveLocalBase(o.Z)
-	coords := [4]uint8{
-		uint8(ex.startX - baseX), uint8(ex.startZ - baseZ),
-		uint8(ex.endX - baseX), uint8(ex.endZ - baseZ),
-	}
-	for i, b := range block {
-		if i >= off && i < off+4 {
-			b = coords[i-off]
-		}
-		dst.P1(b)
-	}
-	return len(block)
+	return append([]byte(nil), buf.Data...)
 }
