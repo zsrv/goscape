@@ -17,6 +17,8 @@ func TestPackNpcRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=monster\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "seq.pack"), "0=walk\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "texture.pack"), "0=fur\n")
+	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:67-73).
+	writeFile(t, filepath.Join(srcDir, "textures", "fur.png"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "param.pack"), "0=aggression\n")
 
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.param"), "[aggression]\ntype=int\ndefault=0\n")

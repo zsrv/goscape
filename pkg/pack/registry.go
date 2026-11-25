@@ -13,22 +13,62 @@ package pack
 type Registry struct {
 	SrcDir string
 
+	// ValidateSources attaches the TS source-file validators to the file-
+	// backed packs (model, anim, base, synth, texture), as the shared
+	// `export const` registries in tools/pack/PackFile.ts:192-217 @e1dea19f
+	// do. The pack pipeline sets it (NewPackRegistry); the graphics/maps
+	// unpack tools construct validator-less local packs in TS
+	// (`new PackFile('model')`) and leave it false.
+	ValidateSources bool
+
 	Interface, Obj, Seq, Loc, Npc, Model, Anim, Base,
 	Synth, Texture, Varp, Varn, Vars, Inv, SpotAnim, Idk,
 	Flo, Category, Hunt, Param, DbTable, DbRow, MesAnim, Struct,
 	Enum, Script *PackFile
 }
 
+// NewPackRegistry returns the Registry the pack pipeline uses: packs reload
+// from <srcDir>/pack and the file-backed ones validate their source files.
+func NewPackRegistry(srcDir string) *Registry {
+	return &Registry{SrcDir: srcDir, ValidateSources: true}
+}
+
 func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) {
 	if *field != nil {
 		return *field, nil
 	}
-	pf, err := NewPackFile(r.SrcDir, packType, nil)
+	var validator Validator
+	if r.ValidateSources {
+		validator = sourceValidator(r.SrcDir, packType)
+	}
+	pf, err := NewPackFile(r.SrcDir, packType, validator)
 	if err != nil {
 		return nil, err
 	}
 	*field = pf
 	return pf, nil
+}
+
+// sourceValidator returns the validator TS registers for a file-backed pack
+// type, or nil for the types that have none here (the config families are
+// validated by their own pack steps).
+//
+// TS source: tools/pack/PackFile.ts:192-217 @e1dea19f. This pin has no
+// animset, map or midi pack.
+func sourceValidator(srcDir, packType string) Validator {
+	switch packType {
+	case "anim":
+		return validateFilesPack([]string{srcDir + "/models"}, ".frame", false)
+	case "base":
+		return validateFilesPack([]string{srcDir + "/models"}, ".base", false)
+	case "model":
+		return validateFilesPack([]string{srcDir + "/models"}, ".ob2", true)
+	case "synth":
+		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", true)
+	case "texture":
+		return validateImagePack(srcDir+"/textures", ".png")
+	}
+	return nil
 }
 
 func (r *Registry) EnsureEnum() (*PackFile, error)      { return r.ensure(&r.Enum, "enum") }

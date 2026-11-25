@@ -60,7 +60,7 @@ import (
 //
 // TS source: tools/pack/config/PackShared.ts:261-669 (packConfigs).
 func PackConfigsForRegistry(srcDir, outDir string) (*Registry, error) {
-	reg := &Registry{SrcDir: srcDir}
+	reg := NewPackRegistry(srcDir)
 	if err := packConfigsCore(srcDir, outDir, reg); err != nil {
 		return nil, err
 	}
