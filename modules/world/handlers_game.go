@@ -753,30 +753,18 @@ func handleClientCheat(p *Player, payload []byte) error {
 			}
 			return nil
 		case "rebuild":
-			// NAI-REBUILD-ASYNC (spec 2026-05-18-rebuild-async-fsnotify).
-			// Async dispatch via rebuildWorker. Mirrors TS
-			// ClientCheatHandler.ts:151-153 → World.rebuild() →
-			// DevThread.processChangedFiles. Handler returns
-			// immediately; result is drained at top-of-tick.
-			if p.client.server.cfg.ContentPath == "" {
-				p.MessageGame("Rebuild failed: --world.content-path is not configured.")
-				return nil
-			}
-			p.client.server.rebuildMu.Lock()
-			if p.client.server.rebuildManualInvoker == nil {
-				p.client.server.rebuildManualInvoker = p
-			}
-			p.client.server.rebuildMu.Unlock()
-			// Staff-only broadcast is the deliberate Spec §4.5 scope
-			// (gap-world-reload-events-2 AND gap-world-reload-events-3
-			// both EXCEPTION-DOCUMENTED — see the CONFIRMED EXCEPTION
-			// block on broadcastRebuildStaff in rebuild_worker.go for
-			// rationale). TS's "Rebuilding scripts..." (and the per-tick
-			// "Packing…" / "Reloading…" updates that goscape's
-			// synchronous packFn cannot reproduce) would reach every
-			// connected player via broadcastMes (World.ts:1758).
-			p.client.server.broadcastRebuildStaff(p, "Rebuilding scripts...")
-			p.client.server.dispatchRebuildRequest()
+			// TS ClientCheatHandler.ts:151-153 @9aadcec4 (the arm is also
+			// gated on !Environment.STANDALONE_BUNDLE, TS's in-browser
+			// build, which goscape has no counterpart of):
+			//
+			//	player.messageGame('Rebuilding scripts...');
+			//	World.rebuild();
+			//
+			// The line goes to the player who typed the cheat and nobody
+			// else, whether or not anything can be rebuilt. The pack runs
+			// on rebuildWorker; what it broadcasts is in rebuild_worker.go.
+			p.MessageGame("Rebuilding scripts...")
+			p.client.server.rebuild()
 			return nil
 		}
 	}

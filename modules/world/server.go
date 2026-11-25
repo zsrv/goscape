@@ -138,9 +138,8 @@ type Server struct {
 	// playerScratch is the reusable snapshot buffer behind snapshotPlayers
 	// (tick.go). Tick-goroutine-only: the per-tick passes that snapshot
 	// players run strictly sequentially on the tick goroutine, so one
-	// buffer serves them all. Off-tick snapshotters (broadcastRebuildStaff
-	// on the rebuild worker goroutine, saveAllOnShutdown) must keep
-	// allocating their own copies.
+	// buffer serves them all. Off-tick snapshotters (saveAllOnShutdown)
+	// must keep allocating their own copies.
 	playerScratch []*Player
 	// huntScratch is the reusable candidate buffer shared by the four
 	// npc-hunt variants (huntPlayers/huntNpcs/huntObjs/huntLocs). PERF-2:
@@ -395,7 +394,12 @@ type Server struct {
 	// impossible.
 	rebuildResult chan rebuildResult
 
-	// rebuildMu guards rebuildBusy + rebuildPending + rebuildManualInvoker.
+	// rebuildProgress carries the worker's "Packing changes" line (TS
+	// dev_progress) to the tick, which broadcasts it. Depth 1, non-blocking
+	// send; drained ahead of rebuildResult.
+	rebuildProgress chan string
+
+	// rebuildMu guards rebuildBusy + rebuildPending.
 	// Held only across state transitions; never across packFn.
 	rebuildMu sync.Mutex
 
@@ -407,11 +411,6 @@ type Server struct {
 	// request arrives during the brief window between worker drain and
 	// busy=false). Mirrors TS DevThread.processNextQueue.
 	rebuildPending bool
-
-	// rebuildManualInvoker holds the *Player that triggered the in-flight
-	// rebuild via ::rebuild. nil for fsnotify-triggered. Cleared when the
-	// worker posts the result.
-	rebuildManualInvoker *Player
 
 	// packFn is the function the worker invokes. Defaults to
 	// packall.PackAll; test code overrides to avoid 7s real-content packs.
@@ -513,6 +512,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
+		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		players:          newPlayerList(playerListSize(cfg.NodeMaxPlayers)),
 		// ready.go's boot grace is measured from here: module init, which
