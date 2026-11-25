@@ -56,7 +56,7 @@ func nai128CacheFixture(t *testing.T) (*Server, string) {
 	if err != nil {
 		t.Fatalf("LoadParams: %v", err)
 	}
-	objTypes, err := objtype.LoadObjTypes(cacheDir, params)
+	objTypes, err := objtype.LoadObjTypes(cacheDir, params, true)
 	if err != nil {
 		t.Fatalf("LoadObjTypes: %v", err)
 	}

@@ -2,7 +2,6 @@ package objtype
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -16,7 +15,18 @@ type ObjTypeConfigs struct {
 	Configs     []*ObjType
 }
 
-func LoadObjTypes(dir string, ptc *ParamTypeConfigs) (*ObjTypeConfigs, error) {
+// LoadObjTypes reads and post-processes the obj configs under dir.
+//
+// members is the world's node_members setting (TS Environment.NODE_MEMBERS).
+// It drives the F2P fix-ups TS applies at load (ObjType.ts:60-70 @3c16994c):
+// on a non-members world every members obj becomes untradeable and loses its
+// ops and autodisable params. It is a parameter rather than something
+// read from the process environment because the world's setting comes from
+// its config file/flags — goscape used to test os.Getenv("NODE_MEMBERS")
+// here, so a world configured with node_members: false never applied the
+// fix-ups (and one started with that variable set applied them regardless
+// of its config).
+func LoadObjTypes(dir string, ptc *ParamTypeConfigs, members bool) (*ObjTypeConfigs, error) {
 	server, err := packet2.Load(filepath.Join(dir, "server", "obj.dat"), false)
 	if err != nil {
 		return nil, err
@@ -27,14 +37,14 @@ func LoadObjTypes(dir string, ptc *ParamTypeConfigs) (*ObjTypeConfigs, error) {
 		return nil, err
 	}
 
-	otc, err := parseObjTypes(server, jag, ptc)
+	otc, err := parseObjTypes(server, jag, ptc, members)
 	if err != nil {
 		return nil, err
 	}
 	return otc, nil
 }
 
-func parseObjTypes(server *packet2.Packet, jag *io.Jagfile, ptc *ParamTypeConfigs) (*ObjTypeConfigs, error) {
+func parseObjTypes(server *packet2.Packet, jag *io.Jagfile, ptc *ParamTypeConfigs, members bool) (*ObjTypeConfigs, error) {
 	count := int(server.G2())
 
 	otc := &ObjTypeConfigs{
@@ -64,7 +74,7 @@ func parseObjTypes(server *packet2.Packet, jag *io.Jagfile, ptc *ParamTypeConfig
 		}
 	}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	return otc, nil
 }
@@ -91,7 +101,7 @@ func (otc *ObjTypeConfigs) ByName(name string) *ObjType {
 	return nil
 }
 
-func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs) {
+func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs, members bool) {
 	for id := range otc.Configs {
 		config := otc.Configs[id]
 
@@ -103,8 +113,9 @@ func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs) {
 			config.Tradeable = false
 		}
 
-		if os.Getenv("NODE_MEMBERS") == "false" && config.Members {
-			// TS ObjType.ts:61-67 (244): null out op/iop entirely (no "Take"/"Drop"
+		if !members && config.Members {
+			// TS ObjType.ts:60-63 @3c16994c (`if (!Environment.NODE_MEMBERS &&
+			// config.members)`): null out op/iop entirely (no "Take"/"Drop"
 			// fallback). The category=-1 reset present in rev-225 was removed in 244.
 			config.Tradeable = false
 			config.Op = nil
