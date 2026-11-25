@@ -1332,3 +1332,28 @@ func TestHandlerWithoutConfigsErrors(t *testing.T) {
 		t.Errorf("OC_NAME nil Configs: got %q, want containing %q", err.Error(), "Configs not set")
 	}
 }
+
+// TestStructParamAndNcOp_CheckOrder pins which validator fires first when a
+// script hands both operands bad. The handler bodies (StructOps.ts:9-19,
+// NpcConfigOps.ts:39-50) were run verbatim under bun against the real
+// ScriptValidators.ts:
+//
+//	STRUCT_PARAM(-1, -1), (99, 99) → 'An input for a Param type was not valid…'
+//	STRUCT_PARAM(99, 1)            → 'An input for a Struct type was not valid…'
+//	NC_OP(-1, -1), (99, -1)        → 'An input for a Npc type was not valid…'
+//	NC_OP(valid, -1)               → 'An input number was null(-1).'
+//
+// goscape checked the struct before the param, and the op before the npc.
+func TestStructParamAndNcOp_CheckOrder(t *testing.T) {
+	mc := newTestConfigs()
+	// STRUCT_PARAM [structID, paramID]: the param is checked first.
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{-1, -1}, "STRUCT_PARAM: no ParamType with value (-1) found")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 999}, "STRUCT_PARAM: no ParamType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{0, 999}, "STRUCT_PARAM: no ParamType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 1}, "STRUCT_PARAM: no StructType with value (999) found")
+
+	// NC_OP [npcID, op]: the npc type is checked first.
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{-1, -1}, "NC_OP: no NpcType with value (-1) found")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{999, -1}, "NC_OP: no NpcType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{0, -1}, "NC_OP: input number was null(-1)")
+}
