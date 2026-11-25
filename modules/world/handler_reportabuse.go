@@ -48,7 +48,7 @@ func handleReportAbuse(p *Player, payload []byte) error {
 	// (anti-tamper guard against modified clients). No protect-set on
 	// this branch — TS ReportAbuseHandler.ts:14-17.
 	if reason < ReportAbuseOffensiveLanguage || reason > ReportAbuseRealWorldTrading {
-		s.loginBridgeMod.NotifyPlayerBan("automated", p.username, time.Now().Add(48*time.Hour))
+		s.notifyPlayerBan("automated", p.username, time.Now().Add(48*time.Hour))
 		return nil
 	}
 
@@ -58,7 +58,7 @@ func handleReportAbuse(p *Player, payload []byte) error {
 	// existing Player.staffModLevel int32 (set from login proto at
 	// server.go:590).
 	if moderatorMute && p.staffModLevel > 0 && s.cfg.NodeProduction {
-		s.loginBridgeMod.NotifyPlayerMute(p.username, util.FromBase37(offender), time.Now().Add(48*time.Hour))
+		s.notifyPlayerMute(p.username, util.FromBase37(offender), time.Now().Add(48*time.Hour))
 	}
 
 	// NAI-73: MACROING/BUG_ABUSE → flip the offender's submitInput so

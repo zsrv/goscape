@@ -1243,7 +1243,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			}
 			username := sub[0]
 			minutes := max(parseIntOr(sub[1], 60), 0)
-			p.client.server.loginBridgeMod.NotifyPlayerBan(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
+			p.client.server.notifyPlayerBan(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
 			p.MessageGame(fmt.Sprintf("Player '%s' has been banned for %d minutes.", username, minutes))
 		case "mute":
 			// TS ClientCheatHandler.ts:582-594 — ::mute <username> <minutes>.
@@ -1259,7 +1259,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			}
 			username := sub[0]
 			minutes := max(parseIntOr(sub[1], 60), 0)
-			p.client.server.loginBridgeMod.NotifyPlayerMute(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
+			p.client.server.notifyPlayerMute(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
 			p.MessageGame(fmt.Sprintf("Player '%s' has been muted for %d minutes.", username, minutes))
 
 		case "kick":
