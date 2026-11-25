@@ -341,10 +341,10 @@ func resolveConstantValue(expr ast.Expression) any {
 		}
 		return e.Value
 	case *ast.BooleanLiteral:
-		// RuneScriptTS returns the raw boolean (`reference ?? value`). What
-		// the writer makes of it depends on the compiler version; a boolean
-		// case key was not tried against the compiler this pin uses and the
-		// writer here is left as it was (see binary_writer.go).
+		// The raw boolean (RuneScriptTS: `reference ?? value`). The compiler
+		// this pin uses, RuneScriptCompiler.jar, also gets a boolean case
+		// key as far as its writer, which then fails on it; so does
+		// goscape's (BinaryScriptWriter.resolveSwitchKey).
 		return e.Value
 	case *ast.CharacterLiteral:
 		return e.Value

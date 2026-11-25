@@ -241,6 +241,19 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 
 // resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
 // Numeric keys flow through; symbol keys are mapped via IdProvider.
+//
+// A boolean key (`switch_boolean ($b) { case true : ... }`) has no encoding
+// in the compiler this pin bundles, RuneScriptCompiler.jar (RuneScriptKt
+// release 26): its BinaryScriptWriter.findCaseKeyValue has arms for a number
+// and a symbol and ends in `error(key)`, so the jar passes parsing, type
+// checking and code generation and then dies in the writer with
+//
+//	Exception in thread "main" java.lang.IllegalStateException: true
+//
+// (the first boolean key it meets) and exit status 1. Run against the jar:
+// `case true`, `case false` and `case true, false` all end that way. Here it
+// is an *UnsupportedCaseKeyError, which writePhase turns into the build's
+// error; see there for what is left on disk.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
@@ -249,8 +262,25 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return v
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
+	case bool:
+		panic(&UnsupportedCaseKeyError{Key: v})
 	}
 	panic(fmt.Sprintf("BinaryScriptWriter: unsupported switch key %T", key))
+}
+
+// UnsupportedCaseKeyError reports a switch case key the binary writer cannot
+// encode: at this pin, a boolean (see resolveSwitchKey). Script is filled in
+// by the write phase.
+type UnsupportedCaseKeyError struct {
+	Key    any
+	Script string // full name, `[proc,foo]`
+	Source string // source file
+}
+
+func (e *UnsupportedCaseKeyError) Error() string {
+	return fmt.Sprintf("write: %s (%s): switch case key `%v` cannot be written: the script compiler of this revision "+
+		"(RuneScriptCompiler.jar, RuneScriptKt 26) fails here with java.lang.IllegalStateException: %v",
+		e.Script, e.Source, e.Key, e.Key)
 }
 
 func (b *BinaryScriptWriter) WriteBranch(opcode codegen.Opcode, label *codegen.Label) {

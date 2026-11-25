@@ -658,8 +658,10 @@ switch_int ($x) {
 // TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys that
 // TS resolves through `reference ?? value` (CodeGenerator.ts:402-404):
 // `case null` is the key -1 (NullLiteral.ts:19 — value -1, not a missing
-// constant) and `case true`/`case false` stay booleans for the writer. Go
-// used to report NULL_CONSTANT for the former.
+// constant) and `case true`/`case false` stay booleans for the writer —
+// which, like the writer of the compiler this pin uses, then fails on them
+// (runescript.TestCompile_BooleanCaseKey_FailsInTheWriter). Go used to
+// report NULL_CONSTANT for the former.
 func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
 	rs := compileForTest(t, `[proc,foo](int $x)
 switch_int ($x) {

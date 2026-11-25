@@ -107,7 +107,9 @@ func (c *ServerScriptCompiler) Run(ext string) error {
 		return nil // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE early-return
 	}
 
-	c.writePhase(scripts)
+	if err := c.writePhase(scripts); err != nil {
+		return err
+	}
 
 	if closer, ok := c.Writer.(io.Closer); ok {
 		return closer.Close()
@@ -291,13 +293,50 @@ func (c *ServerScriptCompiler) collectOverlayInterfaces() []string {
 // writePhase writes every emitted script through BinaryWriter, skipping any
 // script whose source path is under an ExcludePaths entry. Mirrors TS
 // ScriptCompiler.write L450-465.
-func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) {
+//
+// A script the writer cannot encode — at this pin, one with a boolean switch
+// case key (BinaryScriptWriter.resolveSwitchKey) — ends the build with an
+// error, as it ends RuneScriptCompiler.jar with an uncaught exception and
+// exit status 1.
+//
+// DEVIATION (failed write leaves the pack alone). The jar's writer is closed
+// on the way out of that exception, and the close writes what it has: with
+// the bad script first, script.dat and script.idx are left EMPTY (0 bytes);
+// with scripts written before it, script.dat holds only those. Either way
+// the previous pack is destroyed and tools/pack/PackAll.ts:50-57 carries on
+// (it rethrows only in the dev-mode worker). goscape returns before
+// Writer.Close, so nothing is written and the existing pack stays as it
+// was.
+func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) error {
 	for _, s := range scripts {
 		if c.isExcluded(s.SourceName) {
 			continue
 		}
-		c.BinaryWriter.Write(s)
+		if err := c.writeScript(s); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// writeScript writes one script, turning the writer's
+// *UnsupportedCaseKeyError panic into an error that names the script. Any
+// other panic is an internal error and is passed on.
+func (c *ServerScriptCompiler) writeScript(s *codegen.RuneScript) (err error) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		keyErr, ok := r.(*UnsupportedCaseKeyError)
+		if !ok {
+			panic(r)
+		}
+		keyErr.Script, keyErr.Source = s.FullName, s.SourceName
+		err = keyErr
+	}()
+	c.BinaryWriter.Write(s)
+	return nil
 }
 
 // isExcluded reports whether sourceName lives under any ExcludePaths entry.

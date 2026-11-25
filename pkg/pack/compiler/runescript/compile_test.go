@@ -4,6 +4,7 @@ package runescript
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,5 +256,82 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Compile with nil Handler: %v", err)
+	}
+}
+
+// TestCompile_BooleanCaseKey_FailsInTheWriter pins what a boolean switch
+// case key does at this pin. The compiler Engine-TS @3c16994c runs is
+// RuneScriptCompiler.jar (RuneScriptKt release 26, tools/pack/PackAll.ts:51).
+// Run on
+//
+//	switch_boolean ($b) { case false : ...; case true : ...; }
+//
+// it gets through parsing, type checking and code generation and dies in the
+// writer — BinaryScriptWriter.findCaseKeyValue has no boolean arm — with
+// `java.lang.IllegalStateException: false` (the first boolean key it meets;
+// `true` when that comes first) and exit status 1. goscape's writer used to
+// panic with a Go runtime message; it is now the build's error, naming the
+// script and the key.
+//
+// Where goscape differs on purpose: the jar leaves script.dat / script.idx
+// empty or holding only the scripts written before the failure. goscape
+// writes nothing, so a pack already on disk survives the failed build.
+func TestCompile_BooleanCaseKey_FailsInTheWriter(t *testing.T) {
+	for _, tc := range []struct{ name, cases, wantKey string }{
+		{"true first", "  case true : return(1);\n  case false : return(0);\n", "true"},
+		{"false first", "  case false : return(0);\n  case true : return(1);\n", "false"},
+		{"two keys on one case", "  case true, false : return(1);\n", "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			scriptsDir := filepath.Join(tmp, "scripts")
+			if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			src := "[proc,helper](boolean $b)(int)\nswitch_boolean ($b) {\n" + tc.cases + "}\nreturn(2);\n"
+			if err := os.WriteFile(filepath.Join(scriptsDir, "helper.rs2"), []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// A pack from an earlier, successful build.
+			packDir := filepath.Join(tmp, "pack")
+			if err := os.MkdirAll(packDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			before := map[string][]byte{"script.dat": []byte("previous dat"), "script.idx": []byte("previous idx")}
+			for name, data := range before {
+				if err := os.WriteFile(filepath.Join(packDir, name), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err := Compile(Config{
+				SourcePaths: []string{scriptsDir},
+				Symbols: map[string]*CompilerTypeInfo{
+					"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+					"runescript": {Map: map[string]string{"0": "[proc,helper]"}},
+				},
+				Features: semantics.StrictFeatureLevel{},
+				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+			})
+			if err == nil {
+				t.Fatal("Compile succeeded; want the writer's boolean case key error")
+			}
+			var keyErr *UnsupportedCaseKeyError
+			if !errors.As(err, &keyErr) {
+				t.Fatalf("Compile error = %v (%T), want *UnsupportedCaseKeyError", err, err)
+			}
+			if keyErr.Script != "[proc,helper]" || !strings.HasSuffix(keyErr.Source, "helper.rs2") {
+				t.Errorf("error names %q in %q, want [proc,helper] in .../helper.rs2", keyErr.Script, keyErr.Source)
+			}
+			if want := "java.lang.IllegalStateException: " + tc.wantKey; !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q does not carry the jar's %q", err, want)
+			}
+			for name, want := range before {
+				got, readErr := os.ReadFile(filepath.Join(packDir, name))
+				if readErr != nil || !bytes.Equal(got, want) {
+					t.Errorf("%s after the failed build: %q (err %v), want it untouched", name, got, readErr)
+				}
+			}
+		})
 	}
 }
