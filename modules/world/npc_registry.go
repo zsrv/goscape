@@ -1,7 +1,9 @@
 package world
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
@@ -52,7 +54,7 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 	// overwrite needed here.
 	n.server = s
 	s.registerNpcSlot(nid, n)
-	s.npcLoop = append(s.npcLoop, n)
+	s.insertNpcLoop(n)
 	if s.rsbuf != nil {
 		s.rsbuf.AddNpc(int32(n.nid), int32(n.typeId))
 	}
@@ -136,7 +138,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		n.uid = (n.typeId << 16) | n.nid
 		n.server = s
 		s.registerNpcSlot(nid, n)
-		s.npcLoop = append(s.npcLoop, n)
+		s.insertNpcLoop(n)
 		// TS World.addNpc at World.ts:1259-1262 calls rsbuf.addNpc
 		// ONLY inside the firstSpawn branch (paired with this.npcs.set).
 		// A RESPAWN NPC keeps its rsbuf registration across death/respawn
@@ -335,4 +337,26 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 	} else if n.lifecycle == NpcLifecycleRespawn && duration > -1 {
 		n.lifecycleTick = s.scaleByPlayerCount(duration)
 	}
+}
+
+// insertNpcLoop adds n to s.npcLoop at its place in ascending-nid order.
+//
+// TS iterates `this.npcs` — an EntityList — with
+//
+//	*[Symbol.iterator]() { for (const index of this.ids) { ... yield this[index]; } }
+//
+// (EntityList.ts:37-47 @9aadcec4): `ids` is indexed by nid, so every loop
+// over the world's npcs runs in ascending nid order, not in the order the
+// npcs were added. goscape appended, which matches only until the first
+// freed slot is reused. Keeping the slice sorted gives every reader the TS
+// order; processNpcs additionally walks it live (see there).
+//
+// An npc that has been removed but not yet compacted out of the slice can
+// share its nid with the npc that reuses the slot; the newcomer is placed
+// in front of it.
+func (s *Server) insertNpcLoop(n *Npc) {
+	i, _ := slices.BinarySearchFunc(s.npcLoop, n.nid, func(e *Npc, nid int) int {
+		return cmp.Compare(e.nid, nid)
+	})
+	s.npcLoop = slices.Insert(s.npcLoop, i, n)
 }

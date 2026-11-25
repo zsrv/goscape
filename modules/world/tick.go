@@ -1170,11 +1170,34 @@ func (s *Server) processNpcs() {
 	// Per-NPC recover mirrors TS World.processNpcs (World.ts:681-690) try/catch
 	// around `npc.turn()` → `removeNpc(npc,-1)`. The recovery surface is the
 	// counterpart to the despawn-comment claim at npc_ai.go:46-48.
-	for _, n := range s.npcLoop {
-		func(n *Npc) {
-			defer recoverNpc(n, s, "processNpcTurn", s.log)
-			n.turn(s)
-		}(n)
+	//
+	// The walk is LIVE, like TS's `for (const npc of this.npcs)` over the
+	// EntityList's ids array (EntityList.ts:37-47 @9aadcec4): an npc that a
+	// turn adds is itself given a turn this tick when its nid is HIGHER than
+	// the nid being processed, and not when it is lower (the iterator has
+	// already passed that slot). s.npcLoop is kept in ascending nid order
+	// (insertNpcLoop), so "inserted behind the cursor" and "lower nid" are
+	// the same thing; the cursor is re-found by identity after each turn in
+	// case the slice shifted under it. goscape used `range`, which fixes the
+	// length up front: an npc spawned during the pass — a kalphite queen's
+	// second form, a summoned minion — always waited a tick.
+	s.walkNpcLoopLive(func(n *Npc) {
+		defer recoverNpc(n, s, "processNpcTurn", s.log)
+		n.turn(s)
+	})
+}
+
+// walkNpcLoopLive calls visit for each npc in s.npcLoop, tolerating
+// insertions made by visit itself — see processNpcs.
+func (s *Server) walkNpcLoopLive(visit func(*Npc)) {
+	for i := 0; i < len(s.npcLoop); i++ {
+		n := s.npcLoop[i]
+		visit(n)
+		if i >= len(s.npcLoop) || s.npcLoop[i] != n {
+			if at := slices.Index(s.npcLoop, n); at >= 0 {
+				i = at
+			}
+		}
 	}
 }
 
