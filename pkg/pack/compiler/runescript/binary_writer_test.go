@@ -232,6 +232,38 @@ func TestWriteSwitch_OneCase(t *testing.T) {
 	}
 }
 
+// TestWriteSwitch_NullKey pins the `case null` key: it reaches the writer as
+// the number -1 and is written as such (runescript 0.9.6 BinaryScriptWriter
+// findCaseKeyValue: `typeof key === 'number'` → key).
+func TestWriteSwitch_NullKey(t *testing.T) {
+	la := &codegen.Label{Name: "a"}
+	lb := &codegen.Label{Name: "b"}
+	ba := codegen.NewBlock(la)
+	bb := codegen.NewBlock(lb)
+
+	procTrig := &trigger.TriggerType{ID: 5, Identifier: "proc", SubjectMode: trigger.ModeName}
+	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "x", Parameters: typ.MetaUnit, Returns: typ.MetaUnit}
+	s := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "x", nil)
+	st := s.GenerateSwitchTable()
+	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{int32(-1)}})
+	ba.Add(codegen.Instruction{Opcode: codegen.Switch, Operand: st})
+	bb.Add(codegen.Instruction{Opcode: codegen.Return})
+	s.Blocks = []*codegen.Block{ba, bb}
+
+	out := &recOutput{}
+	w := runescript.NewBinaryScriptWriter(stubIdProvider{}, out)
+	w.Write(s)
+
+	off := len(s.FullName) + 1 + len(s.SourceName) + 1 + 4 + 1 + 2 + 6 + 3 + 4 + 8 + 1
+	wantSw := []byte{
+		0x00, 0x01,
+		0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
+	}
+	if !bytes.Equal(out.data[off:off+len(wantSw)], wantSw) {
+		t.Errorf("switch buffer = %x, want %x", out.data[off:off+len(wantSw)], wantSw)
+	}
+}
+
 // TestWriteMath pins one math arm + the operand=0 convention.
 func TestWriteMath(t *testing.T) {
 	b := codegen.NewBlock(&codegen.Label{Name: "e"})
