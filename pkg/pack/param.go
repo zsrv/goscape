@@ -8,6 +8,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // parseParamConfig is the per-key=value parser for .param config blocks.
@@ -99,11 +100,12 @@ func lookupParamValue(typ objtype.ScriptVarType, value string, lk *paramLookups)
 
 	switch typ {
 	case objtype.ScriptVarTypeInt:
-		n, err := strconv.ParseInt(value, 0, 64)
-		if err != nil {
+		// TS ParamConfig.ts:42-62: the shared numberKeys block.
+		n, ok := parseConfigNumber(value)
+		if !ok {
 			return nil, fmt.Errorf("invalid int default %q", value)
 		}
-		return int(n), nil
+		return jsnum.ToInt(n), nil
 
 	case objtype.ScriptVarTypeString:
 		if len(value) > 1000 {
