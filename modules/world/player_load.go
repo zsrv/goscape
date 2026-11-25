@@ -73,36 +73,6 @@ func VerifySave(sav []byte) bool {
 	return got == expected
 }
 
-// saveCoord returns the position LoadSave would place the player at, without
-// decoding the rest of the save. ok is false when sav is the empty-save
-// bootstrap (a new player, who starts at the newPlayer default) or does not
-// look like a save (bad magic/version, or too short to hold the position);
-// LoadSave decides what happens to those.
-//
-// It exists for the one login decision that depends on where the save puts
-// the player and has to be made BEFORE the login reply is sent: the F2P-world
-// members-area reject (TS World.ts:1903-1913, reply 17). TS has the whole
-// Player loaded at that point; goscape replies from the connection goroutine
-// and decodes the save later, on the tick, so it peeks at the position — the
-// first body field after the 4-byte header: x (2), z (2), level (1).
-func saveCoord(sav []byte) (x, z, level int, ok bool) {
-	// 2 magic + 2 version + 5 position.
-	if len(sav) < 9 {
-		return 0, 0, 0, false
-	}
-	pkt := packet.NewPacket(sav)
-	if pkt.G2() != SavMagic {
-		return 0, 0, 0, false
-	}
-	if version := pkt.G2(); version < 1 || version > SavVersion {
-		return 0, 0, 0, false
-	}
-	x = int(pkt.G2())
-	z = int(pkt.G2())
-	level = int(pkt.G1())
-	return x, z, level, true
-}
-
 // LoadSave populates p from sav. If len(sav) < 2 it applies the
 // empty-save bootstrap (21 stats=0, baseLevels=1, levels=1; hitpoints
 // at level 10 with matching XP). Mirrors PlayerLoading.load
