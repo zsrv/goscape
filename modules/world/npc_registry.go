@@ -10,19 +10,48 @@ import (
 
 var errNpcsFull = errors.New("npc registry full")
 
-// allocNpcSlot returns a free nid (1..8191). Returns -1 if full.
+// npcListSize is the number of NPC ids, 0..npcListSize-1. TS
+// Environment.NODE_MAX_NPCS (util/Environment.ts:59 @e1dea19f) = 8191, the
+// size of World.npcs (`new NpcList(World.NPCS)`), so the highest nid is 8190.
+// It is one less than the 13-bit id space on purpose: 8191 is the NPC_INFO
+// "no more NPCs" terminator (rsbuf.NpcTerminator) and must never be a live nid.
+const npcListSize = 8191
+
+// allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
+// TS EntityList.next (entity/EntityList.ts:21-34) for NpcList (indexPadding 0):
+//
+//	for (index = lastUsedIndex + 1; index < length; index++) if free → return
+//	for (index = indexPadding;      index < start;  index++) if free → return
+//	throw 'no space'
+//
+// so ids are handed out upwards from the one after the most recently
+// REGISTERED id, wrapping round to 0. lastUsedIndex starts at 0, which makes
+// the first id 1; id 0 is only reached after the search wraps.
+//
+// goscape used to hand out 1..8191: it could allocate the terminator value —
+// after enough cumulative spawns on a long-running world one NPC got nid
+// 8191, which a client reads as end-of-list, dropping that NPC and every add
+// after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
-	for offset := range len(s.npcs) - 1 {
-		i := max(s.nextNpcSlot+offset, 1)
-		if i >= len(s.npcs) {
-			i = (i % (len(s.npcs) - 1)) + 1
-		}
+	start := s.lastUsedNpcSlot + 1
+	for i := start; i < npcListSize; i++ {
 		if s.npcs[i] == nil {
-			s.nextNpcSlot = max((i+1)%len(s.npcs), 1)
+			return i
+		}
+	}
+	for i := 0; i < start && i < npcListSize; i++ {
+		if s.npcs[i] == nil {
 			return i
 		}
 	}
 	return -1
+}
+
+// registerNpcSlot records n under nid. TS EntityList.set: storing the entity
+// is what moves lastUsedIndex (`this.lastUsedIndex = id`).
+func (s *Server) registerNpcSlot(nid int, n *Npc) {
+	s.npcs[nid] = n
+	s.lastUsedNpcSlot = nid
 }
 
 // addNpc registers n in the world. Mirrors TS World.addNpc at
@@ -52,7 +81,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		// breaking PROJANIM_NPC and FindNpcByUID for the entire NPC set.
 		n.uid = (n.typeId << 16) | n.nid
 		n.server = s
-		s.npcs[nid] = n
+		s.registerNpcSlot(nid, n)
 		s.npcLoop = append(s.npcLoop, n)
 		// TS World.addNpc at World.ts:1259-1262 calls rsbuf.addNpc
 		// ONLY inside the firstSpawn branch (paired with this.npcs.set).
