@@ -73,7 +73,7 @@ func TestHuntNpcsSteadyStateZeroAlloc(t *testing.T) {
 func BenchmarkHuntPlayers(b *testing.B) {
 	for _, count := range []int{8, 40} {
 		b.Run(map[int]string{8: "players8", 40: "players40"}[count], func(b *testing.B) {
-			s := &Server{log: discardLogger(), players: newPlayerList(2048)}
+			s := &Server{log: discardLogger(), players: newPlayerList(maxPlayerListSize)}
 			typ := &objtype.NpcType{
 				ID: 0, DebugName: "bench_npc",
 				Size:     1,

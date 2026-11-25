@@ -58,7 +58,7 @@ func newServerForScriptTest(t *testing.T) *Server {
 	s := &Server{
 		log:     discardLogger(),
 		rsbuf:   rsbuf.New(),
-		players: newPlayerList(2048),
+		players: newPlayerList(maxPlayerListSize),
 	}
 	s.initChildLoggers(s.log)
 	return s

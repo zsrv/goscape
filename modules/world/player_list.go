@@ -33,6 +33,28 @@ type playerList struct {
 // TS EntityList.ts:15-20,97.
 const playerListIndexPadding = 1
 
+// maxPlayerListSize is the default and the largest size of the player list:
+// TS World.players is `new PlayerList(World.PLAYERS)` with World.PLAYERS =
+// Environment.NODE_MAX_PLAYERS, 2047 unless overridden (Environment.ts:58,
+// World.ts:116,170 @3c16994c). A list of 2047 has indices 0..2046 and
+// PlayerList never hands out 0 (indexPadding 1), so pids are 1..2046 and
+// 2047 — the 11-bit value PLAYER_INFO ends its add list with — is never a
+// player. goscape used to build the list with 2048 entries, which made pid
+// 2047 allocatable: a client reads that player's add entry as end-of-list.
+const maxPlayerListSize = 2047
+
+// playerListSize is the list size for a world config: node_max_players, as
+// TS sizes it. A value that is not positive falls back to the default, and
+// one above 2047 is capped — TS would take it as it is and hand out pids
+// the 11-bit pid fields cannot carry (goscape-only guard; see
+// maxPlayerListSize).
+func playerListSize(cfg Config) int {
+	if n := cfg.NodeMaxPlayers; n > 0 && n <= maxPlayerListSize {
+		return n
+	}
+	return maxPlayerListSize
+}
+
 func newPlayerList(size int) *playerList {
 	return &playerList{entities: make([]*Player, size)}
 }

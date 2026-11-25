@@ -309,7 +309,7 @@ func newTestServer(t *testing.T) *Server {
 		relayActionQueue: make(chan func(), 64),
 		bridgesCtx:       bridgesCtx,
 		bridgesCancel:    bridgesCancel,
-		players:          newPlayerList(2048),
+		players:          newPlayerList(maxPlayerListSize),
 	}
 	// R4 (Arc 18): pmCount is atomic.Uint32; init to 1 per TS World.ts:167.
 	s.pmCount.Store(1)
@@ -382,7 +382,7 @@ func TestAddPlayerAssignsSlot(t *testing.T) {
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
-	if p.pid < 1 || p.pid > 2047 {
+	if p.pid < 1 || p.pid > 2046 {
 		t.Errorf("pid out of range: %d", p.pid)
 	}
 	if s.players.get(p.pid) != p {
@@ -442,7 +442,8 @@ func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
 func TestAddPlayerWorldFull(t *testing.T) {
 	s := newTestServer(t)
 
-	for i := 1; i <= 2047; i++ {
+	// TS PlayerList(2047): pids 1..2046 (World.ts:170 @3c16994c).
+	for i := 1; i <= 2046; i++ {
 		s.players.set(i, &Player{pid: i})
 	}
 
@@ -842,7 +843,7 @@ func TestScaleByPlayerCountFormula(t *testing.T) {
 		{0, 0, 0},       // zero rate
 		{0, -1, -1},     // negative rate passes through
 	}
-	s := &Server{players: newPlayerList(2048)}
+	s := &Server{players: newPlayerList(maxPlayerListSize)}
 	for _, c := range cases {
 		setPlayerCountForTest(t, s, c.playerCount)
 		got := s.scaleByPlayerCount(c.rate)

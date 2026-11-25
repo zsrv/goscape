@@ -300,7 +300,7 @@ func TestUpdateInvsLazyAllocSeedsStockTemp(t *testing.T) {
 		log:      discardLogger(),
 		invTypes: &objtype.InvTypeConfigs{Configs: configs},
 		invs:     make(map[int]*inventory.Inventory),
-		players:  newPlayerList(2048),
+		players:  newPlayerList(maxPlayerListSize),
 	}
 	s.invLookup = invLookupView{s: s}
 	p.client.server = s
@@ -360,7 +360,7 @@ func buildRunWeightInvServer(t *testing.T, p *Player, invTypeID, objTypeID, objW
 		invTypes: &objtype.InvTypeConfigs{Configs: invConfigs},
 		objTypes: &objtype.ObjTypeConfigs{Configs: objConfigs},
 		invs:     make(map[int]*inventory.Inventory),
-		players:  newPlayerList(2048),
+		players:  newPlayerList(maxPlayerListSize),
 	}
 	s.invLookup = invLookupView{s: s}
 	p.client.server = s
@@ -509,7 +509,7 @@ func TestUpdateInvs_SharedInvDoesNotCountToRunWeight(t *testing.T) {
 		invTypes: &objtype.InvTypeConfigs{Configs: invConfigs},
 		objTypes: &objtype.ObjTypeConfigs{Configs: objConfigs},
 		invs:     make(map[int]*inventory.Inventory),
-		players:  newPlayerList(2048),
+		players:  newPlayerList(maxPlayerListSize),
 	}
 	s.invLookup = invLookupView{s: s}
 	p.client.server = s
@@ -601,7 +601,7 @@ func TestUpdateInvsLazyAllocSeedsStockShared(t *testing.T) {
 		log:      discardLogger(),
 		invTypes: &objtype.InvTypeConfigs{Configs: configs},
 		invs:     make(map[int]*inventory.Inventory),
-		players:  newPlayerList(2048),
+		players:  newPlayerList(maxPlayerListSize),
 	}
 	s.invLookup = invLookupView{s: s}
 	p.client.server = s

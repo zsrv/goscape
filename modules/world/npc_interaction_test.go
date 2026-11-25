@@ -2084,7 +2084,7 @@ func newNpcInOperableTestServer(t *testing.T) *Server {
 		zoneMap:        zone.NewZoneMap(),
 		locObjTracker:  newLocObjTracker(),
 		rsbuf:          rsbuf.New(),
-		players:        newPlayerList(2048),
+		players:        newPlayerList(maxPlayerListSize),
 	}
 	s.initChildLoggers(s.log)
 	s.friendsBridge = noopBridges{}

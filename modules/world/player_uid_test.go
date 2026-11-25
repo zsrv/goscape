@@ -77,7 +77,7 @@ func TestAddPlayerComposesUID(t *testing.T) {
 	s := &Server{
 		quit:    make(chan struct{}),
 		log:     discardLogger(),
-		players: newPlayerList(2048),
+		players: newPlayerList(maxPlayerListSize),
 	}
 
 	p, _ := newTestPlayer(t)
@@ -97,7 +97,7 @@ func TestAddPlayerEmptyUsernameComposesSlotOnlyUID(t *testing.T) {
 	s := &Server{
 		quit:    make(chan struct{}),
 		log:     discardLogger(),
-		players: newPlayerList(2048),
+		players: newPlayerList(maxPlayerListSize),
 	}
 
 	p, _ := newTestPlayer(t)

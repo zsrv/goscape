@@ -10,7 +10,7 @@ import (
 // make([]*Player)+copy — ~13 allocs/tick (~22/s at 600ms ticks, scaling
 // with player count).
 func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
-	s := &Server{players: newPlayerList(2048)}
+	s := &Server{players: newPlayerList(maxPlayerListSize)}
 	for i := range 128 {
 		s.players.set(i+1, &Player{pid: i + 1})
 	}
@@ -35,7 +35,7 @@ func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
 // from the live playerList while ranging the snapshot).
 func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 	a, b, c := &Player{pid: 1}, &Player{pid: 2}, &Player{pid: 3}
-	s := &Server{players: newPlayerList(2048)}
+	s := &Server{players: newPlayerList(maxPlayerListSize)}
 	s.players.set(1, a)
 	s.players.set(2, b)
 	s.players.set(3, c)
@@ -63,7 +63,7 @@ func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 // length must be nil'd so departed players aren't kept reachable by the
 // scratch's spare capacity for the rest of the process lifetime.
 func TestSnapshotPlayersClearsStaleTail(t *testing.T) {
-	s := &Server{players: newPlayerList(2048)}
+	s := &Server{players: newPlayerList(maxPlayerListSize)}
 	for i := range 8 {
 		s.players.set(i+1, &Player{pid: i + 1})
 	}
@@ -88,7 +88,7 @@ func TestSnapshotPlayersClearsStaleTail(t *testing.T) {
 func BenchmarkSnapshotPlayers(b *testing.B) {
 	for _, n := range []int{50, 500} {
 		b.Run(map[int]string{50: "players50", 500: "players500"}[n], func(b *testing.B) {
-			s := &Server{players: newPlayerList(2048)}
+			s := &Server{players: newPlayerList(maxPlayerListSize)}
 			for i := range n {
 				s.players.set(i+1, &Player{pid: i + 1})
 			}
