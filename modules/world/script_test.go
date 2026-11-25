@@ -3,10 +3,12 @@ package world
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/fonttype"
 	"github.com/zsrv/goscape/pkg/inventory"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -111,6 +113,63 @@ func TestRunScriptHandlesError(t *testing.T) {
 	got := <-received
 	if len(got) == 0 {
 		t.Errorf("bad script should produce script-error MessageGame frames; got 0 bytes (script-core-1 regression)")
+	}
+}
+
+// TestRunScript_PlayerScriptErrorIsWordWrapped pins that every line of a
+// script error reaches the player through wrappedMessageGame, as in TS
+// ScriptRunner.ts:191-201 @2e3bcf43:
+//
+//	state.self.wrappedMessageGame(`script error: ${err.message}`);
+//	state.self.wrappedMessageGame(`file: ${state.script.fileName}`);
+//	state.self.wrappedMessageGame('stack backtrace:');
+//	state.self.wrappedMessageGame(`    1: ${state.script.name} - ${state.script.fileName}:...`);
+//
+// i.e. `FontType.get(1).split(mes, 456)`, one MESSAGE_GAME per line.
+// goscape sent each as a single MESSAGE_GAME however long it was.
+//
+// The test font is the zero value: every glyph is 0 wide, so the only breaks
+// are split()'s forced ones at '|', which the file name supplies. Expected
+// lines are from the TS split, extracted verbatim and run under bun with a
+// zero-advance font.
+func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
+	s := newTestServer(t)
+	s.fontTypes = []*fonttype.FontType{{}, {}}
+	p, cc := newTestPlayer(t)
+	p.client.server = s
+	seed := [4]uint32{1, 2, 3, 4}
+	p.client.encryptor = io2.New(seed)
+
+	bad := &script.ScriptFile{
+		Name:             "bad",
+		FileName:         "dir|bad.rs2",
+		Opcodes:          []script.Opcode{9999},
+		IntOperands:      []int32{0},
+		StringOperands:   []string{""},
+		InstructionCount: 1,
+	}
+
+	received := drainConn(t, cc)
+	s.runScript(bad, p, nil, script.TriggerProc, true, nil, nil)
+	p.client.flushWrite()
+
+	var got []string
+	for _, pk := range decodeGameStream(t, <-received, seed) {
+		if pk.name != "MESSAGE_GAME" {
+			t.Fatalf("unexpected packet %s", pk.name)
+		}
+		got = append(got, strings.TrimSuffix(string(pk.payload), "\n"))
+	}
+	if len(got) == 0 || !strings.HasPrefix(got[0], "script error: ") {
+		t.Fatalf("first line: got %q, want the script error", got)
+	}
+	want := []string{
+		"file: dir", "bad.rs2",
+		"stack backtrace:",
+		"    1: bad - dir", "bad.rs2:0",
+	}
+	if !slices.Equal(got[1:], want) {
+		t.Errorf("lines after the error:\n got  %q\n want %q", got[1:], want)
 	}
 }
 
