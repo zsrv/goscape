@@ -655,6 +655,36 @@ switch_int ($x) {
 	}
 }
 
+// TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys the
+// compiler resolves through resolveConstantValue (RuneScriptKt
+// CodeGenerator: `is Literal<*> -> expression.value`): `case null` is the
+// key -1 (NullLiteral's value, not a missing constant) and `case true` /
+// `case false` stay booleans for the writer. Go used to report
+// NULL_CONSTANT for the former.
+func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
+	rs := compileForTest(t, `[proc,foo](int $x)
+switch_int ($x) {
+  case null, 5 :
+}
+`)
+	keys := rs.SwitchTables[0].Cases()[0].Keys
+	if len(keys) != 2 || keys[0] != any(int32(-1)) || keys[1] != any(int32(5)) {
+		t.Errorf("switch_int keys: got %#v, want [int32(-1) int32(5)]", keys)
+	}
+
+	rs = compileForTest(t, `[proc,foo](boolean $b)
+switch_boolean ($b) {
+  case true :
+  case false :
+}
+`)
+	cases := rs.SwitchTables[0].Cases()
+	if len(cases) != 2 || len(cases[0].Keys) != 1 || cases[0].Keys[0] != any(true) ||
+		len(cases[1].Keys) != 1 || cases[1].Keys[0] != any(false) {
+		t.Errorf("switch_boolean cases: got %#v, want [[true] [false]]", cases)
+	}
+}
+
 // --- T9: call expressions + emitDynamicCommand ----------------------------------
 
 // compileForTestByName parses + registers + type-checks + codegens src and
