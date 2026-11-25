@@ -55,23 +55,51 @@ func (s *Server) getTotalPlayers() int {
 	return int(s.playerCount.Load())
 }
 
-// isUsernameLoggingOut reports whether a player slot is occupied by an
-// entry with this username (already safe-name normalized) whose
-// loggingOut flag is set. Mirrors the lookup TS World.logoutRequests.has
-// (World.ts:2194) performs against its in-flight-logout set; goscape
-// stores the equivalent signal on Player.loggingOut (player.go:310,
-// flipped in world_state_ops.go:101 / tick.go:342,350 / reboot.go:56).
-// Lock-free read — same convention as getTotalPlayers above.
+// isUsernameLoggingOut is TS `this.logoutRequests.has(username)`
+// (World.ts:822, 1901, 2194 @e1dea19f): true while a player of that
+// (safe-name normalised) username has been removed from the world and their
+// final save is still on its way to the login server.
+//
+// It is NOT "a player with loggingOut set is in the world" — that is what
+// goscape used to test. A player who is still in the world, logging out or
+// not, is found by the reconnect handover or the duplicate-login check in
+// processLogins; logoutRequests only covers the gap between leaving the
+// world and the save landing, when no in-world player exists to find.
+//
+// Safe from any goroutine.
 func (s *Server) isUsernameLoggingOut(safeName string) bool {
-	for _, p := range s.players {
-		if p == nil {
-			continue
-		}
-		if p.username == safeName && p.loggingOut {
-			return true
-		}
+	s.logoutRequestsMu.Lock()
+	defer s.logoutRequestsMu.Unlock()
+	return s.logoutRequests[safeName] > 0
+}
+
+// beginLogoutRequest / endLogoutRequest bracket the final-save RPC of a
+// removed player (TS logoutRequests.set in removePlayer's flushPlayer,
+// deleted when the login server acknowledges the save).
+func (s *Server) beginLogoutRequest(username string) {
+	s.logoutRequestsMu.Lock()
+	if s.logoutRequests == nil {
+		s.logoutRequests = make(map[string]int)
 	}
-	return false
+	s.logoutRequests[username]++
+	s.logoutRequestsMu.Unlock()
+}
+
+func (s *Server) endLogoutRequest(username string) {
+	s.logoutRequestsMu.Lock()
+	if n := s.logoutRequests[username]; n <= 1 {
+		delete(s.logoutRequests, username)
+	} else {
+		s.logoutRequests[username] = n - 1
+	}
+	s.logoutRequestsMu.Unlock()
+}
+
+// isClientConnected is TS isClientConnected (NetworkPlayer.ts:397-399
+// @e1dea19f): false once the player's socket has closed. Such a player is
+// still in the world — see client.disconnected.
+func isClientConnected(p *Player) bool {
+	return p != nil && p.client.connected()
 }
 
 // scaleByPlayerCount scales a tick rate (typically a respawn duration)
@@ -107,8 +135,8 @@ func (s *Server) registered(p *Player) bool {
 // removePlayerInternal performs the slot/zone/playerLoop cleanup for p.
 // Must only be called from the tick goroutine.
 //
-// Callers should use removePlayerOnTick or removePlayerOnDisconnect,
-// which add the appropriate gRPC-side cleanup before invoking this.
+// Callers should use removePlayerOnTick, which adds the gRPC-side cleanup
+// before invoking this.
 //
 // TS Player.cleanup at Engine-TS/src/engine/entity/Player.ts:446 calls
 // player.heroPoints.clear() as part of cleanup. goscape omits the
@@ -219,7 +247,7 @@ func (s *Server) sendPlayerLogoutWithRetry(username string, save []byte) {
 // (server_logout_test.go).
 func (s *Server) removePlayerOnTick(p *Player) {
 	// TS World.removePlayer (World.ts:1587-1590 @e1dea19f) opens with
-	// `if (player.slot === -1) return;`: a Player that sendLoginOK
+	// `if (player.slot === -1) return;`: a Player that queueLogin
 	// published to s.newPlayers but processLogins has not registered yet
 	// has no slot, so removal is a complete no-op — no save, no logout
 	// RPCs, no session log. goscape must ALSO skip the tick's dropRef
@@ -248,7 +276,9 @@ func (s *Server) removePlayerOnTick(p *Player) {
 		// saveWg: Shutdown waits for this to flush before bridgesCancel so a
 		// logout-then-stop doesn't lose the save (the RPC is parented to
 		// bridgesCtx, which Shutdown otherwise cancels immediately).
+		s.beginLogoutRequest(username)
 		s.saveWg.Go(func() {
+			defer s.endLogoutRequest(username)
 			s.sendPlayerLogoutWithRetry(username, save)
 		})
 	}
@@ -276,39 +306,16 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	// logger-transport-4: TS World.removePlayer (World.ts:1606) emits a
 	// MODERATOR session log immediately before flushPlayer/cleanup. Mirror
 	// the order here — fire BEFORE removePlayerInternal so p.session, p.x,
-	// p.z are still set when AddSessionLog snapshots them. The graceful and
-	// disconnect paths both funnel through this function (the disconnect
-	// path enqueues this on the removal queue), so the log emits once per
+	// p.z are still set when AddSessionLog snapshots them. Every way out of the
+	// world funnels through this function, so the log emits once per
 	// logout regardless of how the player left.
 	p.AddSessionLog(LoggerEventTypeModerator, "Logged out")
 	s.removePlayerInternal(p)
 	// Last tick-side touch of this connection's buffers: drop the tick's
-	// ref (idempotent — the idle-logout and disconnect paths can both
-	// land here for the same player).
+	// ref (idempotent).
 	if p.client != nil {
 		p.client.dropTickRef()
 	}
-}
-
-// removePlayerOnDisconnect handles an ungraceful socket close from the
-// per-conn goroutine. It cannot call p.Save() here (that reads player state
-// the tick goroutine concurrently mutates — a data race), so it defers the
-// whole removal to the tick by enqueuing removePlayerOnTick on the removal
-// queue; guaranteed, non-lossy (drained at the top of the tick loop, before
-// the lossy relay queue — arch-28.4a: a dropped removal here ghosts the
-// player in-world for the 100-tick no-response timeout while the tick keeps
-// writing into a dead connection's buffers). removePlayerOnTick runs
-// on-tick, so p.Save() is safe and the player IS saved — matching TS,
-// which keeps a dropped player in-world and saves them via the idle-logout
-// (the earlier "PlayerForceLogout, no save" path lost all progress since the
-// last 15-minute autosave, and its "TS has the same window" note was wrong).
-//
-// removePlayerInternal is idempotent (slot-identity guard), so this is safe
-// even if the tick's own no-connection idle-logout fires for the same player.
-func (s *Server) removePlayerOnDisconnect(p *Player) {
-	s.enqueueRemoval(func() {
-		s.removePlayerOnTick(p)
-	})
 }
 
 // playerSaveFlushTimeout bounds how long Shutdown waits for in-flight save

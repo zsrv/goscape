@@ -382,6 +382,25 @@ func (b *Buf) Cleanup() {
 	}
 }
 
+// CleanupPlayerBuildArea forgets everything pid's client has been told about
+// — tracked players, tracked npcs, cached appearances — so the next info
+// packets introduce them all again. Upstream rsbuf cleanupPlayerBuildArea
+// (@2004scape/rsbuf 225.1.7 lib.rs:365-373), called by TS World.processLogins
+// when a reconnect hands a player's session to a new client that knows none
+// of it.
+//
+// Like upstream it does NOT decrement the observer count of the npcs it
+// drops (removePlayer does, lib.rs:186-201); they are re-added and counted
+// again on the next compute. Kept as it is upstream.
+func (b *Buf) CleanupPlayerBuildArea(pid int32) {
+	if pid < 0 || int(pid) >= len(b.players) {
+		return
+	}
+	if p := b.players[pid]; p != nil {
+		p.Build.Cleanup()
+	}
+}
+
 // HasPlayer reports whether pid currently observes other (i.e., other
 // is in pid's BuildArea.Players tracking set). Mirrors upstream
 // has_player at lib.rs:205-214.
