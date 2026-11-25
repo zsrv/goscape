@@ -635,8 +635,16 @@ func handleNpcWalkTrigger(s *ScriptState) error {
 	}
 	arg := s.PopInt()
 	queueID := s.PopInt()
-	if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
-		return err
+	// TS: `check(queueId, QueueValid)` with QueueValid = [0, 19], then
+	// `walktrigger = queueId - 1` (NpcOps.ts:432-439, ScriptValidators.ts:114
+	// @3c16994c). Queue id 0 is therefore valid and CLEARS the walktrigger
+	// (stores -1). goscape's checkQueue is the deliberate [1, 20] of
+	// PORTING-EXCEPTION M14 (kept for NPC_QUEUE, where 0 has no meaning);
+	// here 0 is accepted as well, so a script can clear a walktrigger.
+	if queueID != 0 {
+		if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
+			return err
+		}
 	}
 	s.activeNpc().SetWalkTrigger(queueID - 1)
 	s.activeNpc().SetWalkTriggerArg(arg)
