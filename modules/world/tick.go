@@ -164,133 +164,57 @@ func (s *Server) tickOnce() {
 	// docs/PORTING.md §B4.
 	s.cycleStats[statBandwidthOut] = 0
 
-	// ── CLIENT_IN (TS World.ts:626-691) ──────────────────────────────
-	// BANDWIDTH_IN reset matches TS World.ts:629 (before the player
-	// loop that accumulates bytes-read into cycleStats[BANDWIDTH_IN]).
+	// The order below is TS World.cycle (World.ts:366-406 @3c16994c):
+	//
+	//	processWorld();          // world queue, delayed objs, npc player-hunt
+	//	processClientsIn();
+	//	processNpcEventQueue();
+	//	processNpcs();
+	//	processPlayers();
+	//
+	// goscape used to read client input FIRST, drain delayed objs after the
+	// npcs, and run the player phases one phase at a time across all players
+	// (see processPlayers). Each of those is observable: a packet handler
+	// that runs a script saw the world queue and the hunt results a tick
+	// late; a delayed obj was invisible to that tick's npc obj-hunt; and
+	// player A's whole turn did not precede player B's.
+
+	// ── WORLD (TS World.processWorld, World.ts:558-620) ──────────────
+	// - world queue
 	t0 := time.Now()
-	s.cycleStats[statBandwidthIn] = 0 // TS World.ts:629
+	s.processWorldQueue()
+	// - add objs delayed
+	s.processObjDelayedQueue()
+	// - npc hunt players if not busy. The huntTarget it sets on aggressive
+	// npcs is consumed into an interaction by the same tick's
+	// consumeHuntTarget inside turn().
+	s.processNpcHuntPlayers()
+	s.addCycleTime(statWorld, t0)
+
+	// ── CLIENT_IN (TS World.processClientsIn, World.ts:626-691) ──────
+	// BANDWIDTH_IN reset matches TS World.ts:629 (before the player loop
+	// that accumulates bytes-read into cycleStats[BANDWIDTH_IN]).
+	t0 = time.Now()
+	s.cycleStats[statBandwidthIn] = 0
 	s.processClientsIn()
 	s.addCycleTime(statClientIn, t0)
 
-	// ── WORLD (TS World.processWorld, W.ts:558-620) ──────────────────
-	// TS processWorld covers: world-script queue, obj-delayed queue,
-	// and npc-hunt-players. goscape deviates by splitting processWorld
-	// into multiple passes (NAI-37/NAI-122/NAI-134/NAI-217); the WORLD
-	// accumulator is updated after each member pass so the total matches
-	// what TS measures in a single function. processNpcEventQueue and
-	// processActiveScripts have no TS stat bucket of their own and are
-	// folded here as "world-level infrastructure" passes.
-	t0 = time.Now()
-	s.processWorldQueue() // NAI-37: matches TS World.processWorld start-of-cycle ordering
-	s.addCycleTime(statWorld, t0)
-
-	// NAI-122: processNpcEventQueue moved up to mirror TS World.ts:356
-	// (drains BEFORE processPlayers at TS line 376). Closes the
-	// V-PARTIAL where AI_SPAWN-populated npc varns
-	// (%npc_combat_xp_multiplier and friends) were read as zero by
-	// same-tick combat dispatch because the queue drained AFTER
-	// processInteractions. DEVIATION-NAI-122-D3 declared in Bundle 0
-	// findings: NAI-121 audit's "TS sync-inline" claim was a misread
-	// — TS uses a unified queue identical to goscape's, just drained
-	// earlier in the tick.
+	// Spawn triggers, despawn triggers (TS World.ts:384). No TS stat bucket
+	// of its own; folded into WORLD.
 	t0 = time.Now()
 	s.processNpcEventQueue()
 	s.addCycleTime(statWorld, t0)
 
-	// ── NPC (TS World.ts:711-722) ─────────────────────────────────────
-	// NAI-217: processNpcs moved up to mirror TS World.cycle order
-	// (Engine-TS/src/engine/World.ts:365 processNpcs → :376
-	// processPlayers). Player-side processInteraction at the post-
-	// pathing call below must see this-tick NPC positions (after
-	// the NPC moved THIS cycle), not the stale end-of-previous-tick
-	// positions that resulted when processNpcs ran later. Pre-NAI-217
-	// symptom: when the player chases a wandering NPC,
-	// inOperableDistance measures against the NPC's last-tick-end
-	// position, so branch-1 OP fire skips even though the NPC will
-	// end this tick visually adjacent. processNpcs internally drives
-	// NPC ai_spawn resume, stat regen, timer, queue, movement, and
-	// modes — all of which must settle before the per-player block
-	// reads NPC state.
-	//
-	// World-level player-hunt pass (TS World.processWorld at
-	// World.ts:577-589) runs immediately before processNpcs so the
-	// huntTarget it sets on aggressive (HuntModePlayer) NPCs is consumed
-	// into an interaction by the same tick's consumeHuntTarget inside
-	// turn() — matching TS processWorld → processNpcs ordering. This is
-	// what makes aggressive NPCs initiate combat instead of only reacting
-	// when attacked.
-	t0 = time.Now()
-	s.processNpcHuntPlayers()
-	s.addCycleTime(statWorld, t0)
-
+	// ── NPC (TS World.processNpcs, World.ts:711-722) ─────────────────
+	// Before the players: a player's processInteraction must see where the
+	// npcs are THIS tick (NAI-217).
 	t0 = time.Now()
 	s.processNpcs()
 	s.addCycleTime(statNpc, t0)
 
-	// processActiveScripts has no dedicated TS stat bucket — it fires
-	// world-suspended scripts, which TS drains inside processWorld.
-	// Folded into WORLD accumulator.
+	// ── PLAYER (TS World.processPlayers, World.ts:733-776) ───────────
 	t0 = time.Now()
-	s.processActiveScripts()
-	s.addCycleTime(statWorld, t0)
-
-	// NAI-134: drain the obj-delayed-spawn queue here, after script-firing,
-	// so a same-tick INV_DROPITEM_DELAYED with delay=0 spawns the obj before
-	// processInfo reads zone state. DEVIATION from TS (L1): TS drains the
-	// objDelayedQueue inside processWorld at cycle START (World.ts:562-574),
-	// BEFORE the same cycle's processNpcs (L365), so a delayed obj is visible
-	// to NPC hunt the SAME tick. goscape drains it AFTER processNpcs, so a
-	// delayed-spawned obj is visible to NPC obj-hunt one tick later. Accepted
-	// LOW: 1-tick latency on the rare HuntModeObj path; the placement is what
-	// gives delay=0 player drops same-tick visibility before processInfo.
-	t0 = time.Now()
-	s.processObjDelayedQueue()
-	s.addCycleTime(statWorld, t0)
-
-	// ── PLAYER (TS World.processPlayers, W.ts:724-776) ───────────────
-	// goscape splits processPlayers into discrete passes; each is timed
-	// and accumulated into statPlayer. The split is the documented
-	// Arc-29/NAI-217 pre-step/post-step deviation; call ORDER is
-	// preserved exactly.
-	t0 = time.Now()
-	s.processPlayerTimers()
-	s.addCycleTime(statPlayer, t0)
-
-	// NAI-144: TS World.ts:725 — engineQueue drains between timers and
-	// movement. processPlayerEngineQueues mirrors TS
-	// Player.processEngineQueue per-player drain semantics.
-	t0 = time.Now()
-	s.processPlayerEngineQueues()
-	s.addCycleTime(statPlayer, t0)
-
-	// TS Player.processInteraction interleaves updateMovement between its
-	// pre-step and post-step interact arms (Player.ts:1241). goscape splits
-	// that around the movement pass: the pre-step interact (+ path recompute)
-	// runs at the player's PRE-movement position here, then processPathing
-	// moves, then processInteractions runs the post-step arm + tail. This is
-	// what lets a player who clicks an in-range NPC attack from where they
-	// stand instead of stepping to contact first.
-	t0 = time.Now()
-	s.processInteractionsPreMove()
-	s.addCycleTime(statPlayer, t0)
-
-	t0 = time.Now()
-	s.processPathing()
-	s.addCycleTime(statPlayer, t0)
-
-	t0 = time.Now()
-	s.processInteractions()
-	s.addCycleTime(statPlayer, t0)
-
-	t0 = time.Now()
-	s.processEnergy() // NAI-135: TS World.ts:731 per-player updateEnergy
-	s.addCycleTime(statPlayer, t0)
-
-	// M3: TS World.ts:733-735 — jump-snap any player who moved >2 tiles
-	// this tick (gated by EXACT_MOVE). Runs after movement+energy, before
-	// processInfo serializes the jump bit.
-	t0 = time.Now()
-	s.processValidateDistanceWalked()
+	s.processPlayers()
 	s.addCycleTime(statPlayer, t0)
 
 	// ── LOGOUT (TS World.ts:778-846) ─────────────────────────────────
@@ -743,66 +667,81 @@ func (s *Server) processLogouts() {
 	}
 }
 
-func (s *Server) processPathing() {
+// processPlayers is TS World.processPlayers (World.ts:733-776 @3c16994c):
+// every player takes their WHOLE turn before the next player starts.
+//
+//	for (const player of this.players) {
+//	    if (player.delayed && this.currentTick >= player.delayedUntil) player.delayed = false;
+//	    // resume suspended script
+//	    player.processQueues();
+//	    if (!player.loggingOut) { processTimers(NORMAL); processTimers(SOFT); }
+//	    player.processEngineQueue();
+//	    player.processInteraction();          // interactions + movement
+//	    player.updateEnergy();
+//	    if ((player.masks & EXACT_MOVE) == 0) player.validateDistanceWalked();
+//	}
+//
+// goscape ran this phase-major — every player's queues, then every player's
+// timers, then every player's engine queue, interactions, movement, and so
+// on — with NORMAL timers for all players before SOFT timers for any. The
+// two orders differ whenever one player's turn touches another: with A
+// ahead of B in the loop, TS has A's interaction (an attack, a trade
+// request, a spell) land BEFORE B's queues and timers run that tick, and
+// A's movement finished before B's interaction measures the distance to A.
+// Phase-major, B's queue had already run when A's interaction landed, and
+// B measured against A's pre-movement position.
+//
+// A panic in one player's turn is contained to that player (DEVIATION
+// SEC1-D1; TS logs the client out and closes it in its catch).
+func (s *Server) processPlayers() {
 	players := s.snapshotPlayers()
 
 	for _, p := range players {
-		p.resolveMovement()
+		s.processPlayerTurn(p)
 	}
 }
 
-// processEnergy drives one tick of per-player run-energy
-// drain/recovery + run-mode auto-disable. Mirrors TS World.ts:731
-// (player.updateEnergy() per-player iteration). NAI-135.
-func (s *Server) processEnergy() {
-	players := s.snapshotPlayers()
+// processPlayerTurn is one iteration of TS World.processPlayers' loop.
+func (s *Server) processPlayerTurn(p *Player) {
+	defer recoverPlayer(p, "processPlayers", s.log)
 
-	for _, p := range players {
-		p.updateEnergy()
+	// - resume suspended script
+	s.resumePlayerScript(p)
+	// - primary queue
+	// - weak queue
+	s.processPlayerQueue(p)
+	if !p.loggingOut {
+		// - timers
+		s.processPlayerTimersOf(p, script.TimerNormal)
+		// - soft timers
+		s.processPlayerTimersOf(p, script.TimerSoft)
+	}
+	// - engine queue
+	s.processPlayerEngineQueue(p)
+	// (No facing step here at this pin: the turn goes straight from the
+	// engine queue to processInteraction, World.ts:755-758 @3c16994c. Later
+	// revisions call setFaceEntity() in between.)
+	// - interactions
+	// - movement
+	p.processInteraction()
+	// - run energy
+	p.updateEnergy()
+	if p.masks&MaskExactMove == 0 {
+		p.validateDistanceWalked()
 	}
 }
 
-// processValidateDistanceWalked forces a jump on any player whose net movement
-// this tick exceeded 2 tiles, unless an EXACT_MOVE mask is already driving the
-// displacement. Mirrors TS World.ts:733-735 (`if ((player.masks & EXACT_MOVE)
-// == 0) player.validateDistanceWalked()`), which runs immediately after
-// updateEnergy in the same player loop. Placed right after processEnergy and
-// before processInfo so the jump bit is set before the renderer reads it and
-// reset in processCleanup. M3.
-func (s *Server) processValidateDistanceWalked() {
-	players := s.snapshotPlayers()
-
-	for _, p := range players {
-		if p.masks&MaskExactMove == 0 {
-			p.validateDistanceWalked()
-		}
+// resumePlayerScript expires an elapsed delay and resumes the player's
+// suspended script (TS World.ts:737-742).
+func (s *Server) resumePlayerScript(p *Player) {
+	if p.delayed && s.currentTick >= p.delayedUntil {
+		p.delayed = false
 	}
-}
-
-// processActiveScripts expires any elapsed delay, resumes suspended
-// scripts, and fires ready queue entries. Runs between processClientsIn
-// and processPathing so that a resumed or queued script that sets up
-// movement has its movement applied this tick.
-func (s *Server) processActiveScripts() {
-	players := s.snapshotPlayers()
-
-	for _, p := range players {
-		func(p *Player) {
-			defer recoverPlayer(p, "processActiveScripts", s.log)
-			// (1) Expire delay.
-			if p.delayed && s.currentTick >= p.delayedUntil {
-				p.delayed = false
-			}
-			// (2) Resume suspended activeScript if delay has expired.
-			if !p.delayed && p.activeScript != nil &&
-				p.activeScript.Execution == script.Suspended {
-				state := p.activeScript
-				state.Execution = script.Running
-				s.resumeOrFinish(state, p)
-			}
-			// (3) Process queue (fresh runs).
-			s.processPlayerQueue(p)
-		}(p)
+	if !p.delayed && p.activeScript != nil &&
+		p.activeScript.Execution == script.Suspended {
+		state := p.activeScript
+		state.Execution = script.Running
+		s.resumeOrFinish(state, p)
 	}
 }
 
@@ -941,7 +880,7 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 	})
 }
 
-// processPlayerEngineQueues drains each player's engineQueue (NAI-144).
+// processPlayerEngineQueue drains one player's engineQueue (NAI-144).
 // Mirrors TS Player.processEngineQueue (Player.ts:646-656 @3c16994c):
 //
 //	for (let request = this.engineQueue.head(); request !== null; request = this.engineQueue.next()) {
@@ -968,128 +907,109 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 // protect-equivalent) are functionally identical between TS and goscape's
 // CanAccess() — see player_script.go for the full mapping.
 //
-// Tick-loop slot: between processPlayerTimers and processPathing,
-// matching TS World.ts:725.
-func (s *Server) processPlayerEngineQueues() {
-	players := s.snapshotPlayers()
+// Called from processPlayerTurn, between the timers and the interaction.
+func (s *Server) processPlayerEngineQueue(p *Player) {
+	all := func(*playerQueueRequest) bool { return true }
+	linkListWalk(&p.engineQueue, playerQueueSeq, all, func(req *playerQueueRequest, _ bool) {
+		// Post-decrement: read old delay, decrement, gate on
+		// `canAccess() && delay <= 0`.
+		delay := req.Delay
+		req.Delay--
+		if delay > 0 || !p.CanAccess() {
+			return
+		}
+		sf := req.Script
+		intArgs := req.IntArgs
+		stringArgs := req.StringArgs
+		id := req.seq
+		if sf != nil {
+			// executeScript(script, true): protected; fires as
+			// TriggerQueue (ScriptRunner.init's default).
+			s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
+		}
+		linkListRemove(&p.engineQueue, playerQueueSeq, id)
+	})
+}
 
-	for _, p := range players {
-		func(p *Player) {
-			defer recoverPlayer(p, "processPlayerEngineQueues", s.log)
-			all := func(*playerQueueRequest) bool { return true }
-			linkListWalk(&p.engineQueue, playerQueueSeq, all, func(req *playerQueueRequest, _ bool) {
-				// Post-decrement: read old delay, decrement, gate on
-				// `canAccess() && delay <= 0`.
-				delay := req.Delay
-				req.Delay--
-				if delay > 0 || !p.CanAccess() {
-					return
-				}
-				sf := req.Script
-				intArgs := req.IntArgs
-				stringArgs := req.StringArgs
-				id := req.seq
-				if sf != nil {
-					// executeScript(script, true): protected; fires as
-					// TriggerQueue (ScriptRunner.init's default).
-					s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
-				}
-				linkListRemove(&p.engineQueue, playerQueueSeq, id)
-			})
-		}(p)
+// processPlayerTimersOf is TS Player.processTimers(type) (Player.ts:938-954
+// @3c16994c) for one player:
+//
+//	for (const timer of this.timers.values()) {
+//	    if (type !== timer.type) continue;
+//	    if (World.currentTick >= timer.clock + timer.interval &&
+//	        (timer.type === PlayerTimerType.SOFT || this.canAccess())) {
+//	        timer.clock = World.currentTick;
+//	        this.executeScript(ScriptRunner.init(timer.script, this, null, timer.args),
+//	            timer.type === PlayerTimerType.NORMAL);
+//	    }
+//	}
+//
+// `this.timers` is a Map, iterated in INSERTION order while the timer
+// scripts may add and remove timers: an entry added during the loop is
+// visited, a removed one is not, and re-setting an existing id keeps its
+// place. goscape used to sort by script id. playerTimer.seq records the
+// insertion order (see SetTimer); the walk below repeatedly takes the live
+// timer with the smallest seq above the last one visited, which gives those
+// Map semantics without holding an index into a list that is changing.
+func (s *Server) processPlayerTimersOf(p *Player, filterType script.PlayerTimerType) {
+	if len(p.timers) == 0 {
+		return
 	}
-}
+	// A timer put in the map without going through SetTimer (fixtures) has
+	// no place in the order yet; give such timers one, in script-id order.
+	var unordered []uint32
+	for id, t := range p.timers {
+		if t.seq == 0 {
+			unordered = append(unordered, id)
+		}
+	}
+	if len(unordered) > 0 {
+		slices.Sort(unordered)
+		for _, id := range unordered {
+			p.timerSeq++
+			p.timers[id].seq = p.timerSeq
+		}
+	}
 
-// processPlayerTimers fires any ready timers across all players.
-//
-// PLAYER-SCRIPT-3 closure: drives two passes over the player loop —
-// NORMAL timers first (gated by CanAccess), then SOFT timers (no
-// CanAccess gate). Mirrors TS World.processPlayers (World.ts:718-723)
-// which calls processNormalTimers then processSoftTimers in sequence
-// across the whole players list, not interleaved per-player.
-//
-// The pre-closure implementation iterated each player's timers in
-// id-sorted order with NORMAL and SOFT mixed by id; an
-// id=5 SOFT timer would fire before an id=10 NORMAL timer on the
-// same player, even though TS fires NORMAL first regardless of id.
-// Splitting into two distinct passes restores the TS-faithful
-// ordering and preserves the across-player NORMAL-before-SOFT
-// invariant when scripts on adjacent players observe each other's
-// timer-emitted state changes.
-//
-// Soft timers fire even while p.delayed; normal timers wait for idle.
-func (s *Server) processPlayerTimers() {
-	s.processPlayerTimersForType(script.TimerNormal)
-	s.processPlayerTimersForType(script.TimerSoft)
-}
+	var last uint64
+	for {
+		var t *playerTimer
+		for _, cand := range p.timers {
+			if cand.seq > last && (t == nil || cand.seq < t.seq) {
+				t = cand
+			}
+		}
+		if t == nil {
+			return
+		}
+		last = t.seq
 
-// processPlayerTimersForType is the per-pass helper. Iterates a fresh
-// players-list snapshot and fires only timers whose Type matches
-// filterType, in id-sorted order. Independent snapshots per pass match
-// the conventional pattern (cf. processPlayerEngineQueues,
-// processClientsOut); within a single tick the players list is only
-// mutated on the tick goroutine itself, so the two snapshots are
-// identical in practice.
-func (s *Server) processPlayerTimersForType(filterType script.PlayerTimerType) {
-	players := s.snapshotPlayers()
-
-	for _, p := range players {
-		func(p *Player) {
-			defer recoverPlayer(p, "processPlayerTimers", s.log)
-			// L6: a logging-out player fires no timers (normal OR soft). TS
-			// World.processPlayers wraps both processTimers calls in
-			// `if (!player.loggingOut)` (World.ts:717-722).
-			if p.loggingOut {
-				return
-			}
-			if len(p.timers) == 0 {
-				return
-			}
-			// Deterministic fire order within a pass (maps are unordered).
-			ids := make([]uint32, 0, len(p.timers))
-			for id := range p.timers {
-				ids = append(ids, id)
-			}
-			slices.Sort(ids)
-
-			for _, id := range ids {
-				t, ok := p.timers[id]
-				if !ok {
-					continue
-				}
-				if t.Type != filterType {
-					continue
-				}
-				if s.currentTick < t.Clock+t.Interval {
-					continue
-				}
-				// TS Player.processTimers (Player.ts:933): a SOFT timer fires
-				// whenever it is due; a NORMAL timer additionally requires
-				// canAccess(). M6 widens the NORMAL gate from delayed-only to
-				// full CanAccess (delayed || modal || protected). TS's
-				// World.shutdown→true canAccess branch (the "shutdown force-fire")
-				// is the same documented omission as the engine queue
-				// (DEVIATION-NAI-144-D4: goscape has no world-shutdown flag).
-				if t.Type == script.TimerNormal && !p.CanAccess() {
-					continue
-				}
-				t.Clock = s.currentTick
-				if s.scriptProvider == nil {
-					continue
-				}
-				sf := s.scriptProvider.GetByID(id)
-				if sf == nil {
-					continue
-				}
-				// TS Player.ts:938: NORMAL timers run protected, SOFT
-				// timers do not.
-				timerTrigger := script.TriggerTimer
-				if t.Type == script.TimerSoft {
-					timerTrigger = script.TriggerSoftTimer
-				}
-				s.runScriptFn(sf, p, nil, timerTrigger, t.Type == script.TimerNormal, t.IntArgs, t.StringArgs)
-			}
-		}(p)
+		if t.Type != filterType {
+			continue
+		}
+		// only execute if it's time and able
+		// soft timers can execute while busy, normal cannot
+		if s.currentTick < t.Clock+t.Interval {
+			continue
+		}
+		if t.Type == script.TimerNormal && !p.CanAccess() {
+			continue
+		}
+		// set clock back to interval
+		t.Clock = s.currentTick
+		if s.scriptProvider == nil {
+			continue
+		}
+		sf := s.scriptProvider.GetByID(t.ScriptID)
+		if sf == nil {
+			continue
+		}
+		// NORMAL timers run protected, SOFT timers do not.
+		timerTrigger := script.TriggerTimer
+		if t.Type == script.TimerSoft {
+			timerTrigger = script.TriggerSoftTimer
+		}
+		s.runScriptFn(sf, p, nil, timerTrigger, t.Type == script.TimerNormal, t.IntArgs, t.StringArgs)
 	}
 }
 
@@ -1290,31 +1210,6 @@ func (s *Server) processZones() {
 	}
 	for z := range s.zonesTracking {
 		z.ComputeShared()
-	}
-}
-
-// processInteractionsPreMove runs the pre-movement half of each player's
-// interaction cycle (pre-step interact + path recompute), at the player's
-// position before this tick's processPathing. See processInteractionPreMove.
-func (s *Server) processInteractionsPreMove() {
-	players := s.snapshotPlayers()
-	for _, p := range players {
-		func(p *Player) {
-			defer recoverPlayer(p, "processInteractionPreMove", s.log)
-			p.processInteractionPreMove()
-		}(p)
-	}
-}
-
-// processInteractions runs the post-movement half of each player's
-// interaction cycle (post-step interact + tail), after processPathing.
-func (s *Server) processInteractions() {
-	players := s.snapshotPlayers()
-	for _, p := range players {
-		func(p *Player) {
-			defer recoverPlayer(p, "processInteractionPostMove", s.log)
-			p.processInteractionPostMove()
-		}(p)
 	}
 }
 

@@ -32,21 +32,20 @@ func TestTickPhaseOrder_NpcEventQueueBeforeInteractions(t *testing.T) {
 	}
 	text := string(src)
 	qIdx := strings.Index(text, "s.processNpcEventQueue()")
-	iIdx := strings.Index(text, "s.processInteractions()")
+	iIdx := strings.Index(text, "s.processPlayers()")
 	if qIdx < 0 {
 		t.Fatalf("s.processNpcEventQueue() call not found in tick.go")
 	}
 	if iIdx < 0 {
-		t.Fatalf("s.processInteractions() call not found in tick.go")
+		t.Fatalf("s.processPlayers() call not found in tick.go")
 	}
 	if qIdx > iIdx {
-		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processInteractions() at offset %d (TS World.ts:356 < World.ts:376)", qIdx, iIdx)
+		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processPlayers() at offset %d (TS World.ts:382 < World.ts:402)", qIdx, iIdx)
 	}
 }
 
 // TestTickPhaseOrder_NpcsBeforePlayerBlock pins the TS-faithful ordering
-// where processNpcs() runs BEFORE the player-side block (starting at
-// processActiveScripts). Mirrors TS World.cycle ordering at
+// where processNpcs() runs BEFORE the player-side block (processPlayers). Mirrors TS World.cycle ordering at
 // Engine-TS/src/engine/World.ts:365 (processNpcs) → :376 (processPlayers).
 //
 // Without this invariant, the player's processInteraction reads an NPC
@@ -68,13 +67,13 @@ func TestTickPhaseOrder_NpcsBeforePlayerBlock(t *testing.T) {
 	if npcsIdx < 0 {
 		t.Fatal("tick.go does not contain s.processNpcs() call")
 	}
-	scriptsIdx := strings.Index(body, "s.processActiveScripts()")
+	scriptsIdx := strings.Index(body, "s.processPlayers()")
 	if scriptsIdx < 0 {
-		t.Fatal("tick.go does not contain s.processActiveScripts() call")
+		t.Fatal("tick.go does not contain s.processPlayers() call")
 	}
 
 	if npcsIdx >= scriptsIdx {
-		t.Errorf("s.processNpcs() at offset %d must appear BEFORE s.processActiveScripts() at offset %d in tick.go (TS World.cycle L365→L376 ordering). Player's processInteraction must see this-tick NPC position, not last-tick-end.",
+		t.Errorf("s.processNpcs() at offset %d must appear BEFORE s.processPlayers() at offset %d in tick.go (TS World.cycle L365→L376 ordering). Player's processInteraction must see this-tick NPC position, not last-tick-end.",
 			npcsIdx, scriptsIdx)
 	}
 }
@@ -161,5 +160,60 @@ func TestProcessInfo_TeleAcrossWindow_LocalCoordsInRange(t *testing.T) {
 
 	if got := buf.GBit(1); got != 1 {
 		t.Errorf("jump bit: got %d, want 1 (p.jump = true)", got)
+	}
+}
+
+// TestTickPhaseOrder_MatchesTSCycle pins the whole front half of the tick to
+// TS World.cycle (World.ts:366-406 @3c16994c):
+//
+//	processWorld  (world queue → delayed objs → npc player-hunt)
+//	processClientsIn
+//	processNpcEventQueue
+//	processNpcs
+//	processPlayers
+//	processLogouts
+//	processLogins
+//
+// Structural, like the two tests above: it scans tickOnce's source for the
+// call sites in order.
+func TestTickPhaseOrder_MatchesTSCycle(t *testing.T) {
+	src, err := os.ReadFile("tick.go")
+	if err != nil {
+		t.Fatalf("read tick.go: %v", err)
+	}
+	body := string(src)
+	start := strings.Index(body, "func (s *Server) tickOnce() {")
+	if start < 0 {
+		t.Fatal("tickOnce not found in tick.go")
+	}
+	body = body[start:]
+	if end := strings.Index(body, "\n}\n"); end > 0 {
+		body = body[:end]
+	}
+
+	want := []string{
+		"s.processWorldQueue()",
+		"s.processObjDelayedQueue()",
+		"s.processNpcHuntPlayers()",
+		"s.processClientsIn()",
+		"s.processNpcEventQueue()",
+		"s.processNpcs()",
+		"s.processPlayers()",
+		"s.processLogouts()",
+		"s.processLogins()",
+	}
+	prev := -1
+	for _, call := range want {
+		idx := strings.Index(body, call)
+		if idx < 0 {
+			t.Fatalf("%s is not called from tickOnce", call)
+		}
+		if strings.Count(body, call) != 1 {
+			t.Errorf("%s is called %d times from tickOnce, want once", call, strings.Count(body, call))
+		}
+		if idx < prev {
+			t.Errorf("%s is out of order in tickOnce (TS World.cycle order: %v)", call, want)
+		}
+		prev = idx
 	}
 }
