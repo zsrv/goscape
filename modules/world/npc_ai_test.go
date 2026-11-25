@@ -53,6 +53,42 @@ func TestTeleportHomeAfterStuck(t *testing.T) {
 	}
 }
 
+// TestWanderModeStuckTeleportBoundary pins the comparison in TS
+// Npc.wanderMode (Npc.ts:709 @e1dea19f), `if (this.wanderCounter++ >= 500)`:
+// the value BEFORE the increment is compared. A turn that starts at 499 does
+// not teleport (the counter becomes 500); a turn that starts at 500 does, and
+// resets the counter. goscape used to increment first and so teleported on
+// the 499 turn.
+func TestWanderModeStuckTeleportBoundary(t *testing.T) {
+	mk := func(t *testing.T) (*Npc, *Server) {
+		n := newWanderNpc(t)
+		n.x, n.z = 3094+10, 3106+10
+		n.typ.MoveRestrict = int(MoveRestrictNoMove)
+		n.lastTickX, n.lastTickZ = n.x, n.z
+		return n, &Server{}
+	}
+
+	n, s := mk(t)
+	n.wanderCounter = 499
+	n.wanderMode(s)
+	if n.x == n.startX && n.z == n.startZ {
+		t.Error("counter 499: NPC teleported home, want no teleport (499 >= 500 is false)")
+	}
+	if n.wanderCounter != 500 {
+		t.Errorf("counter 499: wanderCounter after the turn = %d, want 500", n.wanderCounter)
+	}
+
+	n, s = mk(t)
+	n.wanderCounter = 500
+	n.wanderMode(s)
+	if n.x != n.startX || n.z != n.startZ {
+		t.Errorf("counter 500: coords (%d,%d), want home (%d,%d)", n.x, n.z, n.startX, n.startZ)
+	}
+	if n.wanderCounter != 0 {
+		t.Errorf("counter 500: wanderCounter after the teleport = %d, want 0", n.wanderCounter)
+	}
+}
+
 func TestRespawnAfterKill(t *testing.T) {
 	n := newWanderNpc(t)
 	// The turn carries on after the respawn transition (TS Npc.turn does not

@@ -139,8 +139,17 @@ func (n *Npc) wanderMode(s *Server) {
 	}
 	n.updateMovement(s)
 	onSpawn := n.x == n.startX && n.z == n.startZ && n.level == n.startLevel
+	// TS Npc.wanderMode (Npc.ts:709-714 @e1dea19f):
+	//
+	//	if (this.wanderCounter++ >= 500) { ... this.wanderCounter = 0; }
+	//
+	// The post-increment compares the value BEFORE this tick's increment, so
+	// the teleport home fires on the turn that starts with the counter at
+	// 500 — the 501st consecutive wander turn without a move. goscape
+	// incremented first and compared the new value, firing one turn early.
+	counter := n.wanderCounter
 	n.wanderCounter++
-	if n.wanderCounter >= 500 {
+	if counter >= 500 {
 		if !onSpawn {
 			n.Teleport(n.startX, n.startZ, n.startLevel)
 		}
