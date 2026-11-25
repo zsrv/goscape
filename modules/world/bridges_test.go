@@ -3,6 +3,7 @@ package world
 import (
 	"bytes"
 	"context"
+	"io"
 	"testing"
 	"time"
 
@@ -345,5 +346,59 @@ func TestDefaultLoginBridgeMod_NilClient_ReturnsNoop(t *testing.T) {
 	got := defaultLoginBridgeMod(nil, context.Background(), discardLogger())
 	if _, ok := got.(noopBridges); !ok {
 		t.Fatalf("defaultLoginBridgeMod: got %T, want noopBridges", got)
+	}
+}
+
+// TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords pins TS
+// World.notifyPlayerBan (World.ts:2265-2281): the online target is flagged
+// for logout AND the ban is sent to the login service. Only the second half
+// used to happen.
+func TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords(t *testing.T) {
+	p, cc, s := teleTestPlayer(t)
+	go io.Copy(io.Discard, cc)
+	rec := installRecordingBridges(s)
+	other := addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
+	until := time.Now().Add(time.Hour)
+
+	s.notifyPlayerBan(p.username, "other_user", until)
+
+	if !other.loggingOut {
+		t.Error("online ban target: loggingOut not set")
+	}
+	if p.loggingOut {
+		t.Error("the staff member issuing the ban was flagged for logout")
+	}
+	if len(rec.loginMod) != 1 || rec.loginMod[0].method != "NotifyPlayerBan" ||
+		rec.loginMod[0].username != "other_user" || !rec.loginMod[0].until.Equal(until) {
+		t.Errorf("login-service ban calls: got %+v, want one NotifyPlayerBan for other_user", rec.loginMod)
+	}
+
+	// Offline target: nothing local to do, the ban is still recorded.
+	s.notifyPlayerBan(p.username, "nobody_here", until)
+	if len(rec.loginMod) != 2 {
+		t.Errorf("offline target: ban not sent to the login service (calls=%d)", len(rec.loginMod))
+	}
+}
+
+// TestNotifyPlayerMute_MutesOnlineTargetAndRecords pins TS
+// World.notifyPlayerMute (World.ts:2283-2295): `other.muted_until = new
+// Date(until)` on the online target, plus the login-service record.
+func TestNotifyPlayerMute_MutesOnlineTargetAndRecords(t *testing.T) {
+	p, cc, s := teleTestPlayer(t)
+	go io.Copy(io.Discard, cc)
+	rec := installRecordingBridges(s)
+	other := addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
+	until := time.Now().Add(time.Hour)
+
+	s.notifyPlayerMute(p.username, "other_user", until)
+
+	if !other.mutedUntil.Equal(until) {
+		t.Errorf("online mute target: mutedUntil got %v, want %v", other.mutedUntil, until)
+	}
+	if !p.mutedUntil.IsZero() {
+		t.Error("the staff member issuing the mute was muted")
+	}
+	if len(rec.loginMod) != 1 || rec.loginMod[0].method != "NotifyPlayerMute" || rec.loginMod[0].username != "other_user" {
+		t.Errorf("login-service mute calls: got %+v, want one NotifyPlayerMute for other_user", rec.loginMod)
 	}
 }

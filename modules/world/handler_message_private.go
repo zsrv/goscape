@@ -44,7 +44,7 @@ func handleMessagePrivate(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 	if util.FromBase37(target) == "invalid_name" {
-		s.loginBridgeMod.NotifyPlayerBan("automated", p.username, now.Add(48*time.Hour))
+		s.notifyPlayerBan("automated", p.username, now.Add(48*time.Hour))
 		return nil
 	}
 	msg := wordpack.Unpack(pk, inputLen)
