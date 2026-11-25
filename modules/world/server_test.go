@@ -472,17 +472,33 @@ func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
 	}
 }
 
+// TestAddPlayerWorldFull pins TS World.getNextPlayerSlot (World.ts:1645-1653
+// @e1dea19f): `for (let i = 1; i < 2047; i++)`. The slots are 1..2046; with
+// those taken the world is full, and slot 2047 — the PLAYER_INFO terminator
+// — is never handed out even though it is free.
 func TestAddPlayerWorldFull(t *testing.T) {
 	s := newTestServer(t)
 
-	for i := 1; i <= 2047; i++ {
+	for i := 1; i <= 2045; i++ {
 		s.players[i] = &Player{slot: i}
 	}
 
 	c, _ := newTestClient(t)
-	p := newPlayer(c)
+	last := newPlayer(c)
+	if err := s.addPlayer(last); err != nil {
+		t.Fatalf("slot 2046 is free: addPlayer = %v", err)
+	}
+	if last.slot != 2046 {
+		t.Fatalf("slot: got %d, want 2046", last.slot)
+	}
+
+	c2, _ := newTestClient(t)
+	p := newPlayer(c2)
 	if err := s.addPlayer(p); err == nil {
-		t.Error("expected error when world is full")
+		t.Errorf("slots 1..2046 taken: addPlayer gave slot %d, want world full", p.slot)
+	}
+	if s.players[2047] != nil {
+		t.Error("slot 2047 (the PLAYER_INFO terminator) was allocated")
 	}
 }
 

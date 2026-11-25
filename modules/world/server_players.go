@@ -13,11 +13,23 @@ import (
 
 var errWorldFull = errors.New("world full")
 
+// playerSlotLimit is one past the highest slot a player can be given. TS
+// World.getNextPlayerSlot (World.ts:1645-1653 @e1dea19f) is
+//
+//	for (let i = 1; i < 2047; i++) { if (typeof this.players[i] === 'undefined') return i; }
+//	return -1;
+//
+// so slots run 1..2046. s.players has 2048 entries, like TS's `new
+// Array(2048)`, but slot 2047 is never handed out: it is the 11-bit value
+// PLAYER_INFO writes to end its new-player entries, and a player given it
+// would be read by every observer as end-of-list.
+const playerSlotLimit = 2047
+
 func (s *Server) addPlayer(p *Player) error {
 	s.playersMu.Lock()
 	defer s.playersMu.Unlock()
 
-	for i := 1; i < len(s.players); i++ {
+	for i := 1; i < playerSlotLimit; i++ {
 		if s.players[i] == nil {
 			p.slot = i
 			p.uid = composeUID(p.username37, p.slot) // NAI-113: TS World.ts:937
