@@ -35,6 +35,7 @@ func TestTriggerTypeAndCategory_LocOutOfRange_OkFalse(t *testing.T) {
 	defer wait()
 
 	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 999999, 10, 0)
+	loc.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
 	_, _, ok := triggerTypeAndCategory(p, s)
@@ -50,6 +51,7 @@ func TestTriggerTypeAndCategory_LocNilConfig_OkFalse(t *testing.T) {
 	defer wait()
 
 	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
+	loc.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
 	_, _, ok := triggerTypeAndCategory(p, s)
@@ -65,6 +67,7 @@ func TestTriggerTypeAndCategory_ObjOutOfRange_OkFalse(t *testing.T) {
 	defer wait()
 
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleForever, 999999, 1)
+	obj.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
 	_, _, ok := triggerTypeAndCategory(p, s)
@@ -80,6 +83,7 @@ func TestTriggerTypeAndCategory_ObjNilConfig_OkFalse(t *testing.T) {
 	defer wait()
 
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleForever, 5, 1)
+	obj.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
 	_, _, ok := triggerTypeAndCategory(p, s)

@@ -102,6 +102,18 @@ func (p *Player) EnqueueScriptFile(sf *script.ScriptFile, delay int, intArgs []i
 // Player.weakQueue.clear() (Player.ts:743). Goscape unifies all queue
 // types into p.queue with a Type discriminator, so "clear weak queue"
 // becomes a filter on the Type field.
+// hasPrimaryQueue is TS `this.queue.head() != null`: at least one queued
+// script that is not a weak one (TS holds weak entries in a separate
+// weakQueue; goscape tags them QueueWeak inside p.queue).
+func (p *Player) hasPrimaryQueue() bool {
+	for i := range p.queue {
+		if p.queue[i].Type != script.QueueWeak {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Player) clearWeakQueue() {
 	out := p.queue[:0]
 	for _, req := range p.queue {
@@ -987,9 +999,22 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 	if allowMulti {
 		xp *= p.xpRate()
 	}
-	next := max(min(int64(p.stats[id])+int64(xp), int64(objtype.MaxXP)), 0)
+	// TS Player.addXp (Player.ts:1763-1768 @9aadcec4):
+	//
+	//	this.stats[stat] += xp * multi;
+	//	if (this.stats[stat] > 2_000_000_000) { this.stats[stat] = 2_000_000_000; }
+	//
+	// stats is an Int32Array, so the sum is stored modulo 2^32 BEFORE the
+	// cap is tested. A grant that takes the total past 2^31-1 wraps negative
+	// and the cap never sees it. That is upstream's behaviour (reachable
+	// only with a very large xp rate or grant); goscape used to clamp in
+	// 64 bits.
+	next := int32(uint32(int64(p.stats[id]) + int64(xp)))
+	if next > objtype.MaxXP {
+		next = objtype.MaxXP
+	}
 	beforeBase := int(p.baseLevels[id])
-	p.stats[id] = int32(next)
+	p.stats[id] = next
 	newBase := objtype.GetLevelByExp(int(p.stats[id]))
 
 	// Un-buffed branch: advance levels in lockstep with baseLevels so a
@@ -1155,24 +1180,31 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 	if clearWeakQueue {
 		p.clearWeakQueue()
 	}
+	// TS Player.closeModal (Player.ts:746-756 @9aadcec4):
+	//
+	//	if (clearWeakQueue) { this.weakQueue.clear(); }
+	//	if (!this.delayed) { this.protect = false; }
+	//	if (this.modalState === ModalState.NONE) { return; }
+	//
+	// The protect clear sits BEFORE the no-modal early return and is
+	// skipped for a delayed player. goscape had it after the return and
+	// unconditional, so (a) closing with no modal open — every walk click,
+	// every op — did not release protect, and (b) a delayed player whose
+	// modal was closed lost the protection their p_delay was holding.
+	//
+	// Only the Player-level gate is touched; the script-state PAP pointer
+	// is preserved on activeScript.Pointers (NAI-53 T3 regression guard:
+	// clearing it broke in-flight resumed scripts such as tut_close inside
+	// [label,tutorial_complete], aborting P_TELEJUMP). NAI-111-D1.
+	if !p.delayed {
+		p.protect = false
+	}
 
 	if p.modalState == modalStateNone {
 		return
 	}
 
 	p.modalState = modalStateNone
-
-	// TS Player.ts:746 — this.protect = false. Unconditionally clear the
-	// Player-level protect gate even when activeScript is mid-flight with
-	// PAP still set. The script-state PAP pointer is NOT touched
-	// (preserved on activeScript.Pointers for downstream handler
-	// pointerCheck — NAI-53 T3 regression-guard: clearing PAP-on-state
-	// broke in-flight resumed scripts like tut_close inside
-	// [label,tutorial_complete] aborting P_TELEJUMP). The TS-faithful
-	// split — Player.protect Player-level gate vs script-state PAP
-	// pointer — sidesteps that regression by only clearing the gate.
-	// NAI-111-D1.
-	p.protect = false
 
 	// Close any input-dialogue suspended scripts. NAI-52-F1.
 	if p.activeScript != nil &&
@@ -1220,7 +1252,11 @@ func (p *Player) runIfCloseTrigger(s *Server, slotCom int) {
 	if s.scriptProvider == nil {
 		return
 	}
-	sf := s.scriptProvider.GetByTriggerSpecific(script.TriggerIfClose, slotCom, -1)
+	// TS: `ScriptProvider.getByTrigger(ServerTriggerType.IF_CLOSE,
+	// this.modalMain)` (Player.ts:767, 778, 789 @9aadcec4) — getByTrigger,
+	// which falls back to the untyped global [if_close,_] script when the
+	// interface has none of its own. goscape used the specific-only lookup.
+	sf := s.scriptProvider.GetByTrigger(script.TriggerIfClose, slotCom, -1)
 	s.runScript(sf, p, nil, script.TriggerIfClose, false, nil, nil)
 }
 

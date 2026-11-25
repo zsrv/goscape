@@ -1312,6 +1312,7 @@ func TestTryInteractLocBlocksOpWhenSceneryFalse(t *testing.T) {
 	p.apRange = 10 // wide AP range so approach=true
 
 	loc := entitypkg.NewLoc(0, 101, 100, 1, 1, entitypkg.LifecycleForever, 42, 1, 0)
+	loc.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
 	// allowOpScenery=false + adjacent Loc + no scripts → branch 1 blocked (isPathing=false),
@@ -1340,6 +1341,7 @@ func TestTryInteractLocAllowsOpWhenSceneryTrue(t *testing.T) {
 	p.x, p.z, p.level = 100, 100, 0
 
 	loc := entitypkg.NewLoc(0, 101, 100, 1, 1, entitypkg.LifecycleForever, 42, 1, 0)
+	loc.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 	p.targetSubject.typ = loc.Type()
 	p.targetSubject.x = loc.X
@@ -1497,6 +1499,7 @@ func TestSetInteractionLocTargetWritesTargetXZ(t *testing.T) {
 
 	// 3x2 Loc at (50, 60).
 	loc := entitypkg.NewLoc(0, 50, 60, 3, 2, entitypkg.LifecycleForever, 0, 10, 0)
+	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
@@ -1526,6 +1529,7 @@ func TestSetInteractionObjTargetWritesTargetXZ(t *testing.T) {
 	defer wait()
 
 	obj := entitypkg.NewObj(0, 50, 60, entitypkg.LifecycleForever, 42, 1)
+	obj.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
@@ -1608,6 +1612,7 @@ func TestSetInteractionLocEngineWritesFaceSquareAndMask(t *testing.T) {
 	p.masks = 0
 	// 3x2 Loc at (50, 60) — non-trivial sizing exercises width/length use.
 	loc := entitypkg.NewLoc(0, 50, 60, 3, 2, entitypkg.LifecycleForever, 0, 10, 0)
+	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
@@ -1635,6 +1640,7 @@ func TestSetInteractionLocScriptDoesNotWriteFaceSquare(t *testing.T) {
 	p.faceSquareZ = -1
 	p.masks = 0
 	loc := entitypkg.NewLoc(0, 50, 60, 3, 2, entitypkg.LifecycleForever, 0, 10, 0)
+	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionScript, loc, 1, -1)
 
@@ -1664,6 +1670,7 @@ func TestSetInteractionObjEngineWritesFaceSquareAndMask(t *testing.T) {
 	p.faceSquareZ = -1
 	p.masks = 0
 	obj := entitypkg.NewObj(0, 50, 60, entitypkg.LifecycleForever, 42, 1)
+	obj.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
@@ -2954,6 +2961,7 @@ func TestSetInteractionLoc_FaceSquareUsesTSFineScale(t *testing.T) {
 
 	// Tree (1x1 loc) one tile east of the player.
 	tree := entitypkg.NewLoc(0, 3201, 3200, 1, 1, entitypkg.LifecycleForever, 42, 10, 0)
+	tree.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, tree, 1, -1)
 
