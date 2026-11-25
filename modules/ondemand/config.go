@@ -57,7 +57,7 @@ type WebSocketConfig struct {
 	// AllowedOrigins is the explicit Origin allowlist. Empty slice ⇒
 	// allow all (matches TS WEB_CORS_ALLOWED_ORIGINS empty default at
 	// Environment.ts:13). Non-empty ⇒ Origin header must exactly match
-	// one entry or the upgrade is rejected with 403 before handshake.
+	// one entry or the connection is dropped right after the upgrade (TS open(), web.ts:127-130 @e1dea19f).
 	// Operators populate via YAML; no CLI flag (matches the slice-shape
 	// registration pattern used elsewhere in this repo).
 	AllowedOrigins []string `yaml:"allowed_origins"`
