@@ -21,7 +21,13 @@ func writeMaskHeader(buf *packet.Packet, masks int) {
 // forceMasks is the effective mask set to write (may differ from p.Masks() for
 // low-def variants). Callers requesting CHAT suppression must pre-strip
 // MaskChat from forceMasks before calling (see buildPayload at renderer.go:122).
-func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) {
+//
+// Returns the offset within buf.Data of the EXACT_MOVE payload's first byte,
+// or -1 when the block carries no EXACT_MOVE. The four coordinate bytes there
+// are relative to the OBSERVER's build-area origin (see writeExactMove), so a
+// cached block has to be patched per observer when it is copied out.
+func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) (exactOff int) {
+	exactOff = -1
 	if forceMasks&MaskAppearance != 0 {
 		writeAppearance(buf, p)
 	}
@@ -47,8 +53,10 @@ func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) {
 		writeSpotAnim(buf, p)
 	}
 	if forceMasks&MaskExactMove != 0 {
-		writeExactMove(buf, p)
+		exactOff = len(buf.Data)
+		writeExactMove(buf, p, p.OriginX(), p.OriginZ())
 	}
+	return exactOff
 }
 
 func writeAnim(buf *packet.Packet, p PlayerSource) {
@@ -63,9 +71,23 @@ func writeSay(buf *packet.Packet, p PlayerSource) {
 	buf.P1(10) // line-feed terminator
 }
 
-func writeExactMove(buf *packet.Packet, p PlayerSource) {
-	localOrigin := ((p.OriginX() >> 3) - 6) << 3
-	localZOrigin := ((p.OriginZ() >> 3) - 6) << 3
+// exactMoveLocalBase is the south-west tile of the 104x104 scene of a client
+// whose build-area origin is (originX, originZ): `((origin >> 3) - 6) << 3`.
+func exactMoveLocalBase(origin int) int { return ((origin >> 3) - 6) << 3 }
+
+// writeExactMove writes the EXACT_MOVE payload. Its start/end coordinates are
+// scene-local to whoever RECEIVES the block — the rsbuf crate this pin uses
+// (@2004scape/rsbuf 225.1.7, info.rs:386-399):
+//
+//	let x: i32 = (((player.origin.x() as i32) >> 3) - 6) << 3;   // player = the observer
+//	let z: i32 = (((player.origin.z() as i32) >> 3) - 6) << 3;
+//	renderer.writeExactmove(&mut self.updates, exactmove.start_x - x, ...);
+//
+// which is why TS never caches this block. originX/originZ are that
+// observer's origin.
+func writeExactMove(buf *packet.Packet, p PlayerSource, originX, originZ int) {
+	localOrigin := exactMoveLocalBase(originX)
+	localZOrigin := exactMoveLocalBase(originZ)
 	buf.P1(uint8(p.ExactStartX() - localOrigin))
 	buf.P1(uint8(p.ExactStartZ() - localZOrigin))
 	buf.P1(uint8(p.ExactEndX() - localOrigin))
