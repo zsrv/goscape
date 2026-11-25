@@ -120,12 +120,11 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	}
 
 	// TS Player.onReconnect (Player.ts:522-562 @3c16994c). goscape's
-	// onReconnect covers the packet resync; the state it does not set —
-	// because on the fresh-login path processLogins sets it just before —
-	// is applied here. At this pin onReconnect does NOT raise the
-	// FACE_ENTITY or APPEARANCE masks (later revisions add both lines at
-	// its end), so neither is raised here.
-	other.reconnecting = true // buildArea.clear(true) + rebuildNormal(true)
+	// onReconnect covers the packet resync; the tele/jump it ends with are
+	// applied here. At this pin onReconnect does NOT raise the FACE_ENTITY
+	// or APPEARANCE masks (later revisions add both lines at its end), so
+	// neither is raised here.
+	other.reconnecting = true // the `true` of rebuildNormal(true)
 	onReconnect(s, other)
 	other.tele = true
 	other.jump = true
