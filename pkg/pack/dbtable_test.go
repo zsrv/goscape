@@ -190,3 +190,21 @@ func TestParseDbTableConfig_UnknownKey(t *testing.T) {
 		t.Fatalf("got v=%v claimed=%v err=%v, want all-zero", v, claimed, err)
 	}
 }
+
+// TestPackDbTableConfigs_DefaultBeforeColumnErrors pins the single pass of
+// DbTableConfig.ts:90-143 @9aadcec4: a default= line is resolved against the
+// columns declared above it. Go collected every column first, so a default
+// written before its column was accepted.
+func TestPackDbTableConfigs_DefaultBeforeColumnErrors(t *testing.T) {
+	pf := newTestPF("dbtable", map[int]string{0: "t_one"})
+	configs := map[string][]ConfigLine{
+		"t_one": {
+			{Key: "default", Value: "score,5"},
+			{Key: "column", Value: "score,int"},
+		},
+	}
+	_, err := packDbTableConfigs(configs, pf, buildParamLookupsForDbTableTest(t), nil)
+	if err == nil || !strings.Contains(err.Error(), "unknown default column") {
+		t.Errorf("err = %v, want an 'unknown default column' error", err)
+	}
+}
