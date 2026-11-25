@@ -2725,39 +2725,52 @@ func TestNpcStepOnce_WidthGt1_FallsThroughToZ(t *testing.T) {
 	}
 }
 
-// TestNpcStepOnce_WidthGt1_BothBlocked pins TS L651 null when both axes fail.
-func TestNpcStepOnce_WidthGt1_BothBlocked(t *testing.T) {
+// TestNpcStepOnce_WidthGt1_BothAxesBlocked_DropsWaypoint pins the end of the
+// width>1 arm of TS PathingEntity.takeStep (PathingEntity.ts:649-659
+// @9aadcec4): X axis, then Z axis, then `return -1`. -1 is "this waypoint is
+// finished", so validateAndAdvanceStep (PathingEntity.ts:205-216) decrements
+// waypointIndex and tries the next waypoint in the same call. (For a width-1
+// entity the last line of takeStep is `return null`, which keeps the
+// waypoint; that case is TestNpcStepOnce_TransientBlock_PreservesWaypointIndex.)
+func TestNpcStepOnce_WidthGt1_BothAxesBlocked_DropsWaypoint(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
-	for x := 3219; x <= 3223; x++ {
-		for z := 3219; z <= 3223; z++ {
+	for x := 3217; x <= 3224; x++ {
+		for z := 3217; z <= 3224; z++ {
 			s.gamemap.Pathfinder.Flags.AllocateIfAbsent(x, z, 0)
 		}
 	}
-	// Width=2 NPC at (3220,3220)→(3222,3222). Block both X-only and Z-only
-	// target footprints.
-	s.gamemap.Pathfinder.Flags.Add(3222, 3220, 0, collision.FlagBlockWalk)
-	s.gamemap.Pathfinder.Flags.Add(3222, 3221, 0, collision.FlagBlockWalk)
-	s.gamemap.Pathfinder.Flags.Add(3220, 3222, 0, collision.FlagBlockWalk)
-	s.gamemap.Pathfinder.Flags.Add(3221, 3222, 0, collision.FlagBlockWalk)
-
+	// Width=2 NPC at (3220,3220) heading north-east to (3222,3222): block
+	// the column east of its footprint and the row north of it.
+	for _, c := range [][2]int{{3222, 3220}, {3222, 3221}, {3220, 3222}, {3221, 3222}} {
+		s.gamemap.Pathfinder.Flags.Add(c[0], c[1], 0, collision.FlagBlockWalk)
+	}
 	typ := &objtype.NpcType{
 		ID: 1, DebugName: "wide",
 		MoveRestrict: int(MoveRestrictNormal),
 		Size:         2,
 	}
+
 	n := NewNpc(1, 1, 3220, 3220, 0, typ)
 	n.server = s
 	n.QueueWaypoint(3222, 3222)
-
-	wantWaypointIndex := n.waypointIndex
-	_, status := n.stepOnce(s)
-
-	if status != stepBlocked {
-		t.Fatalf("width>1 both-blocked: got status=%v, want stepBlocked", status)
+	if dir, status := n.stepOnce(s); status != stepDone || dir != -1 {
+		t.Fatalf("both axes blocked: got status=%v dir=%d, want stepDone (TS -1)", status, dir)
 	}
-	if n.waypointIndex != wantWaypointIndex {
-		t.Fatalf("width>1 both-blocked waypointIndex: got %d, want %d (D2: preserved)",
-			n.waypointIndex, wantWaypointIndex)
+
+	// Through the wrapper, with an open waypoint queued behind the blocked
+	// one (waypoints are consumed from the highest index down): the blocked
+	// waypoint is dropped and the step is taken toward the other, west.
+	n = NewNpc(2, 1, 3220, 3220, 0, typ)
+	n.server = s
+	n.waypoints[0] = coordgrid.PackCoord(0, 3218, 3220)
+	n.waypoints[1] = coordgrid.PackCoord(0, 3222, 3222)
+	n.waypointIndex = 1
+	dir, moved := n.validateAndAdvanceStep(s)
+	if !moved || dir != int(coordgrid.DirectionWest) {
+		t.Fatalf("wrapper: got dir=%d moved=%v, want a step West toward the remaining waypoint", dir, moved)
+	}
+	if n.x != 3219 || n.z != 3220 || n.waypointIndex != 0 {
+		t.Errorf("after the step: pos (%d,%d) waypointIndex %d, want (3219,3220) and 0", n.x, n.z, n.waypointIndex)
 	}
 }
