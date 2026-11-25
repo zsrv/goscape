@@ -229,10 +229,13 @@ func TestProcessInClientEventRateLimit(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// NO_TIMEOUT: opcode 107 (244), CLIENT_EVENT, 0-byte payload
+	// IDLE_TIMER: a CLIENT_EVENT packet with a 0-byte payload that has a TS
+	// decoder, so it counts (limit 20). NO_TIMEOUT, which this test used
+	// before, has none and counts against nothing — see
+	// TestProcessIn_NoTimeoutIsNotCounted.
 	var buf []byte
 	for range 21 {
-		buf = append(buf, encryptOpcode(enc, gameclient.OpcNoTimeout))
+		buf = append(buf, encryptOpcode(enc, gameclient.OpcIdleTimer))
 	}
 	p.client.in.Write(buf)
 
@@ -1476,5 +1479,32 @@ func TestPlayerWalk_NoPathfinder_NoOp(t *testing.T) {
 	if got := p.waypointIndex; got != initialIndex {
 		t.Errorf("waypointIndex: got %d, want %d (unchanged — Walk should be a no-op)",
 			got, initialIndex)
+	}
+}
+
+// TestProcessIn_NoTimeoutIsNotCounted pins TS NetworkPlayer.read
+// (NetworkPlayer.ts:140-157 @9aadcec4): the limit counters are touched only
+// inside `if (decoder) { ... }`, and NO_TIMEOUT — the client's keep-alive —
+// has a ClientGameProt entry but no decoder. Any number of them in one tick
+// leaves all three counters at zero and is consumed in full.
+func TestProcessIn_NoTimeoutIsNotCounted(t *testing.T) {
+	enc, dec := isaacPair([4]uint32{11, 22, 33, 44})
+	p, _ := newTestPlayer(t)
+	p.client.decryptor = dec
+
+	var buf []byte
+	for range 40 {
+		buf = append(buf, encryptOpcode(enc, gameclient.OpcNoTimeout))
+	}
+	p.client.in.Write(buf)
+
+	p.processIn(0)
+
+	if p.clientLimit != 0 || p.userLimit != 0 || p.restrictedLimit != 0 {
+		t.Errorf("limits after 40 keep-alives: client=%d user=%d restricted=%d, want all 0",
+			p.clientLimit, p.userLimit, p.restrictedLimit)
+	}
+	if p.client.in.Len() != 0 {
+		t.Errorf("remaining bytes: got %d, want 0 (nothing throttled)", p.client.in.Len())
 	}
 }

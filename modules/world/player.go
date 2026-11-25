@@ -1260,14 +1260,25 @@ func (p *Player) processIn(currentTick int) {
 			break
 		}
 		readAny = true
-		// player-net-7: TS NetworkPlayer.decodeIn (NetworkPlayer.ts:143-152)
-		// increments userLimit / clientLimit / restrictedLimit only when
-		// handler.handle(...) returns true. Pre-fix goscape counted every
-		// consumed packet, so opcodes with no registered Go handler still
-		// burned a slot in the per-tick limit — the next REAL user-event
-		// packet that arrived in the same tick was throttled / dropped
-		// based on a quota inflated by un-handled bookkeeping packets.
-		if !handled {
+		// TS NetworkPlayer.read (NetworkPlayer.ts:144-157 @9aadcec4) counts
+		// a packet only if it has a DECODER:
+		//
+		//	if (success && message.category === USER_EVENT) this.userLimit++;
+		//	else if (message.category === RESTRICTED_EVENT) this.restrictedLimit++;
+		//	else this.clientLimit++;
+		//
+		// A packet with no decoder — NO_TIMEOUT, the client's keep-alive, is
+		// one — counts against nothing. goscape registers a no-op handler
+		// for it and so charged every keep-alive to the client limit.
+		//
+		// DEVIATION U08-D1 (documented, not fixed): `success` is the TS
+		// handler's boolean result. goscape handlers return only an error,
+		// so a user packet its handler REJECTED is still charged to the
+		// user limit here, where TS charges it to the (larger) client
+		// limit. The earlier note on this block (player-net-7) said TS
+		// counts nothing unless the handler succeeds; that is not what the
+		// code above does.
+		if !handled || opcode == int(gameclient.OpcNoTimeout) {
 			continue
 		}
 		switch gameclient.Ops[opcode].Category {

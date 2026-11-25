@@ -77,13 +77,14 @@ func TestGenerateAppearancePlatebodyEquipped(t *testing.T) {
 	}
 }
 
-// TestGenerateAppearanceSentinelDefaultReadsWorn pins NAI-21 Task (d):
-// when p.appearanceInv == -1 (the default sentinel from newPlayer), the
-// reader must fall back to invs.Worn. Production callers always go through
-// queueLogin → SetAppearanceInv before any tick fires (NAI-22 Bundle 3),
-// so this sentinel-fallback path exists as test-only safety for fixtures
-// that build a Player via newPlayer(c) directly without login wiring.
-func TestGenerateAppearanceSentinelDefaultReadsWorn(t *testing.T) {
+// TestGenerateAppearance_UnboundInvDrawsNoEquipment pins TS
+// Player.generateAppearance's `let worn = this.getInventory(
+// this.appearanceInv)` (Player.ts:1331 @9aadcec4) for the default
+// appearanceInv of -1 (Player.ts:397): no inventory, so nothing worn is
+// drawn — the player shows body parts only until the [login] script binds
+// an inventory with buildappearance. goscape used to fall back to the worn
+// inventory.
+func TestGenerateAppearance_UnboundInvDrawsNoEquipment(t *testing.T) {
 	objs, invs := synthesizeTypes(t)
 	p, _ := newTestPlayer(t)
 	if p.appearanceInv != -1 {
@@ -92,58 +93,25 @@ func TestGenerateAppearanceSentinelDefaultReadsWorn(t *testing.T) {
 	p.invs = map[int]*inventory.Inventory{
 		invs.Worn: inventory.FromType(invs.Configs[invs.Worn]),
 	}
-	// Equip a platebody at slot 4 (the platebody synthesized in synthesizeTypes).
+	// A platebody is equipped at slot 4, but no appearance inventory is bound.
 	p.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
 
 	p.generateAppearance(objs, invs, 0)
 
-	// The platebody (id=1) at slot 4 must surface in the appearance buffer.
-	// Equipped items use 2-byte form: 0x0200 | (id & 0x1FF). Search the buffer
-	// for the encoded byte pair as a non-positional presence check.
 	if len(p.appearanceBuf) == 0 {
-		t.Fatal("appearanceBuf should be non-empty (sentinel must fall back to Worn)")
+		t.Fatal("appearanceBuf should be non-empty")
 	}
-	wantSlot4Hi := byte((0x200 | (1 & 0x1FF)) >> 8)
-	wantSlot4Lo := byte((0x200 | (1 & 0x1FF)) & 0xFF)
-	if !bytes.Contains(p.appearanceBuf, []byte{wantSlot4Hi, wantSlot4Lo}) {
-		t.Errorf("appearanceBuf missing platebody encoded bytes (0x%02x 0x%02x); "+
-			"sentinel mapping to Worn appears broken", wantSlot4Hi, wantSlot4Lo)
+	// Equipped items use the 2-byte form 0x0200 + id.
+	hi, lo := byte((0x200+1)>>8), byte((0x200+1)&0xFF)
+	if bytes.Contains(p.appearanceBuf, []byte{hi, lo}) {
+		t.Error("appearanceBuf contains the platebody although appearanceInv is unbound (-1)")
 	}
-}
 
-// TestGenerateAppearanceExplicitWornIdMatchesSentinel pins NAI-21 Task (d):
-// explicit p.appearanceInv = invs.Worn produces byte-identical output
-// to the sentinel-default path. Proves the new explicit-set codepath
-// matches the sentinel-mapped codepath for the common case.
-func TestGenerateAppearanceExplicitWornIdMatchesSentinel(t *testing.T) {
-	objs, invs := synthesizeTypes(t)
-
-	// Player A: sentinel default (-1).
-	pA, _ := newTestPlayer(t)
-	pA.invs = map[int]*inventory.Inventory{
-		invs.Worn: inventory.FromType(invs.Configs[invs.Worn]),
-	}
-	pA.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
-	pA.generateAppearance(objs, invs, 0)
-
-	// Player B: explicit appearanceInv = invs.Worn.
-	pB, _ := newTestPlayer(t)
-	pB.appearanceInv = invs.Worn
-	pB.invs = map[int]*inventory.Inventory{
-		invs.Worn: inventory.FromType(invs.Configs[invs.Worn]),
-	}
-	pB.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
-	pB.generateAppearance(objs, invs, 0)
-
-	if len(pA.appearanceBuf) != len(pB.appearanceBuf) {
-		t.Fatalf("buffer length mismatch: sentinel=%d explicit=%d",
-			len(pA.appearanceBuf), len(pB.appearanceBuf))
-	}
-	for i := range pA.appearanceBuf {
-		if pA.appearanceBuf[i] != pB.appearanceBuf[i] {
-			t.Errorf("byte %d differs: sentinel=0x%02x explicit=0x%02x",
-				i, pA.appearanceBuf[i], pB.appearanceBuf[i])
-		}
+	// Bound, the same inventory is drawn.
+	p.appearanceInv = invs.Worn
+	p.generateAppearance(objs, invs, 0)
+	if !bytes.Contains(p.appearanceBuf, []byte{hi, lo}) {
+		t.Error("appearanceBuf missing the platebody after binding appearanceInv to the worn inventory")
 	}
 }
 
@@ -223,6 +191,7 @@ func TestGenerateAppearanceHighItemIdAdditive(t *testing.T) {
 	}
 
 	p, _ := newTestPlayer(t)
+	p.appearanceInv = invs.Worn // as buildappearance(worn) binds it
 	p.invs = map[int]*inventory.Inventory{
 		invs.Worn: inventory.FromType(invs.Configs[invs.Worn]),
 	}
