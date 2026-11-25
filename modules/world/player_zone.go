@@ -11,54 +11,47 @@ import (
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
-// writeFullFollows sends UpdateZoneFullFollows (client zone reset) followed
-// by a PartialFollows wrapper + synthesized per-entity messages replaying
-// every currently-active dynamic loc/obj in the zone. Entities transitioned
-// THIS tick are skipped — the Enclosed buffer already carries their change.
+// writeFullFollows sends UpdateZoneFullFollows, which resets the client's
+// copy of the zone to the map's defaults, and then replays what is
+// currently there: every obj this player may see and every loc that
+// differs from the map. Entities that changed THIS tick are skipped — the
+// tick's own zone events already carry them. TS Zone.writeFullFollows
+// (Zone.ts:133-164 @e1dea19f).
 //
-// Private drops are filtered by obj.ReceiverID against p.uid, matching TS
-// Engine-TS Zone.ts:138 (obj.receiver64 vs player.hash64). PublicReceiver
-// drops are visible to all observers.
+// The framing is TS's, as written:
 //
-// Loc replay mirrors TS Engine-TS Zone.ts:133-165 three-branch shape:
-//   - Despawn + IsActive → LOC_ADD_CHANGE
-//   - Respawn + !IsActive → LOC_DEL
-//   - Respawn + IsChanged() → LOC_ADD_CHANGE
+//   - Each obj that passes the filters gets its own UpdateZonePartialFollows
+//     in front of it. The header goes out before the obj's lifecycle and
+//     isActive are looked at (Zone.ts:143-148), so an obj that is not
+//     currently on the ground leaves a header with nothing after it.
+//   - Loc messages get no header at all (Zone.ts:150-163). They follow
+//     either the last obj's header or the UpdateZoneFullFollows itself; both
+//     name this zone, and the client keeps the zone it was last told.
+//
+// Private drops are filtered by obj.ReceiverID against p.uid (TS
+// obj.receiver64 vs player.hash64); PublicReceiver drops are visible to all.
 func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 	buf := packet.NewPacket(nil)
 	rsbuf.EncodeZoneFullFollows(buf, z.X, z.Z, p.originX, p.originZ)
 	p.writeOut(gameserver.OpUpdateZoneFullFollows, buf.Bytes())
 
-	hasMessages := false
-	ensureHeader := func() {
-		if hasMessages {
-			return
+	for _, obj := range z.Objs {
+		// Zone.ts:140-142 @e1dea19f: skip an obj whose lifecycle was set
+		// this tick (its own zone event covers it) or that belongs to
+		// someone else.
+		if obj.LastLifecycleTick == currentTick || (obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != p.uid) {
+			continue
 		}
 		hb := packet.NewPacket(nil)
 		rsbuf.EncodeZonePartialFollows(hb, z.X, z.Z, p.originX, p.originZ)
 		p.writeOut(gameserver.OpUpdateZonePartialFollows, hb.Bytes())
-		hasMessages = true
-	}
-
-	for _, obj := range z.Objs {
-		if obj.LastLifecycleTick == currentTick {
-			continue
+		// Zone.ts:144-148: two arms, DESPAWN and RESPAWN, both `&& isActive`
+		// and both writing the same ObjAdd.
+		if (obj.Lifecycle == entitypkg.LifecycleDespawn || obj.Lifecycle == entitypkg.LifecycleRespawn) && obj.IsActive {
+			pb := packet.NewPacket(nil)
+			rsbuf.EncodeObjAdd(pb, coordgrid.PackZoneCoord(obj.X, obj.Z), obj.Type, obj.Count)
+			p.writeOut(gameserver.OpObjAdd, pb.Bytes())
 		}
-		if obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != p.uid {
-			continue
-		}
-		// M30: gate on the stored obj.IsActive flag, mirroring TS Zone.ts:142-146
-		// (both the DESPAWN+isActive and RESPAWN+isActive arms emit ObjAdd, so the
-		// effective test is just isActive). The loc sibling below already reads the
-		// stored IsActive; the prior tick-derived CheckLifecycle(currentTick) read
-		// the same state indirectly but could diverge at transition-tick boundaries.
-		if !obj.IsActive {
-			continue
-		}
-		ensureHeader()
-		pb := packet.NewPacket(nil)
-		rsbuf.EncodeObjAdd(pb, coordgrid.PackZoneCoord(obj.X, obj.Z), obj.Type, obj.Count)
-		p.writeOut(gameserver.OpObjAdd, pb.Bytes())
 	}
 
 	for _, loc := range z.Locs {
@@ -66,20 +59,20 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 			continue
 		}
 		switch {
+		// A dynamic loc that is up.
 		case loc.Lifecycle == entitypkg.LifecycleDespawn && loc.IsActive:
-			ensureHeader()
 			pb := packet.NewPacket(nil)
 			rsbuf.EncodeLocAddChange(pb, coordgrid.PackZoneCoord(loc.X, loc.Z),
 				loc.Shape(), loc.Angle(), loc.Type())
 			p.writeOut(gameserver.OpLocAddChange, pb.Bytes())
+		// A map loc that is currently gone.
 		case loc.Lifecycle == entitypkg.LifecycleRespawn && !loc.IsActive:
-			ensureHeader()
 			pb := packet.NewPacket(nil)
 			rsbuf.EncodeLocDel(pb, coordgrid.PackZoneCoord(loc.X, loc.Z),
 				loc.Shape(), loc.Angle())
 			p.writeOut(gameserver.OpLocDel, pb.Bytes())
+		// A map loc that currently looks different.
 		case loc.Lifecycle == entitypkg.LifecycleRespawn && loc.IsChanged():
-			ensureHeader()
 			pb := packet.NewPacket(nil)
 			rsbuf.EncodeLocAddChange(pb, coordgrid.PackZoneCoord(loc.X, loc.Z),
 				loc.Shape(), loc.Angle(), loc.Type())
