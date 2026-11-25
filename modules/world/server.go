@@ -252,7 +252,9 @@ type Server struct {
 	npcs          [8192]*Npc
 	npcLoop       []*Npc
 	npcEventQueue []NpcEventRequest
-	nextNpcSlot   int
+	// lastUsedNpcSlot is the most recently registered nid (TS
+	// EntityList.lastUsedIndex); allocNpcSlot searches upwards from the next.
+	lastUsedNpcSlot int
 
 	// worldScriptQueue holds scripts suspended to the world tick. Each
 	// entry awaits its delay countdown, then re-enters ScriptRunner
@@ -814,12 +816,12 @@ func (s *Server) startWorldEventsSubscriber() {
 // `(npcType.members && this.members) || !npcType.members` reduces to:
 // skip iff npcType is members-only AND world is F2P.
 //
-// At 244 (pin 9aadcec4) the members gate (GameMap.ts:132) is applied AFTER
-// Npc construction which consumes getNextNid() (GameMap.ts:131). goscape's
-// analog is spawnBootNpc (npc_registry.go [gamemap-2]) which calls
-// allocNpcSlot() before invoking shouldSpawnNpc, so nids are consumed even
-// for gated-out members NPCs. shouldSpawnNpc itself is unchanged by the hoist
-// — it remains the gate predicate used at the post-alloc decision point.
+// At this pin the members gate (GameMap.ts:132 @3c16994c) is applied AFTER
+// the Npc is constructed with getNextNid() (GameMap.ts:131). goscape's analog
+// is spawnBootNpc (npc_registry.go [gamemap-2]), which calls allocNpcSlot()
+// before shouldSpawnNpc. Looking the nid up does not consume it (TS
+// EntityList.next is a pure search), so a gated-out members NPC leaves no
+// gap in the nid sequence.
 //
 // The tile F2P gate (GameMap.ts:122-124) is already enforced upstream in
 // pkg/gamemap/load.go's loadNPCs and stays orthogonal to this gate.

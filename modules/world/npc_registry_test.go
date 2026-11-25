@@ -823,7 +823,7 @@ func TestRemoveNpc_DespawnLifecycle_SlotReusable(t *testing.T) {
 	s.npcLoop = append(s.npcLoop, n1)
 	n1.lifecycle = NpcLifecycleDespawn
 
-	s.nextNpcSlot = 1 // force allocator to start at slot 1
+	s.lastUsedNpcSlot = 0 // allocator searches upwards from slot 1
 	s.removeNpc(n1, -1)
 	s.compactNpcLoop()
 
@@ -902,8 +902,9 @@ func TestAddNpcAt_WritesLifecycleTick(t *testing.T) {
 func TestAddNpcAt_RegistryFull_ReturnsErrNpcsFull(t *testing.T) {
 	typ := &objtype.NpcType{ID: 1, Size: 1}
 	s := newServerForAddNpcAt(t, typ)
-	// Fill all slots 1..N-1 (slot 0 stays nil per allocator convention).
-	for i := 1; i < len(s.npcs); i++ {
+	// Fill every nid, 0..npcListSize-1 (TS NpcList has indexPadding 0, so
+	// nid 0 is a real id).
+	for i := range npcListSize {
 		s.npcs[i] = &Npc{nid: i, typeId: 1}
 	}
 	w := worldVarsView{s: s}
@@ -938,21 +939,24 @@ func TestAddNpcAt_PopulatesSizeBlockWalkMoveRestrict(t *testing.T) {
 	}
 }
 
-// TestSpawnLoopNidGap pins rev-244 B3 gamemap-2: on a non-members world the
-// nid allocator must advance for every valid NpcType in the spawn list —
-// including members-only NPCs that are gated out — so that the nid sequence
-// has gaps where members NPCs were skipped. This mirrors TS
-// GameMap.loadNpcs:131-134 (pin 9aadcec4) which hoists `new Npc(...,
-// World.getNextNid(), ...)` ABOVE the members gate.
+// TestSpawnLoopNidNoGap pins the nid sequence of the boot spawn loop on a
+// non-members world to TS GameMap.loadNpcs (GameMap.ts:131-134 @3c16994c).
+// TS constructs the Npc with World.getNextNid() above the members gate, but
+// getNextNid is EntityList.next — a pure search — and an id is only taken
+// when World.addNpc stores the npc. A skipped members-only NPC is never
+// stored, so the next spawn is given the same nid: there is no gap.
+//
+// Observed by running this pin's EntityList.ts under a JS runtime:
+// next() → 1, set(1); next() → 2 (npc not added); next() → 2, set(2).
+//
+// This test used to assert the opposite (a gap, "nid consumed for the
+// skipped NPC"). That was a property of goscape's old allocator, which
+// advanced a cursor on every call, not of TS.
 //
 // Fixture: three spawns in order — F2P, members-only, F2P — on a non-members
-// world. The first F2P NPC gets nid N; the members NPC is skipped (gate) but
-// its nid N+1 is consumed; the second F2P NPC gets nid N+2.
-//
-// FAIL expected under 225-style gate-before-alloc (members skip → no nid
-// consumed → third NPC gets N+1). PASS after 244 hoist (nid consumed for
-// skipped members NPC → third NPC gets N+2).
-func TestSpawnLoopNidGap(t *testing.T) {
+// world. The first F2P NPC gets nid N, the members NPC is skipped, and the
+// second F2P NPC gets nid N+1.
+func TestSpawnLoopNidNoGap(t *testing.T) {
 	s := newTestServer(t)
 
 	f2pTyp := &objtype.NpcType{
@@ -969,10 +973,6 @@ func TestSpawnLoopNidGap(t *testing.T) {
 	worldMembers := false
 	spawns := []*objtype.NpcType{f2pTyp, membersTyp, f2pTyp}
 
-	// Call spawnBootNpc — the 244-faithful helper that implements the hoisted
-	// nid-consumption loop. Under pre-hoist (225-style) code this helper does
-	// not exist and the inline loop in server.go gates before allocating; the
-	// test therefore fails until the hoist is applied.
 	var registered []*Npc
 	for _, typ := range spawns {
 		n, err := s.spawnBootNpc(typ, int(typ.ConfigType.ID), 100, 100, 0, worldMembers)
@@ -991,11 +991,74 @@ func TestSpawnLoopNidGap(t *testing.T) {
 	firstNid := registered[0].nid
 	thirdNid := registered[1].nid
 
-	// The gap: members NPC consumed nid firstNid+1, so the second F2P NPC
-	// must be at firstNid+2 — NOT firstNid+1 (which would mean no gap).
-	wantThirdNid := firstNid + 2
+	// No gap: the skipped members NPC was never stored, so its nid is still
+	// free and the second F2P NPC takes it.
+	wantThirdNid := firstNid + 1
 	if thirdNid != wantThirdNid {
-		t.Errorf("third NPC nid: got %d, want %d — members-skipped NPC must consume nid %d (244 hoist [gamemap-2])",
-			thirdNid, wantThirdNid, firstNid+1)
+		t.Errorf("third NPC nid: got %d, want %d — a members-skipped NPC must not consume a nid (TS EntityList.next reserves nothing)",
+			thirdNid, wantThirdNid)
 	}
+}
+
+// TestAllocNpcSlot_MatchesTSEntityList pins the nid allocator to TS
+// EntityList.next / set (entity/EntityList.ts:22-35, 61-76) for NpcList
+// (size 8191 at this pin, indexPadding 0).
+func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
+	typ := &objtype.NpcType{ID: 7}
+	reg := func(s *Server, nid int) {
+		s.registerNpcSlot(nid, NewNpc(nid, 7, 100, 100, 0, typ))
+	}
+
+	t.Run("first id is 1, then ascending", func(t *testing.T) {
+		s := newTestServer(t)
+		for want := 1; want <= 3; want++ {
+			got := s.allocNpcSlot()
+			if got != want {
+				t.Fatalf("alloc #%d: got %d, want %d", want, got, want)
+			}
+			reg(s, got)
+		}
+	})
+
+	t.Run("search starts after the last REGISTERED id, not at the lowest free one", func(t *testing.T) {
+		s := newTestServer(t)
+		reg(s, 1)
+		reg(s, 2)
+		reg(s, 3)
+		s.npcs[1] = nil // despawned: id 1 is free again
+		if got := s.allocNpcSlot(); got != 4 {
+			t.Errorf("got %d, want 4 (lastUsedIndex+1, id 1 is only reused after a wrap)", got)
+		}
+	})
+
+	t.Run("8191 is never allocated; the search wraps to 0", func(t *testing.T) {
+		s := newTestServer(t)
+		reg(s, npcListSize-1) // 8190, the highest id
+		got := s.allocNpcSlot()
+		if got != 0 {
+			t.Fatalf("after the highest id: got %d, want 0 (wrap to indexPadding)", got)
+		}
+		reg(s, got)
+		if got := s.allocNpcSlot(); got != 1 {
+			t.Errorf("after 0: got %d, want 1", got)
+		}
+		if npcListSize-1 >= rsbuf.NpcTerminator {
+			t.Errorf("highest nid %d must be below the NPC_INFO terminator %d", npcListSize-1, rsbuf.NpcTerminator)
+		}
+	})
+
+	t.Run("full list reports -1", func(t *testing.T) {
+		s := newTestServer(t)
+		filler := NewNpc(0, 7, 100, 100, 0, typ)
+		for i := range npcListSize {
+			s.npcs[i] = filler
+		}
+		if got := s.allocNpcSlot(); got != -1 {
+			t.Errorf("full: got %d, want -1", got)
+		}
+		// The array has one spare element (index 8191); it must stay unused.
+		if s.npcs[npcListSize] != nil {
+			t.Error("index 8191 was written")
+		}
+	})
 }
