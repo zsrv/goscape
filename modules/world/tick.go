@@ -489,6 +489,20 @@ func (s *Server) processLogins() {
 		// (player_load_integration_test.go) and the RPC site by
 		// TestCallPlayerLoginRPC_* (login_client_test.go).
 
+		// TS World.onLoginMessage (World.ts:1947-1959 @3c16994c): on a
+		// non-members world a save that puts the player outside the
+		// free-to-play area is moved to Lumbridge —
+		// `player.teleport(3221, 3219, 0)`. A MEMBER in that position was
+		// already turned away with reply 17 before the login reply
+		// (handleLogin), so in practice this is the non-member case; it is
+		// not conditioned on membership because once login-OK has been sent
+		// relocating is the only way left to keep anyone out of the members
+		// area. The player is in no zone yet and tele/jump are forced just
+		// below, so assigning the coordinates is all teleport() would add.
+		if !s.cfg.NodeMembers && s.gamemap != nil && !s.gamemap.IsFreeToPlay(p.x, p.z) {
+			p.x, p.z, p.level = f2pLoginFallbackX, f2pLoginFallbackZ, 0
+		}
+
 		p.masks |= MaskAppearance
 
 		// First-tick PlayerInfo must emit a teleport block so the client can

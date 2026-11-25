@@ -5,6 +5,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
@@ -238,4 +239,149 @@ func TestValidSAVBytesRoundTrips(t *testing.T) {
 		}
 		t.Fatalf("LoadSave: %v", err)
 	}
+}
+
+// savAt returns a valid SAV whose position is (x, z, level).
+func savAt(t *testing.T, x, z, level int) []byte {
+	t.Helper()
+	p, invTypes := newTestPlayerForLoadSave(t)
+	p.x, p.z, p.level = x, z, level
+	return p.Save(invTypes, nil)
+}
+
+// f2pTestServer returns a non-members world whose free-to-play area is the
+// single zone containing (3221, 3219) — Lumbridge.
+func f2pTestServer(t *testing.T) *Server {
+	t.Helper()
+	s := newTestServer(t)
+	s.cfg.NodeMembers = false
+	s.gamemap = gamemap.New(discardLogger())
+	s.gamemap.SetMembers(false)
+	s.gamemap.SetFreeMapForTest(f2pLoginFallbackX, f2pLoginFallbackZ)
+	return s
+}
+
+func TestSaveCoord(t *testing.T) {
+	sav := savAt(t, 2957, 3215, 1)
+	x, z, level, ok := saveCoord(sav)
+	if !ok || x != 2957 || z != 3215 || level != 1 {
+		t.Errorf("saveCoord(valid): got (%d,%d,%d,%v), want (2957,3215,1,true)", x, z, level, ok)
+	}
+	// It must agree with what LoadSave decodes.
+	p, invTypes := newTestPlayerForLoadSave(t)
+	if err := LoadSave(p, sav, invTypes, nil); err != nil {
+		t.Fatalf("LoadSave: %v", err)
+	}
+	if p.x != x || p.z != z || p.level != level {
+		t.Errorf("LoadSave position (%d,%d,%d) != saveCoord (%d,%d,%d)", p.x, p.z, p.level, x, z, level)
+	}
+
+	if _, _, _, ok := saveCoord(nil); ok {
+		t.Error("saveCoord(empty save): ok=true, want false (new player bootstrap)")
+	}
+	bad := append([]byte(nil), sav...)
+	bad[0] ^= 0xff // wrong magic
+	if _, _, _, ok := saveCoord(bad); ok {
+		t.Error("saveCoord(bad magic): ok=true, want false")
+	}
+	if _, _, _, ok := saveCoord(sav[:6]); ok {
+		t.Error("saveCoord(truncated): ok=true, want false")
+	}
+}
+
+// TestSaveInMembersAreaOnFreeWorld pins the condition of TS World.ts:1947 —
+// `!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)`.
+func TestSaveInMembersAreaOnFreeWorld(t *testing.T) {
+	membersTile := savAt(t, 2957, 3215, 0) // Falador-ish; not in the test free map
+	freeTile := savAt(t, f2pLoginFallbackX, f2pLoginFallbackZ, 0)
+
+	s := f2pTestServer(t)
+	c := &client{server: s}
+
+	c.savePayload = membersTile
+	if !c.saveInMembersAreaOnFreeWorld() {
+		t.Error("free world, save on a members tile: got false, want true")
+	}
+	c.savePayload = freeTile
+	if c.saveInMembersAreaOnFreeWorld() {
+		t.Error("free world, save on a free tile: got true, want false")
+	}
+	c.savePayload = nil
+	if c.saveInMembersAreaOnFreeWorld() {
+		t.Error("free world, new player (empty save): got true, want false")
+	}
+
+	s.cfg.NodeMembers = true
+	c.savePayload = membersTile
+	if c.saveInMembersAreaOnFreeWorld() {
+		t.Error("members world: got true, want false (the check is for free worlds only)")
+	}
+}
+
+// TestForceLogoutLoginSession pins the `player_force_logout` the world sends
+// when it turns away a session the login server had accepted (TS
+// World.ts:1952-1955).
+func TestForceLogoutLoginSession(t *testing.T) {
+	s := f2pTestServer(t)
+	fake := newFakeLoginClient()
+	s.loginClient = fake
+	s.cfg.NodeID = 7
+	s.cfg.NodeProfile = "main"
+	c := &client{server: s}
+
+	c.forceLogoutLoginSession("some_user")
+
+	select {
+	case req := <-fake.forceLogoutReqs:
+		if req.GetUsername() != "some_user" || req.GetNodeId() != 7 || req.GetProfile() != "main" {
+			t.Errorf("PlayerForceLogout request: got %+v", req)
+		}
+	default:
+		t.Fatal("PlayerForceLogout was not called")
+	}
+}
+
+// TestProcessLogins_F2PWorldRelocatesMembersAreaSave pins the non-member half
+// of TS World.ts:1947-1959: on a non-members world a save outside the
+// free-to-play area is loaded at Lumbridge (`player.teleport(3221, 3219, 0)`).
+func TestProcessLogins_F2PWorldRelocatesMembersAreaSave(t *testing.T) {
+	_, invTypes := newTestPlayerForLoadSave(t)
+
+	login := func(t *testing.T, s *Server, sav []byte) *Player {
+		t.Helper()
+		s.invTypes = invTypes
+		p, conn := newTestPlayer(t)
+		p.client.server = s
+		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+		p.client.savePayload = sav
+		p.username = "test"
+		go io.Copy(io.Discard, conn)
+		s.playersMu.Lock()
+		s.newPlayers = append(s.newPlayers, p)
+		s.playersMu.Unlock()
+		s.processLogins()
+		return p
+	}
+
+	t.Run("members-area save on a free world moves to Lumbridge", func(t *testing.T) {
+		p := login(t, f2pTestServer(t), savAt(t, 2957, 3215, 1))
+		if p.x != f2pLoginFallbackX || p.z != f2pLoginFallbackZ || p.level != 0 {
+			t.Errorf("position: got (%d,%d,%d), want (%d,%d,0)", p.x, p.z, p.level, f2pLoginFallbackX, f2pLoginFallbackZ)
+		}
+	})
+	t.Run("free-area save on a free world is left alone", func(t *testing.T) {
+		p := login(t, f2pTestServer(t), savAt(t, f2pLoginFallbackX+1, f2pLoginFallbackZ+1, 0))
+		if p.x != f2pLoginFallbackX+1 || p.z != f2pLoginFallbackZ+1 {
+			t.Errorf("position: got (%d,%d), want (%d,%d)", p.x, p.z, f2pLoginFallbackX+1, f2pLoginFallbackZ+1)
+		}
+	})
+	t.Run("members world never relocates", func(t *testing.T) {
+		s := f2pTestServer(t)
+		s.cfg.NodeMembers = true
+		s.gamemap.SetMembers(true)
+		p := login(t, s, savAt(t, 2957, 3215, 1))
+		if p.x != 2957 || p.z != 3215 || p.level != 1 {
+			t.Errorf("position: got (%d,%d,%d), want (2957,3215,1)", p.x, p.z, p.level)
+		}
+	})
 }
