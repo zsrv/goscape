@@ -16,11 +16,20 @@ import (
 // matching TS Zone.addLoc (Zone.ts:226). duration > 0 schedules
 // a despawn-revert via NonPathing.SetLifeCycle, which Registers the
 // loc in s.locObjTracker for per-tick processing.
+//
+// The footprint passed to ChangeLocCollision here and in ChangeLoc,
+// RemoveLoc and RevertLoc is the LocType's — TS `type.length, type.width`
+// with the type looked up from the loc's CURRENT id (World.ts:1337-1448
+// @e1dea19f) — not the Loc entity's own Width/Length, which are fixed at
+// construction from the type it was created as. They differ once a loc is
+// changed to a type of another size (a 1x1 loc swapped for a 2x2 one, or
+// the reverse): goscape then blocked or freed the wrong set of tiles, and
+// on the way back removed a footprint it had never added.
 func (s *Server) AddLoc(loc *entitypkg.Loc, duration int) {
 	if s.gamemap != nil && s.locTypes != nil {
 		if lt := s.locTypeOrNil(loc.Type()); lt != nil && lt.BlockWalk {
 			s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
-				loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
+				lt.Length, lt.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
 		}
 	}
 	z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
@@ -49,14 +58,14 @@ func (s *Server) ChangeLoc(loc *entitypkg.Loc, typ, shape, angle, duration int) 
 	if loc.IsActive && s.gamemap != nil && s.locTypes != nil {
 		if oldLt := s.locTypeOrNil(loc.Type()); oldLt != nil && oldLt.BlockWalk {
 			s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), oldLt.BlockRange,
-				loc.Length, loc.Width, oldLt.Active, loc.X, loc.Z, loc.Level, false)
+				oldLt.Length, oldLt.Width, oldLt.Active, loc.X, loc.Z, loc.Level, false)
 		}
 	}
 	loc.Change(typ, shape, angle)
 	if s.gamemap != nil && s.locTypes != nil {
 		if newLt := s.locTypeOrNil(typ); newLt != nil && newLt.BlockWalk {
 			s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), newLt.BlockRange,
-				loc.Length, loc.Width, newLt.Active, loc.X, loc.Z, loc.Level, true)
+				newLt.Length, newLt.Width, newLt.Active, loc.X, loc.Z, loc.Level, true)
 		}
 	}
 	z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
@@ -82,7 +91,7 @@ func (s *Server) RemoveLoc(loc *entitypkg.Loc, duration int) {
 	if s.gamemap != nil && s.locTypes != nil {
 		if lt := s.locTypeOrNil(loc.Type()); lt != nil && lt.BlockWalk {
 			s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
-				loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, false)
+				lt.Length, lt.Width, lt.Active, loc.X, loc.Z, loc.Level, false)
 		}
 	}
 	z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)

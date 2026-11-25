@@ -1106,6 +1106,10 @@ type ActiveLoc interface {
 	Shape() int                // shape (0..22 valid range); consumed by LOC_SHAPE
 	Layer() int                // shape's render layer (0..3); consumed by LOC_ADD same-layer search (NAI-86)
 	Active() bool              // mirrors entity.Loc.IsActive (zone-managed); consumed by MAP_LOCADDUNSAFE WALL-only inactive-skip (NAI-114)
+	// Dims returns the loc ENTITY's own width and length (TS loc.width /
+	// loc.length), fixed when the loc was created — not its current
+	// LocType's. Consumed by the MAP_LOCADDUNSAFE / MAP_LOC footprint loop.
+	Dims() (width, length int)
 }
 
 // ActiveObj is the surface that OBJ_* and AI_APOBJ/AI_OPOBJ handlers
