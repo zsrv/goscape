@@ -34,6 +34,30 @@ func (p *Player) ExactMove(sX, sZ, eX, eZ, begin, finish, dir int) {
 	p.exactFinish = finish
 	p.exactDir = dir
 	p.masks |= rsbuf.MaskExactMove
+
+	// TS Player.exactMove (Player.ts:2033-2038 @9aadcec4) then puts the
+	// player on the end tile:
+	//
+	//	// todo: interpolate over time? instant teleport? verify with true tile on osrs
+	//	this.x = endX;
+	//	this.z = endZ;
+	//	this.lastStepX = this.x - 1;
+	//	this.lastStepZ = this.z;
+	//	this.tele = true;
+	//
+	// goscape set the mask fields and stopped, so the client slid the player
+	// to the end of the move while the server still had them at the start:
+	// the next step, interaction or zone update was computed from the wrong
+	// tile. At this pin it is a bare coordinate write, NOT teleport() — no
+	// level change, no focus, and no refreshZonePresence, so the zone the
+	// player is listed in and their collision tile are left as they were
+	// until the next movement refreshes them, as in TS here. (The 274 pin
+	// replaced these five lines with `this.teleport(endX, endZ, this.level)`.)
+	p.x = eX
+	p.z = eZ
+	p.lastStepX = p.x - 1
+	p.lastStepZ = p.z
+	p.tele = true
 }
 
 func (p *Player) FaceCoord(x, z int) {

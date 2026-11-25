@@ -583,3 +583,49 @@ func TestProcessValidateDistanceWalked_ExactMoveGate(t *testing.T) {
 		t.Error("EXACT_MOVE player: jump=true, want false (gate must skip it)")
 	}
 }
+
+// TestExactMove_MovesPlayerToEndTile pins TS Player.exactMove
+// (Player.ts:2023-2039 @9aadcec4): after the exact-move fields and the
+// EXACT_MOVE mask are set, the player is put on the END tile with
+// lastStep = (x - 1, z) and tele = true. goscape's ExactMove used to leave
+// the coordinate alone. It is a plain coordinate write at this pin, so the
+// level is untouched.
+func TestExactMove_MovesPlayerToEndTile(t *testing.T) {
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	p := newPlayer(c)
+	p.client.server = s
+	p.x, p.z, p.level = 3200, 3300, 1
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	p.masks = 0
+	p.tele = false
+
+	const sX, sZ = 3200, 3300
+	const eX, eZ = 3205, 3308
+	const begin, finish, dir = 11, 22, 3
+
+	p.ExactMove(sX, sZ, eX, eZ, begin, finish, dir)
+
+	if p.x != eX || p.z != eZ || p.level != 1 {
+		t.Errorf("player coord after ExactMove: got (%d,%d,%d), want END (%d,%d,1)", p.x, p.z, p.level, eX, eZ)
+	}
+	if p.lastStepX != eX-1 || p.lastStepZ != eZ {
+		t.Errorf("lastStep: got (%d,%d), want (%d,%d)", p.lastStepX, p.lastStepZ, eX-1, eZ)
+	}
+	if !p.tele {
+		t.Error("tele flag: got false, want true")
+	}
+	if p.exactStartX != sX || p.exactStartZ != sZ || p.exactEndX != eX || p.exactEndZ != eZ {
+		t.Errorf("exact start/end: got (%d,%d)->(%d,%d), want (%d,%d)->(%d,%d)",
+			p.exactStartX, p.exactStartZ, p.exactEndX, p.exactEndZ, sX, sZ, eX, eZ)
+	}
+	if p.exactBegin != begin || p.exactFinish != finish || p.exactDir != dir {
+		t.Errorf("exact cycle/dir: got (begin=%d,finish=%d,dir=%d), want (%d,%d,%d)",
+			p.exactBegin, p.exactFinish, p.exactDir, begin, finish, dir)
+	}
+	if p.masks&MaskExactMove == 0 {
+		t.Error("masks: EXACT_MOVE bit not set")
+	}
+}
