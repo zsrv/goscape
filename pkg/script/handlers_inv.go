@@ -217,6 +217,16 @@ func handleInvFreeSpace(s *ScriptState) error {
 //   - Otherwise (non-stackable), overflow = max(0, count -
 //     (freeSlots - (capacity - size))). `size` is a caller-supplied
 //     max-reserved-slot count.
+//
+// Each branch has exactly ONE Math.max(0, …), around the whole expression
+// (Player.ts:1604, 1645). In the non-stackable branch the usable-slot term
+// `freeSlots - (capacity - size)` is NOT clamped on its own, so when the
+// reservation exceeds the free slots it goes negative and the result is
+// LARGER than count: 5 free of 28 with size 10 and count 1 is 1 - (5 - 18)
+// = 14, not 1. INV_ITEMSPACE only tests the result against 0, but
+// INV_ITEMSPACE2 pushes it, and it does not range-check size at all
+// (InvOps.ts:307-320), so a negative size or one above the capacity reaches
+// here too; the sum then wraps through pushInt's toInt32 like any other int.
 func invItemSpaceRemaining(s *ScriptState, inv *inventory.Inventory, obj, count, size int) int {
 	var ot *objtype.ObjType
 	if s.Configs != nil {
@@ -251,18 +261,12 @@ func invItemSpaceRemaining(s *ScriptState, inv *inventory.Inventory, obj, count,
 		if total == 0 && free == 0 && !stockObj {
 			return count
 		}
-		room := max(inventory.StackLimit-total, 0)
-		rem := max(count-room, 0)
-		return rem
+		// Player.ts:1604 — Math.max(0, count - (STACK_LIMIT - invTotal)).
+		return max(0, count-(inventory.StackLimit-total))
 	}
 
-	// Non-stackable: size is a reserved-slot count. If size >=
-	// capacity, no reservation. If size < capacity, only
-	// (free - (capacity - size)) slots are usable for this obj.
-	free := inv.FreeSlotCount()
-	avail := max(free-(inv.Capacity-size), 0)
-	rem := max(count-avail, 0)
-	return rem
+	// Player.ts:1606 — Math.max(0, count - (invFreeSpace - (invSize - size))).
+	return max(0, count-(inv.FreeSlotCount()-(inv.Capacity-size)))
 }
 
 // handleInvItemSpace (INV_ITEMSPACE) pops [inv, obj, count, size] and
