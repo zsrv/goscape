@@ -93,7 +93,7 @@ func TestPlayerIterator_PassesFilter_LineOfWalk_AdmitsClear(t *testing.T) {
 func TestPlayerIterator_NilLookup_NextReturnsFalse(t *testing.T) {
 	t.Parallel()
 	it := NewHuntAllPlayerIterator(nil, nil, 0, 0, 3200, 3200, 8, objtype.HuntVisOff)
-	p, ok := it.Next()
+	p, ok, _ := it.Next(noTick)
 	if ok || p != nil {
 		t.Errorf("nil lookup: got (%v, %t), want (nil, false)", p, ok)
 	}

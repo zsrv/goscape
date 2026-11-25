@@ -57,6 +57,7 @@ func handleLocFindAllZone(s *ScriptState) error {
 	if s.LocOps == nil {
 		return nil
 	}
+	s.locIterator.Close() // release the walk being replaced
 	s.locIterator = NewZoneLocIterator(s.LocOps, s.World.CurrentTick(), level, x, z)
 	return nil
 }
@@ -65,9 +66,10 @@ func handleLocFindAllZone(s *ScriptState) error {
 // LocIterator and either sets active_loc + pushes 1 on hit, or pushes 0
 // on miss / nil-iterator. Mirrors TS LocOps.ts:102-112.
 //
-// Stale-iterator semantics: mirror NPC_FINDNEXT (handlers_npc.go:778-795)
-// — return error on stale; existing runtime path catches and clears the
-// active script (parallel to npc_script.go:167-172).
+// Stale-iterator semantics: as NPC_FINDNEXT — the error comes from
+// LocIterator.Next, only when the iterator is used in a later tick AND the
+// zone still has a valid loc to offer (ScriptIterators.ts:321-323; see
+// ErrOldIterator). An exhausted iterator in a later tick pushes 0.
 //
 // Pointer-set: setActiveLocSlot threads IntOperand 0/1 to choose
 // primary/secondary slot per TS state.pointerAdd(ActiveLoc[intOperand]).
@@ -81,10 +83,10 @@ func handleLocFindNext(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	if it.Stale(s.World.CurrentTick()) {
-		return fmt.Errorf("LOC_FINDNEXT: tried to use an old iterator. Create a new iterator instead.")
+	loc, ok, err := it.Next(s.World.CurrentTick())
+	if err != nil {
+		return fmt.Errorf("LOC_FINDNEXT: %w", err)
 	}
-	loc, ok := it.Next()
 	if !ok {
 		s.PushInt(0)
 		return nil

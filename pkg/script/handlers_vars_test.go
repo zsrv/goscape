@@ -130,6 +130,10 @@ func (m *mockWorld) ZoneObjs(level, zoneX, zoneZ int) []ActiveObj {
 	return nil
 }
 
+func (m *mockWorld) ZoneObjCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveObj] {
+	return lazySliceCursor(func() []ActiveObj { return nil })
+}
+
 // NAI-162 B1: default no-op stub for MAP_INDOORS test fixture. Tests
 // exercising MAP_INDOORS override via handlers_server_test.go mockWorld
 // embedding or a dedicated type.

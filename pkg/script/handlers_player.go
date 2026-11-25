@@ -1373,6 +1373,7 @@ func handleHuntAll(s *ScriptState) error {
 	if s.PlayerLookup == nil {
 		return nil
 	}
+	s.closeHuntIterator() // release the walk being replaced
 	s.huntIterator = NewHuntAllPlayerIterator(
 		s.PlayerLookup, s.LineValidator, s.World.CurrentTick(),
 		level, x, z, distance, checkVis,
@@ -1386,8 +1387,8 @@ func handleHuntAll(s *ScriptState) error {
 //
 // TS drives next() BEFORE checking instanceof Player (ServerOps.ts:64-73):
 // an exhausted iterator's done-branch pushes 0 regardless of the iterator
-// type; only a YIELDED non-Player value trips the instanceof throw.
-// Stale-before-Next stays per iterator_state_pattern.md element 3.
+// type; only a YIELDED non-Player value trips the instanceof throw. The
+// old-iterator throw comes from inside next() (see ErrOldIterator).
 //
 // Active-player slot is selected by intOperand: 0 → Self + PtrActivePlayer,
 // 1 → Self2 + PtrActivePlayer2.
@@ -1405,10 +1406,13 @@ func handleHuntNext(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	case *PlayerIterator:
-		if it.Stale(s.World.CurrentTick()) {
-			return fmt.Errorf("HUNTNEXT: tried to use an old iterator. Create a new iterator instead.")
+		// The stale error comes from inside the scan, only in a later tick
+		// with a valid player still to offer (ScriptIterators.ts:78-81;
+		// ErrOldIterator).
+		p, ok, err := it.Next(s.World.CurrentTick())
+		if err != nil {
+			return fmt.Errorf("HUNTNEXT: %w", err)
 		}
-		p, ok := it.Next()
 		if !ok {
 			s.PushInt(0)
 			return nil
@@ -1426,10 +1430,11 @@ func handleHuntNext(s *ScriptState) error {
 		// TS drives next() BEFORE the instanceof guard (ServerOps.ts:64-73):
 		// an exhausted iterator pushes 0 (done-branch short-circuits before
 		// instanceof); only a YIELDED wrong-type value trips the throw.
-		if it.Stale(s.World.CurrentTick()) {
-			return fmt.Errorf("HUNTNEXT: tried to use an old iterator. Create a new iterator instead.")
+		_, ok, err := it.Next(s.World.CurrentTick())
+		if err != nil {
+			return fmt.Errorf("HUNTNEXT: %w", err)
 		}
-		if _, ok := it.Next(); !ok {
+		if !ok {
 			s.PushInt(0)
 			return nil
 		}

@@ -1,6 +1,8 @@
 package script
 
 import (
+	"errors"
+
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
@@ -16,19 +18,42 @@ const (
 	NpcIteratorHuntAll // NAI-35-T3: distance-bounded with active huntvis filter
 )
 
-// NpcIterator is the script-VM iterator state for the NPC_FIND iterator
-// family (NPC_FINDALL / NPC_FINDALLANY / NPC_FINDALLZONE). Mirrors TS
-// NpcIterator at ScriptIterators.ts:297-363.
+// ErrOldIterator is what a script iterator reports when it is asked for
+// another element in a later tick than the one it was created in AND there is
+// another element to give. TS throws it from inside the generator loop, i.e.
+// only once the zone has produced a next valid entity (ScriptIterators.ts:
+// 80-82, 208-210, 271-273, 331-333, 342-344, 379-381, 401-403):
 //
-// Lifetime: single-tick. Created by FINDALL*; consumed by FINDNEXT.
-// Stale() check at FINDNEXT compares creationTick to World.CurrentTick();
-// on mismatch, handler returns error → existing npc_script.go:167-172
-// log-warn + ClearActiveScript path runs (mirrors TS throw-on-stale at
-// ScriptIterators.ts:332,343).
+//	for (const npc of World.gameMap.getZone(...).getAllNpcsSafe(true)) {
+//	    if (World.currentTick > this.tick) {
+//	        throw new Error('[NpcIterator] tried to use an old iterator. Create a new iterator instead.');
+//	    }
+//
+// An iterator that is already exhausted, or whose remaining entities are all
+// gone or invalid, is NOT an error in a later tick: next() just reports done
+// and `*_findnext` pushes 0. The check also sits BEFORE the distance / line of
+// sight / type filters, so in a later tick any valid entity left anywhere in
+// the scan trips it, whether or not it would have been returned.
+var ErrOldIterator = errors.New("tried to use an old iterator. Create a new iterator instead.")
+
+// NpcIterator is the script-VM iterator state for the NPC_FIND iterator
+// family (NPC_FINDALL / NPC_FINDALLANY / NPC_FINDALLZONE / NPC_HUNTALL, and
+// the scans inside NPC_FINDEXACT / NPC_HUNT). Mirrors TS NpcIterator at
+// ScriptIterators.ts:239-305 and NpcHuntAllCommandIterator at 176-237.
+//
+// It is a generator over LIVE zone state, like the TS one: the zone scan
+// order is fixed at construction, but each zone's npc list is only opened
+// when the scan reaches it and is then walked through a ZoneCursor, so what
+// the script does to the zone between two npc_findnext calls is seen (see
+// ZoneCursor for exactly how).
+//
+// Lifetime: one tick, enforced the TS way — see ErrOldIterator. After that
+// error, as after exhaustion, the iterator is finished for good (a JS
+// generator that threw is done).
 //
 // Ownership: held by ScriptState.npcIterator. Nil = no active iterator.
-// No termination-path cleanup needed: Aborted/Finished drops state;
-// NpcSuspended carries iterator, but Stale() on resume catches stale use.
+// Close releases the open zone cursor; ScriptState closes the iterator it
+// replaces and Release closes whatever is left.
 type NpcIterator struct {
 	mode         NpcIteratorMode
 	creationTick int
@@ -60,9 +85,12 @@ type NpcIterator struct {
 	curZoneX, curZoneZ int
 	started            bool
 
-	// Intra-zone snapshot (lazy: filled on zone-entry)
-	zoneNpcs []ActiveNpc
-	zoneIdx  int
+	// zone is the live walk over the npc list of the zone at
+	// (curZoneX, curZoneZ); nil between zones. Opened on zone entry.
+	zone ZoneCursor[ActiveNpc]
+	// done is set once the scan has run off its last zone, thrown
+	// ErrOldIterator, or been closed. A finished iterator stays finished.
+	done bool
 
 	// configs is the cache-loaded NpcType/LocType/etc. provider used by
 	// passesFilter's HuntAll-mode op[1] gate (TS ScriptIterators.ts:274-280).
@@ -72,12 +100,10 @@ type NpcIterator struct {
 	configs Configs
 }
 
-// Stale reports whether the iterator was created in a prior tick.
-// FINDNEXT handler MUST check this before calling Next. Mirrors TS
-// strict-greater-than at ScriptIterators.ts:332,343 (World.currentTick
-// > this.tick). Single-tick lifetime: any forward tick = stale; past
-// ticks are impossible in practice (caller is the script VM, which
-// can't go backwards) but per TS we don't flag them as stale.
+// Stale reports whether the iterator was created in a prior tick: the TS
+// comparison `World.currentTick > this.tick` (ScriptIterators.ts:213, 273, 284),
+// strictly greater. It is NOT by itself a reason to fail — Next applies it
+// only when it has a next valid npc in hand; see ErrOldIterator.
 func (it *NpcIterator) Stale(currentTick int) bool {
 	return currentTick > it.creationTick
 }
@@ -252,30 +278,102 @@ func NewHuntAllNpcIterator(lookup NpcLookup, lv LineValidator, configs Configs, 
 	}
 }
 
-// Next advances the iterator and returns the next matching NPC. Returns
-// (nil, false) on exhaustion. Caller must check Stale(currentTick) before
-// invoking Next when the single-tick lifetime invariant matters; FINDNEXT
-// handler does this. Mirrors TS NpcIterator.generator at
-// ScriptIterators.ts:328-362 (the for-of consumption shape).
-func (it *NpcIterator) Next() (ActiveNpc, bool) {
-	if it.lookup == nil {
-		return nil, false
+// Next resumes the scan and returns the next matching NPC, (nil, false, nil)
+// when there are no more, or ErrOldIterator. now is World.currentTick as it
+// is at this call. Mirrors one next() of the TS generator
+// (ScriptIterators.ts:270-304, 206-236):
+//
+//	for each zone of the scan, x descending then z descending:
+//	    for (const npc of zone.getAllNpcsSafe(true)) {   // live, valid when reached
+//	        if (World.currentTick > this.tick) throw ...   // before any filter
+//	        if (filtered out) continue;
+//	        yield npc;
+//	    }
+func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
+	if it.done || it.lookup == nil {
+		return nil, false, nil
 	}
 	for {
-		// Drain current intra-zone snapshot
-		for it.zoneIdx < len(it.zoneNpcs) {
-			npc := it.zoneNpcs[it.zoneIdx]
-			it.zoneIdx++
-			if it.passesFilter(npc) {
-				return npc, true
+		if it.zone == nil {
+			if !it.advanceZone() {
+				it.done = true
+				return nil, false, nil
+			}
+			it.zone = it.lookup.ZoneNpcCursor(it.level, it.curZoneX*8, it.curZoneZ*8)
+		}
+		npc, ok := it.zone.Next()
+		if !ok {
+			it.zone = nil
+			continue
+		}
+		if it.Stale(now) {
+			it.Close()
+			return nil, false, ErrOldIterator
+		}
+		if it.passesFilter(npc) {
+			return npc, true, nil
+		}
+	}
+}
+
+// Drain runs the rest of the scan through yield inside ONE instruction — the
+// TS `for (const npc of iterator) { ... }` of NPC_FIND, NPC_FINDCAT, NPC_HUNT
+// and NPC_FINDEXACT (NpcOps.ts:101, 299, 331; ServerOps.ts:92) — and leaves the iterator
+// finished, whether the scan ran out or yield returned false: a for-of that
+// is left early calls return() on the generator, so nothing can resume it.
+//
+// No script code runs between two elements of such a loop, so nothing can
+// change a zone while it is being walked, and reading each zone's valid npcs
+// in one go when the scan reaches it (NpcLookup.ZoneNpcs) is indistinguishable
+// from the live walk Next does. It is used here because it needs no
+// suspended cursor per zone.
+func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
+	if it.done || it.lookup == nil {
+		return nil
+	}
+	defer it.Close()
+	for {
+		if it.zone != nil {
+			// A zone already opened by Next: finish it through its cursor.
+			npc, ok := it.zone.Next()
+			if !ok {
+				it.zone = nil
+				continue
+			}
+			if it.Stale(now) {
+				return ErrOldIterator
+			}
+			if it.passesFilter(npc) && !yield(npc) {
+				return nil
+			}
+			continue
+		}
+		if !it.advanceZone() {
+			return nil
+		}
+		for _, npc := range it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8) {
+			if it.Stale(now) {
+				return ErrOldIterator
+			}
+			if it.passesFilter(npc) && !yield(npc) {
+				return nil
 			}
 		}
-		// Snapshot exhausted; advance zone cursor (or terminate)
-		if !it.advanceZone() {
-			return nil, false
-		}
-		it.zoneNpcs = it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8)
-		it.zoneIdx = 0
+	}
+}
+
+// Close finishes the iterator and releases its open zone walk. It is what a
+// JS for-of does to the generator when the loop is left early (it calls
+// return()), and what replacing or dropping the iterator must do here.
+// Idempotent; nil-safe.
+func (it *NpcIterator) Close() {
+	if it == nil {
+		return
+	}
+	it.done = true
+	if it.zone != nil {
+		it.zone.Close()
+		it.zone = nil
 	}
 }
 

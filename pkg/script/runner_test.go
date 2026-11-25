@@ -1218,6 +1218,14 @@ func (m *mockNpcLookup) ZoneNpcs(level, zoneX, zoneZ int) []ActiveNpc {
 	return m.byZone[mockZoneKey(level, zoneX, zoneZ)]
 }
 
+// ZoneNpcCursor walks whatever ZoneNpcs returns at the first Next (so the
+// call counters above still count one zone read per zone the iterator opens).
+// It is not a live walk; the live contract is tested against liveZone in
+// script_iterator_live_test.go.
+func (m *mockNpcLookup) ZoneNpcCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveNpc] {
+	return lazySliceCursor(func() []ActiveNpc { return m.ZoneNpcs(level, zoneX, zoneZ) })
+}
+
 func (m *mockNpcLookup) FindNpcByUID(uid int) ActiveNpc {
 	m.byUIDCalls++
 	m.lastArgs = []int{uid}
