@@ -28,10 +28,13 @@ func ToBase37(s string) uint64 {
 		}
 	}
 
-	for l != 0 && l%37 == 0 {
-		l /= 37
-	}
-
+	// No trailing-zero strip at this pin. TS toBase37 (util/JString.ts:1-22
+	// @3c16994c) returns the accumulated value as it is; the
+	// `while (l % 37n === 0n && l !== 0n) l /= 37n` loop that the 225 pin
+	// has, and that 254 brings back, is absent from 244 and 245.2. A name
+	// that ends in a character outside [A-Za-z0-9] ("bob_", "bob-")
+	// therefore encodes to a multiple of 37, which FromBase37 reports as
+	// "invalid_name" — goscape, with the loop, read "bob_" as "bob".
 	return l
 }
 
