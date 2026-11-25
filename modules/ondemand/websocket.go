@@ -51,9 +51,10 @@ import (
 // getIp (web.ts:16-24) is the first entry of `cf-connecting-ip`, else of
 // `x-forwarded-for`; with neither header TS uses the socket's own address
 // (`?? ws.remoteAddress`). The net.Conn handed to the world reports that
-// address from RemoteAddr — it is what the login request and the session
-// logs read. TS itself notes that trusting the header is not safe when the
-// origin is reachable directly.
+// address from RemoteAddr — it is what the login rate limits
+// (World.ts:2107, 2164 @e1dea19f), the login request and the logs read. TS
+// itself notes that trusting the header is not safe when the origin is
+// reachable directly.
 //
 // # Message size
 //
