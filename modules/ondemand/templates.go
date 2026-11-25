@@ -6,9 +6,11 @@ import (
 	"html/template"
 )
 
-// templatesFS embeds the rs2.cgi HTML bootstrap templates. They are ports of
-// Engine-TS's view/client.ejs and view/java.ejs to Go html/template syntax
-// (EJS <%= var %> -> {{.Var}}); see rs2cgi.go for the request dispatch.
+// templatesFS embeds the rs2.cgi HTML bootstrap templates. They are
+// Engine-TS's view/client.ejs and view/java.ejs @9aadcec4 with the EJS
+// substitutions rewritten for Go html/template (<%= var %> -> {{.Var}}, and
+// the `<% if (per_deployment_token) { %>` block as `{{if .Token}}`) and
+// nothing else changed. See rs2cgi.go for the request dispatch.
 //
 //go:embed templates/client.html templates/java.html
 var templatesFS embed.FS

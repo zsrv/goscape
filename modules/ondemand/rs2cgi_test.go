@@ -85,8 +85,10 @@ func TestRs2CgiJavaTemplate(t *testing.T) {
 	// html/template renders unquoted attrs with quoted values, so we check for
 	// the value-substring rather than the exact tag form.
 	for _, want := range []string{
-		"archive=loader.jar",
-		"code=loader.class",
+		// view/java.ejs:11 @9aadcec4. This test used to pin loader.jar /
+		// loader.class, an older pin's applet.
+		"archive=rs2client.jar",
+		"code=jagex2.client.Client.class",
 		`name=portoff`,
 		`name=nodeid`,
 		`name=free`,
@@ -224,5 +226,49 @@ func TestRs2CgiTryParseIntFallback(t *testing.T) {
 	body, _ := io.ReadAll(rr.Body)
 	if !strings.Contains(string(body), "new Client( 10 ,  0 ,  true )") {
 		t.Errorf("expected lowmem fallback to 0; body=%s", body)
+	}
+}
+
+// TestRs2CgiPagesAre765x503 pins the game area size of both client pages
+// against Engine-TS @9aadcec4: view/client.ejs draws a 765x503 canvas
+// (`<canvas id="canvas" width="765" height="503">`, the #canvas CSS rule and
+// the size selector's arithmetic, including its max-width line) and
+// view/java.ejs embeds the applet at `width=765 height=503`, loading
+// rs2client.jar / jagex2.client.Client.class. goscape's templates were an
+// older pin's: 789x532, and loader.jar / loader.class for the applet.
+func TestRs2CgiPagesAre765x503(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{NodeID: 10, Members: true, Debug: true, Port: 43594}}
+	page := func(query string) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/rs2.cgi"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /rs2.cgi%s: status %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+
+	client := page("")
+	for _, want := range []string{
+		`<canvas id="canvas" width="765" height="503">`,
+		"width: 765px;",
+		"height: 503px;",
+		"canvas.style.width = (765 * parseInt(size)) + 'px';",
+		"canvas.style.height = (503 * parseInt(size)) + 'px';",
+		"let maxWidth = ((window.innerHeight - 120) / 503) * 765;",
+	} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client page missing %q", want)
+		}
+	}
+	java := page("?plugin=1")
+	if want := "<applet name=app width=765 height=503 archive=rs2client.jar code=jagex2.client.Client.class MAYSCRIPT>"; !strings.Contains(java, want) {
+		t.Errorf("java page missing %q", want)
+	}
+	for name, body := range map[string]string{"client": client, "java": java} {
+		for _, old := range []string{"789", "532", "loader", "image-rendering"} {
+			if strings.Contains(body, old) {
+				t.Errorf("%s page still mentions %s", name, old)
+			}
+		}
 	}
 }

@@ -341,3 +341,16 @@ func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
 		t.Fatalf("status = 200, want 404; body = %q (old .mid or archive path still active?)", body)
 	}
 }
+
+// TestRootHandler_RootIs404 pins TS web.ts:50-62 @9aadcec4: a request for /
+// that is not a WebSocket upgrade gets `new Response(null, { status: 404 })`.
+// (The 302 to /rs2.cgi belongs to a later pin.)
+func TestRootHandler_RootIs404(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
+	rr := httptest.NewRecorder()
+	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rr.Code)
+	}
+}
