@@ -78,53 +78,55 @@ func TestNameMapLoadDirFiltersEmpties(t *testing.T) {
 	}
 }
 
-// TestLoadPack_CRNormalization pins the TS 244 behaviour of loadPack
-// (NameMap.ts:19-34): ALL \r are stripped before splitting, so a
-// mid-line \r is removed from the line content rather than preserved.
-//
-// Fixture: "0=alpha\r\n1\r2=beta"
-//   - \r\n pair → normal line ending → "0=alpha", "12=beta" (mid-line \r stripped)
-//   - id 0 → "alpha", id 12 → "beta"
-//
-// Before fix (TrimSuffix \r only): line "1\r2=beta" keeps \r →
-// strconv.Atoi("1\r2") fails → "beta" never stored.
-// After  fix: "12=beta" → id=12, name="beta". The fix mirrors TS's
-//
-//	.replace(/\r/g,'')
-func TestLoadPack_CRNormalization(t *testing.T) {
+// TestLoadPack_LoneCR pins loadPack at the rev-274 pin (NameMap.ts:18-32 @
+// 2e3bcf43): 'ascii' decoding and split(/\r?\n/), so a lone \r stays in
+// the line. "1\r2=beta" then has the id text "1\r2", which is not an array
+// index (TS sets a named property), so only id 0 is loaded. (The rev-244
+// pin stripped every \r, and this test used to expect id 12 = "beta".)
+func TestLoadPack_LoneCR(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.pack")
-	// Bytes: "0=alpha\r\n1\r2=beta"
 	if err := os.WriteFile(p, []byte("0=alpha\r\n1\r2=beta"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got := LoadPack(p)
-	if len(got) < 13 {
-		t.Fatalf("want len >= 13 (id 12 present), got len=%d: %v", len(got), got)
-	}
-	if got[0] != "alpha" {
-		t.Errorf("got[0] = %q, want %q", got[0], "alpha")
-	}
-	if got[12] != "beta" {
-		t.Errorf("got[12] = %q, want %q (mid-line \\r must be stripped)", got[12], "beta")
+	if want := []string{"alpha"}; !slices.Equal(got, want) {
+		t.Fatalf("LoadPack = %q, want %q", got, want)
 	}
 }
 
-// TestLoadOrder_CRNormalization pins NameMap.ts:4-15 at 244: ALL \r
-// are stripped. A mid-line \r in a numeric line makes the parse fail
-// under the old split(/\r?\n/) contract but succeeds after the fix.
-//
-// Fixture: "1\r2\n3"  →  after strip: "12\n3"  →  [12, 3]
-// Before fix: "1\r2" is not a valid int → only [3].
-func TestLoadOrder_CRNormalization(t *testing.T) {
+// TestLoadOrder_LenientLines pins loadOrder (NameMap.ts:4-14 @ 2e3bcf43):
+// split(/\r?\n/), empty lines dropped, parseInt per line — so "1\r2" is 1
+// and "12 " is 12. (This test used to pin the rev-244 strip-every-\r
+// behaviour: "1\r2\n3" → [12, 3].)
+func TestLoadOrder_LenientLines(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.order")
-	if err := os.WriteFile(p, []byte("1\r2\n3"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("1\r2\n3\r\n\n12 \n 7 // seven\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got := LoadOrder(p)
-	want := []int{12, 3}
+	want := []int{1, 3, 12, 7}
 	if !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v (mid-line \\r must be stripped)", got, want)
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// TestNameMapReaders_ASCII pins the 'ascii' decoding of the NameMap.ts
+// readers: a UTF-8 "é" (C3 A9) in a pack name reads as "C)".
+func TestNameMapReaders_ASCII(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.pack")
+	if err := os.WriteFile(p, []byte("0=caf\xc3\xa9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ClearFsCache()
+	if got, want := LoadPack(p), []string{"cafC)"}; !slices.Equal(got, want) {
+		t.Errorf("LoadPack = %q, want %q", got, want)
+	}
+	var lines []string
+	NameMapLoadDir(dir, ".pack", func(src []string, _, _ string) { lines = src })
+	if want := []string{"0=cafC)"}; !slices.Equal(lines, want) {
+		t.Errorf("NameMapLoadDir = %q, want %q", lines, want)
 	}
 }

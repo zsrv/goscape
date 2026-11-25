@@ -196,53 +196,51 @@ func TestListFilesExtFiltersByExtension(t *testing.T) {
 	}
 }
 
-// TestLoadFile_CRNormalization pins the TS 244 behaviour of
-// readTextNormalize (Parse.ts:6-12): ALL \r in the file content are
-// stripped before splitting on \n, so a mid-line \r (not part of a
-// \r\n pair) is removed from the line content rather than preserved.
-//
-// Fixture: "x\ry\nz"
-//
-//	Before fix (split /\r?\n/ / TrimSuffix \r): lines = ["x\ry", "z"]
-//	After  fix (.replace(/\r/g,'').split('\n')):  lines = ["xy", "z"]
-func TestLoadFile_CRNormalization(t *testing.T) {
+// TestLoadFile_LineSplit pins loadFile at the rev-274 pin (Parse.ts:7-13 @
+// 2e3bcf43): fs.readFileSync(path, 'utf8').split(/\r?\n/). Only \n and \r\n separate
+// lines; a \r anywhere else is line content. (The rev-244 pin stripped
+// every \r first, and this test used to pin that: "x\ry\nz" → ["xy","z"].)
+func TestLoadFile_LineSplit(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.txt")
-	// Write literal bytes: 'x', CR(0x0D), 'y', LF(0x0A), 'z'
-	if err := os.WriteFile(p, []byte("x\ry\nz"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("x\ry\r\nz\n\rw\r"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ClearFsCache()
-	lines := LoadFile(p)
-	if len(lines) != 2 {
-		t.Fatalf("want 2 lines, got %d: %q", len(lines), lines)
-	}
-	if lines[0] != "xy" {
-		t.Errorf("lines[0] = %q, want %q (mid-line \\r must be stripped)", lines[0], "xy")
-	}
-	if lines[1] != "z" {
-		t.Errorf("lines[1] = %q, want %q", lines[1], "z")
+	got := LoadFile(p)
+	want := []string{"x\ry", "z", "\rw\r"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("LoadFile = %q, want %q", got, want)
 	}
 }
 
-// TestReadTextNormalize_CRNormalization pins the readTextNormalize helper
-// (Parse.ts:6-12): missing file returns "", present file has all \r stripped.
-func TestReadTextNormalize_CRNormalization(t *testing.T) {
-	// Missing file → empty string.
-	got := readTextNormalize("/nonexistent/__cr_norm_test__.txt")
-	if got != "" {
-		t.Fatalf("missing file: want %q, got %q", "", got)
-	}
-
-	// Present file: "a\rb\r\nc" → all \r stripped → "ab\nc"
-	dir := t.TempDir()
-	p := filepath.Join(dir, "cr2.txt")
-	if err := os.WriteFile(p, []byte("a\rb\r\nc"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got = readTextNormalize(p)
-	const want = "ab\nc"
-	if got != want {
+// TestSplitLinesReadline pins the node:readline line split that drives
+// readConfigs (PackShared.ts:147): a lone \r, U+2028 and U+2029 end a line
+// as \n and \r\n do, and a trailing terminator adds no empty last line.
+// Expectation produced with readline.createInterface under Node 24.
+func TestSplitLinesReadline(t *testing.T) {
+	got := splitLinesReadline("a=1\rb=2\r\nc=3\u2028d=4\n\re=5\u0085f=6")
+	want := []string{"a=1", "b=2", "c=3", "d=4", "", "e=5\u0085f=6"}
+	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+	for in, want := range map[string][]string{
+		"":         {},
+		"a":        {"a"},
+		"a\n":      {"a"},
+		"a\n\n":    {"a", ""},
+		"a\r\n\rb": {"a", "", "b"},
+	} {
+		if got := splitLinesReadline(in); !slices.Equal(got, want) {
+			t.Errorf("splitLinesReadline(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestDecodeASCII pins Node's 'ascii' decoding (bit 7 cleared per byte),
+// which NameMap.ts passes for .if, .order, .pack and .constant files.
+func TestDecodeASCII(t *testing.T) {
+	if got, want := decodeASCII([]byte("caf\xc3\xa9=\x80\xff")), "cafC)=\x00\x7f"; got != want {
+		t.Fatalf("decodeASCII = %q, want %q", got, want)
 	}
 }

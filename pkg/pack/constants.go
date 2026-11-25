@@ -17,14 +17,24 @@ type Constants map[string]string
 
 // LoadConstants walks <srcDir>/scripts recursively for *.constant
 // files, parses `name=value` lines, and returns the aggregated map.
-// Blank lines (including whitespace-only) and lines starting with `//`
-// are skipped. A leading `^` on a name is stripped. Duplicate names
-// across all files error.
+//
+// This is a literal port of loadConstants (PackShared.ts:265-290 @
+// 2e3bcf43), which reads through NameMap.loadDir — 'ascii' decoding,
+// empty lines dropped — and then, per line:
+//   - a line starting with `//` is skipped (no trimming first: an indented
+//     comment or a whitespace-only line is NOT skipped and fails the next
+//     rule);
+//   - the line is split on every `=` and must have exactly two parts, else
+//     "Bad constant declaration on line: <line>" — so a value cannot
+//     contain `=`;
+//   - both parts are trimmed, one leading `^` is dropped from the name;
+//   - a repeated name is "Duplicate constant found: <name>".
+//
+// An inline `// comment` after the value is part of the value here (the
+// compiler-side loader, which reads through loadDirExtFull, strips it).
 //
 // Missing <srcDir>/scripts directory returns an empty map without
 // error.
-//
-// TS source: tools/pack/config/PackShared.ts:262-289.
 func LoadConstants(srcDir string) (Constants, error) {
 	c := Constants{}
 	scriptsDir := filepath.Join(srcDir, "scripts")
@@ -32,28 +42,23 @@ func LoadConstants(srcDir string) (Constants, error) {
 		return c, nil
 	}
 	var outerErr error
-	LoadDirExt(scriptsDir, ".constant", func(lines []string, file string) {
+	NameMapLoadDir(scriptsDir, ".constant", func(lines []string, _, _ string) {
 		if outerErr != nil {
 			return
 		}
-		for _, raw := range lines {
-			line := strings.TrimSpace(raw)
-			if len(line) == 0 || strings.HasPrefix(line, "//") {
+		for _, line := range lines {
+			if line == "" || strings.HasPrefix(line, "//") {
 				continue
 			}
-			name, value, ok := strings.Cut(line, "=")
-			if !ok {
-				outerErr = fmt.Errorf("bad constant declaration in %s: %s", file, line)
+			parts := strings.Split(line, "=")
+			if len(parts) != 2 {
+				outerErr = fmt.Errorf("bad constant declaration on line: %s", line)
 				return
 			}
-			name = strings.TrimPrefix(strings.TrimSpace(name), "^")
-			value = strings.TrimSpace(value)
-			if name == "" {
-				outerErr = fmt.Errorf("empty constant name in %s: %s", file, line)
-				return
-			}
+			name := strings.TrimPrefix(strings.TrimSpace(parts[0]), "^")
+			value := strings.TrimSpace(parts[1])
 			if _, dup := c[name]; dup {
-				outerErr = fmt.Errorf("duplicate constant in %s: %s", file, name)
+				outerErr = fmt.Errorf("duplicate constant found: %s", name)
 				return
 			}
 			c[name] = value
