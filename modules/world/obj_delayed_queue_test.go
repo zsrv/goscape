@@ -117,8 +117,8 @@ func TestObjDelayedQueue_DurationDrainsToServerAddObj(t *testing.T) {
 	if got := len(s.objDelayedQueue); got != 0 {
 		t.Errorf("post-drain queue len got %d, want 0", got)
 	}
-	if got, want := obj.LifecycleTick, s.currentTick+wantDuration; got != want {
-		t.Errorf("obj.LifecycleTick after drain: got %d, want %d (currentTick+duration)", got, want)
+	if got, want := obj.LifecycleTick, wantDuration; got != want {
+		t.Errorf("obj.LifecycleTick after drain: got %d, want %d (the duration, as a countdown)", got, want)
 	}
 }
 
