@@ -58,7 +58,7 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	}
 
 	// TS InvButtonHandler.ts (244): delayed check is AFTER all validation gates
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -137,7 +137,7 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 		return nil
 	}
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		// do nothing; revert the client visual — TS InvButtonDHandler.ts (244)
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
 		return nil

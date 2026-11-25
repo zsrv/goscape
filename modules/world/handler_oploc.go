@@ -30,7 +30,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 	s := p.client.server
 
 	// Gate 1: delayed — no clearPendingAction. TS OpLocHandler.ts:14-17 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		emitOpLocGate(s, p, "delayed", op, -1, -1, -1)
 		sendUnsetMapFlag(p)
 		return nil
@@ -157,7 +157,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed — no clearPendingAction. TS OpLocTHandler.ts:14-17 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -249,7 +249,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed — no clearPendingAction. TS OpLocUHandler.ts:16-19 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}

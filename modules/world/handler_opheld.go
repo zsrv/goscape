@@ -86,7 +86,7 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 
 	// Gate 6: delayed check AFTER all validation. TS OpHeldHandler.ts:37-39 (244).
 	// Rejected without calling clearPendingAction.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -235,7 +235,7 @@ func handleOpHeldT(p *Player, payload []byte) error {
 	}
 
 	// Gate 6: delayed check AFTER all validation. TS OpHeldTHandler.ts:35-37 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
@@ -338,7 +338,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 
 	// Gate 2: delayed is checked FIRST in 244, before component validation.
 	// TS OpHeldUHandler.ts:14-16 (244). No clearPendingAction.
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 
