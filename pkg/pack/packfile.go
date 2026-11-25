@@ -2,9 +2,11 @@ package pack
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -170,19 +172,100 @@ func (pf *PackFile) Save() error {
 	if err := os.MkdirAll(packDir, 0o755); err != nil {
 		return err
 	}
-	ids := make([]int, 0, len(pf.Pack))
-	for id := range pf.Pack {
-		ids = append(ids, id)
+	return os.WriteFile(filepath.Join(packDir, pf.Type+".pack"), []byte(pf.content()), 0o644)
+}
+
+// content renders the pack file text Save writes.
+func (pf *PackFile) content() string {
+	ids := slices.Sorted(maps.Keys(pf.Pack))
+	lines := make([]string, len(ids))
+	for i, id := range ids {
+		lines[i] = strconv.Itoa(id) + "=" + pf.Pack[id]
 	}
-	sort.Ints(ids)
-	var buf strings.Builder
-	for _, id := range ids {
-		buf.WriteString(strconv.Itoa(id))
-		buf.WriteByte('=')
-		buf.WriteString(pf.Pack[id])
-		buf.WriteByte('\n')
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// saveIfChanged is Save for the validators. At this pin TS PackFileBase.save()
+// rewrites the file unconditionally (fs.writeFileSync, PackFileBase.ts); the
+// content is the same either way, and leaving an identical file alone keeps
+// its mtime stable for goscape's own up-to-date checks.
+func (pf *PackFile) saveIfChanged() error {
+	path := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")
+	if cur, err := os.ReadFile(path); err == nil && string(cur) == pf.content() {
+		return nil
 	}
-	return os.WriteFile(filepath.Join(packDir, pf.Type+".pack"), []byte(buf.String()), 0o644)
+	return pf.Save()
+}
+
+// validateFilesPack ports validateFilesPack (tools/pack/PackFile.ts:18-52
+// @2e3bcf43): load the pack, and when verify is set require every source
+// file `<name><ext>` under paths to have an id line, then re-save the pack
+// in canonical form. At this pin TS runs the check on every build.
+func validateFilesPack(paths []string, ext string, verify bool) Validator {
+	return func(pf *PackFile) error {
+		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
+			return err
+		}
+		if verify {
+			for _, path := range paths {
+				for _, file := range ListFilesExt(path, ext) {
+					name := sourceBaseName(file, ext)
+					if _, ok := pf.Names[name]; !ok {
+						return fmt.Errorf("%s: %s is missing an ID line, you may need to edit %s/pack/%s.pack",
+							pf.Type, name, pf.SrcDir, pf.Type)
+					}
+				}
+			}
+			// TS L40-46: the reverse "was not found on your disk" check is
+			// commented out upstream (it would only have warned).
+		}
+		return pf.saveIfChanged()
+	}
+}
+
+// validateImagePack ports validateImagePack (tools/pack/PackFile.ts:54-83
+// @2e3bcf43). Files in a `meta` directory need no id line, but their
+// basenames still count as present for the reverse check. That reverse
+// check is gated on BUILD_VERIFY_PACK in TS (default true,
+// Environment.ts:100); goscape has no such switch and always runs it.
+func validateImagePack(path, ext string) Validator {
+	return func(pf *PackFile) error {
+		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
+			return err
+		}
+		files := ListFilesExt(path, ext)
+		fileNames := make(map[string]struct{}, len(files))
+		for _, file := range files {
+			fileNames[sourceBaseName(file, ext)] = struct{}{}
+		}
+		for _, file := range files {
+			dir, _, _ := strings.CutLast(file, "/")
+			if _, parent, _ := strings.CutLast(dir, "/"); parent == "meta" {
+				continue
+			}
+			name := sourceBaseName(file, ext)
+			if _, ok := pf.Names[name]; !ok {
+				return fmt.Errorf("%s: %s is missing an ID line, you may need to edit %s/pack/%s.pack",
+					pf.Type, name, pf.SrcDir, pf.Type)
+			}
+		}
+		// pack.names is a Set in pack-file line order; report the
+		// lowest-id orphan (same reasoning as ValidateConfigPackNames).
+		for _, id := range slices.Sorted(maps.Keys(pf.Pack)) {
+			name := pf.Pack[id]
+			if _, ok := fileNames[name]; !ok {
+				return fmt.Errorf("%s: %s was not found on your disk, you may need to edit %s/pack/%s.pack",
+					pf.Type, name, pf.SrcDir, pf.Type)
+			}
+		}
+		return pf.saveIfChanged()
+	}
+}
+
+// sourceBaseName strips the directory and the extension from a listed
+// source path (TS: substring(lastIndexOf('/') + 1) then drop ext.length).
+func sourceBaseName(file, ext string) string {
+	return strings.TrimSuffix(file[strings.LastIndexByte(file, '/')+1:], ext)
 }
 
 // GetByID returns the name at id, or "" if absent.

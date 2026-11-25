@@ -18,6 +18,8 @@ func TestPackLocRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=furniture\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "seq.pack"), "0=idle\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "texture.pack"), "0=wood\n")
+	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:75-81).
+	writeFile(t, filepath.Join(srcDir, "textures", "wood.png"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "param.pack"), "0=flammable\n")
 
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.param"), "[flammable]\ntype=int\ndefault=0\n")

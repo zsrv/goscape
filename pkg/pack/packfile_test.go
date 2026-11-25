@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewPackFileMissingNoError(t *testing.T) {
@@ -370,5 +371,125 @@ func TestValidateConfigPackNames_MultiOrphanDeterministic(t *testing.T) {
 		if !strings.Contains(err.Error(), "zz_orphan") {
 			t.Fatalf("iteration %d: error must report the lowest-id orphan (id 1, zz_orphan); got: %v", i, err)
 		}
+	}
+}
+
+// validatorFixture writes a pack file plus source files and returns the
+// source root.
+func validatorFixture(t *testing.T, packType, packContent string, files ...string) string {
+	t.Helper()
+	srcDir := t.TempDir()
+	writeFile(t, filepath.Join(srcDir, "pack", packType+".pack"), packContent)
+	for _, f := range files {
+		writeFile(t, filepath.Join(srcDir, f), "")
+	}
+	ClearFsCache()
+	return srcDir
+}
+
+// TestRegistry_FilesPackMissingIDLine pins validateFilesPack
+// (PackFile.ts:18-52): a source file with no id line fails the pack for the
+// verified families, with the TS message.
+func TestRegistry_FilesPackMissingIDLine(t *testing.T) {
+	for _, tc := range []struct {
+		packType string
+		ensure   func(*Registry) (*PackFile, error)
+		file     string
+	}{
+		{"model", (*Registry).EnsureModel, "models/sub/extra.ob2"},
+		{"animset", (*Registry).EnsureAnimSet, "models/extra.anim"},
+		{"midi", (*Registry).EnsureMidi, "songs/extra.mid"},
+		{"midi", (*Registry).EnsureMidi, "jingles/extra.mid"},
+		{"synth", (*Registry).EnsureSynth, "synth/a/extra.synth"},
+	} {
+		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
+		_, err := tc.ensure(NewPackRegistry(srcDir))
+		want := tc.packType + ": extra is missing an ID line, you may need to edit " + srcDir + "/pack/" + tc.packType + ".pack"
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", tc.file, err, want)
+		}
+	}
+}
+
+// TestRegistry_FilesPackUnverifiedFamilies pins verify=false for anim,
+// base and map (PackFile.ts:194,280,292): unlisted sources are accepted.
+func TestRegistry_FilesPackUnverifiedFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		packType string
+		ensure   func(*Registry) (*PackFile, error)
+		file     string
+	}{
+		{"anim", (*Registry).EnsureAnim, "models/extra.frame"},
+		{"base", (*Registry).EnsureBase, "models/extra.base"},
+		{"map", (*Registry).EnsureMap, "maps/extra.jm2"},
+	} {
+		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
+		pf, err := tc.ensure(NewPackRegistry(srcDir))
+		if err != nil || pf.GetByName("known") != 0 {
+			t.Errorf("%s: pf=%v err=%v, want the pack loaded without error", tc.packType, pf, err)
+		}
+	}
+}
+
+// TestRegistry_FilesPackWithoutValidation pins that a plain Registry (the
+// TS unpack tools' validator-less `new PackFile('model')`) does not
+// validate sources.
+func TestRegistry_FilesPackWithoutValidation(t *testing.T) {
+	srcDir := validatorFixture(t, "model", "0=known\n", "models/extra.ob2")
+	if _, err := (&Registry{SrcDir: srcDir}).EnsureModel(); err != nil {
+		t.Fatalf("EnsureModel on a plain Registry: %v", err)
+	}
+}
+
+// TestRegistry_ImagePack pins validateImagePack (PackFile.ts:54-83): files
+// under a `meta` directory need no id line but count as present on disk,
+// and a pack name with no file is rejected.
+func TestRegistry_ImagePack(t *testing.T) {
+	srcDir := validatorFixture(t, "texture", "0=door\n1=tiled\n",
+		"textures/door.png", "textures/meta/tiled.png", "textures/meta/unlisted.png")
+	if _, err := NewPackRegistry(srcDir).EnsureTexture(); err != nil {
+		t.Fatalf("EnsureTexture: %v", err)
+	}
+
+	srcDir = validatorFixture(t, "texture", "0=door\n", "textures/door.png", "textures/extra.png")
+	_, err := NewPackRegistry(srcDir).EnsureTexture()
+	want := "texture: extra is missing an ID line, you may need to edit " + srcDir + "/pack/texture.pack"
+	if err == nil || err.Error() != want {
+		t.Errorf("unlisted file: err = %v, want %q", err, want)
+	}
+
+	srcDir = validatorFixture(t, "texture", "0=door\n1=gone\n2=also_gone\n", "textures/door.png")
+	_, err = NewPackRegistry(srcDir).EnsureTexture()
+	want = "texture: gone was not found on your disk, you may need to edit " + srcDir + "/pack/texture.pack"
+	if err == nil || err.Error() != want {
+		t.Errorf("orphan name: err = %v, want %q", err, want)
+	}
+}
+
+// TestRegistry_ValidatorSavesCanonicalPack pins the trailing pack.save()
+// (PackFile.ts:43,127): a validated pack is rewritten in canonical form,
+// and an already-canonical file is left untouched (writeFileIfChanged).
+func TestRegistry_ValidatorSavesCanonicalPack(t *testing.T) {
+	srcDir := validatorFixture(t, "model", "# comment\r\n2=b\r\n0=a\r\n")
+	path := filepath.Join(srcDir, "pack", "model.pack")
+	if _, err := NewPackRegistry(srcDir).EnsureModel(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "0=a\n2=b\n" {
+		t.Fatalf("pack file = %q, want canonical %q", got, "0=a\n2=b\n")
+	}
+
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	ClearFsCache()
+	if _, err := NewPackRegistry(srcDir).EnsureModel(); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(path)
+	if !info.ModTime().Equal(old) {
+		t.Errorf("canonical pack file was rewritten (mtime %v, want %v)", info.ModTime(), old)
 	}
 }
