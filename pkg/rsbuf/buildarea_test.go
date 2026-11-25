@@ -86,7 +86,7 @@ func TestBuildArea_GetNearbyPlayers_EmptyZoneMapReturnsEmpty(t *testing.T) {
 	ba := newBuildArea()
 	zm := newZoneMap()
 	var players [2048]*Player
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != 0 {
 		t.Errorf("empty zoneMap: got %v, want []", got)
 	}
@@ -103,7 +103,7 @@ func TestBuildArea_GetNearbyPlayers_WindowMath(t *testing.T) {
 	players[5].PID = 5
 	zm.Zone(96, 0, 96).AddPlayer(5)
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != 1 || got[0] != 5 {
 		t.Errorf("got %v, want [5]", got)
 	}
@@ -119,7 +119,7 @@ func TestBuildArea_GetNearbyPlayers_FiltersAlreadyTracked(t *testing.T) {
 	zm.Zone(100, 0, 100).AddPlayer(5)
 	ba.Players.Insert(5) // already tracked
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != 0 {
 		t.Errorf("already-tracked excluded; got %v, want []", got)
 	}
@@ -138,7 +138,7 @@ func TestBuildArea_GetNearbyPlayers_FiltersOutOfDistance(t *testing.T) {
 	players[5].PID = 5
 	zm.Zone(116, 0, 100).AddPlayer(5)
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != 0 {
 		t.Errorf("out-of-distance excluded; got %v, want []", got)
 	}
@@ -153,7 +153,7 @@ func TestBuildArea_GetNearbyPlayers_FiltersNegativePid(t *testing.T) {
 	players[5].PID = -1 // empty-slot marker
 	zm.Zone(100, 0, 100).AddPlayer(5)
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != 0 {
 		t.Errorf("pid=-1 excluded; got %v, want []", got)
 	}
@@ -168,7 +168,7 @@ func TestBuildArea_GetNearbyPlayers_FiltersSelf(t *testing.T) {
 	players[1].PID = 1
 	zm.Zone(100, 0, 100).AddPlayer(1)
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100) // self pid=1
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100) // self pid=1
 	if len(got) != 0 {
 		t.Errorf("self excluded; got %v, want []", got)
 	}
@@ -183,7 +183,7 @@ func TestBuildArea_GetNearbyPlayers_FiltersDifferentLevel(t *testing.T) {
 	players[5].PID = 5
 	zm.Zone(100, 1, 100).AddPlayer(5)
 
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100) // self at level 0
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100) // self at level 0
 	if len(got) != 0 {
 		t.Errorf("different-level excluded; got %v, want []", got)
 	}
@@ -200,7 +200,7 @@ func TestBuildArea_GetNearbyPlayers_RespectsPreferredCap(t *testing.T) {
 		players[i].PID = i
 		zm.Zone(100, 0, 100).AddPlayer(i)
 	}
-	got := ba.GetNearbyPlayers(&players, zm, 1, 100, 0, 100)
+	got := ba.GetNearbyPlayers(&players, nil, zm, 1, 100, 0, 100)
 	if len(got) != int(preferredPlayers) {
 		t.Errorf("cap respected: got len %d, want %d", len(got), preferredPlayers)
 	}

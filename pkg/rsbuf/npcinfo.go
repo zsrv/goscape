@@ -47,21 +47,26 @@ const (
 )
 
 // Encode produces the NpcInfo payload for `pid` as a fresh []byte
-// (no opcode/length prefix; caller wraps with OpNpcInfo).
-// Mirrors upstream NpcInfo::encode at info.rs:430-464.
+// (no opcode/length prefix; caller wraps with OpNpcInfo). TS
+// NpcInfoEncoder.encode (rsbuf/info.ts:278-302 @1d25566c).
 //
-// Signature divergences from upstream: same shape as PlayerInfo.Encode
-// (see playerinfo.go:299-308) — the players/grid/zoneMap/renderer args
-// upstream collapse into `b *Buf` + `renderer *Renderer`.
+// dx, dz and rebuild are the observer's movement since the last tick, as
+// for PlayerInfo.Encode. An observer that moved further than the npc view
+// distance on either axis, or changed level, drops every tracked npc
+// before encoding (info.ts:280-282).
 //
 // Returns nil if pid is out of range or slot is unpopulated.
-func (ni *NpcInfo) Encode(b *Buf, pid int32, renderer *Renderer) []byte {
+func (ni *NpcInfo) Encode(b *Buf, pid int32, dx, dz int, rebuild bool, renderer *Renderer) []byte {
 	if pid < 0 || int(pid) >= len(b.players) {
 		return nil
 	}
 	self := b.players[pid]
 	if self == nil {
 		return nil
+	}
+
+	if rebuild || dx > preferredViewDistance || dz > preferredViewDistance {
+		self.Build.rebuildNpcs()
 	}
 
 	ni.buf.Reset()
@@ -127,7 +132,7 @@ func (ni *NpcInfo) writeNpcs(b *Buf, self *Player, renderer *Renderer) {
 		other := b.npcs[nid]
 		otherPos := coordgrid.UnpackCoord(other.Coord)
 		if other.NID == -1 || other.Tele || otherPos.Level != selfPos.Level ||
-			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, int(preferredViewDistance)) ||
+			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, preferredViewDistance) ||
 			!other.Active {
 			ni.removeNpc(self, nid)
 			ni.decObservers(b, nid)
@@ -223,7 +228,7 @@ func (ni *NpcInfo) writeNewNpcs(b *Buf, self *Player, renderer *Renderer) {
 		if self.Build.Npcs.Contains(nid) {
 			continue
 		}
-		if self.Build.Npcs.Len() >= int(preferredNpcs) {
+		if self.Build.Npcs.Len() >= preferredNpcs {
 			return
 		}
 		other := b.npcs[nid]
