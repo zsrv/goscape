@@ -1,19 +1,53 @@
 package script
 
 import (
-	"errors"
 	"math"
 	"math/bits"
 	"math/rand/v2"
 )
 
-// bitMask returns a mask covering bits [start..end] inclusive.
-func bitMask(start, end int) int {
-	width := end - start + 1
-	if width <= 0 {
-		return 0
+// The bit ops below reproduce JavaScript's 32-bit integer semantics, because
+// TS NumberOps.ts computes them with JS operators on int32-valued numbers:
+// shift counts are taken mod 32 (`1 << 33 === 2`, `1 << -1 === -2147483648`)
+// and operands are narrowed to int32 first. Go shifts on a 64-bit int do
+// neither (a negative count panics), so every shift goes through these.
+
+// jsShl mirrors JS `a << n`: int32 operand, count masked to 5 bits.
+func jsShl(a, n int) int {
+	return int(int32(uint32(int32(a)) << (uint(n) & 31)))
+}
+
+// jsUshr mirrors JS `a >>> n`: uint32 operand, count masked to 5 bits. The
+// result is in [0, 2^32); PushInt narrows it the way pushInt's toInt32 does.
+func jsUshr(a, n int) int {
+	return int(uint32(int32(a)) >> (uint(n) & 31))
+}
+
+// jsBitRangeMask mirrors TS Numbers.ts MASK[width] (Numbers.ts:1, 46-54):
+// MASK[i] = toInt32(2^i - 1) for i in 0..32, so MASK[31] is 0x7fffffff and
+// MASK[32] is -1. ok=false stands for JS `undefined` — an index outside
+// 0..32 — which the callers treat exactly as the TS expression would
+// (`undefined << n` is 0; `value > undefined` is false).
+func jsBitRangeMask(width int) (mask int, ok bool) {
+	if width < 0 || width > 32 {
+		return 0, false
 	}
-	return ((1 << width) - 1) << start
+	if width == 32 {
+		return -1, true
+	}
+	return (1 << width) - 1, true
+}
+
+// jsSetBitRange mirrors TS Numbers.ts setBitRange: `num | (mask << startBit)`.
+func jsSetBitRange(num, startBit, endBit int) int {
+	mask, _ := jsBitRangeMask(endBit - startBit + 1)
+	return num | jsShl(mask, startBit)
+}
+
+// jsClearBitRange mirrors TS Numbers.ts clearBitRange: `num & ~(mask << startBit)`.
+func jsClearBitRange(num, startBit, endBit int) int {
+	mask, _ := jsBitRangeMask(endBit - startBit + 1)
+	return num &^ jsShl(mask, startBit)
 }
 
 // -- Comparison branches --
@@ -71,26 +105,27 @@ func handleMultiply(s *ScriptState) error {
 func handleDivide(s *ScriptState) error {
 	rhs := s.PopInt()
 	lhs := s.PopInt()
-	if rhs == 0 {
-		return errors.New("DIVIDE: division by zero")
-	}
-	// M15: TS DIVIDE (NumberOps.ts:26) is `pushInt(a / b)` → toInt32 truncates
-	// toward zero. Go's integer `/` truncates toward zero too (e.g. -7/2 = -3),
-	// so use it directly — the old floorDiv rounded toward -inf (-7/2 = -4).
-	s.PushInt(lhs / rhs)
+	// M15: TS DIVIDE (NumberOps.ts:26-30) is `pushInt(a / b)` — a float64
+	// quotient narrowed by toInt32, i.e. truncated toward zero (-7/2 = -3).
+	// A zero divisor is NOT an error in TS: a/0 is ±Infinity (NaN for 0/0) and
+	// toInt32 maps all three to 0, so the script carries on with 0. goscape
+	// used to abort the script here, which in production logs the player out.
+	// The float path also covers -2^31 / -1 (2^31 → toInt32 → -2^31).
+	s.PushInt(floatToInt32(float64(lhs) / float64(rhs)))
 	return nil
 }
 
 func handleModulo(s *ScriptState) error {
 	rhs := s.PopInt()
 	lhs := s.PopInt()
+	// M16: TS MODULO (NumberOps.ts:69-72) is `pushInt(n1 % n2)` — JS `%` is
+	// the truncated remainder (sign follows the dividend, e.g. -7 % 3 = -1),
+	// which Go's `%` matches. A zero divisor yields NaN in JS, which toInt32
+	// maps to 0 — TS does not abort, so neither does goscape.
 	if rhs == 0 {
-		return errors.New("MODULO: division by zero")
+		s.PushInt(0)
+		return nil
 	}
-	// M16: TS MODULO (NumberOps.ts:69) is `pushInt(n1 % n2)` — JS `%` is the
-	// truncated remainder (sign follows the dividend, e.g. -7 % 3 = -1). Go's
-	// `%` is identical; the old posMod returned a Euclidean-positive result
-	// (-7 mod 3 = 2).
 	s.PushInt(lhs % rhs)
 	return nil
 }
@@ -105,9 +140,15 @@ func handleAbs(s *ScriptState) error {
 }
 
 func handleAddPercent(s *ScriptState) error {
-	rhs := s.PopInt()
-	lhs := s.PopInt()
-	s.PushInt(lhs + (lhs*rhs)/100)
+	percent := s.PopInt()
+	num := s.PopInt()
+	// TS ADDPERCENT (NumberOps.ts:49-52) is `((num * percent) / 100 + num) | 0`:
+	// the fractional quotient is added to num BEFORE the truncation, so the
+	// SUM is truncated toward zero. Truncating the quotient first (the old
+	// `num + (num*percent)/100`) is off by one whenever the two terms have
+	// opposite signs and the quotient is fractional: addpercent(5, -10) is
+	// 4 in TS (trunc(4.5)), not 5.
+	s.PushInt(floatToInt32(float64(num)*float64(percent)/100 + float64(num)))
 	return nil
 }
 
@@ -117,13 +158,11 @@ func handleScale(s *ScriptState) error {
 	c := s.PopInt()
 	b := s.PopInt()
 	a := s.PopInt()
-	if b == 0 {
-		return errors.New("SCALE: division by zero")
-	}
-	// M17: TS SCALE (NumberOps.ts:124) is `pushInt((a * c) / b)` → toInt32
-	// truncates toward zero. Use Go integer division (truncating) rather than
-	// the old floorDiv (toward -inf).
-	s.PushInt((a * c) / b)
+	// M17: TS SCALE (NumberOps.ts:124-127) is `pushInt((a * c) / b)` — float64
+	// product and quotient, narrowed by toInt32 (truncation toward zero). As
+	// with DIVIDE, b == 0 is not an error in TS: the quotient is ±Infinity or
+	// NaN and toInt32 turns it into 0.
+	s.PushInt(floatToInt32(float64(a) * float64(c) / float64(b)))
 	return nil
 }
 
@@ -187,7 +226,11 @@ func floatToInt32(f float64) int {
 	if math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0
 	}
-	return int(int32(int64(math.Trunc(f))))
+	// ToInt32 is truncation followed by reduction mod 2^32. Reduce in float64
+	// first: a value at or beyond 2^63 does not fit an int64, and converting
+	// it directly is implementation-defined in Go (amd64 and arm64 disagree).
+	// math.Mod is exact, so the remainder is an integer in (-2^32, 2^32).
+	return int(int32(int64(math.Mod(math.Trunc(f), 1<<32))))
 }
 
 // -- Bitwise --
@@ -212,76 +255,104 @@ func handleBitCount(s *ScriptState) error {
 	return nil
 }
 
+// TS TESTBIT (NumberOps.ts:64-67): `value & (1 << bit) ? 1 : 0`.
 func handleTestBit(s *ScriptState) error {
 	bit := s.PopInt()
 	value := s.PopInt()
-	s.PushInt((value >> bit) & 1)
+	if value&jsShl(1, bit) != 0 {
+		s.PushInt(1)
+	} else {
+		s.PushInt(0)
+	}
 	return nil
 }
 
+// TS SETBIT (NumberOps.ts:54-57): `value | (1 << bit)`.
 func handleSetBit(s *ScriptState) error {
 	bit := s.PopInt()
 	value := s.PopInt()
-	s.PushInt(value | (1 << bit))
+	s.PushInt(value | jsShl(1, bit))
 	return nil
 }
 
+// TS CLEARBIT (NumberOps.ts:59-62): `value & ~(1 << bit)`.
 func handleClearBit(s *ScriptState) error {
 	bit := s.PopInt()
 	value := s.PopInt()
-	s.PushInt(value &^ (1 << bit))
+	s.PushInt(value &^ jsShl(1, bit))
 	return nil
 }
 
+// TS TOGGLEBIT (NumberOps.ts:133-136): `value ^ (1 << bit)`.
 func handleToggleBit(s *ScriptState) error {
 	bit := s.PopInt()
 	value := s.PopInt()
-	s.PushInt(value ^ (1 << bit))
+	s.PushInt(value ^ jsShl(1, bit))
 	return nil
 }
 
+// TS GETBIT_RANGE (NumberOps.ts:148-152):
+//
+//	const a = 31 - endBit;
+//	state.pushInt((num << a) >>> (startBit + a));
+//
+// The left shift discards the bits above endBit, the unsigned right shift
+// drops those below startBit. Both counts are mod 32 in JS, so an inverted
+// or out-of-range span yields whatever those shifts yield rather than 0.
 func handleGetBitRange(s *ScriptState) error {
 	end := s.PopInt()
 	start := s.PopInt()
-	value := s.PopInt()
-	width := end - start + 1
-	if width <= 0 {
-		s.PushInt(0)
-		return nil
-	}
-	s.PushInt((value >> start) & ((1 << width) - 1))
+	num := s.PopInt()
+	a := 31 - end
+	s.PushInt(jsUshr(jsShl(num, a), start+a))
 	return nil
 }
 
+// TS SETBIT_RANGE (NumberOps.ts:138-141) → Numbers.ts setBitRange.
 func handleSetBitRange(s *ScriptState) error {
 	end := s.PopInt()
 	start := s.PopInt()
-	value := s.PopInt()
-	s.PushInt(value | bitMask(start, end))
+	num := s.PopInt()
+	s.PushInt(jsSetBitRange(num, start, end))
 	return nil
 }
 
+// TS CLEARBIT_RANGE (NumberOps.ts:143-146) → Numbers.ts clearBitRange.
 func handleClearBitRange(s *ScriptState) error {
 	end := s.PopInt()
 	start := s.PopInt()
-	value := s.PopInt()
-	s.PushInt(value &^ bitMask(start, end))
+	num := s.PopInt()
+	s.PushInt(jsClearBitRange(num, start, end))
 	return nil
 }
 
+// TS SETBIT_RANGE_TOINT (NumberOps.ts:154-163):
+//
+//	const clearedBitRange = clearBitRange(num, startBit, endBit);
+//	const maxValue = MASK[endBit - startBit + 1];
+//	let assignValue = value;
+//	if (value > maxValue) {
+//	    assignValue = maxValue;
+//	}
+//	state.pushInt(clearedBitRange | (assignValue << startBit));
+//
+// A value too large for the field is CLAMPED to the field's maximum, not
+// truncated to its low bits: setbit_range_toint(0, 5, 0, 1) is 3, where
+// masking gave 1. A negative value is below maxValue, so it is not clamped
+// and its sign bits spill into the bits above the field, exactly as in TS.
+// (For a 32-bit-wide field MASK[32] is -1, so any non-negative value clamps
+// to -1 — also what TS does.)
 func handleSetBitRangeToInt(s *ScriptState) error {
 	end := s.PopInt()
 	start := s.PopInt()
-	bitsVal := s.PopInt()
 	value := s.PopInt()
-	mask := bitMask(start, end)
-	width := end - start + 1
-	if width <= 0 {
-		s.PushInt(value)
-		return nil
+	num := s.PopInt()
+	cleared := jsClearBitRange(num, start, end)
+	assign := value
+	if maxValue, ok := jsBitRangeMask(end - start + 1); ok && value > maxValue {
+		assign = maxValue
 	}
-	low := bitsVal & ((1 << width) - 1)
-	s.PushInt((value &^ mask) | (low << start))
+	s.PushInt(cleared | jsShl(assign, start))
 	return nil
 }
 
@@ -321,8 +392,10 @@ const trigScale = 16384.0
 // so reproducing the literal keeps the argument bit-identical.
 const trigStep = 3.834951969714103e-4
 
-// atan2Scale = 16384 / (2π) — converts radians to RuneScript degrees.
-var atan2Scale = trigScale / (2 * math.Pi)
+// atan2Scale converts radians to RuneScript degrees (16384 / 2π), copied
+// verbatim from TS Trig.atan2 (src/util/Trig.ts:18) so the product is
+// bit-identical rather than depending on how Go folds 16384/(2*math.Pi).
+const atan2Scale = 2607.5945876176133
 
 // handleSinDeg pops a 16384-step angle and pushes trunc(sin(angle) * 16384).
 // M18: TS Trig._sin (Trig.ts:8) is `(Math.sin(index * size) * 16384.0) | 0` —
@@ -342,12 +415,22 @@ func handleCosDeg(s *ScriptState) error {
 	return nil
 }
 
-// handleAtan2Deg pops (y, x) (x on top), pushes the 16384-step
-// representation of atan2(y, x), masked to the [0, 16383] range.
+// handleAtan2Deg pushes the 16384-step representation of atan2(y, x), masked
+// to [0, 16383].
+//
+// Operand order: TS NumberOps.ts:173-175 is
+// `Trig.atan2(state.popInt(), state.popInt())` with `Trig.atan2(y, x)`
+// (Trig.ts:17), and JS evaluates arguments left to right — so y is the FIRST
+// pop (top of stack) and x the second. That matches the command signature in
+// content, `[command,atan2_deg](int $x, int $y)`: x is pushed first, y last.
+// goscape used to read the top of stack as x, i.e. computed atan2(x, y).
+//
+// Rounding: JS Math.round rounds halves toward +Infinity (Math.round(-2.5)
+// is -2), unlike Go's math.Round (away from zero), hence Floor(v + 0.5).
 func handleAtan2Deg(s *ScriptState) error {
-	x := s.PopInt()
 	y := s.PopInt()
-	res := int(math.Round(math.Atan2(float64(y), float64(x))*atan2Scale)) & 0x3fff
+	x := s.PopInt()
+	res := int(math.Floor(math.Atan2(float64(y), float64(x))*atan2Scale+0.5)) & 0x3fff
 	s.PushInt(res)
 	return nil
 }
