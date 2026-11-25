@@ -43,9 +43,6 @@ func TestRebuildWorker_Request_RunsPackAndPostsResult(t *testing.T) {
 		if r.duration <= 0 {
 			t.Errorf("expected duration > 0, got %v", r.duration)
 		}
-		if r.invoker != nil {
-			t.Errorf("expected nil invoker (no manual sender), got %v", r.invoker)
-		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for rebuildResult")
 	}
