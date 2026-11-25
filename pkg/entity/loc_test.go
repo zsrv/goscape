@@ -71,10 +71,20 @@ func TestLocCoordsReturnsXZLevel(t *testing.T) {
 	}
 }
 
+// TS Loc inherits Entity.isValid, `return this.isActive` (Entity.ts:32-34):
+// a loc is valid exactly while its zone has it active.
 func TestLocIsValid(t *testing.T) {
 	l := NewLoc(0, 100, 100, 1, 1, LifecycleRespawn, 42, 10, 0)
+	if l.IsValid() {
+		t.Error("loc never added to a zone: IsValid = true, want false (isActive starts false)")
+	}
+	l.IsActive = true // Zone.AddStaticLoc / AddLoc / ChangeLoc
 	if !l.IsValid() {
-		t.Error("fresh loc: IsValid = false, want true")
+		t.Error("active loc: IsValid = false, want true")
+	}
+	l.IsActive = false // Zone.RemoveLoc — a static loc stays listed, inactive
+	if l.IsValid() {
+		t.Error("removed loc: IsValid = true, want false")
 	}
 }
 

@@ -541,6 +541,7 @@ func TestProcessInteractionRoutesToApBranch(t *testing.T) {
 	defer wait()
 
 	loc := entitypkg.NewLoc(0, 105, 100, 1, 1, entitypkg.LifecycleForever, 0, 10, 0)
+	loc.IsActive = true // as Zone.AddStaticLoc sets it
 	zn := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
 	zn.Locs = append(zn.Locs, loc)
 

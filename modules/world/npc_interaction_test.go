@@ -966,6 +966,7 @@ func TestNpcSetInteraction(t *testing.T) {
 		x:          105, z: 105, level: 0,
 	}
 	targetLoc := entitypkg.NewLoc(0, 105, 105, 1, 1, entitypkg.LifecycleRespawn, 42, 10, 0)
+	targetLoc.IsActive = true // in its zone
 	targetObj := entitypkg.NewObj(0, 105, 105, entitypkg.LifecycleRespawn, 88, 1)
 
 	type row struct {
