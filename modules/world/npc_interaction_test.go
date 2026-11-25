@@ -1112,8 +1112,18 @@ func TestNpcFocusWritesFaceAngleAlwaysAndFaceSquareOnInstant(t *testing.T) {
 	}
 }
 
-func TestNpcResetDefaultsClearsTargetKeepsOtherState(t *testing.T) {
-	typ := &objtype.NpcType{WanderRange: 5, DefaultMode: objtype.NPCModeWander}
+// TestNpcResetDefaultsMatchesTS pins (n *Npc).resetDefaults to TS
+// Npc.resetDefaults (Npc.ts:414-428 @9aadcec4): clearInteraction(), then
+// targetOp/huntMode/huntrange/timerInterval from the type, huntClock = 0,
+// huntTarget = null, faceEntity = -1 and the face-entity mask bit raised.
+func TestNpcResetDefaultsMatchesTS(t *testing.T) {
+	typ := &objtype.NpcType{
+		WanderRange: 5,
+		DefaultMode: objtype.NPCModeWander,
+		HuntMode:    3,
+		HuntRange:   7,
+		Timer:       42,
+	}
 	n := NewNpc(1, 42, 100, 100, 0, typ)
 	n.target = &Npc{nid: 99}
 	n.targetOp = objtype.NPCModeOpNpc1
@@ -1121,6 +1131,14 @@ func TestNpcResetDefaultsClearsTargetKeepsOtherState(t *testing.T) {
 	n.masks = 0xff
 	n.apRange = 5
 	n.apRangeCalled = true
+	n.targetSubject = npcTargetSubject{com: 99, typ: 5}
+	// consumeHuntTarget leaves huntMode at -1 once a target was found
+	// (TS Npc.ts:920-925); scripts may also have overridden these.
+	n.huntMode = -1
+	n.huntRange = 1
+	n.huntClock = 9
+	n.huntTarget = &Npc{nid: 98}
+	n.timerInterval = 999
 
 	n.resetDefaults()
 
@@ -1130,20 +1148,40 @@ func TestNpcResetDefaultsClearsTargetKeepsOtherState(t *testing.T) {
 	if n.targetOp != objtype.NPCModeWander {
 		t.Errorf("targetOp: got %d, want NPCModeWander", n.targetOp)
 	}
-	// NAI-14: resetDefaults now clears faceEntity per TS Npc.ts:415.
-	// apRange/apRangeCalled/targetSubject deliberately stay untouched
-	// (NAI-11 stripped shape — next SetInteraction call overwrites).
+	// resetDefaults clears faceEntity (Npc.ts:418 @9aadcec4) and raises the
+	// face-entity mask bit (Npc.ts:419); it does not clear other mask bits.
 	if n.faceEntity != -1 {
-		t.Errorf("faceEntity: got %d, want -1 (resetDefaults should clear per TS Npc.ts:415)", n.faceEntity)
+		t.Errorf("faceEntity: got %d, want -1 (resetDefaults clears it, Npc.ts:418)", n.faceEntity)
 	}
 	if n.masks != 0xff {
 		t.Errorf("masks: got 0x%x, want 0xff (resetDefaults must not clear)", n.masks)
 	}
-	if n.apRange != 5 {
-		t.Errorf("apRange: got %d, want 5 (resetDefaults must not clear)", n.apRange)
+	// clearInteraction() half (PathingEntity.ts:553-559).
+	if n.apRange != 10 {
+		t.Errorf("apRange: got %d, want 10 (clearInteraction default)", n.apRange)
 	}
-	if !n.apRangeCalled {
-		t.Error("apRangeCalled: not preserved")
+	if n.apRangeCalled {
+		t.Error("apRangeCalled: got true, want false (clearInteraction)")
+	}
+	if n.targetSubject.com != -1 || n.targetSubject.typ != -1 {
+		t.Errorf("targetSubject: got %+v, want {com:-1 typ:-1} (clearInteraction)", n.targetSubject)
+	}
+	// Hunt + timer re-seed (Npc.ts:421-427). Without the huntMode restore an
+	// NPC that consumed a hunt target never hunts again until it respawns.
+	if n.huntMode != 3 {
+		t.Errorf("huntMode: got %d, want 3 (type.huntmode)", n.huntMode)
+	}
+	if n.huntRange != 7 {
+		t.Errorf("huntRange: got %d, want 7 (type.huntrange)", n.huntRange)
+	}
+	if n.huntClock != 0 {
+		t.Errorf("huntClock: got %d, want 0", n.huntClock)
+	}
+	if n.huntTarget != nil {
+		t.Errorf("huntTarget: got %v, want nil", n.huntTarget)
+	}
+	if n.timerInterval != 42 {
+		t.Errorf("timerInterval: got %d, want 42 (type.timer)", n.timerInterval)
 	}
 }
 
