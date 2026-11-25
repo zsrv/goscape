@@ -342,86 +342,128 @@ func (n *Npc) tryInteract(s *Server, allowOpScenery bool) bool {
 	return false
 }
 
-// updateMovement consumes up to 1 waypoint step (walk) or 2 (run) per
-// tick. Returns true if the NPC moved. Writes walkDir (step 1) and
-// runDir (step 2 when running). Replaces npc_ai.go advanceWaypoint
-// (migrated into stepOnce below).
+// updateMovement is TS Npc.updateMovement (Npc.ts:337-368 @e1dea19f):
+//
+//	if (type.moverestrict === MoveRestrict.NOMOVE) return false;
+//	if (this.moveSpeed !== MoveSpeed.INSTANT) this.moveSpeed = this.defaultMoveSpeed();
+//	if (this.waypointIndex !== -1) {
+//	    ...walktrigger...
+//	    super.processMovement();
+//	}
+//	const moved = this.lastTickX !== this.x || this.lastTickZ !== this.z;
+//	if (moved) { this.lastMovement = World.currentTick + 1; this.wanderCounter = 0; }
+//	return moved;
+//
+// It returns "the npc's position changed this tick" — true after a teleport
+// earlier in the tick even with no waypoint left — not "a step was taken
+// by this call".
 func (n *Npc) updateMovement(s *Server) bool {
-	// 2026-05-28 audit row npc-core-2: TS Npc.updateMovement
-	// (Npc.ts:337-341) does `const type = NpcType.get(this.type); if
-	// (type.moverestrict === MoveRestrict.NOMOVE) return false` on every
-	// tick — a ChangeType to a NoMove (or out of NoMove) type takes
-	// effect immediately on the next movement tick. goscape pre-fix
-	// read n.moveRestrict (frozen snapshot captured at NewNpc), which
-	// never refreshes on ChangeType even though n.typ does
-	// (npc_masks.go:87). Live read from n.typ; fall back to the frozen
-	// snapshot only when n.typ is nil (test-fixture path; production
-	// NPCs always have typ wired by NewNpc).
+	// 2026-05-28 audit row npc-core-2: `NpcType.get(this.type)` on every
+	// call — a ChangeType to a NoMove (or out of NoMove) type takes effect
+	// at once. Live read from n.typ; the frozen n.moveRestrict snapshot is
+	// the fallback only when n.typ is nil (test-fixture path; production
+	// NPCs always have typ wired by NewNpc). walkDir/runDir are left as
+	// they are: nothing in updateMovement resets them, the end-of-tick
+	// resetPathingEntity does.
 	moveRestrict := n.moveRestrict
 	if n.typ != nil {
 		moveRestrict = MoveRestrict(n.typ.MoveRestrict)
 	}
 	if moveRestrict == MoveRestrictNoMove {
-		n.walkDir = -1
-		n.runDir = -1
-		return false
-	}
-	if n.waypointIndex < 0 {
-		n.walkDir = -1
-		n.runDir = -1
 		return false
 	}
 
-	// NAI-51: walktrigger consumer (TS Npc.ts:347-357). Fire BEFORE
-	// step consumption. TS clears walktrigger BEFORE the script-found
-	// check, so a missing script still resets the field. The n.typ
-	// guard defends against the nil-typ test path; production NPCs
-	// always have typ set by NewNpc, but defensive parity with TS's
-	// NpcType.get(this.type) lookup avoids a nil deref here.
-	if n.walktrigger != -1 && n.typ != nil && s.scriptProvider != nil {
-		trigger := script.TriggerAiQueue1 + script.ServerTriggerType(n.walktrigger)
-		sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.typ.Category)
-		wtArg := n.walktriggerArg
-		n.walktrigger = -1
-		if sf != nil {
-			s.runNpcScript(sf, n, nil, trigger, []int{wtArg}, nil)
+	// An INSTANT speed — set by a level-changing teleport, and what every
+	// npc starts with — is kept for the rest of the tick. It is what stops
+	// processMovement below from also walking the npc on the tick it
+	// jumped. resetPathingEntity puts the default back at the end of the
+	// tick.
+	if n.moveSpeed != MoveSpeedInstant {
+		n.moveSpeed = n.defaultMoveSpeed()
+	}
+
+	if n.waypointIndex != -1 {
+		// NAI-51: walktrigger consumer (Npc.ts:348-357). Fire BEFORE step
+		// consumption. TS clears walktrigger BEFORE the script-found
+		// check, so a missing script still resets the field. The n.typ
+		// guard defends against the nil-typ test path; production NPCs
+		// always have typ set by NewNpc.
+		if n.walktrigger != -1 && n.typ != nil && s.scriptProvider != nil {
+			trigger := script.TriggerAiQueue1 + script.ServerTriggerType(n.walktrigger)
+			sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.typ.Category)
+			wtArg := n.walktriggerArg
+			n.walktrigger = -1
+			if sf != nil {
+				s.runNpcScript(sf, n, nil, trigger, []int{wtArg}, nil)
+			}
 		}
+
+		n.processMovement(s)
 	}
 
-	dir1, advanced1 := n.validateAndAdvanceStep(s)
-	if !advanced1 {
-		n.walkDir = -1
-		n.runDir = -1
-		return false
-	}
-	n.walkDir = dir1
-
-	if n.moveSpeed == MoveSpeedRun && n.waypointIndex >= 0 {
-		dir2, advanced2 := n.validateAndAdvanceStep(s)
-		if advanced2 {
-			n.runDir = dir2
-		} else {
-			n.runDir = -1
-		}
-	} else {
-		n.runDir = -1
-	}
-	// NAI-82: TS Npc.updateMovement at Engine-TS/.../Npc.ts:361-366 writes
-	// lastMovement = World.currentTick + 1 AND resets wanderCounter = 0 when
-	// the NPC's position changed this tick. Read by AI_ARRIVEDELAY /
-	// AI_TARGETMOVED (deferred — see NAI-82 spec §6.1). Position-vs-snapshot
-	// check (rather than stepsTaken > 0) mirrors TS exactly. No nil-server
-	// guard: the function already dereferences s above (walktrigger lookup,
-	// stepOnce), so reaching this line implies s != nil.
+	// lastMovement is read by AI_ARRIVEDELAY / AI_TARGETMOVED.
 	//
 	// The wanderCounter reset is what makes the wanderMode 500-tick
 	// teleport-to-spawn a *stuck-recovery*: a wandering NPC that keeps moving
 	// never accumulates 500, so it only snaps home after 500 consecutive
 	// stationary ticks. Omitting it (pre-fix) made every healthy wandering
 	// NPC teleport home every ~500 ticks (Hans / Lumbridge goblins resetting).
-	if n.x != n.lastTickX || n.z != n.lastTickZ {
+	moved := n.x != n.lastTickX || n.z != n.lastTickZ
+	if moved {
 		n.lastMovement = s.currentTick + 1
 		n.wanderCounter = 0
+	}
+	return moved
+}
+
+// defaultMoveSpeed is TS Npc.defaultMoveSpeed (Npc.ts:400-402 @e1dea19f).
+func (n *Npc) defaultMoveSpeed() MoveSpeed {
+	return MoveSpeedWalk
+}
+
+// processMovement is TS PathingEntity.processMovement (PathingEntity.ts:
+// 134-151 @e1dea19f):
+//
+//	if (!this.hasWaypoints() || this.moveSpeed === MoveSpeed.STATIONARY || this.moveSpeed === MoveSpeed.INSTANT) {
+//	    return false;
+//	}
+//	if (this.moveSpeed === MoveSpeed.CRAWL) {
+//	    this.lastCrawl = !this.lastCrawl;
+//	    if (this.lastCrawl && this.walkDir === -1) {
+//	        this.walkDir = this.validateAndAdvanceStep();
+//	    }
+//	} else if (this.walkDir === -1) {
+//	    // either walk or run speed here.
+//	    this.walkDir = this.validateAndAdvanceStep();
+//	    if (this.moveSpeed === MoveSpeed.RUN && this.walkDir !== -1 && this.runDir === -1) {
+//	        this.runDir = this.validateAndAdvanceStep();
+//	    }
+//	}
+//	return true;
+//
+// goscape's version stepped whatever the speed and overwrote walkDir. Three
+// things follow from the TS form: an npc whose speed is INSTANT does not
+// walk (the tick of a level-changing teleport, and an npc's first turn when
+// it is added and takes its turn in the same tick); a step is taken only if
+// none has been this tick (walkDir is still -1); and the waypoint check is
+// made AFTER the walktrigger script, which may have cleared them. A single
+// validateAndAdvanceStep per speed slot; -1 (blocked OR waypoint consumed)
+// leaves the dir at -1.
+func (n *Npc) processMovement(s *Server) bool {
+	if n.waypointIndex == -1 || n.moveSpeed == MoveSpeedStationary || n.moveSpeed == MoveSpeedInstant {
+		return false
+	}
+	if n.moveSpeed == MoveSpeedCrawl {
+		n.lastCrawl = !n.lastCrawl
+		if n.lastCrawl && n.walkDir == -1 {
+			n.walkDir, _ = n.validateAndAdvanceStep(s)
+		}
+	} else if n.walkDir == -1 {
+		// either walk or run speed here.
+		n.walkDir, _ = n.validateAndAdvanceStep(s)
+		if n.moveSpeed == MoveSpeedRun && n.walkDir != -1 && n.runDir == -1 {
+			n.runDir, _ = n.validateAndAdvanceStep(s)
+		}
 	}
 	return true
 }

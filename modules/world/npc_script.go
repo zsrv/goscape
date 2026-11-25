@@ -240,6 +240,18 @@ func (n *Npc) Teleport(x, z, level int) {
 	// PathingEntity.ts:290 → refreshZonePresence(:160-185).
 	refreshNpcZonePresence(n.server, n, prevX, prevZ, prevLevel)
 	n.tele = true
+
+	// TS PathingEntity.teleport (PathingEntity.ts:295-298 @e1dea19f):
+	//
+	//	if (previousLevel != level) { this.moveSpeed = MoveSpeed.INSTANT; this.jump = true; }
+	//
+	// INSTANT is what keeps the npc from walking for the rest of the tick it
+	// changed level in (updateMovement / processMovement). `jump` is not
+	// carried: at this pin it is only ever read for players (the NPC_INFO
+	// add entry has no jump bit).
+	if prevLevel != level {
+		n.moveSpeed = MoveSpeedInstant
+	}
 }
 
 // PlaySpotAnim schedules a spotanim on the NPC for this tick at the given

@@ -42,6 +42,12 @@ func TestTeleportHomeAfterStuck(t *testing.T) {
 	// moves the NPC, resetting the counter and making this teleport-home
 	// assertion flaky — which is exactly the correct stuck-recovery semantics.
 	n.moveRestrict = MoveRestrictNoMove
+	// updateMovement reads moverestrict live from the type
+	// (Npc.ts:338-341 @e1dea19f) and, for any other type, answers "position
+	// changed since lastTick" — which a fresh npc (lastTick -1) would read
+	// as moved, resetting wanderCounter.
+	n.typ.MoveRestrict = int(MoveRestrictNoMove)
+	n.lastTickX, n.lastTickZ = n.x, n.z
 	n.wanderCounter = 501
 	s := &Server{}
 	n.turn(s)
@@ -167,6 +173,9 @@ func TestWanderMode_ZeroRange_DisplacedNpc_QueuesSpawnReturn(t *testing.T) {
 		n.z = n.startZ
 		n.waypointIndex = -1
 		n.wanderCounter = 0
+		// The end-of-tick reset: default speed back (a fresh npc is INSTANT
+		// and does not walk), walkDir cleared so this tick may step.
+		n.resetPathingEntity()
 		n.wanderMode(s)
 		// Hit signal: NPC returned to spawn this tick. wanderMode's
 		// updateMovement (with nil gamemap, test-fixture path at
