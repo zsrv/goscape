@@ -453,3 +453,36 @@ func TestGRPCLoginClient_PlayerMute_LogsErrorOnFailure(t *testing.T) {
 		t.Errorf("log output missing error; got: %s", got)
 	}
 }
+
+// TestCallPlayerLoginRPC_CarriesMutedUntil pins TS World.ts:1936 —
+// `player.muted_until = muted_until ? new Date(muted_until) : null` — the mute
+// deadline in the login response reaches the Player. It used to be dropped,
+// so only a mute issued while the player was online ever applied.
+func TestCallPlayerLoginRPC_CarriesMutedUntil(t *testing.T) {
+	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
+
+	fake := newFakeLoginClient()
+	fake.playerLoginResp = &loginpb.PlayerLoginResponse{
+		Result:     loginpb.LoginResult_LOGIN_RESULT_OK,
+		MutedUntil: timestamppb.New(until),
+	}
+	c, _ := newClientWithFakeLoginServer(t, fake)
+	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if !c.mutedUntil.Equal(until) {
+		t.Fatalf("client.mutedUntil: got %v, want %v", c.mutedUntil, until)
+	}
+	if p := newPlayer(c); !p.mutedUntil.Equal(until) {
+		t.Errorf("Player.mutedUntil: got %v, want %v", p.mutedUntil, until)
+	}
+
+	// Not muted: the field is absent and the Player's deadline stays zero.
+	fake.playerLoginResp = &loginpb.PlayerLoginResponse{Result: loginpb.LoginResult_LOGIN_RESULT_OK}
+	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if !c.mutedUntil.IsZero() {
+		t.Errorf("client.mutedUntil without a mute: got %v, want zero", c.mutedUntil)
+	}
+}
