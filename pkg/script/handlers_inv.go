@@ -1687,8 +1687,8 @@ func handleInvDropItem(s *ScriptState) error {
 // InvOps.ts:445-494: STAKE for 'dueloffer', TRADE for non-secondary trade.
 // NAI-115-D1 retired at NAI-162 B2.
 //
-// Deviation: RecipientSession is empty (goscape lacks a Session() method
-// on ActivePlayer; analytics RPC deferred per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY).
+// Both events name the counterparty: `recipient_session: toPlayer.session`
+// (InvOps.ts:454, 489 @e1dea19f).
 func handleBothMoveInv(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
@@ -1833,10 +1833,10 @@ func handleBothMoveInv(s *ScriptState) error {
 		// STAKE event (mirrors TS InvOps.ts:447-453).
 		if len(fromLogs) > 0 {
 			fromPlayer.AddWealthEvent(WealthEvent{
-				EventType:    WealthEventTypeStake,
-				AccountItems: fromItems,
-				AccountValue: fromTotal,
-				// RecipientSession: toPlayer.Session() — deferred (NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY).
+				EventType:        WealthEventTypeStake,
+				AccountItems:     fromItems,
+				AccountValue:     fromTotal,
+				RecipientSession: toPlayer.RecipientSession(), // InvOps.ts:454
 			})
 			if s.NodeDebug && s.Log != nil {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_stake",
@@ -1882,12 +1882,12 @@ func handleBothMoveInv(s *ScriptState) error {
 			// sides — recipient_items and recipient_value as well. goscape
 			// computed them (for telemetry) and left them off the event.
 			fromPlayer.AddWealthEvent(WealthEvent{
-				EventType:    WealthEventTypeTrade,
-				AccountItems: fromItems,
-				AccountValue: fromTotal,
-				// RecipientSession: toPlayer.Session() — deferred (NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY).
-				RecipientItems: toItems,
-				RecipientValue: toTotal,
+				EventType:        WealthEventTypeTrade,
+				AccountItems:     fromItems,
+				AccountValue:     fromTotal,
+				RecipientSession: toPlayer.RecipientSession(), // InvOps.ts:489
+				RecipientItems:   toItems,
+				RecipientValue:   toTotal,
 			})
 			var tradeWorldID int32
 			if s.World != nil {
@@ -2102,8 +2102,7 @@ func handleInvDebugName(s *ScriptState) error {
 // (secondary). Gate checked after validators, before slot lookup.
 //
 // SCOPE_PERM drops emit a PVP WealthEvent on state.activePlayer (Self)
-// with RecipientSession="" per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY
-// (Session() not exposed through the ActivePlayer interface; deferred).
+// with toPlayer's session as recipient_session (TS InvOps.ts:702-709).
 //
 // Untradeable objs stay with fromPlayer (receiverID = fromPlayer.UID());
 // tradeable objs go to toPlayer (receiverID = toPlayer.UID()).
@@ -2200,16 +2199,14 @@ func handleBothDropSlot(s *ScriptState) error {
 		return fmt.Errorf("BOTH_DROPSLOT: invalid obj id at slot (id=%d)", objID)
 	}
 
-	// SCOPE_PERM → PVP WealthEvent on state.activePlayer (Self).
-	// RecipientSession="" per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY:
-	// toPlayer.Session() is not exposed through the ActivePlayer interface.
-	// (goscape adaptation; TS has toPlayer.session field access here.)
+	// SCOPE_PERM → PVP WealthEvent on state.activePlayer, naming toPlayer
+	// as the recipient (TS InvOps.ts:702-709 @e1dea19f).
 	if invType.Scope == objtype.InvTypeScopePerm {
 		s.activePlayer().AddWealthEvent(WealthEvent{
 			EventType:        WealthEventTypePVP,
 			AccountItems:     []WealthItem{{ID: objID, Name: objType.DebugName, Count: count}},
 			AccountValue:     count * objType.Cost,
-			RecipientSession: "", // deferred per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY
+			RecipientSession: toPlayer.RecipientSession(),
 		})
 		if s.NodeDebug && s.Log != nil {
 			applog.Trace(s.Log, "nai162.wealth.bothdropslot",

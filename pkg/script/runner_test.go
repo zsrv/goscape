@@ -398,6 +398,8 @@ type mockPlayer struct {
 	staffModLevelValue int
 	uidValue           int
 	accountIDValue     int64
+	// recipientSessionValue is what RecipientSession returns.
+	recipientSessionValue string
 
 	// S6l: p_aprange capture fields.
 	lastApRange       int
@@ -884,6 +886,8 @@ func (m *mockPlayer) UID() int             { return m.uidValue }
 // through is what the hero-point tests pin.
 func (m *mockPlayer) Hash64() int      { return m.uidValue }
 func (m *mockPlayer) AccountID() int64 { return m.accountIDValue }
+
+func (m *mockPlayer) RecipientSession() string { return m.recipientSessionValue }
 
 // NAI-35-T2: ActivePlayer.X/Z used by MAP_PLAYERCOUNT rect filter and
 // future PlayerIterator passes-filter check.

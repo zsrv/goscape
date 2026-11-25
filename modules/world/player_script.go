@@ -401,6 +401,12 @@ func (p *Player) UID() int { return p.uid }
 // NAI-Phase2 backfill of telemetry account_id.
 func (p *Player) AccountID() int64 { return p.accountID }
 
+// RecipientSession implements script.ActivePlayer.RecipientSession: this
+// player's session as the counterparty of a wealth event — TS
+// `recipient_session: toPlayer.session` (InvOps.ts:454, 489, 707 @e1dea19f),
+// 'headless' when none (Player.ts:304).
+func (p *Player) RecipientSession() string { return p.sessionOrHeadless() }
+
 // CanAccess implements script.ActivePlayer.CanAccess — the P_FINDUID
 // protected-binding gate. False when delayed, when a modal main/chat
 // is open, or when a protected script is stored on activeScript.

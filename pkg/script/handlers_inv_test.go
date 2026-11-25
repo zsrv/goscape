@@ -2536,6 +2536,7 @@ func TestBothMoveInv_StakePositive_EmitsWealthEvent(t *testing.T) {
 	mc.invs[testInvMain].DebugName = "dueloffer" // STAKE branch trigger in TS
 	mc.invs[testInvMain].Protect = false
 	lookup, self, self2 := newTwoPlayerInvFixture()
+	self2.recipientSessionValue = "to-session"
 	lookup.selfInvs[testInvMain].Items[0] = &inventory.Item{Id: testObjCoin, Count: 1000}
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
 
@@ -2560,6 +2561,11 @@ func TestBothMoveInv_StakePositive_EmitsWealthEvent(t *testing.T) {
 	if evt.AccountValue != 1000 {
 		t.Errorf("AccountValue: got %d, want 1000", evt.AccountValue)
 	}
+	// `recipient_session: toPlayer.session` (InvOps.ts:454 @e1dea19f); a
+	// STAKE event has no recipient items.
+	if evt.RecipientSession != "to-session" || evt.RecipientItems != nil {
+		t.Errorf("recipient: got session %q items %v, want to-session and no items", evt.RecipientSession, evt.RecipientItems)
+	}
 }
 
 // TestBothMoveInv_TradePositive_EmitsWealthEvent — non-secondary, non-dueloffer,
@@ -2570,6 +2576,7 @@ func TestBothMoveInv_TradePositive_EmitsWealthEvent(t *testing.T) {
 	// testInvMain.DebugName defaults to "main" (not "dueloffer") → TRADE branch.
 	mc.invs[testInvMain].Protect = false
 	lookup, self, self2 := newTwoPlayerInvFixture()
+	self2.recipientSessionValue = "to-session"
 	lookup.selfInvs[testInvMain].Items[0] = &inventory.Item{Id: testObjCoin, Count: 500}
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
 
@@ -2588,6 +2595,16 @@ func TestBothMoveInv_TradePositive_EmitsWealthEvent(t *testing.T) {
 	// AccountValue = Cost(1) * Count(500) = 500.
 	if evt.AccountValue != 500 {
 		t.Errorf("AccountValue: got %d, want 500", evt.AccountValue)
+	}
+	// `recipient_session: toPlayer.session, recipient_items: toItems,
+	// recipient_value: toTotal` (InvOps.ts:489-491 @e1dea19f). toItems is
+	// what toPlayer's own copy of the offer inventory holds — here the 500
+	// coins just moved into it.
+	if evt.RecipientSession != "to-session" {
+		t.Errorf("RecipientSession: got %q, want to-session", evt.RecipientSession)
+	}
+	if len(evt.RecipientItems) != 1 || evt.RecipientItems[0].ID != testObjCoin || evt.RecipientItems[0].Count != 500 || evt.RecipientValue != 500 {
+		t.Errorf("recipient side: got %+v value %d, want [{ID:%d Count:500}] value 500", evt.RecipientItems, evt.RecipientValue, testObjCoin)
 	}
 }
 
@@ -3543,12 +3560,13 @@ func TestHandleBothDropSlot_SecondaryFromSelf2_Tradeable(t *testing.T) {
 }
 
 // TestHandleBothDropSlot_ScopePerm_EmitsPVPWealthEvent: SCOPE_PERM →
-// AddWealthEvent(PVP) on state.activePlayer (Self). RecipientSession=""
-// per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY (Session() not on interface).
+// AddWealthEvent(PVP) on state.activePlayer (Self), with
+// `recipient_session: toPlayer.session` (TS InvOps.ts:702-709 @e1dea19f).
+// goscape used to leave the recipient empty.
 func TestHandleBothDropSlot_ScopePerm_EmitsPVPWealthEvent(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 11, recipientSessionValue: "self-session"}
+	self2 := &mockPlayer{uidValue: 22, recipientSessionValue: "self2-session"}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3578,6 +3596,9 @@ func TestHandleBothDropSlot_ScopePerm_EmitsPVPWealthEvent(t *testing.T) {
 	}
 	if len(evt.AccountItems) != 1 || evt.AccountItems[0].ID != 10 || evt.AccountItems[0].Count != 5 {
 		t.Errorf("AccountItems: got %+v, want [{ID:10 Count:5}]", evt.AccountItems)
+	}
+	if evt.RecipientSession != "self2-session" {
+		t.Errorf("RecipientSession: got %q, want toPlayer's (self2-session)", evt.RecipientSession)
 	}
 }
 

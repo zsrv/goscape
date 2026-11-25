@@ -1,10 +1,10 @@
 package script
 
-// WealthEvent captures a single wealth-affecting event for analytics.
-// Mirrors TS WealthEvent payload consumed by addWealthLog callers at
-// InvOps.ts and ObjOps.ts. Goscape AddWealthEvent appends to an
-// in-memory log only per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY;
-// analytics RPC integration deferred.
+// WealthEvent captures a single wealth-affecting event for the logger.
+// Mirrors TS WealthEventParams plus WealthEvent.session_uuid
+// (tracking/WealthEvent.ts:7-21 @e1dea19f), as raised by the addWealthEvent
+// callers in InvOps.ts, ObjOps.ts and PlayerOps.ts. Player.AddWealthEvent
+// hands it to the world, which filters, groups and posts it every tick.
 type WealthEvent struct {
 	EventType    int
 	AccountItems []WealthItem
@@ -569,6 +569,13 @@ type ActivePlayer interface {
 	// telemetry envelopes (e.g. WealthEnvelope.AccountId). Returns 0 for
 	// players whose session bypassed the login bridge. NAI-Phase2.
 	AccountID() int64
+
+	// RecipientSession returns this player's per-login session UUID
+	// ('headless' when the player has none — the TS Player.session field
+	// default). Used when this player is the COUNTERPARTY of a wealth
+	// event: TS `recipient_session: toPlayer.session` (InvOps.ts:454, 489,
+	// 707 @e1dea19f).
+	RecipientSession() string
 
 	// X returns the player's current absolute world X coord. Used by
 	// MAP_PLAYERCOUNT (NAI-35-T2) for rect-filter checks; will also be
