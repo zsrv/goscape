@@ -2850,3 +2850,54 @@ func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
 		t.Errorf("session log must record the cheat as typed; got %+v", s.sessionLogs)
 	}
 }
+
+// TestMoveClick_OwnTileClearsThePath pins TS MoveClickHandler.ts:23-41
+// @e1dea19f for a click on the tile the player is standing on, with the
+// client route finder on (a one-point path whose point is the player's
+// tile): `player.userPath = []`, then `pathToMoveClick(userPath, false)`,
+// which is queueWaypoints([]) and leaves no waypoints, and no walktrigger at
+// click time because hasWaypoints() is false.
+func TestMoveClick_OwnTileClearsThePath(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	s.cfg.NodeClientRoutefinder = true
+	s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayerpacket
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	go io.Copy(io.Discard, cc)
+
+	// A walk in progress and a pending walktrigger.
+	p.queueWaypoints([]int{coordgrid.PackCoord(p.level, p.x+3, p.z), coordgrid.PackCoord(p.level, p.x+5, p.z)})
+	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+5, p.z)}
+	p.walktrigger = 42
+
+	if err := handleMoveGameClick(p, buildMovePayload(0, p.x, p.z)); err != nil {
+		t.Fatalf("handleMoveGameClick: %v", err)
+	}
+
+	if len(p.userPath) != 0 {
+		t.Errorf("userPath: got %v, want empty", p.userPath)
+	}
+	if p.hasWaypoints() {
+		t.Errorf("waypointIndex: got %d, want -1 (the click stops the walk)", p.waypointIndex)
+	}
+	if p.walktrigger != 42 {
+		t.Errorf("walktrigger: got %d, want 42 (not fired: there are no waypoints)", p.walktrigger)
+	}
+}
+
+// TestPathToMoveClick_EmptyRouteClearsWaypoints: `this.queueWaypoints(...)`
+// in TS pathToMoveClick (PathingEntity.ts:408-415 @e1dea19f) is unguarded,
+// so an empty input with the route finder on replaces the queue with
+// nothing.
+func TestPathToMoveClick_EmptyRouteClearsWaypoints(t *testing.T) {
+	p, _ := newTestPlayer(t)
+	p.moveStrategy = MoveStrategySmart
+	p.queueWaypoints([]int{coordgrid.PackCoord(p.level, p.x+3, p.z)})
+
+	p.pathToMoveClick(nil, false)
+
+	if p.hasWaypoints() {
+		t.Errorf("waypointIndex: got %d, want -1", p.waypointIndex)
+	}
+}
