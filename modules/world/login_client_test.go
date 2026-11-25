@@ -176,6 +176,10 @@ func TestCallPlayerLoginRPC_ReplyByteMapping(t *testing.T) {
 				SessionUuid:   "test-uuid-123",
 			}
 			c, _ := newClientWithFakeLoginServer(t, fake)
+			// A production world: the account's stored staff level is used
+			// (a non-production world overrides it — see
+			// TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper).
+			c.server.cfg.NodeProduction = true
 			req := sampleLoginReq(t, c)
 
 			reply, err := c.callPlayerLoginRPC(req, "test")
@@ -517,5 +521,35 @@ func TestCallPlayerLoginRPC_CarriesMutedUntil(t *testing.T) {
 	}
 	if !c.mutedUntil.IsZero() {
 		t.Errorf("client.mutedUntil without a mute: got %v, want zero", c.mutedUntil)
+	}
+}
+
+// TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper pins TS
+// LoginThread.ts:49-51 @2e3bcf43:
+//
+//	if (!Environment.NODE_PRODUCTION) {
+//	    response.staffmodlevel = 4; // dev (destructive commands)
+//	}
+func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {
+	for _, production := range []bool{false, true} {
+		fake := newFakeLoginClient()
+		fake.playerLoginResp = &loginpb.PlayerLoginResponse{
+			Result:        loginpb.LoginResult_LOGIN_RESULT_OK,
+			StaffModLevel: 0,
+			SessionUuid:   "u",
+		}
+		c, _ := newClientWithFakeLoginServer(t, fake)
+		c.server.cfg.NodeProduction = production
+
+		if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		want := int32(4)
+		if production {
+			want = 0
+		}
+		if c.staffModLevel != want {
+			t.Errorf("node_production=%v: staffModLevel got %d, want %d", production, c.staffModLevel, want)
+		}
 	}
 }

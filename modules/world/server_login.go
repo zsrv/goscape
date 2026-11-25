@@ -399,6 +399,20 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER ||
 		result == loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK {
 		c.staffModLevel = resp.GetStaffModLevel()
+		// TS LoginThread.ts:49-51 @2e3bcf43:
+		//
+		//	if (!Environment.NODE_PRODUCTION) {
+		//	    response.staffmodlevel = 4; // dev (destructive commands)
+		//	}
+		//
+		// On a non-production world EVERY account logs in as a developer,
+		// whatever the login server says — that is what makes the dev
+		// cheats usable on a local world without editing the database.
+		// goscape used the account's stored level, so on a fresh local
+		// setup the developer commands were unreachable.
+		if c.server != nil && !c.server.cfg.NodeProduction {
+			c.staffModLevel = 4
+		}
 		c.members = resp.GetMembers()
 		// TS World.ts:1892 — the mute deadline travels with the login
 		// response and is put on the Player. goscape used to drop it, so

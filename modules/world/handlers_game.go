@@ -658,8 +658,13 @@ func handleClientCheat(p *Player, payload []byte) error {
 	// cheat invocation from staffModLevel >= 2 to the MODERATOR session
 	// log channel. Ported via Player.AddSessionLog (modules/world/player.go).
 	// Join semantics: "Ran cheat" + " " + cheat. NAI-183.
+	//
+	// TS logs `cheat`, which is the input AS TYPED (`const { input: cheat }
+	// = message`); only the args used for dispatch are lowercased
+	// (ClientCheatHandler.ts:44-54 @2e3bcf43). goscape logged the
+	// lowercased string.
 	if p.staffModLevel >= 2 {
-		p.AddSessionLog(LoggerEventTypeModerator, "Ran cheat", cheat)
+		p.AddSessionLog(LoggerEventTypeModerator, "Ran cheat", raw)
 	}
 
 	// TS ClientCheatHandler.ts:56 — developer block. Gated on
@@ -1208,13 +1213,18 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// TS L353-359. NP-gated via inner break. broadcast <message>.
 			// DEVIATION-NAI-185-D1-DEAD-GUARD: TS L355 `args.length < 0`
 			// is unreachable (array length is non-negative); not ported.
-			// TS uses cheat.substring(cmd.length+1); goscape uses `args`
-			// (already the post-first-space remainder of the lowercased
-			// input) — semantically identical for any single-token cmd.
+			// TS: `World.broadcastMes(cheat.substring(cmd.length + 1))`
+			// (ClientCheatHandler.ts:412 @2e3bcf43), where `cheat` is the
+			// input as typed — the announcement keeps its capitals. goscape
+			// broadcast the lowercased args.
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			p.client.server.BroadcastMes(args)
+			message := ""
+			if n := len(parts[0]) + 1; n <= len(raw) {
+				message = raw[n:]
+			}
+			p.client.server.BroadcastMes(message)
 		}
 	}
 
