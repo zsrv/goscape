@@ -12,88 +12,90 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
 // loadCompilerConstants walks scriptsDir recursively for *.constant
 // files and returns a flat map of constant name → raw textual value.
-// Mirrors TS Compiler.ts:152-173.
+// Mirrors TS Compiler.ts:149-171 @ 1d25566c.
 //
 // NAI-202-D-CONSTANT-LOOSE-PARSER: this is goscape's second .constant
-// parser. TS has two semantically different parsers — PackShared.ts:262
-// is strict (dedup-error, no quote-strip, split-rest-after-first '=');
-// Compiler.ts:152 is loose (last-writer-wins, surrounding-quote strip,
+// parser. TS has two semantically different parsers — PackShared.ts:265
+// is strict (dedup-error, no quote-strip, exactly one '=');
+// Compiler.ts:149 is loose (last-writer-wins, surrounding-quote strip,
 // drop-past-second '='). Goscape mirrors that two-parser shape rather
 // than collapsing them.
-//
-// Per-line rules (TS-faithful, in order):
-//   - empty line                         → skip
-//   - line starts with "//"              → skip
-//   - split on "=", take first segment as name, second as value;
-//     anything past the second "=" is discarded (mirrors TS
-//     `const [name, value] = line.split('=')`)
-//   - trim name and value (whitespace)
-//   - if name starts with "^", strip the leading "^"
-//   - if value starts AND ends with `"`, strip both
-//   - assign m[name] = value (last writer wins; no dedup error)
-//
-// A line with no "=" returns an error wrapping the file path and
-// offending line — TS would throw on the parts[1] undefined access.
 //
 // Missing scriptsDir → empty map, nil error.
 func loadCompilerConstants(scriptsDir string) (map[string]string, error) {
 	m := map[string]string{}
+	err := forEachCompilerConstant(scriptsDir, func(name, value string) {
+		m[name] = value // last writer wins; no dedup error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
 
+// forEachCompilerConstant calls fn for every constant declaration under
+// scriptsDir, in file order then line order.
+//
+// The files are read with pack.LoadDirExtFull, as TS does
+// (Compiler.ts:150 loadDirExtFull → Parse.ts loadFileFull): each line is
+// trimmed, `//` and `/* */` comments are stripped — also when they follow
+// a value on the same line — and lines left empty are dropped. This
+// loader used to read the raw lines, so `^x = 5 /* five */` had the value
+// "5 /* five */" and an indented or whitespace-only line was an error.
+//
+// Per remaining line (TS-faithful, in order):
+//   - split on "=", take first segment as name, second as value;
+//     anything past the second "=" is discarded
+//   - trim name and value
+//   - if name starts with "^", strip the leading "^"
+//   - if value starts AND ends with `"`, strip both
+//
+// A line with no "=" returns an error naming the file and the line — TS
+// throws on the parts[1] undefined access.
+func forEachCompilerConstant(scriptsDir string, fn func(name, value string)) error {
 	info, err := os.Stat(scriptsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return m, nil
-		}
-		return nil, fmt.Errorf("stat %s: %w", scriptsDir, err)
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
-	}
-
-	err = filepath.WalkDir(scriptsDir, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".constant") {
 			return nil
 		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return fmt.Errorf("read %s: %w", path, readErr)
+		return fmt.Errorf("stat %s: %w", scriptsDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s: not a directory", scriptsDir)
+	}
+
+	var lineErr error
+	err = pack.LoadDirExtFull(scriptsDir, ".constant", func(lines []string, file string) {
+		if lineErr != nil {
+			return
 		}
-		// TS uses split(/\r?\n/); strings.Split("\n") + per-line \r-strip mirrors that.
-		for lineNo, raw := range strings.Split(string(data), "\n") {
-			line := strings.TrimSuffix(raw, "\r")
-			if len(line) == 0 {
+		for _, line := range lines {
+			if len(line) == 0 || strings.HasPrefix(line, "//") {
 				continue
 			}
-			if strings.HasPrefix(line, "//") {
-				continue
-			}
-			// TS unbounded split + destructure of [name, value] drops parts past second '='.
-			// SplitN with n=3 captures parts[0], parts[1]; parts[2] (if present) is discarded.
-			parts := strings.SplitN(line, "=", 3)
+			parts := strings.Split(line, "=")
 			if len(parts) < 2 {
-				return fmt.Errorf("%s:%d: line missing '=': %q", path, lineNo+1, line)
+				lineErr = fmt.Errorf("%s: line missing '=': %q", file, line)
+				return
 			}
 			name := strings.TrimPrefix(strings.TrimSpace(parts[0]), "^")
 			value := strings.TrimSpace(parts[1])
 			if len(value) >= 2 && strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"") {
 				value = value[1 : len(value)-1]
 			}
-			m[name] = value
+			fn(name, value)
 		}
-		return nil
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return m, nil
+	return lineErr
 }
 
 // populateCommandInfo populates the command TypeInfo with one entry per
