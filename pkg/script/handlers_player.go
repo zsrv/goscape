@@ -1419,6 +1419,7 @@ func handleHuntAll(s *ScriptState) error {
 	if s.PlayerLookup == nil {
 		return nil
 	}
+	s.playerIterator.Close() // release the walk being replaced
 	s.playerIterator = NewHuntAllPlayerIterator(
 		s.PlayerLookup, s.LineValidator, s.World.CurrentTick(),
 		level, x, z, distance, checkVis,
@@ -1449,10 +1450,12 @@ func handleHuntNext(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	if it.Stale(s.World.CurrentTick()) {
-		return fmt.Errorf("HUNTNEXT: tried to use an old iterator. Create a new iterator instead.")
+	// The stale error comes from inside the scan, only in a later tick with a
+	// valid player still to offer (ScriptIterators.ts:208-210; ErrOldIterator).
+	p, ok, err := it.Next(s.World.CurrentTick())
+	if err != nil {
+		return fmt.Errorf("HUNTNEXT: %w", err)
 	}
-	p, ok := it.Next()
 	if !ok {
 		s.PushInt(0)
 		return nil

@@ -7,11 +7,17 @@ import "testing"
 // surface stays small. Mirrors locIterTestOps (loc_iterator_test.go).
 type objIterTestWorld struct {
 	*mockWorld
-	zoneObjs []ActiveObj
+	zoneObjs    []ActiveObj
+	cursorCalls [][3]int // (level, x, z) of every ZoneObjCursor call
 }
 
 func (w *objIterTestWorld) ZoneObjs(level, zoneX, zoneZ int) []ActiveObj {
 	return w.zoneObjs
+}
+
+func (w *objIterTestWorld) ZoneObjCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveObj] {
+	w.cursorCalls = append(w.cursorCalls, [3]int{level, zoneX, zoneZ})
+	return lazySliceCursor(func() []ActiveObj { return w.zoneObjs })
 }
 
 func newObjIterTestWorld(objs []ActiveObj) *objIterTestWorld {
@@ -22,7 +28,7 @@ func newObjIterTestWorld(objs []ActiveObj) *objIterTestWorld {
 }
 
 // TestNewZoneObjIteratorStoresFields pins the constructor: tick, level,
-// x, z stored verbatim; iteration state (objs, idx, started) zeroed.
+// x, z stored verbatim; nothing read from the zone yet.
 func TestNewZoneObjIteratorStoresFields(t *testing.T) {
 	w := newObjIterTestWorld(nil)
 	it := NewZoneObjIterator(w, 42, 0, 3200, 3300)
@@ -38,14 +44,11 @@ func TestNewZoneObjIteratorStoresFields(t *testing.T) {
 	if it.z != 3300 {
 		t.Errorf("z: got %d, want 3300", it.z)
 	}
-	if it.idx != 0 {
-		t.Errorf("idx: got %d, want 0", it.idx)
+	if it.started || it.done {
+		t.Errorf("started=%v done=%v: want false, false before the first Next", it.started, it.done)
 	}
-	if it.started {
-		t.Error("started: got true, want false (lazy snapshot)")
-	}
-	if it.objs != nil {
-		t.Error("objs: should be nil before first Next()")
+	if it.zone != nil || len(w.cursorCalls) != 0 {
+		t.Error("the zone must not be opened before the first Next (a TS generator has not run yet)")
 	}
 }
 
@@ -78,7 +81,7 @@ func TestObjIteratorYieldsAllZoneObjs(t *testing.T) {
 
 	got := []ActiveObj{}
 	for {
-		obj, ok := it.Next()
+		obj, ok, _ := it.Next(noTick)
 		if !ok {
 			break
 		}
@@ -97,7 +100,7 @@ func TestObjIteratorYieldsAllZoneObjs(t *testing.T) {
 func TestObjIteratorEmptyZone(t *testing.T) {
 	w := newObjIterTestWorld([]ActiveObj{})
 	it := NewZoneObjIterator(w, 0, 0, 3200, 3300)
-	if obj, ok := it.Next(); ok {
+	if obj, ok, _ := it.Next(noTick); ok {
 		t.Errorf("empty zone first Next: got (%v, true), want (nil, false)", obj)
 	}
 }
@@ -110,14 +113,14 @@ func TestObjIteratorExhaustionDoesNotClear(t *testing.T) {
 	w := newObjIterTestWorld([]ActiveObj{obj1})
 	it := NewZoneObjIterator(w, 0, 0, 3200, 3300)
 
-	if _, ok := it.Next(); !ok {
+	if _, ok, _ := it.Next(noTick); !ok {
 		t.Fatal("first Next: expected hit")
 	}
-	if _, ok := it.Next(); ok {
+	if _, ok, _ := it.Next(noTick); ok {
 		t.Fatal("second Next: expected exhaustion")
 	}
 	for i := range 3 {
-		if obj, ok := it.Next(); ok || obj != nil {
+		if obj, ok, _ := it.Next(noTick); ok || obj != nil {
 			t.Errorf("post-exhaustion Next #%d: got (%v, %v), want (nil, false)", i, obj, ok)
 		}
 	}
@@ -127,7 +130,7 @@ func TestObjIteratorExhaustionDoesNotClear(t *testing.T) {
 // nil WorldVars returns (nil, false) on first Next without panic.
 func TestObjIteratorNilWorldDegrades(t *testing.T) {
 	it := NewZoneObjIterator(nil, 0, 0, 3200, 3300)
-	if obj, ok := it.Next(); ok || obj != nil {
+	if obj, ok, _ := it.Next(noTick); ok || obj != nil {
 		t.Errorf("nil world first Next: got (%v, %v), want (nil, false)", obj, ok)
 	}
 }
