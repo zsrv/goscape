@@ -5,6 +5,7 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
+	"slices"
 )
 
 // This file wires Player to the 12 IF_SET* fire-and-forget wire emitters.
@@ -118,36 +119,29 @@ func (p *Player) IfSetTabActive(tab int) {
 // is currently in any of the player's visible-modal slots. Mirrors TS
 // Player.isComponentVisible (Player.ts:2047-2049).
 //
-// Goscape divergence from TS: TS gates each modal slot via raw
-// equality against -1-defaulted fields; goscape uses the modalState
-// bitmap (modalStateMain/Chat/Side) because modalMain/Chat/Side
-// fields are not initialized to -1 (zero-valued by Go default).
-// Functionally equivalent: a slot is "active" iff the corresponding
-// bit is set, and only then is its component-id read.
+// Literal port of TS Player.isComponentVisible (Player.ts:2046-2048
+// @9aadcec4):
 //
-// modalTutorial IS initialized to -1 (see newPlayer); the != -1 guard
-// is direct. Producer is (*Player).OpenTutorial (player_script.go:971)
-// via the TUT_OPEN script-opcode handler (handlers_interface.go:94).
+//	return this.modalMain === com.rootLayer || this.modalChat === com.rootLayer ||
+//	    this.modalSide === com.rootLayer ||
+//	    this.tabs.findIndex(l => l === com.rootLayer) !== -1 ||
+//	    this.modalTutorial === com.rootLayer;
+//
+// The slots are compared directly; modalState is NOT consulted. That
+// matters because openChat and openSideModal clear the wrong slot when
+// they displace another modal (see OpenChat), leaving the displaced
+// interface's id behind in its slot — and its components visible, so its
+// buttons are still accepted — until closeModal runs. goscape gated each
+// comparison on the modalState bit, which hid that.
 func (p *Player) IsComponentVisible(com *objtype.ComponentType) bool {
 	if com == nil {
 		return false
 	}
-	if p.modalState&modalStateMain != 0 && com.RootLayer == p.modalMain {
+	if com.RootLayer == p.modalMain || com.RootLayer == p.modalChat || com.RootLayer == p.modalSide {
 		return true
 	}
-	if p.modalState&modalStateChat != 0 && com.RootLayer == p.modalChat {
+	if slices.Contains(p.tabs[:], com.RootLayer) {
 		return true
 	}
-	if p.modalState&modalStateSide != 0 && com.RootLayer == p.modalSide {
-		return true
-	}
-	for _, t := range p.tabs {
-		if t == com.RootLayer {
-			return true
-		}
-	}
-	if p.modalTutorial != -1 && com.RootLayer == p.modalTutorial {
-		return true
-	}
-	return false
+	return com.RootLayer == p.modalTutorial
 }
