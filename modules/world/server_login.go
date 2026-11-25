@@ -165,33 +165,28 @@ func (c *client) handleLogin() error {
 			return c.sendLoginError(loginresp.OpServerFull.Opcode)
 		}
 
-		// world-tick-3: TS processLogins gate (World.ts:884-890) rejects
-		// new logins during the final 50-tick (~30s) pre-shutdown window
-		// via forceLogout(player, 14) — a single-byte 14 reply followed
-		// by socket close. goscape's handleLogin sends OpUpdateInProgress
-		// (opcode 14 in pkg/io/protocol/login/resp/resp.go), the same
-		// "The server is being updated. Please wait 1 minute and try
-		// again." byte the Java client renders. Placement at the world-
-		// state-rejects layer (alongside ServerFull above) instead of
-		// inside processLogins keeps the reject inside the login
-		// handshake — goscape's processLogins runs AFTER sendLoginOK,
-		// so this earlier gate is the TS-faithful pre-login-OK position.
-		if c.server != nil && c.server.shutdownSoon() {
-			return c.sendLoginError(loginresp.OpUpdateInProgress.Opcode)
-		}
+		// The pre-shutdown reject (reply 14) is decided in processLogins,
+		// where TS has it (World.ts:910-918 @3c16994c) — after the reconnect
+		// handover, which is still allowed while the world is shutting down.
 
-		// TS World.ts:2194-2199 — reject while the prior session for
-		// this username is still completing its logout. goscape models
-		// the TS logoutRequests set with the per-player loggingOut
-		// flag (player.go:310, player.go:710); a username is "still
-		// logging out" iff a live player slot is occupied by an entry
-		// with loggingOut=true.
+		// TS World.ts:2224-2229 — `if (this.logoutRequests.has(username))`:
+		// reject while the previous session's save is still on its way to
+		// the login server.
 		if c.server != nil && c.server.isUsernameLoggingOut(safeName) {
 			return c.sendLoginError(loginresp.OpDuplicate.Opcode)
 		}
 
 		reconnecting := opcode[0] == loginreq.OpReqGameReconnect.Opcode
 		c.reconnecting = reconnecting
+		// TS World.ts:2241 @3c16994c: `hasSave: client.opcode === 18 ? typeof
+		// this.getPlayerByUsername(username) !== 'undefined' : false`. When
+		// the player being reconnected to is still in this world, the world
+		// holds the live character and the login server must NOT go looking
+		// for a save file — for an account that has never been saved there
+		// is none, and goscape, which always sent false, answered such a
+		// reconnect with reply 11.
+		c.reconnectHasSave = reconnecting && c.server != nil &&
+			c.server.playerInWorldByUsername(safeName) != nil
 
 		var reply byte
 		if c.server != nil && c.server.loginClient != nil {
@@ -204,7 +199,7 @@ func (c *client) handleLogin() error {
 				Uid:           int32(req.UID),
 				RemoteAddress: c.conn.RemoteAddr().String(),
 				Reconnecting:  reconnecting,
-				HasSave:       false,
+				HasSave:       c.reconnectHasSave,
 				// The login service is revision-agnostic and may serve
 				// worlds of several revisions at once, so the auth event's
 				// revision has to travel with the request: this world's
@@ -227,8 +222,8 @@ func (c *client) handleLogin() error {
 		case loginresp.OpOK.Opcode, loginresp.OpReconnectOK.Opcode, loginresp.OpLoginOKWithRights.Opcode:
 			// accepted — fall through to post-login handling below.
 			// (OpLoginOKWithRights here is unreachable: loginResultToRS2 never
-			// returns 18/19 — the staff byte is applied by sendLoginOK, not the
-			// RPC mapping. Kept for defensive symmetry.)
+			// returns 18/19 — the staff reply is chosen by processLogins, not
+			// the RPC mapping. Kept for defensive symmetry.)
 		default:
 			return c.sendLoginError(reply)
 		}
@@ -259,7 +254,7 @@ func (c *client) handleLogin() error {
 		}
 
 		c.log.Info("login accepted", "safename", safeName, "reply", reply, "reconnecting", reconnecting)
-		return c.sendLoginOK()
+		return c.queueLogin()
 
 	}
 }

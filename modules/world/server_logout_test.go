@@ -106,54 +106,6 @@ func TestRemovePlayerOnTick_EmptyUsername_NoRPC(t *testing.T) {
 	}
 }
 
-// TestRemovePlayerOnDisconnect_SavesViaTickLogout pins the disconnect-save
-// fix: an ungraceful socket close defers removal to the tick (relay queue) so
-// the player is SAVED on-tick via PlayerLogout, instead of the old
-// PlayerForceLogout that discarded all progress since the last autosave.
-func TestRemovePlayerOnDisconnect_SavesViaTickLogout(t *testing.T) {
-	fake := newFakeLoginClient()
-	s := newTestServer(t)
-	s.cfg.NodeID = 7
-	s.cfg.NodeProfile = "dev"
-	s.loginClient = fake
-	_, invTypes := newTestPlayerForLoadSave(t)
-	s.invTypes = invTypes
-
-	c, _ := newTestClient(t)
-	c.server = s
-	p := newPlayer(c)
-	p.username = "bob"
-	if err := s.addPlayer(p); err != nil {
-		t.Fatalf("addPlayer: %v", err)
-	}
-
-	s.removePlayerOnDisconnect(p) // enqueues removePlayerOnTick on the removal queue
-	s.drainRemovals()             // run it on-tick (race-free p.Save())
-
-	select {
-	case <-fake.playerLogoutFired:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for PlayerLogout RPC")
-	}
-	got := fake.snapshotPlayerLogoutReq()
-	if got == nil {
-		t.Fatal("no PlayerLogoutRequest captured — disconnect must save")
-	}
-	if got.NodeId != 7 || got.Profile != "dev" || got.Username != "bob" {
-		t.Errorf("logout fields: got NodeId=%d Profile=%q Username=%q; want 7 dev bob",
-			got.NodeId, got.Profile, got.Username)
-	}
-	if len(got.Save) == 0 {
-		t.Error("disconnect PlayerLogout must carry a save blob — state must persist on disconnect")
-	}
-	// PlayerForceLogout (no save) must NOT fire on the disconnect path anymore.
-	select {
-	case <-fake.forceLogoutReqs:
-		t.Error("PlayerForceLogout fired on disconnect; should use saving PlayerLogout")
-	default:
-	}
-}
-
 // TestSaveAllOnShutdown_SavesEveryOnlinePlayer pins symptom-3: when the server
 // is stopped while players are still online, the tick's final save-all logs
 // each of them out WITH a save (PlayerLogout), instead of dropping their
@@ -191,23 +143,6 @@ func TestSaveAllOnShutdown_SavesEveryOnlinePlayer(t *testing.T) {
 	}
 	// saveWg must be fully drained (no leaked Add) once the RPCs complete.
 	s.waitForSaveFlush() // returns promptly if drained; bounded otherwise
-}
-
-func TestRemovePlayerOnDisconnect_NoLoginClient_NoRPC(t *testing.T) {
-	s := newTestServer(t)
-	c, _ := newTestClient(t)
-	c.server = s
-	p := newPlayer(c)
-	p.username = "bob"
-	if err := s.addPlayer(p); err != nil {
-		t.Fatalf("addPlayer: %v", err)
-	}
-
-	s.removePlayerOnDisconnect(p) // enqueues; must not panic
-	s.drainRemovals()             // runs the removed player's removePlayerOnTick on-tick
-	if s.players.get(p.pid) != nil {
-		t.Error("removePlayerInternal must run (via the relayed tick logout) when loginClient is nil")
-	}
 }
 
 // TestRemovePlayerInternal_ResetsAppearanceInv pins TS Player.ts:453

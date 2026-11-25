@@ -2,7 +2,7 @@
 //
 // Server holds 20 type-config registry fields written by Reload (tick
 // goroutine) and concurrently read by the per-connection login goroutine in
-// sendLoginOK (client.go: invTypes) and newPlayer (player.go: seqTypes).
+// queueLogin (client.go: invTypes) and newPlayer (player.go: seqTypes).
 // Without synchronisation a reader can observe a partially-swapped pointer
 // during Reload. This file introduces serverConfigsSnapshot — an immutable
 // bundle of all 20 fields — held in Server.configsPtr (atomic.Pointer).
