@@ -63,8 +63,11 @@ type Npc struct {
 	zoneListElement *zone.Element[zone.NpcLike]
 
 	// === movement ===
-	moveSpeed       MoveSpeed
-	moveRestrict    MoveRestrict
+	moveSpeed    MoveSpeed
+	moveRestrict MoveRestrict
+	// lastCrawl is TS PathingEntity.lastCrawl (PathingEntity.ts:54
+	// @9aadcec4): the alternate-tick toggle of the CRAWL speed.
+	lastCrawl       bool
 	moveStrategy    MoveStrategy
 	walkDir, runDir int
 	waypointIndex   int
