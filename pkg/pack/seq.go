@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // seqNumberKeys mirrors TS SeqConfig.ts:7-9 numberKeys[].
@@ -29,21 +31,21 @@ var seqBooleanKeys = map[string]struct{}{
 func parseSeqConfigFor(animPack, objPack *PackFile) ParseFn {
 	return func(key, value string) (ConfigValue, bool, error) {
 		if _, ok := seqNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
 			switch key {
 			case "loops", "maxloops":
 				if n < 0 || n > 1000 {
-					return nil, true, fmt.Errorf("%s out of range [0,1000]: %d: %w", key, n, ErrOutOfRange)
+					return nil, true, fmt.Errorf("%s out of range [0,1000]: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "priority":
 				if n < 0 || n > 10 {
-					return nil, true, fmt.Errorf("%s out of range [0,10]: %d: %w", key, n, ErrOutOfRange)
+					return nil, true, fmt.Errorf("%s out of range [0,10]: %v: %w", key, n, ErrOutOfRange)
 				}
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 		if _, ok := seqBooleanKeys[key]; ok {
 			if !IsConfigBoolean(value) {

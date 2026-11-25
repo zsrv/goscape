@@ -7,6 +7,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/colorconv"
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // objStringKeys is the set of keys parsed as raw strings (subject to
@@ -131,11 +132,11 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 		}
 
 		if _, ok := objNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 
 		if _, ok := objBooleanKeys[key]; ok {

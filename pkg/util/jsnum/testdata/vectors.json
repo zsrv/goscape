@@ -1,0 +1,1810 @@
+[
+ {
+  "in": "",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "0",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": " ",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "0",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "0",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "-0",
+  "parseInt": "-0",
+  "parseInt16": "-0",
+  "number": "-0",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "+0",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "0",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "in": "-1",
+  "parseInt": "-1",
+  "parseInt16": "-1",
+  "number": "-1",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": "+1",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "in": "42",
+  "parseInt": "42",
+  "parseInt16": "66",
+  "number": "42",
+  "wrapParseInt": [
+   42,
+   42,
+   42
+  ],
+  "wrapNumber": [
+   42,
+   42,
+   42
+  ]
+ },
+ {
+  "in": "007",
+  "parseInt": "7",
+  "parseInt16": "7",
+  "number": "7",
+  "wrapParseInt": [
+   7,
+   7,
+   7
+  ],
+  "wrapNumber": [
+   7,
+   7,
+   7
+  ]
+ },
+ {
+  "in": "010",
+  "parseInt": "10",
+  "parseInt16": "16",
+  "number": "10",
+  "wrapParseInt": [
+   10,
+   10,
+   10
+  ],
+  "wrapNumber": [
+   10,
+   10,
+   10
+  ]
+ },
+ {
+  "in": "-010",
+  "parseInt": "-10",
+  "parseInt16": "-16",
+  "number": "-10",
+  "wrapParseInt": [
+   246,
+   65526,
+   4294967286
+  ],
+  "wrapNumber": [
+   246,
+   65526,
+   4294967286
+  ]
+ },
+ {
+  "in": "0x10",
+  "parseInt": "16",
+  "parseInt16": "16",
+  "number": "16",
+  "wrapParseInt": [
+   16,
+   16,
+   16
+  ],
+  "wrapNumber": [
+   16,
+   16,
+   16
+  ]
+ },
+ {
+  "in": "0X10",
+  "parseInt": "16",
+  "parseInt16": "16",
+  "number": "16",
+  "wrapParseInt": [
+   16,
+   16,
+   16
+  ],
+  "wrapNumber": [
+   16,
+   16,
+   16
+  ]
+ },
+ {
+  "in": "-0x10",
+  "parseInt": "-16",
+  "parseInt16": "-16",
+  "number": "NaN",
+  "wrapParseInt": [
+   240,
+   65520,
+   4294967280
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "+0x1f",
+  "parseInt": "31",
+  "parseInt16": "31",
+  "number": "NaN",
+  "wrapParseInt": [
+   31,
+   31,
+   31
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0x",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0xg",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0x-5",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0b11",
+  "parseInt": "0",
+  "parseInt16": "2833",
+  "number": "3",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   3,
+   3,
+   3
+  ]
+ },
+ {
+  "in": "0o17",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "15",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   15,
+   15,
+   15
+  ]
+ },
+ {
+  "in": "0B11",
+  "parseInt": "0",
+  "parseInt16": "2833",
+  "number": "3",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   3,
+   3,
+   3
+  ]
+ },
+ {
+  "in": "0O17",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "15",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   15,
+   15,
+   15
+  ]
+ },
+ {
+  "in": "12abc",
+  "parseInt": "12",
+  "parseInt16": "76476",
+  "number": "NaN",
+  "wrapParseInt": [
+   12,
+   12,
+   12
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "abc",
+  "parseInt": "NaN",
+  "parseInt16": "2748",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "abc12",
+  "parseInt": "NaN",
+  "parseInt16": "703506",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1.9",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1.9",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "in": "-1.9",
+  "parseInt": "-1",
+  "parseInt16": "-1",
+  "number": "-1.9",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": ".5",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "0.5",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "5.",
+  "parseInt": "5",
+  "parseInt16": "5",
+  "number": "5",
+  "wrapParseInt": [
+   5,
+   5,
+   5
+  ],
+  "wrapNumber": [
+   5,
+   5,
+   5
+  ]
+ },
+ {
+  "in": ".",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "-.5",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "-0.5",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1e3",
+  "parseInt": "1",
+  "parseInt16": "483",
+  "number": "1000",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   232,
+   1000,
+   1000
+  ]
+ },
+ {
+  "in": "1E3",
+  "parseInt": "1",
+  "parseInt16": "483",
+  "number": "1000",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   232,
+   1000,
+   1000
+  ]
+ },
+ {
+  "in": "1e+3",
+  "parseInt": "1",
+  "parseInt16": "30",
+  "number": "1000",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   232,
+   1000,
+   1000
+  ]
+ },
+ {
+  "in": "1e-3",
+  "parseInt": "1",
+  "parseInt16": "30",
+  "number": "0.001",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1e",
+  "parseInt": "1",
+  "parseInt16": "30",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "e3",
+  "parseInt": "NaN",
+  "parseInt16": "227",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1_000",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1,000",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": " 12",
+  "parseInt": "12",
+  "parseInt16": "18",
+  "number": "12",
+  "wrapParseInt": [
+   12,
+   12,
+   12
+  ],
+  "wrapNumber": [
+   12,
+   12,
+   12
+  ]
+ },
+ {
+  "in": "12 ",
+  "parseInt": "12",
+  "parseInt16": "18",
+  "number": "12",
+  "wrapParseInt": [
+   12,
+   12,
+   12
+  ],
+  "wrapNumber": [
+   12,
+   12,
+   12
+  ]
+ },
+ {
+  "in": "\t12\n",
+  "parseInt": "12",
+  "parseInt16": "18",
+  "number": "12",
+  "wrapParseInt": [
+   12,
+   12,
+   12
+  ],
+  "wrapNumber": [
+   12,
+   12,
+   12
+  ]
+ },
+ {
+  "in": " 12 ",
+  "parseInt": "12",
+  "parseInt16": "18",
+  "number": "12",
+  "wrapParseInt": [
+   12,
+   12,
+   12
+  ],
+  "wrapNumber": [
+   12,
+   12,
+   12
+  ]
+ },
+ {
+  "in": "﻿7",
+  "parseInt": "7",
+  "parseInt16": "7",
+  "number": "7",
+  "wrapParseInt": [
+   7,
+   7,
+   7
+  ],
+  "wrapNumber": [
+   7,
+   7,
+   7
+  ]
+ },
+ {
+  "in": "　7",
+  "parseInt": "7",
+  "parseInt16": "7",
+  "number": "7",
+  "wrapParseInt": [
+   7,
+   7,
+   7
+  ],
+  "wrapNumber": [
+   7,
+   7,
+   7
+  ]
+ },
+ {
+  "in": "- 1",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "--1",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "+-1",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1 2",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1x",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "x1",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "Infinity",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "Infinity",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "-Infinity",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "-Infinity",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "+Infinity",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "Infinity",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "infinity",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "inf",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "NaN",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "nan",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "null",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "undefined",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "true",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "2147483647",
+  "parseInt": "2147483647",
+  "parseInt16": "142929835591",
+  "number": "2147483647",
+  "wrapParseInt": [
+   255,
+   65535,
+   2147483647
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   2147483647
+  ]
+ },
+ {
+  "in": "2147483648",
+  "parseInt": "2147483648",
+  "parseInt16": "142929835592",
+  "number": "2147483648",
+  "wrapParseInt": [
+   0,
+   0,
+   2147483648
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   2147483648
+  ]
+ },
+ {
+  "in": "-2147483648",
+  "parseInt": "-2147483648",
+  "parseInt16": "-142929835592",
+  "number": "-2147483648",
+  "wrapParseInt": [
+   0,
+   0,
+   2147483648
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   2147483648
+  ]
+ },
+ {
+  "in": "-2147483649",
+  "parseInt": "-2147483649",
+  "parseInt16": "-142929835593",
+  "number": "-2147483649",
+  "wrapParseInt": [
+   255,
+   65535,
+   2147483647
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   2147483647
+  ]
+ },
+ {
+  "in": "4294967295",
+  "parseInt": "4294967295",
+  "parseInt16": "285960729237",
+  "number": "4294967295",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": "4294967296",
+  "parseInt": "4294967296",
+  "parseInt16": "285960729238",
+  "number": "4294967296",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "4294967301",
+  "parseInt": "4294967301",
+  "parseInt16": "285960729345",
+  "number": "4294967301",
+  "wrapParseInt": [
+   5,
+   5,
+   5
+  ],
+  "wrapNumber": [
+   5,
+   5,
+   5
+  ]
+ },
+ {
+  "in": "65535",
+  "parseInt": "65535",
+  "parseInt16": "415029",
+  "number": "65535",
+  "wrapParseInt": [
+   255,
+   65535,
+   65535
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   65535
+  ]
+ },
+ {
+  "in": "65536",
+  "parseInt": "65536",
+  "parseInt16": "415030",
+  "number": "65536",
+  "wrapParseInt": [
+   0,
+   0,
+   65536
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   65536
+  ]
+ },
+ {
+  "in": "65541",
+  "parseInt": "65541",
+  "parseInt16": "415041",
+  "number": "65541",
+  "wrapParseInt": [
+   5,
+   5,
+   65541
+  ],
+  "wrapNumber": [
+   5,
+   5,
+   65541
+  ]
+ },
+ {
+  "in": "-65541",
+  "parseInt": "-65541",
+  "parseInt16": "-415041",
+  "number": "-65541",
+  "wrapParseInt": [
+   251,
+   65531,
+   4294901755
+  ],
+  "wrapNumber": [
+   251,
+   65531,
+   4294901755
+  ]
+ },
+ {
+  "in": "255",
+  "parseInt": "255",
+  "parseInt16": "597",
+  "number": "255",
+  "wrapParseInt": [
+   255,
+   255,
+   255
+  ],
+  "wrapNumber": [
+   255,
+   255,
+   255
+  ]
+ },
+ {
+  "in": "256",
+  "parseInt": "256",
+  "parseInt16": "598",
+  "number": "256",
+  "wrapParseInt": [
+   0,
+   256,
+   256
+  ],
+  "wrapNumber": [
+   0,
+   256,
+   256
+  ]
+ },
+ {
+  "in": "-1.5",
+  "parseInt": "-1",
+  "parseInt16": "-1",
+  "number": "-1.5",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": "9007199254740991",
+  "parseInt": "9007199254740991",
+  "parseInt16": "10378291982571407000",
+  "number": "9007199254740991",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": "9007199254740992",
+  "parseInt": "9007199254740992",
+  "parseInt16": "10378291982571407000",
+  "number": "9007199254740992",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "9007199254740993",
+  "parseInt": "9007199254740992",
+  "parseInt16": "10378291982571407000",
+  "number": "9007199254740992",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "18446744073709551615",
+  "parseInt": "18446744073709552000",
+  "parseInt16": "1.1459861526630101e+23",
+  "number": "18446744073709552000",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "18446744073709551616",
+  "parseInt": "18446744073709552000",
+  "parseInt16": "1.1459861526630101e+23",
+  "number": "18446744073709552000",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "18446744073709553664",
+  "parseInt": "18446744073709552000",
+  "parseInt16": "1.1459861526630101e+23",
+  "number": "18446744073709552000",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "-18446744073709553664",
+  "parseInt": "-18446744073709552000",
+  "parseInt16": "-1.1459861526630101e+23",
+  "number": "-18446744073709552000",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "123456789012345678901234567890",
+  "parseInt": "1.2345678901234568e+29",
+  "parseInt16": "9.452287968736547e+34",
+  "number": "1.2345678901234568e+29",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0xffffffff",
+  "parseInt": "4294967295",
+  "parseInt16": "4294967295",
+  "number": "4294967295",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   255,
+   65535,
+   4294967295
+  ]
+ },
+ {
+  "in": "0x100000000",
+  "parseInt": "4294967296",
+  "parseInt16": "4294967296",
+  "number": "4294967296",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0xfffffffffffffffff",
+  "parseInt": "295147905179352830000",
+  "parseInt16": "295147905179352830000",
+  "number": "295147905179352830000",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0x1p3",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0x1.8",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1.5e300",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1.5e+300",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1e400",
+  "parseInt": "1",
+  "parseInt16": "123904",
+  "number": "Infinity",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "-1e400",
+  "parseInt": "-1",
+  "parseInt16": "-123904",
+  "number": "-Infinity",
+  "wrapParseInt": [
+   255,
+   65535,
+   4294967295
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+  "parseInt": "Infinity",
+  "parseInt16": "Infinity",
+  "number": "Infinity",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0.1",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "0.1",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "100.99kg",
+  "parseInt": "100",
+  "parseInt16": "256",
+  "number": "NaN",
+  "wrapParseInt": [
+   100,
+   100,
+   100
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1.5.2",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1..5",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "NaN",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0.0000001",
+  "parseInt": "0",
+  "parseInt16": "0",
+  "number": "1e-7",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "5e-324",
+  "parseInt": "5",
+  "parseInt16": "94",
+  "number": "5e-324",
+  "wrapParseInt": [
+   5,
+   5,
+   5
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1.7976931348623157e308",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1.7976931348623157e+308",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "1.7976931348623159e308",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "Infinity",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "ff",
+  "parseInt": "NaN",
+  "parseInt16": "255",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "FF",
+  "parseInt": "NaN",
+  "parseInt16": "255",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "zz",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "7z",
+  "parseInt": "7",
+  "parseInt16": "7",
+  "number": "NaN",
+  "wrapParseInt": [
+   7,
+   7,
+   7
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "10",
+  "parseInt": "10",
+  "parseInt16": "16",
+  "number": "10",
+  "wrapParseInt": [
+   10,
+   10,
+   10
+  ],
+  "wrapNumber": [
+   10,
+   10,
+   10
+  ]
+ },
+ {
+  "in": "-ff",
+  "parseInt": "NaN",
+  "parseInt16": "-255",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": " ff",
+  "parseInt": "NaN",
+  "parseInt16": "255",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "0xff ",
+  "parseInt": "255",
+  "parseInt16": "255",
+  "number": "255",
+  "wrapParseInt": [
+   255,
+   255,
+   255
+  ],
+  "wrapNumber": [
+   255,
+   255,
+   255
+  ]
+ },
+ {
+  "in": "1 ",
+  "parseInt": "1",
+  "parseInt16": "1",
+  "number": "1",
+  "wrapParseInt": [
+   1,
+   1,
+   1
+  ],
+  "wrapNumber": [
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "in": "\r\n5\r\n",
+  "parseInt": "5",
+  "parseInt16": "5",
+  "number": "5",
+  "wrapParseInt": [
+   5,
+   5,
+   5
+  ],
+  "wrapNumber": [
+   5,
+   5,
+   5
+  ]
+ },
+ {
+  "in": "٣",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "in": "１２",
+  "parseInt": "NaN",
+  "parseInt16": "NaN",
+  "number": "NaN",
+  "wrapParseInt": [
+   0,
+   0,
+   0
+  ],
+  "wrapNumber": [
+   0,
+   0,
+   0
+  ]
+ }
+]

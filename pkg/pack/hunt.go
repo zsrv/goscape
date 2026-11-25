@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // huntCheckInv is the parser-produced value for check_inv=inv,obj,condition+val.
@@ -49,24 +50,15 @@ func parseHuntConfigFor(
 	return func(key, value string) (ConfigValue, bool, error) {
 		switch key {
 		case "rate":
-			var number int
-			if len(value) > 2 && value[:2] == "0x" {
-				n, e := strconv.ParseInt(value[2:], 16, 64)
-				if e != nil {
-					return nil, true, fmt.Errorf("invalid rate hex: %s", value)
-				}
-				number = int(n)
-			} else {
-				n, e := strconv.ParseInt(value, 10, 64)
-				if e != nil {
-					return nil, true, fmt.Errorf("invalid rate: %s", value)
-				}
-				number = int(n)
+			// TS HuntConfig.ts:24-51: the shared numberKeys block.
+			number, ok := parseConfigNumber(value)
+			if !ok {
+				return nil, true, fmt.Errorf("invalid rate: %s", value)
 			}
 			if number < 1 || number > 255 {
-				return nil, true, fmt.Errorf("rate out of range [1,255]: %d", number)
+				return nil, true, fmt.Errorf("rate out of range [1,255]: %v", number)
 			}
-			return number, true, nil
+			return jsnum.ToInt(number), true, nil
 
 		case "type":
 			switch value {

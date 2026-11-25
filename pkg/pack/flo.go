@@ -2,8 +2,9 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // floNumberKeys mirrors TS FloConfig.ts:7-9 numberKeys[].
@@ -27,11 +28,11 @@ var floBooleanKeys = map[string]struct{}{
 func parseFloConfigFor(texturePack *PackFile) ParseFn {
 	return func(key, value string) (ConfigValue, bool, error) {
 		if _, ok := floNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 		if _, ok := floBooleanKeys[key]; ok {
 			if !IsConfigBoolean(value) {
