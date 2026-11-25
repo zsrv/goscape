@@ -180,21 +180,14 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 		}
 	}
 
-	// TS Npc.resetEntity(true) at Npc.ts:307 calls resetDefaults() after the
-	// varsString fill. TS resetDefaults (Npc.ts:411-425) clears interaction
-	// state and re-seeds targetOp/timerInterval from the type. goscape's
-	// (n *Npc).resetDefaults() is the NAI-11-stripped subset
-	// (target/targetOp/faceEntity/masks|=entitymask only); the
-	// apRange/apRangeCalled/targetSubject/timerInterval resets the stripped
-	// subset omits are re-applied inline here so the respawn surface reaches
-	// full TS-fidelity. 2026-05-28 fresh-audit row npc-core-1.
+	// TS Npc.resetEntity(true) at Npc.ts:307 @e1dea19f calls resetDefaults()
+	// after the varsString fill. resetDefaults (Npc.ts:411-425) clears the
+	// interaction state (target/targetOp/apRange/apRangeCalled/targetSubject)
+	// and re-seeds targetOp/huntMode/huntrange/huntClock/huntTarget/
+	// timerInterval from the type. (n *Npc).resetDefaults() is the full port,
+	// so nothing needs re-applying inline. 2026-05-28 fresh-audit row
+	// npc-core-1.
 	n.resetDefaults()
-	n.apRange = 10
-	n.apRangeCalled = false
-	n.targetSubject = npcTargetSubject{com: -1, typ: -1}
-	if n.typ != nil {
-		n.timerInterval = int(n.typ.Timer)
-	}
 }
 
 // removeNpc marks n as logically absent from the world. Mirrors TS
