@@ -1210,6 +1210,11 @@ func TestHandleClientCheat_TeleOther_MovesTargetToSource(t *testing.T) {
 	p.staffModLevel = 3
 	s.cfg.NodeProduction = true
 	p.x, p.z, p.level = 3200, 3200, 0
+	// The destination is where the caller stands, so its zone is mapped in
+	// production. TS teleJump → teleport refuses an unallocated zone for a
+	// non-staff target (PathingEntity.ts:276-281), and the fixture's gamemap
+	// starts empty.
+	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
 	go io.Copy(io.Discard, cc)
 
 	other := addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
@@ -1277,6 +1282,10 @@ func TestHandleClientCheat_TeleTo_MovesSourceToTarget(t *testing.T) {
 	p.staffModLevel = 2 // super-mod tier
 	s.cfg.NodeProduction = true
 	p.x, p.z, p.level = 3200, 3200, 0
+	// The target stands on the destination tile, so its zone is mapped in
+	// production; a level-2 caller is not exempt from the allocated-zone
+	// check (TS PathingEntity.ts:276: staffModLevel < 3).
+	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3220, 3220, 0)
 	go io.Copy(io.Discard, cc)
 	addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
 
