@@ -33,40 +33,32 @@ func checkStatID(id int, op string) error {
 	return nil
 }
 
-// requireActivePlayer is a one-line guard to keep handler bodies tidy. It
-// validates the PRIMARY slot (Self / PtrActivePlayer) and is intentionally
-// operand-INDEPENDENT: many opcodes overload the int operand for non-player
-// data (varp id, inv protect-slot, obj/loc slot), so an operand-aware guard
-// here would mis-fire. Operand-aware player commands read the actual player
-// through s.activePlayer() (operand 0 → Self, operand 1 → Self2); this guard
-// only confirms a script is running on behalf of some player — Self is always
-// bound for the clicker, including in `.`-prefixed player→player triggers
-// where Self2 holds the secondary. Wraps ErrNoActivePlayer for errors.Is.
+// requireActivePlayer returns ErrNoActivePlayer unless the player this
+// instruction addresses is bound: Self for an ordinary command, Self2 for a
+// `.`-prefixed one (int operand 1). It checks the SAME slot the handler body
+// then reads through s.activePlayer().
 //
-// H-PLAYER-1-D-OPERAND-INDEPENDENT-PLAYER-GATE — CONFIRMED EXCEPTION
-// (closes h-player-1 / script-core-7 from the 2026-05-28 fresh audit).
-// TS ScriptPointer.checkedHandler / ScriptState.activePlayer
-// (ScriptPointer.ts:47-56, ScriptState.ts:187-194) route the guard
-// through the same intOperand-aware getter the handler body uses, so
-// for an operand-1 (`.`-prefixed) invocation the gate validates Self2's
-// pointer bit while the handler body reads Self2. Goscape's per-handler
-// gate is operand-INDEPENDENT by design: the int operand is overloaded
-// across the opcode space — many handlers use it as a varp id
-// (handlePushVarp), inv protect-slot (NAI-133's
-// selectProtectedActivePlayerSlot), or obj/loc slot index — and an
-// operand-aware require* would mis-fire on every such use. Promoting
-// this to a single operand-aware family would require per-handler
-// triage of every existing call site, which is out of scope and risks
-// regressing the overwhelmingly common operand-0 path. The protect-slot
-// gate is already operand-aware where it matters (NAI-133, h-inv-3 in
-// med-bundle-15 #23feee4d); script bodies that need Self2 explicitly
-// call requireActivePlayer2. Adding a new gate function (e.g.
-// requireOperandAwareActivePlayer) for the narrow handler subset that
-// IS operand-routed would be the correct future port if a real
-// divergence is ever observed — not a sweeping replacement of this
-// gate.
+// That is how TS resolves it: the ScriptState.activePlayer getter picks
+// _activePlayer or _activePlayer2 by intOperand and throws
+// 'Attempt to access null active_player' only if THAT one is null
+// (ScriptState.ts:214-220 @e1dea19f), and checkedHandler tests
+// `pointer[state.intOperand]` — again the operand's slot
+// (ScriptPointer.ts:47-56).
+//
+// goscape used to test slot 0 whatever the operand (recorded as the
+// H-PLAYER-1 "confirmed exception", on the grounds that the int operand is
+// overloaded for some opcodes; none of the handlers that call this gate use
+// it for anything but the 0/1 secondary flag). The difference is not
+// academic: an NPC-anchored script has no primary player, and binds a
+// secondary one with `.huntnext`. `[proc,.sound_area]` (general sound.rs2) and
+// `[proc,toad_explode]` (bloated_toad.rs2) do exactly that and then call
+// `.sound_synth` / `.mes` / `.queue`; with the slot-0 test those aborted with
+// "no active player" at the first `.`-command — no sound, no toad damage, and
+// in production a script error removes the NPC.
+//
+// Wraps ErrNoActivePlayer for errors.Is.
 func requireActivePlayer(s *ScriptState, op string) error {
-	if s.Pointers&PtrActivePlayer == 0 || s.Self == nil {
+	if s.Pointers&s.activePlayerPointer() == 0 || s.activePlayer() == nil {
 		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer)
 	}
 	return nil
@@ -83,15 +75,25 @@ func requireActivePlayer2(s *ScriptState, op string) error {
 }
 
 // requireProtectedActivePlayer is requireActivePlayer plus a check that
-// the script holds the slot-0 protect flag (PtrProtectedActivePlayer).
-// Used by opcodes that TS wraps in checkedHandler(ProtectedActivePlayer, ...)
-// at intOperand=0. Chains through requireActivePlayer first so the
-// "no active player" error message matches the unprotected variant.
+// the script holds protected access to that same player. Used by opcodes
+// that TS wraps in checkedHandler(ProtectedActivePlayer, ...), which tests
+// `pointer[state.intOperand]` (ScriptPointer.ts:47-56 @e1dea19f). Chains
+// through requireActivePlayer first so the "no active player" error message
+// matches the unprotected variant.
 func requireProtectedActivePlayer(s *ScriptState, op string) error {
 	if err := requireActivePlayer(s, op); err != nil {
 		return err
 	}
-	if s.Pointers&PtrProtectedActivePlayer == 0 {
+	// Operand-aware, like requireActivePlayer: a `.`-prefixed protected
+	// command needs protected access to the SECONDARY player
+	// (PtrProtectedActivePlayer2, granted by `.p_finduid`), which is what
+	// TS checkedHandler(ProtectedActivePlayer, ...) tests via
+	// `pointer[state.intOperand]`.
+	protected := PtrProtectedActivePlayer
+	if s.intOperand() != 0 {
+		protected = PtrProtectedActivePlayer2
+	}
+	if s.Pointers&protected == 0 {
 		return fmt.Errorf("%s: %w", op, ErrScriptNotProtected)
 	}
 	return nil
