@@ -104,11 +104,12 @@ func (p *Parser) parseScript() *ast.Script {
 	statements := []ast.Statement{}
 	// statement* — consume until next LBRACK (next script) or EOF.
 	for p.ts.LA(1) != lexer.LBRACK && p.ts.LA(1) != lexer.EOF {
+		start := p.ts.Index()
 		st := p.parseStatement()
 		if st == nil {
 			// parseStatement either already reported and synced, or hit
 			// a hard error; sync and retry.
-			p.syncToStatement()
+			p.syncToStatement(start)
 			continue
 		}
 		statements = append(statements, st)
