@@ -384,6 +384,7 @@ func TestProcessPostDecode_PathToTargetSkippedForFollowingPlayer(t *testing.T) {
 	s.cfg.NodeClientRoutefinder = false                             // gate's userPath/routefinder clause WOULD pass
 	p.opcalled = true                                               // satisfies opcalled clause
 	p.targetOp = 3                                                  // followingPlayer → BLOCKS gate at first clause
+	p.target = &Player{}                                            // op 3 on a PLAYER is the follow op
 	p.delayed = false
 	p.modalState = modalStateNone
 	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+1, p.z)}
@@ -491,5 +492,37 @@ func TestProcessPostDecode_WalktriggerFallback_Playersetup_SkipsWhenOpcalled(t *
 
 	if p.walktrigger != 42 {
 		t.Errorf("walktrigger: got %d, want 42 (PLAYERSETUP + opcalled=true → walktrigger NOT fired)", p.walktrigger)
+	}
+}
+
+// TestProcessPostDecode_Op3OnNonPlayerIsNotAFollow pins the followingPlayer
+// test of TS World.processClientsIn (World.ts:612 @e1dea19f): it compares
+// targetOp with APPLAYER3 / OPPLAYER3, the PLAYER follow triggers. The third
+// option of a loc (OPLOC3) is a different trigger, so such a click takes the
+// pathToTarget branch like any other op. goscape keeps the raw option slot
+// and tested `targetOp == 3` alone, which sent the click down the walk
+// fallback instead.
+//
+// Signal: with no gamemap pathToTarget queues one waypoint on the loc's
+// tile; the fallback would queue the userPath tile.
+func TestProcessPostDecode_Op3OnNonPlayerIsNotAFollow(t *testing.T) {
+	p, s := newPostDecodeTestPlayer(t)
+	s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayermovement
+	s.cfg.NodeClientRoutefinder = false
+	p.opcalled = true
+	p.targetOp = 3
+	p.target = entitypkg.NewLoc(p.level, p.x, p.z+3, 1, 1, entitypkg.LifecycleRespawn, 1234, 10, 0)
+	p.delayed = false
+	p.modalState = modalStateNone
+	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+1, p.z)}
+	p.waypointIndex = -1
+
+	p.processPostDecode()
+
+	if !p.hasWaypoints() {
+		t.Fatal("no waypoint queued; pathToTarget must run for op 3 on a loc")
+	}
+	if got, want := p.waypoints[0], coordgrid.PackCoord(p.level, p.x, p.z+3); got != want {
+		t.Errorf("waypoint: got %#x, want the loc's tile %#x (the walk fallback would have queued the userPath tile)", got, want)
 	}
 }

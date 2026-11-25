@@ -55,11 +55,18 @@ func (p *Player) processPostDecode() {
 
 	s := p.client.server
 
-	// TS L630-633: pathToTarget when op-driven and not following a
-	// player. followingPlayer = (targetOp == 3) per
-	// modules/world/interaction.go:140-146 (goscape stores raw op
-	// slot 1..4; APPLAYER3 / OPPLAYER3 both map to 3).
-	followingPlayer := p.targetOp == 3
+	// TS World.ts:612,660-663 @e1dea19f: pathToTarget when op-driven and
+	// not following a player —
+	//
+	//	const followingPlayer = player.targetOp === ServerTriggerType.APPLAYER3 ||
+	//	    player.targetOp === ServerTriggerType.OPPLAYER3;
+	//
+	// goscape stores the raw op slot 1..5, so slot 3 alone does not say
+	// "player": OPLOC3, OPNPC3 and OPOBJ3 are slot 3 too. isFollowOp also
+	// checks that the target is a player. The bare `targetOp == 3` that
+	// stood here treated the third option of every loc, npc and obj as a
+	// follow, so those clicks skipped the pathToTarget below.
+	followingPlayer := isFollowOp(p)
 	if !followingPlayer && p.opcalled &&
 		(len(p.userPath) == 0 || !s.cfg.NodeClientRoutefinder) {
 		p.pathToTarget()
