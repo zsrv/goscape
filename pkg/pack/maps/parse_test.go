@@ -76,3 +76,52 @@ func TestReadMap_NpcAndObj(t *testing.T) {
 		t.Errorf("Obj = %v, want [{99 10}]", objs)
 	}
 }
+
+// TestReadMap_NumericTextAsPackJsReadsIt pins how this pin's
+// tools/pack/map/Pack.js (@9aadcec4) turns map-source text into numbers.
+// It is not one rule: tile fields, a loc's shape and angle and an npc id go
+// through Number() (the whole text must be a number, NaN is written as 0);
+// an obj spawn's id and count go through parseInt (the longest numeric
+// prefix); and level, x and z are used as array keys, so only a
+// canonical index is ever read back. The JavaScript values were checked
+// under bun: Number("12 ") = 12, Number("5abc") = NaN, Number("0x10") = 16,
+// Number("") = 0, parseInt("5abc") = 5, and a["07"] / a[" 3"] / a["3x"] set
+// named properties that a 0..63 loop does not visit.
+func TestReadMap_NumericTextAsPackJsReadsIt(t *testing.T) {
+	m := readMap([]string{
+		"==== MAP ====",
+		"0 1 2: h12  o0x10;5abc f u7",
+		"0 07 2: h99",
+		"0 3x 2: h99",
+		"0 64 2: h99",
+		"4 1 2: h99",
+		"==== LOC ====",
+		"0 1 2: 5 0x10 3x",
+		"==== NPC ====",
+		"0 1 2: 12 ",
+		"0 1 3: 7x",
+		"==== OBJ ====",
+		"0 1 2: 5abc 12 ",
+	})
+	if len(m.Land) != 1 {
+		t.Fatalf("land tiles: got %d, want 1 (non-canonical or out-of-range coordinates are dropped)", len(m.Land))
+	}
+	// "h12" = 12; the empty token between the two spaces is skipped;
+	// "o0x10;5abc" = overlay 16, shape NaN -> 0; "f" = Number("") = 0; "u7".
+	want := landTile{H: 12, OverlayID: 16, OverlayShape: 0, OverlayRot: -1, Flags: 0, Underlay: 7}
+	if got := m.Land[packKey(0, 1, 2)]; got != want {
+		t.Errorf("tile: got %+v, want %+v", got, want)
+	}
+	if got, want := m.Loc[packKey(0, 1, 2)], (locEntry{ID: 5, Shape: 16, Angle: 0}); len(got) != 1 || got[0] != want {
+		t.Errorf("loc: got %+v, want [%+v] (shape and angle Number: 16 and NaN -> 0)", got, want)
+	}
+	if got := m.Npc[packKey(0, 1, 2)]; len(got) != 1 || got[0] != 12 {
+		t.Errorf("npc \"12 \": got %v, want [12]", got)
+	}
+	if got := m.Npc[packKey(0, 1, 3)]; len(got) != 1 || got[0] != 0 {
+		t.Errorf("npc \"7x\": got %v, want [0] (Number gives NaN, written as 0)", got)
+	}
+	if got, want := m.Obj[packKey(0, 1, 2)], (objEntry{ID: 5, Count: 12}); len(got) != 1 || got[0] != want {
+		t.Errorf("obj: got %+v, want [%+v] (parseInt)", got, want)
+	}
+}

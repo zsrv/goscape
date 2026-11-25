@@ -136,23 +136,16 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 
 		// Variadic-suffix and lookup cases.
 
-		if strings.HasPrefix(key, "recol") && len(key) >= 6 {
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
-				return nil, true, fmt.Errorf("invalid recol value: %s: %w", value, ErrInvalidRecol)
-			}
-			return colorconv.Rgb15toHsl16(int(n)), true, nil
+		// TS LocConfig.ts:99-105. The `parseInt(key[5]) > 9` guard can never
+		// fire (one character), so every recol-prefixed key is valid, and
+		// the value is a bare parseInt with no NaN check: NaN converts as
+		// colour 0.
+		if strings.HasPrefix(key, "recol") {
+			return colorconv.Rgb15toHsl16(jsnum.ToInt(jsnum.ParseInt(value))), true, nil
 		}
 
-		if strings.HasPrefix(key, "retex") && len(key) >= 6 {
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
+		// TS LocConfig.ts:106-117: same never-firing guard.
+		if strings.HasPrefix(key, "retex") {
 			texIdx := texturePack.GetByName(value)
 			if texIdx == -1 {
 				return nil, true, fmt.Errorf("unknown texture: %s", value)
@@ -330,35 +323,31 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 				case strings.HasPrefix(line.Key, "model"):
 					srcModels = append(srcModels, line.Value.(string))
 				case strings.HasPrefix(line.Key, "recol"):
-					indexCh := line.Key[5]
-					idx := int(indexCh-'0') - 1
+					// TS LocConfig.ts:199,206: index = parseInt(key[5]) - 1 —
+					// one character here, unlike the other families.
+					idx, ok := keySuffixIndex(line.Key[5:min(len(line.Key), 6)])
+					if !ok {
+						break
+					}
 					n := line.Value.(int)
 					if strings.HasSuffix(line.Key, "s") {
-						for len(recolS) <= idx {
-							recolS = append(recolS, 0)
-						}
-						recolS[idx] = n
+						recolS = setSparse(recolS, idx, n)
 					} else {
-						for len(recolD) <= idx {
-							recolD = append(recolD, 0)
-						}
-						recolD[idx] = n
+						recolD = setSparse(recolD, idx, n)
 					}
 				case strings.HasPrefix(line.Key, "retex"):
 					// Retextures pre-rev-465 share the recol slot.
-					indexCh := line.Key[5]
-					idx := int(indexCh-'0') - 1
+					// TS LocConfig.ts:199,206: index = parseInt(key[5]) - 1 —
+					// one character here, unlike the other families.
+					idx, ok := keySuffixIndex(line.Key[5:min(len(line.Key), 6)])
+					if !ok {
+						break
+					}
 					n := line.Value.(int)
 					if strings.HasSuffix(line.Key, "s") {
-						for len(recolS) <= idx {
-							recolS = append(recolS, 0)
-						}
-						recolS[idx] = n
+						recolS = setSparse(recolS, idx, n)
 					} else {
-						for len(recolD) <= idx {
-							recolD = append(recolD, 0)
-						}
-						recolD[idx] = n
+						recolD = setSparse(recolD, idx, n)
 					}
 				case line.Key == "param":
 					params = append(params, line.Value.(ParamValue))

@@ -169,23 +169,17 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 
 		// Variadic-suffix cases.
 
-		if strings.HasPrefix(key, "recol") && len(key) >= 6 {
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
-			// TS guards `index > 9` → reject (ObjConfig.ts:71-73). Index is
-			// the raw char-as-digit, so any single digit 0..9 passes.
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
-				return nil, true, fmt.Errorf("invalid recol value: %s: %w", value, ErrInvalidRecol)
-			}
-			return int(n), true, nil
+		// TS ObjConfig.ts:72-78. The `parseInt(key[5]) > 9` guard can never
+		// fire (one character), so every recol-prefixed key is valid, and
+		// the value is a bare parseInt with no NaN check: a value with no
+		// number is NaN, written by p2 as 0.
+		if strings.HasPrefix(key, "recol") {
+			return jsnum.ToInt(jsnum.ParseInt(value)), true, nil
 		}
 
 		if strings.HasPrefix(key, "count") && len(key) > len("count") {
 			// count{N}=objname,count → [obj, count]
-			parts := strings.SplitN(value, ",", 2)
+			parts := strings.Split(value, ",")
 			if len(parts) < 2 {
 				return nil, true, fmt.Errorf("count expects 'obj,count': %s", value)
 			}
@@ -193,11 +187,12 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			if obj == -1 {
 				return nil, true, fmt.Errorf("unknown obj: %s: %w", parts[0], ErrUnknownObj)
 			}
-			c, err := strconv.ParseInt(parts[1], 10, 64)
-			if err != nil || c < 1 || c > 65535 {
+			// TS ObjConfig.ts:154-157: bare parseInt + isNaN + range.
+			c, ok := parseLenientInt(parts[1])
+			if !ok || c < 1 || c > 65535 {
 				return nil, true, fmt.Errorf("invalid count: %s", parts[1])
 			}
-			return objCountPair{Obj: obj, Count: int(c)}, true, nil
+			return objCountPair{Obj: obj, Count: jsnum.ToInt(c)}, true, nil
 		}
 
 		switch key {
@@ -209,7 +204,7 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			return idx, true, nil
 
 		case "manwear", "womanwear":
-			parts := strings.SplitN(value, ",", 2)
+			parts := strings.Split(value, ",")
 			if len(parts) < 2 {
 				return nil, true, fmt.Errorf("%s expects 'model,offset': %s", key, value)
 			}
@@ -217,52 +212,41 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			if model == -1 {
 				return nil, true, fmt.Errorf("unknown model: %s: %w", parts[0], ErrUnknownModel)
 			}
-			offset, err := strconv.ParseInt(parts[1], 10, 64)
-			if err != nil {
+			// TS ObjConfig.ts:104-107: bare parseInt + isNaN.
+			offset, ok := parseLenientInt(parts[1])
+			if !ok {
 				return nil, true, fmt.Errorf("invalid offset: %s", parts[1])
 			}
-			return objManWomanWearPair{Model: model, Offset: int(offset)}, true, nil
+			return objManWomanWearPair{Model: model, Offset: jsnum.ToInt(offset)}, true, nil
 
 		case "weight":
-			// Resolve unit suffix → grams. TS source: ObjConfig.ts:108-130.
+			// Resolve unit suffix → grams. TS ObjConfig.ts:111-131: the
+			// text before the unit goes through Number() — "" is 0 and
+			// anything that is not wholly a number is NaN — and nothing
+			// checks for NaN: both range comparisons are false for it, so
+			// a NaN weight is accepted and written by p2 as 0.
 			var grams float64
 			switch {
 			case strings.Contains(value, "kg"):
 				numStr, _, _ := strings.Cut(value, "kg")
-				f, err := strconv.ParseFloat(numStr, 64)
-				if err != nil {
-					return nil, true, fmt.Errorf("invalid weight: %s", value)
-				}
-				grams = f * 1000
+				grams = jsnum.Number(numStr) * 1000
 			case strings.Contains(value, "oz"):
 				numStr, _, _ := strings.Cut(value, "oz")
-				f, err := strconv.ParseFloat(numStr, 64)
-				if err != nil {
-					return nil, true, fmt.Errorf("invalid weight: %s", value)
-				}
-				grams = f * 28.3495
+				grams = jsnum.Number(numStr) * 28.3495
 			case strings.Contains(value, "lb"):
 				numStr, _, _ := strings.Cut(value, "lb")
-				f, err := strconv.ParseFloat(numStr, 64)
-				if err != nil {
-					return nil, true, fmt.Errorf("invalid weight: %s", value)
-				}
-				grams = f * 453.592
+				grams = jsnum.Number(numStr) * 453.592
 			case strings.Contains(value, "g"):
 				numStr, _, _ := strings.Cut(value, "g")
-				f, err := strconv.ParseFloat(numStr, 64)
-				if err != nil {
-					return nil, true, fmt.Errorf("invalid weight: %s", value)
-				}
-				grams = f
+				grams = jsnum.Number(numStr)
 			default:
 				return nil, true, fmt.Errorf("invalid weight (missing unit): %s", value)
 			}
-			ig := int(grams)
-			if ig < -32768 || ig > 32767 {
-				return nil, true, fmt.Errorf("weight out of range: %d", ig)
+			// The range check is on the unrounded grams (32767.5 is out).
+			if grams < -32768 || grams > 32767 {
+				return nil, true, fmt.Errorf("weight out of range: %v", grams)
 			}
-			return ig, true, nil
+			return jsnum.ToInt(grams), true, nil
 
 		case "dummyitem":
 			switch value {
@@ -402,21 +386,18 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 					s := line.Value.(string)
 					name = &s
 				case strings.HasPrefix(key, "recol"):
-					// recol{N}s / recol{N}d — index = digit at key[5], minus 1
-					// for the canonical 1-based numbering.
-					indexCh := key[5]
-					idx := int(indexCh-'0') - 1
+					// TS ObjConfig.ts:263: index = parseInt(key.substring(5,
+					// length - 1)) - 1 — every digit of the key, so recol10s
+					// is slot 9.
+					idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])
+					if !ok {
+						break
+					}
 					n := line.Value.(int)
 					if strings.HasSuffix(key, "s") {
-						for len(recolS) <= idx {
-							recolS = append(recolS, 0)
-						}
-						recolS[idx] = n
+						recolS = setSparse(recolS, idx, n)
 					} else {
-						for len(recolD) <= idx {
-							recolD = append(recolD, 0)
-						}
-						recolD[idx] = n
+						recolD = setSparse(recolD, idx, n)
 					}
 				case key == "param":
 					params = append(params, line.Value.(ParamValue))

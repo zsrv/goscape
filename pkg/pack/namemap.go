@@ -1,9 +1,12 @@
 package pack
 
 import (
+	"math"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // NameMapCallback is the per-file callback for LoadDirExact /
@@ -28,11 +31,14 @@ func LoadOrder(path string) []int {
 		if line == "" {
 			continue
 		}
-		n, err := strconv.Atoi(line)
-		if err != nil {
+		// TS NameMap.ts:14: .map(x => parseInt(x)) — a line such as "12 "
+		// or "12 // note" is 12. A line with no number is NaN in TS; it is
+		// skipped here (no pack id is NaN).
+		n := jsnum.ParseInt(line)
+		if math.IsNaN(n) {
 			continue
 		}
-		out = append(out, n)
+		out = append(out, jsnum.ToInt(n))
 	}
 	return out
 }

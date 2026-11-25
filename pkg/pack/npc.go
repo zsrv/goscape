@@ -151,16 +151,12 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 
 		// `recol{N}{s|d}` — TS L110-116 reads index from key[5] as digit
 		// (rejects > 9) and parses value as a plain int.
-		if strings.HasPrefix(key, "recol") && len(key) >= 6 {
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
-			n, err := strconv.ParseInt(value, 10, 64)
-			if err != nil {
-				return nil, true, fmt.Errorf("invalid recol value: %s: %w", value, ErrInvalidRecol)
-			}
-			return int(n), true, nil
+		// TS NpcConfig.ts:113-119. The `parseInt(key[5]) > 9` guard can
+		// never fire (one character), so every recol-prefixed key is valid,
+		// and the value is a bare parseInt with no NaN check: a value with
+		// no number is NaN, written by p2 as 0.
+		if strings.HasPrefix(key, "recol") {
+			return jsnum.ToInt(jsnum.ParseInt(value)), true, nil
 		}
 
 		switch key {
@@ -199,11 +195,11 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 			if value == "hide" {
 				return 0, true, nil
 			}
-			n, err := strconv.ParseInt(value, 10, 64)
-			if err != nil {
+			n, ok := parseLenientInt(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid vislevel: %s", value)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 
 		case "category":
 			idx := categoryPack.GetByName(value)
@@ -290,34 +286,17 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 				delayStr = parts[1]
 			}
 			coordParts := strings.Split(coordStr, "_")
-			if len(coordParts) < 5 {
-				return nil, true, fmt.Errorf("patrol coord requires 5 parts: %s", coordStr)
-			}
-			level, e1 := strconv.Atoi(coordParts[0])
-			mX, e2 := strconv.Atoi(coordParts[1])
-			mZ, e3 := strconv.Atoi(coordParts[2])
-			lX, e4 := strconv.Atoi(coordParts[3])
-			lZ, e5 := strconv.Atoi(coordParts[4])
-			if e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil {
-				return nil, true, fmt.Errorf("patrol coord parse failed: %s", coordStr)
-			}
-			if lZ < 0 || lX < 0 || mZ < 0 || mX < 0 || level < 0 {
-				return nil, true, fmt.Errorf("patrol coord negative: %s", coordStr)
-			}
-			if lZ > 63 || lX > 63 || mZ > 255 || mX > 255 || level > 3 {
-				return nil, true, fmt.Errorf("patrol coord out of range: %s", coordStr)
+			// TS NpcConfig.ts:242-253 (parseConfigCoord).
+			level, mX, mZ, lX, lZ, ok := parseConfigCoord(coordParts)
+			if !ok {
+				return nil, true, fmt.Errorf("patrol coord invalid or out of range: %s", coordStr)
 			}
 			x := (mX << 6) + lX
 			z := (mZ << 6) + lZ
 			coord := (z & 0x3fff) | ((x & 0x3fff) << 14) | ((level & 0x3) << 28)
-			delay := 0
-			if delayStr != "" {
-				d, derr := strconv.Atoi(delayStr)
-				// TS L258-260: NaN delay → 0 (comment: "maybe we return null instead?").
-				if derr == nil {
-					delay = d
-				}
-			}
+			// TS L240,258-260: bare parseInt; a NaN delay is 0 (comment
+			// there: "maybe we return null instead?").
+			delay := jsnum.ToInt(jsnum.ParseInt(delayStr))
 			return npcPatrolEntry{Coord: coord, Delay: delay}, true, nil
 		}
 
@@ -374,52 +353,38 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 					name = &s
 				case strings.HasPrefix(key, "model"):
 					// TS L291-294: index = parseInt(key after "model") - 1.
-					idxStr := key[len("model"):]
-					idx, perr := strconv.Atoi(idxStr)
-					if perr != nil {
-						return nil, nil, fmt.Errorf("%s: invalid model key: %s", debugname, key)
-					}
-					idx--
-					for len(models) <= idx {
-						models = append(models, 0)
-					}
+					// A suffix that is not an index only sets a JS property;
+					// the model flag below is still written.
 					v := line.Value.(int)
-					models[idx] = v
+					if idx, ok := keySuffixIndex(key[len("model"):]); ok {
+						models = setSparse(models, idx, v)
+					}
 					if modelFlags != nil {
 						modelFlags[v] |= 0x2 // todo: use context from script compiler
 					}
 				case npcHeadKeyRE.MatchString(key):
 					// TS L295-298: head\d+; index = parseInt(after "head") - 1.
-					idxStr := key[len("head"):]
-					idx, perr := strconv.Atoi(idxStr)
-					if perr != nil {
-						return nil, nil, fmt.Errorf("%s: invalid head key: %s", debugname, key)
-					}
-					idx--
-					for len(heads) <= idx {
-						heads = append(heads, 0)
-					}
+					// A suffix that is not an index only sets a JS property;
+					// the model flag below is still written.
 					v := line.Value.(int)
-					heads[idx] = v
+					if idx, ok := keySuffixIndex(key[len("head"):]); ok {
+						heads = setSparse(heads, idx, v)
+					}
 					if modelFlags != nil {
 						modelFlags[v] |= 0x2 // todo: use context from script compiler
 					}
 				case strings.HasPrefix(key, "recol"):
 					// TS L297-303: index = parseInt(key.substring("recol", len-1)) - 1;
 					// suffix 's' → recol_s, otherwise → recol_d.
-					indexCh := key[5]
-					idx := int(indexCh-'0') - 1
+					idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])
+					if !ok {
+						break
+					}
 					n := line.Value.(int)
 					if strings.HasSuffix(key, "s") {
-						for len(recolS) <= idx {
-							recolS = append(recolS, 0)
-						}
-						recolS[idx] = n
+						recolS = setSparse(recolS, idx, n)
 					} else {
-						for len(recolD) <= idx {
-							recolD = append(recolD, 0)
-						}
-						recolD[idx] = n
+						recolD = setSparse(recolD, idx, n)
 					}
 				case key == "param":
 					params = append(params, line.Value.(ParamValue))
