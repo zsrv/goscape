@@ -2,10 +2,12 @@ package world
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"log/slog"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
+	"github.com/zsrv/goscape/pkg/script"
 )
 
 // slogLoggerBridge is the production default LoggerBridge impl. Emits
@@ -92,6 +94,56 @@ func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 			"event_type", lg.EventType,
 			"event", lg.Event,
 		)
+	}
+}
+
+// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @2e3bcf43) as the
+// logger serialises it.
+type wealthItemJSON struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+func wealthItemsJSON(items []script.WealthItem) string {
+	out := make([]wealthItemJSON, len(items))
+	for i, it := range items {
+		out[i] = wealthItemJSON{ID: it.ID, Name: it.Name, Count: it.Count}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// SubmitWealthEvents emits one 'wealth_event' record per event, with the
+// columns TS's logger writes to session_wealth (LoggerServer.ts:38-56
+// @2e3bcf43): session_uuid, timestamp, coord, event_type, account_items
+// (JSON), account_value and, when the event has a counterparty,
+// recipient_session, recipient_items (JSON) and recipient_value. world and
+// profile are stamped as LoggerClient.wealthEvent stamps them
+// (LoggerClient.ts:27-41). All eleven WealthEventType values pass through.
+func (b *slogLoggerBridge) SubmitWealthEvents(events []WealthTransaction) {
+	for _, ev := range events {
+		attrs := []any{
+			"type", "wealth_event",
+			"world", b.nodeID,
+			"profile", b.profile,
+			"session_uuid", ev.SessionUUID,
+			"timestamp_ms", ev.Timestamp,
+			"coord", ev.Coord,
+			"event_type", ev.EventType,
+			"account_items", wealthItemsJSON(ev.AccountItems),
+			"account_value", ev.AccountValue,
+		}
+		if ev.RecipientSession != "" {
+			attrs = append(attrs, "recipient_session", ev.RecipientSession)
+		}
+		if ev.RecipientItems != nil {
+			attrs = append(attrs,
+				"recipient_items", wealthItemsJSON(ev.RecipientItems),
+				"recipient_value", ev.RecipientValue,
+			)
+		}
+		b.log.Info("wealth_event", attrs...)
 	}
 }
 

@@ -372,6 +372,18 @@ type Server struct {
 	sessionLogsMu sync.Mutex
 	sessionLogs   []SessionLog
 
+	// wealthTransactions / wealthGroups are TS World.wealthTransactions and
+	// World.wealthTransactionGroup (World.ts:173-174 @2e3bcf43): the
+	// cycle's wealth events, appended by addWealthEvent and emptied by
+	// processWealthEvents at the end of every tick. wealthGroups keeps the
+	// grouped records in the order their groups were opened (a JS Map's
+	// iteration order); wealthGroupIndex finds a group by key. wealthMu
+	// guards all three.
+	wealthMu           sync.Mutex
+	wealthTransactions []WealthTransaction
+	wealthGroups       []WealthTransaction
+	wealthGroupIndex   map[wealthGroupKey]int
+
 	// Login rate-limit attempt counters (rev-254 A4). Mirror TS
 	// World.loginAddressAttempts / loginDeviceAttempts (World.ts:176-177
 	// @2e3bcf43): per-remote-address (60s TTL) and per-uid@address (15s
