@@ -1613,6 +1613,21 @@ func (p *Player) SetInteractionScriptPlayer(player2 script.ActivePlayer, op int)
 	p.SetInteraction(InteractionScript, realPlayer2, op, -1)
 }
 
+// SetInteractionScriptPlayerT implements script.ActivePlayer. Routes via
+// SetInteraction(InteractionScript, realPlayer2, targetOpPlayerT, spellCom)
+// — the targetOpPlayerT sentinel selects the APPLAYERT/OPPLAYERT trigger
+// family (apPlayerTriggerForOp / tsTriggerForOpFire) and spellCom becomes
+// targetSubject.com, which the T-trigger lookup keys on. Mirrors TS
+// PlayerOps.ts:1137 and matches what the OPPLAYERT client handler does
+// (handler_op_player.go) with InteractionEngine.
+func (p *Player) SetInteractionScriptPlayerT(player2 script.ActivePlayer, spellCom int) {
+	realPlayer2, ok := player2.(*Player)
+	if !ok {
+		return
+	}
+	p.SetInteraction(InteractionScript, realPlayer2, targetOpPlayerT, spellCom)
+}
+
 // LowMemory returns the player's low-memory flag as plumbed from the
 // RS2 login request (req.LowMemory) through client.lowMemory and
 // copied onto the Player at newPlayer().
