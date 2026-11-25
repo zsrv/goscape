@@ -596,6 +596,13 @@ func (s *Server) processNpcQueue(n *Npc) {
 	if n.typ == nil {
 		return
 	}
+	// TS Npc.processQueue (Npc.ts:545-548) opens with `if (!this.isActive)
+	// return;`. turn() has already checked isValid() before the timers ran,
+	// but an ai_timer script earlier in this same turn can npc_del the npc;
+	// its queue must not be decremented or fired after that.
+	if n.dead {
+		return
+	}
 	// TS `for (const request of this.queue.all())` — LinkList cursor
 	// semantics (linkListWalk): an ai_queue entry queued by the last entry's
 	// script is not processed until the next turn, so a self-requeueing
