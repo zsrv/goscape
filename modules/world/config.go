@@ -56,7 +56,6 @@ type Config struct {
 	WordEncPath                      string             `yaml:"wordenc_path"`
 	LoginServerAddress               string             `yaml:"login_server_address"`
 	FriendsServerAddress             string             `yaml:"friends_server_address"`
-	TCPServerIdleTimeout             time.Duration      `yaml:"tcp_server_idle_timeout"`
 	NodeMaxNPCs                      int                `yaml:"node_max_npcs"`
 	TCPServerWriteTimeout            time.Duration      `yaml:"tcp_server_write_timeout"`
 	TCPKeepAlivePeriod               time.Duration      `yaml:"tcp_keepalive_period"`
@@ -64,7 +63,6 @@ type Config struct {
 	TCPServerReadTimeout             time.Duration      `yaml:"tcp_server_read_timeout"`
 	ServerGracefulShutdownTimeout    time.Duration      `yaml:"graceful_shutdown_timeout"`
 	NodeID                           int                `yaml:"node_id"`
-	TCPServerReadHeaderTimeout       time.Duration      `yaml:"tcp_server_read_header_timeout"`
 	NodeMaxConnected                 int                `yaml:"node_max_connected"`
 	NodeXPRate                       int                `yaml:"node_xp_rate"`
 	NodeMaxPlayers                   int                `yaml:"node_max_players"`
@@ -80,7 +78,6 @@ type Config struct {
 	NodeDebug                        bool               `yaml:"node_debug"`
 	NodeSubmitInput                  bool               `yaml:"node_submit_input"`
 	NodeProduction                   bool               `yaml:"node_production"`
-	NodeAutoSubscribeMembers         bool               `yaml:"node_auto_subscribe_members"`
 	ContentWatch                     bool               `yaml:"content_watch"`
 	Enable                           bool               `yaml:"enable"`
 	EnableTCPServer                  bool               `yaml:"enable_tcp_server"`
@@ -107,13 +104,11 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	// bypasses the deadline; this default is for the production read path).
 	f.DurationVar(&c.TCPServerReadTimeout, "world.tcp-read-timeout", 30*time.Second, "Read timeout for TCP server")
 	f.DurationVar(&c.TCPServerWriteTimeout, "world.tcp-write-timeout", 2*time.Second, "Per-write deadline for the client's outbound socket writer and the drain budget on close. Socket writes never run on the tick goroutine (SEC1 M-2).")
-	f.DurationVar(&c.TCPServerIdleTimeout, "world.tcp-idle-timeout", 120*time.Second, "Idle timeout for TCP server")
 	f.DurationVar(&c.TCPKeepAlivePeriod, "world.tcp-keepalive-period", 30*time.Second,
 		"TCP keepalive idle period before first probe; set to 0 to disable")
 
 	f.IntVar(&c.NodeID, "world.node-id", 10, "World ID, offset by 9")
 	f.BoolVar(&c.NodeMembers, "world.node-members", true, "Whether members content is available on this world")
-	f.BoolVar(&c.NodeAutoSubscribeMembers, "world.node-auto-subscribe-members", true, "Whether to automatically upgrade accounts that log into this world to members")
 	f.IntVar(&c.NodeXPRate, "world.node-xp-rate", 1, "addxp multiplier")
 	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Whether to run in production mode")
 	f.BoolVar(&c.NodeSubmitInput, "world.node-submit-input", false, "Whether clients should be instructed to submit detailed tracking events to the server")
