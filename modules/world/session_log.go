@@ -8,7 +8,7 @@ type LoggerEventType = int
 
 const (
 	LoggerEventTypeEngine    LoggerEventType = 0 // server engine only
-	LoggerEventTypeWealth    LoggerEventType = 1 // wealth_log (separate buffer; not in NAI-74)
+	LoggerEventTypeWealth    LoggerEventType = 1 // wealth_log
 	LoggerEventTypeModerator LoggerEventType = 2 // session_log moderator channel
 	LoggerEventTypeAdventure LoggerEventType = 3 // visible to players
 )
@@ -56,4 +56,7 @@ func (s *Server) processSessionLogs() {
 	if len(logs) > 0 {
 		s.loggerBridge.SubmitSessionLogs(logs)
 	}
+
+	// World.ts:471-485: the wealth events go out next.
+	s.processWealthEvents()
 }

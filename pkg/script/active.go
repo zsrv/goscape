@@ -2,9 +2,8 @@ package script
 
 // WealthEvent captures a single wealth-affecting event for analytics.
 // Mirrors TS WealthEvent (WealthEvent.ts:19-23) + WealthEventParams
-// (WealthEvent.ts:7-17). Goscape AddWealthEvent appends to an
-// in-memory log only per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY;
-// analytics RPC integration deferred.
+// (WealthEvent.ts:7-17). Player.AddWealthEvent hands it to the world,
+// which filters, groups and posts it to the logger at the end of the tick.
 //
 // rev-244 B3 — account_id threading (WealthEvent.ts:21-22,
 // Player.ts:640-642, NetworkPlayer.ts:259-261):
@@ -25,8 +24,8 @@ type WealthEvent struct {
 
 	// AccountSession is the per-login session correlation key for the
 	// account. Stamped by Player.AddWealthEvent:
-	//   - client present → p.session (UUID, NetworkPlayer.ts:260)
-	//   - no client       → "headless" (Player.ts:641)
+	//   - client connected → p.session (UUID, NetworkPlayer.ts:260)
+	//   - socket gone      → "disconnected" (NetworkPlayer.ts:260)
 	// TS WealthEvent.account_session (WealthEvent.ts:22).
 	AccountSession string
 
