@@ -225,3 +225,43 @@ func TestPackInvConfigs_StockBeyondSizeErrors(t *testing.T) {
 		t.Fatalf("stock beyond size: err=%v", err)
 	}
 }
+
+// TestPackInvConfigs_StockSuffixThatIsNotASlot pins what TS does with a
+// stockN key whose suffix is not a slot number (InvConfig.ts:124-134
+// @e1dea19f): `const index = parseInt(key.substring(5)) - 1` is -1 for
+// "stock0" and NaN for "stockx", and `stock[index] = value` then sets a named
+// property on the array — its length does not change and the pack loop
+// (`for (let i = 0; i < stock.length; i++)`, InvConfig.ts:165-183) never
+// visits it. The line is dropped; the build goes on.
+//
+// goscape used strconv.Atoi here: "stockx" failed the pack with "invalid stock
+// key" and "stock0" indexed the slice with -1 and panicked.
+func TestPackInvConfigs_StockSuffixThatIsNotASlot(t *testing.T) {
+	pf := newTestPF("inv", map[int]string{0: "shop"})
+	cfgs := map[string][]ConfigLine{
+		"shop": {
+			{Key: "size", Value: 4},
+			{Key: "stock0", Value: []int{1, 2, 3}},
+			{Key: "stockx", Value: []int{4, 5, 6}},
+			{Key: "stock", Value: []int{7, 8, 9}},
+			{Key: "stock2", Value: []int{42, 10, 200}},
+		},
+	}
+	pd, err := packInvConfigs(cfgs, pf)
+	if err != nil {
+		t.Fatalf("packInvConfigs: %v", err)
+	}
+	want := []byte{
+		0x00, 0x01,
+		0x02, 0x00, 0x04, // size=4
+		0x04,                                           // op4 stock trailer
+		0x02,                                           // p1(stock.length=2)
+		0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // slot 0: hole
+		0x00, 0x2a, 0x00, 0x0a, 0x00, 0x00, 0x00, 0xc8, // slot 1: 42, 10, 200
+		0xfa, 's', 'h', 'o', 'p', 0x0a,
+		0x00,
+	}
+	if !bytes.Equal(pd.Dat.Data, want) {
+		t.Fatalf("got % x\nwant % x", pd.Dat.Data, want)
+	}
+}
