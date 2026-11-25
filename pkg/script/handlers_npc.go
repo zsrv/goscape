@@ -1375,7 +1375,9 @@ func handleNpcHeroPoints(s *ScriptState) error {
 	if err := checkNotNull(amount, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	s.activeNpc().AddHeroPoints(s.activePlayer().UID(), amount)
+	// TS NpcOps.ts:479: addHero(state.activePlayer.hash64, ...) — keyed by
+	// hash64, not the slot-bearing session UID (see handleFindHero).
+	s.activeNpc().AddHeroPoints(s.activePlayer().Hash64(), amount)
 	return nil
 }
 
@@ -1416,7 +1418,7 @@ func handleNpcFindHero(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	player := s.World.LookupPlayerByUID(topUID)
+	player := s.World.LookupPlayerByHash64(topUID)
 	if player == nil {
 		s.PushInt(0)
 		return nil

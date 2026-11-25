@@ -369,15 +369,20 @@ func handleStatAdd(s *ScriptState) error {
 		return err
 	}
 	percent := s.PopInt()
-	if err := checkNotNull(percent, "STAT_ADD"); err != nil {
+	constant := s.PopInt()
+	id := s.PopInt()
+	// TS pops all three, then checks them in source order — stat,
+	// constant, percent (PlayerOps.ts @e1dea19f: `check(stat,
+	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
+	// NumberNotNull);`). With two bad operands the order decides which
+	// error the script gets; goscape checked them in pop order.
+	if err := checkStatID(id, "STAT_ADD"); err != nil {
 		return err
 	}
-	constant := s.PopInt()
 	if err := checkNotNull(constant, "STAT_ADD"); err != nil {
 		return err
 	}
-	id := s.PopInt()
-	if err := checkStatID(id, "STAT_ADD"); err != nil {
+	if err := checkNotNull(percent, "STAT_ADD"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -412,15 +417,20 @@ func handleStatSub(s *ScriptState) error {
 		return err
 	}
 	percent := s.PopInt()
-	if err := checkNotNull(percent, "STAT_SUB"); err != nil {
+	constant := s.PopInt()
+	id := s.PopInt()
+	// TS pops all three, then checks them in source order — stat,
+	// constant, percent (PlayerOps.ts @e1dea19f: `check(stat,
+	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
+	// NumberNotNull);`). With two bad operands the order decides which
+	// error the script gets; goscape checked them in pop order.
+	if err := checkStatID(id, "STAT_SUB"); err != nil {
 		return err
 	}
-	constant := s.PopInt()
 	if err := checkNotNull(constant, "STAT_SUB"); err != nil {
 		return err
 	}
-	id := s.PopInt()
-	if err := checkStatID(id, "STAT_SUB"); err != nil {
+	if err := checkNotNull(percent, "STAT_SUB"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -453,15 +463,20 @@ func handleStatBoost(s *ScriptState) error {
 		return err
 	}
 	percent := s.PopInt()
-	if err := checkNotNull(percent, "STAT_BOOST"); err != nil {
+	constant := s.PopInt()
+	id := s.PopInt()
+	// TS pops all three, then checks them in source order — stat,
+	// constant, percent (PlayerOps.ts @e1dea19f: `check(stat,
+	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
+	// NumberNotNull);`). With two bad operands the order decides which
+	// error the script gets; goscape checked them in pop order.
+	if err := checkStatID(id, "STAT_BOOST"); err != nil {
 		return err
 	}
-	constant := s.PopInt()
 	if err := checkNotNull(constant, "STAT_BOOST"); err != nil {
 		return err
 	}
-	id := s.PopInt()
-	if err := checkStatID(id, "STAT_BOOST"); err != nil {
+	if err := checkNotNull(percent, "STAT_BOOST"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -507,15 +522,20 @@ func handleStatDrain(s *ScriptState) error {
 		return err
 	}
 	percent := s.PopInt()
-	if err := checkNotNull(percent, "STAT_DRAIN"); err != nil {
+	constant := s.PopInt()
+	id := s.PopInt()
+	// TS pops all three, then checks them in source order — stat,
+	// constant, percent (PlayerOps.ts @e1dea19f: `check(stat,
+	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
+	// NumberNotNull);`). With two bad operands the order decides which
+	// error the script gets; goscape checked them in pop order.
+	if err := checkStatID(id, "STAT_DRAIN"); err != nil {
 		return err
 	}
-	constant := s.PopInt()
 	if err := checkNotNull(constant, "STAT_DRAIN"); err != nil {
 		return err
 	}
-	id := s.PopInt()
-	if err := checkStatID(id, "STAT_DRAIN"); err != nil {
+	if err := checkNotNull(percent, "STAT_DRAIN"); err != nil {
 		return err
 	}
 	cur := s.activePlayer().Stat(id)
@@ -546,15 +566,20 @@ func handleStatHeal(s *ScriptState) error {
 		return err
 	}
 	percent := s.PopInt()
-	if err := checkNotNull(percent, "STAT_HEAL"); err != nil {
+	constant := s.PopInt()
+	id := s.PopInt()
+	// TS pops all three, then checks them in source order — stat,
+	// constant, percent (PlayerOps.ts @e1dea19f: `check(stat,
+	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
+	// NumberNotNull);`). With two bad operands the order decides which
+	// error the script gets; goscape checked them in pop order.
+	if err := checkStatID(id, "STAT_HEAL"); err != nil {
 		return err
 	}
-	constant := s.PopInt()
 	if err := checkNotNull(constant, "STAT_HEAL"); err != nil {
 		return err
 	}
-	id := s.PopInt()
-	if err := checkStatID(id, "STAT_HEAL"); err != nil {
+	if err := checkNotNull(percent, "STAT_HEAL"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -1714,12 +1739,18 @@ func handleFindHero(s *ScriptState) error {
 	// (TS state.activePlayer, ScriptState.ts:214 — intOperand 0→Self, 1→Self2),
 	// NOT unconditionally the primary. The write below targets the RAW
 	// secondary slot (s.Self2), matching TS's direct `state._activePlayer2 =`.
-	uid := s.activePlayer().TopContributor()
-	if uid == 0 {
+	//
+	// The ledger is keyed by hash64 — TS `heroPoints.findHero()` returns a
+	// hash64 and `World.getPlayerByHash64` resolves it (PlayerOps.ts:
+	// 1139-1145 @e1dea19f). goscape keyed it by the session UID, which
+	// contains the slot: a contributor who relogged into another slot lost
+	// their credit, and the kill went to nobody.
+	hash := s.activePlayer().TopContributor()
+	if hash == 0 {
 		s.PushInt(0)
 		return nil
 	}
-	player := s.World.LookupPlayerByUID(uid)
+	player := s.World.LookupPlayerByHash64(hash)
 	if player == nil {
 		s.PushInt(0)
 		return nil
@@ -1758,7 +1789,7 @@ func handleBothHeroPoints(s *ScriptState) error {
 	if from == nil || to == nil {
 		return fmt.Errorf("BOTH_HEROPOINTS: player is null")
 	}
-	to.AddHeroPoints(from.UID(), damage)
+	to.AddHeroPoints(from.Hash64(), damage) // TS: addHero(fromPlayer.hash64, damage)
 	return nil
 }
 
