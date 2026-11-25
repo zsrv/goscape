@@ -55,11 +55,13 @@ const rs2cgiPortBase = 43594
 // template (mirrors web.ts:105 + view/client.ejs:322-324). A bad PEM
 // returns 500.
 //
-// DEVIATION: Go's html/template auto-escapes substitutions for the surrounding
-// HTML/JS context. Numeric/boolean substitutions inside <script> are rendered
-// with surrounding whitespace (e.g. ` 10 ` instead of `10`), which is byte-
-// different from EJS' raw substitution but parses identically as JavaScript.
-// Shape-parity tests assert against the escaped form.
+// DEVIATION: the page is rendered by Go's html/template, not EJS, and is not
+// byte-identical to TS's although the template source is. html/template
+// escapes substitutions for the surrounding HTML/JS context — numeric and
+// boolean values inside <script> come out with surrounding whitespace
+// (` 10 ` instead of `10`) — and it drops HTML, CSS and JS comments from
+// the output. Both parse identically. Shape-parity tests assert against the
+// rendered form.
 func (a *OnDemand) Rs2CgiHandler(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	plugin := tryParseIntDefault(q.Get("plugin"), 0)

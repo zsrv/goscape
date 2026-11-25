@@ -1,6 +1,7 @@
 package ondemand
 
 import (
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -77,7 +78,28 @@ func isValidMapName(s string) bool {
 	return underscore > 1 && underscore < len(s)-1
 }
 
+// worldmapPath is where the packer writes the world map archive, relative to
+// the cache root — TS 'data/pack/mapview/worldmap.jag' (web.ts:133
+// @2e3bcf43), written by `goscape-cli worldmap`.
+var worldmapPath = filepath.Join("mapview", "worldmap.jag")
+
 func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
+	// GET /worldmap.jag — TS web.ts:132-139 @2e3bcf43:
+	//
+	//	} else if (url.pathname === '/worldmap.jag') {
+	//	    if (fs.existsSync('data/pack/mapview/worldmap.jag')) {
+	//	        return new Response(Bun.file('data/pack/mapview/worldmap.jag'), {
+	//	            headers: { 'Content-Type': 'application/octet-stream' } });
+	//	    }
+	//	}
+	//
+	// Served on every world at this pin (the debug-only registration is the
+	// 274 pin's). When the file is missing the request falls through to the
+	// static files like any other path.
+	if r.URL.Path == "/worldmap.jag" && a.serveWorldmap(w) {
+		return
+	}
+
 	// /crc — archive checksums (unchanged from 225).
 	if strings.HasPrefix(r.URL.Path, "/crc") {
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -133,8 +155,6 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: redirect / to rs2.cgi?
-
 	// public/ static-file fallback — mirrors web.ts:114-119.
 	// http.Dir handles path-traversal safety (rejects ".." escape and absolute
 	// paths via cleaning + filepath.Join scoped to the root).
@@ -144,6 +164,24 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 
 	a.log.Debug("unmatched path", "path", r.URL.Path, "sourceIPs", a.clientIP(r))
 	http.NotFound(w, r)
+}
+
+// serveWorldmap streams <cache_path>/mapview/worldmap.jag as
+// application/octet-stream and reports true, or writes nothing and reports
+// false when there is no such regular file.
+func (a *OnDemand) serveWorldmap(w http.ResponseWriter) bool {
+	f, err := os.Open(filepath.Join(a.cfg.CachePath, worldmapPath))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f)
+	return true
 }
 
 // serveArchive serves archive/file from the module's FileStream under cacheMu.

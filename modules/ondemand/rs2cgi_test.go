@@ -226,3 +226,45 @@ func TestRs2CgiTryParseIntFallback(t *testing.T) {
 		t.Errorf("expected lowmem fallback to 0; body=%s", body)
 	}
 }
+
+// TestRs2CgiPagesAre765x503 pins the game area size of both client pages
+// against Engine-TS @2e3bcf43: view/client.ejs draws a 765x503 canvas
+// (`<canvas id="canvas" width="765" height="503">`, the #canvas CSS rule and
+// the size selector's arithmetic) and view/java.ejs embeds the applet at
+// `width=765 height=503`. goscape's templates were an older pin's, at
+// 789x532.
+func TestRs2CgiPagesAre765x503(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{NodeID: 10, Members: true, Debug: true, Port: 43594}}
+	page := func(query string) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/rs2.cgi"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /rs2.cgi%s: status %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+
+	client := page("")
+	for _, want := range []string{
+		`<canvas id="canvas" width="765" height="503">`,
+		"width: 765px;",
+		"height: 503px;",
+		"canvas.style.width = (765 * parseInt(size)) + 'px';",
+		"canvas.style.height = (503 * parseInt(size)) + 'px';",
+	} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client page missing %q", want)
+		}
+	}
+	java := page("?plugin=1")
+	if want := "<applet name=app width=765 height=503 archive=loader.jar code=loader.class MAYSCRIPT>"; !strings.Contains(java, want) {
+		t.Errorf("java page missing %q", want)
+	}
+	for name, body := range map[string]string{"client": client, "java": java} {
+		for _, old := range []string{"789", "532"} {
+			if strings.Contains(body, old) {
+				t.Errorf("%s page still mentions %s", name, old)
+			}
+		}
+	}
+}

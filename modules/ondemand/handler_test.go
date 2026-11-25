@@ -341,3 +341,58 @@ func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
 		t.Fatalf("status = 200, want 404; body = %q (old .mid or archive path still active?)", body)
 	}
 }
+
+// TestRootHandler_RootIs404 pins TS web.ts:70-83 @2e3bcf43: a GET / that is
+// not a WebSocket upgrade gets `new Response(null, { status: 404 })`. (The
+// 302 to /rs2.cgi is the 274 pin's.)
+func TestRootHandler_RootIs404(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
+	rr := httptest.NewRecorder()
+	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rr.Code)
+	}
+}
+
+// TestRootHandler_WorldmapJag pins TS web.ts:132-139 @2e3bcf43: GET
+// /worldmap.jag streams data/pack/mapview/worldmap.jag as
+// application/octet-stream when the file exists, on every world (debug or
+// not); when it is absent the request falls through and ends as a 404.
+func TestRootHandler_WorldmapJag(t *testing.T) {
+	cacheDir := t.TempDir()
+	get := func(a *OnDemand) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/worldmap.jag", nil))
+		return rr
+	}
+	debug := &OnDemand{log: discardLogger(), cfg: Config{Debug: true, CachePath: cacheDir}}
+
+	if rr := get(debug); rr.Code != http.StatusNotFound {
+		t.Errorf("no file: status = %d, want 404", rr.Code)
+	}
+
+	want := []byte("JAG\x00worldmap bytes")
+	if err := os.MkdirAll(filepath.Join(cacheDir, "mapview"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "mapview", "worldmap.jag"), want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rr := get(debug)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("debug world: status = %d, want 200", rr.Code)
+	}
+	if got := rr.Header().Get("Content-Type"); got != "application/octet-stream" {
+		t.Errorf("Content-Type = %q, want application/octet-stream", got)
+	}
+	if !bytes.Equal(rr.Body.Bytes(), want) {
+		t.Errorf("body = %q, want %q", rr.Body.Bytes(), want)
+	}
+
+	production := &OnDemand{log: discardLogger(), cfg: Config{Debug: false, CachePath: cacheDir}}
+	if rr := get(production); rr.Code != http.StatusOK || !bytes.Equal(rr.Body.Bytes(), want) {
+		t.Errorf("non-debug world: status = %d, body %q; want 200 and the file (the route is not debug-only at this pin)", rr.Code, rr.Body.Bytes())
+	}
+}
