@@ -371,12 +371,9 @@ func (c *client) connected() bool {
 func (c *client) queueLogin() error {
 	if c.server != nil {
 		p := newPlayer(c)
-		// queueLogin runs on a per-connection goroutine concurrently with
-		// the tick goroutine that may be running Reload; read invTypes from
-		// the atomic snapshot. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
-		if cfgs := c.server.loginConfigs(); cfgs.invTypes != nil {
-			p.SetAppearanceInv(cfgs.invTypes.Worn)
-		}
+		// appearanceInv is left at -1, as in TS (Player.ts:392 @e1dea19f):
+		// the [login] script binds it with buildappearance(worn). goscape
+		// used to pre-bind the worn inventory here.
 		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
 		// Taking the ref before publishing to appendNewPlayer preserves the
 		// owner-ref-before-publication invariant even if a future same-tick

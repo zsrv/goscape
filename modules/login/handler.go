@@ -319,7 +319,17 @@ func (h *handler) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 
 	emitLogin(int64(account.ID), req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
 
-	return buildLoginResponse(result, account, saveBytes, sessionUUID), nil
+	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
+	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
+		// TS LoginServer.ts:350-359 @e1dea19f: the reply for an account
+		// with no save yet (response 4) carries account_id, staffmodlevel,
+		// muted_until and messageCount — and NOT `members`. The world reads
+		// the missing field as falsy (World.ts:1898), so an account's very
+		// first session on a world is a non-member one whatever the account
+		// says. Upstream's omission; reproduced.
+		resp.Members = false
+	}
+	return resp, nil
 }
 
 // persistSaveIfValid writes save to disk only if it passes verifySave AND would

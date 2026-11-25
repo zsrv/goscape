@@ -1055,4 +1055,9 @@ func TestPlayerLogin_SaveMissingNoLogoutTimeIsNewPlayer(t *testing.T) {
 	if resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		t.Errorf("Result: got %v, want NEW_PLAYER (NULL logout_time must not reject)", resp.Result)
 	}
+	// TS LoginServer.ts:350-359 @e1dea19f: the new-player reply (response 4)
+	// has no `members` field, whatever the account's membership is.
+	if resp.Members {
+		t.Error("Members: got true on a NEW_PLAYER reply; TS does not send the field")
+	}
 }
