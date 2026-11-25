@@ -138,8 +138,9 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		}
 	}
 	s.resetEntityForRespawn(n)
-	n.animID = -1
-	n.animDelay = 0
+	// TS World.addNpc (World.ts:1319) repeats `npc.playAnimation(-1, 0)` after
+	// resetEntity(true); resetEntityForRespawn has just done exactly that
+	// (anim -1, delay 0, ANIM mask), so there is nothing further to set.
 	// AI_SPAWN trigger queue (matches TS World.ts:1284-1289). Fires
 	// unconditionally — for both firstSpawn=true (server boot) and
 	// firstSpawn=false (revertType respawn). NPCs without a registered
@@ -171,7 +172,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 //
 // Resets typeId/uid to baseType (with fresh n.typ lookup), reseeds
 // all 6 stats from n.typ.Stats, clears heroPoints (TS Npc.ts:292) +
-// queue/waypoints, sets tele + CHANGE_TYPE mask, resets hunt fields.
+// queue/waypoints, sets tele + the ANIM mask (anim reset), resets hunt fields.
 // Does NOT touch n.x/n.z (the caller handles position) or collision
 // flags (the caller handles those via gamemap).
 func (s *Server) resetEntityForRespawn(n *Npc) {
@@ -180,14 +181,25 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 	// rest of this function so the call order is safe at the top.
 	n.unfocus()
 
+	// TS Npc.resetEntity(true) (Npc.ts:284-286): `this.type = this.baseType;
+	// this.uid = ...`. It does NOT raise CHANGE_TYPE: a respawn/heavy revert
+	// re-adds the NPC to observers through the tele path, and the add leaf
+	// already carries the type. Raising the mask as well made the low-def
+	// mask block replay a change-type on top of the re-add.
 	if n.typeId != n.baseType {
 		n.typeId = n.baseType
 		n.uid = (n.typeId << 16) | n.nid
 		if newTyp := n.lookupType(n.baseType); newTyp != nil {
 			n.typ = newTyp
 		}
-		n.masks |= rsbuf.NpcMaskChangeType
 	}
+	// TS Npc.ts:288 — `this.playAnimation(-1, 0)`, "reset animation or last
+	// anim has a chance to appear on respawn". With anim -1 playAnimation
+	// always assigns and raises the ANIM mask (Npc.ts:456-466); the mask is
+	// what tells an observer's client to stop the previous animation.
+	n.animID = -1
+	n.animDelay = 0
+	n.masks |= rsbuf.NpcMaskAnim
 	if n.typ != nil {
 		for i := range min(objtype.NpcStatCount, len(n.typ.Stats)) {
 			v := int(n.typ.Stats[i])

@@ -184,10 +184,126 @@ func TestNpcTurnRespawnAliveMorphReverts(t *testing.T) {
 	if n.uid != wantUID {
 		t.Errorf("uid: got %d, want %d (recomputed from baseType)", n.uid, wantUID)
 	}
-	if n.masks&rsbuf.NpcMaskChangeType == 0 {
-		t.Error("masks: NpcMaskChangeType bit not set (revertType should raise it)")
+	// Default (resetOnRevert) revert is TS removeNpc + addNpc → resetEntity(true),
+	// which does NOT raise CHANGE_TYPE (Npc.ts:283-316): observers pick the base
+	// type up from the tele re-add leaf. The mask belongs to the KEEPALL light
+	// path only (TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp).
+	if n.masks&rsbuf.NpcMaskChangeType != 0 {
+		t.Error("masks: NpcMaskChangeType set by the default revert; TS resetEntity(true) does not raise it")
 	}
 	if !n.tele {
 		t.Error("tele: got false, want true (revertType raises it)")
+	}
+	if got := n.ChangeTypeID(); got != n.baseType {
+		t.Errorf("ChangeTypeID: got %d, want baseType %d", got, n.baseType)
+	}
+}
+
+// TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp pins the KEEPALL
+// revert (TS Npc.ts:1093-1097): type back to baseType, CHANGE_TYPE raised, and
+// the mask payload — the NPC's CURRENT type (rsbuf 244 renderer.rs:329-335
+// `new NpcInfoChangeType(npc.ntype)`) — is the base type. goscape used to send
+// a changeTypeID that only npc_changetype wrote, so the revert re-sent the
+// morph id and observers never saw the NPC change back. It also pins that the
+// n.typ snapshot follows the type back (TS reads NpcType.get(this.type) fresh).
+func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
+	s := newTestServer(t)
+	baseTyp := &objtype.NpcType{Size: 1, WanderRange: 3}
+	morphTyp := &objtype.NpcType{Size: 1, WanderRange: 9}
+	s.npcTypes = &objtype.NPCTypeConfigs{
+		Configs: []*objtype.NpcType{nil, baseTyp, morphTyp},
+	}
+	n := newRegisteredNpc(t, s, baseTyp, true)
+
+	n.ChangeTypeKeepAll(2, 5)
+	if got := n.ChangeTypeID(); got != 2 {
+		t.Fatalf("after changetype_keepall: ChangeTypeID got %d, want 2", got)
+	}
+	if n.typ != morphTyp {
+		t.Fatalf("after changetype_keepall: n.typ is not the morph type")
+	}
+	n.masks = 0
+	n.tele = false // left set by the registering addNpc
+
+	n.revertType()
+
+	if n.typeId != n.baseType {
+		t.Errorf("typeId: got %d, want baseType %d", n.typeId, n.baseType)
+	}
+	if n.masks&rsbuf.NpcMaskChangeType == 0 {
+		t.Error("masks: NpcMaskChangeType not raised by the light revert (TS Npc.ts:1095)")
+	}
+	if got := n.ChangeTypeID(); got != n.baseType {
+		t.Errorf("CHANGE_TYPE payload: got %d, want baseType %d (stale morph id)", got, n.baseType)
+	}
+	if n.typ != baseTyp {
+		t.Error("n.typ: still the morph type after the revert; TS re-reads NpcType.get(this.type)")
+	}
+	if n.tele {
+		t.Error("tele: light revert must not teleport/re-add the NPC")
+	}
+}
+
+// TestNpcRespawn_GoesThroughAddNpc pins the dead branch of the lifecycle
+// transition to TS Npc.ts:124-127 — `if (!this.isActive) World.addNpc(this,
+// -1, false)` — for an NPC that died while KEEPALL-morphed. resetOnRevert is
+// irrelevant to a respawn; goscape used to route it through revertType, whose
+// light path only flipped the type: hitpoints stayed 0, no tele, no ANIM
+// reset, and the type snapshot stayed on the morph.
+func TestNpcRespawn_GoesThroughAddNpc(t *testing.T) {
+	s := newTestServer(t)
+	baseTyp := &objtype.NpcType{Size: 1, Stats: []uint16{0, 0, 0, 10, 0, 0}, Timer: 5}
+	morphTyp := &objtype.NpcType{Size: 1, Stats: []uint16{0, 0, 0, 25, 0, 0}}
+	s.npcTypes = &objtype.NPCTypeConfigs{
+		Configs: []*objtype.NpcType{nil, baseTyp, morphTyp},
+	}
+	n := newRegisteredNpc(t, s, baseTyp, true)
+	n.ChangeTypeKeepAll(2, 100)
+	n.levels[objtype.NpcStatHitpoints] = 0
+	n.x, n.z = n.startX+4, n.startZ+2
+	n.level = 1 // died upstairs
+	s.removeNpc(n, 2)
+	if !n.dead {
+		t.Fatal("setup: removeNpc did not mark the npc dead")
+	}
+	n.masks = 0
+	n.tele = false
+	n.timerClock = 0
+
+	n.turn(s) // lifecycleTick 2 → 1
+	if !n.dead {
+		t.Fatal("respawned a tick early")
+	}
+	n.turn(s) // lifecycleTick 1 → 0: respawn
+
+	if n.dead {
+		t.Fatal("still dead after the respawn tick")
+	}
+	if n.typeId != n.baseType || n.typ != baseTyp {
+		t.Errorf("type: got id %d (typ==base: %v), want base type via resetEntity(true)", n.typeId, n.typ == baseTyp)
+	}
+	if got := n.levels[objtype.NpcStatHitpoints]; got != 10 {
+		t.Errorf("hitpoints: got %d, want 10 (resetEntity(true) reseeds stats)", got)
+	}
+	if n.x != n.startX || n.z != n.startZ {
+		t.Errorf("coords: got (%d,%d), want start (%d,%d)", n.x, n.z, n.startX, n.startZ)
+	}
+	// TS World.addNpc assigns only x and z (World.ts:1301-1302).
+	if n.level != 1 {
+		t.Errorf("level: got %d, want 1 (TS respawns on the level the npc died on)", n.level)
+	}
+	if !n.tele {
+		t.Error("tele: want true (resetEntity(true))")
+	}
+	if n.masks&rsbuf.NpcMaskAnim == 0 {
+		t.Error("masks: NpcMaskAnim not raised (TS resetEntity → playAnimation(-1, 0))")
+	}
+	if n.masks&rsbuf.NpcMaskChangeType != 0 {
+		t.Error("masks: NpcMaskChangeType raised by a respawn; TS resetEntity(true) does not raise it")
+	}
+	// TS turn() falls through to the rest of the turn after the transition
+	// (Npc.ts:153-185): the timer clock advances on the respawn tick itself.
+	if n.timerClock != 1 {
+		t.Errorf("timerClock: got %d, want 1 (the turn continues after a respawn)", n.timerClock)
 	}
 }

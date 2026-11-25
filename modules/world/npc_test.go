@@ -93,8 +93,8 @@ func TestNpcChangeTypeSetsMask(t *testing.T) {
 	if n.masks&rsbuf.NpcMaskChangeType == 0 {
 		t.Error("NpcMaskChangeType should be set")
 	}
-	if n.changeTypeID != 42 {
-		t.Errorf("changeTypeID: got %d, want 42", n.changeTypeID)
+	if got := n.ChangeTypeID(); got != 42 {
+		t.Errorf("ChangeTypeID (CHANGE_TYPE payload): got %d, want 42", got)
 	}
 	if n.typeId != 42 {
 		t.Errorf("typeId: got %d, want 42 (NAI-16 — ChangeType now writes typeId)", n.typeId)
