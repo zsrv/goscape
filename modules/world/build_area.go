@@ -18,19 +18,12 @@ import (
 // p.client.server.currentTick without threading those args through
 // every call.
 //
-// PORTING-EXCEPTION (NAI-93 + rebuiltOnce): the rebuiltOnce gate lives
-// on *Player (not on buildArea) because it tracks a goscape-only
-// divergence forced by NAI-93 tick-order: TS's BuildArea.rebuildNormal
-// uses originX=-1 as the implicit "first build" sentinel (the bounds-
-// check `if (player.x < reloadLeftX || ...)` naturally fails because
-// reloadLeftX = (-1-4)<<3 = -40 when originX = -1). Goscape's tick
-// order at tick.go:166-169 has processLogins set originX/Z to a real
-// coord BEFORE rebuildNormal runs in processInfo (per NAI-93, moved
-// from processOut so PlayerInfo's zone-relative encoding reads a fresh
-// origin). The TS sentinel-via-origin pattern cannot work in goscape;
-// a separate rebuiltOnce bool gates the first build. The buildArea
-// struct otherwise matches TS one-to-one (4 fields + backref + 3
-// methods). See PORTING-CLOSED.md NAI-30 closure row.
+// rebuiltOnce (on *Player) is goscape's spelling of TS's first-build
+// sentinel. TS starts originX at -1, which makes the reload test in
+// BuildArea.rebuildNormal true the first time it runs — in Player.onLogin
+// (Player.ts:504). goscape's onLogin makes the same call; the bool rather
+// than the origin value decides it. The buildArea struct otherwise matches
+// TS one-to-one (4 fields + backref + 3 methods).
 type buildArea struct {
 	player      *Player
 	loadedZones map[int]bool
@@ -183,8 +176,10 @@ func (b *buildArea) rebuildScenery(currentTick int) []uint16 {
 }
 
 // rebuildNormal mirrors TS BuildArea.rebuildNormal (BuildArea.ts:57-93).
-// Per-tick gate via shouldRebuild; on trigger, recomputes the build
-// area state via rebuildScenery and emits REBUILD_NORMAL.
+// Gate via shouldRebuild; on trigger, recomputes the build area state via
+// rebuildScenery and emits REBUILD_NORMAL. Three callers, as in TS:
+// onLogin, onReconnect (with p.reconnecting standing in for the `reconnect`
+// argument) and, every tick, processInfo.
 //
 // NAI-93 cross-reference: TS World.ts:996 dispatches this from the
 // processInfo phase. Goscape's tick.go:858-867 invokes it inside

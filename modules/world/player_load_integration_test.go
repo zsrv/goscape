@@ -380,7 +380,7 @@ func f2pTestServer(t *testing.T) *Server {
 // TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17 pins the
 // member half of TS World.ts:1903-1915:
 //
-//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+//	if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
 //	    if (player.members) {
 //	        client.send(Uint8Array.from([17]));
 //	        client.close();
