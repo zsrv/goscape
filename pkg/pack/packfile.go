@@ -268,6 +268,31 @@ func sourceBaseName(file, ext string) string {
 	return strings.TrimSuffix(file[strings.LastIndexByte(file, '/')+1:], ext)
 }
 
+// ValidateConfigPackNames is the orphan half of TS validateConfigPack for a
+// transmitted pack (tools/pack/PackFile.ts:117-123 @e1dea19f): every name in
+// the pack file, other than a cert_ one, must be the name of a config in some
+// <ext> file.
+//
+//	"<type>: <name> was not found in any <ext> files, you may need to
+//	 edit <srcDir>/pack/<type>.pack"
+//
+// With several orphans the reported name is the LOWEST-id one: TS iterates
+// pack.names, a Set in pack-file line order, which the machine-written pack
+// files keep id-ascending. Ranging the Go map would report a random one.
+func ValidateConfigPackNames(pf *PackFile, configNames map[string]struct{}, ext string) error {
+	for _, id := range slices.Sorted(maps.Keys(pf.Pack)) {
+		name := pf.Pack[id]
+		if strings.HasPrefix(name, "cert_") {
+			continue
+		}
+		if _, ok := configNames[name]; !ok {
+			return fmt.Errorf("%s: %s was not found in any %s files, you may need to edit %s/pack/%s.pack",
+				pf.Type, name, ext, pf.SrcDir, pf.Type)
+		}
+	}
+	return nil
+}
+
 // GetByID returns the name at id, or "" if absent.
 func (pf *PackFile) GetByID(id int) string { return pf.Pack[id] }
 

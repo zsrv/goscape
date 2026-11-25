@@ -324,6 +324,9 @@ func TestPackConfigs_ParamWithTypedDefault(t *testing.T) {
 	for _, kind := range []string{"enum", "obj", "loc", "interface", "struct", "category", "spotanim", "inv", "synth", "seq", "dbrow"} {
 		writeFile(t, filepath.Join(srcDir, "pack", kind+".pack"), "")
 	}
+	// npc.pack carries entry "kalphite_queen"; the unconditional packAndSaveNpc
+	// validates the transmitted pack, so a matching .npc source stub is required.
+	writeFile(t, filepath.Join(srcDir, "scripts", "stub.npc"), "[kalphite_queen]\n")
 
 	if err := PackConfigs(srcDir, outDir); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
@@ -798,5 +801,66 @@ func TestPackConfigs_CategoryPackRebuildDropsStaleEntries(t *testing.T) {
 	wantCat := []byte{0x00, 0x01, 0x01, 'n', 'e', 'w', '_', 'a', 0x0a, 0x00}
 	if !bytes.Equal(cat, wantCat) {
 		t.Errorf("category.dat mismatch:\ngot  % x\nwant % x", cat, wantCat)
+	}
+}
+
+// TestPackConfigs_TransmittedOrphanPackNameRejected pins the orphan check
+// TS validateConfigPack runs for a transmitted pack (PackFile.ts:117-123
+// @e1dea19f): a name in the pack file with no config behind it stops the
+// build with "<type>: <name> was not found in any <ext> files, ...".
+func TestPackConfigs_TransmittedOrphanPackNameRejected(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	writeFile(t, filepath.Join(srcDir, "scripts", "a.varp"),
+		"[real_varp]\nscope=perm\ntype=int\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "varp.pack"),
+		"0=real_varp\n1=ghost_varp\n2=also_ghost\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "varn.pack"), "")
+	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
+	ClearFsCache()
+
+	err := PackConfigs(srcDir, outDir)
+	want := "varp: ghost_varp was not found in any .varp files, you may need to edit " + srcDir + "/pack/varp.pack"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("PackConfigs: err = %v, want it to contain %q", err, want)
+	}
+}
+
+// TestPackConfigs_TransmittedMissingPackIDRejected pins the other half
+// (PackFile.ts:95-115 @e1dea19f): a transmitted config with no id line is
+// not given one - the build stops and names it. cert_ names are exempt from
+// both checks.
+func TestPackConfigs_TransmittedMissingPackIDRejected(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	writeFile(t, filepath.Join(srcDir, "scripts", "a.varp"),
+		"[known]\nscope=perm\ntype=int\n\n[unlisted]\nscope=perm\ntype=int\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "varp.pack"), "0=known\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "varn.pack"), "")
+	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
+	ClearFsCache()
+
+	err := PackConfigs(srcDir, outDir)
+	if err == nil || !strings.Contains(err.Error(), "missing varp pack ID for [unlisted]") ||
+		!strings.Contains(err.Error(), "you may need to edit "+srcDir+"/pack/varp.pack") {
+		t.Fatalf("PackConfigs: err = %v, want the missing-id error naming [unlisted]", err)
+	}
+}
+
+// TestValidateTransmittedPack_CertNamesExempt: a cert_ name is skipped by
+// both checks (`!name.startsWith('cert_')`, PackFile.ts:99, 119).
+func TestValidateTransmittedPack_CertNamesExempt(t *testing.T) {
+	srcDir := t.TempDir()
+	writeFile(t, filepath.Join(srcDir, "scripts", "a.obj"), "[sword]\n[cert_sword]\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "0=sword\n5=cert_arrow\n")
+	ClearFsCache()
+	pf, err := NewPackFile(srcDir, "obj", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateTransmittedPack(srcDir, pf, ".obj"); err != nil {
+		t.Fatalf("cert_ names must be exempt: %v", err)
 	}
 }
