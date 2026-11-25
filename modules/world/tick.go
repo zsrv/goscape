@@ -110,6 +110,9 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		// snapshot rather than a partially-updated current tick.
 		s.cycleStats[statCycle] = int(time.Since(start).Milliseconds()) // TS W.ts:487
 		s.snapshotCycleStats()                                          // TS W.ts:489-500
+		if s.cfg.NodeDebugProfile {
+			s.logCycleProfile() // TS W.ts:521-527
+		}
 
 		s.currentTick++
 		s.stampTick() // arch-29.6: mirror tick state into health-snapshot atomics

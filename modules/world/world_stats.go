@@ -1,6 +1,9 @@
 package world
 
-import "time"
+import (
+	"runtime"
+	"time"
+)
 
 // WorldStat indexes the per-cycle stats arrays. Order mirrors TS
 // WorldStat.ts:1-14 exactly (identical at both pins — 225 and 244).
@@ -100,4 +103,37 @@ func (s *Server) HealthSnapshot() HealthSnapshot {
 		PlayersOnline:   int(s.players.count.Load()),
 		LastCycleMillis: int(s.lastCycleMillis.Load()),
 	}
+}
+
+// logCycleProfile is the block that closes TS World.cycle on a debug-profile
+// world (World.ts:521-527 @9aadcec4):
+//
+//	if (Environment.NODE_DEBUG_PROFILE) {
+//	    printInfo(`tick ${this.currentTick}: ${cycle}/${this.tickRate} ms, ${heapTotal >> 20} MB heap`);
+//	    printDebug(`${players}/${World.PLAYERS} players | ${npcs}/${World.NPCS} npcs | ${zones} zones | ${locs} locs | ${objs} objs`);
+//	    printDebug(`${world} ms world | ${clientIn} ms client in | ... | ${cleanup} ms cleanup`);
+//	}
+//
+// One info record for the tick and one debug record each for the population
+// and the per-phase times. The zone, loc and obj totals of the second TS line
+// are not included: the zone map has no counters for them.
+func (s *Server) logCycleProfile() {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	st := &s.cycleStats
+	s.logTick.Info("tick profile",
+		"tick", s.currentTick,
+		"cycle_ms", st[statCycle],
+		"tick_rate_ms", s.tickRate.Milliseconds(),
+		"heap_mb", mem.HeapSys>>20,
+	)
+	s.logTick.Debug("tick profile: population",
+		"players", s.getTotalPlayers(), "max_players", playerListSize(s.cfg.NodeMaxPlayers), // World.PLAYERS
+		"npcs", len(s.npcLoop), "max_npcs", npcListSize,
+	)
+	s.logTick.Debug("tick profile: phases",
+		"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
+		"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
+		"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
+	)
 }
