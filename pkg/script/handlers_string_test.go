@@ -324,9 +324,23 @@ func TestStringLengthRawBytes(t *testing.T) {
 }
 
 func TestStringIndexOfString(t *testing.T) {
-	got, _ := runStringOp(t, OpStringIndexOfString, nil, []string{"hello world", "world"})
+	// TS StringOps.ts:68-72 pops the searched text FIRST (top of stack) and
+	// the string to find second, so in push order the needle comes first:
+	// string_indexof_string("world", "hello world") == 6.
+	got, _ := runStringOp(t, OpStringIndexOfString, nil, []string{"world", "hello world"})
 	if got != 6 {
-		t.Errorf("IndexOfString: got %d, want 6", got)
+		t.Errorf("IndexOfString(find=world, text=hello world): got %d, want 6", got)
+	}
+	// The content call site (skill_crafting leather.rs2:157):
+	// string_indexof_string("Dragonhide", $a_dragonhide_x).
+	got, _ = runStringOp(t, OpStringIndexOfString, nil, []string{"Dragonhide", "a Green Dragonhide"})
+	if got != 8 {
+		t.Errorf("IndexOfString(find=Dragonhide): got %d, want 8", got)
+	}
+	// Swapped operands must NOT match: the long string is not inside the short one.
+	got, _ = runStringOp(t, OpStringIndexOfString, nil, []string{"hello world", "world"})
+	if got != -1 {
+		t.Errorf("IndexOfString(find=hello world, text=world): got %d, want -1", got)
 	}
 }
 

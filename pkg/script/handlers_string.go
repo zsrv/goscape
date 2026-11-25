@@ -156,10 +156,22 @@ func handleStringIndexOfChar(s *ScriptState) error {
 	return nil
 }
 
+// handleStringIndexOfString mirrors TS StringOps.ts:68-72:
+//
+//	const text = state.popString();
+//	const find = state.popString();
+//	state.pushInt(text.indexOf(find));
+//
+// The text being searched is the TOP of the string stack and the string to
+// look for is beneath it — the reverse of the argument order one would guess.
+// Content relies on it: leather.rs2 calls
+// string_indexof_string("Dragonhide", $a_dragonhide_x) to find where
+// "Dragonhide" starts inside the variable. goscape used to pop them the other
+// way round and so searched for the variable inside the literal.
 func handleStringIndexOfString(s *ScriptState) error {
-	needle := s.PopString()
-	haystack := s.PopString()
-	s.PushInt(strings.Index(haystack, needle))
+	text := s.PopString()
+	find := s.PopString()
+	s.PushInt(strings.Index(text, find))
 	return nil
 }
 
