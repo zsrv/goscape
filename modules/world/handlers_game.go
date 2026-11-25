@@ -293,9 +293,25 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 
 	// Persist for per-tick WalkTriggerSetting fallback (T3).
 	// Under client-routefinder, store the full path; otherwise store
-	// only the dest. Mirrors TS MoveClickHandler.ts:23-37.
+	// only the dest. Mirrors TS MoveClickHandler.ts:23-37 @3c16994c:
+	//
+	//	if (message.path.length === 1 && start.x === player.x && start.z === player.z) {
+	//	    // this check ignores setting the path when the player is clicking on their current tile
+	//	    player.userPath = [];
+	//	} else { ...copy every point... }
+	//
+	// A click on the tile the player stands on arrives as a one-point path.
+	// TS stores NO path for it, and the pathToMoveClick([]) that follows
+	// empties the waypoint queue: the player stops. goscape stored the
+	// point, so the old route was replaced by a one-tile "path" to where
+	// the player already was — the same on the tick it is clicked, but
+	// userPath stayed non-empty for the per-tick users of it.
 	if s.cfg.NodeClientRoutefinder {
-		p.userPath = append(p.userPath[:0], packed...)
+		if len(packed) == 1 && startX == p.x && startZ == p.z {
+			p.userPath = p.userPath[:0]
+		} else {
+			p.userPath = append(p.userPath[:0], packed...)
+		}
 	} else {
 		dest := packed[len(packed)-1]
 		if cap(p.userPath) > 0 {

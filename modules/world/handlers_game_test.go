@@ -2847,3 +2847,44 @@ func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
 		t.Errorf("session log must record the cheat as typed; got %+v", s.sessionLogs)
 	}
 }
+
+// TestHandleMoveClick_OwnTileStoresNoPathAndStops pins TS
+// MoveClickHandler.ts:23-27, 39-41 @3c16994c with the client routefinder on:
+// a one-point path whose point is the player's own tile sets `userPath = []`,
+// and the pathToMoveClick([]) that follows empties the waypoint queue
+// (PathingEntity.queueWaypoints of an empty list, PathingEntity.ts:251-258).
+// goscape stored the single point.
+func TestHandleMoveClick_OwnTileStoresNoPathAndStops(t *testing.T) {
+	p, _ := newTestPlayer(t)
+	s := newTestServer(t)
+	s.cfg.NodeClientRoutefinder = true
+	s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayerpacket
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+
+	// Walking somewhere else, with an old path remembered.
+	p.waypoints[0] = coordgrid.PackCoord(p.level, p.x+3, p.z)
+	p.waypointIndex = 0
+	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+3, p.z)}
+
+	if err := handleMoveGameClick(p, buildMovePayload(0, p.x, p.z)); err != nil {
+		t.Fatalf("handleMoveGameClick: %v", err)
+	}
+	if len(p.userPath) != 0 {
+		t.Errorf("userPath: got %v, want empty (click on the player's own tile)", p.userPath)
+	}
+	if p.hasWaypoints() {
+		t.Errorf("waypointIndex: got %d, want -1 (pathToMoveClick([]) clears the queue)", p.waypointIndex)
+	}
+
+	// A one-point path to ANOTHER tile is an ordinary path.
+	if err := handleMoveGameClick(p, buildMovePayload(0, p.x+1, p.z)); err != nil {
+		t.Fatalf("handleMoveGameClick: %v", err)
+	}
+	if want := []int{coordgrid.PackCoord(p.level, p.x+1, p.z)}; !slices.Equal(p.userPath, want) {
+		t.Errorf("userPath: got %v, want %v", p.userPath, want)
+	}
+	if !p.hasWaypoints() {
+		t.Error("a one-point path to another tile must queue a waypoint")
+	}
+}

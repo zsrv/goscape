@@ -280,6 +280,17 @@ func (p *Player) defaultMoveSpeed() MoveSpeed {
 // it queues a waypoint at the last coord.
 func (p *Player) pathToMoveClick(packed []int, needsFinding bool) {
 	if len(packed) == 0 {
+		// TS PathingEntity.pathToMoveClick (PathingEntity.ts:411-423
+		// @3c16994c) has no guard: for a SMART mover with a client-found
+		// path it is `this.queueWaypoints(input)`, and queueWaypoints of an
+		// empty list leaves waypointIndex at -1 — the queue is cleared.
+		// That is how a click on the player's own tile stops them. The
+		// other arms index the empty list (input[0], input[length - 1]);
+		// what TS makes of the resulting undefined was not established and
+		// they are left doing nothing here.
+		if p.moveStrategy == MoveStrategySmart && !needsFinding {
+			p.waypointIndex = -1
+		}
 		return
 	}
 
@@ -288,9 +299,11 @@ func (p *Player) pathToMoveClick(packed []int, needsFinding bool) {
 		if needsFinding && p.client != nil && p.client.server != nil && p.client.server.gamemap != nil {
 			dest := coordgrid.UnpackCoord(packed[0])
 			route := p.client.server.gamemap.Pathfinder.FindPathPlain(p.level, p.x, p.z, dest.X, dest.Z)
-			if coords := routeToPacked(route); len(coords) > 0 {
-				p.queueWaypoints(coords)
-			}
+			// TS: `this.queueWaypoints(findPath(...))`, unconditionally —
+			// an empty route clears the queue (PathingEntity.ts:415
+			// @3c16994c). goscape kept the old waypoints when the route
+			// came back empty.
+			p.queueWaypoints(routeToPacked(route))
 		} else {
 			p.queueWaypoints(packed)
 		}
