@@ -69,6 +69,11 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 
 	trigger := script.TriggerInvButton1 + script.ServerTriggerType(op-1)
 	sf := s.scriptProvider.GetByTrigger(trigger, comId, -1)
+	if sf == nil {
+		// TS InvButtonHandler.ts:56-58.
+		s.debugNoTrigger(p, trigger, com.ComName)
+		return nil
+	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, trigger, protect, nil, nil)
@@ -132,6 +137,11 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 	p.lastTargetSlot = targetSlot
 
 	sf := s.scriptProvider.GetByTrigger(script.TriggerInvButtonD, comId, -1)
+	if sf == nil {
+		// TS InvButtonDHandler.ts:53-55.
+		s.debugNoTrigger(p, script.TriggerInvButtonD, com.ComName)
+		return nil
+	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, script.TriggerInvButtonD, protect, nil, nil)

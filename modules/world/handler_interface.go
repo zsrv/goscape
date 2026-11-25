@@ -61,10 +61,36 @@ func (s *Server) handleIfButton(p *Player, payload []byte) error {
 		return nil
 	}
 	sf := s.scriptProvider.GetByTriggerSpecific(script.TriggerIfButton, comId, -1)
+	if sf == nil {
+		// TS IfButtonHandler.ts:35-37.
+		s.debugNoTrigger(p, script.TriggerIfButton, com.ComName)
+		return nil
+	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, script.TriggerIfButton, protect, nil, nil)
 	return nil
+}
+
+// debugNoTrigger is the arm six TS packet handlers share for an input that no
+// script answers:
+//
+//	if (script) {
+//	    player.executeScript(...);
+//	} else if (Environment.NODE_DEBUG) {
+//	    player.messageGame(`No trigger for [${trigger},${subject}]`);
+//	}
+//
+// (IfButtonHandler.ts:35-37, InvButtonHandler.ts:56-58, InvButtonDHandler.ts:
+// 53-55, OpHeldHandler.ts:71-73, OpHeldTHandler.ts:67-69, OpHeldUHandler.ts:
+// 122-124 @e1dea19f). On a debug world the player — a developer — is told
+// which trigger the content is missing; on any other, nothing. The name is
+// the lower-cased trigger (ServerTriggerType.toString) and the subject the
+// component's or obj's debug name.
+func (s *Server) debugNoTrigger(p *Player, trigger script.ServerTriggerType, subject string) {
+	if s.cfg.NodeDebug {
+		p.MessageGame("No trigger for [" + trigger.String() + "," + subject + "]")
+	}
 }
 
 // handleIdkSaveDesign handles client opcode 52 (IDK_SAVEDESIGN).

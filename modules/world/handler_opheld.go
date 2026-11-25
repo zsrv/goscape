@@ -103,6 +103,11 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 
 	trigger := script.TriggerOpHeld1 + script.ServerTriggerType(op-1)
 	sf := s.scriptProvider.GetByTrigger(trigger, obj, objType.Category)
+	if sf == nil {
+		// TS OpHeldHandler.ts:71-73.
+		s.debugNoTrigger(p, trigger, objType.DebugName)
+		return nil
+	}
 	s.runScript(sf, p, nil, trigger, true, nil, nil)
 	return nil
 }
@@ -209,6 +214,8 @@ func handleOpHeldT(p *Player, payload []byte) error {
 
 	sf := s.scriptProvider.GetByTrigger(script.TriggerOpHeldT, spellComId, -1)
 	if sf == nil {
+		// TS OpHeldTHandler.ts:66-72: the debug line, then the default.
+		s.debugNoTrigger(p, script.TriggerOpHeldT, spellCom.ComName)
 		p.MessageGame("Nothing interesting happens.")
 		return nil
 	}
@@ -391,6 +398,9 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	}
 
 	if sf == nil {
+		// TS OpHeldUHandler.ts:121-127: the debug line names the obj that
+		// was used ON (`objType`), whichever lookup arm came last.
+		s.debugNoTrigger(p, script.TriggerOpHeldU, objType.DebugName)
 		p.MessageGame("Nothing interesting happens.")
 		return nil
 	}
