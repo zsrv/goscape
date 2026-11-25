@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/script"
 )
@@ -251,4 +252,50 @@ func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
+}
+
+// TestWanderOffset_RoundedUniformDistribution pins the SHAPE of TS
+// Npc.wander's offset, `Math.round(Math.random() * (range * 2) - range)`
+// (Npc.ts:688-690 @2e3bcf43): a rounded uniform real, so the two end
+// offsets each have half the probability of an interior one. For range 2
+// that is 1/8, 1/4, 1/4, 1/4, 1/8 — not 1/5 each.
+func TestWanderOffset_RoundedUniformDistribution(t *testing.T) {
+	const rng, n = 2, 80000
+	counts := map[int]int{}
+	for range n {
+		counts[wanderOffset(rng)]++
+	}
+	for off, c := range counts {
+		if off < -rng || off > rng {
+			t.Fatalf("offset %d outside [-%d, %d] (%d times)", off, rng, rng, c)
+		}
+	}
+	for off := -rng; off <= rng; off++ {
+		got := float64(counts[off]) / n
+		want := 0.25
+		if off == -rng || off == rng {
+			want = 0.125
+		}
+		// ~30 standard deviations of slack; the old uniform draw gave 0.20.
+		if got < want-0.03 || got > want+0.03 {
+			t.Errorf("P(offset=%d) = %.3f, want about %.3f", off, got, want)
+		}
+	}
+	if wanderOffset(0) != 0 {
+		t.Error("range 0 must always give offset 0")
+	}
+}
+
+// TestApproachEntitySize_LocUsesItsOwnDims pins the source size of the
+// npc-side line-of-sight cast for a Loc target: TS passes `target.width,
+// target.length` (PathingEntity.ts:425 @2e3bcf43).
+func TestApproachEntitySize_LocUsesItsOwnDims(t *testing.T) {
+	big := entitypkg.NewLoc(0, 100, 100, 3, 2, entitypkg.LifecycleForever, 1, 10, 0)
+	if w, l := approachEntitySize(big); w != 3 || l != 2 {
+		t.Errorf("3x2 loc: got %dx%d, want 3x2", w, l)
+	}
+	p, _ := newTestPlayer(t)
+	if w, l := approachEntitySize(p); w != 1 || l != 1 {
+		t.Errorf("player: got %dx%d, want 1x1", w, l)
+	}
 }
