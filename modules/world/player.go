@@ -637,16 +637,20 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	// length prefix + payload bytes. The guard mirrors TS's unconditional
 	// add (processClientsOut only calls writeOut when client is connected
 	// and encryptor is set), but c.server may be nil in unit tests.
+	//
+	// n mirrors the framing staged by the switch above (opcode byte +
+	// prefix + payload) — keep the two in sync. It is also TS's
+	// `client.out.pos` after the write, which the next PLAYER_INFO /
+	// NPC_INFO encode is given (see client.outPos).
+	n := 1 + len(payload) // opcode byte + payload
+	switch op.PayloadSize {
+	case -1:
+		n++ // 1-byte length prefix
+	case -2:
+		n += 2 // 2-byte length prefix
+	}
+	c.outPos = n
 	if c.server != nil {
-		// n mirrors the framing staged by the switch above (opcode byte +
-		// prefix + payload) — keep the two in sync.
-		n := 1 + len(payload) // opcode byte + payload
-		switch op.PayloadSize {
-		case -1:
-			n++ // 1-byte length prefix
-		case -2:
-			n += 2 // 2-byte length prefix
-		}
 		c.server.cycleStats[statBandwidthOut] += uint16(n)
 	}
 }
