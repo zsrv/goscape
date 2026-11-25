@@ -252,15 +252,18 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 	return os.WriteFile(serverPath, raw, 0o644)
 }
 
+// writeNpcs encodes NPC spawn data and writes raw bytes to path.
+//
+// Emission order is the order in which each tile first appears in the
+// source's NPC section: TS iterates the JS Map readMap filled
+// (map/Pack.js:273-279 @e1dea19f). This function sorted the keys instead,
+// which is the nested level/x/z walk of the 244 pin's packer; the two only
+// agree for a source that is already in coordinate order.
 func writeNpcs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
-	keys := make([]int, 0, len(m.Npc))
-	for k := range m.Npc {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
+
+	for _, key := range m.NpcOrder {
 		ids := m.Npc[key]
 		out.P2(uint16(key))
 		out.P1(uint8(len(ids)))
@@ -271,15 +274,14 @@ func writeNpcs(m mapData, path string) error {
 	return os.WriteFile(path, out.Data, 0o644)
 }
 
+// writeObjs encodes OBJ spawn data and writes raw bytes to path, in the
+// order each tile first appears in the source's OBJ section (TS iterates
+// the JS Map, map/Pack.js:289-296 @e1dea19f).
 func writeObjs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
-	keys := make([]int, 0, len(m.Obj))
-	for k := range m.Obj {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
+
+	for _, key := range m.ObjOrder {
 		objs := m.Obj[key]
 		out.P2(uint16(key))
 		out.P1(uint8(len(objs)))

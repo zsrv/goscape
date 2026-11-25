@@ -103,3 +103,70 @@ func TestPack_CopiesMultiwayAndFree2play(t *testing.T) {
 		t.Errorf("free2play.csv not copied: %v", err)
 	}
 }
+
+// TestPack_NpcObjSourceOrder pins map/Pack.js:273-296 @e1dea19f: NPC and OBJ
+// entries are emitted in the order their tile first appears in the source —
+// TS iterates the JS Map that readMap filled. A tile that appears again
+// later joins its first entry.
+func TestPack_NpcObjSourceOrder(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	mapsDir := filepath.Join(src, "maps")
+	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// NPC tiles in source order (1,5,7), (0,3,4), then (1,5,7) again.
+	// OBJ tiles in source order (2,10,5), (0,1,2).
+	body := strings.Join([]string{
+		"==== NPC ====",
+		"1 5 7: 42",
+		"0 3 4: 7",
+		"1 5 7: 43",
+		"==== OBJ ====",
+		"2 10 5: 99 3",
+		"0 1 2: 11 1",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(mapsDir, "m5050.jm2"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(tmp, "out")
+	if err := Pack(src, out); err != nil {
+		t.Fatalf("Pack: %v", err)
+	}
+
+	const (
+		pos034  = (0 << 12) | (3 << 6) | 4  // 196  = 0x00C4
+		pos157  = (1 << 12) | (5 << 6) | 7  // 4423 = 0x1147
+		pos012  = (0 << 12) | (1 << 6) | 2  // 66   = 0x0042
+		pos2105 = (2 << 12) | (10 << 6) | 5 // 8837 = 0x2285
+	)
+
+	// NPC file: (pos157, count=2, npc-ids 42 43), (pos034, count=1, npc-id=7).
+	wantNpc := []byte{
+		byte(pos157 >> 8), byte(pos157 & 0xFF), 0x02, 0x00, 0x2A, 0x00, 0x2B,
+		byte(pos034 >> 8), byte(pos034 & 0xFF), 0x01, 0x00, 0x07,
+	}
+	// OBJ file: (pos2105, count=1, obj-id=99, stack=3), (pos012, count=1, obj-id=11, stack=1).
+	wantObj := []byte{
+		byte(pos2105 >> 8), byte(pos2105 & 0xFF), 0x01, 0x00, 0x63, 0x03,
+		byte(pos012 >> 8), byte(pos012 & 0xFF), 0x01, 0x00, 0x0B, 0x01,
+	}
+
+	gotNpc, err := os.ReadFile(filepath.Join(out, "server", "maps", "n5050"))
+	if err != nil {
+		t.Fatalf("n5050: %v", err)
+	}
+	if string(gotNpc) != string(wantNpc) {
+		t.Errorf("n5050:\n got  %v\n want %v", gotNpc, wantNpc)
+	}
+
+	gotObj, err := os.ReadFile(filepath.Join(out, "server", "maps", "o5050"))
+	if err != nil {
+		t.Fatalf("o5050: %v", err)
+	}
+	if string(gotObj) != string(wantObj) {
+		t.Errorf("o5050:\n got  %v\n want %v", gotObj, wantObj)
+	}
+}

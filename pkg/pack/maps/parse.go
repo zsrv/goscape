@@ -30,6 +30,13 @@ type mapData struct {
 	Loc  map[int][]locEntry
 	Npc  map[int][]int
 	Obj  map[int][]objEntry
+
+	// NpcOrder and ObjOrder list the Npc / Obj keys in the order each was
+	// first seen in the source. TS holds both sections in a JS Map and the
+	// encoders iterate it (map/Pack.js:273,289 @e1dea19f), so the packed
+	// spawn order is source order, not coordinate order.
+	NpcOrder []int
+	ObjOrder []int
 }
 
 // readMap parses TS map source lines into per-section maps. Ports
@@ -90,6 +97,9 @@ func readMap(lines []string) mapData {
 			out.Loc[key] = append(out.Loc[key], locEntry{ID: id, Shape: shape, Angle: angle})
 		case "NPC":
 			id := parseInt(data)
+			if _, seen := out.Npc[key]; !seen {
+				out.NpcOrder = append(out.NpcOrder, key)
+			}
 			out.Npc[key] = append(out.Npc[key], id)
 		case "OBJ":
 			sp := strings.Index(data, " ")
@@ -98,6 +108,9 @@ func readMap(lines []string) mapData {
 			}
 			id := parseInt(data[:sp])
 			cnt := parseInt(data[sp+1:])
+			if _, seen := out.Obj[key]; !seen {
+				out.ObjOrder = append(out.ObjOrder, key)
+			}
 			out.Obj[key] = append(out.Obj[key], objEntry{ID: id, Count: cnt})
 		}
 	}
