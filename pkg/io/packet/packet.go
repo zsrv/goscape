@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // GetCRC returns the checksum of length bytes in src beginning at offset.
@@ -406,16 +407,43 @@ func (p *Packet) PBool(value bool) {
 
 // PJStr puts a JagString, terminated by terminator.
 //
-// TS Packet.pjstr (Packet.ts:330-337) writes (str.charCodeAt(i) & 0xff) for
-// every JS string position — one byte per UTF-16 code unit. Go strings are
-// UTF-8 byte sequences, so a naive WriteString would emit the multi-byte
-// UTF-8 encoding of any non-ASCII rune, producing a different (longer and
-// byte-divergent) wire payload from TS. To stay byte-faithful, iterate the
-// rune sequence and emit (rune & 0xff) for each BMP code point; for
-// supplementary code points (> 0xFFFF) emit both lower bytes of the surrogate
-// pair, matching JS's two-code-unit representation. ASCII paths remain
-// alloc-free.
+// TS Packet.pjstr (io/Packet.ts:330-337 @3c16994c) writes
+// `str.charCodeAt(i)`, truncated to a byte, for every position of a JS
+// string: one byte per UTF-16 code unit. What that means for a Go string
+// depends on where the string came from, because Go has two ways of holding
+// what TS holds as one:
+//
+//   - Text: a literal, or something parsed from a UTF-8 source file. 'é' is
+//     the two bytes c3 a9 in Go and the single code unit e9 in TS. Each rune
+//     is written as the low byte of its code unit (both halves of the
+//     surrogate pair for a rune above U+FFFF), so "café" ends in e9 as it
+//     does in TS.
+//   - Bytes: a string read off the wire or out of the cache with GJStr,
+//     which is the bytes as they were. TS's gjstr turns each byte into the
+//     character with that code (Packet.ts:267-276), so pjstr writes the
+//     same bytes back. These must go out unchanged.
+//
+// A string that is not valid UTF-8 cannot be text, so it is written as
+// bytes. Before this rule every such byte at or above 0x80 was decoded as
+// U+FFFD and written as fd: a name or message holding '£' (a3) or a
+// non-breaking space (a0) came back out corrupted.
+//
+// The two cases cannot be told apart when a byte string happens to be valid
+// UTF-8 with a multi-byte sequence in it (the bytes c3 a9, which TS would
+// write back as c3 a9). That is read as text and written as e9. Text made of
+// Latin-1 characters never looks like that unless it was double-encoded.
+//
+// ASCII paths remain alloc-free.
 func (p *Packet) PJStr(str string, terminator byte) {
+	if !utf8.ValidString(str) {
+		if _, err := p.WriteString(str); err != nil {
+			panic(err)
+		}
+		if err := p.WriteByte(terminator); err != nil {
+			panic(err)
+		}
+		return
+	}
 	for _, r := range str {
 		if r <= 0xFFFF {
 			if err := p.WriteByte(byte(r)); err != nil {
