@@ -1265,13 +1265,15 @@ func handleClientCheat(p *Player, payload []byte) error {
 		case "kick":
 			// TS ClientCheatHandler.ts:595-616 — ::kick <username>.
 			// NodeProduction-gated. Lookup via LookupPlayerByUsername; on
-			// hit, set loggingOut=true and ack.
+			// hit, set loggingOut=true, log the client out and close its
+			// socket (TS ClientCheatHandler.ts:605-611 @9aadcec4), then ack.
 			//
-			// DEVIATION-NAI-186-D1 — TS does inline `other.logout(); other.client.close()`
-			// at L608-611. Goscape sets loggingOut=true and lets processLogouts
-			// (tick.go:277) handle teardown (writeOut OpLogout + flushWrite +
-			// conn.Close + removePlayerOnTick). Same end-state, ≤1 tick defer.
-			// Retire if/when goscape grows a synchronous force-logout helper.
+			// The close is immediate and unconditional. loggingOut alone
+			// (what goscape did, as DEVIATION-NAI-186-D1, claiming "same
+			// end-state, <=1 tick defer") only removes the player once
+			// processLogouts' gates pass — a target in combat
+			// (preventLogoutUntil) or mid-script stayed connected and kept
+			// playing after being kicked.
 			//
 			// NAI-186.
 			if !p.client.server.cfg.NodeProduction {
@@ -1286,6 +1288,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			if other := p.client.server.LookupPlayerByUsername(username); other != nil {
 				other.loggingOut = true
 				other.setCloseReason(closeReasonCodeKick)
+				logoutAndClose(other)
 				p.MessageGame(fmt.Sprintf("Player '%s' has been kicked from the game.", username))
 			} else {
 				p.MessageGame(fmt.Sprintf("Player '%s' does not exist or is not logged in.", username))

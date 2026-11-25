@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
+	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
@@ -131,6 +132,28 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	other.lastResponse = s.currentTick
 
 	s.friendsPlayerLogin(other)
+}
+
+// logoutAndClose is the TS idiom
+//
+//	if (isClientConnected(player)) {
+//	    player.logout();
+//	    player.client.close();
+//	}
+//
+// used by ::kick (ClientCheatHandler.ts:607-611 @9aadcec4), RELAY_KICK
+// (World.ts:2052-2057), notifyPlayerBan (World.ts:2296-2301),
+// processShutdown (World.ts:1222-1227) and removePlayer (World.ts:1634-1637):
+// the CLIENT is told to log out and its socket is closed at once. The player
+// entity is a separate matter — it stays in the world until processLogouts
+// lets it go.
+func logoutAndClose(p *Player) {
+	if !isClientConnected(p) {
+		return
+	}
+	p.writeOut(gameserver.OpLogout, nil)
+	_ = p.client.flushWrite()
+	p.client.closeConn()
 }
 
 // friendsPlayerLogin tells the friends server the player is on this world —

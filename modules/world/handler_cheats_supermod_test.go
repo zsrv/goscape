@@ -389,10 +389,9 @@ func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
 	return target
 }
 
-// TestKickDispatchHappy pins TS L605-612: lookup hit → loggingOut=true +
-// ack message. DEVIATION-NAI-186-D1: TS calls inline logout()+close();
-// goscape defers teardown to processLogouts. Test pins loggingOut=true
-// (the precondition for processLogouts to fire next tick).
+// TestKickDispatchHappy pins TS ClientCheatHandler.ts:605-612 @9aadcec4:
+// lookup hit → loggingOut=true, and — when the target is connected —
+// logout() + client.close() at once, then the ack message.
 func TestKickDispatchHappy(t *testing.T) {
 	p, cc, s, _ := supermodSetup(t)
 	target := kickAttachTarget(t, s, "bob")
@@ -403,7 +402,11 @@ func TestKickDispatchHappy(t *testing.T) {
 	out := <-received
 
 	if !target.loggingOut {
-		t.Error("target.loggingOut: must be true after ::kick (DEVIATION-NAI-186-D1: defers to processLogouts)")
+		t.Error("target.loggingOut: must be true after ::kick")
+	}
+	if isClientConnected(target) {
+		t.Error("target still connected after ::kick; TS closes the client immediately, " +
+			"whatever the target's preventLogoutUntil says")
 	}
 	if !bytes.Contains(out, []byte("Player 'bob' has been kicked from the game.")) {
 		t.Errorf("MessageGame: missing ack; got %q", out)
