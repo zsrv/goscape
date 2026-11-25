@@ -163,6 +163,13 @@ type client struct {
 	// it; the socket error that follows as the peer goes away must not
 	// overwrite it.
 	closeReason atomic.Uint32
+	// outPos is TS `client.out.pos` as it stands between writes: the framed
+	// size of the packet LAST written to this client (TS reuses one output
+	// buffer per client and rewinds it for every packet, NetworkPlayer.ts:
+	// 201-203 @2e3bcf43). NetworkPlayer.updatePlayers/updateNpcs pass it to
+	// rsbuf (NetworkPlayer.ts:297,301), which starts the info packet's
+	// 4997-byte budget that many bytes down. Tick goroutine only.
+	outPos int
 	// disconnected is set once this connection is closed, by whichever side
 	// closes it: the connection goroutine when the socket goes away, or the
 	// tick when it closes the connection itself (logout, kick, reject). It is
