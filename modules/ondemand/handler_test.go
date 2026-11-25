@@ -341,3 +341,37 @@ func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
 		t.Fatalf("status = 200, want 404; body = %q (old .mid or archive path still active?)", body)
 	}
 }
+
+// TestRootHandler_RootIs404 pins TS web.ts:50-62 @3c16994c: a request for /
+// that is not a WebSocket upgrade gets `new Response(null, { status: 404 })`.
+// (The 302 to /rs2.cgi is the 274 pin's.)
+//
+// TestRootHandler_NoWorldmapRoute: this pin's web.ts has no /worldmap.jag
+// route (later pins add one); the path falls through to the public files
+// like any other and ends as a 404 even when the packed archive exists.
+func TestRootHandler_RootIs404(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
+	rr := httptest.NewRecorder()
+	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rr.Code)
+	}
+}
+
+func TestRootHandler_NoWorldmapRoute(t *testing.T) {
+	cacheDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cacheDir, "mapview"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "mapview", "worldmap.jag"), []byte("JAG"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := &OnDemand{log: discardLogger(), cfg: Config{Debug: true, CachePath: cacheDir, PublicDir: t.TempDir()}}
+	rr := httptest.NewRecorder()
+	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/worldmap.jag", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rr.Code)
+	}
+}

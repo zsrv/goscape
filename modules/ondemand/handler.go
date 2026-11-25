@@ -133,7 +133,9 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: redirect / to rs2.cgi?
+	// A request for / that is not a WebSocket upgrade is a 404 at this pin
+	// (web.ts:50-62 @3c16994c): servePublic never serves a directory, so it
+	// ends at the NotFound below. There is no /worldmap.jag route either.
 
 	// public/ static-file fallback — mirrors web.ts:114-119.
 	// http.Dir handles path-traversal safety (rejects ".." escape and absolute
