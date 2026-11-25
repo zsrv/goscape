@@ -28,10 +28,14 @@ func ToBase37(s string) uint64 {
 		}
 	}
 
-	for l != 0 && l%37 == 0 {
-		l /= 37
-	}
-
+	// No divide-out loop: TS toBase37 at this pin ends here
+	// (util/JString.ts:1-22 @9aadcec4). A name whose last encoded character
+	// is one the table maps to 0 — a trailing '_', or any other trailing
+	// punctuation; trailing spaces were trimmed above — therefore encodes to
+	// a multiple of 37, which fromBase37 reads back as "invalid_name"
+	// (JString.ts:42-44). goscape carried the 225-era loop that strips such
+	// trailing zero digits, so "alice_" encoded as "alice" here and as an
+	// invalid name in TS.
 	return l
 }
 
