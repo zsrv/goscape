@@ -117,6 +117,34 @@ func TestDisconnectedPlayerIdleLogoutAfterNoConnectionTimeout(t *testing.T) {
 	}
 }
 
+// TestDebugSocketLiftsLogoutTimeouts pins TS World.ts:126-127 @9aadcec4:
+// with NODE_DEBUG_SOCKET both TIMEOUT_NO_CONNECTION and TIMEOUT_NO_RESPONSE
+// are 60000 ticks, so a player whose connection has dropped is still in the
+// world long after the normal 50- and 100-tick limits.
+func TestDebugSocketLiftsLogoutTimeouts(t *testing.T) {
+	s := newTestServer(t)
+	s.cfg.NodeDebugSocket = true
+	if nc, nr := s.logoutTimeouts(); nc != 60000 || nr != 60000 {
+		t.Fatalf("logoutTimeouts with node_debug_socket: got (%d, %d), want (60000, 60000)", nc, nr)
+	}
+	p, _ := inWorldPlayer(t, s, "bob")
+	p.client.closeConn()
+
+	for range timeoutNoResponse + timeoutNoConnection + 10 {
+		s.currentTick++
+		s.processClientsIn()
+		s.processLogouts()
+	}
+	if !s.registered(p) {
+		t.Error("player logged out on the normal schedule although node_debug_socket is set")
+	}
+
+	s.cfg.NodeDebugSocket = false
+	if nc, nr := s.logoutTimeouts(); nc != timeoutNoConnection || nr != timeoutNoResponse {
+		t.Errorf("logoutTimeouts without node_debug_socket: got (%d, %d), want (%d, %d)", nc, nr, timeoutNoConnection, timeoutNoResponse)
+	}
+}
+
 // TestProcessLogins_ReconnectTakesOverSession pins TS World.processLogins'
 // reconnect branch (World.ts:863-893 @9aadcec4): a login with the reconnect
 // opcode for a player who is still in the world hands that player the new
