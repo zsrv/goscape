@@ -235,10 +235,6 @@ type NpcLookup interface {
 	// FindClosestNpcByType but filter via NpcType.Category == cat.
 	FindClosestNpcByCategory(level, x, z, dist, cat, huntvis int) ActiveNpc
 
-	// FindNpcAtExactCoord: NPC_FINDEXACT semantics. Returns the first
-	// NPC at exactly (level, x, z) whose type matches typeID, or nil.
-	FindNpcAtExactCoord(level, x, z, typeID int) ActiveNpc
-
 	// ZoneNpcs returns all NPCs subscribed to the zone at (level, zoneX, zoneZ),
 	// filtered by IsValid. Mirrors TS Zone.getAllNpcsSafe(true) consumed by
 	// NpcIterator.generator (ScriptIterators.ts:330,341). zoneX/zoneZ are

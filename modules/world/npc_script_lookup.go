@@ -14,110 +14,75 @@ type serverNpcLookup struct{ s *Server }
 // Compile-time assertion: serverNpcLookup must satisfy script.NpcLookup.
 var _ script.NpcLookup = serverNpcLookup{}
 
-// FindClosestNpcByType returns the NPC of typeID closest (euclidean-squared)
-// to (level, x, z) within a square-bounded dist. Later-iterated NPCs win
-// ties (TS NpcOps.ts:353 uses `<=`). Mirrors TS NpcOps.ts:336-367.
+// FindClosestNpcByType is NPC_FIND: the NPC of type typeID nearest to
+// (level, x, z) among those the TS NpcIterator yields in DISTANCE mode.
+// Mirrors TS NpcOps.ts:336-366 @e1dea19f:
 //
-// huntvis is consumed via huntvisGate (LoS/LoW filter applied after the
-// square-bounds check, before euclidean-squared distance compute);
-// nil-LineValidator pessimistically allows. Semantic-equivalent to TS
-// NPC_FIND's NpcIterator(DISTANCE)-then-closest shape at NpcOps.ts:347-365.
+//	const npcs = new NpcIterator(World.currentTick, level, x, z, distance, huntvis, NpcIteratorType.DISTANCE);
+//	for (const npc of npcs) {
+//	    if (npc && npc.type === npcType.id) {
+//	        const npcDistance = CoordGrid.euclideanSquaredDistance(position, npc);
+//	        if (npcDistance <= closestDistance) { closestNpc = npc; closestDistance = npcDistance; }
+//	    }
+//	}
+//
+// The candidates and their ORDER come from script.NpcIterator, the port of
+// that TS iterator: zones from (maxX, maxZ) downwards, each zone's NPCs in
+// reverse list order, only NPCs that pass isValid() (Zone.getAllNpcsSafe —
+// active and not delayed), within `distance` (distanceToSW) and passing the
+// huntvis line check. The `<=` makes the LAST candidate at the minimum
+// distance win, so the order decides ties.
+//
+// This used to scan the server's NPC array instead. That array still holds
+// NPCs that are dead and waiting to respawn and ones in npc_delay, so
+// npc_find could bind active_npc to an NPC that is not in the world; ties
+// went to the highest nid rather than the last in zone order.
 func (l serverNpcLookup) FindClosestNpcByType(level, x, z, dist, typeID, huntvis int) script.ActiveNpc {
-	var closest *Npc
-	bestDist := 1<<31 - 1 // max int32-safe sentinel
-	for _, n := range l.s.npcs {
-		if n == nil || n.level != level || n.typeId != typeID {
-			continue
-		}
-		dx := n.x - x
-		dz := n.z - z
-		if dx < 0 {
-			dx = -dx
-		}
-		if dz < 0 {
-			dz = -dz
-		}
-		if dx > dist || dz > dist {
-			continue
-		}
-		if !l.huntvisGate(level, x, z, n.x, n.z, huntvis) {
-			continue
-		}
-		d := (n.x-x)*(n.x-x) + (n.z-z)*(n.z-z)
-		if d <= bestDist {
-			closest = n
-			bestDist = d
-		}
-	}
-	if closest == nil {
-		return nil
-	}
-	return closest
+	return l.findClosestNpc(level, x, z, dist, huntvis, func(n script.ActiveNpc) bool {
+		return n.NpcType() == typeID
+	})
 }
 
-// FindClosestNpcByCategory is the NPC_FINDCAT analogue of FindClosestNpcByType.
-// Filters on NpcType.Category == cat rather than typeID. Looks up Category
-// via l.s.npcTypes.Configs (with nil guards). Mirrors TS NpcOps.ts:369-400.
-//
-// huntvis is consumed via huntvisGate (same shape as FindClosestNpcByType);
-// semantic-equivalent to TS NPC_FINDCAT's NpcIterator(DISTANCE)-then-closest
-// shape at NpcOps.ts:380-396.
+// FindClosestNpcByCategory is NPC_FINDCAT: FindClosestNpcByType with the
+// filter `NpcType.get(npc.type).category === npcCategory` (TS
+// NpcOps.ts:369-401).
 func (l serverNpcLookup) FindClosestNpcByCategory(level, x, z, dist, cat, huntvis int) script.ActiveNpc {
 	if l.s.npcTypes == nil {
 		return nil
 	}
-	var closest *Npc
-	bestDist := 1<<31 - 1
-	for _, n := range l.s.npcs {
-		if n == nil || n.level != level {
+	return l.findClosestNpc(level, x, z, dist, huntvis, func(n script.ActiveNpc) bool {
+		id := n.NpcType()
+		if id < 0 || id >= len(l.s.npcTypes.Configs) {
+			return false
+		}
+		nt := l.s.npcTypes.Configs[id]
+		return nt != nil && nt.Category == cat
+	})
+}
+
+// findClosestNpc is the shared NPC_FIND / NPC_FINDCAT body: walk the
+// DISTANCE-mode NpcIterator and keep the last candidate with the smallest
+// squared euclidean distance.
+func (l serverNpcLookup) findClosestNpc(level, x, z, dist, huntvis int, want func(script.ActiveNpc) bool) script.ActiveNpc {
+	it := script.NewDistanceNpcIterator(l, l.s.scriptLineValidator(), l.s.currentTick,
+		level, x, z, dist, huntvis, -1)
+	var closest script.ActiveNpc
+	bestDist := 1<<53 - 1 // Number.MAX_SAFE_INTEGER
+	for {
+		n, ok := it.Next()
+		if !ok {
+			break
+		}
+		if !want(n) {
 			continue
 		}
-		if n.typeId < 0 || n.typeId >= len(l.s.npcTypes.Configs) {
-			continue
-		}
-		nt := l.s.npcTypes.Configs[n.typeId]
-		if nt == nil || nt.Category != cat {
-			continue
-		}
-		dx := n.x - x
-		dz := n.z - z
-		if dx < 0 {
-			dx = -dx
-		}
-		if dz < 0 {
-			dz = -dz
-		}
-		if dx > dist || dz > dist {
-			continue
-		}
-		if !l.huntvisGate(level, x, z, n.x, n.z, huntvis) {
-			continue
-		}
-		d := (n.x-x)*(n.x-x) + (n.z-z)*(n.z-z)
-		if d <= bestDist {
+		dx, dz := n.NpcX()-x, n.NpcZ()-z
+		if d := dx*dx + dz*dz; d <= bestDist {
 			closest = n
 			bestDist = d
 		}
 	}
-	if closest == nil {
-		return nil
-	}
 	return closest
-}
-
-// FindNpcAtExactCoord returns the first NPC at exactly (level, x, z) whose
-// type matches typeID, or nil. Mirrors TS NpcOps.ts:94-112 (ZONE-iterator
-// scope; here we approximate with a linear scan — S7f-D2).
-func (l serverNpcLookup) FindNpcAtExactCoord(level, x, z, typeID int) script.ActiveNpc {
-	for _, n := range l.s.npcs {
-		if n == nil {
-			continue
-		}
-		if n.level == level && n.x == x && n.z == z && n.typeId == typeID {
-			return n
-		}
-	}
-	return nil
 }
 
 // FindNpcByUID resolves a packed NPC UID to the live NPC at that slot
