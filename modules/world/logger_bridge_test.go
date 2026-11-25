@@ -13,7 +13,7 @@ import (
 func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	bridge := NewSlogLoggerBridge(logger)
+	bridge := NewSlogLoggerBridge(logger, 0, "")
 
 	p := &Player{session: "test-session"}
 	p.x = 3200
@@ -41,7 +41,7 @@ func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 func TestSlogLoggerBridgeSubmitInputTracking(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
-	bridge := NewSlogLoggerBridge(logger)
+	bridge := NewSlogLoggerBridge(logger, 0, "")
 
 	p := &Player{session: "test-session"}
 	bridge.SubmitInputTracking(p, []byte{0x00, 0x01, 0x02})

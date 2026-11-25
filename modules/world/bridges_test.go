@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"slices"
 	"testing"
 	"time"
 
@@ -46,12 +47,13 @@ type recordedPrivateMessageCall struct {
 	coord          int
 }
 type recordingBridges struct {
-	friends              []recordedFriendsCall
-	loginMod             []recordedLoginModCall
-	logger               []recordedLoggerCall
-	inputTracks          []recordedInputTrackingCall  // NAI-73
-	submittedSessionLogs [][]SessionLog               // NAI-74 — one element per tick flush
-	privateMsgs          []recordedPrivateMessageCall // NAI-158
+	friends               []recordedFriendsCall
+	loginMod              []recordedLoginModCall
+	logger                []recordedLoggerCall
+	inputTracks           []recordedInputTrackingCall  // NAI-73
+	submittedSessionLogs  [][]SessionLog               // NAI-74 — one element per tick flush
+	submittedWealthEvents [][]WealthTransaction        // one element per tick flush
+	privateMsgs           []recordedPrivateMessageCall // NAI-158
 }
 
 func (r *recordingBridges) AddFriend(p string, t uint64) {
@@ -95,6 +97,9 @@ func (r *recordingBridges) SubmitSessionLogs(logs []SessionLog) {
 	snap := make([]SessionLog, len(logs))
 	copy(snap, logs)
 	r.submittedSessionLogs = append(r.submittedSessionLogs, snap)
+}
+func (r *recordingBridges) SubmitWealthEvents(events []WealthTransaction) {
+	r.submittedWealthEvents = append(r.submittedWealthEvents, slices.Clone(events))
 }
 
 // installRecordingBridges wires a recordingBridges into all 3 Server

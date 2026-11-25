@@ -6,10 +6,21 @@ package script
 // in-memory log only per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY;
 // analytics RPC integration deferred.
 type WealthEvent struct {
-	EventType        int
-	AccountItems     []WealthItem
-	AccountValue     int
-	RecipientSession string // optional; empty for non-PVP events
+	EventType    int
+	AccountItems []WealthItem
+	AccountValue int
+
+	// SessionUUID is the per-login session of the player who owns the
+	// event — TS WealthEvent.session_uuid (WealthEvent.ts:20 @e1dea19f).
+	// Stamped by Player.AddWealthEvent; producers leave it empty.
+	SessionUUID string
+
+	// RecipientSession, RecipientItems and RecipientValue are the optional
+	// counterparty half — TS WealthEventParams.recipient_session?,
+	// recipient_items? and recipient_value? (WealthEvent.ts:13-15).
+	RecipientSession string
+	RecipientItems   []WealthItem
+	RecipientValue   int
 }
 
 // WealthItem is a single line-item inside a WealthEvent.
