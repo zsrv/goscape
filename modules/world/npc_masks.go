@@ -60,7 +60,8 @@ func (n *Npc) ChangeTypeKeepAll(newType, duration int) {
 // Semantics:
 //   - No-op when duration < 1 (TS guard; rejects 0 and negatives) OR
 //     when the NPC is dead (TS `!this.isActive`).
-//   - On success: writes typeId, changeTypeID, CHANGE_TYPE mask,
+//   - On success: writes typeId (which is also the CHANGE_TYPE payload,
+//     see ChangeTypeID), the CHANGE_TYPE mask,
 //     recomputes uid, writes resetOnRevert=reset.
 //   - If reset: runs the TS:436-443 stats-reset loop against the new
 //     type's stats (lookupType returns nil when the server/registry
@@ -74,7 +75,6 @@ func (n *Npc) changeTypeImpl(newType, duration int, reset bool) {
 		return
 	}
 	n.typeId = newType
-	n.changeTypeID = newType
 	n.masks |= rsbuf.NpcMaskChangeType
 	n.uid = (newType << 16) | n.nid
 	n.resetOnRevert = reset
@@ -194,7 +194,7 @@ func (n *Npc) Damage(amount, dmgType int) {
 }
 
 // ResetMasks clears mask bits + ephemeral per-tick state. Persistent fields
-// (changeTypeID, and the levels[]/baseLevels[] arrays) are retained across
+// (the levels[]/baseLevels[] arrays) are retained across
 // ticks — S6d promoted HP to persistent, NAI-17 extended that to all 6 stats
 // via the array migration. animID/animDelay are NOT persistent: TS resets them
 // every tick (PathingEntity.ts:598-601) so a repeated NPC animation (combat

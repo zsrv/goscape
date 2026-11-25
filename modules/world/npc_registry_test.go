@@ -311,10 +311,13 @@ func TestResetEntityForRespawnFirstSpawnDoesNotRaiseChangeTypeMask(t *testing.T)
 	}
 }
 
-// TestResetEntityForRespawnRevertRaisesChangeTypeMask pins NAI-20
-// Task 2 item 5 inverse: when n.typeId != n.baseType (the morph-revert
-// case), resetEntityForRespawn DOES raise NpcMaskChangeType.
-func TestResetEntityForRespawnRevertRaisesChangeTypeMask(t *testing.T) {
+// TestResetEntityForRespawnRevertDoesNotRaiseChangeTypeMask pins TS
+// Npc.resetEntity(true) (Npc.ts:280-313): it restores type/uid and plays
+// animation -1, and never touches CHANGE_TYPE — in the morph-revert case
+// (n.typeId != n.baseType) as much as on first spawn. The NPC is re-added to
+// observers through the tele path, whose add leaf carries the type; a
+// CHANGE_TYPE mask on top replayed a change-type in the low-def block.
+func TestResetEntityForRespawnRevertDoesNotRaiseChangeTypeMask(t *testing.T) {
 	s := newTestServer(t)
 	baseTyp := &objtype.NpcType{Size: 1}
 	morphTyp := &objtype.NpcType{Size: 1}
@@ -327,8 +330,11 @@ func TestResetEntityForRespawnRevertRaisesChangeTypeMask(t *testing.T) {
 
 	s.resetEntityForRespawn(n)
 
-	if n.masks&rsbuf.NpcMaskChangeType == 0 {
-		t.Errorf("revert path did NOT raise NpcMaskChangeType (masks=%d)", n.masks)
+	if n.masks&rsbuf.NpcMaskChangeType != 0 {
+		t.Errorf("revert path raised NpcMaskChangeType (masks=%d); TS resetEntity(true) does not", n.masks)
+	}
+	if n.masks&rsbuf.NpcMaskAnim == 0 {
+		t.Errorf("revert path did not raise NpcMaskAnim (masks=%d); TS resetEntity → playAnimation(-1, 0)", n.masks)
 	}
 	if n.typeId != n.baseType {
 		t.Errorf("typeId=%d after reset, want baseType=%d", n.typeId, n.baseType)
