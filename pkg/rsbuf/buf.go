@@ -22,7 +22,7 @@ type Buf struct {
 	players    [2048]*Player
 	npcs       [8192]*Npc
 	zoneMap    *zoneMap
-	playerGrid map[uint32][]int32 // tile-keyed; initialized here, populated by NAI-32 spiral search
+	playerGrid map[uint32][]int32 // pids by tile, refilled by ComputePlayer every tick; read by BuildArea.getNearbyPlayersNearest
 	PlayerInfo *PlayerInfo
 	NpcInfo    *NpcInfo
 }
