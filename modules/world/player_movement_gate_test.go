@@ -112,8 +112,7 @@ func TestProcessPostDecodeActivatesGate(t *testing.T) {
 	p.client.server = &Server{
 		log: discardLogger(),
 		cfg: Config{
-			NodeWalktriggerSetting: WalkTriggerSettingPlayerpacket,
-			NodeClientRoutefinder:  true,
+			NodeClientRoutefinder: true,
 		},
 	}
 	p.x, p.z, p.level = 3200, 3200, 0

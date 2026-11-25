@@ -3,7 +3,9 @@ package world
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -203,5 +205,30 @@ func TestBandwidthOut_NotResetAtTickStart(t *testing.T) {
 	next := fn + bytes.Index(src[fn:], []byte("\n}\n"))
 	if fn < 0 || at < fn || at > next {
 		t.Error("the BANDWIDTH_OUT reset is not inside processClientsOut")
+	}
+}
+
+// TestLogCycleProfile pins the three records a debug-profile world logs at
+// the end of each cycle (TS World.ts:493-497 @2e3bcf43).
+func TestLogCycleProfile(t *testing.T) {
+	var buf bytes.Buffer
+	s := newTestServer(t)
+	s.logTick = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.currentTick = 42
+	s.tickRate = 600 * time.Millisecond
+	s.cycleStats[statCycle] = 7
+	s.cycleStats[statNpc] = 3
+
+	s.logCycleProfile()
+
+	out := buf.String()
+	for _, want := range []string{
+		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
+		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"max_npcs":16383`,
+		`"msg":"tick profile: phases"`, `"npc_ms":3`, `"cleanup_ms":0`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("profile log missing %s:\n%s", want, out)
+		}
 	}
 }
