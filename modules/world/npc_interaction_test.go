@@ -749,14 +749,17 @@ func TestNpcValidateTarget(t *testing.T) {
 		}
 	})
 
-	t.Run("delayed npc target", func(t *testing.T) {
+	// TS Npc.validateTarget (Npc.ts:629-632): "Npcs can interact with other
+	// Npcs who are delayed, so this is a special check" — `return
+	// this.target.isActive`, not isValid(). A delayed npc target stays valid.
+	t.Run("delayed npc target stays valid", func(t *testing.T) {
 		n := NewNpc(1, 42, 100, 100, 0, typ)
 		n.targetOp = objtype.NPCModeOpNpc1
 		target := &Npc{nid: 7, typeId: 99, x: 105, z: 100, level: 0, delayed: true}
 		n.target = target
 		n.targetSubject.typ = 99
-		if n.validateTarget() {
-			t.Error("delayed target: got true, want false (TS isActive = !dead && !delayed)")
+		if !n.validateTarget() {
+			t.Error("delayed npc target: got false, want true (TS checks target.isActive only)")
 		}
 	})
 
