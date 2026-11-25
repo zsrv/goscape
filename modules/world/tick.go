@@ -112,8 +112,8 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		// snapshotCycleStats then copies cycleStats → lastCycleStats so
 		// the MAP_LAST* debug script ops always see a consistent prior-tick
 		// snapshot rather than a partially-updated current tick.
-		s.cycleStats[statCycle] = uint16(time.Since(start).Milliseconds()) // TS W.ts:487
-		s.snapshotCycleStats()                                             // TS W.ts:489-500
+		s.cycleStats[statCycle] = int(time.Since(start).Milliseconds()) // TS W.ts:487
+		s.snapshotCycleStats()                                          // TS W.ts:489-500
 
 		s.currentTick++
 		s.stampTick() // arch-29.6: mirror tick state into health-snapshot atomics

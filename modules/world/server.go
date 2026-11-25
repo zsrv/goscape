@@ -460,13 +460,16 @@ type Server struct {
 	removalMu    sync.Mutex
 
 	// cycleStats/lastCycleStats mirror TS World.cycleStats /
-	// lastCycleStats (Uint16Array(12), World.ts — both pins; the surface
-	// is new to goscape at rev-244 B4, closing a pre-existing 225-era
-	// gap). Tick-goroutine-owned; uint16 wrap is TS-faithful.
-	// worldStats.go defines the stat constants and the three helpers
-	// (addCycleTime, resetCycleTimes, snapshotCycleStats).
-	cycleStats     [numWorldStats]uint16
-	lastCycleStats [numWorldStats]uint16
+	// lastCycleStats. At this pin both are plain number arrays,
+	// `new Array(12).fill(0)` (World.ts:150-151, 177-178 @3c16994c), so
+	// they do NOT wrap at 65536 — the Uint16Array, and the wrap with it,
+	// arrive with the 254 pin. goscape had them as uint16 here, which cut
+	// BANDWIDTH_OUT (bytes written in a tick) down mod 65536 on any busy
+	// world. Tick-goroutine-owned. worldStats.go defines the stat
+	// constants and the three helpers (addCycleTime, resetCycleTimes,
+	// snapshotCycleStats).
+	cycleStats     [numWorldStats]int
+	lastCycleStats [numWorldStats]int
 }
 
 // appendNewPlayer queues a player for registration on the next tick.

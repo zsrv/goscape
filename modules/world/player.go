@@ -651,7 +651,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	}
 	c.outPos = n
 	if c.server != nil {
-		c.server.cycleStats[statBandwidthOut] += uint16(n)
+		c.server.cycleStats[statBandwidthOut] += n
 	}
 }
 
@@ -1307,7 +1307,7 @@ func (p *Player) processIn(currentTick int) {
 		// c.server is always non-nil when a player is in game (set at
 		// connection handshake in server.go); guard kept for test safety.
 		if c.server != nil {
-			c.server.cycleStats[statBandwidthIn] += uint16(delta)
+			c.server.cycleStats[statBandwidthIn] += delta
 		}
 	}
 	p.decodedThisTick = readAny // NAI-146 T1: TS decodeIn() return value
