@@ -56,6 +56,20 @@ func NewSeqType(id int) *SeqType {
 	}
 }
 
+// animFrameDelay is `AnimFrame.instances[id]?.delay ?? 0`: the delay of
+// anim frame id, or 0 when there is no such frame (or no frame table, which
+// test fixtures and caches without animation data have).
+func (t *SeqType) animFrameDelay(id int) int {
+	if t.animFrames == nil || id < 0 || id >= len(t.animFrames.Instances) {
+		return 0
+	}
+	frame := t.animFrames.Instances[id]
+	if frame == nil {
+		return 0
+	}
+	return frame.Delay
+}
+
 // Decode dispatches on the seq config opcode, matching TS SeqType.decode
 // at Engine-TS/src/cache/config/SeqType.ts:90-176 (Engine-TS 9aadcec4).
 func (t *SeqType) Decode(code uint8, dat *packet.Packet) error {
@@ -77,30 +91,16 @@ func (t *SeqType) Decode(code uint8, dat *packet.Packet) error {
 
 			d := int32(dat.G2())
 			if d == 0 {
-				// TS L105 unconditionally derefs AnimFrame.instances[frames[i]].delay;
-				// an OOR frames[i] throws TypeError, aborting the whole config
-				// parse. Match TS by dropping the upper bounds guard so OOR panics
-				// here when the instances array IS populated (Go equivalent of TS's
-				// throw — both halt parsing on bad data; silent-default would mask
-				// data-corruption that TS would catch).
-				// cfg-media-1 (2026-05-28 audit).
-				// Two nil-guards are preserved as additive robustness
-				// (CONFIRMED-EXCEPTION in the ledger):
-				//   1. animFrames == nil: test fixtures that omit the back-ref.
-				//   2. empty Instances: 244 caches that are absent (LoadAnimFrames
-				//      returns &AnimFrameConfigs{} when main_file_cache.dat is missing).
-				//      TS avoids this via the SeqType.load lazy-init guard
-				//      ("if (!AnimFrame.instances.length) AnimFrame.load()"); if load
-				//      returns no instances the TS path would also throw, so both
-				//      cases are data errors. Production callers always have a
-				//      populated registry; the empty-Instances guard covers test
-				//      fixtures that use 225-format caches with 244 code.
-				// rev244-b1-format-window CLOSED at B6 parity (pkg/packall/parity_test.go,
-				// commit a69634e7). The two nil-guards below remain as CONFIRMED-EXCEPTION
-				// additive robustness for test fixtures using 225-format or absent caches.
-				if t.animFrames != nil && len(t.animFrames.Instances) > 0 {
-					d = int32(t.animFrames.Instances[t.Frames[i]].Delay)
-				}
+				// TS SeqType.ts:107-109 @2e3bcf43:
+				//
+				//	this.delay[i] = AnimFrame.instances[this.frames[i]]?.delay ?? 0;
+				//
+				// A frame id with no AnimFrame behind it (past the end of the
+				// table, or a gap in it) gives 0 here and so 1 below. Earlier
+				// TS dereferenced without the `?.` and threw; goscape mirrored
+				// that with an unguarded index, which now would turn a seq
+				// that TS loads into a panic at boot.
+				d = int32(t.animFrameDelay(int(t.Frames[i])))
 			}
 			if d == 0 {
 				d = 1 // TS L109
