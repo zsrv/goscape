@@ -288,6 +288,19 @@ func (n *Npc) tryInteract(s *Server, allowOpScenery bool) bool {
 		return false
 	}
 
+	// TS Npc.tryInteract (Npc.ts:861-881 @e1dea19f) resolves the script up
+	// front and, in both branches, does
+	//
+	//	if (script) { this.executeScript(...); }
+	//	return true;
+	//
+	// i.e. being in range with NO script for the current mode still counts as
+	// an interaction and leaves target and mode untouched: the NPC keeps
+	// facing and following until validateTarget fails. The fireAi*Trigger
+	// helpers therefore just return when the lookup finds nothing; they used
+	// to clearInteraction(), which made such an NPC drop its target the first
+	// time it came into range and fall back to its default mode.
+
 	// OP branch — contact range.
 	if checkOpTrigger(n.targetOp) && n.inOperableDistance(n.target) {
 		_, isPlayer := n.target.(*Player)
@@ -691,14 +704,13 @@ func (n *Npc) pathToTargetNoStrategy() {
 //  2. targetWithinMaxRange (per-mode maxrange math).
 //  3. targetSubject.typ equality (catches changetype mid-interaction)
 //     for Npc/Loc targets.
-//  4. Concrete lifecycle: *Npc → isActive (!dead && !delayed);
-//     *Loc/*Obj → intrinsic + zone-membership; *Player → IsValid.
+//  4. Concrete lifecycle: *Npc → isActive only (!dead — a DELAYED npc
+//     target stays valid, TS Npc.ts:622-625); *Loc/*Obj → intrinsic +
+//     zone-membership; *Player → IsValid.
 //
-// The *Npc branch's `!dead && !delayed` check mirrors TS Npc.isValid
-// (Npc.ts:370-375). goscape's Npc.IsValid() now provides the same
-// predicate (npc.go:453), so the spelled-out check here is redundant
-// defense in depth — kept inline for parity with the gate-3 site in
-// (*Player).validateTarget (interaction.go:208).
+// The *Npc branch is the one place that must not use Npc.IsValid(): a
+// PLAYER targeting a delayed npc loses the target ((*Player).validateTarget,
+// TS Player.ts → target.isValid()), an NPC targeting one does not.
 func (n *Npc) validateTarget() bool {
 	if n.target == nil {
 		return false
@@ -730,7 +742,18 @@ func (n *Npc) validateTarget() bool {
 	// Gate 4: concrete lifecycle.
 	switch t := n.target.(type) {
 	case *Npc:
-		return !t.dead && !t.delayed
+		// TS Npc.validateTarget (Npc.ts:622-625 @e1dea19f):
+		//
+		//	// Npcs can interact with other Npcs who are delayed, so this is a special check
+		//	if (this.target instanceof Npc) {
+		//	    return this.target.isActive;
+		//	}
+		//
+		// Deliberately NOT Npc.isValid (which also requires !delayed): an
+		// NPC keeps its NPC target through the target's npc_delay. Testing
+		// !t.delayed here made the interaction resetDefaults on every tick
+		// the target was delayed.
+		return !t.dead
 	case *entitypkg.Loc:
 		tx, tz, lvl := t.Coords()
 		return t.IsValid() && locStillValid(n.server, t, n.targetSubject.typ, tx, tz, lvl)

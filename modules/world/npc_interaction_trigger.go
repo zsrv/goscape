@@ -66,8 +66,7 @@ func (n *Npc) fireAiOpTriggerObj(s *Server, target *entitypkg.Obj) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -87,8 +86,7 @@ func (n *Npc) fireAiApTriggerObj(s *Server, target *entitypkg.Obj) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -109,8 +107,7 @@ func (n *Npc) fireAiOpTriggerLoc(s *Server, target *entitypkg.Loc) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -130,8 +127,7 @@ func (n *Npc) fireAiApTriggerLoc(s *Server, target *entitypkg.Loc) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -152,8 +148,7 @@ func (n *Npc) fireAiOpTriggerNpc(s *Server, target *Npc) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -172,8 +167,7 @@ func (n *Npc) fireAiApTriggerNpc(s *Server, target *Npc) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -195,8 +189,7 @@ func (n *Npc) fireAiOpTriggerPlayer(s *Server, target *Player) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
@@ -215,8 +208,7 @@ func (n *Npc) fireAiApTriggerPlayer(s *Server, target *Player) {
 	}
 	sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.aiTriggerCategory())
 	if sf == nil {
-		n.clearInteraction()
-		return
+		return // no script for this mode: keep the target (see tryInteract)
 	}
 	s.runNpcScript(sf, n, target, trigger, nil, nil)
 }
