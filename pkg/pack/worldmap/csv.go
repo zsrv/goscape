@@ -2,10 +2,10 @@ package worldmap
 
 import (
 	"log/slog"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // label is one parsed entry from labels.txt.
@@ -118,12 +118,9 @@ func parseLabels(src string) []label {
 	return out
 }
 
-// atoi parses a trimmed base-10 integer, returning 0 on error.
-// TS parseInt trims whitespace and accepts leading-digit strings
-// ("5abc" → 5); strconv.Atoi rejects non-numeric tails. The callers
-// here only receive purely numeric fields (coord components and
-// label coordinates), so the divergence is harmless.
+// atoi ports the bare parseInt(x) of Worldmap.ts (csv coord components,
+// label coordinates): the longest numeric prefix after leading whitespace
+// ("5abc" is 5), and 0 where TS has NaN going into a Packet write.
 func atoi(s string) int {
-	n, _ := strconv.Atoi(strings.TrimSpace(s))
-	return n
+	return jsnum.ToInt(jsnum.ParseInt(s))
 }

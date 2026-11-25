@@ -2,10 +2,10 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/colorconv"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // idkBooleanKeys mirrors TS IdkConfig.ts:10-12 booleanKeys[].
@@ -67,16 +67,12 @@ func parseIdkConfigFor(modelPack *PackFile) ParseFn {
 			}
 			return idx, true, nil
 		}
-		if strings.HasPrefix(key, "recol") && len(key) >= 6 {
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
-				return nil, true, fmt.Errorf("invalid recol value: %s: %w", value, ErrInvalidRecol)
-			}
-			return colorconv.Rgb15toHsl16(int(n)), true, nil
+		// TS IdkConfig.ts:114-120. The `parseInt(key[5]) > 9` guard can never
+		// fire (one character), so every recol-prefixed key is valid, and
+		// the value is a bare parseInt with no NaN check: NaN converts as
+		// colour 0.
+		if strings.HasPrefix(key, "recol") {
+			return colorconv.Rgb15toHsl16(jsnum.ToInt(jsnum.ParseInt(value))), true, nil
 		}
 		return nil, false, nil
 	}
@@ -114,53 +110,37 @@ func packIdkConfigs(configs map[string][]ConfigLine, idkPack *PackFile, modelFla
 			key := line.Key
 			switch {
 			case strings.HasPrefix(key, "model"):
-				idx, err := strconv.Atoi(key[len("model"):])
-				if err != nil {
-					continue
-				}
-				idx--
-				for len(models) <= idx {
-					models = append(models, 0)
-				}
+				// A suffix that is not an index only sets a JS property;
+				// the model flag below is still written.
 				v := line.Value.(int)
-				models[idx] = v
+				if idx, ok := keySuffixIndex(key[len("model"):]); ok {
+					models = setSparse(models, idx, v)
+				}
 				if modelFlags != nil {
 					modelFlags[v] |= 0x80 // TS IdkConfig.ts:146
 				}
 			case strings.HasPrefix(key, "head"):
-				idx, err := strconv.Atoi(key[len("head"):])
-				if err != nil {
-					continue
-				}
-				idx--
-				for len(heads) <= idx {
-					heads = append(heads, 0)
-				}
+				// A suffix that is not an index only sets a JS property;
+				// the model flag below is still written.
 				v := line.Value.(int)
-				heads[idx] = v
+				if idx, ok := keySuffixIndex(key[len("head"):]); ok {
+					heads = setSparse(heads, idx, v)
+				}
 				if modelFlags != nil {
 					modelFlags[v] |= 0x80 // TS IdkConfig.ts:150
 				}
 			case strings.HasPrefix(key, "recol") && strings.HasSuffix(key, "s"):
-				idx, err := strconv.Atoi(key[5 : len(key)-1])
-				if err != nil {
+				idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])
+				if !ok {
 					continue
 				}
-				idx--
-				for len(recolS) <= idx {
-					recolS = append(recolS, 0)
-				}
-				recolS[idx] = line.Value.(int)
+				recolS = setSparse(recolS, idx, line.Value.(int))
 			case strings.HasPrefix(key, "recol") && strings.HasSuffix(key, "d"):
-				idx, err := strconv.Atoi(key[5 : len(key)-1])
-				if err != nil {
+				idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])
+				if !ok {
 					continue
 				}
-				idx--
-				for len(recolD) <= idx {
-					recolD = append(recolD, 0)
-				}
-				recolD[idx] = line.Value.(int)
+				recolD = setSparse(recolD, idx, line.Value.(int))
 			case key == "type":
 				client.P1(1)
 				client.P1(uint8(line.Value.(int)))
