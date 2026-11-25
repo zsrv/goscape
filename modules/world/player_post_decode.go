@@ -55,7 +55,7 @@ func (p *Player) processPostDecode() {
 
 	s := p.client.server
 
-	// TS World.ts:612,660-663 @e1dea19f: pathToTarget when op-driven and
+	// TS World.ts:612,630-633 @e1dea19f: pathToTarget when op-driven and
 	// not following a player —
 	//
 	//	const followingPlayer = player.targetOp === ServerTriggerType.APPLAYER3 ||

@@ -374,7 +374,7 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 //
 // TS uses the shared JavaRandom PRNG (java.util.Random port); goscape uses
 // math/rand/v2 — sequences differ but the distribution contract is the same.
-// At this pin (TS NumberOps.ts:27-35 @e1dea19f) RANDOM and RANDOMINC go
+// At this pin (TS NumberOps.ts:32-40 @e1dea19f) RANDOM and RANDOMINC go
 // through nextDouble, with no bound guard:
 //
 //	[ScriptOpcode.RANDOM]:    state.pushInt(JavaRandom.nextDouble() * n);

@@ -214,7 +214,7 @@ func TestNumberOpsJSParity(t *testing.T) {
 }
 
 // TestRandomNegativeBoundTruncatesTowardZero — at this pin RANDOM is
-// pushInt(nextDouble() * n) with toInt32 truncation (TS NumberOps.ts:27-30
+// pushInt(nextDouble() * n) with toInt32 truncation (TS NumberOps.ts:32-35
 // @e1dea19f). For n < 0 the product lies in (n, 0] and truncates toward
 // zero, so the result is uniform over {n+1, ..., 0}.
 func TestRandomNegativeBoundTruncatesTowardZero(t *testing.T) {
@@ -242,7 +242,7 @@ func TestRandomZeroBoundPushesZero(t *testing.T) {
 }
 
 // TestRandomIncNegativeBoundTruncatesTowardZero — randominc(n) pushes
-// toInt32(nextDouble() * (n+1)) (TS NumberOps.ts:32-35 @e1dea19f); n <= -2
+// toInt32(nextDouble() * (n+1)) (TS NumberOps.ts:37-40 @e1dea19f); n <= -2
 // yields a negative bound, uniform over {n+2..0}.
 func TestRandomIncNegativeBoundTruncatesTowardZero(t *testing.T) {
 	for range 100 {
