@@ -275,9 +275,14 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 			if err != nil {
 				return err
 			}
-			// No Clear(): TS registers over the loaded index from id 0 and
-			// leaves anything beyond the crawl length in place, so an empty
-			// crawl must not wipe a hand-authored index.
+			// Clear() first: on this branch TS never loads the pack file
+			// (validateCategoryPack only calls pack.load in the else arm,
+			// PackFile.ts:128-143 @3c16994c), so it registers the crawl into the
+			// still-empty PackFile and saves exactly that. Entries of an
+			// older category.pack beyond the crawl length — categories no
+			// config references any more — do not survive, and an empty
+			// crawl writes an empty index.
+			categoryPF.Clear()
 			for i, name := range categories {
 				categoryPF.Register(i, name)
 			}
