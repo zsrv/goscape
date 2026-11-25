@@ -27,7 +27,7 @@ func LoadOrder(path string) []int {
 		return nil
 	}
 	out := []int{}
-	for _, line := range splitLinesCRLF(string(data)) {
+	for _, line := range splitLinesCRLF(decodeASCII(data)) {
 		if line == "" {
 			continue
 		}
@@ -57,7 +57,7 @@ func LoadPack(path string) []string {
 		return nil
 	}
 	out := []string{}
-	for _, line := range splitLinesCRLF(string(data)) {
+	for _, line := range splitLinesCRLF(decodeASCII(data)) {
 		if line == "" {
 			continue
 		}
@@ -94,7 +94,7 @@ func NameMapLoadDir(path, ext string, cb NameMapCallback) {
 		if err != nil {
 			continue
 		}
-		lines := splitLinesCRLF(string(data))
+		lines := splitLinesCRLF(decodeASCII(data))
 		filtered := make([]string, 0, len(lines))
 		for _, l := range lines {
 			if l != "" {
@@ -123,6 +123,6 @@ func LoadDirExact(path, ext string, cb NameMapCallback) {
 			continue
 		}
 		dir, base, _ := strings.CutLast(f, "/")
-		cb(splitLinesCRLF(string(data)), base, dir)
+		cb(splitLinesCRLF(decodeASCII(data)), base, dir)
 	}
 }

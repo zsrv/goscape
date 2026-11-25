@@ -77,3 +77,54 @@ func TestNameMapLoadDirFiltersEmpties(t *testing.T) {
 		t.Fatalf("expected 1 file with 2 non-empty lines, got %v", got)
 	}
 }
+
+// TestLoadPack_LoneCR pins loadPack at this pin (NameMap.ts:18-32 @
+// e1dea19f): 'ascii' decoding and split(/\r?\n/), so a lone \r stays in
+// the line. "1\r2=beta" then has the id text "1\r2", which is not an array
+// index (TS sets a named property), so only id 0 is loaded.
+func TestLoadPack_LoneCR(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "cr.pack")
+	if err := os.WriteFile(p, []byte("0=alpha\r\n1\r2=beta"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadPack(p)
+	if want := []string{"alpha"}; !slices.Equal(got, want) {
+		t.Fatalf("LoadPack = %q, want %q", got, want)
+	}
+}
+
+// TestLoadOrder_LenientLines pins loadOrder (NameMap.ts:4-14 @e1dea19f):
+// split(/\r?\n/), empty lines dropped, parseInt per line — so "1\r2" is 1
+// and "12 " is 12.
+func TestLoadOrder_LenientLines(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "cr.order")
+	if err := os.WriteFile(p, []byte("1\r2\n3\r\n\n12 \n 7 // seven\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadOrder(p)
+	want := []int{1, 3, 12, 7}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// TestNameMapReaders_ASCII pins the 'ascii' decoding of the NameMap.ts
+// readers: a UTF-8 "é" (C3 A9) in a pack name reads as "C)".
+func TestNameMapReaders_ASCII(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.pack")
+	if err := os.WriteFile(p, []byte("0=caf\xc3\xa9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ClearFsCache()
+	if got, want := LoadPack(p), []string{"cafC)"}; !slices.Equal(got, want) {
+		t.Errorf("LoadPack = %q, want %q", got, want)
+	}
+	var lines []string
+	NameMapLoadDir(dir, ".pack", func(src []string, _, _ string) { lines = src })
+	if want := []string{"0=cafC)"}; !slices.Equal(lines, want) {
+		t.Errorf("NameMapLoadDir = %q, want %q", lines, want)
+	}
+}

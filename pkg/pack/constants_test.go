@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,17 +40,41 @@ func TestLoadConstants_HappyPath(t *testing.T) {
 	}
 }
 
-func TestLoadConstants_SkipsBlankAndLineComments(t *testing.T) {
+// TestLoadConstants_LineRules pins the constant loader (PackShared.ts:264-288
+// @e1dea19f) line by line. Empty lines and lines starting with `//` are
+// skipped; parts are trimmed; a trailing comment is part of the value.
+func TestLoadConstants_LineRules(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "scripts", "a.constant"),
-		"\n// a comment\nFOO=1\n   \nBAR=2\n")
+		"\n// a comment\nFOO=1\r\n\n ^BAR = 2 // two\n^^BAZ=3\ncaf\xc3\xa9=4\n")
 	ClearFsCache()
 	c, err := LoadConstants(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c) != 2 || c["FOO"] != "1" || c["BAR"] != "2" {
-		t.Fatalf("c=%v", c)
+	want := Constants{"FOO": "1", "BAR": "2 // two", "^BAZ": "3", "cafC)": "4"}
+	if !maps.Equal(c, want) {
+		t.Fatalf("c=%q, want %q", c, want)
+	}
+}
+
+// TestLoadConstants_BadDeclarations pins the `parts.length !== 2` throw
+// (PackShared.ts:273-275). Go used to skip whitespace-only and indented
+// comment lines and to accept a value containing `=`; TS rejects all three.
+func TestLoadConstants_BadDeclarations(t *testing.T) {
+	for _, body := range []string{
+		"FOO=1\n   \n",       // whitespace-only line: not empty, no '='
+		"FOO=1\n  // note\n", // indented comment: does not start with //
+		"FOO=a=b\n",          // three parts
+		"FOO\n",              // one part
+	} {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "scripts", "a.constant"), body)
+		ClearFsCache()
+		_, err := LoadConstants(dir)
+		if err == nil || !strings.Contains(err.Error(), "bad constant declaration on line: ") {
+			t.Errorf("%q: err = %v, want a bad-constant-declaration error", body, err)
+		}
 	}
 }
 
