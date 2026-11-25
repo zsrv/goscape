@@ -88,6 +88,12 @@ func (inv *Inventory) Contains(id int) bool {
 	return inv.GetItemIndex(id) >= 0
 }
 
+// ValidSlot reports whether slot is in range. Mirrors TS validSlot
+// (Inventory.ts:359-361 @3c16994c).
+func (inv *Inventory) ValidSlot(slot int) bool {
+	return slot >= 0 && slot < inv.Capacity
+}
+
 // isStockObj reports whether id is in this inventory's InvType stock list
 // (TS `InvType.get(this.type).stockobj?.includes(id)`). Populated by
 // FromType; a bare New inventory has no stock list and always returns false.
