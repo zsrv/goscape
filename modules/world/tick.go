@@ -102,12 +102,16 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		drift := max(start.Sub(nextTick), 0)
 
 		s.tickBodyFn()
+		// This tick's wall-clock work duration — the equivalent of TS
+		// cycleStats[WorldStat.CYCLE] (World.ts:459 @e1dea19f), which
+		// rev-225 has no array for.
+		cycleMillis := time.Since(start).Milliseconds()
+		if s.cfg.NodeDebugProfile {
+			s.logCycleProfile(cycleMillis) // World.ts:493-499, before currentTick++
+		}
 		s.currentTick++
 		// arch-29.6: mirror tick state into the health-snapshot atomics.
-		// time.Since(start) is this tick's wall-clock work duration — the
-		// equivalent of rev-274's cycleStats[statCycle] (which rev-225 does
-		// not track), measured at the same point (just after currentTick++).
-		s.stampTick(time.Since(start).Milliseconds())
+		s.stampTick(cycleMillis)
 
 		// NAI-188: re-read s.tickRate every iteration so ::speed
 		// mutations take effect on the next sleep. Named currentRate

@@ -1,6 +1,9 @@
 package world
 
-import "time"
+import (
+	"runtime"
+	"time"
+)
 
 // HealthSnapshot is a point-in-time liveness/observability snapshot
 // (arch-29.6), read by the ondemand /healthz and /debug/status handlers
@@ -43,4 +46,35 @@ func (s *Server) HealthSnapshot() HealthSnapshot {
 		PlayersOnline:   int(s.playerCount.Load()),
 		LastCycleMillis: int(s.lastCycleMillis.Load()),
 	}
+}
+
+// logCycleProfile is the block that closes TS World.cycle on a debug-profile
+// world (World.ts:493-499 @e1dea19f):
+//
+//	if (Environment.NODE_DEBUG_PROFILE) {
+//	    printInfo(`tick ${this.currentTick}: ${cycle}/${this.tickRate} ms, ${heapTotal >> 20} MB heap`);
+//	    printDebug(`${players}/${World.PLAYERS} players | ${npcs}/${World.NPCS} npcs | ${zones} zones | ${locs} locs | ${objs} objs`);
+//	    printDebug(`${world} ms world | ${clientIn} ms client in | ... | ${cleanup} ms cleanup`);
+//	}
+//
+// One info record for the tick and one debug record for the population.
+// World.PLAYERS is Environment.NODE_MAX_PLAYERS (World.ts:117), which at this
+// pin TS reads for this line only — the player array is a fixed 2048
+// (World.ts:148) — so node_max_players is reported as configured. Not
+// included: the zone, loc and obj totals of the second line (the zone map
+// has no counters for them) and the third line altogether — rev-225 goscape
+// does not time the phases of a tick.
+func (s *Server) logCycleProfile(cycleMillis int64) {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	s.logTick.Info("tick profile",
+		"tick", s.currentTick,
+		"cycle_ms", cycleMillis,
+		"tick_rate_ms", s.tickRate.Milliseconds(),
+		"heap_mb", mem.HeapSys>>20,
+	)
+	s.logTick.Debug("tick profile: population",
+		"players", s.getTotalPlayers(), "max_players", s.cfg.NodeMaxPlayers, // World.PLAYERS
+		"npcs", len(s.npcLoop), "max_npcs", npcListSize,
+	)
 }

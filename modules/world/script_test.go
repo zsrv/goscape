@@ -2,6 +2,7 @@ package world
 
 import (
 	"bytes"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -2184,5 +2185,65 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 	s.processActiveScripts()
 	if victim.activeScript != nil {
 		t.Error("victim.activeScript: want nil after the continuation finished")
+	}
+}
+
+// TestExecuteScript_DebugProfileCPUWarning pins the debugProfile arm of TS
+// ScriptRunner.execute (ScriptRunner.ts:159-169 @e1dea19f): a script that
+// ran longer than the threshold is reported to its player —
+// `Warning [cpu time]: Script: <name>, time: <N>us, opcount: <n>` through
+// wrappedMessageGame — and only when the option is on. The option
+// (world.node_debug_profile) existed in goscape with no reader.
+func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
+	// Any run time is "too long" for the test.
+	old := scriptCPUWarnThreshold
+	scriptCPUWarnThreshold = -1
+	t.Cleanup(func() { scriptCPUWarnThreshold = old })
+
+	run := func(t *testing.T, profile bool) []string {
+		s := newTestServer(t)
+		s.cfg.NodeDebugProfile = profile
+		p, _ := newTestPlayer(t)
+		p.client.server = s
+		read := captureMessages(t, p)
+		sf := &script.ScriptFile{
+			Name:        "[proc,slow]",
+			Opcodes:     []script.Opcode{script.OpReturn},
+			IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+		}
+		s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
+		return read()
+	}
+
+	got := run(t, true)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Warning [cpu time]: Script: [proc,slow], time: ") || !strings.HasSuffix(got[0], "us, opcount: 1") {
+		t.Errorf("debug-profile world: got %q, want one cpu-time warning for [proc,slow] with opcount 1", got)
+	}
+	if got := run(t, false); len(got) != 0 {
+		t.Errorf("profile off: got %q, want nothing", got)
+	}
+}
+
+// TestLogCycleProfile pins the records a debug-profile world logs at the end
+// of each cycle (TS World.ts:493-495 @e1dea19f): the tick line and the
+// population line, with World.PLAYERS as configured.
+func TestLogCycleProfile(t *testing.T) {
+	var buf bytes.Buffer
+	s := newTestServer(t)
+	s.logTick = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.currentTick = 42
+	s.tickRate = 600 * time.Millisecond
+	s.cfg.NodeMaxPlayers = 2047
+
+	s.logCycleProfile(7)
+
+	out := buf.String()
+	for _, want := range []string{
+		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
+		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"npcs":0`, `"max_npcs":8191`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("profile log missing %s:\n%s", want, out)
+		}
 	}
 }

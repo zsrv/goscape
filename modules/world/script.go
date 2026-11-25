@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/script"
 )
@@ -162,7 +163,7 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 	}
 	state := s.buildPlayerScriptState(sf, p, nil, trigger, true, nil, nil)
 	p.protect = true
-	if err := script.Execute(state); err != nil {
+	if err := s.executeScript(state, p); err != nil {
 		s.logScriptExecuteError("script execute error", state, err)
 		s.handlePlayerScriptError(state, p, err)
 	}
@@ -179,7 +180,7 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // drives the state-store / state-clear decision in one place so the
 // tick loop doesn't need to type-assert back to *Player.
 func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer) {
-	if err := script.Execute(state); err != nil {
+	if err := s.executeScript(state, self); err != nil {
 		s.logScriptExecuteError("script execute error", state, err)
 		s.handlePlayerScriptError(state, self, err)
 		// NAI-55: fall through. script.Execute sets state.Execution =
@@ -312,7 +313,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 //
 // NAI-44 closure of NAI-37-D-WORLDQUEUE-CROSS-CONTEXT-DROP.
 func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
-	if err := script.Execute(state); err != nil {
+	if err := s.executeScript(state, state.Self); err != nil {
 		s.logScriptExecuteError("world script execute error", state, err)
 		// World-queue scripts can be either player- or npc-anchored
 		// (resumeOrFinishWorld is the shared post-Execute path for both
@@ -382,6 +383,50 @@ func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, er
 		"pc", state.PC,
 		"err", err,
 		"backtrace", script.Backtrace(state))
+}
+
+// scriptCPUWarnThreshold is the run time above which a debug-profile world
+// reports a script: TS `if (time > 1000)`, in microseconds
+// (ScriptRunner.ts:161 @e1dea19f).
+var scriptCPUWarnThreshold = 1000 * time.Microsecond
+
+// executeScript is script.Execute with the profiling TS ScriptRunner.execute
+// does when Environment.NODE_DEBUG_PROFILE is set (ScriptRunner.ts:132-135,
+// 159-169 @e1dea19f):
+//
+//	if (Environment.NODE_DEBUG_PROFILE) {
+//	    const time: number = (performance.now() * 1000 - start) | 0;
+//	    if (time > 1000) {
+//	        const message: string = `Warning [cpu time]: Script: ${state.script.name}, time: ${time}us, opcount: ${state.opcount}`;
+//	        if (state.self instanceof Player) {
+//	            state.self.wrappedMessageGame(message);
+//	        } else {
+//	            printWarning(message);
+//	        }
+//	    }
+//	}
+//
+// The check sits inside TS's try, after the interpreter loop, so a script
+// that throws is not reported. self is the script's subject when that is a
+// player; an npc's or the world's script is reported to the log.
+func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlayer) error {
+	if !s.cfg.NodeDebugProfile {
+		return script.Execute(state)
+	}
+	start := time.Now()
+	if err := script.Execute(state); err != nil {
+		return err
+	}
+	if elapsed := time.Since(start); elapsed > scriptCPUWarnThreshold {
+		message := fmt.Sprintf("Warning [cpu time]: Script: %s, time: %dus, opcount: %d",
+			state.Script.Name, elapsed.Microseconds(), state.OpCount)
+		if p, ok := self.(*Player); ok && p != nil {
+			p.wrappedMessageGame(message)
+		} else {
+			s.logScript.Warn(message)
+		}
+	}
+	return nil
 }
 
 // handlePlayerScriptError applies the TS script-error reaction for a

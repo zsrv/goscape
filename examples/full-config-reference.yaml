@@ -341,8 +341,6 @@ world:
   # closed. Socket writes run on a per-client writer goroutine, never on
   # the world tick goroutine (SEC1 M-2).
   tcp_server_write_timeout: 2s
-  # CLI: --world.tcp-idle-timeout (default: 120s)
-  tcp_server_idle_timeout: 120s
   # TCP keepalive idle period before the first probe; 0 disables.
   # CLI: --world.tcp-keepalive-period (default: 30s)
   tcp_keepalive_period: 30s
@@ -382,12 +380,15 @@ world:
   node_id: 10
   # Whether members content is available. CLI: --world.node-members (default: true)
   node_members: true
-  # Auto-upgrade accounts that log into this world to members.
-  # CLI: --world.node-auto-subscribe-members (default: true)
-  node_auto_subscribe_members: true
   # addxp multiplier. CLI: --world.node-xp-rate (default: 1)
   node_xp_rate: 1
-  # Max live NPCs. CLI: --world.node-max-npcs (default: 8191)
+  # Engine-TS NODE_MAX_PLAYERS. At this pin it does not size anything: the
+  # player list is a fixed 2048 with slots 1..2046 in use. It is the capacity
+  # shown in the node_debug_profile population record, as in Engine-TS.
+  # CLI: --world.node-max-players (default: 2047)
+  node_max_players: 2047
+  # Engine-TS NODE_MAX_NPCS. Accepted but not read: goscape's npc list is a
+  # fixed 8191. CLI: --world.node-max-npcs (default: 8191)
   node_max_npcs: 8191
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
@@ -422,6 +423,9 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
+  # Profiling output: a "Warning [cpu time]" line for any script that runs
+  # longer than 1000us (to its player, otherwise to the log) and per-tick
+  # cycle-time and population log records.
   # CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
@@ -431,12 +435,8 @@ world:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
-  # TCP read-header timeout (yaml-only; default: 0 = none).
-  #tcp_server_read_header_timeout: 0s
 
   # --- Deprecated / unused (accepted but read by no live code path) ---
-  # Unused: nothing reads this field; the player cap is hardcoded (newPlayerList(2048)).
-  #node_max_players: 2047
   # Declared but consumed by no code path.
   #enable_tcp_server: false
 

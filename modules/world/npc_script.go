@@ -428,7 +428,7 @@ func (s *Server) runNpcScript(
 // Npc.turn()). Mirrors resumeOrFinish at modules/world/script.go:30
 // but routes via the ActiveNpc interface instead of ActivePlayer.
 func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveNpc) {
-	if err := script.Execute(state); err != nil {
+	if err := s.executeScript(state, nil); err != nil {
 		s.logScriptExecuteError("npc script execute error", state, err)
 		if realNpc, ok := npc.(*Npc); ok {
 			s.handleNpcScriptError(state, realNpc, err)
