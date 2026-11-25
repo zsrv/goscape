@@ -578,9 +578,7 @@ func (s *Server) processNpcRegen(n *Npc) {
 //
 // Delay only decrements when the NPC is not delayed (TS Npc.ts:544-547
 // "purposely only decrements the delay when the npc is not delayed").
-// Removal happens BEFORE firing so a re-entrant enqueue doesn't
-// collide with the index pointer. Matches the player-side pattern at
-// modules/world/tick.go:219-242.
+// Removal happens BEFORE firing (TS request.unlink() precedes the script).
 //
 // NAI-123: req.LastInt is copied into state.LastInt before execution,
 // mirroring TS Npc.ts:554-555 (state.lastInt = request.lastInt). The
@@ -591,25 +589,30 @@ func (s *Server) processNpcQueue(n *Npc) {
 	if n.typ == nil {
 		return
 	}
-	i := 0
-	for i < len(n.queue) {
-		req := &n.queue[i]
+	// TS `for (const request of this.queue.all())` — LinkList cursor
+	// semantics (linkListWalk): an ai_queue entry queued by the last entry's
+	// script is not processed until the next turn, so a self-requeueing
+	// ai_queue script does not fire a turn early.
+	all := func(*script.NpcQueueRequest) bool { return true }
+	seq := func(r *script.NpcQueueRequest) *uint64 { return &r.Seq }
+	linkListWalk(&n.queue, seq, all, nil, func(req *script.NpcQueueRequest, _ bool) {
+		// "purposely only decrements the delay when the npc is not delayed"
 		if !n.delayed {
 			req.Delay--
 		}
 		if n.delayed || req.Delay > 0 {
-			i++
-			continue
+			return
 		}
 		trigger := req.Trigger
 		lastIntArg := req.LastInt
-		n.queue = append(n.queue[:i], n.queue[i+1:]...)
+		// TS request.unlink() before the script runs; req is dead after this.
+		linkListRemove(&n.queue, seq, req.Seq)
 		if s.scriptProvider == nil {
-			continue
+			return
 		}
 		sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.typ.Category)
 		if sf == nil {
-			continue
+			return
 		}
 		if s.cfg.NodeDebug && s.logScript != nil {
 			applog.Trace(s.logScript, "nai128.npc.queuefire",
@@ -623,6 +626,5 @@ func (s *Server) processNpcQueue(n *Npc) {
 		state := s.buildNpcScriptState(sf, n, nil, trigger, nil, nil)
 		state.LastInt = lastIntArg
 		s.resumeOrFinishNpc(state, n)
-		// Don't advance i — removed current element.
-	}
+	})
 }

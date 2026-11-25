@@ -251,6 +251,16 @@ type Player struct {
 	// shape parity (DEVIATION-NAI-144-D2).
 	engineQueue []playerQueueRequest
 
+	// weakQueueCursorLost models the one cursor of TS's weakQueue LinkList
+	// while processWeakQueue walks it. At this pin that walk is a bare
+	// head()/next() loop: it saves and restores `this.queue.cursor` — the
+	// OTHER list's — around the script (Player.ts:911-915 @9aadcec4), so a
+	// script that itself iterates weakQueue (GETQUEUE, PlayerOps.ts:903;
+	// CLEARQUEUE via unlinkQueuedScript, Player.ts:851) leaves the cursor
+	// null and ends the pass. Set by QueueCount / UnlinkQueuedScript, read
+	// and reset by the weak pass of processPlayerQueueForType.
+	weakQueueCursorLost bool
+
 	// cameraPackets is the per-player buffer of deferred camera packets.
 	// CAM_MOVETO / CAM_LOOKAT script opcodes append; updateBuildArea drains
 	// at top-of-tick (after Player.rebuildNormal has refreshed originX/originZ
