@@ -40,7 +40,10 @@ func handleReportAbuse(p *Player, payload []byte) error {
 	pk := packet.NewPacket(payload)
 	offender := pk.G8()
 	reason := ReportAbuseReason(pk.G1())
-	moderatorMute := pk.G1() != 0
+	// TS ReportAbuseDecoder: `buf.gbool()`, and Packet.gbool is
+	// `this.g1() === 1` (Packet.ts:263-265 @e1dea19f) — exactly 1, not
+	// "non-zero".
+	moderatorMute := pk.G1() == 1
 
 	s := p.client.server
 
