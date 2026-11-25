@@ -3,7 +3,6 @@ package pack
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -286,31 +285,11 @@ func parseParamCoord(value string) (int, error) {
 	if len(parts) != 5 {
 		return 0, fmt.Errorf("coord must be 5 parts (level_mX_mZ_lX_lZ): %q", value)
 	}
-	level, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, fmt.Errorf("coord level: %w", err)
-	}
-	mX, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return 0, fmt.Errorf("coord mX: %w", err)
-	}
-	mZ, err := strconv.Atoi(parts[2])
-	if err != nil {
-		return 0, fmt.Errorf("coord mZ: %w", err)
-	}
-	lX, err := strconv.Atoi(parts[3])
-	if err != nil {
-		return 0, fmt.Errorf("coord lX: %w", err)
-	}
-	lZ, err := strconv.Atoi(parts[4])
-	if err != nil {
-		return 0, fmt.Errorf("coord lZ: %w", err)
-	}
-	if level < 0 || mX < 0 || mZ < 0 || lX < 0 || lZ < 0 {
-		return 0, fmt.Errorf("coord parts must be non-negative: %q", value)
-	}
-	if level > 3 || mX > 255 || mZ > 255 || lX > 63 || lZ > 63 {
-		return 0, fmt.Errorf("coord part out of range (level≤3, m*≤255, l*≤63): %q", value)
+	// TS ParamConfig.ts:83-99: lenient parseInt fields, isNaN and range
+	// checks (parseConfigCoord).
+	level, mX, mZ, lX, lZ, ok := parseConfigCoord(parts)
+	if !ok {
+		return 0, fmt.Errorf("coord part invalid or out of range (level≤3, m*≤255, l*≤63): %q", value)
 	}
 	x := mX*64 + lX
 	z := mZ*64 + lZ

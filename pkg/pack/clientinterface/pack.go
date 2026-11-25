@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/pack"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // interfaceCRCMagic is the TS PackClient.ts:16 build-verify constant.
@@ -547,19 +547,13 @@ func packInterface(reg *pack.Registry, srcDir string, modelFlags []int) (client,
 	return client, server, nil
 }
 
-// atoiOr0 ports TS PackShared.ts uses of parseInt(s).
-//
-// JS parseInt auto-detects a leading "0x"/"0X" prefix as hex; strconv.Atoi
-// is strict base-10 and errors on the prefix, silently returning 0. Without
-// this branch, every colour/activecolour/overcolour field in a Content
-// .if file (all written as 0xRRGGBB hex literals) zeros out, producing
-// a 297761-byte client/interface payload whose bytes diverge from TS at
-// the first comType==4 colour P4.
+// atoiOr0 ports the bare parseInt(s) calls of interface/PackShared.ts whose
+// result goes straight into a Packet write (p1/p2/p4): JavaScript parseInt
+// reads the longest numeric prefix — "12px" is 12, " 7" is 7, "0x00ff00"
+// is a hex colour, "-0x10" is -16 — and a value with no number (or a
+// missing property, parseInt(undefined)) is NaN, which the write stores
+// as 0. The callers narrow the result with uint8/uint16/uint32, which is
+// the wrap the Packet write applies.
 func atoiOr0(s string) int {
-	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
-		n, _ := strconv.ParseUint(s[2:], 16, 64)
-		return int(int32(uint32(n)))
-	}
-	n, _ := strconv.Atoi(s)
-	return n
+	return jsnum.ToInt(jsnum.ParseInt(s))
 }
