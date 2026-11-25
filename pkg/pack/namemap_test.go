@@ -128,3 +128,22 @@ func TestLoadOrder_CRNormalization(t *testing.T) {
 		t.Fatalf("got %v, want %v (mid-line \\r must be stripped)", got, want)
 	}
 }
+
+// TestNameMapReaders_ASCII pins the 'ascii' decoding of the NameMap.ts
+// readers: a UTF-8 "é" (C3 A9) in a pack name reads as "C)".
+func TestNameMapReaders_ASCII(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.pack")
+	if err := os.WriteFile(p, []byte("0=caf\xc3\xa9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ClearFsCache()
+	if got, want := LoadPack(p), []string{"cafC)"}; !slices.Equal(got, want) {
+		t.Errorf("LoadPack = %q, want %q", got, want)
+	}
+	var lines []string
+	NameMapLoadDir(dir, ".pack", func(src []string, _, _ string) { lines = src })
+	if want := []string{"0=cafC)"}; !slices.Equal(lines, want) {
+		t.Errorf("NameMapLoadDir = %q, want %q", lines, want)
+	}
+}

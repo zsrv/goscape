@@ -3,6 +3,7 @@ package pack
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -174,14 +175,21 @@ func LoadDirExtFull(path, ext string, cb LoadDirCallback) error {
 // verbatim off the reader with no trimming and no comment stripping, and only
 // fully-empty lines and lines whose first characters are "//" are skipped.
 //
-// TS PackShared.readConfigs (PackShared.ts:141-250 @3c16994c) drives config
+// TS PackShared.readConfigs (PackShared.ts:141-257 @3c16994c) drives config
 // parsing straight from readline.createInterface — it never calls loadFileFull.
 // That distinction is observable: a config value may legitimately end in
 // whitespace, and loadFileFull's per-line .trim() would silently eat it.
 //
 // Scripts still go through LoadFileFull; only config families use this.
 func LoadFileConfigLines(path string) []string {
-	raw := LoadFile(path)
+	if !FileExists(path) {
+		return []string{}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return []string{}
+	}
+	raw := splitLinesReadline(string(data))
 	lines := make([]string, 0, len(raw))
 	for _, line := range raw {
 		if len(line) == 0 || strings.HasPrefix(line, "//") {
@@ -272,4 +280,34 @@ func splitLinesCRLF(s string) []string {
 	// TS source: Parse.ts:6-12 + NameMap.ts:11-12,26-27,44-45,59
 	// (9aadcec4).
 	return strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+}
+
+// decodeASCII ports Node's 'ascii' decoding, which the NameMap.ts readers
+// (.if, .order, .pack, .constant; NameMap.ts:8,22,43,59 @3c16994c) pass to
+// readFileSync: every byte is taken with bit 7 cleared, so a UTF-8 "é"
+// (C3 A9) reads as "C)" rather than as one character. The \r removal and
+// the split happen after it, on the decoded text, as in TS.
+func decodeASCII(data []byte) string {
+	out := make([]byte, len(data))
+	for i, b := range data {
+		out[i] = b & 0x7f
+	}
+	return string(out)
+}
+
+// readlineEnding is the set of line terminators node:readline splits on,
+// as observed under Node 24: \r\n, \n, a lone \r, U+2028 and U+2029 (but
+// not \v, \f or U+0085).
+var readlineEnding = regexp.MustCompile("\r\n|\n|\r|\u2028|\u2029")
+
+// splitLinesReadline splits text the way the node:readline interface that
+// drives readConfigs does: \n, \r\n, a lone \r, U+2028 and U+2029 each end
+// a line (so a CR-only file is many lines, not one), and a trailing
+// terminator does not produce a final empty line.
+func splitLinesReadline(s string) []string {
+	lines := readlineEnding.Split(s, -1)
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	return lines
 }
