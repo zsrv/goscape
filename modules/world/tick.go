@@ -508,7 +508,14 @@ func (s *Server) processLogouts() {
 
 	for _, p := range players {
 		force := false
-		if s.currentTick-p.lastResponse >= timeoutNoResponse {
+		if s.shutdown() {
+			// TS World.ts:752-755: `if (this.shutdown || this.currentTick -
+			// player.lastResponse >= World.TIMEOUT_NO_RESPONSE)` — "world
+			// shutdown or x-logged / timed out for 60s: force logout".
+			p.loggingOut = true
+			force = true
+			p.setCloseReason(closeReasonCodeShutdown)
+		} else if s.currentTick-p.lastResponse >= timeoutNoResponse {
 			p.loggingOut = true
 			force = true
 			p.setCloseReason(closeReasonCodeTimeout)
