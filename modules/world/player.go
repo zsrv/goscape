@@ -622,7 +622,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 			op.Opcode, payload, time.Now())
 	}
 
-	// TS NetworkPlayer.ts:241 — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
+	// TS NetworkPlayer.ts:241 @3c16994c — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
 	// buf.pos covers the full framed message: 1 opcode byte + 0/1/2-byte
 	// length prefix + payload bytes. The guard mirrors TS's unconditional
 	// add (processClientsOut only calls writeOut when client is connected

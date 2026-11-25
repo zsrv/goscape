@@ -143,22 +143,10 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 // quit bookkeeping, which stays in the loop.
 func (s *Server) tickOnce() {
 	// Cycle-stat instrumentation: zero the ten timing entries at tick
-	// start. BANDWIDTH_IN is reset at its own TS-cited point
-	// (World.ts:629). Mirrors the implicit zero that TS achieves by
+	// start. The two bandwidth counters are reset at their own TS points
+	// (World.ts:632, 1099). Mirrors the implicit zero that TS achieves by
 	// assigning cycleStats[X] = Date.now() - start once per section.
 	s.resetCycleTimes()
-
-	// PORTING-EXCEPTION (rev244-b4-bwout-reset, BANDWIDTH_OUT reset
-	// moved to tick start): TS resets at World.ts:1111 — the head of
-	// processClientsOut, which is TS's ONLY write pass, so the stat
-	// covers every byte written that cycle. goscape emits packets
-	// incrementally THROUGHOUT the tick (login resync, script-driven
-	// sends, relay-action friends/PM packets), so resetting at the TS
-	// line would silently drop everything written before client-out.
-	// Resetting here preserves the stat's TS-INTENT ("bytes out this
-	// cycle") at the cost of the literal reset-line position. See
-	// docs/PORTING.md §B4.
-	s.cycleStats[statBandwidthOut] = 0
 
 	// The order below is TS World.cycle (World.ts:366-406 @3c16994c):
 	//
@@ -244,9 +232,6 @@ func (s *Server) tickOnce() {
 	s.addCycleTime(statZone, t0)
 
 	// ── CLIENT_OUT (TS World.ts:1108-1145) ───────────────────────────
-	// BANDWIDTH_OUT reset: moved to tick start — see the
-	// PORTING-EXCEPTION (rev244-b4-bwout-reset) note there (TS resets
-	// at World.ts:1111, but goscape writes throughout the tick).
 	t0 = time.Now()
 	s.processClientsOut()
 	s.addCycleTime(statClientOut, t0)
@@ -990,6 +975,20 @@ func (s *Server) processPlayerTimersOf(p *Player, filterType script.PlayerTimerT
 }
 
 func (s *Server) processClientsOut() {
+	// TS World.processClientsOut opens with
+	//
+	//	this.cycleStats[WorldStat.BANDWIDTH_OUT] = 0; // reset bandwidth counter
+	//
+	// (World.ts:1111 @3c16994c). TS, like goscape, writes packets all
+	// through the cycle and counts each as it is written
+	// (NetworkPlayer.writeInner, NetworkPlayer.ts:231), so this reset
+	// discards whatever was counted before client-out: the stat a cycle
+	// reports is the bytes written from here to the end-of-cycle snapshot —
+	// the info, zone, inventory and stat updates — and not the login burst,
+	// script output or relayed chat written earlier. goscape used to reset
+	// at the start of the tick so as to count those too.
+	s.cycleStats[statBandwidthOut] = 0
+
 	players := s.snapshotPlayers()
 
 	for _, p := range players {
