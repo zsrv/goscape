@@ -107,7 +107,10 @@ func (inv *Inventory) GetItemCount(id int) int {
 			total += it.Count
 		}
 	}
-	return total
+	// TS Inventory.getItemCount (Inventory.ts:136-147 @e1dea19f) ends with
+	// `return Math.min(Inventory.STACK_LIMIT, count)`: several piles of one
+	// obj whose counts add up past 2^31-1 report the limit, not the sum.
+	return min(StackLimit, total)
 }
 
 func (inv *Inventory) GetItemIndex(id int) int {
