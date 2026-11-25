@@ -71,9 +71,52 @@ func handleAppendSignNum(s *ScriptState) error {
 	return nil
 }
 
+// handleLowercase (LOWERCASE) ports TS StringOps.ts:29-31:
+//
+//	state.pushString(state.popString().toLowerCase())
+//
+// A TS script string is a JS string with ONE char per byte: Packet.gjstr
+// builds it with String.fromCharCode(b) for each byte b (Packet.ts:267-276),
+// so every code unit is 0..255, i.e. the string is Latin-1. goscape holds the
+// same string as the raw bytes (Packet.GJStr converts the byte slice
+// directly), one byte per TS char — which makes it a Go string that is NOT
+// UTF-8 whenever a byte is >= 0x80.
+//
+// strings.ToLower reads its argument as UTF-8. A lone byte >= 0x80 is invalid
+// UTF-8 and comes back as U+FFFD — three bytes, EF BF BD — so "caf\xe9"
+// became "caf\xef\xbf\xbd"; and two bytes that happen to form a UTF-8
+// sequence were case-mapped as one rune (C3 89 → C3 A9) where TS lowercases
+// the two chars it actually has (→ E3 89).
+//
+// lowerLatin1 is String.prototype.toLowerCase restricted to code units
+// 0..255: A-Z, and À-Þ except × (0xD7), move up by 0x20; nothing else
+// changes, every result stays below 256, and no mapping depends on its
+// neighbours (all checked under bun for the 256 units).
 func handleLowercase(s *ScriptState) error {
-	s.PushString(strings.ToLower(s.PopString()))
+	s.PushString(lowerLatin1(s.PopString()))
 	return nil
+}
+
+// lowerLatin1 lowercases s byte by byte as Latin-1. See handleLowercase.
+func lowerLatin1(s string) string {
+	for i := range len(s) {
+		if lowerLatin1Byte(s[i]) == s[i] {
+			continue
+		}
+		b := []byte(s)
+		for j := i; j < len(b); j++ {
+			b[j] = lowerLatin1Byte(b[j])
+		}
+		return string(b)
+	}
+	return s
+}
+
+func lowerLatin1Byte(c byte) byte {
+	if ('A' <= c && c <= 'Z') || (0xc0 <= c && c <= 0xde && c != 0xd7) {
+		return c + 0x20
+	}
+	return c
 }
 
 func handleCompare(s *ScriptState) error {

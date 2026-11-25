@@ -1,6 +1,7 @@
 package script
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -230,6 +231,61 @@ func TestStringLowercase(t *testing.T) {
 	_, got := runStringOp(t, OpLowercase, nil, []string{"HeLLo"})
 	if got != "hello" {
 		t.Errorf("Lowercase: got %q, want %q", got, "hello")
+	}
+}
+
+// lowercaseLatin1Vector is, for b = 0..255 in order, the code unit of
+// String.fromCharCode(b).toLowerCase() — the TS LOWERCASE body
+// (StringOps.ts:29-31) applied to each char Packet.gjstr can produce —
+// printed as hex by bun (node prints the same). Every result is a single
+// code unit, and lowercasing the 256-unit string in one call, forwards or
+// reversed, gives the same units, so the mapping is context-free.
+const lowercaseLatin1Vector = "" +
+	"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" +
+	"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f" +
+	"406162636465666768696a6b6c6d6e6f707172737475767778797a5b5c5d5e5f" +
+	"606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f" +
+	"808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f" +
+	"a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf" +
+	"e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6d7f8f9fafbfcfdfedf" +
+	"e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+
+// TestStringLowercase_Latin1Bytes: a script string is one byte per TS char
+// (code units 0..255), so LOWERCASE must map byte to byte. strings.ToLower
+// treated the bytes as UTF-8: a byte >= 0x80 on its own came back as the
+// three bytes of U+FFFD, changing both the content and the length.
+func TestStringLowercase_Latin1Bytes(t *testing.T) {
+	want, err := hex.DecodeString(lowercaseLatin1Vector)
+	if err != nil || len(want) != 256 {
+		t.Fatalf("bad vector: len=%d err=%v", len(want), err)
+	}
+
+	// Each code unit on its own.
+	for b := range 256 {
+		_, got := runStringOp(t, OpLowercase, nil, []string{string([]byte{byte(b)})})
+		if got != string(want[b:b+1]) {
+			t.Errorf("LOWERCASE(0x%02x): got % x, want %02x", b, got, want[b])
+		}
+	}
+
+	// All 256 in one string.
+	all := make([]byte, 256)
+	for b := range all {
+		all[b] = byte(b)
+	}
+	if _, got := runStringOp(t, OpLowercase, nil, []string{string(all)}); got != string(want) {
+		t.Errorf("LOWERCASE(all 256 units): got % x", got)
+	}
+
+	// Two bytes that happen to be the UTF-8 encoding of 'É'. TS has the two
+	// chars U+00C3 U+0089 and lowercases the first: bun gives e3 89.
+	if _, got := runStringOp(t, OpLowercase, nil, []string{"\xc3\x89"}); got != "\xe3\x89" {
+		t.Errorf("LOWERCASE(c3 89): got % x, want e3 89", got)
+	}
+
+	// A word as it sits in the cache: "CAFÉ" in Latin-1.
+	if _, got := runStringOp(t, OpLowercase, nil, []string{"CAF\xc9"}); got != "caf\xe9" {
+		t.Errorf("LOWERCASE(CAF\\xc9): got % x, want 63 61 66 e9", got)
 	}
 }
 
