@@ -137,41 +137,37 @@ func TestSendMessagePrivate_EmitsExactByteSequence(t *testing.T) {
 	}
 }
 
-// TestSendMessagePrivate_StaffLvlAdjustmentPositive pins the TS-faithful
-// `staffLvl > 0 ⇒ +1` adjustment. staffLvl=2 ⇒ wire byte 03.
-func TestSendMessagePrivate_StaffLvlAdjustmentPositive(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
-	_, _ = isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+// TestSendMessagePrivate_StaffLvlClamp pins the crown byte to TS
+// MessagePrivateEncoder.ts:12-19 at this revision: the staff level is sent
+// as is, clamped to at most 3 (`if (staffLvl > 3) staffLvl = 3`). The 225
+// encoder's `+1 if > 0` does not apply from 244 on; carrying it over made a
+// PM from a level 1/2/3 account show the crown of the level above.
+func TestSendMessagePrivate_StaffLvlClamp(t *testing.T) {
+	for _, tc := range []struct {
+		staffLvl int32
+		want     byte
+	}{
+		{0, 0x00},
+		{1, 0x01},
+		{2, 0x02},
+		{3, 0x03},
+		{4, 0x03},  // clamped
+		{-1, 0xFF}, // not clamped from below; p1 truncates
+	} {
+		p, cc := newTestPlayer(t)
+		p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
+		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
-	received := drainConn(t, cc)
-	sendMessagePrivate(p, 1, 2, 2, "x")
-	p.client.flushWrite()
+		received := drainConn(t, cc)
+		sendMessagePrivate(p, 1, 2, tc.staffLvl, "x")
+		p.client.flushWrite()
 
-	got := <-received
-	// got = [encrypted-opcode, length, 8-byte-from, 4-byte-pmId, staffLvlByte, wpBytes...].
-	// Offset 1+1+8+4 = 14 is the staffLvl byte.
-	if got[14] != 0x03 {
-		t.Fatalf("staffLvl byte: got 0x%02x, want 0x03 (2 + 1 adjustment)", got[14])
-	}
-}
-
-// TestSendMessagePrivate_StaffLvlAdjustmentNegative pins that the
-// adjustment ONLY applies when staffLvl > 0. staffLvl=-1 ⇒ wire 0xFF.
-func TestSendMessagePrivate_StaffLvlAdjustmentNegative(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
-	_, _ = isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	received := drainConn(t, cc)
-	sendMessagePrivate(p, 1, 2, -1, "x")
-	p.client.flushWrite()
-
-	got := <-received
-	if got[14] != 0xFF {
-		t.Fatalf("staffLvl byte: got 0x%02x, want 0xFF (-1, no adjustment)", got[14])
+		got := <-received
+		// got = [encrypted-opcode, length, 8-byte-from, 4-byte-pmId, staffLvlByte, wpBytes...].
+		// Offset 1+1+8+4 = 14 is the staffLvl byte.
+		if got[14] != tc.want {
+			t.Errorf("staffLvl %d: crown byte got 0x%02x, want 0x%02x", tc.staffLvl, got[14], tc.want)
+		}
 	}
 }
 
