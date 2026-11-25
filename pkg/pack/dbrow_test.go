@@ -226,3 +226,67 @@ func TestParseDbRowConfigFor_UnknownTableRejected(t *testing.T) {
 		t.Fatalf("expected nil value on error, got %v", v)
 	}
 }
+
+// TestPackDbRowConfigs_ValuesDriveTheTuple pins DbRowConfig.ts:151-165: the
+// packer walks the values a data= line gives, not the column's types. A
+// line with fewer values than types writes a short tuple; a value beyond
+// the last type fails the lookup, except the literal "null" (lookupParamValue
+// returns -1 for it before looking at the type). Go used to walk the types:
+// it rejected the short line and silently dropped extra values.
+func TestPackDbRowConfigs_ValuesDriveTheTuple(t *testing.T) {
+	dbtableTypes := buildDbTableTypes(t, 0,
+		[][]objtype.ScriptVarType{{objtype.ScriptVarTypeInt, objtype.ScriptVarTypeInt}},
+		[]string{"pair"},
+		[]uint8{0},
+	)
+	pf := newTestPF("dbrow", map[int]string{0: "r_one"})
+	pack := func(data string) (*PackedData, error) {
+		return packDbRowConfigs(map[string][]ConfigLine{
+			"r_one": {{Key: "table", Value: 0}, {Key: "data", Value: data}},
+		}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
+	}
+	body := func(values ...byte) []byte {
+		out := []byte{0, 1, 3, 1, 0, 2, byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeInt), 1}
+		out = append(out, values...)
+		return append(out, 255, 4, 0, 0, 250, 'r', '_', 'o', 'n', 'e', 10, 0)
+	}
+
+	pd, err := pack("pair,1")
+	if err != nil {
+		t.Fatalf("short tuple: %v", err)
+	}
+	if want := body(0, 0, 0, 1); !bytes.Equal(pd.Dat.Data, want) {
+		t.Errorf("short tuple:\n got % x\nwant % x", pd.Dat.Data, want)
+	}
+
+	pd, err = pack("pair,1,2,null")
+	if err != nil {
+		t.Fatalf("extra null: %v", err)
+	}
+	if want := body(0, 0, 0, 1, 0, 0, 0, 2, 255, 255, 255, 255); !bytes.Equal(pd.Dat.Data, want) {
+		t.Errorf("extra null:\n got % x\nwant % x", pd.Dat.Data, want)
+	}
+
+	_, err = pack("pair,1,2,3")
+	if want := "[r_one] Data invalid in row, double-check the reference exists: data=pair,1,2,3"; err == nil || err.Error() != want {
+		t.Errorf("extra value: err = %v, want %q", err, want)
+	}
+}
+
+// TestPackDbRowConfigs_LastTableLineWins pins DbRowConfig.ts:93-99: the
+// table scan does not stop at the first table= line.
+func TestPackDbRowConfigs_LastTableLineWins(t *testing.T) {
+	dbtableTypes := buildDbTableTypes(t, 1,
+		[][]objtype.ScriptVarType{{objtype.ScriptVarTypeInt}},
+		[]string{"col_name"},
+		[]uint8{0},
+	)
+	pf := newTestPF("dbrow", map[int]string{0: "r_one"})
+	// Table 0 does not exist; table 1 does. The first-line reading fails.
+	_, err := packDbRowConfigs(map[string][]ConfigLine{
+		"r_one": {{Key: "table", Value: 0}, {Key: "table", Value: 1}, {Key: "data", Value: "col_name,42"}},
+	}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
+	if err != nil {
+		t.Fatalf("packDbRowConfigs: %v", err)
+	}
+}
