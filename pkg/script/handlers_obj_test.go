@@ -677,6 +677,13 @@ func TestHandleObjTakeItem_NearFullInv_AssuresFullInsertion(t *testing.T) {
 	if len(w.removed) != 1 {
 		t.Errorf("OBJ_TAKEITEM (near-full inv): expected 1 RemoveObj call, got %d (%v)", len(w.removed), w.removed)
 	}
+	// TS ObjOps.ts:147 @3c16994c is `state.activePlayer.invAdd(...)` and
+	// nothing more: a failed all-or-nothing add drops NOTHING (the overflow
+	// drop is INV_ADD's, InvOps.ts:73-83). goscape used to put the five
+	// swords back on the floor as private drops under the player.
+	if len(w.addedCalls) != 0 {
+		t.Errorf("OBJ_TAKEITEM (near-full inv): %d AddObj call(s) %v, want none (no overflow drop)", len(w.addedCalls), w.addedCalls)
+	}
 }
 
 func TestHandleObjTakeItem_InvalidObj_Noop(t *testing.T) {
