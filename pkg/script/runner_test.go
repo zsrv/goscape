@@ -976,8 +976,13 @@ func (m *mockPlayer) HintStop()        { m.hintStopCalls++ }
 func (m *mockPlayer) Slot() int        { return m.slot }
 
 // StaffModLevel returns the seeded staff level for tests.
-func (m *mockPlayer) StaffModLevel() int32     { return int32(m.staffModLevelValue) }
-func (m *mockPlayer) UID() int                 { return m.uidValue }
+func (m *mockPlayer) StaffModLevel() int32 { return int32(m.staffModLevelValue) }
+func (m *mockPlayer) UID() int             { return m.uidValue }
+
+// Hash64 reuses uidValue: script tests give every mock player one identity
+// number and seed lookups with it; which accessor a handler reads it
+// through is what the hero-point tests pin.
+func (m *mockPlayer) Hash64() int              { return m.uidValue }
 func (m *mockPlayer) AccountID() int64         { return m.accountIDValue }
 func (m *mockPlayer) RecipientSession() string { return m.recipientSessionValue }
 

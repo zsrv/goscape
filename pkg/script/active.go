@@ -585,6 +585,13 @@ type ActivePlayer interface {
 	// re-acquire / identify a specific player instance (TS getPlayerByUid).
 	UID() int
 
+	// Hash64 is TS Player.hash64: the base-37 encoding of the username
+	// (PlayerLoading.ts:32 @3c16994c). Unlike UID it does not contain the
+	// slot, so it identifies the same account across sessions. Hero-point
+	// ledgers are keyed by it (NPC_HEROPOINTS, BOTH_HEROPOINTS) and
+	// FINDHERO / NPC_FINDHERO resolve it with World.getPlayerByHash64.
+	Hash64() int
+
 	// AccountID returns the persistent DB account.id (int64) captured
 	// from the login RPC. Distinct from UID() (which is the per-session
 	// composeUID(username37, slot) hash). Used as the partition key on
