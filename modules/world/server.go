@@ -512,7 +512,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
 		relayActionQueue: make(chan func(), 64),
-		players:          newPlayerList(2048),
+		players:          newPlayerList(playerListSize(cfg.NodeMaxPlayers)),
 		// ready.go's boot grace is measured from here: module init, which
 		// is ≈ process start and precedes the slow startingFn work (cache
 		// load, Listen, WorldStartup) the grace is meant to cover.

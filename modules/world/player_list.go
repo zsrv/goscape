@@ -36,6 +36,28 @@ type playerList struct {
 // TS EntityList.ts:15-20,97.
 const playerListIndexPadding = 1
 
+// maxPlayerListSize is the largest player list the protocol allows: TS
+// Environment.NODE_MAX_PLAYERS defaults to 2047 (util/Environment.ts:58
+// @9aadcec4) and World.players is `new PlayerList(World.PLAYERS)`
+// (World.ts:116,170), so the pids are 1..2046. Pid 2047 must stay free: it
+// is the 11-bit "no more players" value that ends the new-player entries of
+// PLAYER_INFO, and a player given it would cut every observer's packet
+// short at their entry.
+const maxPlayerListSize = 2047
+
+// playerListSize turns the world's node_max_players setting into the size
+// of the player list. goscape used to allocate a fixed 2048 entries, one
+// more than TS, which made pid 2047 allocatable on a full world. A setting
+// above the protocol limit (TS would hand out the terminator pid and
+// overrun rsbuf's 2048-entry tables) or one that is not positive (a Config
+// built without its defaults) falls back to the limit.
+func playerListSize(nodeMaxPlayers int) int {
+	if nodeMaxPlayers <= 0 || nodeMaxPlayers > maxPlayerListSize {
+		return maxPlayerListSize
+	}
+	return nodeMaxPlayers
+}
+
 func newPlayerList(size int) *playerList {
 	return &playerList{entities: make([]*Player, size)}
 }

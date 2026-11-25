@@ -98,3 +98,47 @@ func TestGetNextPidStartDerivation(t *testing.T) {
 		}
 	}
 }
+
+// TestPlayerList_Pid2047IsNeverAllocated pins the size of the production
+// player list to TS `new PlayerList(Environment.NODE_MAX_PLAYERS)` with the
+// default 2047 (Environment.ts:58, World.ts:116,170 @9aadcec4): the pids are
+// 1..2046, and 2047 — the PLAYER_INFO terminator — is never handed out, by
+// the round-robin scan or by the address-derived window.
+func TestPlayerList_Pid2047IsNeverAllocated(t *testing.T) {
+	for _, setting := range []int{0, 2047, 2048, 5000} {
+		if got := playerListSize(setting); got != 2047 {
+			t.Errorf("playerListSize(%d) = %d, want 2047", setting, got)
+		}
+	}
+	if got := playerListSize(500); got != 500 {
+		t.Errorf("playerListSize(500) = %d, want 500 (node_max_players below the limit is honoured)", got)
+	}
+
+	l := newPlayerList(playerListSize(2047))
+	seen := map[int]bool{}
+	for {
+		pid := l.next()
+		if pid == -1 {
+			break
+		}
+		if pid < 1 || pid > 2046 {
+			t.Fatalf("next() handed out pid %d; pids are 1..2046", pid)
+		}
+		seen[pid] = true
+		l.set(pid, &Player{})
+	}
+	if len(seen) != 2046 {
+		t.Errorf("allocated %d pids, want 2046", len(seen))
+	}
+
+	// The address-derived window that reaches furthest: octet 19 gives
+	// start 1900, so the window is 1900..1999; a full window falls back to
+	// the scan. Neither may return 2047 on an otherwise full list.
+	l = newPlayerList(playerListSize(2047))
+	for pid := 1; pid <= 2046; pid++ {
+		l.set(pid, &Player{})
+	}
+	if got := getNextPid(l, "10.0.0.19:1234"); got != -1 {
+		t.Errorf("getNextPid on a full list = %d, want -1 (world full)", got)
+	}
+}
