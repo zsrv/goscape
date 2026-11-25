@@ -981,9 +981,9 @@ func approachEntitySize(e entity) (width, length int) {
 // RayCast), which is lossless for square entities. NAI-18 closed the
 // NAI-12 tracked size-aware deferral.
 func (n *Npc) inApproachDistance(rng int, target entity) bool {
-	if rng <= 0 {
-		return false
-	}
+	// TS has no early-out on the range (PathingEntity.ts:425 @2e3bcf43):
+	// range 0 is satisfied at distance 0. A negative range matches nothing,
+	// which the distance test below already yields.
 	tx, tz, tlevel := target.Coords()
 	if tlevel != n.level {
 		return false

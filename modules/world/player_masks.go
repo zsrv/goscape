@@ -73,11 +73,16 @@ func (p *Player) UnsetMapFlag() {
 // observers after the entity walked away. effectiveFaceCoord() falls back
 // to faceAngle (kept current by unfocus-on-spawn + M2's per-step focus).
 //
+// walkDir/runDir, lastTickX/Z + lastLevel and stepsTaken ARE reset here, as
+// in TS resetPathingEntity (PathingEntity.ts:589-598 @2e3bcf43). They used to
+// be written at the top of resolveMovement instead, which is only equivalent
+// if resolveMovement runs for every player every tick with nothing moving the
+// player before it. Neither holds: a teleport from a queue, timer or op
+// script earlier in the turn was then invisible to validateDistanceWalked
+// (lastTick was re-read AFTER the teleport), and TS skips updateMovement
+// altogether on a tick whose pre-step interaction succeeds.
+//
 // Handled-elsewhere (NOT in ResetMasks; equivalent goscape paths):
-//   - walkDir/runDir — reset/set in movement.go:53-65 per movement step.
-//   - stepsTaken — reset in movement.go:46 (pinned by
-//     TestResolveMovementResetsStepsTaken at movement_test.go:214).
-//   - lastTickX/Z + lastLevel — set in movement.go:48-50 per movement step.
 //   - socialProtect/reportAbuseProtect — reset in tick.go:538-539 (NAI-72).
 //
 // interacted/apRangeCalled ARE reset each tick below (interaction-6),
@@ -114,8 +119,15 @@ func (p *Player) UnsetMapFlag() {
 // lag exists. See docs/PORTING-CLOSED.md NAI-91 closure row.)
 func (p *Player) ResetMasks() {
 	p.masks = 0
+	// TS PathingEntity.resetPathingEntity (PathingEntity.ts:589-598).
+	p.walkDir = -1
+	p.runDir = -1
 	p.tele = false
 	p.jump = false
+	p.lastTickX = p.x
+	p.lastTickZ = p.z
+	p.lastLevel = p.level
+	p.stepsTaken = 0
 	// interaction-6: mirror TS PathingEntity.ts:587-588 + NPC sibling
 	// at npc_masks.go:277. See doc-block above for rationale.
 	p.interacted = false

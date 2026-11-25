@@ -314,16 +314,36 @@ type interactTickState struct {
 	apTriggerPresent bool
 }
 
-// processInteraction runs the full interaction cycle in a single call with
-// NO movement between the pre-step and post-step arms. The production tick
-// loop does NOT call this directly — it calls processInteractionPreMove
-// before processPathing and processInteractionPostMove after, so this·
-// (combined) form is the back-to-back equivalent used by tests and any
-// caller that drives interaction in isolation. Mirrors TS
-// Player.processInteraction (Player.ts:1200-1264) minus the inline
-// updateMovement (which the split passes interleave with processPathing).
+// processInteraction is TS Player.processInteraction (Player.ts:1248-1314
+// @2e3bcf43), movement included:
+//
+//	pre-step interact
+//	if (!interacted) {
+//	    path recompute, walktrigger, stun clear
+//	    this.updateMovement();
+//	    post-step interact
+//	}
+//	nextTarget pop / auto-clear, tail map-flag clear
+//
+// updateMovement runs ONLY inside `if (!interacted)`: on a tick whose
+// pre-step interaction succeeds the player does not move, even if the
+// script that just ran queued waypoints (p_walk and friends take effect next
+// tick). It is also skipped when validateTarget fails, which is a `return`
+// out of the whole method.
+//
+// It is called once per player from Server.processPlayers, in the player's
+// own turn. The Pre/PostMove halves exist so that the interact arms can be
+// read, and tested, on either side of the movement step.
 func (p *Player) processInteraction() {
 	p.processInteractionPreMove()
+	st := &p.interactTick
+	if !st.active {
+		// validateTarget failed (TS `return`), or a fixture without a server.
+		return
+	}
+	if !st.interacted {
+		p.resolveMovement()
+	}
 	p.processInteractionPostMove()
 }
 
@@ -353,7 +373,7 @@ func (p *Player) processInteractionPreMove() {
 	}
 	s := p.client.server
 	// NOTE: there is deliberately no `if p.target == nil { return }` here.
-	// TS Player.processInteraction (Player.ts:1248-1314 @1d25566c) runs its
+	// TS Player.processInteraction (Player.ts:1248-1314 @2e3bcf43) runs its
 	// `if (!interacted) { ... }` block for EVERY player every tick, target or
 	// not: pathToPathingTarget() (a no-op without a pathing target), then
 	//
@@ -548,7 +568,9 @@ func (p *Player) processWalktrigger() {
 	if sf == nil {
 		return
 	}
-	s.runScript(sf, p, nil, script.TriggerWalkTrigger, true, nil, nil)
+	// TS: `this.runScript(script, true)` (Player.ts:1115 @2e3bcf43) —
+	// runScript, NOT executeScript. See runScriptDiscardingSuspend.
+	s.runScriptDiscardingSuspend(sf, p, script.TriggerWalkTrigger)
 }
 
 // tryInteract is the contact/approach-distance dispatch unifying the
@@ -919,9 +941,6 @@ func inOperableDistanceCheb(px, pz, tx, tz int) bool {
 // RANGE half of TS PathingEntity.inApproachDistance; the LoS half is applied
 // separately by (*Player).approachHasLineOfSight at the tryInteract call site
 // (M1 closed the former DEVIATION S6l-D4 LoS omission).
-// apRange <= 0 always returns false — the caller is responsible for
-// distinguishing "not yet in range" from "no AP script exists."
-//
 // isPathingTarget gates the footprint-overlap bail per TS PathingEntity.ts:395:
 // the "you are not within ap distance ... if you are underneath it" exclusion
 // applies ONLY when the target is a PathingEntity (Player/Npc). For Loc/Obj
@@ -934,9 +953,11 @@ func inOperableDistanceCheb(px, pz, tx, tz int) bool {
 // the old origin form made ranged/magic attackers approach (size-1) tiles
 // too close before the AP could fire.
 func inApproachDistance(px, pz, tx, tz, tw, tl, apRange int, isPathingTarget bool) bool {
-	if apRange <= 0 {
-		return false
-	}
+	// No early-out on the range: TS is `CoordGrid.distanceTo(this, target) <=
+	// range && isApproached(...)` (PathingEntity.ts:427 @2e3bcf43). A range
+	// of 0 is satisfied at distance 0 — standing on a loc's footprint or an
+	// obj's tile — and a negative range by nothing. goscape returned false
+	// for every range <= 0.
 	// TS PathingEntity.ts:395-398 — footprint-overlap bail gated on
 	// PathingEntity target (see doc-comment above).
 	if isPathingTarget && coordgrid.Intersects(px, pz, 1, 1, tx, tz, tw, tl) {
