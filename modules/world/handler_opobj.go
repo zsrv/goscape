@@ -29,7 +29,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpObjHandler.ts:14-17 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -135,7 +135,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpObjTHandler.ts:14-17 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -227,7 +227,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpObjUHandler.ts:16-19 (244).
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
