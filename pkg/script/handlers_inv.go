@@ -496,8 +496,17 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, assureFull bool, op s
 		Stackable:           stackable,
 	})
 
+	// The overflow drop belongs to INV_ADD (TS InvOps.ts:72-82 @2e3bcf43),
+	// which calls invAdd with assureFullInsertion=false and puts what did
+	// not fit on the floor. OBJ_TAKEITEM (ObjOps.ts:147) calls
+	// Player.invAdd(inv, obj, count) and nothing else: the add is
+	// all-or-nothing (Player.ts:1544-1552) and when it fails nothing is
+	// dropped — the handler then removes the obj from the world all the
+	// same. goscape used to run the drop for both, so a pile that did not
+	// fit was taken off the floor and put straight back as a fresh private
+	// drop under the player.
 	overflow := count - tx.Completed
-	if overflow > 0 && s.World != nil {
+	if !assureFull && overflow > 0 && s.World != nil {
 		level := (s.activePlayer().CoordPacked() >> 28) & 0x3
 		x := s.activePlayer().X()
 		z := s.activePlayer().Z()
