@@ -315,14 +315,68 @@ func (s *Server) processLogins() {
 
 	for _, p := range batch {
 		// The reply to an accepted login is decided here, on the tick, in
-		// TS's order (World.processLogins, World.ts:848-976 @3c16994c).
-		// queueLogin has sent nothing yet.
+		// TS's order: first what World.onLoginMessage does with the login
+		// server's answer (World.ts:1929-1976 @3c16994c), then
+		// World.processLogins (World.ts:848-976). queueLogin has sent
+		// nothing yet.
 
-		// prevent logging in if a player save is being flushed (L851-861).
+		// onLoginMessage L1929-1930, 1963-1976:
+		//
+		//	try {
+		//	    const player = PlayerLoading.load(username, new Packet(save), client);
+		//	    ...
+		//	} catch (err) {
+		//	    // bad save :( the player won't be happy
+		//	    client.send(Uint8Array.from([13]));
+		//	    client.close();
+		//	    this.loginThread.postMessage({ type: 'player_force_logout', username });
+		//	}
+		//
+		// A save that does not decode is refused. The player never enters
+		// the world, so nothing is ever saved over the bytes the login
+		// server holds. (goscape used to log the error and carry on with an
+		// empty character under the account's name, whose first save
+		// replaced the real one.)
+		s.initLoginPlayer(p)
+		if err := LoadSave(p, p.client.savePayload, s.invTypes, s.varpTypes); err != nil {
+			s.logTick.Error("login rejected: save does not decode",
+				slog.String("username", p.username), slog.Any("err", err))
+			s.forceLogoutQueuedLogin(p, loginresp.OpInvalidSave.Opcode)
+			continue
+		}
+
+		// prevent logging in if a player save is being flushed
+		// (onLoginMessage L1940-1945 and processLogins L851-861: the same
+		// test, reply 5 both times).
 		if s.isUsernameLoggingOut(p.username) {
 			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - old session is mid-logout")
 			s.rejectQueuedLogin(p, loginresp.OpDuplicate.Opcode)
 			continue
+		}
+
+		// onLoginMessage L1947-1959:
+		//
+		//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+		//	    // in a p2p zone when logging into f2p
+		//	    if (player.members) {
+		//	        client.send(Uint8Array.from([17]));
+		//	        client.close();
+		//	        this.loginThread.postMessage({ type: 'player_force_logout', username });
+		//	        return;
+		//	    }
+		//	    player.teleport(3221, 3219, 0);
+		//	}
+		//
+		// The player is in no zone yet and tele/jump are forced below, so
+		// assigning the coordinates is all teleport() would add.
+		if !s.cfg.NodeMembers && s.gamemap != nil && !s.gamemap.IsFreeToPlay(p.x, p.z) {
+			if p.members {
+				s.logTick.Info("login rejected: member save is in a members-only area on a free world",
+					slog.String("username", p.username))
+				s.forceLogoutQueuedLogin(p, loginresp.OpMembersOnlyArea.Opcode)
+				continue
+			}
+			p.x, p.z, p.level = f2pLoginFallbackX, f2pLoginFallbackZ, 0
 		}
 
 		if other := s.playerInWorldByUsername(p.username); other != nil {
@@ -414,47 +468,6 @@ func (s *Server) processLogins() {
 			go p.friendsSub.run(subCtx)
 		}
 
-		// sub-spec 3a: initialise worn inventory, and appearance dirty flag.
-		// (Scenery-window state is initialised in newPlayer as flat fields
-		// since NAI-30 Bundle 4.)
-		p.invs = map[int]*inventory.Inventory{}
-		s.initPlayerVarps(p)
-		if s.invTypes != nil && s.invTypes.Worn >= 0 && s.invTypes.Worn < len(s.invTypes.Configs) {
-			wornType := s.invTypes.Configs[s.invTypes.Worn]
-			if wornType != nil {
-				worn := inventory.FromType(wornType)
-				worn.Update = true
-				p.invs[s.invTypes.Worn] = worn
-			}
-		}
-		// Player state load. Delegates to LoadSave which handles both
-		// populated-save (full decode) and empty-save bootstrap paths.
-		// On decode error, log + fall back to empty bootstrap so a
-		// corrupt SAV doesn't deny login. Deviation
-		// NAI-PLAYERLOADING-D-DECODE-ERR-FALLS-BACK-TO-BOOTSTRAP.
-		if err := LoadSave(p, p.client.savePayload, s.invTypes, s.varpTypes); err != nil {
-			s.logTick.Warn("LoadSave failed; falling back to empty bootstrap",
-				slog.String("username", p.username), slog.Any("err", err))
-			_ = LoadSave(p, nil, s.invTypes, s.varpTypes)
-		}
-		// LoadSave branches covered end-to-end by TestProcessLogins_*
-		// (player_load_integration_test.go) and the RPC site by
-		// TestCallPlayerLoginRPC_* (login_client_test.go).
-
-		// TS World.onLoginMessage (World.ts:1947-1959 @3c16994c): on a
-		// non-members world a save that puts the player outside the
-		// free-to-play area is moved to Lumbridge —
-		// `player.teleport(3221, 3219, 0)`. A MEMBER in that position was
-		// already turned away with reply 17 before the login reply
-		// (handleLogin), so in practice this is the non-member case; it is
-		// not conditioned on membership because once login-OK has been sent
-		// relocating is the only way left to keep anyone out of the members
-		// area. The player is in no zone yet and tele/jump are forced just
-		// below, so assigning the coordinates is all teleport() would add.
-		if !s.cfg.NodeMembers && s.gamemap != nil && !s.gamemap.IsFreeToPlay(p.x, p.z) {
-			p.x, p.z, p.level = f2pLoginFallbackX, f2pLoginFallbackZ, 0
-		}
-
 		p.masks |= MaskAppearance
 
 		// First-tick PlayerInfo must emit a teleport block so the client can
@@ -534,6 +547,23 @@ func (s *Server) processLogins() {
 		p.input = NewInputTracking(p, s.currentTick)
 		if p.session == "" {
 			p.session = "headless"
+		}
+	}
+}
+
+// initLoginPlayer gives a queued login the state the TS Player constructor
+// builds before PlayerLoading.load fills it in (Player.ts:419-448
+// @3c16994c): an empty inventory table and registry-sized, type-seeded
+// varps. The worn inventory is created up front; TS creates every inventory
+// lazily in getInventory.
+func (s *Server) initLoginPlayer(p *Player) {
+	p.invs = map[int]*inventory.Inventory{}
+	s.initPlayerVarps(p)
+	if s.invTypes != nil && s.invTypes.Worn >= 0 && s.invTypes.Worn < len(s.invTypes.Configs) {
+		if wornType := s.invTypes.Configs[s.invTypes.Worn]; wornType != nil {
+			worn := inventory.FromType(wornType)
+			worn.Update = true
+			p.invs[s.invTypes.Worn] = worn
 		}
 	}
 }
