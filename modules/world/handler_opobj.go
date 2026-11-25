@@ -25,7 +25,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -109,7 +109,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -194,7 +194,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}

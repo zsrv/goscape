@@ -38,7 +38,7 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 	if len(payload) < 6 {
@@ -145,7 +145,7 @@ func handleOpHeldT(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 	if len(payload) < 8 {
@@ -274,7 +274,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 	if len(payload) < 12 {

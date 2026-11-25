@@ -39,7 +39,7 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -61,7 +61,7 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 		sendUnsetMapFlag(p)
 		return nil
 	}
-	if npc.delayed && s.currentTick < npc.delayedUntil {
+	if npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -113,7 +113,7 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -146,7 +146,7 @@ func handleOpNpcT(p *Player, payload []byte) error {
 		sendUnsetMapFlag(p)
 		return nil
 	}
-	if npc.delayed && s.currentTick < npc.delayedUntil {
+	if npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -190,7 +190,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	}
 	s := p.client.server
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}
@@ -240,7 +240,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 		sendUnsetMapFlag(p)
 		return nil
 	}
-	if npc.delayed && s.currentTick < npc.delayedUntil {
+	if npc.delayed {
 		sendUnsetMapFlag(p)
 		return nil
 	}

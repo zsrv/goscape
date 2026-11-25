@@ -21,7 +21,7 @@ import (
 // [inv_button<op>,<comId>] via GetByTrigger and run with
 // protect = !rootLayer.Overlay (rootLayer nil → protect=true).
 func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		return nil
 	}
 	if len(payload) < 6 {
@@ -114,7 +114,7 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 		return nil
 	}
 
-	if p.delayed && s.currentTick < p.delayedUntil {
+	if p.delayed {
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
 		return nil
 	}
