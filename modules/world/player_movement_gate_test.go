@@ -90,13 +90,15 @@ func TestResolveMovementGateReleasesWhenQueuesEmpty(t *testing.T) {
 	p.delayed = true // Busy() = true
 	// Both queues empty → gate releases.
 
-	p.lastTickX = 9999 // poison; gets overwritten by resolveMovement past gate
-	p.lastTickZ = 9999
+	// Sentinel: past the gate, resolveMovement's speed bridge rewrites
+	// moveSpeed to the default walk/run speed; the gate's early return
+	// leaves it alone.
+	p.moveSpeed = MoveSpeedStationary
 
 	p.resolveMovement()
 
-	if p.lastTickX != 3200 {
-		t.Errorf("lastTickX: got %d, want 3200 (queues empty → gate releases → resolveMovement progressed past gate)", p.lastTickX)
+	if p.moveSpeed == MoveSpeedStationary {
+		t.Error("moveSpeed still the sentinel: the gate fired with both queues empty")
 	}
 }
 
@@ -185,14 +187,13 @@ func TestResolveMovementGate_WeakQueueDoesNotCount(t *testing.T) {
 		t.Fatal("hasPrimaryQueue: true with only a weak entry queued")
 	}
 
-	// ... and nothing else, so lastTick* staying poisoned would show that
-	// the gate fired (same observation as
-	// TestResolveMovementGateReleasesWhenQueuesEmpty).
-	p.lastTickX, p.lastTickZ = 9999, 9999
+	// ... and nothing else. Past the gate the speed bridge rewrites moveSpeed
+	// (same observation as TestResolveMovementGateReleasesWhenQueuesEmpty).
+	p.moveSpeed = MoveSpeedStationary
 
 	p.resolveMovement()
 
-	if p.lastTickX != 3200 {
-		t.Errorf("lastTickX: got %d, want 3200 — a weak-only queue must not suppress movement", p.lastTickX)
+	if p.moveSpeed == MoveSpeedStationary {
+		t.Error("moveSpeed still the sentinel — a weak-only queue must not suppress movement")
 	}
 }

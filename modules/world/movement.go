@@ -39,12 +39,11 @@ func (p *Player) queueWaypoints(packed []int) {
 // Called from processPathing before processClientsOut so walkDir/runDir are
 // set for the outgoing info block.
 func (p *Player) resolveMovement() {
-	// NAI-44 T3: stepsTaken accumulates per-step in stepOnce (movement.go:88).
-	// Reset at start of each tick's movement cycle so processInteraction
-	// (which runs after processPathing in tick.go:38-39) reads the
-	// per-tick step count. TS Player.processInteraction reads
-	// stepsTaken === 0 to gate post-step retry timing (Player.ts:1245).
-	p.stepsTaken = 0
+	// stepsTaken accumulates per-step in validateAndAdvanceStep and is reset
+	// at tick end by ResetMasks (TS resetPathingEntity), together with
+	// walkDir/runDir and lastTickX/Z/lastLevel — not here: updateMovement
+	// does not run on a tick whose pre-step interaction succeeded
+	// (Player.processInteraction, Player.ts:1239-1256 @9aadcec4).
 
 	// NAI-144: TS Player.ts:657 movement gate. When the player has an
 	// outstanding move-click request AND is busy (modal/delayed) AND has
@@ -82,10 +81,6 @@ func (p *Player) resolveMovement() {
 			p.moveSpeed = MoveSpeedRun
 		}
 	}
-
-	p.lastTickX = p.x
-	p.lastTickZ = p.z
-	p.lastLevel = p.level
 
 	// pathing-2: TS PathingEntity.processMovement (PathingEntity.ts:134-137)
 	// early-returns when moveSpeed is INSTANT or STATIONARY. INSTANT is the

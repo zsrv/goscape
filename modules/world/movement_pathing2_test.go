@@ -54,9 +54,7 @@ func TestResolveMovement_InstantMoveSpeed_SuppressesStep(t *testing.T) {
 	if p.stepsTaken != 0 {
 		t.Errorf("stepsTaken: got %d, want 0 (Instant gate fires → no step)", p.stepsTaken)
 	}
-	// Gate placement check: lastTickX/Z must be captured BEFORE the new gate
-	// (movement.go:79-81) so post-teleport position is the baseline next tick.
-	if p.lastTickX != 3094 || p.lastTickZ != 3106 {
-		t.Errorf("lastTickX/Z: got (%d,%d), want (3094,3106) (gate fires AFTER lastTick capture)", p.lastTickX, p.lastTickZ)
-	}
+	// lastTickX/Z are not resolveMovement's to write: TS records them in
+	// resetPathingEntity at tick end (see
+	// TestResetMasks_RecordsMovementBookkeeping).
 }

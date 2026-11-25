@@ -28,6 +28,16 @@ func (p *Player) SetTimer(scriptID uint32, interval int, intArgs []int, stringAr
 	if p.client != nil && p.client.server != nil {
 		now = p.client.server.currentTick
 	}
+	// TS `this.timers.set(timerId, timer)` (Player.ts:931 @9aadcec4) on a
+	// Map: a NEW id goes to the end of the iteration order, an existing id
+	// is replaced IN PLACE.
+	seq := uint64(0)
+	if existing, ok := p.timers[scriptID]; ok {
+		seq = existing.seq
+	} else {
+		p.timerSeq++
+		seq = p.timerSeq
+	}
 	p.timers[scriptID] = &playerTimer{
 		ScriptID:   scriptID,
 		Type:       ttype,
@@ -35,6 +45,7 @@ func (p *Player) SetTimer(scriptID uint32, interval int, intArgs []int, stringAr
 		Clock:      now,
 		IntArgs:    intArgs,
 		StringArgs: stringArgs,
+		seq:        seq,
 	}
 	return nil
 }
