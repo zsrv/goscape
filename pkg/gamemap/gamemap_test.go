@@ -317,10 +317,17 @@ func TestSetMembersAcceptsTrue(t *testing.T) {
 	}
 }
 
-func TestSetMembersDefaultsFalse(t *testing.T) {
+// A fresh GameMap is a members world, like the world.node-members flag and TS
+// Environment.NODE_MEMBERS. The flag gates CanTravel as well as the loaders,
+// so an F2P default with an empty free map would refuse every step.
+func TestSetMembersDefaultsTrue(t *testing.T) {
 	gm := New(discardLogger())
+	if !gm.members {
+		t.Error("fresh GameMap should default members=true")
+	}
+	gm.SetMembers(false)
 	if gm.members {
-		t.Error("fresh GameMap should default members=false")
+		t.Error("SetMembers(false) should set gm.members=false")
 	}
 }
 
