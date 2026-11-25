@@ -49,7 +49,7 @@ func TestPlayerInfo_LocalPlayer_Walk(t *testing.T) {
 	})
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Walk-leaf: PBit(1,1) PBit(2,1) PBit(3,4) PBit(1,0) PBit(8,0)
 	//   = 1 01 100 0 00000000 = 0xb0 0x00 (15 bits → 2 bytes).
@@ -69,7 +69,7 @@ func TestPlayerInfo_LocalPlayer_Run(t *testing.T) {
 	})
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Run-leaf: PBit(1,1) PBit(2,2) PBit(3,5) PBit(3,3) PBit(1,0) + PBit(8,0)
 	//   = 1 10 101 011 0 00000000 = 0xd5 0x80 (18 bits → 3 bytes).
@@ -88,7 +88,7 @@ func TestPlayerInfo_LocalPlayer_Tele(t *testing.T) {
 	})
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Tele-leaf: PBit(1,1) PBit(2,3) PBit(2,level=0) PBit(7,localX=48) PBit(7,localZ=48) PBit(1,jump=0) PBit(1,extend=0)
 	// = 1+2+2+7+7+1+1 = 21 bits + 8 count = 29 bits → 4 bytes.
@@ -116,7 +116,7 @@ func TestPlayerInfo_LocalPlayer_Idle(t *testing.T) {
 	})
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Idle: PBit(1,0) + PBit(8,0) = 9 bits = 2 bytes, both zero.
 	if len(out) != 2 || out[0] != 0 || out[1] != 0 {
@@ -164,7 +164,7 @@ func TestPlayerInfo_TrackedOther_Idle(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Local idle (1 bit) + count=1 (8 bits) + other-idle (1 bit) = 10 bits → 2 bytes.
 	// Bytes: 0_0000000 1_0XXXXXX = 0x00, 0x80
@@ -184,7 +184,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseSlotEmpty(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// remove leaf: PBit(1,1) PBit(2,3) = 3 bits.
 	// Total: 1 + 8 + 3 = 12 bits → 2 bytes.
@@ -205,7 +205,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseTele(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	pi.Encode(b, 1, r)
+	pi.Encode(b, 1, 0, 0, false, r)
 
 	// writePlayers removes pid 2 (Tele=true triggers remove-leaf) but
 	// writeNewPlayers immediately re-discovers and re-adds it since the
@@ -227,7 +227,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseLevelMismatch(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("remove (level mismatch): got %d bytes, want >= 2; bytes: %x", len(out), out)
 	}
@@ -246,7 +246,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseOutOfDistance(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("remove (out of distance): got %d bytes, want >= 2; bytes: %x", len(out), out)
 	}
@@ -263,7 +263,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseInactive(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("remove (inactive): got %d bytes, want >= 2; bytes: %x", len(out), out)
 	}
@@ -280,7 +280,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseHardVisibility(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("remove (hard visibility): got %d bytes, want >= 2; bytes: %x", len(out), out)
 	}
@@ -297,7 +297,7 @@ func TestPlayerInfo_TrackedOther_Walk(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Bit-stream: PBit(1,0) PBit(8,1) PBit(1,1) PBit(2,1) PBit(3,3) PBit(1,0)
 	//   = 0_00000001_1_01_011_0 = 16 bits → 2 bytes.
@@ -322,7 +322,7 @@ func TestPlayerInfo_TrackedOther_Run(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Bit-stream: PBit(1,0) PBit(8,1) PBit(1,1) PBit(2,2) PBit(3,5) PBit(3,3) PBit(1,0)
 	//   = 0_00000001_1_10_101_011_0 = 19 bits → 3 bytes (after AccessBytes round-up).
@@ -349,7 +349,7 @@ func TestPlayerInfo_TrackedOther_Extend(t *testing.T) {
 	r := NewRenderer()
 	r.highDefWithChat[2] = []byte{0xab} // 1 byte; renderer-internals reach-around for branch isolation. writePlayers reads HighDefWithChatOf for tracked others (NAI-32 Task 3).
 
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Bit-stream: PBit(1,0) PBit(8,1) PBit(1,1) PBit(2,0) [updates non-empty]
 	//   PBit(11,2047) AccessBytes → P1(0xab)
@@ -394,7 +394,7 @@ func TestPlayerInfo_TrackedOthers_RespectByteBudget(t *testing.T) {
 	}
 
 	pi := NewPlayerInfo()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	if len(out) > maxPlayerInfoBytes {
 		t.Errorf("PlayerInfo packet overflowed budget: got %d bytes, want <= %d", len(out), maxPlayerInfoBytes)
@@ -415,7 +415,7 @@ func TestPlayerInfo_NewPlayers_DiscoversAndAdds(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Verify add happened: build set now contains pid 2.
 	if !b.players[1].Build.Players.Contains(2) {
@@ -437,7 +437,7 @@ func TestPlayerInfo_NewPlayers_RespectsPreferredCap(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	_ = out
 
 	// Pid 1000 should NOT be added (cap blocks).
@@ -453,7 +453,7 @@ func TestPlayerInfo_NewPlayers_SkipsHardVisibility(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	_ = pi.Encode(b, 1, r)
+	_ = pi.Encode(b, 1, 0, 0, false, r)
 
 	if b.players[1].Build.Players.Contains(2) {
 		t.Error("HARD visibility excluded; pid 2 should not have been added")
@@ -469,7 +469,7 @@ func TestPlayerInfo_LastAppearance_FreshGuardSkipsAppearance(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	_ = pi.Encode(b, 1, r)
+	_ = pi.Encode(b, 1, 0, 0, false, r)
 
 	// pid 2 was added to build set, but no SaveAppearance call
 	// should have triggered for non-zero tick. Negative pin.
@@ -489,7 +489,7 @@ func TestPlayerInfo_LastAppearance_BuildSavesOnFirstSend(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	_ = pi.Encode(b, 1, r)
+	_ = pi.Encode(b, 1, 0, 0, false, r)
 
 	// First send — build stores tick 42.
 	if !b.players[1].Build.HasAppearance(2, 42) {
@@ -497,7 +497,7 @@ func TestPlayerInfo_LastAppearance_BuildSavesOnFirstSend(t *testing.T) {
 	}
 
 	// Second send same tick — no resend.
-	_ = pi.Encode(b, 1, r)
+	_ = pi.Encode(b, 1, 0, 0, false, r)
 	if !b.players[1].Build.HasAppearance(2, 42) {
 		t.Error("after second encode same tick, build should still equal 42")
 	}
@@ -512,7 +512,7 @@ func TestPlayerInfo_LastAppearance_BuildResendsOnTickChange(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	_ = pi.Encode(b, 1, r) // saves tick 42
+	_ = pi.Encode(b, 1, 0, 0, false, r) // saves tick 42
 
 	// Bump lastAppearance — equipment changed.
 	b.players[2].LastAppearance = 43
@@ -520,7 +520,7 @@ func TestPlayerInfo_LastAppearance_BuildResendsOnTickChange(t *testing.T) {
 	// To re-trigger discovery, we need pid 2 NOT to be in the tracked set.
 	// Remove and re-add.
 	b.players[1].Build.Players.Remove(2)
-	_ = pi.Encode(b, 1, r)
+	_ = pi.Encode(b, 1, 0, 0, false, r)
 	if !b.players[1].Build.HasAppearance(2, 43) {
 		t.Error("after re-discovery with lastAppearance=43, build should have saved tick 43")
 	}
@@ -559,7 +559,7 @@ func TestPlayerInfo_Encode_LocalIdleNoOthers(t *testing.T) {
 	)
 
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 
 	// Local idle: 1 leading bit `0` (not-update flag), then 8-bit "0 other players tracked".
 	// First byte: 0_0000000 (idle local, then top 7 bits of count) — verify the leading byte
@@ -585,7 +585,7 @@ func TestPlayerInfo_TrackedOther_RemoveBecauseSoftVisAndLowStaff(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("remove (soft + low staff): got %d bytes, want >= 2; bytes %x", len(out), out)
 	}
@@ -602,7 +602,7 @@ func TestPlayerInfo_TrackedOther_KeepsSoftVisWithStaffMod(t *testing.T) {
 
 	pi := NewPlayerInfo()
 	r := NewRenderer()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) < 2 {
 		t.Fatalf("keeps (soft + staff>=1): got %d bytes, want >= 2; bytes %x", len(out), out)
 	}
@@ -675,7 +675,7 @@ func TestPlayerInfo_LocalPlayer_ChatMaskStripped(t *testing.T) {
 	// (no scrambling). So "self" encodes as the literal bytes "self" and
 	// "other" encodes as the literal bytes "other".
 	pi := NewPlayerInfo()
-	out := pi.Encode(b, 1, r)
+	out := pi.Encode(b, 1, 0, 0, false, r)
 	if len(out) == 0 {
 		t.Fatalf("pi.Encode returned empty output")
 	}
@@ -702,13 +702,13 @@ func TestPlayerInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	pi := NewPlayerInfo()
 	r := NewRenderer()
 
-	out1 := pi.Encode(b, 1, r)
+	out1 := pi.Encode(b, 1, 0, 0, false, r)
 	out1Saved := append([]byte(nil), out1...)
 
 	// Mutate state and re-encode (different branch in writeLocalPlayer →
 	// different bytes in pi.buf.Data).
 	b.players[1].WalkDir = 3
-	out2 := pi.Encode(b, 1, r)
+	out2 := pi.Encode(b, 1, 0, 0, false, r)
 
 	// out1 must be unchanged after the second Encode rewrote pi.buf.Data.
 	if !bytes.Equal(out1, out1Saved) {

@@ -66,7 +66,7 @@ func TestNpcInfo_Encode_Empty(t *testing.T) {
 	)
 
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// Skeleton: writeNpcs emits PBit(8, 0) → 8 bits exactly → 1 byte after AccessBytes.
 	// writeNewNpcs is a no-op; updates buffer empty; no terminator.
@@ -91,7 +91,7 @@ func TestNpcInfo_TrackedNpc_Idle(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// PBit(8,1)+PBit(1,0) = 9 bits → 2 bytes: 00000001 0_______
 	// byte 0 = 0x01; byte 1 = 0x00
@@ -121,7 +121,7 @@ func TestNpcInfo_TrackedNpc_Walk(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// PBit(8,1)+PBit(1,1)+PBit(2,1)+PBit(3,2)+PBit(1,0) = 15 bits → 2 bytes.
 	// bits: 00000001 1 01 010 0 → 00000001 10101000 = 0x01 0xa8
@@ -152,7 +152,7 @@ func TestNpcInfo_TrackedNpc_Run(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// PBit(8,1)+PBit(1,1)+PBit(2,2)+PBit(3,2)+PBit(3,4)+PBit(1,0) = 18 bits → 3 bytes.
 	// bits: 00000001 1 10 010 100 0 → 00000001 11001010 0_______
@@ -183,7 +183,7 @@ func TestNpcInfo_TrackedNpc_Extend(t *testing.T) {
 	// as TestPlayerInfo_TrackedOther_Extend using r.highDef[2]).
 	r.npcHighDef[7] = []byte{0xab}
 
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// Bit layout after NAI-31 Bundle 3:
 	//   bits 0-7:   PBit(8,1)              → byte 0 = 0x01
@@ -227,7 +227,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseSlotEmpty(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// Remove-leaf must appear (no panic even with nil slot).
 	if !removeLeafInOutput(out) {
@@ -253,7 +253,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseNidSentinel(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("NID=-1 remove: expected remove-leaf in output % x", out)
@@ -289,7 +289,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseTele(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// The remove-leaf must appear in the output (writeNpcs emits it first).
 	if !removeLeafInOutput(out) {
@@ -322,7 +322,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseLevelMismatch(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("level-mismatch remove: expected remove-leaf in output % x", out)
@@ -354,7 +354,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseOutOfDistance(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("out-of-distance remove: expected remove-leaf in output % x", out)
@@ -386,7 +386,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseInactive(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("inactive remove: expected remove-leaf in output % x", out)
@@ -424,7 +424,7 @@ func TestNpcInfo_NewNpcs_DiscoversAndAdds(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// nid 7 must be in tracking set after Encode.
 	if !b.PlayerForTest(1).Build.Npcs.Contains(7) {
@@ -466,7 +466,7 @@ func TestNpcInfo_NewNpcs_RespectsPreferredCap(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	ni.Encode(b, 1, r)
+	ni.Encode(b, 1, 0, 0, false, r)
 
 	got := b.PlayerForTest(1).Build.Npcs.Len()
 	// GetNearbyNpcs caps at preferredNpcs (255) regardless of how many are
@@ -503,7 +503,7 @@ func TestNpcInfo_NewNpcs_ByteBudgetOverflow_EmitsTerminator(t *testing.T) {
 	// matching the T3.3 Extend test pattern with r.npcHighDef[7]).
 	r.npcLowDef[nid] = make([]byte, 5000)
 
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// nid must NOT be in tracking set — terminator fired before insert.
 	if b.PlayerForTest(1).Build.Npcs.Contains(nid) {
@@ -552,7 +552,7 @@ func TestNpcInfo_ObserverCountFloorsAtZero(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	ni.Encode(b, 1, r)
+	ni.Encode(b, 1, 0, 0, false, r)
 
 	// decObservers must floor at 0 — not decrement to -1.
 	if got := b.NpcForTest(7).Observers; got != 0 {
@@ -577,7 +577,7 @@ func TestNpcInfo_NewNpcs_SkipsAlreadyTracked(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// Build.Npcs must still contain nid=7 (not double-removed).
 	if !b.PlayerForTest(1).Build.Npcs.Contains(7) {
@@ -606,7 +606,7 @@ func TestNpcInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	ni := NewNpcInfo()
 	r := NewRenderer()
 
-	out1 := ni.Encode(b, 1, r)
+	out1 := ni.Encode(b, 1, 0, 0, false, r)
 	out1Saved := append([]byte(nil), out1...)
 
 	// Mutate the NPC to force a different branch in the second Encode.
@@ -614,7 +614,7 @@ func TestNpcInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	// out2 will see it in writeNpcs's tracked-loop and emit the walk-mode
 	// branch instead of the add-leaf, producing different bytes.
 	b.npcs[7].WalkDir = 2
-	out2 := ni.Encode(b, 1, r)
+	out2 := ni.Encode(b, 1, 0, 0, false, r)
 
 	if !bytes.Equal(out1, out1Saved) {
 		t.Errorf("out1 mutated after second Encode: got %x, want %x", out1, out1Saved)
@@ -648,7 +648,7 @@ func TestNpcInfo_FaceCoord_PreservedAcrossEncode(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	ni.Encode(b, 1, r)
+	ni.Encode(b, 1, 0, 0, false, r)
 
 	if got := b.npcs[7].FaceX; got != 12345 {
 		t.Errorf("FaceX mutated by Encode: got %d, want 12345", got)
@@ -677,7 +677,7 @@ func TestNpcInfo_Orientation_PreservedAcrossEncode(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	ni.Encode(b, 1, r)
+	ni.Encode(b, 1, 0, 0, false, r)
 
 	if got := b.npcs[7].OrientationX; got != 256 {
 		t.Errorf("OrientationX mutated by Encode: got %d, want 256", got)
@@ -702,7 +702,7 @@ func TestNpcInfo_FaceEntity_PreservedAcrossEncode(t *testing.T) {
 
 	ni := NewNpcInfo()
 	r := NewRenderer()
-	ni.Encode(b, 1, r)
+	ni.Encode(b, 1, 0, 0, false, r)
 
 	if got := b.npcs[7].FaceEntity; got != 42 {
 		t.Errorf("FaceEntity mutated by Encode: got %d, want 42", got)
@@ -765,7 +765,7 @@ func TestNpcInfo_Encode_EmitsTerminatorBeforeMaskPayloads(t *testing.T) {
 	// low-def would skip the terminator branch entirely.
 	r.npcLowDef[nid] = []byte{0x80, 0xFF, 0xFF, 0xFF, 0xFF}
 
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	// Output must be at least 7 bytes (8 + 35 + 13 = 56 bits packed) +
 	// 5 mask-payload bytes = 12 bytes total.
@@ -810,7 +810,7 @@ func TestNpcInfo_Encode_NoOrphanByteOnPersistentFaceEntity(t *testing.T) {
 	}
 	r.ComputeNpcs([]NpcSource{n})
 
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 	want := []byte{0x01, 0x00}
 	if !bytes.Equal(out, want) {
 		t.Errorf("Encode: got % x, want % x (NAI-116: orphan 0x00 mask byte must not leak)", out, want)
@@ -849,7 +849,7 @@ func TestNpcInfo_TrackedNpcs_RespectByteBudget(t *testing.T) {
 	}
 
 	ni := NewNpcInfo()
-	out := ni.Encode(b, 1, r)
+	out := ni.Encode(b, 1, 0, 0, false, r)
 
 	if len(out) > maxNpcInfoBytes {
 		t.Errorf("NpcInfo packet overflowed budget: got %d bytes, want <= %d", len(out), maxNpcInfoBytes)
