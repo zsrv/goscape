@@ -128,6 +128,59 @@ func (s *Server) LookupPlayerByUsername(name string) *Player {
 	return nil
 }
 
+// lookupPlayerByUsernameIncludingPending is TS World.getPlayerByUsername
+// (World.ts:1706-1719 @9aadcec4) in full: the registered players first, then
+// the players that have been accepted but not yet given a slot
+// (`this.newPlayers`). Must be called from the tick goroutine.
+func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
+	if p := s.LookupPlayerByUsername(name); p != nil {
+		return p
+	}
+	s.playersMu.Lock()
+	defer s.playersMu.Unlock()
+	for _, p := range s.newPlayers {
+		if p != nil && p.username == name {
+			return p
+		}
+	}
+	return nil
+}
+
+// notifyPlayerBan mirrors TS World.notifyPlayerBan (World.ts:2294-2310
+// @9aadcec4): the ban takes effect on this world at once — the target, if
+// online here, is logged out — and is then recorded with the login service.
+//
+//	const other = this.getPlayerByUsername(username);
+//	if (other) {
+//	    other.loggingOut = true;
+//	    if (isClientConnected(other)) { other.logout(); other.client.close(); }
+//	}
+//	this.loginThread.postMessage({ type: 'player_ban', staff, username, until });
+//
+// goscape used to make only the login-service call, so ::ban, and the
+// automated 48h bans for tampered packets, left the target playing until they
+// next logged out of their own accord. The logout itself follows the ::kick
+// pattern (DEVIATION-NAI-186-D1): set loggingOut and let processLogouts do the
+// teardown on the next pass rather than closing the socket inline.
+func (s *Server) notifyPlayerBan(staff, username string, until time.Time) {
+	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
+		other.loggingOut = true
+		other.setCloseReason(closeReasonCodeKick)
+	}
+	s.loginBridgeMod.NotifyPlayerBan(staff, username, until)
+}
+
+// notifyPlayerMute mirrors TS World.notifyPlayerMute (World.ts:2312-2324
+// @9aadcec4): the target, if online here, is muted immediately
+// (`other.muted_until = new Date(until)`), and the mute is recorded with the
+// login service so it survives a relog (see client.mutedUntil).
+func (s *Server) notifyPlayerMute(staff, username string, until time.Time) {
+	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
+		other.mutedUntil = until
+	}
+	s.loginBridgeMod.NotifyPlayerMute(staff, username, until)
+}
+
 // LookupPlayerBySlot returns the logged-in player at the given slot
 // index, or nil if slot is out of range or unoccupied. Mirrors TS
 // World.getPlayer(slot). Used by OpPlayer handlers to resolve a
