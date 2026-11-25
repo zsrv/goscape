@@ -22,21 +22,18 @@ var slotToBodyTable = map[int]int{
 func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.InvTypeConfigs, currentTick int) {
 	buf := packet.NewPacket(nil)
 
-	// Production flow: client.go's queueLogin calls
-	// p.SetAppearanceInv(invs.Worn) immediately after newPlayer, so by the
-	// time any tick runs, p.appearanceInv is already bound. The -1 sentinel
-	// default in newPlayer is retained as test-only safety: tests that build
-	// a Player via newPlayer(c) without going through queueLogin have
-	// appearanceInv == -1, and the fallback below maps that to invs.Worn for
-	// byte-equivalent behavior. Mirrors TS Player.ts:1318:
-	// `let worn = this.getInventory(this.appearanceInv);`.
+	// TS Player.generateAppearance (Player.ts:1331 @3c16994c):
+	//
+	//	let worn = this.getInventory(this.appearanceInv);
+	//
+	// appearanceInv starts at -1 (Player.ts:397) and is bound only by
+	// buildAppearance(inv) — the BUILDAPPEARANCE script command, which the
+	// [login] script runs. Until then getInventory(-1) is null and the
+	// player is drawn with body parts only. goscape used to fall back to the
+	// worn inventory for -1, and pre-bound it at login.
 	var worn *inventory.Inventory
-	if p.invs != nil {
-		inventoryId := p.appearanceInv
-		if inventoryId < 0 {
-			inventoryId = invs.Worn
-		}
-		worn = p.invs[inventoryId]
+	if p.invs != nil && p.appearanceInv >= 0 {
+		worn = p.invs[p.appearanceInv]
 	}
 
 	skipped := map[int]bool{}
