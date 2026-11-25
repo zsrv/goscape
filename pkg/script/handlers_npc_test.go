@@ -5338,7 +5338,7 @@ func TestNpcHuntNext_ExhaustedWrongTypePushesZero(t *testing.T) {
 	}
 }
 
-// TestNpcChangeType_DurationBelowOneAborts pins TS NpcOps.ts:421-435
+// TestNpcChangeType_DurationBelowOneAborts pins TS NpcOps.ts:406-420
 // @9aadcec4: `check(duration, DurationValid)` (range 1..2147483647) on both
 // NPC_CHANGETYPE and NPC_CHANGETYPE_KEEPALL. A zero or negative duration
 // aborts the script instead of reaching Npc.changeType.

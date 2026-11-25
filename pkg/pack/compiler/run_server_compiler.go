@@ -54,14 +54,17 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	cfg := runescript.Config{
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
-		// Match Engine-TS's bundled @lostcityrs/runescript@0.9.4 leniency:
-		// disable the two RuneScriptTS-HEAD pointer-checker features that
-		// post-date v0.9.4 (overlay-aware IF_BUTTON P_ACTIVE_PLAYER
-		// override + opportunistic static-label-arg propagation). Direct
-		// runescript.Compile callers keep the strict (zero-value)
-		// RuneScriptTS-HEAD defaults; the goscape compile boundary picks
-		// leniency because real Content scripts were authored against
-		// v0.9.4. See memory pointer_checker_runescriptts_version_divergence.
+		// Match the compiler this pin runs: the RuneScriptKt jar, version
+		// 26 (ScriptProvider.COMPILER_VERSION, ScriptProvider.ts:12
+		// @9aadcec4) — not @lostcityrs/runescript, which later pins bundle.
+		// The two RuneScriptTS-HEAD pointer-checker features below
+		// (overlay-aware IF_BUTTON P_ACTIVE_PLAYER override, opportunistic
+		// static-label-arg propagation) are switched off because that jar
+		// has neither. Checked by running it: an [if_button] on an overlay
+		// interface may call p_telejump without p_finduid, and a label
+		// passed to a proc that jumps to it is not pointer-checked at the
+		// call site, while a direct `@label` is. Direct runescript.Compile
+		// callers keep the strict (zero-value) RuneScriptTS-HEAD defaults.
 		Features: semantics.StrictFeatureLevel{
 			DisableOverlayInterfaceProtection: true,
 			DisableStaticLabelArgPropagation:  true,
