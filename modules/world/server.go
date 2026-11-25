@@ -555,7 +555,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	if err != nil {
 		return nil, fmt.Errorf("load params: %w", err)
 	}
-	objTypes, err := objtype.LoadObjTypes(cfg.CachePath, params)
+	objTypes, err := objtype.LoadObjTypes(cfg.CachePath, params, cfg.NodeMembers)
 	if err != nil {
 		return nil, fmt.Errorf("load obj types: %w", err)
 	}

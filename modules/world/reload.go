@@ -127,7 +127,7 @@ func (s *Server) Reload(clearInvs bool) error {
 	if err != nil {
 		return fmt.Errorf("reload: params: %w", err)
 	}
-	objTypes_, err := objtype.LoadObjTypes(cachePath, params_)
+	objTypes_, err := objtype.LoadObjTypes(cachePath, params_, s.cfg.NodeMembers)
 	if err != nil {
 		return fmt.Errorf("reload: obj types: %w", err)
 	}

@@ -117,11 +117,12 @@ func TestObjTypeDecodeCode32LazyInit(t *testing.T) {
 }
 
 // TestApplyPostDecodeFixupsF2PMembersNilsOpAndIop pins TS ObjType.ts:62-63 (244):
-// when NODE_MEMBERS=false and config.members=true, the F2P gating branch sets
-// op=null and iop=null (NOT the old [null,null,'Take',null,null] arrays).
-// Tradeable is still forced false. Category is NOT touched (244 removed that line).
+// when the world is non-members (node_members=false) and config.members=true,
+// the F2P gating branch sets op=null and iop=null (NOT the old
+// [null,null,'Take',null,null] arrays). Tradeable is still forced false.
+// Category is NOT touched (244 removed that line).
 func TestApplyPostDecodeFixupsF2PMembersNilsOpAndIop(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "false")
+	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -132,7 +133,7 @@ func TestApplyPostDecodeFixupsF2PMembersNilsOpAndIop(t *testing.T) {
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if ot.Op != nil {
 		t.Errorf("Op: got %v, want nil (TS ObjType.ts:62 config.op = null)", ot.Op)
@@ -147,10 +148,10 @@ func TestApplyPostDecodeFixupsF2PMembersNilsOpAndIop(t *testing.T) {
 
 // TestApplyPostDecodeFixupsF2PMembersCategoryUnchanged pins TS ObjType.ts:59-66 (244):
 // the 244 diff removed the `config.category = -1` line from the F2P gating branch.
-// Category is now LEFT UNCHANGED when NODE_MEMBERS=false — the old "auto-ignore
+// Category is now LEFT UNCHANGED on a non-members world — the old "auto-ignore
 // category triggers on f2p" zeroing is gone.
 func TestApplyPostDecodeFixupsF2PMembersCategoryUnchanged(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "false")
+	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -159,7 +160,7 @@ func TestApplyPostDecodeFixupsF2PMembersCategoryUnchanged(t *testing.T) {
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	// 244 no longer resets category in the F2P branch — category stays 42.
 	if ot.Category != 42 {
@@ -168,7 +169,7 @@ func TestApplyPostDecodeFixupsF2PMembersCategoryUnchanged(t *testing.T) {
 }
 
 func TestApplyPostDecodeFixupsNonF2PMembersUnchanged(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "true")
+	const members = true // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -178,9 +179,9 @@ func TestApplyPostDecodeFixupsNonF2PMembersUnchanged(t *testing.T) {
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
-	// F2P branch must not fire when NODE_MEMBERS=true.
+	// F2P branch must not fire on a members world.
 	if ot.Op == nil || ot.Op[0] != "Wear" {
 		t.Errorf("Op[0]: got %v, want \"Wear\" (F2P branch must not fire)", ot.Op)
 	}
@@ -190,7 +191,7 @@ func TestApplyPostDecodeFixupsNonF2PMembersUnchanged(t *testing.T) {
 }
 
 func TestApplyPostDecodeFixupsDummyItemForcesTradeableFalse(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "true") // disable F2P branch
+	const members = true // world node_members setting — disable F2P branch
 
 	ot := NewObjType(0)
 	ot.DummyItem = 1
@@ -199,7 +200,7 @@ func TestApplyPostDecodeFixupsDummyItemForcesTradeableFalse(t *testing.T) {
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if ot.Tradeable != false {
 		t.Errorf("Tradeable: got %v, want false (DummyItem != 0)", ot.Tradeable)
@@ -207,7 +208,7 @@ func TestApplyPostDecodeFixupsDummyItemForcesTradeableFalse(t *testing.T) {
 }
 
 func TestApplyPostDecodeFixupsDummyItemZeroPreservesTradeable(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "true")
+	const members = true // world node_members setting
 
 	ot := NewObjType(0)
 	ot.DummyItem = 0
@@ -216,7 +217,7 @@ func TestApplyPostDecodeFixupsDummyItemZeroPreservesTradeable(t *testing.T) {
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if ot.Tradeable != true {
 		t.Errorf("Tradeable: got %v, want true (DummyItem == 0)", ot.Tradeable)
@@ -230,7 +231,7 @@ func TestApplyPostDecodeFixupsDummyItemZeroPreservesTradeable(t *testing.T) {
 // Post-fix the loop quietly skips the param, leaving it in place — matching
 // TS's miss-is-no-op semantics.
 func TestApplyPostDecodeFixupsF2P_OutOfRangeParam_NoPanic(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "false")
+	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -246,7 +247,7 @@ func TestApplyPostDecodeFixupsF2P_OutOfRangeParam_NoPanic(t *testing.T) {
 	// Pre-fix this call panics (index out of range [99]); post-fix returns
 	// normally. The test's pass condition is "did not panic"; if it did
 	// panic the Go test runner reports it as a FAIL.
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if _, ok := ot.Params[99]; !ok {
 		t.Errorf("Params[99]: got dropped, want preserved (TS ?.autodisable miss must no-op, not delete)")
@@ -258,7 +259,7 @@ func TestApplyPostDecodeFixupsF2P_OutOfRangeParam_NoPanic(t *testing.T) {
 // nil-derefs; post-fix the loop quietly skips matching TS's ?.autodisable
 // short-circuit on null.
 func TestApplyPostDecodeFixupsF2P_NilParamTypeSlot_NoPanic(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "false")
+	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -271,7 +272,7 @@ func TestApplyPostDecodeFixupsF2P_NilParamTypeSlot_NoPanic(t *testing.T) {
 		nil,
 	}}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if _, ok := ot.Params[1]; !ok {
 		t.Errorf("Params[1]: got dropped, want preserved (TS ?.autodisable on nil ParamType must no-op)")
@@ -282,7 +283,7 @@ func TestApplyPostDecodeFixupsF2P_NilParamTypeSlot_NoPanic(t *testing.T) {
 // the existing TS-faithful delete path still fires when ParamType is present
 // AND AutoDisable=true. Ensures the new guards are not over-broad.
 func TestApplyPostDecodeFixupsF2P_AutoDisableTrue_DeletesParam(t *testing.T) {
-	t.Setenv("NODE_MEMBERS", "false")
+	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
@@ -297,7 +298,7 @@ func TestApplyPostDecodeFixupsF2P_AutoDisableTrue_DeletesParam(t *testing.T) {
 		{AutoDisable: false}, // key 1 — should be preserved
 	}}
 
-	applyPostDecodeFixups(otc, ptc)
+	applyPostDecodeFixups(otc, ptc, members)
 
 	if _, ok := ot.Params[0]; ok {
 		t.Errorf("Params[0]: got preserved, want deleted (AutoDisable=true must fire)")
@@ -381,7 +382,7 @@ func TestLoadObjTypesFromPack(t *testing.T) {
 		t.Skipf("no cache data (skipping): %v", err)
 	}
 
-	objs, err := LoadObjTypes(cacheDir, params)
+	objs, err := LoadObjTypes(cacheDir, params, true)
 	if err != nil {
 		t.Fatalf("LoadObjTypes: %v", err)
 	}
