@@ -378,9 +378,15 @@ func handleMapLocAddUnsafe(s *ScriptState) error {
 				return nil
 			}
 		case int(loc.LayerGround):
-			width, length := lt.Width, lt.Length
+			// TS ServerOps.ts:235-236 @2e3bcf43 reads `loc.width` /
+			// `loc.length` — the Loc ENTITY's dimensions, set when it was
+			// created; they do not follow a later loc_change. goscape read
+			// the current LocType's instead — the mirror image of the
+			// collision sites in modules/world, which use the type's where
+			// goscape used the entity's.
+			width, length := l.Dims()
 			if l.Angle() == loc.AngleNorth || l.Angle() == loc.AngleSouth {
-				width, length = lt.Length, lt.Width
+				width, length = length, width
 			}
 			for index := range width * length {
 				deltaX := lx + (index % width)

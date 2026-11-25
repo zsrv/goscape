@@ -774,6 +774,7 @@ func TestMapLocAddUnsafe_GroundLayer1x1AtCoordPushes1(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 1, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2, // LayerGround
 		angle:  0, // AngleWest (no width/length swap)
 		active: true,
@@ -797,6 +798,7 @@ func TestMapLocAddUnsafe_GroundLayer2x1FootprintCoversCoord(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 2, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2, // LayerGround
 		angle:  0, // AngleWest
 		active: true,
@@ -805,6 +807,38 @@ func TestMapLocAddUnsafe_GroundLayer2x1FootprintCoversCoord(t *testing.T) {
 		coordgrid.PackCoord(0, 101, 100)) // probe one tile east
 	if state.ISP != 1 || state.IntStack[0] != 1 {
 		t.Errorf("2x1 ground footprint covers (101,100): got top=%d ISP=%d, want top=1 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLocAddUnsafe_GroundFootprintUsesEntityDims pins TS
+// ServerOps.ts:235-236 @2e3bcf43: the ground-layer footprint is walked over
+// `loc.width` x `loc.length` — the Loc ENTITY's dimensions, fixed when it
+// was created — not the current LocType's. A loc created 1x1 and later
+// changed to a 2x2 type still covers only its own tile.
+func TestMapLocAddUnsafe_GroundFootprintUsesEntityDims(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	lt.Width = 2
+	lt.Length = 2
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	changed := fakeActiveLoc{
+		id: 42, x: 100, z: 100, level: 0,
+		width: 1, length: 1, // entity dims; the TYPE says 2x2
+		layer:  2, // LayerGround
+		angle:  0, // AngleWest
+		active: true,
+	}
+	state := runMapLocAddUnsafe(t, []ActiveLoc{changed}, configs,
+		coordgrid.PackCoord(0, 101, 100))
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("probe (101,100) beside a 1x1 entity of a 2x2 type: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+	state = runMapLocAddUnsafe(t, []ActiveLoc{changed}, configs,
+		coordgrid.PackCoord(0, 100, 100))
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("probe on the entity's own tile: got top=%d ISP=%d, want top=1 ISP=1",
 			state.IntStack[0], state.ISP)
 	}
 }
@@ -822,6 +856,7 @@ func TestMapLocAddUnsafe_GroundLayerNorthAngleSwapsWidthLength(t *testing.T) {
 	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
 	activeGround := fakeActiveLoc{
 		id: 42, x: 100, z: 100, level: 0,
+		width: 1, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
 		layer:  2,                   // LayerGround
 		angle:  int(loc.AngleNorth), // 1
 		active: true,
