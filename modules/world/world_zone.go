@@ -147,12 +147,19 @@ func (s *Server) AddObj(obj *entitypkg.Obj, receiverID, duration int, dropperAcc
 				existing.Lifecycle == entitypkg.LifecycleDespawn {
 				if nextCount := obj.Count + existing.Count; nextCount <= inventory.StackLimit {
 					s.ChangeObj(existing, existing.Count, nextCount)
-					// Refresh the surviving pile's despawn countdown to the new
-					// drop's duration. TS sets existing.lifecycleTick = duration
-					// directly (Obj uses a per-tick decrement); goscape's
-					// absolute-tick model expresses the same via SetLifeCycle,
-					// which also re-registers the obj in s.locObjTracker.
-					existing.SetLifeCycle(duration, s.currentTick, s.locObjTracker)
+					// TS World.addObj (World.ts:1449-1450 @2e3bcf43):
+					//
+					//	// Set the lifecycle without all the extra logic surrounding it
+					//	existing.lifecycleTick = duration;
+					//
+					// A bare field write: the pile's countdown is replaced and
+					// NOTHING else happens — lastLifecycleTick is not touched and
+					// the pile keeps its place in the tracker. goscape called
+					// SetLifeCycle, which stamped LastLifecycleTick (so the zone
+					// treated the pile as added this tick when choosing which
+					// events a newly arriving player is sent) and moved the pile
+					// to the tail of the tracker.
+					existing.LifecycleTick = duration
 					return
 				}
 			}

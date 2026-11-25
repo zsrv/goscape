@@ -8,12 +8,24 @@ import (
 // Server.processZones for each NonPathing in s.locObjTracker whose
 // Parent() is a *Loc. Mirrors TS Loc.turn (Engine-TS/.../Loc.ts:54-74).
 //
-// Goscape uses Server.currentTick as the authoritative clock and stores
-// the absolute target transition tick in LifecycleTick (set via
-// Entity.SetLifecycle). TS decrements lifecycleTick-- per tick; the
-// observable behavior is equivalent (deviation D-N86-4 in spec §5).
+// Literal port, countdown included:
+//
+//	--this.lifecycleTick;
+//	if (this.lifecycleTick === 0) { ...transition... }
+//	else if (this.lifecycleTick < 0) { console.error(...); this.setLifeCycle(-1); }
+//
+// goscape used to store an absolute tick and test `LifecycleTick != now`
+// (DEVIATION-NAI-86-D-N86-4, "observably equivalent"). It was not: see
+// Entity.LifecycleTick.
 func (s *Server) turnLoc(l *entitypkg.Loc, now int) {
-	if l.LifecycleTick != now {
+	l.LifecycleTick--
+	if l.LifecycleTick != 0 {
+		if l.LifecycleTick < 0 {
+			// Fail safe in case this is tracked but isn't supposed to be.
+			s.log.Error("loc is tracked but has a negative lifecycle tick",
+				"type", l.Type(), "x", l.X, "z", l.Z)
+			l.SetLifeCycle(-1, now, nil)
+		}
 		return
 	}
 	switch {

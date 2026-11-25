@@ -52,23 +52,42 @@ func TestServerAddObj_MergesStackablePublicDrops(t *testing.T) {
 	}
 }
 
-// TestServerAddObj_MergeRefreshesDespawnTimer pins that a merge resets the
-// surviving pile's despawn countdown to the new drop's duration, mirroring
-// TS `existing.lifecycleTick = duration` (World.ts:1461) expressed in
-// goscape's absolute-tick model.
+// TestServerAddObj_MergeRefreshesDespawnTimer pins TS World.addObj's merge
+// (World.ts:1449-1450 @2e3bcf43):
+//
+//	// Set the lifecycle without all the extra logic surrounding it
+//	existing.lifecycleTick = duration;
+//
+// The surviving pile's countdown is replaced by the new drop's duration and
+// nothing else changes: lastLifecycleTick keeps the tick the pile was first
+// dropped on, and the pile keeps its place in the tracker.
 func TestServerAddObj_MergeRefreshesDespawnTimer(t *testing.T) {
 	s := objMergeTestServer(t)
 	s.currentTick = 10
 
 	first := entitypkg.NewObj(0, 3200, 3200, entitypkg.LifecycleDespawn, 884, 5)
 	s.AddObj(first, zone.PublicReceiver, 200, 0)
+	other := entitypkg.NewObj(0, 3201, 3200, entitypkg.LifecycleDespawn, 884, 1)
+	s.AddObj(other, zone.PublicReceiver, 200, 0) // tracked after `first`
 
+	// 40 ticks pass.
+	first.LifecycleTick -= 40
 	s.currentTick = 50
 	second := entitypkg.NewObj(0, 3200, 3200, entitypkg.LifecycleDespawn, 884, 3)
-	s.AddObj(second, zone.PublicReceiver, 200, 0)
+	s.AddObj(second, zone.PublicReceiver, 150, 0)
 
-	if got, want := first.LifecycleTick, 50+200; got != want {
-		t.Errorf("merged pile LifecycleTick: got %d, want %d (refreshed)", got, want)
+	if got, want := first.LifecycleTick, 150; got != want {
+		t.Errorf("merged pile LifecycleTick: got %d, want %d (the new drop's duration)", got, want)
+	}
+	if got, want := first.LastLifecycleTick, 10; got != want {
+		t.Errorf("merged pile LastLifecycleTick: got %d, want %d — TS writes lifecycleTick only", got, want)
+	}
+	var order []*entitypkg.NonPathing
+	for np := range s.locObjTracker.(*locObjTracker).All() {
+		order = append(order, np)
+	}
+	if len(order) != 2 || order[0] != &first.NonPathing || order[1] != &other.NonPathing {
+		t.Error("tracker order changed: the merged pile must keep its place (it was moved to the tail)")
 	}
 }
 

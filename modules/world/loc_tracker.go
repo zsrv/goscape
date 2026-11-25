@@ -51,11 +51,11 @@ func (t *locObjTracker) Unregister(np *entitypkg.NonPathing) {
 // Safe under mid-iteration removal of the JUST-YIELDED entry via
 // Unregister (datastruct-db-1, 2026-05-28 audit): DoublyLinkList.All
 // captures the next pointer before yielding so the iterator survives
-// the Unlink. Removing OTHER entries during a yield body (specifically
-// the saved next pointer) remains unsafe — Server.processZones already
-// snapshots to side-step that case, and the snapshot pattern is the
-// recommended approach for callers that touch more than the current
-// node.
+// the Unlink, and an entry appended during a yield body is reached later in
+// the same walk unless the walk was on the last entry. These are the cursor
+// semantics of TS's LinkList, which Server.processZones relies on. Removing
+// OTHER entries during a yield body (specifically the saved next pointer)
+// is not supported; no lifecycle turn does that.
 func (t *locObjTracker) All() iter.Seq[*entitypkg.NonPathing] {
 	return t.list.All(false)
 }

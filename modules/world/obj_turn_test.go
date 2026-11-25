@@ -138,26 +138,28 @@ func TestTurnObj_RevealNegOneIsNoOp(t *testing.T) {
 // TestTurnObj_DespawnAtScheduledTick_FiresRemove verifies that the DESPAWN
 // lifecycle arm fires RemoveObj at the scheduled tick, setting IsActive=false.
 //
-// PORTING-EXCEPTION (entity-base-5): this test pins despawn firing at the
-// scheduled tick (T+duration; here 105 = 100+5). TS's per-tick decrement
-// model (Obj.ts:33-35) fires at T+duration-1 (here 104). goscape's
-// absolute-tick re-model uses T+duration; the one-tick delay is the live
-// entity-base-1 deviation (downgraded LOW). The test locks in goscape's
-// observed contract to guard against silent drift either way; entity-base-1
-// remains the canonical row for the production behaviour.
+// TS Obj.turn's `--this.lifecycleTick` (Obj.ts:32-35 @2e3bcf43) runs in every
+// zone pass from the tick the duration was set, so a duration of 5 set at
+// tick 100 acts at tick 104 (T+D-1).
 func TestTurnObj_DespawnAtScheduledTick_FiresRemove(t *testing.T) {
 	s := newZoneTestServer(t)
 	s.currentTick = 100
 
 	o := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
-	s.AddObj(o, zone.PublicReceiver, 5, 0) // schedules despawn at tick 105, sets IsActive=true
+	s.AddObj(o, zone.PublicReceiver, 5, 0) // despawns on the 5th zone pass, sets IsActive=true
 
 	if !o.IsActive {
 		t.Fatal("setup: AddObj must have set IsActive=true")
 	}
 
-	s.currentTick = 105
-	s.turnObj(o, 105)
+	for range 4 {
+		s.turnObj(o, s.currentTick)
+		s.currentTick++
+		if !o.IsActive {
+			t.Fatal("obj removed before its 5th zone pass")
+		}
+	}
+	s.turnObj(o, s.currentTick) // tick 104 = T+D-1
 
 	if o.IsActive {
 		t.Error("after turnObj DESPAWN at scheduled tick: IsActive must be false")
@@ -171,8 +173,8 @@ func TestTurnObj_RespawnAtScheduledTick_FiresAdd(t *testing.T) {
 	s.currentTick = 100
 
 	o := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleRespawn, 995, 1)
-	// Directly set state: lifecycle=RESPAWN, inactive, scheduled at 105.
-	o.LifecycleTick = 105
+	// Directly set state: lifecycle=RESPAWN, inactive, one zone pass left.
+	o.LifecycleTick = 1
 	// IsActive defaults to false from NewObj — correct for RESPAWN arm.
 
 	// Register in tracker so processZones can find it.
@@ -225,8 +227,9 @@ func TestTurnObj_NoMatchingLifecycle_UntracksAndLogs(t *testing.T) {
 
 	// DESPAWN + IsActive=false at LifecycleTick == now → default arm.
 	o := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
-	o.SetLifeCycle(5, 95, s.locObjTracker) // registers; LifecycleTick = 100
-	// IsActive stays false (never AddObj'd) — triggers default arm when now==100
+	o.SetLifeCycle(1, 95, s.locObjTracker) // registers; one zone pass left
+	// IsActive stays false (never AddObj'd) — triggers the default arm when
+	// the countdown reaches 0.
 
 	s.currentTick = 100
 	s.turnObj(o, 100)
