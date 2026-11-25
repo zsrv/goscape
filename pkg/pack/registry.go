@@ -56,7 +56,7 @@ func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) 
 // type, or nil for the types that have none here (the config families are
 // validated by syncConfigPackNames / generateConfigPackIndexes).
 //
-// TS source: tools/pack/PackFile.ts:278-307 @ 1d25566c.
+// TS source: tools/pack/PackFile.ts:193-222 @2e3bcf43.
 func sourceValidator(srcDir, packType string) Validator {
 	switch packType {
 	case "animset":
