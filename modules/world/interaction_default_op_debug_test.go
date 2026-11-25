@@ -137,6 +137,7 @@ func TestDefaultOp_DebugnameLoc(t *testing.T) {
 		ID: 42, DebugName: "newbie_door1",
 	}
 	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 42, 10, 0)
+	loc.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
 	defaultOp(p, nil, nil)
@@ -156,6 +157,7 @@ func TestDefaultOp_DebugnameObj(t *testing.T) {
 		ID: 42, DebugName: "bones",
 	}
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleForever, 42, 1)
+	obj.IsActive = true // in its zone
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
 	defaultOp(p, nil, nil)

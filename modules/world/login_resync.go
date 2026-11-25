@@ -74,7 +74,8 @@ func onReconnect(s *Server, p *Player) {
 	// (g) refreshInvs — flip every invListener's FirstSeen back to true
 	// so the NEXT updateInvs tick re-emits each as UpdateInvFull.
 	// Map-value addressability dance mirrors player.go:884-888.
-	for com, l := range p.invListeners {
+	for _, com := range p.invListenerComs() {
+		l := p.invListeners[com]
 		l.FirstSeen = true
 		p.invListeners[com] = l
 	}

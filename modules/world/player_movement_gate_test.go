@@ -157,3 +157,42 @@ func TestProcessPostDecodeActivatesGate(t *testing.T) {
 		t.Errorf("p.x: got %d, want 3200 (gate fires → no step taken)", p.x)
 	}
 }
+
+// TestResolveMovementGate_WeakQueueDoesNotCount pins the queue half of TS
+// Player.updateMovement's gate (Player.ts:657 @e1dea19f):
+//
+//	if (this.moveClickRequest && this.busy() &&
+//	    (this.queue.head() != null || this.engineQueue.head() != null)) return false;
+//
+// `this.queue` is the primary queue; weak scripts live in the separate
+// weakQueue and do not hold the player in place. goscape keeps weak entries
+// in p.queue tagged QueueWeak and used to count them.
+func TestResolveMovementGate_WeakQueueDoesNotCount(t *testing.T) {
+	p, _ := newTestPlayer(t)
+	p.x, p.z, p.level = 3200, 3200, 0
+	p.waypoints[0] = coordgrid.PackCoord(0, 3201, 3200)
+	p.waypointIndex = 0
+	p.walkDir = 7 // poison: the gate's early return rewrites these to -1 ...
+	p.runDir = 7
+
+	p.moveClickRequest = true
+	p.delayed = true // Busy()
+	p.queue = append(p.queue, playerQueueRequest{
+		Script: &script.ScriptFile{Name: "[weak]"},
+		Type:   script.QueueWeak,
+	})
+	if p.hasPrimaryQueue() {
+		t.Fatal("hasPrimaryQueue: true with only a weak entry queued")
+	}
+
+	// ... and nothing else, so lastTick* staying poisoned would show that
+	// the gate fired (same observation as
+	// TestResolveMovementGateReleasesWhenQueuesEmpty).
+	p.lastTickX, p.lastTickZ = 9999, 9999
+
+	p.resolveMovement()
+
+	if p.lastTickX != 3200 {
+		t.Errorf("lastTickX: got %d, want 3200 — a weak-only queue must not suppress movement", p.lastTickX)
+	}
+}
