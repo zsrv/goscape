@@ -2,6 +2,7 @@ package zone
 
 import (
 	"iter"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/entity"
@@ -148,8 +149,30 @@ func encodeNested(opcode byte, fn func(*packet.Packet)) []byte {
 // download (sub-spec 5b), not via zone events. Called once per loc during
 // world init.
 func (z *Zone) AddStaticLoc(loc *entity.Loc) {
+	// A plain append: world init adds each static loc once, and there are
+	// too many of them to search the list for every one.
 	z.Locs = append(z.Locs, loc)
 	loc.IsActive = true
+}
+
+// locsUnlink takes loc out of z.Locs, keeping the order of the rest; it
+// does nothing if loc is not there. TS `loc.unlink()` (Linkable.ts:6-15).
+func (z *Zone) locsUnlink(loc *entity.Loc) {
+	if i := slices.Index(z.Locs, loc); i >= 0 {
+		z.Locs = append(z.Locs[:i], z.Locs[i+1:]...)
+	}
+}
+
+// locsAddTail puts loc at the end of z.Locs, moving it there if it is
+// already in the list. TS `this.locs.addTail(loc)`: LinkList.addTail
+// unlinks a node that is linked before appending it (LinkList.ts:14-24).
+//
+// The order of z.Locs is the order TS's linked list has, and it shows: a
+// zone replay sends locs in it (Zone.ts:149), and a lookup by tile and
+// type returns the first match (Zone.ts:258-265).
+func (z *Zone) locsAddTail(loc *entity.Loc) {
+	z.locsUnlink(loc)
+	z.Locs = append(z.Locs, loc)
 }
 
 // AddLoc activates a loc and queues a LOC_ADD_CHANGE Enclosed event. For
@@ -168,7 +191,7 @@ func (z *Zone) AddStaticLoc(loc *entity.Loc) {
 func (z *Zone) AddLoc(loc *entity.Loc) {
 	coord := coordgrid.PackZoneCoord(loc.X, loc.Z)
 	if loc.Lifecycle == entity.LifecycleDespawn {
-		z.Locs = append(z.Locs, loc)
+		z.locsAddTail(loc)
 	}
 	loc.Revert()
 	loc.IsActive = true
@@ -182,10 +205,19 @@ func (z *Zone) AddLoc(loc *entity.Loc) {
 	})
 }
 
-// ChangeLoc emits a LOC_ADD_CHANGE for an existing active loc whose
-// type/shape/angle changed. Does not modify Locs.
+// ChangeLoc emits a LOC_ADD_CHANGE for a loc whose type/shape/angle
+// changed, marks it active, and moves it to the end of z.Locs. TS
+// Zone.changeLoc (Zone.ts:229-239 @9aadcec4):
+//
+//	loc.isActive = true;
+//	// Move the Loc to the end of the list
+//	loc.unlink();
+//	this.locs.addTail(loc);
+//
+// As in TS, a loc that is not in the list ends up in it.
 func (z *Zone) ChangeLoc(loc *entity.Loc) {
 	loc.IsActive = true
+	z.locsAddTail(loc)
 	coord := coordgrid.PackZoneCoord(loc.X, loc.Z)
 	bytes := encodeNested(rsbuf.ZoneOpLocAddChange, func(buf *packet.Packet) {
 		rsbuf.EncodeLocAddChange(buf, coord, loc.Shape(), loc.Angle(), loc.Type())
@@ -197,17 +229,23 @@ func (z *Zone) ChangeLoc(loc *entity.Loc) {
 	})
 }
 
-// RemoveLoc removes a dynamic loc from z.Locs (if Despawn lifecycle),
-// tombstones its pending events, and queues a LOC_DEL Enclosed event.
+// RemoveLoc takes a loc out of z.Locs, tombstones its pending events, and
+// queues a LOC_DEL Enclosed event. A static (Respawn) loc stays in the
+// zone, inactive, but goes to the end of the list. TS Zone.removeLoc
+// (Zone.ts:241-256 @9aadcec4):
+//
+//	loc.unlink();
+//	// If it's a static loc, re-append it to the end of the list
+//	if (loc.lifecycle === EntityLifeCycle.RESPAWN) {
+//	    this.locs.addTail(loc);
+//	} else {
+//	    this.locsCount--;
+//	}
 func (z *Zone) RemoveLoc(loc *entity.Loc) {
 	coord := coordgrid.PackZoneCoord(loc.X, loc.Z)
-	if loc.Lifecycle == entity.LifecycleDespawn {
-		for i, l := range z.Locs {
-			if l == loc {
-				z.Locs = append(z.Locs[:i], z.Locs[i+1:]...)
-				break
-			}
-		}
+	z.locsUnlink(loc)
+	if loc.Lifecycle == entity.LifecycleRespawn {
+		z.Locs = append(z.Locs, loc)
 	}
 	z.clearQueuedEvents(&loc.NonPathing)
 	loc.IsActive = false
