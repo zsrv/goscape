@@ -2813,3 +2813,37 @@ func TestParseIntOr_JSparseIntSemantics(t *testing.T) {
 		})
 	}
 }
+
+// TestCheat_KeepsTheCaseAsTyped pins which string TS uses where
+// (ClientCheatHandler.ts:44-54, 359 @9aadcec4): `cheat` is the input as
+// typed; only `args`, used to pick the command, is lowercased. The
+// moderator session log records `cheat`, and ::broadcast announces
+// `cheat.substring(cmd.length + 1)` — both with their capitals.
+func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
+	p, cc, s, _ := supermodSetup(t)
+	p.staffModLevel = 3
+	p.pid = 1
+	s.players.set(1, p)
+	p.session = "sess-case"
+
+	received := drainConn(t, cc)
+	dispatchCheat(t, p, "BroadCast Server Restart At NOON")
+	p.client.flushWrite()
+	out := <-received
+
+	if !bytes.Contains(out, []byte("Server Restart At NOON")) {
+		t.Errorf("broadcast text lost its case; wire: %q", out)
+	}
+
+	s.sessionLogsMu.Lock()
+	defer s.sessionLogsMu.Unlock()
+	found := false
+	for _, lg := range s.sessionLogs {
+		if lg.Event == "Ran cheat BroadCast Server Restart At NOON" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("session log must record the cheat as typed; got %+v", s.sessionLogs)
+	}
+}
