@@ -2,10 +2,13 @@ package world
 
 import (
 	"bytes"
+	"net"
+	"slices"
 	"testing"
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
+	"github.com/zsrv/goscape/pkg/script"
 )
 
 // TestSendUpdatePid_EmitsExactByteSequence pins the wire bytes of sendUpdatePid. NAI-182 B1.
@@ -70,16 +73,62 @@ func TestSendResetAnims_EmitsOpcodeOnly(t *testing.T) {
 	}
 }
 
-// TestProcessLogins_FreshLogin_EmitsOpcodeOrder pins CHAT_FILTER_SETTINGS →
-// UPDATE_PID → RESET_CLIENT_VARCACHE → RESET_ANIMS emit order on fresh login.
-// Verifies the sequence wired into processLogins at NAI-182 B3 (UPDATE_PID
-// onward) and NAI-182-D5 (CHAT_FILTER_SETTINGS prepend).
-func TestProcessLogins_FreshLogin_EmitsOpcodeOrder(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	s := newTestServer(t)
+// gamePacket is one server packet read back off the wire.
+type gamePacket struct {
+	name    string
+	payload []byte
+}
+
+// decodeGameStream splits an ISAAC-encrypted server stream into packets,
+// using the protocol table for each opcode's length.
+func decodeGameStream(t *testing.T, wire []byte, seed [4]uint32) []gamePacket {
+	t.Helper()
+	byOpcode := map[byte]gameserver.OpEntry{}
+	for _, e := range gameserver.AllOps() {
+		byOpcode[e.Op.Opcode] = e
+	}
+	dec := io2.New(seed)
+	var out []gamePacket
+	for pos := 0; pos < len(wire); {
+		opcode := byte((int(wire[pos]) - int(dec.GetNext())) & 0xff)
+		pos++
+		e, ok := byOpcode[opcode]
+		if !ok {
+			t.Fatalf("packet %d: unknown opcode %d (after %v)", len(out), opcode, packetNames(out))
+		}
+		size := e.Op.PayloadSize
+		switch size {
+		case -1:
+			size = int(wire[pos])
+			pos++
+		case -2:
+			size = int(wire[pos])<<8 | int(wire[pos+1])
+			pos += 2
+		}
+		if pos+size > len(wire) {
+			t.Fatalf("packet %d (%s): %d payload bytes run past the end of the stream", len(out), e.Name, size)
+		}
+		out = append(out, gamePacket{e.Name, wire[pos : pos+size]})
+		pos += size
+	}
+	return out
+}
+
+func packetNames(pkts []gamePacket) []string {
+	names := make([]string, len(pkts))
+	for i, pk := range pkts {
+		names[i] = pk.name
+	}
+	return names
+}
+
+// freshLoginStream queues p, runs processLogins and returns the game packets
+// that follow the login reply.
+func freshLoginStream(t *testing.T, s *Server, p *Player, cc net.Conn) []gamePacket {
+	t.Helper()
+	seed := [4]uint32{1, 2, 3, 4}
 	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	p.client.encryptor = io2.New(seed)
 
 	s.playersMu.Lock()
 	s.newPlayers = append(s.newPlayers, p)
@@ -88,249 +137,249 @@ func TestProcessLogins_FreshLogin_EmitsOpcodeOrder(t *testing.T) {
 	received := drainConn(t, cc)
 	s.processLogins()
 	p.client.flushWrite()
+	return decodeGameStream(t, stripLoginReply(t, <-received), seed)
+}
 
-	got := stripLoginReply(t, <-received)
-
-	// Walk the byte stream: each packet is an encrypted opcode byte followed
-	// by its fixed-length payload. Verify opcodes in order.
-	// addPlayer assigns slot 1 (first available slot), so UPDATE_PID carries 0x0001.
-	want := []byte{
-		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
-	}
-	// CHAT_FILTER_SETTINGS payload: 3 bytes (publicChat, privateChat, tradeDuel all default 0).
-	want = append(want, 0x00, 0x00, 0x00)
-	want = append(want,
-		byte((int(gameserver.OpUpdatePid.Opcode)+int(enc.GetNext()))&0xff),
-	)
-	// UPDATE_PID payload: 2 bytes (slot assigned by addPlayer — first free slot = 1).
-	want = append(want, 0x00, byte(p.slot))
-	want = append(want,
-		byte((int(gameserver.OpResetClientVarCache.Opcode)+int(enc.GetNext()))&0xff),
-	)
-	// RESET_CLIENT_VARCACHE: 0-byte payload
-	want = append(want,
-		byte((int(gameserver.OpResetAnims.Opcode)+int(enc.GetNext()))&0xff),
-	)
-	// RESET_ANIMS: 0-byte payload
-
-	if len(got) < len(want) {
-		t.Fatalf("wire too short: got %d bytes, want at least %d", len(got), len(want))
-	}
-	for i, b := range want {
-		if got[i] != b {
-			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x", i, got[i], b)
+// rebuildNormalPayload is the REBUILD_NORMAL body TS writes at this pin for a
+// player standing on (x, z), on a server with no map CRCs loaded (as
+// newTestServer is): p2 zoneX, p2 zoneZ, then for each map square the
+// 13x13-zone build area touches — x-major, in first-seen order
+// (BuildArea.ts:68-86 @e1dea19f) — p1 x, p1 z, p4 land CRC, p4 loc CRC
+// (RebuildNormalEncoder.ts:10-21).
+func rebuildNormalPayload(x, z int) []byte {
+	zoneX, zoneZ := x>>3, z>>3
+	out := []byte{byte(zoneX >> 8), byte(zoneX), byte(zoneZ >> 8), byte(zoneZ)}
+	seen := map[[2]int]bool{}
+	for zx := zoneX - 6; zx <= zoneX+6; zx++ {
+		for zz := zoneZ - 6; zz <= zoneZ+6; zz++ {
+			sq := [2]int{zx >> 3, zz >> 3}
+			if seen[sq] {
+				continue
+			}
+			seen[sq] = true
+			out = append(out, byte(sq[0]), byte(sq[1]), 0, 0, 0, 0, 0, 0, 0, 0)
 		}
+	}
+	return out
+}
+
+// TestProcessLogins_FreshLogin_EmitsOpcodeOrder pins the whole fresh-login
+// burst against TS Player.onLogin (Player.ts:472-514 @e1dea19f), with no
+// friends server (newTestServer leaves s.friendsClient nil):
+//
+//	this.buildArea.rebuildNormal();
+//	this.write(new ChatFilterSettings(...));
+//	if (!Environment.FRIEND_SERVER) {
+//	    this.write(new UpdateIgnoreList([]));
+//	}
+//	this.write(new IfClose());
+//	this.write(new UpdatePid(this.slot));
+//	this.write(new ResetClientVarCache());
+//	...varps...
+//	this.write(new ResetAnims());
+//
+// Before this test was rewritten it pinned goscape's old order: no
+// REBUILD_NORMAL here (it was left to processInfo, after everything else the
+// tick wrote), no IF_CLOSE (DEVIATION-NAI-182-D4) and no UPDATE_IGNORELIST
+// (DEVIATION-NAI-182-D5).
+func TestProcessLogins_FreshLogin_EmitsOpcodeOrder(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	got := freshLoginStream(t, s, p, cc)
+
+	want := []gamePacket{
+		{"REBUILD_NORMAL", rebuildNormalPayload(p.x, p.z)},
+		{"CHAT_FILTER_SETTINGS", []byte{0, 0, 0}},
+		{"UPDATE_IGNORELIST", []byte{}},
+		{"IF_CLOSE", []byte{}},
+		// p2 slot.
+		{"UPDATE_PID", []byte{0, byte(p.slot)}},
+		{"RESET_CLIENT_VARCACHE", []byte{}},
+		{"RESET_ANIMS", []byte{}},
+	}
+	if !slices.Equal(packetNames(got), packetNames(want)) {
+		t.Fatalf("packets:\n got  %v\n want %v", packetNames(got), packetNames(want))
+	}
+	for i := range want {
+		if !bytes.Equal(got[i].payload, want[i].payload) {
+			t.Errorf("%s payload: got % x, want % x", want[i].name, got[i].payload, want[i].payload)
+		}
+	}
+
+	// The origin is the rebuilt area's, and the per-tick rebuildNormal in
+	// processInfo has nothing left to do.
+	if p.originX != p.x || p.originZ != p.z {
+		t.Errorf("origin: got (%d,%d), want the player's position (%d,%d)", p.originX, p.originZ, p.x, p.z)
+	}
+	if p.buildArea.shouldRebuild() {
+		t.Error("shouldRebuild after onLogin: got true; processInfo would send a second REBUILD_NORMAL")
 	}
 }
 
-// TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer verifies
-// that UPDATE_REBOOT_TIMER is emitted after the 3 standard fresh-login
-// packets when s.shutdownTick != -1. NAI-182 B3.
+// TestProcessLogins_FreshLogin_TeleWithoutJump pins World.ts:938-939:
+// `player.tele = true; player.moveClickRequest = false;` — and nothing sets
+// jump on a login, so the local player's first teleport block carries
+// jump = 0. goscape set jump as well.
+func TestProcessLogins_FreshLogin_TeleWithoutJump(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	p.moveClickRequest = true
+	freshLoginStream(t, newTestServer(t), p, cc)
+
+	if !p.tele {
+		t.Error("tele: got false, want true")
+	}
+	if p.jump {
+		t.Error("jump: got true, want false")
+	}
+	if p.moveClickRequest {
+		t.Error("moveClickRequest: got true, want false")
+	}
+}
+
+// TestProcessLogins_FreshLogin_FriendsEnabled_NoIgnoreBootstrap pins the
+// friends-server-enabled side of Player.ts:489-492: NO UPDATE_IGNORELIST
+// bootstrap — the real list arrives later via the UPDATE_IGNORELIST relay.
+func TestProcessLogins_FreshLogin_FriendsEnabled_NoIgnoreBootstrap(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	s.friendsClient = newFakeFriendsClient()
+	// p.username stays "" so the PlayerLogin RPC + SubscribeUpdates
+	// goroutines (gated on username != "") stay quiet; the UPDATE_IGNORELIST
+	// branch is gated on s.friendsClient alone (TS Environment.FRIEND_SERVER
+	// is a static config flag, not a per-player condition).
+	got := freshLoginStream(t, s, p, cc)
+
+	want := []string{"REBUILD_NORMAL", "CHAT_FILTER_SETTINGS", "IF_CLOSE", "UPDATE_PID", "RESET_CLIENT_VARCACHE", "RESET_ANIMS"}
+	if !slices.Equal(packetNames(got), want) {
+		t.Fatalf("packets:\n got  %v\n want %v", packetNames(got), want)
+	}
+}
+
+// TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer pins
+// World.ts:942-946:
+//
+//	player.onLogin();
+//	if (this.shutdownTick != -1) {
+//	    player.write(new UpdateRebootTimer(this.shutdownTick - this.currentTick));
+//	}
+//
+// The timer follows the whole of onLogin, i.e. it comes after whatever the
+// [login] script wrote. goscape sent it before running the script.
 func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
-	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	// More than 50 ticks out: inside the last 50 the login is turned away
 	// with reply 14 instead (TS World.ts:879-886; see
 	// TestProcessLogins_ShutdownSoon_RejectsWith14).
 	s.shutdownTick = s.currentTick + 100
-
-	s.playersMu.Lock()
-	s.newPlayers = append(s.newPlayers, p)
-	s.playersMu.Unlock()
-
-	received := drainConn(t, cc)
-	s.processLogins()
-	p.client.flushWrite()
-
-	got := stripLoginReply(t, <-received)
-
-	// Consume the first 4 packets: CHAT_FILTER_SETTINGS (1+3 bytes),
-	// UPDATE_PID (1+2 bytes), RESET_CLIENT_VARCACHE (1 byte), RESET_ANIMS
-	// (1 byte) = 9 bytes total.
-	enc.GetNext() // CHAT_FILTER_SETTINGS opcode key
-	enc.GetNext() // UPDATE_PID opcode key
-	enc.GetNext() // RESET_CLIENT_VARCACHE opcode key
-	enc.GetNext() // RESET_ANIMS opcode key
-	offset := 4 + 3 + 1 + 1
-
-	// 4th packet: UPDATE_REBOOT_TIMER opcode + 2-byte payload (25 == 0x0019).
-	wantOpcode := byte((int(gameserver.OpUpdateRebootTimer.Opcode) + int(enc.GetNext())) & 0xff)
-	wantPayload := []byte{0x00, 0x64}
-
-	if len(got) < offset+3 {
-		t.Fatalf("wire too short: got %d bytes, want at least %d", len(got), offset+3)
+	// Stand-in for a [login] script that writes a packet.
+	s.runScriptFn = func(_ *script.ScriptFile, _ script.ActivePlayer, _ any, trigger script.ServerTriggerType, _ bool, _ []int, _ []string) {
+		if trigger == script.TriggerLogin {
+			p.MessageGame("Welcome")
+		}
 	}
-	if got[offset] != wantOpcode {
-		t.Errorf("UPDATE_REBOOT_TIMER opcode byte: got 0x%02x, want 0x%02x", got[offset], wantOpcode)
+	got := freshLoginStream(t, s, p, cc)
+
+	want := []string{"REBUILD_NORMAL", "CHAT_FILTER_SETTINGS", "UPDATE_IGNORELIST", "IF_CLOSE", "UPDATE_PID", "RESET_CLIENT_VARCACHE", "RESET_ANIMS", "MESSAGE_GAME", "UPDATE_REBOOT_TIMER"}
+	if !slices.Equal(packetNames(got), want) {
+		t.Fatalf("packets:\n got  %v\n want %v", packetNames(got), want)
 	}
-	if got[offset+1] != wantPayload[0] || got[offset+2] != wantPayload[1] {
-		t.Errorf("UPDATE_REBOOT_TIMER payload: got [0x%02x 0x%02x], want [0x%02x 0x%02x]",
-			got[offset+1], got[offset+2], wantPayload[0], wantPayload[1])
+	if timer := got[len(got)-1].payload; !bytes.Equal(timer, []byte{0x00, 0x64}) {
+		t.Errorf("UPDATE_REBOOT_TIMER payload: got % x, want 00 64 (100 ticks)", timer)
 	}
 }
 
 // TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer asserts that no
-// UPDATE_REBOOT_TIMER opcode appears in the stream when shutdownTick == -1.
-// NAI-182 B3.
+// UPDATE_REBOOT_TIMER appears in the stream when shutdownTick == -1.
 func TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
-	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	// shutdownTick defaults to -1 in newTestServer; leave it unchanged.
+	got := freshLoginStream(t, s, p, cc)
 
-	s.playersMu.Lock()
-	s.newPlayers = append(s.newPlayers, p)
-	s.playersMu.Unlock()
-
-	received := drainConn(t, cc)
-	s.processLogins()
-	p.client.flushWrite()
-
-	got := stripLoginReply(t, <-received)
-
-	// Compute the expected UPDATE_REBOOT_TIMER encrypted opcode if it were
-	// sent. We consume 4 ISAAC values for the 4 standard packets first.
-	enc.GetNext() // CHAT_FILTER_SETTINGS
-	enc.GetNext() // UPDATE_PID
-	enc.GetNext() // RESET_CLIENT_VARCACHE
-	enc.GetNext() // RESET_ANIMS
-	forbiddenOpcode := byte((int(gameserver.OpUpdateRebootTimer.Opcode) + int(enc.GetNext())) & 0xff)
-
-	// The stream should be exactly 9 bytes (CFS=4, UPDATE_PID=3, RCV=1, RA=1).
-	// Anything beyond that, including a byte matching the reboot opcode, is a bug.
-	const wantLen = 9
-	if len(got) != wantLen {
-		t.Errorf("stream length: got %d, want %d (no reboot timer packet)", len(got), wantLen)
-	}
-	// Additionally verify no byte in the observed stream matches the forbidden opcode.
-	for i, b := range got {
-		if b == forbiddenOpcode {
-			t.Errorf("byte[%d] matches UPDATE_REBOOT_TIMER encrypted opcode 0x%02x — should not be present",
-				i, forbiddenOpcode)
-		}
+	if slices.Contains(packetNames(got), "UPDATE_REBOOT_TIMER") {
+		t.Errorf("UPDATE_REBOOT_TIMER sent with no shutdown pending: %v", packetNames(got))
 	}
 }
 
-// TestProcessLogins_FreshLogin_EmitsChatFilterSettingsFirst pins that
-// CHAT_FILTER_SETTINGS is the first packet on a fresh-login wire,
-// carrying the player's publicChat/privateChat/tradeDuel triple.
-// NAI-182-D5 T6.
-func TestProcessLogins_FreshLogin_EmitsChatFilterSettingsFirst(t *testing.T) {
+// TestProcessLogins_FreshLogin_ClientReportsReconnecting: a client that
+// logs in with the reconnect opcode but has no player of its own left in the
+// world (its session timed out, or the world restarted) goes through the
+// normal login — TS's `if (player.reconnecting)` block (World.ts:833-863)
+// only takes over an existing session, and with none control falls through
+// to `player.onLogin()` (L942). It gets the fresh-login burst, exactly as
+// above. goscape ran onReconnect for it: no CHAT_FILTER_SETTINGS, no
+// UPDATE_PID, and stats and tabs the client had not asked for.
+func TestProcessLogins_FreshLogin_ClientReportsReconnecting(t *testing.T) {
 	p, cc := newTestPlayer(t)
+	p.reconnecting = true
 	s := newTestServer(t)
-	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	got := freshLoginStream(t, s, p, cc)
 
-	// Direct field writes pre-processLogins are clobbered by fresh-init
-	// for skills/invs/varps. publicChat/privateChat/tradeDuel are NOT
-	// reset by initPlayerVarps; setting here is safe.
-	p.publicChat = 1
-	p.privateChat = 2
-	p.tradeDuel = 0
-
-	s.playersMu.Lock()
-	s.newPlayers = append(s.newPlayers, p)
-	s.playersMu.Unlock()
-
-	received := drainConn(t, cc)
-	s.processLogins()
-	p.client.flushWrite()
-
-	got := stripLoginReply(t, <-received)
-	want := []byte{
-		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
-		0x01, 0x02, 0x00,
+	want := []string{"REBUILD_NORMAL", "CHAT_FILTER_SETTINGS", "UPDATE_IGNORELIST", "IF_CLOSE", "UPDATE_PID", "RESET_CLIENT_VARCACHE", "RESET_ANIMS"}
+	if !slices.Equal(packetNames(got), want) {
+		t.Fatalf("packets:\n got  %v\n want %v", packetNames(got), want)
 	}
-	if len(got) < len(want) {
-		t.Fatalf("wire too short: got %d bytes, want at least %d", len(got), len(want))
-	}
-	for i, b := range want {
-		if got[i] != b {
-			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x", i, got[i], b)
-		}
+	if p.buildArea.shouldRebuild() {
+		t.Error("shouldRebuild after onLogin: got true; processInfo would send a second REBUILD_NORMAL")
 	}
 }
 
-// TestProcessLogins_FreshLogin_ChatFilterDefaults pins that
-// publicChat/privateChat/tradeDuel default to 0 emit `00 00 00` on the wire.
-// NAI-182-D5 T6.
-func TestProcessLogins_FreshLogin_ChatFilterDefaults(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	s := newTestServer(t)
-	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	s.playersMu.Lock()
-	s.newPlayers = append(s.newPlayers, p)
-	s.playersMu.Unlock()
-
-	received := drainConn(t, cc)
-	s.processLogins()
-	p.client.flushWrite()
-
-	got := stripLoginReply(t, <-received)
-	want := []byte{
-		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
-		0x00, 0x00, 0x00,
-	}
-	for i, b := range want {
-		if got[i] != b {
-			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x", i, got[i], b)
+// TestProcessLogins_FreshLogin_ChatFilterSettings pins that
+// CHAT_FILTER_SETTINGS carries the player's publicChat/privateChat/tradeDuel
+// triple, and 00 00 00 by default.
+func TestProcessLogins_FreshLogin_ChatFilterSettings(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		p, cc := newTestPlayer(t)
+		got := freshLoginStream(t, newTestServer(t), p, cc)
+		if got[1].name != "CHAT_FILTER_SETTINGS" || !bytes.Equal(got[1].payload, []byte{0, 0, 0}) {
+			t.Errorf("second packet: got %s % x, want CHAT_FILTER_SETTINGS 00 00 00", got[1].name, got[1].payload)
 		}
-	}
+	})
+	t.Run("set on the player", func(t *testing.T) {
+		p, cc := newTestPlayer(t)
+		// publicChat/privateChat/tradeDuel are not touched by the empty-save
+		// bootstrap; setting them here is safe.
+		p.publicChat = 1
+		p.privateChat = 2
+		p.tradeDuel = 0
+		got := freshLoginStream(t, newTestServer(t), p, cc)
+		if got[1].name != "CHAT_FILTER_SETTINGS" || !bytes.Equal(got[1].payload, []byte{1, 2, 0}) {
+			t.Errorf("second packet: got %s % x, want CHAT_FILTER_SETTINGS 01 02 00", got[1].name, got[1].payload)
+		}
+	})
 }
 
 // TestProcessLogins_FreshLogin_ChatFilterEmitReflectsSAV pins that the
 // fresh-login CHAT_FILTER_SETTINGS emit reflects publicChat/privateChat/
-// tradeDuel restored from the SAV payload via LoadSave (player_save.go:104
-// pack + player_load.go:225-229 unpack, v4+), not the post-construct zero
-// values. processLogins must call LoadSave BEFORE sendChatFilterSettings.
-//
-// Retires DEVIATION-NAI-182-D5-CHAT-FILTER-NO-RESTORE (the marker was
-// authored against the wire-emit ordering before the author noticed that
-// NAI-PLAYERLOADING had already wired SAV round-trip for these fields).
+// tradeDuel restored from the SAV payload via LoadSave (v4+), not the
+// post-construct zero values — and that REBUILD_NORMAL is for the save's
+// position: the save is decoded before anything is sent.
 func TestProcessLogins_FreshLogin_ChatFilterEmitReflectsSAV(t *testing.T) {
 	seed, invTypes := newTestPlayerForLoadSave(t)
 	seed.publicChat = 2
 	seed.privateChat = 1
 	seed.tradeDuel = 3
+	seed.x, seed.z = 2957, 3215
 	sav := seed.Save(invTypes, nil)
 
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	s.invTypes = invTypes
-	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.client.savePayload = sav
+	got := freshLoginStream(t, s, p, cc)
 
-	s.playersMu.Lock()
-	s.newPlayers = append(s.newPlayers, p)
-	s.playersMu.Unlock()
-
-	received := drainConn(t, cc)
-	s.processLogins()
-	p.client.flushWrite()
-
-	got := stripLoginReply(t, <-received)
-	want := []byte{
-		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
-		0x02, 0x01, 0x03,
+	// p2 zoneX (2957 >> 3 = 369), p2 zoneZ (3215 >> 3 = 401), then the four
+	// map squares the 13x13-zone area touches: (45,49) (45,50) (46,49) (46,50).
+	want := rebuildNormalPayload(2957, 3215)
+	if !bytes.Equal(want[:4], []byte{0x01, 0x71, 0x01, 0x91}) || len(want) != 4+4*10 {
+		t.Fatalf("rebuildNormalPayload(2957, 3215): got % x", want)
 	}
-	if len(got) < len(want) {
-		t.Fatalf("wire too short: got %d bytes, want at least %d", len(got), len(want))
+	if got[0].name != "REBUILD_NORMAL" || !bytes.Equal(got[0].payload, want) {
+		t.Errorf("first packet: got %s % x, want REBUILD_NORMAL % x", got[0].name, got[0].payload, want)
 	}
-	for i, b := range want {
-		if got[i] != b {
-			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x", i, got[i], b)
-		}
+	if got[1].name != "CHAT_FILTER_SETTINGS" || !bytes.Equal(got[1].payload, []byte{2, 1, 3}) {
+		t.Errorf("second packet: got %s % x, want CHAT_FILTER_SETTINGS 02 01 03", got[1].name, got[1].payload)
 	}
 }
 

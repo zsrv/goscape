@@ -443,18 +443,8 @@ type Player struct {
 	// bodies (mirroring TS BuildArea.ts:7-94).
 	buildArea *buildArea
 
-	// rebuiltOnce gates buildArea.shouldRebuild's first-build trigger.
-	// TS uses originX=-1 as the implicit first-build sentinel (the
-	// bounds-check `if (player.x < reloadLeftX || ...)` naturally fails
-	// because reloadLeftX = (-1-4)<<3 = -40 when originX = -1), but
-	// Player.originX is already set to a real coord in tick.go's
-	// processLogins loop (anchor for PlayerInfo zone-relative encoding,
-	// which runs in updatePlayers BEFORE rebuildNormal each tick;
-	// NAI-93: rebuildNormal is in processInfo). Reusing originX as the
-	// sentinel would be silently consumed at login. A separate bool
-	// keeps the two roles independent. This is the lone goscape-only
-	// field in the BuildArea concept space; mirrored TS-faithfully in
-	// the buildArea struct above.
+	// rebuiltOnce gates buildArea.shouldRebuild's first-build trigger —
+	// what TS gets from originX starting at -1. See build_area.go.
 	rebuiltOnce bool
 
 	// lastZone is the previously-witnessed packed zone coord

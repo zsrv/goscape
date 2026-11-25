@@ -5,6 +5,7 @@ import (
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
+	"github.com/zsrv/goscape/pkg/script"
 )
 
 // sendUpdatePid writes one UPDATE_PID packet. Mirrors TS
@@ -28,11 +29,89 @@ func sendResetAnims(p *Player) {
 	p.writeOut(gameserver.OpResetAnims, nil)
 }
 
-// onReconnect runs the resync sequence for a reconnecting player.
-// Called from processLogins when p.reconnecting == true. Mirrors TS
-// Player.onReconnect (Player.ts:516-574). LoadSave runs upstream in
-// processLogins (tick.go) before this branch, so resync packets carry
-// restored save state.
+// onLogin is TS Player.onLogin (Player.ts:472-514 @e1dea19f): the packets a
+// player who has just been given a slot is sent, in TS's order, then the
+// [login] script.
+//
+//	REBUILD_NORMAL
+//	CHAT_FILTER_SETTINGS
+//	UPDATE_IGNORELIST([])        only without a friends server
+//	IF_CLOSE
+//	UPDATE_PID
+//	RESET_CLIENT_VARCACHE
+//	VARP_SMALL / VARP_LARGE for every transmitted varp
+//	RESET_ANIMS
+//	whatever the [login] script writes
+//
+// TS's write() puts each packet on the socket as it is called
+// (Player.ts:2161-2167, NetworkPlayer.ts:191-232), so this is the wire
+// order. This pin has no FRIENDLIST_LOADED packet.
+func onLogin(s *Server, p *Player) {
+	// `this.buildArea.rebuildNormal()`. A new player's origin is -1, so the
+	// reload test always fires: REBUILD_NORMAL is the first game packet a
+	// client receives. processInfo calls rebuildNormal again later this
+	// tick and finds nothing to do unless the [login] script moved the
+	// player out of the area.
+	p.buildArea.rebuildNormal()
+
+	sendChatFilterSettings(p, p.publicChat, p.privateChat, p.tradeDuel)
+
+	// "todo: exact order" upstream (Player.ts:489-492):
+	//
+	//	if (!Environment.FRIEND_SERVER) {
+	//	    this.write(new UpdateIgnoreList([]));
+	//	}
+	//
+	// s.friendsClient is non-nil iff FriendsServerEnabled and the client
+	// dialed. goscape used to leave this packet out on the grounds that a
+	// friends server is always there; a world configured without one sends
+	// it, as TS does.
+	if s.friendsClient == nil {
+		sendUpdateIgnoreList(p, nil)
+	}
+
+	// `this.write(new IfClose())` — unconditional, whatever the modal
+	// state.
+	p.writeOut(gameserver.OpIfClose, nil)
+
+	// `new UpdatePid(this.slot)` (Player.ts:495).
+	sendUpdatePid(p, p.slot)
+	sendResetClientVarCache(p)
+	if s.varpTypes != nil {
+		for i, vt := range s.varpTypes.Configs {
+			if vt != nil && vt.Transmit {
+				p.writeVarp(i, p.varps[i])
+			}
+		}
+	}
+	sendResetAnims(p)
+
+	// DEVIATION SEC1-D1: TS has no per-player catch here (a throw reaches
+	// cycle()'s catch and the process exits). goscape contains the panic
+	// to this player: recoverPlayer logs, flags requestLogout and closes
+	// the socket, so one corrupt save/script cannot take the world down.
+	// Closure so the deferred recover runs per player.
+	if s.scriptProvider != nil {
+		func() {
+			defer recoverPlayer(p, "loginTrigger", s.logTick)
+			sf := s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1)
+			s.runScriptFn(sf, p, nil, script.TriggerLogin, true, nil, nil)
+		}()
+	}
+
+	// `this.lastStepX = this.x - 1; this.lastStepZ = this.z;` — an
+	// imaginary previous step from the west, so followX/Z reads a valid
+	// coord before the player takes a first step. A follower's
+	// pathToPathingTarget reads the leader's followX/Z; without this a
+	// stationary just-logged-in leader has (-1, -1) and followers walk
+	// south-west (NAI-174).
+	p.lastStepX = p.x - 1
+	p.lastStepZ = p.z
+}
+
+// onReconnect runs the resync sequence for a player whose session a
+// reconnecting client has just taken over (reconnectPlayer). Mirrors TS
+// Player.onReconnect (Player.ts:516-558 @e1dea19f).
 func onReconnect(s *Server, p *Player) {
 	// (a) RESET_CLIENT_VARCACHE
 	sendResetClientVarCache(p)
@@ -46,9 +125,13 @@ func onReconnect(s *Server, p *Player) {
 		}
 	}
 
-	// (c) buildArea clear + rebuild — already handled by
-	// p.reconnecting==true → shouldRebuild path at player.go:694-696.
-	// No new code; rebuildNormal fires in processInfo this tick.
+	// (c) `this.buildArea.clear(true); this.buildArea.rebuildNormal(true);`
+	// clear(true) is a no-op. rebuildNormal(true) writes REBUILD_NORMAL
+	// here, between the varps and the reboot timer; p.reconnecting (set by
+	// reconnectPlayer) is goscape's `reconnect` argument and is consumed by
+	// the call. goscape used to leave it for processInfo, which put the
+	// packet after everything else the tick wrote.
+	p.buildArea.rebuildNormal()
 
 	// (d) reboot-timer if pending
 	if s.shutdownTick != -1 {
@@ -101,10 +184,8 @@ func onReconnect(s *Server, p *Player) {
 	p.masks |= p.entitymask
 	p.masks |= rsbuf.MaskAppearance
 
-	// (l) force moveSpeed back to INSTANT. Mirrors TS
-	// Player.onReconnect (Player.ts:556 — `this.moveSpeed =
-	// MoveSpeed.INSTANT`). p.tele and p.jump are set upstream in
-	// processLogins (tick.go) before this branch, so the full
-	// TS L556-558 triple is covered.
+	// (l) `this.tele = true; this.jump = true;` (Player.ts:557-558) are
+	// applied by the caller, reconnectPlayer. `this.moveSpeed =
+	// MoveSpeed.INSTANT` (Player.ts:556):
 	p.moveSpeed = MoveSpeedInstant
 }
