@@ -1095,7 +1095,7 @@ func TestGenerateConfigPackIndexes_ScriptPack(t *testing.T) {
 }
 
 // TestPackConfigs_CategoryPackRebuildDropsStaleEntries pins the category
-// index rebuild (validateCategoryPack, PackFile.ts:182-206): on the rebuild
+// index rebuild (validateCategoryPack, PackFile.ts:130-145): on the rebuild
 // branch TS never loads the old pack file, so the saved index is exactly
 // the `category=` crawl. Go used to register the crawl over the loaded
 // file, which kept every old entry beyond the crawl length — a category no

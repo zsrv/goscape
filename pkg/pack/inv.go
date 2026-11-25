@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // parseInvConfigFor returns the per-key=value parser for .inv config
@@ -23,14 +24,14 @@ func parseInvConfigFor(objPack *PackFile) ParseFn {
 	return func(key, value string) (ConfigValue, bool, error) {
 		switch key {
 		case "size":
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid size: %s", value)
 			}
 			if n < 0 || n > 65535 {
-				return nil, true, fmt.Errorf("size out of range [0, 65535]: %d: %w", n, ErrOutOfRange)
+				return nil, true, fmt.Errorf("size out of range [0, 65535]: %v: %w", n, ErrOutOfRange)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		case "scope":
 			switch value {
 			case "shared":

@@ -8,6 +8,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/colorconv"
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // npcStringKeys is the set of keys parsed as raw strings (subject to the
@@ -92,39 +93,38 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 		}
 
 		if _, ok := npcNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
-			ni := int(n)
 			// Range guards (TS NpcConfig.ts:61-87).
 			switch key {
 			case "size":
-				if ni < 0 || ni > 5 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 5 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "resizex", "resizey", "resizez", "resizeh", "resizev":
-				if ni < 0 || ni > 512 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 512 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "wanderrange", "maxrange", "huntrange", "attackrange":
-				if ni < 0 || ni > 32767 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 32767 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "hitpoints", "attack", "strength", "defence", "magic", "ranged":
-				if ni < 0 || ni > 5000 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 5000 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "timer":
-				if ni < 0 || ni > 12000 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 12000 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			case "respawnrate", "regenrate":
-				if ni < 0 || ni > 12000 {
-					return nil, true, fmt.Errorf("%s out of range: %d: %w", key, ni, ErrOutOfRange)
+				if n < 0 || n > 12000 {
+					return nil, true, fmt.Errorf("%s out of range: %v: %w", key, n, ErrOutOfRange)
 				}
 			}
-			return ni, true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 
 		if _, ok := npcBooleanKeys[key]; ok {
