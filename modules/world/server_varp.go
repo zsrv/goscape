@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/script"
@@ -331,11 +332,20 @@ func (w worldVarsView) GetObj(level, x, z, objId, receiverUID int) script.Active
 	return o
 }
 
-// ZoneObjs implements script.WorldVars.ZoneObjs. Reads the zone's Objs
-// slice directly via zoneMap.Get and adapts each *entity.Obj to
-// script.ActiveObj. Mirrors serverLocOps.AllLocsInZone at
-// modules/world/script_loc_ops.go:85-92. Empty zone or out-of-range
-// returns nil/empty. NAI-154.
+// ZoneObjs implements script.WorldVars.ZoneObjs: the objs the TS ObjIterator
+// yields for the zone owning (level, zoneX, zoneZ) — TS
+// ScriptIterators.ts:341-348 iterates
+// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:410-416)
+// is
+//
+//	for (const obj of this.objs.all(reverse)) { if (obj.isValid()) yield obj; }
+//
+// So: REVERSE list order, and only valid objs. Obj.isValid() with no hash64
+// skips the private-reveal check and requires count >= 1 and isActive
+// (Obj.ts:52-62). The filter matters for static objs: Zone.RemoveObj leaves a
+// taken RESPAWN obj in the list (inactive) until it respawns, and this used
+// to hand those to obj_findallzone / obj_findnext — in forward order.
+// Nil zone (off-grid) returns nil. NAI-154.
 func (w worldVarsView) ZoneObjs(level, zoneX, zoneZ int) []script.ActiveObj {
 	if w.s == nil {
 		return nil
@@ -345,7 +355,10 @@ func (w worldVarsView) ZoneObjs(level, zoneX, zoneZ int) []script.ActiveObj {
 		return nil
 	}
 	out := make([]script.ActiveObj, 0, len(z.Objs))
-	for _, o := range z.Objs {
+	for _, o := range slices.Backward(z.Objs) {
+		if o == nil || o.Count < 1 || !o.IsActive {
+			continue
+		}
 		out = append(out, o)
 	}
 	return out
