@@ -213,6 +213,60 @@ func TestNumberOpsJSParity(t *testing.T) {
 	}
 }
 
+// TestRandomNegativeBoundTruncatesTowardZero — at this pin RANDOM is
+// pushInt(nextDouble() * n) with toInt32 truncation (TS NumberOps.ts:27-30
+// @e1dea19f). For n < 0 the product lies in (n, 0] and truncates toward
+// zero, so the result is uniform over {n+1, ..., 0}.
+func TestRandomNegativeBoundTruncatesTowardZero(t *testing.T) {
+	seen := map[int]bool{}
+	for range 400 {
+		got := runSingleOp(t, OpRandom, []int{-5})
+		if got < -4 || got > 0 {
+			t.Errorf("OpRandom(-5): got %d, want [-4..0] (nextDouble()*-5 truncated toward zero)", got)
+		}
+		seen[got] = true
+	}
+	if !seen[-4] || !seen[0] {
+		t.Errorf("OpRandom(-5) over 400 draws never produced both ends of [-4..0]: %v", seen)
+	}
+	if got := runSingleOp(t, OpRandom, []int{-1}); got != 0 {
+		t.Errorf("OpRandom(-1): got %d, want 0 (nextDouble()*-1 ∈ (-1,0] truncates to 0)", got)
+	}
+}
+
+// TestRandomZeroBoundPushesZero — random(0) → nextDouble()*0 → 0.
+func TestRandomZeroBoundPushesZero(t *testing.T) {
+	if got := runSingleOp(t, OpRandom, []int{0}); got != 0 {
+		t.Errorf("OpRandom(0): got %d, want 0 (nextDouble()*0)", got)
+	}
+}
+
+// TestRandomIncNegativeBoundTruncatesTowardZero — randominc(n) pushes
+// toInt32(nextDouble() * (n+1)) (TS NumberOps.ts:32-35 @e1dea19f); n <= -2
+// yields a negative bound, uniform over {n+2..0}.
+func TestRandomIncNegativeBoundTruncatesTowardZero(t *testing.T) {
+	for range 100 {
+		got := runSingleOp(t, OpRandomInc, []int{-6})
+		if got < -4 || got > 0 {
+			t.Errorf("OpRandomInc(-6): got %d, want [-4..0] (nextDouble()*-5 truncated)", got)
+		}
+	}
+	if got := runSingleOp(t, OpRandomInc, []int{-2}); got != 0 {
+		t.Errorf("OpRandomInc(-2): got %d, want 0 (nextDouble()*-1 truncates to 0)", got)
+	}
+}
+
+// TestRandomIncBoundaryPushesZero — randominc(-1) → nextDouble()*0 → 0;
+// randominc(0) → toInt32(nextDouble()*1) → 0.
+func TestRandomIncBoundaryPushesZero(t *testing.T) {
+	if got := runSingleOp(t, OpRandomInc, []int{-1}); got != 0 {
+		t.Errorf("OpRandomInc(-1): got %d, want 0 (nextDouble()*0)", got)
+	}
+	if got := runSingleOp(t, OpRandomInc, []int{0}); got != 0 {
+		t.Errorf("OpRandomInc(0): got %d, want 0 (toInt32(nextDouble()*1))", got)
+	}
+}
+
 func TestRandomInRange(t *testing.T) {
 	for range 100 {
 		got := runSingleOp(t, OpRandom, []int{10})

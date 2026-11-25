@@ -371,24 +371,46 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 }
 
 // -- Random --
+//
+// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape uses
+// math/rand/v2 — sequences differ but the distribution contract is the same.
+// At this pin (TS NumberOps.ts:27-35 @e1dea19f) RANDOM and RANDOMINC go
+// through nextDouble, with no bound guard:
+//
+//	[ScriptOpcode.RANDOM]:    state.pushInt(JavaRandom.nextDouble() * n);
+//	[ScriptOpcode.RANDOMINC]: state.pushInt(JavaRandom.nextDouble() * (n + 1));
+//
+// pushInt coerces via toInt32 (truncation toward zero), so:
+//   - bound > 0: uniform over [0, bound) — same as rand.IntN(bound).
+//   - bound == 0: always 0.
+//   - bound < 0: nextDouble()*bound ∈ (bound, 0], truncated toward zero —
+//     uniform over {bound+1, ..., 0}, i.e. -rand.IntN(-bound).
+//
+// goscape pushed 0 for every non-positive bound, which is the 244 pin's
+// `nextInt(Math.max(0, n))`, not this pin's arithmetic.
+
+// randTruncDouble mirrors TS `toInt32(nextDouble() * bound)` for any sign
+// of bound (see the block comment above).
+func randTruncDouble(bound int) int {
+	switch {
+	case bound > 0:
+		return rand.IntN(bound)
+	case bound < 0:
+		return -rand.IntN(-bound)
+	default:
+		return 0
+	}
+}
 
 func handleRandom(s *ScriptState) error {
 	n := s.PopInt()
-	if n <= 0 {
-		s.PushInt(0)
-		return nil
-	}
-	s.PushInt(rand.IntN(n))
+	s.PushInt(randTruncDouble(n))
 	return nil
 }
 
 func handleRandomInc(s *ScriptState) error {
 	n := s.PopInt()
-	if n < 0 {
-		s.PushInt(0)
-		return nil
-	}
-	s.PushInt(rand.IntN(n + 1))
+	s.PushInt(randTruncDouble(n + 1))
 	return nil
 }
 
