@@ -10,38 +10,39 @@ import (
 
 var errNpcsFull = errors.New("npc registry full")
 
-// spawnBootNpc is the 244-faithful single-spawn step for the boot-time NPC
-// pass. It mirrors TS GameMap.loadNpcs at 9aadcec4:131-134, where Npc
-// construction (consuming World.getNextNid()) is hoisted ABOVE the members
-// gate — so on a non-members world a nid is consumed for each members-only
-// NPC in the list, producing gaps in the F2P nid sequence that keep it
-// identical to the members-world sequence.
+// spawnBootNpc is the single-spawn step for the boot-time NPC pass. It
+// mirrors TS GameMap.loadNpcs (GameMap.ts:125-134 @9aadcec4), where the Npc
+// is constructed — with World.getNextNid() — ABOVE the members gate and only
+// handed to World.addNpc when the gate passes.
+//
+// getNextNid() is EntityList.next (EntityList.ts:22-35): a search for the
+// first free id after lastUsedIndex with no side effect. Only set(), reached
+// through addNpc, moves lastUsedIndex. A members-only NPC skipped on a
+// non-members world therefore does NOT use up its nid: the next spawn is
+// offered the same one, and the F2P nid sequence has no gaps. (An earlier
+// version of this helper burned a nid per skipped NPC; that followed from
+// goscape's old forward-only cursor, not from TS.)
 //
 // Contract:
 //   - typ nil-check must be done by the caller BEFORE calling (TS
-//     printFatalError+continue at :126-129 fires before `new Npc`; a nil
-//     typ must not consume a nid).
-//   - allocNpcSlot() is called unconditionally — nid consumed even if the
-//     members gate rejects the NPC (matching TS: Npc constructed with
-//     getNextNid() then not passed to addNpc).
+//     printFatalError+continue at :126-129 fires before `new Npc`).
 //   - Returns (nil, errNpcsFull) when the registry is full; callers must
-//     break the spawn loop on a non-nil error.
-//   - Returns (nil, nil) when the members gate rejects the NPC (nid burned,
-//     no Npc registered); callers should continue.
+//     break the spawn loop on a non-nil error. (TS getNextNid() throws
+//     before the members gate, so this is checked first here too.)
+//   - Returns (nil, nil) when the members gate rejects the NPC (nothing
+//     registered, nid still free); callers should continue.
 //   - Returns (n, nil) on success: NPC is registered and ready.
 //
 // [gamemap-2]
 func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, worldMembers bool) (*Npc, error) {
-	// 244 hoist: allocate nid BEFORE the members gate (TS GameMap.ts:131
-	// at pin 9aadcec4 — `new Npc(..., World.getNextNid(), ...)` above the
-	// `if ((npcType.members && this.members) || !npcType.members)` check).
+	// TS GameMap.ts:131 — `new Npc(..., World.getNextNid(), ...)` runs above
+	// the `if ((npcType.members && this.members) || !npcType.members)` check.
 	nid := s.allocNpcSlot()
 	if nid < 0 {
 		return nil, errNpcsFull
 	}
 	if !shouldSpawnNpc(typ, worldMembers) {
-		// Nid consumed but NPC discarded — F2P worlds burn a nid per skipped
-		// members NPC, keeping nid sequences identical across world types.
+		// Not registered, so the nid stays free for the next spawn.
 		return nil, nil
 	}
 	n := NewNpc(nid, typeID, x, z, level, typ)
@@ -50,7 +51,7 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 	// addNpc to overwrite nid/uid after slot allocation (NAI-150). No
 	// overwrite needed here.
 	n.server = s
-	s.npcs[nid] = n
+	s.registerNpcSlot(nid, n)
 	s.npcLoop = append(s.npcLoop, n)
 	if s.rsbuf != nil {
 		s.rsbuf.AddNpc(int32(n.nid), int32(n.typeId))
@@ -63,19 +64,48 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 	return n, nil
 }
 
-// allocNpcSlot returns a free nid (1..8191). Returns -1 if full.
+// npcListSize is the number of NPC ids, 0..npcListSize-1. TS
+// Environment.NODE_MAX_NPCS (util/Environment.ts:60 @9aadcec4) = 8191, the
+// size of World.npcs (`new NpcList(World.NPCS)`), so the highest nid is 8190.
+// It is one less than the 13-bit id space on purpose: 8191 is the NPC_INFO
+// "no more NPCs" terminator (rsbuf.NpcTerminator) and must never be a live nid.
+const npcListSize = 8191
+
+// allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
+// TS EntityList.next (entity/EntityList.ts:22-35) for NpcList (indexPadding 0):
+//
+//	for (index = lastUsedIndex + 1; index < length; index++) if free → return
+//	for (index = indexPadding;      index < start;  index++) if free → return
+//	throw 'no space'
+//
+// so ids are handed out upwards from the one after the most recently
+// REGISTERED id, wrapping round to 0. lastUsedIndex starts at 0, which makes
+// the first id 1; id 0 is only reached after the search wraps.
+//
+// goscape used to hand out 1..8191: it could allocate the terminator value —
+// after enough cumulative spawns on a long-running world one NPC got nid
+// 8191, which a client reads as end-of-list, dropping that NPC and every add
+// after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
-	for offset := range len(s.npcs) - 1 {
-		i := max(s.nextNpcSlot+offset, 1)
-		if i >= len(s.npcs) {
-			i = (i % (len(s.npcs) - 1)) + 1
-		}
+	start := s.lastUsedNpcSlot + 1
+	for i := start; i < npcListSize; i++ {
 		if s.npcs[i] == nil {
-			s.nextNpcSlot = max((i+1)%len(s.npcs), 1)
+			return i
+		}
+	}
+	for i := 0; i < start && i < npcListSize; i++ {
+		if s.npcs[i] == nil {
 			return i
 		}
 	}
 	return -1
+}
+
+// registerNpcSlot records n under nid. TS EntityList.set: storing the entity
+// is what moves lastUsedIndex (`this.lastUsedIndex = id`).
+func (s *Server) registerNpcSlot(nid int, n *Npc) {
+	s.npcs[nid] = n
+	s.lastUsedNpcSlot = nid
 }
 
 // addNpc registers n in the world. Mirrors TS World.addNpc at
@@ -105,7 +135,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		// breaking PROJANIM_NPC and FindNpcByUID for the entire NPC set.
 		n.uid = (n.typeId << 16) | n.nid
 		n.server = s
-		s.npcs[nid] = n
+		s.registerNpcSlot(nid, n)
 		s.npcLoop = append(s.npcLoop, n)
 		// TS World.addNpc at World.ts:1259-1262 calls rsbuf.addNpc
 		// ONLY inside the firstSpawn branch (paired with this.npcs.set).

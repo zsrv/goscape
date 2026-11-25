@@ -253,7 +253,9 @@ type Server struct {
 	npcs          [8192]*Npc
 	npcLoop       []*Npc
 	npcEventQueue []NpcEventRequest
-	nextNpcSlot   int
+	// lastUsedNpcSlot is the most recently registered nid (TS
+	// EntityList.lastUsedIndex); allocNpcSlot searches upwards from the next.
+	lastUsedNpcSlot int
 
 	// worldScriptQueue holds scripts suspended to the world tick. Each
 	// entry awaits its delay countdown, then re-enters ScriptRunner
