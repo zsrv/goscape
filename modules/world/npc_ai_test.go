@@ -173,6 +173,9 @@ func TestWanderMode_ZeroRange_DisplacedNpc_QueuesSpawnReturn(t *testing.T) {
 		n.z = n.startZ
 		n.waypointIndex = -1
 		n.wanderCounter = 0
+		// The end-of-tick reset: default speed back (a fresh npc is INSTANT
+		// and does not walk), walkDir cleared so this tick may step.
+		n.resetPathingEntity()
 		n.wanderMode(s)
 		// Hit signal: NPC returned to spawn this tick. wanderMode's
 		// updateMovement (with nil gamemap, test-fixture path at

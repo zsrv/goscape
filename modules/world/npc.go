@@ -72,7 +72,10 @@ type Npc struct {
 	// PathingEntity — NPCs read NpcType.moverestrict live (blockWalkFlag /
 	// getCollisionStrategy / updateMovement / wanderMode all consult n.typ),
 	// players are always NORMAL.
-	moveSpeed       MoveSpeed
+	moveSpeed MoveSpeed
+	// lastCrawl is TS PathingEntity.lastCrawl (PathingEntity.ts:54
+	// @2e3bcf43): the alternate-tick toggle of the CRAWL speed.
+	lastCrawl       bool
 	moveStrategy    MoveStrategy
 	walkDir, runDir int
 	waypointIndex   int

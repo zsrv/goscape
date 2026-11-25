@@ -152,6 +152,9 @@ func playerModeFixture(t *testing.T) (*Server, *Npc, *Player) {
 	}
 	n := NewNpc(1, 0, 3094, 3106, 0, typ)
 	n.server = s
+	// Past its first tick: a new npc's speed is INSTANT, and it does not
+	// walk until the end-of-tick reset has given it its default.
+	n.moveSpeed = MoveSpeedWalk
 	p := addPlayerToServer(t, s, 1, 3094, 3106, 0)
 	p.active = true // required for Player.IsValid() → validateTarget Gate 4
 	return s, n, p
@@ -297,8 +300,8 @@ func TestPlayerFollowQueuesWaypointAtTarget(t *testing.T) {
 
 // TestPlayerFollowAdvancesOneTile — NAI-13 Task 5.
 // Proves updateMovement actually runs (not just pathToTarget). After one
-// tick the NPC should be one tile closer to the player (typ.MoveSpeed
-// defaults to Instant/Walk = 1 step/tick via NpcType.MoveRestrict).
+// tick the NPC should be one tile closer to the player (an npc walks: one
+// step per tick).
 func TestPlayerFollowAdvancesOneTile(t *testing.T) {
 	s, n, p := playerModeFixture(t)
 	n.x, n.z = 3094, 3106
