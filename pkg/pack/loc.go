@@ -7,6 +7,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/colorconv"
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // LocShapeSuffix maps a shape number (the TS enum's *value*) to the
@@ -119,11 +120,11 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 		}
 
 		if _, ok := locNumberKeys[key]; ok {
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
+			n, ok := parseConfigNumber(value)
+			if !ok {
 				return nil, true, fmt.Errorf("invalid number for %s: %s: %w", key, value, ErrInvalidNumber)
 			}
-			return int(n), true, nil
+			return jsnum.ToInt(n), true, nil
 		}
 
 		if _, ok := locBooleanKeys[key]; ok {
