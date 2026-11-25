@@ -2980,3 +2980,69 @@ func TestSetInteractionLoc_FaceSquareUsesTSFineScale(t *testing.T) {
 		t.Errorf("masks: MaskFaceCoord bit not set after SetInteraction with engine loc click")
 	}
 }
+
+// TestProcessInteraction_NoTarget_WalkingPlayerFiresWalktrigger pins the part
+// of TS Player.processInteraction that does not depend on having a target
+// (Player.ts:1227-1235 @e1dea19f):
+//
+//	if (!interacted) {
+//	    this.pathToPathingTarget();
+//	    if (this.hasWaypoints() && this.canAccess()) { this.processWalktrigger(); }
+//	    ...
+//
+// The freeze/stun/bind scripts set a walktrigger on their victim and rely on
+// it firing next tick to stop them. goscape returned early for a player with
+// no interaction target, so a victim who was merely walking kept going until
+// their next click.
+func TestProcessInteraction_NoTarget_WalkingPlayerFiresWalktrigger(t *testing.T) {
+	newFixture := func(t *testing.T) (*Server, *Player) {
+		s := newTestServer(t)
+		s.scriptProvider = script.NewProvider()
+		s.scriptProvider.RegisterAt(42, &script.ScriptFile{
+			Name:             "[walktrigger,frozen]",
+			Opcodes:          []script.Opcode{script.OpReturn},
+			IntOperands:      []int32{0},
+			StringOperands:   []string{""},
+			InstructionCount: 1,
+		})
+		p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
+		t.Cleanup(wait)
+		return s, p
+	}
+
+	t.Run("walking, no target: fires", func(t *testing.T) {
+		_, p := newFixture(t)
+		p.queueWaypoint(105, 100) // mid-walk
+		p.walktrigger = 42
+
+		p.processInteractionPreMove()
+
+		if p.walktrigger != -1 {
+			t.Errorf("walktrigger: got %d, want -1 (fired for a target-less walking player)", p.walktrigger)
+		}
+	})
+
+	t.Run("standing still, no target: does not fire", func(t *testing.T) {
+		_, p := newFixture(t)
+		p.walktrigger = 42 // no waypoints
+
+		p.processInteractionPreMove()
+
+		if p.walktrigger != 42 {
+			t.Errorf("walktrigger: got %d, want 42 (hasWaypoints() is false)", p.walktrigger)
+		}
+	})
+
+	t.Run("walking but delayed: does not fire", func(t *testing.T) {
+		_, p := newFixture(t)
+		p.queueWaypoint(105, 100)
+		p.walktrigger = 42
+		p.delayed = true // canAccess() false
+
+		p.processInteractionPreMove()
+
+		if p.walktrigger != 42 {
+			t.Errorf("walktrigger: got %d, want 42 (canAccess() is false)", p.walktrigger)
+		}
+	})
+}
