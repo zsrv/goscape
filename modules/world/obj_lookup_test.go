@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -152,5 +153,36 @@ func TestGetObjOfReceiver_SkipsInvalidObjs(t *testing.T) {
 	z.Objs = append(z.Objs, healthy)
 	if got := s.getObjOfReceiver(0, 3200, 3200, 44, 5); got != healthy {
 		t.Errorf("getObjOfReceiver dropped a healthy merge target: got %v, want %v", got, healthy)
+	}
+}
+
+// TestZoneObjs_ReverseOrderValidOnly pins worldVarsView.ZoneObjs — the source
+// of obj_findallzone / obj_findnext — to TS Zone.getAllObjsSafe(true)
+// (Zone.ts:411-417): the zone's objs in REVERSE list order, skipping any that
+// fail Obj.isValid() (inactive, or count < 1). A taken static obj stays in
+// the zone's list, inactive, until it respawns; it must not be yielded.
+func TestZoneObjs_ReverseOrderValidOnly(t *testing.T) {
+	s := newTestServer(t)
+	s.zoneMap = zone.NewZoneMap()
+	zn := s.zoneMap.Get(0, 3200, 3200)
+	mk := func(typ, count int, active bool) *entitypkg.Obj {
+		o := entitypkg.NewObj(0, 3200, 3200, entitypkg.LifecycleRespawn, typ, count)
+		o.IsActive = active
+		zn.Objs = append(zn.Objs, o)
+		return o
+	}
+	first := mk(1, 1, true)
+	mk(2, 1, false) // taken static obj awaiting respawn
+	mk(3, 0, true)  // depleted
+	last := mk(4, 5, true)
+
+	got := worldVarsView{s: s}.ZoneObjs(0, 3200, 3200)
+
+	if len(got) != 2 {
+		t.Fatalf("ZoneObjs: got %d objs, want 2 (inactive and depleted objs are not yielded)", len(got))
+	}
+	if got[0] != script.ActiveObj(last) || got[1] != script.ActiveObj(first) {
+		t.Errorf("ZoneObjs order: got types [%d %d], want [4 1] (reverse list order)",
+			got[0].ObjType(), got[1].ObjType())
 	}
 }
