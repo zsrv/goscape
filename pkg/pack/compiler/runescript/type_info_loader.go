@@ -2,6 +2,7 @@
 package runescript
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +48,10 @@ func (l *CompilerTypeInfoLoader) Load(table *symbol.SymbolTable, c symbol.Compil
 		if err != nil {
 			return err
 		}
-		subTypes := resolveVartype(l.Symbols.Vartype[key], c)
+		subTypes, err := resolveVartype(l.Symbols.Vartype[key], c)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 		t := l.TypeSupplier(subTypes)
 		sym, err := symbol.AddBasic(table, t, name, false)
 		if err != nil {
@@ -77,7 +81,10 @@ func (l *CompilerTypeInfoProtectedLoader) Load(table *symbol.SymbolTable, c symb
 		if err != nil {
 			return err
 		}
-		subTypes := resolveVartype(l.Symbols.Vartype[key], c)
+		subTypes, err := resolveVartype(l.Symbols.Vartype[key], c)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 		isProtected := l.Symbols.Protect[key]
 		t := l.TypeSupplier(subTypes)
 		sym, err := symbol.AddBasic(table, t, name, isProtected)
@@ -89,26 +96,43 @@ func (l *CompilerTypeInfoProtectedLoader) Load(table *symbol.SymbolTable, c symb
 	return nil
 }
 
-// resolveVartype handles TS L19-24: comma-separated type names become a
-// TupleType (via typ.TupleFromList which collapses 0→MetaUnit, 1→element,
-// 2+→TupleType). Missing/empty vartype → MetaUnit. Unknown name → MetaError.
+// resolveVartype handles TS CompilerTypeInfoLoader.ts:26-30:
+// comma-separated type names become a TupleType (via typ.TupleFromList,
+// which collapses 0→MetaUnit, 1→element, 2+→TupleType). A missing/empty
+// vartype is MetaUnit.
+//
+// (File and line references here are to the RuneScriptTS port of the
+// compiler. This pin compiles with the RuneScriptKt 26 jar, whose
+// TsvSymbolLoader.load calls the same throwing TypeManager.find: a param.sym
+// line whose type is 'unknown' ends the run with "Unable to find type:
+// 'unknown'".)
+//
+// A name that is not a registered type is an error. TS resolves each name
+// with `compiler.types.find(typeName) ?? MetaType.Error`, but
+// TypeManager.find (TypeManager.ts:91-95) throws "Unable to find type:
+// '<name>'." rather than returning null, so the `?? MetaType.Error` never
+// applies and the build stops. That is what happens for a param, varp,
+// varn, vars or dbtable column whose ScriptVarType has no compiler type
+// name: ParamType.getType() and ScriptVarType.getType() return 'unknown'
+// for those (e.g. a .param with type=dbrow, npc_stat or varp). Go used to
+// substitute MetaError here and compile on.
 //
 // allowArray=false on FindOrNil: the TS vartype tokens are bare type names,
 // never with an "array" suffix.
-func resolveVartype(vartype string, c symbol.CompilerContext) typ.Type {
+func resolveVartype(vartype string, c symbol.CompilerContext) (typ.Type, error) {
 	if vartype == "" {
-		return typ.MetaUnit
+		return typ.MetaUnit, nil
 	}
 	parts := strings.Split(vartype, ",")
 	children := make([]typ.Type, len(parts))
 	for i, tn := range parts {
 		t := c.Types().FindOrNil(tn, false)
 		if t == nil {
-			t = typ.MetaError
+			return nil, fmt.Errorf("unable to find type: '%s'", tn)
 		}
 		children[i] = t
 	}
-	return typ.TupleFromList(children)
+	return typ.TupleFromList(children), nil
 }
 
 // sortedStringKeys returns keys in lex order. Used for the constant loader
