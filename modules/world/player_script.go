@@ -42,7 +42,13 @@ type playerQueueRequest struct {
 	IntArgs    []int
 	StringArgs []string
 	Type       script.PlayerQueueType
+
+	// seq identifies this entry across slice mutations for linkListWalk
+	// (the TS LinkList node identity). Assigned at enqueue; 0 = unassigned.
+	seq uint64
 }
+
+func playerQueueSeq(r *playerQueueRequest) *uint64 { return &r.seq }
 
 // SetDelayed marks the player as suspended for `ticks` ticks starting
 // next tick, per the P_DELAY opcode contract: the player resumes at
@@ -80,6 +86,7 @@ func (p *Player) EnqueueScriptFile(sf *script.ScriptFile, delay int, intArgs []i
 		IntArgs:    intArgs,
 		StringArgs: stringArgs,
 		Type:       qtype,
+		seq:        nextLinkSeq(),
 	}
 	if qtype == script.QueueEngine {
 		// NAI-144: TS Player.ts:823-826 — ENGINE entries land in the

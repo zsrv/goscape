@@ -56,4 +56,8 @@ type NpcQueueRequest struct {
 	Trigger ServerTriggerType
 	Delay   int
 	LastInt int
+
+	// Seq identifies this entry across slice mutations (the TS LinkList
+	// node identity); the world's queue walk assigns it. 0 = unassigned.
+	Seq uint64
 }
