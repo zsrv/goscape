@@ -2,6 +2,7 @@ package rsbuf
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -9,7 +10,7 @@ import (
 // ComputeNpc with sentinel defaults (same level=0, x=3200, z=3200 as the
 // local player, active=true, RunDir=-1, WalkDir=-1, Masks=0). An optional
 // modify callback may mutate the *Npc directly after ComputeNpc so that
-// individual tests can set Tele, NID, Observers, etc.
+// individual tests can set Tele, NID, Observers, Masks, etc.
 func setupNpc(b *Buf, nid, ntype int32, modify func(n *Npc)) {
 	b.AddNpc(nid, ntype)
 	b.ComputeNpc(
@@ -30,6 +31,9 @@ func setupNpc(b *Buf, nid, ntype int32, modify func(n *Npc)) {
 	)
 	if modify != nil {
 		modify(b.npcs[nid])
+		// modify may have set masks: encode their payloads, as ComputeNpc
+		// would have.
+		b.npcRenderer.computeInfo(b.npcs[nid])
 	}
 }
 
@@ -67,8 +71,7 @@ func TestNpcInfo_Encode_Empty(t *testing.T) {
 		-1, -1, -1, // exactMoveStart, exactMoveEnd, exactMoveDirection
 	)
 
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// Skeleton: writeNpcs emits PBit(8, 0) → 8 bits exactly → 1 byte after AccessBytes.
 	// writeNewNpcs is a no-op; updates buffer empty; no terminator.
@@ -92,8 +95,7 @@ func TestNpcInfo_TrackedNpc_Idle(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// PBit(8,1)+PBit(1,0) = 9 bits → 2 bytes: 00000001 0_______
 	// byte 0 = 0x01; byte 1 = 0x00
@@ -122,8 +124,7 @@ func TestNpcInfo_TrackedNpc_Walk(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// PBit(8,1)+PBit(1,1)+PBit(2,1)+PBit(3,2)+PBit(1,0) = 15 bits → 2 bytes.
 	// bits: 00000001 1 01 010 0 → 00000001 10101000 = 0x01 0xa8
@@ -153,8 +154,7 @@ func TestNpcInfo_TrackedNpc_Run(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// PBit(8,1)+PBit(1,1)+PBit(2,2)+PBit(3,2)+PBit(3,4)+PBit(1,0) = 18 bits → 3 bytes.
 	// bits: 00000001 1 10 010 100 0 → 00000001 11001010 0_______
@@ -168,39 +168,32 @@ func TestNpcInfo_TrackedNpc_Run(t *testing.T) {
 }
 
 // TestNpcInfo_TrackedNpc_Extend pins the extend-only branch: RunDir=-1,
-// WalkDir=-1, but renderer has non-empty high-def payload for this NPC.
-// writeNpcs emits: PBit(8,1)+PBit(1,1)+PBit(2,0) = 11 bits, then
-// (NAI-31 Bundle 3) Encode emits the 14-bit 16383 terminator (254 wire:
-// rsbuf crate 304955d5 widened NPC ids 13→14 bits) because
-// ni.updates.Data is non-empty, then after AccessBytes the update byte
-// 0xab is appended → 5 bytes total.
+// WalkDir=-1, but the npc has an update block this tick (an anim).
+// writeNpcs emits PBit(8,1)+PBit(1,1)+PBit(2,0) = 11 bits, Encode adds the
+// 14-bit 16383 terminator because a block follows, and after AccessBytes
+// comes the block: mask 0x02, anim 0x1234, delay 5. The bytes are what
+// Engine-TS's rsbuf produces for the same state.
 func TestNpcInfo_TrackedNpc_Extend(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
-	setupNpc(b, 7, 100, nil)
+	setupNpc(b, 7, 100, func(n *Npc) {
+		n.Masks = NpcMaskAnim
+		n.AnimID = 0x1234
+		n.AnimDelay = 5
+	})
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	// Seed high-def directly (renderer-internals reach-around, same pattern
-	// as TestPlayerInfo_TrackedOther_Extend using r.highDef[2]).
-	r.npcHighDef[7] = []byte{0xab}
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
-	out := ni.Encode(b, 1, 0, 0, false, r)
-
-	// Bit layout after NAI-31 Bundle 3 (terminator widened to 14 bits at 254):
 	//   bits 0-7:   PBit(8,1)              → byte 0 = 0x01
 	//   bits 8-10:  PBit(1,1)+PBit(2,0)    → "100"
 	//   bits 11-24: PBit(14,16383)         → 14 ones (terminator)
-	//   AccessBytes pads to bit 32 (byte 4 boundary)
-	//   byte 4:     P1(0xab)               → 0xab
-	// byte 1 = "100 11111" = 0x9F; byte 2 = 11111111 = 0xFF;
-	// byte 3 = "1 0000000" = 0x80 (last terminator bit + 7-bit pad); byte 4 = 0xab.
-	if len(out) != 5 {
-		t.Fatalf("tracked-extend: got %d bytes, want 5; bytes: % x", len(out), out)
-	}
-	if out[0] != 0x01 || out[1] != 0x9F || out[2] != 0xFF || out[3] != 0x80 || out[4] != 0xab {
-		t.Errorf("tracked-extend: got % x, want 01 9f ff 80 ab", out)
+	//   AccessBytes pads to byte 4
+	//   bytes 4-7:  02 12 34 05
+	want := []byte{0x01, 0x9f, 0xff, 0x80, 0x02, 0x12, 0x34, 0x05}
+	if !bytes.Equal(out, want) {
+		t.Errorf("tracked-extend: got % x, want % x", out, want)
 	}
 }
 
@@ -230,8 +223,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseSlotEmpty(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// Remove-leaf must appear (no panic even with nil slot).
 	if !removeLeafInOutput(out) {
@@ -256,8 +248,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseNidSentinel(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("NID=-1 remove: expected remove-leaf in output % x", out)
@@ -292,8 +283,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseTele(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// The remove-leaf must appear in the output (writeNpcs emits it first).
 	if !removeLeafInOutput(out) {
@@ -325,8 +315,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseLevelMismatch(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("level-mismatch remove: expected remove-leaf in output % x", out)
@@ -357,8 +346,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseOutOfDistance(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("out-of-distance remove: expected remove-leaf in output % x", out)
@@ -389,8 +377,7 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseInactive(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !removeLeafInOutput(out) {
 		t.Errorf("inactive remove: expected remove-leaf in output % x", out)
@@ -428,8 +415,7 @@ func TestNpcInfo_NewNpcs_DiscoversAndAdds(t *testing.T) {
 	setupNpc(b, 7, 100, nil)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// nid 7 must be in tracking set after Encode.
 	if !b.PlayerForTest(1).Build.Npcs.Contains(7) {
@@ -470,8 +456,7 @@ func TestNpcInfo_NewNpcs_RespectsPreferredCap(t *testing.T) {
 	}
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	ni.Encode(b, 1, 0, 0, false, r)
+	ni.Encode(b, 0, 1, 0, 0, false)
 
 	got := b.PlayerForTest(1).Build.Npcs.Len()
 	// GetNearbyNpcs caps at preferredNpcs (255) regardless of how many are
@@ -481,55 +466,40 @@ func TestNpcInfo_NewNpcs_RespectsPreferredCap(t *testing.T) {
 	}
 }
 
-// TestNpcInfo_NewNpcs_ByteBudgetOverflow_EmitsTerminator: 1 NPC near self
-// with a huge npcLowDef payload (5000 bytes). fits(36, 5000) returns false
-// because (8+36+7)/8 + 0 + 5000 = 5006 > maxNpcInfoBytes (4997). The loop
-// must emit the 14-bit 16383 terminator and return without adding nid.
+// TestNpcInfo_NewNpcs_ByteBudgetOverflow_Stops: when an npc does not fit the
+// budget the loop returns without adding it and without writing anything
+// (TS rsbuf/info.ts:350-352 `if (!this.fits(...)) return;`). No block was
+// written, so Encode writes no terminator either: the packet is the count
+// byte alone.
 //
-// Output layout after Encode:
-//
-//	byte 0:      0x00       — PBit(8,0), count=0 (no tracked NPCs)
-//	bits 8-21:   16383 = 0x3FFF — 14-bit terminator
-//	bit-pad to byte boundary (2 bits of zero)
-//
-// 16383 in 14 bits MSB-first: 11111111111111.
-// Packed into bytes 1-2: bit8..bit15 = 11111111 = 0xFF,
-//
-//	bit16..bit21 = 111111 and 2 padding bits = 111111_00 = 0xFC.
-func TestNpcInfo_NewNpcs_ByteBudgetOverflow_EmitsTerminator(t *testing.T) {
+// This test used to pin a 14-bit terminator written by the loop itself on
+// overflow. TS has no such write; with a block already queued the packet
+// then carried the terminator twice. TestTSParityCases/npc-budget-stop
+// pins the bytes of that case against TS.
+func TestNpcInfo_NewNpcs_ByteBudgetOverflow_Stops(t *testing.T) {
 	const nid = int32(7)
 	b := New()
 	setupLocalPlayer(b, 1, nil)
 	setupNpc(b, nid, 100, nil)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	// Inject a huge low-def payload directly (same-package reach-around,
-	// matching the T3.3 Extend test pattern with r.npcHighDef[7]).
-	r.npcLowDef[nid] = make([]byte, 5000)
+	// pos 4991: ((8+36+7)>>3) + (4991+1) + 0 = 4998 > 4997.
+	out := ni.Encode(b, 4991, 1, 0, 0, false)
 
-	out := ni.Encode(b, 1, 0, 0, false, r)
-
-	// nid must NOT be in tracking set — terminator fired before insert.
 	if b.PlayerForTest(1).Build.Npcs.Contains(nid) {
-		t.Error("ByteBudgetOverflow: nid 7 should NOT be in tracking set (terminator fired)")
+		t.Error("ByteBudgetOverflow: nid 7 should NOT be in tracking set")
 	}
-	// Observers must NOT be incremented — terminator fired before increment.
 	if got := b.NpcForTest(nid).Observers; got != 0 {
 		t.Errorf("ByteBudgetOverflow: Observers = %d, want 0 (not incremented)", got)
 	}
-	// Output must be at least 3 bytes: byte[0]=0x00, byte[1]=0xFF, byte[2]=0xFC.
-	if len(out) < 3 {
-		t.Fatalf("ByteBudgetOverflow: got %d bytes, want >= 3; bytes: % x", len(out), out)
+	if want := []byte{0x00}; !bytes.Equal(out, want) {
+		t.Errorf("ByteBudgetOverflow: got % x, want % x (count only, no terminator)", out, want)
 	}
-	if out[0] != 0x00 {
-		t.Errorf("ByteBudgetOverflow: byte[0] = 0x%02x, want 0x00", out[0])
-	}
-	if out[1] != 0xFF {
-		t.Errorf("ByteBudgetOverflow: byte[1] = 0x%02x, want 0xFF (terminator bits 8-15)", out[1])
-	}
-	if out[2] != 0xFC {
-		t.Errorf("ByteBudgetOverflow: byte[2] = 0x%02x, want 0xFC (terminator bits 16-21 + 2-bit pad)", out[2])
+
+	// One byte less of pos and it fits.
+	out = ni.Encode(b, 4990, 1, 0, 0, false)
+	if !b.PlayerForTest(1).Build.Npcs.Contains(nid) {
+		t.Errorf("pos 4990: nid 7 should be tracked; bytes % x", out)
 	}
 }
 
@@ -556,8 +526,7 @@ func TestNpcInfo_ObserverCountFloorsAtZero(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	ni.Encode(b, 1, 0, 0, false, r)
+	ni.Encode(b, 0, 1, 0, 0, false)
 
 	// decObservers must floor at 0 — not decrement to -1.
 	if got := b.NpcForTest(7).Observers; got != 0 {
@@ -581,8 +550,7 @@ func TestNpcInfo_NewNpcs_SkipsAlreadyTracked(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// Build.Npcs must still contain nid=7 (not double-removed).
 	if !b.PlayerForTest(1).Build.Npcs.Contains(7) {
@@ -609,9 +577,8 @@ func TestNpcInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	setupLocalPlayer(b, 1, nil)
 	setupNpc(b, 7, 100, nil) // NPC near self at default coords
 	ni := NewNpcInfo()
-	r := NewRenderer()
 
-	out1 := ni.Encode(b, 1, 0, 0, false, r)
+	out1 := ni.Encode(b, 0, 1, 0, 0, false)
 	out1Saved := append([]byte(nil), out1...)
 
 	// Mutate the NPC to force a different branch in the second Encode.
@@ -619,7 +586,7 @@ func TestNpcInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	// out2 will see it in writeNpcs's tracked-loop and emit the walk-mode
 	// branch instead of the add-leaf, producing different bytes.
 	b.npcs[7].WalkDir = 2
-	out2 := ni.Encode(b, 1, 0, 0, false, r)
+	out2 := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !bytes.Equal(out1, out1Saved) {
 		t.Errorf("out1 mutated after second Encode: got %x, want %x", out1, out1Saved)
@@ -652,8 +619,7 @@ func TestNpcInfo_FaceCoord_PreservedAcrossEncode(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	ni.Encode(b, 1, 0, 0, false, r)
+	ni.Encode(b, 0, 1, 0, 0, false)
 
 	if got := b.npcs[7].FaceX; got != 12345 {
 		t.Errorf("FaceX mutated by Encode: got %d, want 12345", got)
@@ -681,8 +647,7 @@ func TestNpcInfo_Orientation_PreservedAcrossEncode(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	ni.Encode(b, 1, 0, 0, false, r)
+	ni.Encode(b, 0, 1, 0, 0, false)
 
 	if got := b.npcs[7].OrientationX; got != 256 {
 		t.Errorf("OrientationX mutated by Encode: got %d, want 256", got)
@@ -706,8 +671,7 @@ func TestNpcInfo_FaceEntity_PreservedAcrossEncode(t *testing.T) {
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	ni.Encode(b, 1, 0, 0, false, r)
+	ni.Encode(b, 0, 1, 0, 0, false)
 
 	if got := b.npcs[7].FaceEntity; got != 42 {
 		t.Errorf("FaceEntity mutated by Encode: got %d, want 42", got)
@@ -740,9 +704,8 @@ func readBitsRange(data []byte, start, n int) int {
 // into the mask-payload bytes, parses garbage NTypes, and crashes
 // ("Error: T2").
 //
-// Setup: 1 player at default coord, 1 NPC nid=7 ntype=100 with a small
-// non-nil low-def payload so writeNewNpcs both adds the NPC AND
-// populates ni.updates.Data (forces the terminator branch to fire).
+// Setup: 1 player at default coord, 1 NPC nid=7 ntype=100. Introducing it
+// writes a block (mask 0x80 + face coord), so the terminator branch fires.
 //
 // Bit layout after Encode:
 //
@@ -763,14 +726,9 @@ func TestNpcInfo_Encode_EmitsTerminatorBeforeMaskPayloads(t *testing.T) {
 	setupNpc(b, nid, 100, nil)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	// Inject a small non-nil low-def payload so writeNewNpcs's add path
-	// populates ni.updates.Data, forcing Encode through the
-	// terminator-emitting branch (mirrors info.rs:456-462). A nil/empty
-	// low-def would skip the terminator branch entirely.
-	r.npcLowDef[nid] = []byte{0x80, 0xFF, 0xFF, 0xFF, 0xFF}
-
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	// Introducing an npc always writes a block (mask 0x80 + a face coord),
+	// so the terminator branch fires.
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	// Output must be at least 8 bytes (8 + 36 + 14 = 58 bits packed) +
 	// 5 mask-payload bytes = 13 bytes total.
@@ -793,7 +751,8 @@ func TestNpcInfo_Encode_EmitsTerminatorBeforeMaskPayloads(t *testing.T) {
 // impossible to pass on the 13-bit layout.
 //
 // Setup: 1 player at default coord, NPC nid=9000 ntype=100 at the same
-// coord with a 1-byte low-def payload (forces the terminator branch).
+// coord. Introducing it writes a 5-byte block (forces the terminator
+// branch).
 //
 // Bit layout after Encode:
 //
@@ -804,7 +763,7 @@ func TestNpcInfo_Encode_EmitsTerminatorBeforeMaskPayloads(t *testing.T) {
 //	bits 38-42:  PBit(5,0)        — dz
 //	bit  43:     PBit(1,1)        — extend
 //	bits 44-57:  PBit(14,16383)   — terminator
-//	AccessBytes pads to bit 64; byte 8 = mask payload 0xab
+//	AccessBytes pads to bit 64; bytes 8-12 = mask 0x80 + face coord
 func TestNpcInfo_NewNpcs_Add14BitNid_Wire254(t *testing.T) {
 	const nid = int32(9000)
 	b := New()
@@ -812,16 +771,15 @@ func TestNpcInfo_NewNpcs_Add14BitNid_Wire254(t *testing.T) {
 	setupNpc(b, nid, 100, nil)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	r.npcLowDef[nid] = []byte{0xab}
 
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
 	if !b.PlayerForTest(1).Build.Npcs.Contains(nid) {
 		t.Fatalf("Add14BitNid: nid %d should be in tracking set after Encode; bytes: % x", nid, out)
 	}
-	if len(out) != 9 {
-		t.Fatalf("Add14BitNid: got %d bytes, want 9; bytes: % x", len(out), out)
+	// 58 bits pad to 8 bytes, then the 5-byte introduction block.
+	if len(out) != 13 {
+		t.Fatalf("Add14BitNid: got %d bytes, want 13; bytes: % x", len(out), out)
 	}
 	if out[0] != 0x00 {
 		t.Errorf("Add14BitNid: byte[0] = 0x%02x, want 0x00 (count=0)", out[0])
@@ -845,17 +803,17 @@ func TestNpcInfo_NewNpcs_Add14BitNid_Wire254(t *testing.T) {
 		t.Errorf("Add14BitNid: bits 44-57 (terminator) = %d (0x%x), want 16383 (0x3FFF); bytes: % x",
 			got, got, out)
 	}
-	if out[8] != 0xab {
-		t.Errorf("Add14BitNid: byte[8] = 0x%02x, want 0xab (mask payload after AccessBytes)", out[8])
+	if out[8] != 0x80 {
+		t.Errorf("Add14BitNid: byte[8] = 0x%02x, want 0x80 (introduction block: FACE_COORD mask)", out[8])
 	}
 }
 
 // TestNpcInfo_Encode_NoOrphanByteOnPersistentFaceEntity pins the NAI-116
-// wire-output: with the renderer's masks==0 gate in place, a tracked NPC
-// in the Idle branch produces a 2-byte NpcInfo payload [0x01, 0x00]:
-// PBit(8,1) [count=1] + PBit(1,0) [Idle leaf] = 9 bits → AccessBytes pads
-// to 2 bytes. No Extend bit, no terminator (updates stays empty), no
-// orphan 0x00 mask-header byte.
+// wire-output: a tracked npc that keeps facing an entity but has no masks
+// this tick takes the Idle branch and produces a 2-byte NpcInfo payload
+// [0x01, 0x00]: PBit(8,1) [count=1] + PBit(1,0) [Idle leaf] = 9 bits. No
+// Extend bit, no terminator (updates stays empty), no orphan 0x00
+// mask-header byte. Engine-TS's rsbuf gives the same two bytes.
 //
 // Pre-NAI-116, the same setup produced 4 bytes [0x01, 0x9F, 0xFF, 0x00]:
 // count + Extend leaf "1 00" + 13-bit terminator 8191 + orphan mask byte
@@ -864,22 +822,12 @@ func TestNpcInfo_NewNpcs_Add14BitNid_Wire254(t *testing.T) {
 func TestNpcInfo_Encode_NoOrphanByteOnPersistentFaceEntity(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
-	setupNpc(b, 7, 100, nil) // masks=0, faceEntity=-1 in *pkg/rsbuf/Npc
+	setupNpc(b, 7, 100, func(n *Npc) { n.FaceEntity = 12345 }) // masks stay 0
 	// Pre-track nid=7 so writeNpcs handles it (skip writeNewNpcs path).
 	b.players[1].Build.Npcs.Insert(7)
 
 	ni := NewNpcInfo()
-	r := NewRenderer()
-	// Source for ComputeNpcs: masks=0, entityMask!=0 (FaceEntity carrier).
-	// Pre-fix this populated r.npcHighDef[7] = [0x00].
-	// Post-fix r.npcHighDef[7] = nil.
-	n := &fakeNpcSource{
-		nid: 7, masks: 0, entityMask: NpcMaskFaceEntity,
-		faceEntity: 12345, active: true,
-	}
-	r.ComputeNpcs([]NpcSource{n})
-
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 	want := []byte{0x01, 0x00}
 	if !bytes.Equal(out, want) {
 		t.Errorf("Encode: got % x, want % x (NAI-116: orphan 0x00 mask byte must not leak)", out, want)
@@ -902,26 +850,24 @@ func TestNpcInfo_TrackedNpcs_RespectByteBudget(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
 
-	r := NewRenderer()
-	// Each tracked NPC carries a 250-byte high-def block; with ~40 of them
-	// the naive (ungated) encoder would emit ~10000 bytes — 2x over budget.
+	// Each tracked NPC says 248 characters: a 250-byte block (mask, text,
+	// newline). With 40 of them an ungated encoder would emit ~10000 bytes.
 	const npcs = 40
 	const blockBytes = 250
-	block := make([]byte, blockBytes)
-	for i := range block {
-		block[i] = 0xab
-	}
+	say := strings.Repeat("x", blockBytes-2)
 	for nid := int32(1); nid <= npcs; nid++ {
-		setupNpc(b, nid, 100, nil) // RunDir=-1, WalkDir=-1 → extend-only arm
+		setupNpc(b, nid, 100, func(n *Npc) { // RunDir=-1, WalkDir=-1 → extend-only arm
+			n.Masks = NpcMaskSay
+			n.Say = &say
+		})
 		b.players[1].Build.Npcs.Insert(nid)
-		r.npcHighDef[nid] = block
 	}
 
 	ni := NewNpcInfo()
-	out := ni.Encode(b, 1, 0, 0, false, r)
+	out := ni.Encode(b, 0, 1, 0, 0, false)
 
-	if len(out) > maxNpcInfoBytes {
-		t.Errorf("NpcInfo packet overflowed budget: got %d bytes, want <= %d", len(out), maxNpcInfoBytes)
+	if len(out) > maxInfoBytes {
+		t.Errorf("NpcInfo packet overflowed budget: got %d bytes, want <= %d", len(out), maxInfoBytes)
 	}
 	// Sanity: the gate must pack as many high-def blocks as fit, not bail out
 	// early and emit almost nothing.

@@ -1,8 +1,6 @@
 package rsbuf
 
 import (
-	"bytes"
-	"github.com/zsrv/goscape/pkg/coordgrid"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -318,7 +316,7 @@ func TestBuildPayload_HeaderPayloadConsistent_ChatStripped(t *testing.T) {
 		chatRights: 3,
 		chatBytes:  []byte("hello"),
 	}
-	out, _ := buildPayload(p, MaskChat|MaskAnim, true)
+	out := buildPayload(p, MaskChat|MaskAnim, true)
 
 	// MaskAnim = 0x2, MaskChat = 0x40. Sum = 0x42 < 0x100 → 1-byte header.
 	// After strip, header byte should be MaskAnim only = 0x2.
@@ -341,79 +339,5 @@ func TestBuildPayload_HeaderPayloadConsistent_ChatStripped(t *testing.T) {
 		if out[i] != want[i] {
 			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x (full=%#v)", i, out[i], want[i], out)
 		}
-	}
-}
-
-// TestWritePlayerBlock_ExactMoveIsRelativeToObserverOrigin pins the
-// EXACT_MOVE coordinates to the OBSERVER's build-area origin, as in the
-// rsbuf crate this pin uses (@2004scape/rsbuf 254.1.0, info.rs:386-398):
-//
-//	let x: i32 = (((player.origin.x() as i32) >> 3) - 6) << 3;   // player = the observer
-//	renderer.writeExactmove(&mut self.updates, exactmove.start_x - x, ...);
-//
-// The mover's own origin is (3200, 3200) → scene base 3152. An observer whose
-// origin is (3264, 3200) has scene base 3216, so the same absolute tiles are
-// 64 lower in x for them. Every other byte of the block is identical.
-func TestWritePlayerBlock_ExactMoveIsRelativeToObserverOrigin(t *testing.T) {
-	mover := &fakeSource{
-		slot:   5,
-		masks:  MaskAnim | MaskExactMove | MaskDamage2,
-		animID: 7, animDelay: 1,
-		originX: 3200, originZ: 3200,
-		exactStartX: 3230, exactStartZ: 3210,
-		exactEndX: 3238, exactEndZ: 3212,
-		exactBegin: 10, exactFinish: 20, exactDir: 3,
-		damage2Amt: 5, damage2Type: 2, curHP: 40, baseHP: 50,
-	}
-	r := NewRenderer()
-	r.ComputePlayers([]PlayerSource{mover})
-
-	block := func(kind playerBlockKind, originX, originZ int) []byte {
-		dst := packet.NewPacket(nil)
-		n := r.writePlayerBlock(dst, kind, 5, coordgrid.PackCoord(0, originX, originZ))
-		got := bytesWritten(dst)
-		if n != len(got) {
-			t.Fatalf("writePlayerBlock returned %d, wrote %d bytes", n, len(got))
-		}
-		return got
-	}
-
-	for _, kind := range []playerBlockKind{blockHighDef, blockHighDefWithChat, blockLowDefFull, blockLowDefNoApp} {
-		same := block(kind, 3200, 3200)  // observer shares the mover's origin
-		other := block(kind, 3264, 3200) // observer one mapsquare east
-		off := r.exact[5].off[kind]
-		if off < 0 {
-			t.Fatalf("kind %d: no EXACT_MOVE offset recorded", kind)
-		}
-		// Same origin: sx=3230-3152=78, sz=3210-3152=58, ex=86, ez=60.
-		if got, want := same[off:off+4], []byte{78, 58, 86, 60}; !bytes.Equal(got, want) {
-			t.Errorf("kind %d, mover's origin: coords %v, want %v", kind, got, want)
-		}
-		// Observer base x is 3216: sx=14, ex=22; z unchanged.
-		if got, want := other[off:off+4], []byte{14, 58, 22, 60}; !bytes.Equal(got, want) {
-			t.Errorf("kind %d, observer origin (3264,3200): coords %v, want %v", kind, got, want)
-		}
-		// Nothing outside the four coordinate bytes may differ.
-		if len(same) != len(other) {
-			t.Fatalf("kind %d: block length differs by observer", kind)
-		}
-		for i := range same {
-			if (i < off || i >= off+4) && same[i] != other[i] {
-				t.Errorf("kind %d: byte %d differs by observer (%#x vs %#x)", kind, i, same[i], other[i])
-			}
-		}
-	}
-}
-
-// A block with no EXACT_MOVE is copied verbatim for every observer.
-func TestWritePlayerBlock_NoExactMoveIsVerbatim(t *testing.T) {
-	p := &fakeSource{slot: 6, masks: MaskAnim, animID: 9, animDelay: 2, originX: 3200, originZ: 3200}
-	r := NewRenderer()
-	r.ComputePlayers([]PlayerSource{p})
-
-	dst := packet.NewPacket(nil)
-	r.writePlayerBlock(dst, blockHighDefWithChat, 6, coordgrid.PackCoord(0, 4000, 4000))
-	if got, want := bytesWritten(dst), r.HighDefWithChatOf(6); !bytes.Equal(got, want) {
-		t.Errorf("got %v, want cached %v", got, want)
 	}
 }

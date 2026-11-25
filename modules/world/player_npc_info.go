@@ -14,6 +14,6 @@ func (p *Player) updateNpcs() {
 	}
 	// TS NetworkPlayer.updateNpcs (NetworkPlayer.ts:300-302 @2e3bcf43).
 	dx, dz, rebuild := p.infoDelta()
-	payload := s.rsbuf.NpcInfo.Encode(s.rsbuf, int32(p.slot), dx, dz, rebuild, s.renderer)
+	payload := s.rsbuf.NpcInfo.Encode(s.rsbuf, infoOutPos, int32(p.slot), dx, dz, rebuild)
 	p.writeOut(gameserver.OpNpcInfo, payload)
 }

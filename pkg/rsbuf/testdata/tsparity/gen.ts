@@ -145,6 +145,48 @@ const scenarios: Scenario[] = [
         ...base, name: 'npc-crowd', seed: 0x7f4a7c1, ticks: 40, maxPlayers: 6, players: 6, maxNpcs: 400, npcs: 360,
         spread: 9, observers: 6,
         phases: [{ ...quiet, until: 1 << 30, walk: 300, tele: 20, npcLeave: 20, npcJoin: 60, npcTele: 20, npcWalk: 300, npcInactive: 30 }]
+    },
+    {
+        // Everything at once, with info masks: appearances, chat, damage,
+        // forced movement, facing. Small enough to read in a dump.
+        ...base, name: 'masks', seed: 0x3c6ef37, ticks: 80, maxPlayers: 20, players: 14, maxNpcs: 30, npcs: 24,
+        spread: 16, levels: 2, observers: 20, mask: 120, appLen: 40, posMax: 30,
+        phases: [{ ...quiet, until: 1 << 30, leave: 25, join: 80, tele: 40, far: 10, walk: 450, level: 15, inactive: 15, hard: 10, reconnect: 15, npcLeave: 20, npcJoin: 60, npcTele: 30, npcWalk: 350, npcInactive: 20 }]
+    },
+    {
+        // Entities that keep facing something while observers come and go:
+        // what a newly visible entity's block carries.
+        ...base, name: 'facing', seed: 0x5bd1e99, ticks: 80, maxPlayers: 30, players: 24, maxNpcs: 40, npcs: 36,
+        spread: 13, observers: 30, mask: 60, appLen: 12, posMax: 0,
+        phases: [{ ...quiet, until: 1 << 30, tele: 120, walk: 300, npcTele: 120, npcWalk: 200 }]
+    },
+    {
+        // Large appearance blocks and a crowd arriving together, so the
+        // packet budget decides who is introduced each tick; the output
+        // buffer position varies widely.
+        ...base, name: 'budget', seed: 0x165667b, ticks: 40, maxPlayers: 240, players: 230, maxNpcs: 0, npcs: 0,
+        spread: 9, observers: 16, mask: 150, appLen: 200, posMax: 1500,
+        phases: [
+            { ...quiet, until: 12, walk: 300 },
+            { ...quiet, until: 1 << 30, walk: 300, tele: 60, leave: 40, join: 200, reconnect: 40 }
+        ]
+    },
+    {
+        // The same squeeze for npcs: many of them talking at once, behind a
+        // PLAYER_INFO packet that has already used part of the buffer.
+        ...base, name: 'npc-budget', seed: 0x27d4eb2, ticks: 40, maxPlayers: 60, players: 60, maxNpcs: 300, npcs: 250,
+        spread: 8, observers: 10, mask: 700, appLen: 250, posMax: 800,
+        phases: [{ ...quiet, until: 1 << 30, walk: 200, tele: 30, reconnect: 30, npcTele: 60, npcWalk: 300, npcLeave: 30, npcJoin: 100 }]
+    },
+    {
+        // A player crowd over the tracking cap with masks on: shrinking
+        // view, nearest-first fill and the budget together.
+        ...base, name: 'crowd-masks', seed: 0x85ebca6, ticks: 45, maxPlayers: 400, players: 380, maxNpcs: 20, npcs: 20,
+        spread: 6, observers: 8, mask: 80, appLen: 60, posMax: 200,
+        phases: [
+            { ...quiet, until: 25, walk: 300, tele: 10 },
+            { ...quiet, until: 1 << 30, walk: 300, leave: 150, join: 20 }
+        ]
     }
 ];
 
@@ -202,6 +244,27 @@ function load(): any {
     const entry = req.resolve(pathJoin(srcDir, 'dist', 'rsbuf.js'));
     delete req.cache[entry];
     return req(entry);
+}
+
+// What the exports reveal of a build area: the tracked ids, in id order.
+function trackedPlayers(rsbuf: any, pid: number, maxPid: number): number[] {
+    const out: number[] = [];
+    for (let other = 1; other <= maxPid; other++) {
+        if (rsbuf.hasPlayer(pid, other)) {
+            out.push(other);
+        }
+    }
+    return out;
+}
+
+function trackedNpcs(rsbuf: any, pid: number, nids: number): number[] {
+    const out: number[] = [];
+    for (let nid = 0; nid < nids; nid++) {
+        if (rsbuf.hasNpc(pid, nid)) {
+            out.push(nid);
+        }
+    }
+    return out;
 }
 
 function phaseAt(sc: Scenario, tick: number): Phase {
@@ -523,19 +586,7 @@ function run(rsbuf: any, sc: Scenario) {
             pis.push(pi);
             nis.push(ni);
 
-            const seenPlayers: number[] = [];
-            for (let other = 1; other <= sc.maxPlayers; other++) {
-                if (rsbuf.hasPlayer(pid, other)) {
-                    seenPlayers.push(other);
-                }
-            }
-            const seenNpcs: number[] = [];
-            for (let nid = 0; nid < sc.maxNpcs; nid++) {
-                if (rsbuf.hasNpc(pid, nid)) {
-                    seenNpcs.push(nid);
-                }
-            }
-            probe += `${pid}|${seenPlayers.join(',')}|${seenNpcs.join(',')}\n`;
+            probe += `${pid}|${trackedPlayers(rsbuf, pid, sc.maxPlayers).join(',')}|${trackedNpcs(rsbuf, pid, sc.maxNpcs).join(',')}\n`;
             if (dumpDir) {
                 dump.push(`t${tick} p${pid} pi ${Buffer.from(pi).toString('hex')}`);
                 dump.push(`t${tick} p${pid} ni ${Buffer.from(ni).toString('hex')}`);
@@ -575,11 +626,277 @@ function run(rsbuf: any, sc: Scenario) {
     return ticks;
 }
 
+// ---------------------------------------------------------------------------
+// Cases: short hand-written scripts, one behaviour each. Unlike the scenarios
+// their steps are written out in expected.json, with the bytes TS produced
+// beside each one, so a case can be read without running anything.
+
+// Player state for one tick. Twin: parityPlayerState in tsparity_test.go.
+const PLAYER_DEFAULTS = {
+    x: 3200, level: 0, z: 3200, originX: 3200, originZ: 3200, tele: false, jump: false, runDir: -1, walkDir: -1,
+    visibility: 0, active: true, masks: 0, appearance: '', lastAppearance: -1, faceEntity: -1, faceX: -1, faceZ: -1,
+    orientX: -1, orientZ: -1, damage: -1, damageType: -1, damage2: -1, damageType2: -1, hp: -1, baseHp: -1,
+    anim: -1, animDelay: -1, say: null as string | null, chat: null as string | null, color: 0, effect: 0, ignored: 0,
+    spot: -1, spotHeight: -1, spotDelay: -1, exact: null as number[] | null
+};
+type PlayerState = typeof PLAYER_DEFAULTS;
+
+// Npc state for one tick. Twin: parityNpcState in tsparity_test.go.
+const NPC_DEFAULTS = {
+    x: 3200, level: 0, z: 3200, ntype: 1, tele: false, jump: false, runDir: -1, walkDir: -1, active: true, masks: 0,
+    faceEntity: -1, faceX: -1, faceZ: -1, orientX: -1, orientZ: -1, damage: -1, damageType: -1, damage2: -1,
+    damageType2: -1, hp: -1, baseHp: -1, anim: -1, animDelay: -1, say: null as string | null,
+    spot: -1, spotHeight: -1, spotDelay: -1
+};
+type NpcState = typeof NPC_DEFAULTS;
+
+type Step =
+    | { op: 'addPlayer'; pid: number }
+    | { op: 'removePlayer'; pid: number }
+    | { op: 'addNpc'; nid: number; ntype: number }
+    | { op: 'removeNpc'; nid: number }
+    | { op: 'player'; pid: number; state: Partial<PlayerState> }
+    | { op: 'npc'; nid: number; state: Partial<NpcState> }
+    | { op: 'playerInfo' | 'npcInfo'; pos: number; pid: number; dx: number; dz: number; rebuild: boolean; note?: string; want?: string }
+    | { op: 'tracked'; pid: number; want?: string }
+    | { op: 'observers'; nid: number; want?: string }
+    | { op: 'cleanup' };
+
+interface Case {
+    name: string;
+    about: string;
+    steps: Step[];
+}
+
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+const unhex = (s: string) => new Uint8Array(Buffer.from(s, 'hex'));
+
+const addPlayer = (pid: number): Step => ({ op: 'addPlayer', pid });
+const addNpc = (nid: number, ntype: number): Step => ({ op: 'addNpc', nid, ntype });
+const player = (pid: number, state: Partial<PlayerState> = {}): Step => ({ op: 'player', pid, state });
+const npc = (nid: number, state: Partial<NpcState> = {}): Step => ({ op: 'npc', nid, state });
+const playerInfo = (pid: number, note?: string, pos = 0): Step => ({ op: 'playerInfo', pos, pid, dx: 0, dz: 0, rebuild: false, note });
+const npcInfo = (pid: number, note?: string, pos = 0): Step => ({ op: 'npcInfo', pos, pid, dx: 0, dz: 0, rebuild: false, note });
+const tracked = (pid: number): Step => ({ op: 'tracked', pid });
+const cleanup: Step = { op: 'cleanup' };
+
+const APPEARANCE = 0x1, ANIM = 0x2, FACE_ENTITY = 0x4, SAY = 0x8, CHAT = 0x40, EXACT_MOVE = 0x200;
+const NPC_FACE_ENTITY = 0x4, NPC_SAY = 0x8;
+
+const cases: Case[] = [
+    {
+        name: 'player-face-entity-on-add',
+        about: 'A player that turned to face an entity on an earlier tick keeps facing it. The first observer to meet it in a tick is sent FACE_ENTITY (mask 0x24); a second observer in the same tick is not (mask 0x20).',
+        steps: [
+            addPlayer(1), addPlayer(2), addPlayer(3),
+            player(1, { x: 3300 }), player(2, { x: 3310 }),
+            player(3, { masks: FACE_ENTITY, faceEntity: 77 }),
+            playerInfo(1), playerInfo(2), cleanup,
+            player(1, { x: 3201 }), player(2, { x: 3202 }), player(3, { faceEntity: 77 }),
+            playerInfo(1, 'first to meet player 3: mask 0x24, face entity 77, face coord'),
+            playerInfo(2, 'second in the same tick: mask 0x20, face coord only'),
+            cleanup,
+            player(1, { x: 3201 }), player(2, { x: 3202, level: 1 }), player(3, { faceEntity: 77 }),
+            playerInfo(2, 'player 2 changed level and lost them'), cleanup,
+            player(1, { x: 3201 }), player(2, { x: 3202 }), player(3, { faceEntity: 77 }),
+            playerInfo(2, 'back, and now first in its tick: mask 0x24')
+        ]
+    },
+    {
+        name: 'npc-face-entity-on-add',
+        about: 'The same for an npc that keeps facing an entity: mask 0x84 for the first observer in a tick, 0x80 for the next.',
+        steps: [
+            addPlayer(1), addPlayer(2), addNpc(9, 40),
+            player(1), player(2, { x: 3201 }), npc(9, { ntype: 40, x: 3205, faceEntity: 32769 }),
+            npcInfo(1, 'first: mask 0x84'), npcInfo(2, 'second: mask 0x80'), cleanup
+        ]
+    },
+    {
+        name: 'npc-budget-stop',
+        about: 'When the next npc does not fit, the entries simply stop. One terminator follows, from the end of the packet, because a block was written. pos is chosen so that exactly one of two npcs fits.',
+        steps: [
+            addPlayer(1), addNpc(5, 100), addNpc(6, 101),
+            player(1), npc(5, { ntype: 100, x: 3201 }), npc(6, { ntype: 101, x: 3202 }),
+            npcInfo(1, 'npc 5 is introduced, npc 6 is not; 14 one-bits appear once', 4990),
+            tracked(1), cleanup,
+            player(1), npc(5, { ntype: 100, x: 3201 }), npc(6, { ntype: 101, x: 3202 }),
+            npcInfo(1, 'nothing fits and there are no blocks: no terminator at all', 4990),
+            tracked(1)
+        ]
+    },
+    {
+        name: 'npc-add-budgeted-at-36-bits',
+        about: 'The entry that introduces an npc is 37 bits, but the budget check allows 36 for it. With four entries written and pos 4968 the fifth fits only under the 36-bit figure.',
+        steps: [
+            addPlayer(1), addNpc(1, 1), addNpc(2, 1), addNpc(3, 1), addNpc(4, 1), addNpc(5, 1),
+            player(1), npc(1), npc(2), npc(3), npc(4), npc(5),
+            npcInfo(1, 'all five', 4968), tracked(1)
+        ]
+    },
+    {
+        name: 'player-budget-counts-pos',
+        about: 'pos is charged to the PLAYER_INFO budget. Three idle players wait to be introduced; each costs 2 in the running count plus its 23-bit entry.',
+        steps: [
+            addPlayer(1), addPlayer(2), addPlayer(3), addPlayer(4),
+            player(1), player(2, { x: 3201 }), player(3, { x: 3202 }), player(4, { x: 3203 }),
+            playerInfo(1, 'pos 4985: two fit', 4985), tracked(1), cleanup,
+            player(1), player(2, { x: 3201 }), player(3, { x: 3202 }), player(4, { x: 3203 }),
+            playerInfo(1, 'pos 0: the third follows'), tracked(1)
+        ]
+    },
+    {
+        name: 'player-budget-charges-unwritten-blocks',
+        about: 'A tracked player\'s block is charged to the running count even when it did not fit and was not written, and so is the allowance for a newcomer. Player 2 says something long (a 92-byte block); with pos 4902 the block does not fit, yet it leaves no room for player 3 either, whose own entry would otherwise fit easily.',
+        steps: [
+            addPlayer(1), addPlayer(2), addPlayer(3),
+            player(1), player(2, { x: 3201 }), player(3, { x: 3300 }),
+            playerInfo(1), cleanup,
+            player(1), player(2, { x: 3201, masks: SAY, say: 'x'.repeat(90) }), player(3, { x: 3202 }),
+            playerInfo(1, 'player 2 idles without its block; player 3 is not introduced', 4902), tracked(1), cleanup,
+            player(1), player(2, { x: 3201, masks: SAY, say: 'x'.repeat(90) }), player(3, { x: 3202 }),
+            playerInfo(1, 'pos 4800: the block is written and player 3 introduced', 4800), tracked(1)
+        ]
+    },
+    {
+        name: 'player-add-charged-by-allowance',
+        about: 'Introducing a player is charged the renderer\'s allowance (mask header + cached appearance + 6) plus its update block, not the bytes written. Player 2 has a 100-byte appearance the observer already holds, so the block written is 5 bytes; it is still charged 108 and refused at pos 4890.',
+        steps: [
+            addPlayer(1), addPlayer(2),
+            player(1), player(2, { x: 3201, masks: APPEARANCE, appearance: 'ab'.repeat(100), lastAppearance: 5 }),
+            playerInfo(1, 'introduced with its appearance'), cleanup,
+            player(1), player(2, { x: 3201, level: 1, appearance: 'ab'.repeat(100), lastAppearance: 5 }),
+            playerInfo(1, 'gone to another level: removed'), cleanup,
+            player(1), player(2, { x: 3201, appearance: 'ab'.repeat(100), lastAppearance: 5 }),
+            playerInfo(1, 'back, pos 4890: refused', 4890), tracked(1), cleanup,
+            player(1), player(2, { x: 3201, appearance: 'ab'.repeat(100), lastAppearance: 5 }),
+            playerInfo(1, 'pos 4880: introduced, 5-byte block', 4880), tracked(1)
+        ]
+    },
+    {
+        name: 'player-appearance-already-held',
+        about: 'A newcomer whose masks carry APPEARANCE is sent it only if the observer does not already hold that appearance; otherwise the bit is cleared from the block.',
+        steps: [
+            addPlayer(1), addPlayer(2),
+            player(1), player(2, { x: 3201, masks: APPEARANCE, appearance: '0102030405', lastAppearance: 9 }),
+            playerInfo(1, 'mask 0x21: appearance and face coord'), cleanup,
+            player(1), player(2, { x: 3201, level: 1, appearance: '0102030405', lastAppearance: 9 }),
+            playerInfo(1), cleanup,
+            player(1), player(2, { x: 3201, masks: APPEARANCE | ANIM, appearance: '0102030405', lastAppearance: 9, anim: 800, animDelay: 1 }),
+            playerInfo(1, 'mask 0x22: the appearance bit is gone, the anim stays')
+        ]
+    },
+    {
+        name: 'exact-move-is-relative-to-the-observer',
+        about: 'EXACT_MOVE coordinates are scene-local to the client receiving them. Player 1 (map origin 3200) and player 2 (map origin 3264) both watch player 3 move from (3230, 3210) to (3238, 3212).',
+        steps: [
+            addPlayer(1), addPlayer(2), addPlayer(3),
+            player(1, { x: 3228, z: 3210 }), player(2, { x: 3236, z: 3210, originX: 3264 }), player(3, { x: 3230, z: 3210 }),
+            playerInfo(1), playerInfo(2), cleanup,
+            player(1, { x: 3228, z: 3210 }), player(2, { x: 3236, z: 3210, originX: 3264 }),
+            player(3, { x: 3230, z: 3210, masks: EXACT_MOVE | ANIM, anim: 7, animDelay: 1, exact: [3230, 3210, 3238, 3212, 10, 20, 3] }),
+            playerInfo(1, 'coords 78, 58, 86, 60'), playerInfo(2, 'coords 14, 58, 22, 60'), playerInfo(3, 'the mover itself, origin 3200')
+        ]
+    },
+    {
+        name: 'own-chat-is-not-echoed',
+        about: 'A player\'s block for its own client leaves CHAT out; other observers get it. Its own block is still counted at full size and still announced, so a player with nothing but chat sends itself an empty mask byte.',
+        steps: [
+            addPlayer(1), addPlayer(2),
+            player(1), player(2, { x: 3201 }),
+            playerInfo(1), playerInfo(2), cleanup,
+            player(1, { masks: CHAT, chat: '68656c6c6f', color: 7, effect: 1, ignored: 2 }), player(2, { x: 3201 }),
+            playerInfo(1, 'own client: mask byte 0x00 and nothing else'), playerInfo(2, 'observer: mask 0x40 and the message')
+        ]
+    },
+    {
+        name: 'empty-say',
+        about: 'An empty string is still a SAY payload: just the newline.',
+        steps: [
+            addPlayer(1), addNpc(3, 10),
+            player(1, { masks: SAY, say: '' }), npc(3, { ntype: 10, x: 3201, masks: NPC_SAY, say: '' }),
+            playerInfo(1), npcInfo(1)
+        ]
+    },
+    {
+        name: 'npc-observers',
+        about: 'An npc counts the players tracking it: up when introduced, down when dropped or when the player leaves.',
+        steps: [
+            addPlayer(1), addPlayer(2), addNpc(4, 20),
+            player(1), player(2, { x: 3201 }), npc(4, { ntype: 20, x: 3202 }),
+            npcInfo(1), npcInfo(2), { op: 'observers', nid: 4 }, cleanup,
+            player(1), player(2, { x: 3201 }), npc(4, { ntype: 20, x: 3202, active: false }),
+            npcInfo(1, 'inactive: dropped'), { op: 'observers', nid: 4 },
+            { op: 'removePlayer', pid: 2 }, { op: 'observers', nid: 4 }
+        ]
+    }
+];
+
+function runCase(rsbuf: any, c: Case) {
+    for (const step of c.steps) {
+        switch (step.op) {
+            case 'addPlayer':
+                rsbuf.addPlayer(step.pid);
+                break;
+            case 'removePlayer':
+                rsbuf.removePlayer(step.pid);
+                break;
+            case 'addNpc':
+                rsbuf.addNpc(step.nid, step.ntype);
+                break;
+            case 'removeNpc':
+                rsbuf.removeNpc(step.nid);
+                break;
+            case 'player': {
+                const s = { ...PLAYER_DEFAULTS, ...step.state };
+                const ex = s.exact ?? [-1, -1, -1, -1, -1, -1, -1];
+                rsbuf.computePlayer(
+                    s.x, s.level, s.z, s.originX, s.originZ, step.pid, s.tele, s.jump, s.runDir, s.walkDir, s.visibility, s.active, s.masks,
+                    unhex(s.appearance), s.lastAppearance, s.faceEntity, s.faceX, s.faceZ, s.orientX, s.orientZ,
+                    s.damage, s.damageType, s.damage2, s.damageType2, s.hp, s.baseHp, s.anim, s.animDelay,
+                    s.say, s.chat === null ? null : unhex(s.chat), s.color, s.effect, s.ignored, s.spot, s.spotHeight, s.spotDelay,
+                    ex[0], ex[1], ex[2], ex[3], ex[4], ex[5], ex[6]
+                );
+                break;
+            }
+            case 'npc': {
+                const s = { ...NPC_DEFAULTS, ...step.state };
+                rsbuf.computeNpc(
+                    s.x, s.level, s.z, step.nid, s.ntype, s.tele, s.runDir, s.walkDir, s.active, s.masks,
+                    s.faceEntity, s.faceX, s.faceZ, s.orientX, s.orientZ, s.damage, s.damageType, s.damage2, s.damageType2,
+                    s.hp, s.baseHp, s.anim, s.animDelay, s.say, s.spot, s.spotHeight, s.spotDelay
+                );
+                break;
+            }
+            case 'playerInfo':
+                step.want = hex(rsbuf.playerInfo(step.pos, step.pid, step.dx, step.dz, step.rebuild));
+                break;
+            case 'npcInfo':
+                step.want = hex(rsbuf.npcInfo(step.pos, step.pid, step.dx, step.dz, step.rebuild));
+                break;
+            case 'tracked': {
+                step.want = `players ${trackedPlayers(rsbuf, step.pid, 2047).join(',')} npcs ${trackedNpcs(rsbuf, step.pid, 16384).join(',')}`;
+                break;
+            }
+            case 'observers':
+                step.want = String(rsbuf.getNpcObservers(step.nid));
+                break;
+            case 'cleanup':
+                rsbuf.cleanup();
+                break;
+        }
+    }
+    return c;
+}
+
 const version: string = JSON.parse(readFileSync(pathJoin(srcDir, 'package.json'), 'utf8')).version;
-const out: any = { source: `@2004scape/rsbuf ${version} (wasm), the rsbuf build Engine-TS @${pin} depends on`, scenarios: [] };
+const out: any = { source: `@2004scape/rsbuf ${version} (wasm), the rsbuf build Engine-TS @${pin} depends on`, cases: [], scenarios: [] };
+for (const c of cases) {
+    out.cases.push(runCase(load(), c));
+}
 for (const sc of scenarios) {
     // A fresh module instance per scenario: its tables are module globals.
     const rsbuf = load();
     out.scenarios.push({ ...sc, expect: run(rsbuf, sc) });
 }
-console.log(JSON.stringify(out, null, 1));
+// One line per tick record keeps the file diffable.
+console.log(JSON.stringify(out, null, 1).replace(/\{\s*"probe": "(\w+)",\s*"pi": "(\w+)",\s*"ni": "(\w+)"\s*\}/g, '{ "probe": "$1", "pi": "$2", "ni": "$3" }'));

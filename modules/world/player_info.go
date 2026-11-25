@@ -25,7 +25,7 @@ func (p *Player) updatePlayers() {
 		return
 	}
 	dx, dz, rebuild := p.infoDelta()
-	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, int32(p.slot), dx, dz, rebuild, s.renderer)
+	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, infoOutPos, int32(p.slot), dx, dz, rebuild)
 	p.writeOut(gameserver.OpPlayerInfo, payload)
 
 	telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
@@ -45,6 +45,18 @@ func (p *Player) updatePlayers() {
 		},
 	})
 }
+
+// infoOutPos stands in for the first argument TS gives rsbuf.playerInfo and
+// rsbuf.npcInfo, `this.client.out.pos` (NetworkPlayer.ts:297,291
+// @2e3bcf43): the size, framing included, of the packet last written to
+// this client. rsbuf starts the 4997-byte budget of the info packet that
+// many bytes down (rsbuf/info.ts:37,290).
+//
+// goscape does not keep that number: writeOut computes each packet's framed
+// size for the bandwidth counter and drops it. Until it is recorded on the
+// client the encoders are given 0, so an info packet near its budget can
+// carry up to one packet's worth more than TS would let it.
+const infoOutPos = 0
 
 // infoDelta is the movement summary TS passes to rsbuf.playerInfo and
 // rsbuf.npcInfo (NetworkPlayer.ts:297,291 @2e3bcf43):

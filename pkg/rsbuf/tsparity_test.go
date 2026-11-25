@@ -20,9 +20,11 @@ import (
 // it under bun; testdata/tsparity/gen.ts is the generator and documents how
 // to rerun it.
 //
-// This file is the twin of gen.ts: a scenario is a small simulated world
+// This file is the twin of gen.ts. A scenario is a small simulated world
 // driven by a seeded PRNG, and every rng draw here has a counterpart there,
-// in the same order. Change one and the other must change with it.
+// in the same order; change one and the other must change with it. A case
+// is a short script whose steps, and TS's result for each, are written out
+// in expected.json.
 
 // parityRng is xorshift32. Twin: class Rng in gen.ts.
 type parityRng struct{ x uint32 }
@@ -89,7 +91,201 @@ type parityScenario struct {
 
 type parityFile struct {
 	Source    string           `json:"source"`
+	Cases     []parityCase     `json:"cases"`
 	Scenarios []parityScenario `json:"scenarios"`
+}
+
+// parityCase is a short hand-written script with the result TS gave for
+// each step that produces one. Twin: interface Case in gen.ts.
+type parityCase struct {
+	Name  string       `json:"name"`
+	About string       `json:"about"`
+	Steps []parityStep `json:"steps"`
+}
+
+type parityStep struct {
+	Op      string          `json:"op"`
+	PID     int32           `json:"pid"`
+	NID     int32           `json:"nid"`
+	NType   int32           `json:"ntype"`
+	State   json.RawMessage `json:"state"`
+	Pos     int             `json:"pos"`
+	DX      int             `json:"dx"`
+	DZ      int             `json:"dz"`
+	Rebuild bool            `json:"rebuild"`
+	Note    string          `json:"note"`
+	Want    string          `json:"want"`
+}
+
+// parityPlayerState is one tick of player state; a step names only the
+// fields that differ from defaultParityPlayerState. Twin: PLAYER_DEFAULTS
+// in gen.ts.
+type parityPlayerState struct {
+	X              int     `json:"x"`
+	Level          int     `json:"level"`
+	Z              int     `json:"z"`
+	OriginX        int     `json:"originX"`
+	OriginZ        int     `json:"originZ"`
+	Tele           bool    `json:"tele"`
+	Jump           bool    `json:"jump"`
+	RunDir         int8    `json:"runDir"`
+	WalkDir        int8    `json:"walkDir"`
+	Visibility     int     `json:"visibility"`
+	Active         bool    `json:"active"`
+	Masks          uint32  `json:"masks"`
+	Appearance     string  `json:"appearance"` // hex
+	LastAppearance int32   `json:"lastAppearance"`
+	FaceEntity     int32   `json:"faceEntity"`
+	FaceX          int32   `json:"faceX"`
+	FaceZ          int32   `json:"faceZ"`
+	OrientX        int32   `json:"orientX"`
+	OrientZ        int32   `json:"orientZ"`
+	Damage         int32   `json:"damage"`
+	DamageType     int32   `json:"damageType"`
+	Damage2        int32   `json:"damage2"`
+	DamageType2    int32   `json:"damageType2"`
+	HP             int32   `json:"hp"`
+	BaseHP         int32   `json:"baseHp"`
+	Anim           int32   `json:"anim"`
+	AnimDelay      int32   `json:"animDelay"`
+	Say            *string `json:"say"`
+	Chat           *string `json:"chat"` // hex
+	Color          uint8   `json:"color"`
+	Effect         uint8   `json:"effect"`
+	Ignored        uint8   `json:"ignored"`
+	Spot           int32   `json:"spot"`
+	SpotHeight     int32   `json:"spotHeight"`
+	SpotDelay      int32   `json:"spotDelay"`
+	Exact          []int32 `json:"exact"`
+}
+
+func defaultParityPlayerState() parityPlayerState {
+	return parityPlayerState{
+		X: 3200, Z: 3200, OriginX: 3200, OriginZ: 3200, RunDir: -1, WalkDir: -1, Active: true,
+		LastAppearance: -1, FaceEntity: -1, FaceX: -1, FaceZ: -1, OrientX: -1, OrientZ: -1,
+		Damage: -1, DamageType: -1, Damage2: -1, DamageType2: -1, HP: -1, BaseHP: -1,
+		Anim: -1, AnimDelay: -1, Spot: -1, SpotHeight: -1, SpotDelay: -1,
+	}
+}
+
+// parityNpcState is one tick of npc state. Twin: NPC_DEFAULTS in gen.ts.
+type parityNpcState struct {
+	X           int     `json:"x"`
+	Level       int     `json:"level"`
+	Z           int     `json:"z"`
+	NType       int32   `json:"ntype"`
+	Tele        bool    `json:"tele"`
+	Jump        bool    `json:"jump"`
+	RunDir      int8    `json:"runDir"`
+	WalkDir     int8    `json:"walkDir"`
+	Active      bool    `json:"active"`
+	Masks       uint32  `json:"masks"`
+	FaceEntity  int32   `json:"faceEntity"`
+	FaceX       int32   `json:"faceX"`
+	FaceZ       int32   `json:"faceZ"`
+	OrientX     int32   `json:"orientX"`
+	OrientZ     int32   `json:"orientZ"`
+	Damage      int32   `json:"damage"`
+	DamageType  int32   `json:"damageType"`
+	Damage2     int32   `json:"damage2"`
+	DamageType2 int32   `json:"damageType2"`
+	HP          int32   `json:"hp"`
+	BaseHP      int32   `json:"baseHp"`
+	Anim        int32   `json:"anim"`
+	AnimDelay   int32   `json:"animDelay"`
+	Say         *string `json:"say"`
+	Spot        int32   `json:"spot"`
+	SpotHeight  int32   `json:"spotHeight"`
+	SpotDelay   int32   `json:"spotDelay"`
+}
+
+func defaultParityNpcState() parityNpcState {
+	return parityNpcState{
+		X: 3200, Z: 3200, NType: 1, RunDir: -1, WalkDir: -1, Active: true,
+		FaceEntity: -1, FaceX: -1, FaceZ: -1, OrientX: -1, OrientZ: -1,
+		Damage: -1, DamageType: -1, Damage2: -1, DamageType2: -1, HP: -1, BaseHP: -1,
+		Anim: -1, AnimDelay: -1, Spot: -1, SpotHeight: -1, SpotDelay: -1,
+	}
+}
+
+// runParityStep applies one step to b and returns what it produced, in the
+// form gen.ts records it; ok is false for steps that produce nothing.
+func runParityStep(t *testing.T, b *Buf, step *parityStep) (got string, ok bool) {
+	t.Helper()
+	switch step.Op {
+	case "addPlayer":
+		b.AddPlayer(step.PID)
+	case "removePlayer":
+		b.RemovePlayer(step.PID)
+	case "addNpc":
+		b.AddNpc(step.NID, step.NType)
+	case "removeNpc":
+		b.RemoveNpc(step.NID)
+	case "player":
+		s := defaultParityPlayerState()
+		if err := json.Unmarshal(step.State, &s); err != nil {
+			t.Fatalf("player state: %v", err)
+		}
+		appearance, err := hex.DecodeString(s.Appearance)
+		if err != nil {
+			t.Fatalf("appearance: %v", err)
+		}
+		var chat []byte
+		if s.Chat != nil {
+			// Non-nil even when empty: the message is present.
+			if chat, err = hex.DecodeString(*s.Chat); err != nil {
+				t.Fatalf("chat: %v", err)
+			}
+			chat = append([]byte{}, chat...)
+		}
+		ex := []int32{-1, -1, -1, -1, -1, -1, -1}
+		if s.Exact != nil {
+			ex = s.Exact
+		}
+		b.ComputePlayer(step.PID,
+			s.X, s.Level, s.Z, s.OriginX, s.OriginZ, s.Tele, s.Jump, s.RunDir, s.WalkDir, Visibility(s.Visibility), 0, s.Active, s.Masks,
+			appearance, s.LastAppearance, s.FaceEntity, s.FaceX, s.FaceZ, s.OrientX, s.OrientZ,
+			s.Damage, s.DamageType, s.Damage2, s.DamageType2, s.HP, s.BaseHP, s.Anim, s.AnimDelay,
+			s.Say, chat, s.Color, s.Effect, s.Ignored, s.Spot, s.SpotHeight, s.SpotDelay,
+			ex[0], ex[1], ex[2], ex[3], ex[4], ex[5], ex[6],
+		)
+	case "npc":
+		s := defaultParityNpcState()
+		if err := json.Unmarshal(step.State, &s); err != nil {
+			t.Fatalf("npc state: %v", err)
+		}
+		b.ComputeNpc(step.NID, s.NType,
+			s.X, s.Level, s.Z, s.Tele, s.RunDir, s.WalkDir, s.Active, s.Masks,
+			s.FaceEntity, s.FaceX, s.FaceZ, s.OrientX, s.OrientZ, s.Damage, s.DamageType, s.Damage2, s.DamageType2,
+			s.HP, s.BaseHP, s.Anim, s.AnimDelay, s.Say, s.Spot, s.SpotHeight, s.SpotDelay,
+		)
+	case "playerInfo":
+		return hex.EncodeToString(b.PlayerInfo.Encode(b, step.Pos, step.PID, step.DX, step.DZ, step.Rebuild)), true
+	case "npcInfo":
+		return hex.EncodeToString(b.NpcInfo.Encode(b, step.Pos, step.PID, step.DX, step.DZ, step.Rebuild)), true
+	case "tracked":
+		// In id order: what the wasm exports reveal (hasPlayer / hasNpc).
+		build := b.players[step.PID].Build
+		var seenPlayers, seenNpcs []int32
+		for other := int32(1); other < 2048; other++ {
+			if build.Players.Contains(other) {
+				seenPlayers = append(seenPlayers, other)
+			}
+		}
+		for nid := int32(0); nid < 16384; nid++ {
+			if build.Npcs.Contains(nid) {
+				seenNpcs = append(seenNpcs, nid)
+			}
+		}
+		return fmt.Sprintf("players %s npcs %s", joinIDs(seenPlayers), joinIDs(seenNpcs)), true
+	case "observers":
+		return fmt.Sprintf("%d", b.GetNpcObservers(step.NID)), true
+	case "cleanup":
+		b.Cleanup()
+	default:
+		t.Fatalf("unknown step %q", step.Op)
+	}
+	return "", false
 }
 
 const (
@@ -471,7 +667,10 @@ func runParityScenario(sc *parityScenario, dump bool) (ticks []parityTick, trace
 			dz := abs(p.lastZ - p.z)
 			rebuild := p.lastLevel != p.level
 			pos := rng.n(sc.PosMax + 1)
-			pi, ni := parityEncode(b, pos, int32(pid), dx, dz, rebuild)
+			pi := b.PlayerInfo.Encode(b, pos, int32(pid), dx, dz, rebuild)
+			// NPC_INFO follows PLAYER_INFO, so the pos it sees is that
+			// packet's framed size: opcode + 2-byte length + payload.
+			ni := b.NpcInfo.Encode(b, 3+len(pi), int32(pid), dx, dz, rebuild)
 			pis = append(pis, pi)
 			nis = append(nis, ni)
 
@@ -520,14 +719,8 @@ func runParityScenario(sc *parityScenario, dump bool) (ticks []parityTick, trace
 	return ticks, trace
 }
 
-// TestTSParity compares pkg/rsbuf with Engine-TS's rsbuf module over the
-// scenarios in testdata/tsparity/expected.json.
-//
-// A failure names the first tick that differs. To see what differs, set
-// RSBUF_PARITY_DUMP to a directory: the test writes <scenario>.go.txt there,
-// and gen.ts run with the same variable writes <scenario>.ts.txt in the same
-// format, so the two can be diffed.
-func TestTSParity(t *testing.T) {
+func loadParityFile(t *testing.T) *parityFile {
+	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "tsparity", "expected.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -536,6 +729,44 @@ func TestTSParity(t *testing.T) {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
+	return &file
+}
+
+// TestTSParityCases runs the hand-written cases in
+// testdata/tsparity/expected.json: each step that produces a packet, a
+// tracked set or an observer count must give exactly what Engine-TS's rsbuf
+// module gave for it. The cases and what each one shows are described in
+// the file itself ("about" and "note").
+func TestTSParityCases(t *testing.T) {
+	file := loadParityFile(t)
+	if len(file.Cases) == 0 {
+		t.Fatal("no cases in expected.json")
+	}
+	for i := range file.Cases {
+		c := &file.Cases[i]
+		t.Run(c.Name, func(t *testing.T) {
+			b := New()
+			for n := range c.Steps {
+				step := &c.Steps[n]
+				got, ok := runParityStep(t, b, step)
+				if ok && got != step.Want {
+					t.Errorf("step %d (%s pid=%d nid=%d pos=%d) %s\n got  %s\n TS   %s",
+						n, step.Op, step.PID, step.NID, step.Pos, step.Note, got, step.Want)
+				}
+			}
+		})
+	}
+}
+
+// TestTSParity compares pkg/rsbuf with Engine-TS's rsbuf module over the
+// scenarios in testdata/tsparity/expected.json.
+//
+// A failure names the first tick that differs. To see what differs, set
+// RSBUF_PARITY_DUMP to a directory: the test writes <scenario>.go.txt there,
+// and gen.ts run with the same variable writes <scenario>.ts.txt in the same
+// format, so the two can be diffed.
+func TestTSParity(t *testing.T) {
+	file := loadParityFile(t)
 	if len(file.Scenarios) == 0 {
 		t.Fatal("no scenarios in expected.json")
 	}
@@ -555,7 +786,16 @@ func TestTSParity(t *testing.T) {
 				t.Fatalf("ran %d ticks, expected.json has %d", len(got), len(sc.Expect))
 			}
 			for tick := range got {
-				parityCompare(t, tick, got[tick], sc.Expect[tick])
+				want := sc.Expect[tick]
+				if got[tick].PI != want.PI {
+					t.Errorf("tick %d: PLAYER_INFO bytes differ from TS", tick)
+				}
+				if got[tick].NI != want.NI {
+					t.Errorf("tick %d: NPC_INFO bytes differ from TS", tick)
+				}
+				if got[tick].Probe != want.Probe {
+					t.Errorf("tick %d: build-area state differs from TS", tick)
+				}
 				if t.Failed() {
 					t.Fatalf("first difference from %s at tick %d", file.Source, tick)
 				}
