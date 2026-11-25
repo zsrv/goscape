@@ -119,10 +119,9 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 
 	// TS Player.onReconnect (Player.ts:522-564 @9aadcec4). goscape's
 	// onReconnect covers the packet resync and moveSpeed = INSTANT; the
-	// state it does not set — because on the fresh-login path processLogins
-	// sets it just before — is applied here. (At this pin onReconnect does
+	// tele/jump it ends with are applied here. (At this pin onReconnect does
 	// not raise the face-entity or APPEARANCE masks; later pins do.)
-	other.reconnecting = true // buildArea.clear(true) + rebuildNormal(true)
+	other.reconnecting = true // the `true` of rebuildNormal(true)
 	onReconnect(s, other)
 	other.tele = true
 	other.jump = true
