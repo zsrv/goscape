@@ -2,7 +2,6 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/colorconv"
@@ -72,19 +71,12 @@ func parseSpotAnimConfigFor(modelPack, seqPack *PackFile) ParseFn {
 			}
 			return idx, true, nil
 		}
-		if strings.HasPrefix(key, "recol") && len(key) >= 6 {
-			// TS SpotAnimConfig.ts:81-86: parseInt(key[5]) > 9 → null. Note NaN > 9
-			// is false in TS, so non-digit key[5] slips through there; goscape
-			// rejects non-digit key[5] defensively.
-			idxChar := key[5]
-			if idxChar < '0' || idxChar > '9' {
-				return nil, false, nil
-			}
-			n, err := strconv.ParseInt(value, 0, 64)
-			if err != nil {
-				return nil, true, fmt.Errorf("invalid recol value: %s: %w", value, ErrInvalidRecol)
-			}
-			return colorconv.Rgb15toHsl16(int(n)), true, nil
+		// TS SpotAnimConfig.ts:80-86. The `parseInt(key[5]) > 9` guard can
+		// never fire (one character), so every recol-prefixed key is valid,
+		// and the value is a bare parseInt with no NaN check: NaN converts
+		// as colour 0.
+		if strings.HasPrefix(key, "recol") {
+			return colorconv.Rgb15toHsl16(jsnum.ToInt(jsnum.ParseInt(value))), true, nil
 		}
 		return nil, false, nil
 	}
@@ -136,22 +128,19 @@ func packSpotAnimConfigs(configs map[string][]ConfigLine, spotanimPack *PackFile
 			case key == "contrast":
 				client.P1(8)
 				client.P1(uint8(line.Value.(int)))
-			case strings.HasPrefix(key, "recol") && len(key) >= 7:
-				// TS SpotAnimConfig.ts:130: parseInt(key.substring(5, len-1)) - 1.
-				idx, err := strconv.Atoi(key[5 : len(key)-1])
-				if err != nil {
-					continue
+			case strings.HasPrefix(key, "recol"):
+				// TS SpotAnimConfig.ts:129-137: index = parseInt(key.
+				// substring(5, length - 1)) - 1, used in arithmetic (not as
+				// an array index): a suffix with no number makes the opcode
+				// NaN, which p1 writes as 0. Any key not ending in 's' is
+				// the 'd' form.
+				index := jsnum.ParseInt(key[5:max(len(key)-1, 5)]) - 1
+				if strings.HasSuffix(key, "s") {
+					client.P1(uint8(jsnum.ToInt(40 + index)))
+				} else {
+					client.P1(uint8(jsnum.ToInt(50 + index)))
 				}
-				idx--
-				suffix := key[len(key)-1]
-				switch suffix {
-				case 's':
-					client.P1(uint8(40 + idx))
-					client.P2(uint16(line.Value.(int)))
-				case 'd':
-					client.P1(uint8(50 + idx))
-					client.P2(uint16(line.Value.(int)))
-				}
+				client.P2(uint16(line.Value.(int)))
 			}
 		}
 

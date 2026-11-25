@@ -2,8 +2,10 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
+	"math"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // parseMesAnimConfigFor returns the per-key=value parser for .mesanim
@@ -45,14 +47,15 @@ func packMesAnimConfigs(configs map[string][]ConfigLine, pf *PackFile) *PackedDa
 				if !strings.HasPrefix(line.Key, "len") {
 					continue
 				}
-				lenN, err := strconv.Atoi(line.Key[3:])
-				if err != nil {
-					// non-numeric `lenN` suffix → TS isNaN-continue
+				// TS MesAnimConfig.ts:70-76: Number(), not parseInt — the
+				// whole suffix must be a number ("len" alone is 0, "len1x"
+				// is NaN and skipped).
+				lenN := jsnum.Number(line.Key[3:])
+				if math.IsNaN(lenN) {
 					continue
 				}
-				opcode := max(lenN-1, 0)
-				opcode++
-				pd.P1(uint8(opcode))
+				opcode := math.Max(0, lenN-1) + 1
+				pd.P1(uint8(jsnum.ToInt(opcode)))
 				pd.P2(uint16(line.Value.(int)))
 			}
 		}

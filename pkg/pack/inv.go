@@ -2,7 +2,6 @@ package pack
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -57,18 +56,19 @@ func parseInvConfigFor(objPack *PackFile) ParseFn {
 			if objIdx == -1 {
 				return nil, true, fmt.Errorf("unknown obj: %s: %w", parts[0], ErrUnknownObj)
 			}
-			count, err := strconv.Atoi(parts[1])
-			if err != nil {
+			// TS InvConfig.ts:74-88: bare parseInt + isNaN.
+			count, ok := parseLenientInt(parts[1])
+			if !ok {
 				return nil, true, fmt.Errorf("invalid stock count: %s", parts[1])
 			}
 			if len(parts) == 2 {
-				return []int{objIdx, count}, true, nil
+				return []int{objIdx, jsnum.ToInt(count)}, true, nil
 			}
-			respawn, err := strconv.Atoi(parts[2])
-			if err != nil {
+			respawn, ok := parseLenientInt(parts[2])
+			if !ok {
 				return nil, true, fmt.Errorf("invalid stock respawn: %s", parts[2])
 			}
-			return []int{objIdx, count, respawn}, true, nil
+			return []int{objIdx, jsnum.ToInt(count), jsnum.ToInt(respawn)}, true, nil
 		}
 		return nil, false, nil
 	}
@@ -106,19 +106,22 @@ func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile) (*PackedData,
 					pd.P1(2)
 					pd.P2(uint16(line.Value.(int)))
 				case strings.HasPrefix(line.Key, "stock"):
-					n, err := strconv.Atoi(line.Key[5:])
-					if err != nil {
-						return nil, fmt.Errorf("%s: invalid stock key: %s", name, line.Key)
+					// TS:125: index = parseInt(key.substring(5)) - 1.
+					// A non-numeric/absent suffix gives NaN in TS; the
+					// stock[NaN] write is a no-op on the array proper
+					// (named property, length unchanged) → drop the line.
+					index, ok := keySuffixIndex(line.Key[len("stock"):])
+					if !ok {
+						break
 					}
-					index := n - 1
+					if index < len(stock) && stock[index] != nil {
+						return nil, packStepError(name, "Duplicate stock%d lines, one will overwrite the other.", index+1)
+					}
 					if index >= size {
-						return nil, fmt.Errorf("%s: stock%d exceeds size=%d", name, n, size)
+						return nil, packStepError(name, "stock%d is larger than size=%d", index+1, size)
 					}
 					for len(stock) <= index {
 						stock = append(stock, nil)
-					}
-					if stock[index] != nil {
-						return nil, fmt.Errorf("%s: duplicate stock%d", name, n)
 					}
 					stock[index] = line.Value.([]int)
 				case line.Key == "stackall":
