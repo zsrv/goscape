@@ -94,6 +94,7 @@ func TestObj_ObjCount(t *testing.T) {
 func TestObj_IsValidFor_Public(t *testing.T) {
 	// Public obj (Reveal == -1): valid for any playerUID.
 	o := NewObj(0, 3200, 3200, LifecycleRespawn, 558, 1)
+	o.IsActive = true // as set by Zone.AddObj / AddStaticObj
 	if !o.IsValidFor(12345) {
 		t.Errorf("IsValidFor(public obj, any uid): got false, want true")
 	}
@@ -107,6 +108,7 @@ func TestObj_IsValidFor_PrivateSelf(t *testing.T) {
 	o := NewObj(0, 3200, 3200, LifecycleDespawn, 558, 1)
 	o.Reveal = 50
 	o.ReceiverID = 12345
+	o.IsActive = true
 	if !o.IsValidFor(12345) {
 		t.Errorf("IsValidFor(private obj, matching uid): got false, want true")
 	}
@@ -117,6 +119,7 @@ func TestObj_IsValidFor_PrivateOther(t *testing.T) {
 	o := NewObj(0, 3200, 3200, LifecycleDespawn, 558, 1)
 	o.Reveal = 50
 	o.ReceiverID = 12345
+	o.IsActive = true
 	if o.IsValidFor(99999) {
 		t.Errorf("IsValidFor(private obj, non-matching uid): got true, want false")
 	}
@@ -125,8 +128,37 @@ func TestObj_IsValidFor_PrivateOther(t *testing.T) {
 func TestObj_IsValidFor_DepletedCount(t *testing.T) {
 	// Count < 1: invalid regardless of receiver state.
 	o := NewObj(0, 3200, 3200, LifecycleRespawn, 558, 0)
+	o.IsActive = true
 	if o.IsValidFor(12345) {
 		t.Errorf("IsValidFor(public obj, count=0): got true, want false")
+	}
+}
+
+// TestObj_IsValidFor_Inactive pins the `return super.isValid()` tail of TS
+// Obj.isValid (Obj.ts:61 → Entity.ts:32, `return this.isActive`). An obj that
+// is not (or no longer) in a zone is invalid even though its Count is intact:
+// Zone.RemoveObj clears IsActive without touching Count, so this is the only
+// thing standing between a removed obj and a second OBJ_TAKEITEM.
+func TestObj_IsValidFor_Inactive(t *testing.T) {
+	// Freshly constructed: TS Entity's constructor sets isActive = false.
+	o := NewObj(0, 3200, 3200, LifecycleDespawn, 558, 5)
+	if o.IsValidFor(12345) {
+		t.Errorf("IsValidFor(never added to a zone): got true, want false")
+	}
+	// Added, then removed: Count is still 5, IsActive is false.
+	o.IsActive = true
+	if !o.IsValidFor(12345) {
+		t.Fatalf("IsValidFor(active obj): got false, want true")
+	}
+	o.IsActive = false
+	if o.IsValidFor(12345) {
+		t.Errorf("IsValidFor(removed obj, count=%d): got true, want false", o.Count)
+	}
+	// The private receiver is no exception.
+	o.Reveal = 50
+	o.ReceiverID = 12345
+	if o.IsValidFor(12345) {
+		t.Errorf("IsValidFor(removed private obj, own receiver): got true, want false")
 	}
 }
 
