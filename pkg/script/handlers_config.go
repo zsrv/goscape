@@ -260,6 +260,12 @@ func handleStructParam(s *ScriptState) error {
 	}
 	paramID := s.PopInt()
 	structID := s.PopInt()
+	// TS checks the PARAM first, then the struct (ServerOps.ts:257-258 @3c16994c) — the
+	// reverse of the *C_PARAM config ops, which check their type first. It
+	// only decides which error a script passing two bad ids gets.
+	if err := checkParamType(s, paramID, "STRUCT_PARAM"); err != nil {
+		return err
+	}
 	if err := checkStructType(s, structID, "STRUCT_PARAM"); err != nil {
 		return err
 	}
@@ -432,11 +438,12 @@ func handleNcOp(s *ScriptState) error {
 		return err
 	}
 	op := s.PopInt()
-	if err := checkNotNull(op, "NC_OP"); err != nil {
+	npcID := s.PopInt()
+	// TS order (NpcConfigOps.ts:42-43): the npc type, then the op.
+	if err := checkNpcType(s, npcID, "NC_OP"); err != nil {
 		return err
 	}
-	npcID := s.PopInt()
-	if err := checkNpcType(s, npcID, "NC_OP"); err != nil {
+	if err := checkNotNull(op, "NC_OP"); err != nil {
 		return err
 	}
 	nt := s.Configs.NpcType(npcID)
