@@ -12,7 +12,7 @@ import (
 //  1. delayed player → drop
 //  2. payload < 6 bytes → drop
 //  3. nil component or !IsComponentVisible → drop
-//  4. com.Iop nil or Iop[op-1]=="" → drop
+//  4. com.Iop nil → drop (a blank option is NOT a missing one)
 //  5. comId not in invListeners → drop
 //  6. listener's inventory unresolved → drop
 //  7. inv.HasAt(slot, obj) false → drop
@@ -39,7 +39,16 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	if !p.IsComponentVisible(com) {
 		return nil
 	}
-	if com.Iop == nil || op-1 < 0 || op-1 >= len(com.Iop) || com.Iop[op-1] == "" {
+	// Gate 4: iop slot. TS InvButtonHandler.ts:29-32 @e1dea19f:
+	// `!com.iop || com.iop[message.op - 1] === null`.
+	//
+	// At this pin every decoded iop entry is a string — `com.iop[i] =
+	// dat.gjstr()` (Component.ts:140-143, 208-211 @e1dea19f), which yields ''
+	// for a blank option, never null — so the `=== null` half only rejects a
+	// component built without options at all. A BLANK option is accepted
+	// and its [inv_buttonN] script runs: content hides an option's menu
+	// text while still handling the click. goscape also rejected "".
+	if com.Iop == nil {
 		return nil
 	}
 

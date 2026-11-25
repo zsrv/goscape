@@ -345,21 +345,40 @@ func TestHandleInvButton_NilComponentRejects(t *testing.T) {
 	}
 }
 
-// TestHandleInvButton_NoIopAtOpRejects pins that com.Iop[op-1]=="" or out
-// of bounds rejects.
-func TestHandleInvButton_NoIopAtOpRejects(t *testing.T) {
+// TestHandleInvButton_BlankOptionIsAccepted pins TS InvButtonHandler.ts:29-32
+// @e1dea19f — `if (!com.iop || com.iop[message.op - 1] === null) return false;`
+// — together with how iop is decoded (`com.iop[i] = dat.gjstr()`,
+// Component.ts:140-143): a blank option is the string "", not null, so it
+// passes the gate. Only a component with no option array is rejected.
+func TestHandleInvButton_BlankOptionIsAccepted(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
 		149: {RootLayer: 149, Iop: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 149
 
-	// op=2 → Iop[1]="" → reject
+	// op=2 → Iop[1]="" → accepted
+	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
+		t.Fatalf("handleInvButton: %v", err)
+	}
+	if p.lastItem != 555 {
+		t.Errorf("lastItem: got %d, want 555 (a blank option is not a missing one)", p.lastItem)
+	}
+}
+
+// TestHandleInvButton_NoOptionArrayRejects: `!com.iop`.
+func TestHandleInvButton_NoOptionArrayRejects(t *testing.T) {
+	s, p := setupInvButtonServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149},
+	})
+	p.tabs[0] = 149
+
 	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
 	if p.lastItem != -1 {
-		t.Errorf("lastItem: got %d, want -1 (Iop[1]=\"\" should reject)", p.lastItem)
+		t.Errorf("lastItem: got %d, want -1 (component has no inventory options)", p.lastItem)
 	}
 }
 
