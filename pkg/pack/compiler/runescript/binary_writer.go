@@ -43,6 +43,30 @@ type BinaryScriptWriter struct {
 	SourceRoots []string
 
 	ctx *BinaryScriptWriterContext // set per Write() call
+
+	// err is the first error met while writing the current script (see
+	// resolveSwitchKey); Write returns it instead of emitting the script.
+	err error
+}
+
+// UnsupportedSwitchKeyError is what the compiler this pin runs,
+// RuneScriptKt 26, throws for a switch case key its binary writer has no
+// encoding for — in practice a boolean, from `case true :` / `case false :`
+// in a switch_boolean. Its BinaryScriptWriter.findCaseKeyValue
+// (BinaryScriptWriter.kt:185) ends in `else -> error(key)`, so the jar dies
+// with
+//
+//	Exception in thread "main" java.lang.IllegalStateException: true
+//
+// and exits 1 (run against the reference jar: the message is the key's text,
+// "true" or "false", whichever case is written first). Error reproduces
+// that message.
+type UnsupportedSwitchKeyError struct {
+	Key any
+}
+
+func (e *UnsupportedSwitchKeyError) Error() string {
+	return fmt.Sprintf("java.lang.IllegalStateException: %v", e.Key)
 }
 
 // Compile-time check that BinaryScriptWriter satisfies OpcodeWriter.
@@ -55,14 +79,23 @@ func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinarySc
 
 // Write is the public entry-point: compute the lookup key, drive the
 // dispatch through writer.WriteScript, then call Finish + emit via Output.
-func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) {
+//
+// It returns an error, and emits nothing for the script, when the script
+// cannot be encoded: the one such case is an UnsupportedSwitchKeyError. The
+// caller stops there, as the jar's exception stops its write loop.
+func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) error {
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
+	b.err = nil
 	writer.WriteScript(b, b.ctx.BaseContext, script)
+	if b.err != nil {
+		return fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
+	}
 	data := b.ctx.Finish()
 	if b.Output != nil {
 		b.Output.OutputScript(script, data)
 	}
+	return nil
 }
 
 // relativeSourceName returns sourceName relative to the first root that
@@ -239,8 +272,15 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
-// resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
-// Numeric keys flow through; symbol keys are mapped via IdProvider.
+// resolveSwitchKey ports BinaryScriptWriter.findCaseKeyValue. Numeric keys
+// flow through; symbol keys are mapped via IdProvider.
+//
+// A boolean key has no encoding in the compiler this pin runs (see
+// UnsupportedSwitchKeyError). It is recorded as the script's error — the
+// first one wins, as the first one is what the jar throws on — and Write
+// reports it; the 0 returned here is never emitted. It used to fall through
+// to the panic below, which took the packer down instead of failing the
+// build.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
@@ -249,6 +289,11 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return v
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
+	case bool:
+		if b.err == nil {
+			b.err = &UnsupportedSwitchKeyError{Key: v}
+		}
+		return 0
 	}
 	panic(fmt.Sprintf("BinaryScriptWriter: unsupported switch key %T", key))
 }

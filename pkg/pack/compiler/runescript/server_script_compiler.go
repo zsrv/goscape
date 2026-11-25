@@ -107,7 +107,10 @@ func (c *ServerScriptCompiler) Run(ext string) error {
 		return nil // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE early-return
 	}
 
-	c.writePhase(scripts)
+	if err := c.writePhase(scripts); err != nil {
+		// The sink is not closed: nothing is written to disk. See writePhase.
+		return err
+	}
 
 	if closer, ok := c.Writer.(io.Closer); ok {
 		return closer.Close()
@@ -291,13 +294,29 @@ func (c *ServerScriptCompiler) collectOverlayInterfaces() []string {
 // writePhase writes every emitted script through BinaryWriter, skipping any
 // script whose source path is under an ExcludePaths entry. Mirrors TS
 // ScriptCompiler.write L450-465.
-func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) {
+//
+// It stops at the first script the writer cannot encode and returns that
+// error (a boolean switch case key; see UnsupportedSwitchKeyError), which
+// fails the build.
+//
+// DEVIATION (goscape-only safety): when RuneScriptKt 26 throws there, its
+// `use { }` block still closes the Jag sink, which writes script.dat and
+// script.idx holding only the scripts written BEFORE the failing one, and
+// the process then exits 1. (Run against the reference jar: with two procs
+// ahead of the boolean switch, a 356-byte script.dat is left behind; with
+// none, two empty files.) The build has failed either way, but the previous
+// pack is gone. goscape returns before Close, so a failed build leaves the
+// existing script.dat as it was.
+func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) error {
 	for _, s := range scripts {
 		if c.isExcluded(s.SourceName) {
 			continue
 		}
-		c.BinaryWriter.Write(s)
+		if err := c.BinaryWriter.Write(s); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
 	}
+	return nil
 }
 
 // isExcluded reports whether sourceName lives under any ExcludePaths entry.

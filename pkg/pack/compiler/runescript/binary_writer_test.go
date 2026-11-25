@@ -4,6 +4,7 @@ package runescript_test
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
@@ -292,5 +293,54 @@ func TestWrite_LookupKey_ModeName(t *testing.T) {
 	off := len(s.FullName) + 1 + len(s.SourceName) + 1
 	if got := int32(binary.BigEndian.Uint32(out.data[off:])); got != -1 {
 		t.Errorf("lookupKey = %d, want -1 (ModeName)", got)
+	}
+}
+
+// TestWriteSwitch_BooleanKey_IsAnError pins what the writer does with a
+// boolean case key (`case true :` in a switch_boolean). The compiler this pin
+// runs, RuneScriptKt 26, has no encoding for one: run on such a script the
+// reference jar dies in BinaryScriptWriter.findCaseKeyValue with
+//
+//	Exception in thread "main" java.lang.IllegalStateException: false
+//
+// (the text of the first key written) and exits 1. Write returns that as an
+// error and emits nothing for the script. It used to panic.
+func TestWriteSwitch_BooleanKey_IsAnError(t *testing.T) {
+	la := &codegen.Label{Name: "a"}
+	lb := &codegen.Label{Name: "b"}
+	ba := codegen.NewBlock(la)
+	bb := codegen.NewBlock(lb)
+
+	procTrig := &trigger.TriggerType{ID: 5, Identifier: "proc", SubjectMode: trigger.ModeName}
+	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "x", Parameters: typ.MetaUnit, Returns: typ.MetaUnit}
+	s := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "x", nil)
+	st := s.GenerateSwitchTable()
+	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{false}})
+	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{true}})
+	ba.Add(codegen.Instruction{Opcode: codegen.Switch, Operand: st})
+	bb.Add(codegen.Instruction{Opcode: codegen.Return})
+	s.Blocks = []*codegen.Block{ba, bb}
+
+	out := &recOutput{}
+	w := runescript.NewBinaryScriptWriter(stubIdProvider{}, out)
+	err := w.Write(s)
+
+	var keyErr *runescript.UnsupportedSwitchKeyError
+	if !errors.As(err, &keyErr) {
+		t.Fatalf("Write: got %v, want an UnsupportedSwitchKeyError", err)
+	}
+	if keyErr.Key != any(false) {
+		t.Errorf("key: got %#v, want false (the first key written)", keyErr.Key)
+	}
+	if want := "[proc,x] (smoke.rs2): java.lang.IllegalStateException: false"; err.Error() != want {
+		t.Errorf("error text: got %q, want %q", err.Error(), want)
+	}
+	if out.data != nil {
+		t.Errorf("the script was emitted (%d bytes); want nothing", len(out.data))
+	}
+
+	// The writer is usable again for the next script.
+	if err := w.Write(minimalScript(t, "y")); err != nil {
+		t.Errorf("a following script: unexpected error %v", err)
 	}
 }

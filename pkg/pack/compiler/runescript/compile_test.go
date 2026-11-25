@@ -4,6 +4,7 @@ package runescript
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,5 +256,66 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Compile with nil Handler: %v", err)
+	}
+}
+
+// TestCompile_BooleanSwitchKey_FailsTheBuild runs the whole pipeline over a
+// script with `case false :` / `case true :`. RuneScriptKt 26, the compiler
+// this pin runs, accepts the script up to its writer and dies there with
+// `java.lang.IllegalStateException: false`; goscape fails the build with that
+// message instead of panicking.
+//
+// Unlike the jar — whose sink is closed on the way out and leaves a
+// script.dat holding only the scripts written before the failing one —
+// goscape writes nothing, so the pack that was there survives a failed
+// build (deliberate; see writePhase).
+func TestCompile_BooleanSwitchKey_FailsTheBuild(t *testing.T) {
+	tmp := t.TempDir()
+	scriptsDir := filepath.Join(tmp, "scripts")
+	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// a.rs2 sorts first and is written before the failing script.
+	if err := os.WriteFile(filepath.Join(scriptsDir, "a.rs2"),
+		[]byte("[proc,helper](int $n)(int)\nreturn(calc($n * 2));\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scriptsDir, "b.rs2"),
+		[]byte("[proc,flag](boolean $b)(int)\nswitch_boolean ($b) {\n    case false : return(0);\n    case true : return(1);\n}\nreturn(2);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(tmp, "pack")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	previous := []byte("the pack from the last good build")
+	for _, name := range []string{"script.dat", "script.idx"} {
+		if err := os.WriteFile(filepath.Join(packDir, name), previous, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	err := Compile(Config{
+		SourcePaths: []string{scriptsDir},
+		Symbols: map[string]*CompilerTypeInfo{
+			"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+			"runescript": {Map: map[string]string{"0": "[proc,helper]", "1": "[proc,flag]"}},
+		},
+		Features: semantics.StrictFeatureLevel{},
+		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+	})
+
+	var keyErr *UnsupportedSwitchKeyError
+	if !errors.As(err, &keyErr) {
+		t.Fatalf("Compile: got %v, want an UnsupportedSwitchKeyError", err)
+	}
+	if want := "write: [proc,flag] (b.rs2): java.lang.IllegalStateException: false"; err.Error() != want {
+		t.Errorf("error text: got %q, want %q", err.Error(), want)
+	}
+	for _, name := range []string{"script.dat", "script.idx"} {
+		got, readErr := os.ReadFile(filepath.Join(packDir, name))
+		if readErr != nil || !bytes.Equal(got, previous) {
+			t.Errorf("%s after the failed build: %q (err %v); want the previous pack untouched", name, got, readErr)
+		}
 	}
 }
