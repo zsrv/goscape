@@ -3512,30 +3512,26 @@ func TestNpcWalkTrigger_QueueIDAboveTwenty_Errors(t *testing.T) {
 	}
 }
 
-// TestHandleNpcWalkTriggerRejectsZero pins the lower-bound tightening:
-// queueID=0 (which TS-literal [0, 19] admitted, storing walktrigger=-1
-// → garbage consumer trigger) is now rejected at the validator gate.
-// Closes the lower half of the fencepost.
-func TestHandleNpcWalkTriggerRejectsZero(t *testing.T) {
+// TestHandleNpcWalkTriggerZeroClears pins TS NPC_WALKTRIGGER for queue id 0
+// (NpcOps.ts:432-439 @9aadcec4): QueueValid is [0, 19], and `walktrigger =
+// queueId - 1` stores -1 — the "no walktrigger" value the movement code
+// tests for. npc_walktrigger(0, ...) is how a script CLEARS a walktrigger.
+// This test used to assert that 0 is rejected, on the reasoning that -1 was
+// a garbage trigger id.
+func TestHandleNpcWalkTriggerZeroClears(t *testing.T) {
 	npc := &mockNpc{}
 	s := &ScriptState{
 		ActiveNpc:   npc,
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
-	s.PushInt(0) // queueID = 0 (was admitted under TS-literal, now rejected)
+	s.PushInt(0) // queueID = 0
 	s.PushInt(5) // arg
-	err := handleNpcWalkTrigger(s)
-	if err == nil {
-		t.Fatalf("expected error for queueID=0")
+	if err := handleNpcWalkTrigger(s); err != nil {
+		t.Fatalf("queueID=0: unexpected error %v", err)
 	}
-	if !strings.Contains(err.Error(), "NPC_WALKTRIGGER: queue id out of range (0)") {
-		t.Errorf("error: got %q, want substring %q", err.Error(),
-			"NPC_WALKTRIGGER: queue id out of range (0)")
-	}
-	if len(npc.walkTriggerCalls) != 0 {
-		t.Errorf("walkTriggerCalls: got %d writes, want 0 on validation failure",
-			len(npc.walkTriggerCalls))
+	if len(npc.walkTriggerCalls) != 1 || npc.walkTriggerCalls[0] != -1 {
+		t.Errorf("walkTriggerCalls: got %v, want [-1] (cleared)", npc.walkTriggerCalls)
 	}
 }
 
