@@ -50,8 +50,8 @@ func TestServerRemoveObj_RespawnLifecycleSetsAdjustedLifecycleTick(t *testing.T)
 
 	s.RemoveObj(obj, 50)
 
-	if got, want := obj.LifecycleTick, s.currentTick+50; got != want {
-		t.Errorf("obj.LifecycleTick: got %d, want %d (currentTick+duration, identity scale)", got, want)
+	if got, want := obj.LifecycleTick, 50; got != want {
+		t.Errorf("obj.LifecycleTick: got %d, want %d (the duration as a countdown, identity scale)", got, want)
 	}
 }
 
@@ -149,7 +149,7 @@ func TestServerAddObj_DurationSetsLifecycleTick(t *testing.T) {
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
 	s.AddObj(obj, zone.PublicReceiver, 50, 0)
 
-	if got, want := obj.LifecycleTick, s.currentTick+50; got != want {
+	if got, want := obj.LifecycleTick, 50; got != want {
 		t.Errorf("obj.LifecycleTick: got %d, want %d", got, want)
 	}
 

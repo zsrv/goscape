@@ -15,11 +15,10 @@ import (
 //     independent of the lifecycle arm. On hitting 0, dispatches
 //     OBJ_REVEAL via the receiver's player slot (0 if the receiver
 //     logged out, matching TS `?? 0`).
-//  2. Lifecycle arm — fires only when LifecycleTick == now per
-//     DEVIATION-NAI-86-D-N86-4 (absolute tick vs TS per-tick
-//     decrement; observably identical; see turnLoc for the matching
-//     label on the Loc side). No negative-tick branch is needed —
-//     impossible under the absolute-tick model.
+//  2. Lifecycle arm — TS `--this.lifecycleTick`, acting at 0 and
+//     untracking (with an error) below 0. A countdown, as in TS; see
+//     Entity.LifecycleTick for why the old absolute-tick form
+//     (DEVIATION-NAI-86-D-N86-4) was a tick late.
 func (s *Server) turnObj(o *entitypkg.Obj, now int) {
 	// Arm 1: reveal countdown
 	if o.Reveal > -1 {
@@ -33,8 +32,15 @@ func (s *Server) turnObj(o *entitypkg.Obj, now int) {
 		}
 	}
 
-	// Arm 2: lifecycle (absolute-tick gate)
-	if o.LifecycleTick != now {
+	// Arm 2: lifecycle countdown
+	o.LifecycleTick--
+	if o.LifecycleTick != 0 {
+		if o.LifecycleTick < 0 {
+			// Fail safe in case this is tracked but isn't supposed to be.
+			s.log.Error("obj is tracked but has a negative lifecycle tick",
+				"type", o.Type, "x", o.X, "z", o.Z)
+			o.SetLifeCycle(-1, now, nil)
+		}
 		return
 	}
 	switch {

@@ -47,21 +47,16 @@ func TestRevertLocSnapsToBaseInfoAndCollision(t *testing.T) {
 	}
 }
 
-// PORTING-EXCEPTION (entity-base-5): this test pins despawn firing at the
-// scheduled tick (T+duration; here 105 = 100+5). TS's per-tick decrement
-// model (Loc.ts:55-57) fires at T+duration-1 (here 104). goscape's
-// absolute-tick re-model uses T+duration; the one-tick delay is the live
-// entity-base-1 deviation (downgraded LOW). The test locks in goscape's
-// observed contract to guard against silent drift either way; entity-base-1
-// remains the canonical row for the production behaviour.
+// A duration of 5 acts on the 5th zone pass, the first of which is in the
+// tick the duration was set (TS Loc.ts:54-57 countdown). See
+// TestTurnLoc_CountdownFiresAtTPlusDMinus1 for the tick arithmetic.
 func TestTurnLocDespawnFiresRemove(t *testing.T) {
 	s := newLocTurnTestServer(t)
 	s.currentTick = 100
 	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 0, 0)
-	s.AddLoc(loc, 5) // schedule despawn at tick 105
+	s.AddLoc(loc, 5) // despawns on the 5th zone pass
 
-	s.currentTick = 105
-	s.turnLoc(loc, 105)
+	turnLocPasses(s, loc, 5)
 
 	if loc.IsActive {
 		t.Error("after turnLoc DESPAWN at scheduled tick, IsActive must be false")
@@ -73,10 +68,9 @@ func TestTurnLocRespawnChangedFiresRevert(t *testing.T) {
 	s.currentTick = 100
 	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleRespawn, 100, 0, 0)
 	s.AddLoc(loc, 0)
-	s.ChangeLoc(loc, 101, loc.Shape(), loc.Angle(), 5) // schedule revert at tick 105
+	s.ChangeLoc(loc, 101, loc.Shape(), loc.Angle(), 5) // reverts on the 5th zone pass
 
-	s.currentTick = 105
-	s.turnLoc(loc, 105)
+	turnLocPasses(s, loc, 5)
 
 	if loc.IsChanged() {
 		t.Error("after turnLoc RESPAWN+changed at scheduled tick, IsChanged must be false")
@@ -91,10 +85,9 @@ func TestTurnLocRespawnInactiveFiresAdd(t *testing.T) {
 	s.currentTick = 100
 	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleRespawn, 100, 0, 0)
 	s.AddLoc(loc, 0)
-	s.RemoveLoc(loc, 5) // schedule re-add at tick 105
+	s.RemoveLoc(loc, 5) // re-added on the 5th zone pass
 
-	s.currentTick = 105
-	s.turnLoc(loc, 105)
+	turnLocPasses(s, loc, 5)
 
 	if !loc.IsActive {
 		t.Error("after turnLoc RESPAWN+!active at scheduled tick, IsActive must be true (re-added)")
@@ -115,33 +108,26 @@ func TestTurnLocBeforeScheduledTickIsNoOp(t *testing.T) {
 	}
 }
 
-// PORTING-EXCEPTION (entity-base-5): like TestTurnLocDespawnFiresRemove above,
-// this test pins despawn firing at the scheduled tick (T+duration; here
-// 103 = 100+3) rather than the TS T+duration-1 (102). See entity-base-1 for
-// the underlying production-behaviour LOW deferral.
+// TestProcessZonesFiresTurnLocAtScheduledTick drives the countdown through
+// processZones: a duration of 3 set at tick 100 is decremented by the zone
+// passes of ticks 100, 101 and 102 and acts on the last (T+D-1).
 func TestProcessZonesFiresTurnLocAtScheduledTick(t *testing.T) {
 	s := newLocTurnTestServer(t)
 	s.currentTick = 100
 	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 0, 0)
-	s.AddLoc(loc, 3) // schedule despawn at tick 103
+	s.AddLoc(loc, 3)
 
-	// tick 101, 102: not scheduled
-	s.currentTick = 101
-	s.processZones()
-	if !loc.IsActive {
-		t.Errorf("loc must stay active at tick 101 (scheduled 103)")
+	for _, tick := range []int{100, 101} {
+		s.currentTick = tick
+		s.processZones()
+		if !loc.IsActive {
+			t.Fatalf("loc must stay active at tick %d (acts at 102)", tick)
+		}
 	}
 	s.currentTick = 102
 	s.processZones()
-	if !loc.IsActive {
-		t.Errorf("loc must stay active at tick 102")
-	}
-
-	// tick 103: scheduled
-	s.currentTick = 103
-	s.processZones()
 	if loc.IsActive {
-		t.Errorf("loc must be deactivated at scheduled tick 103")
+		t.Error("loc must be removed by the tick-102 zone pass")
 	}
 }
 
@@ -191,8 +177,7 @@ func TestTurnLocRevertChangedStaticMapLoc(t *testing.T) {
 	}
 
 	// Advance to the scheduled tick and dispatch.
-	s.currentTick = 105
-	s.turnLoc(loc, 105)
+	turnLocPasses(s, loc, 5)
 
 	// Post-revert assertions.
 	if loc.IsChanged() {
@@ -206,5 +191,59 @@ func TestTurnLocRevertChangedStaticMapLoc(t *testing.T) {
 	}
 	if loc.LifecycleTick != -1 {
 		t.Errorf("after turnLoc revert, LifecycleTick: got %d, want -1 (untracked)", loc.LifecycleTick)
+	}
+}
+
+// turnLocPasses runs n zone passes for loc, the first in the CURRENT tick —
+// TS processZones runs later in the same cycle that set the duration — and
+// each further one a tick later. It leaves s.currentTick on the tick of the
+// last pass.
+func turnLocPasses(s *Server, loc *entitypkg.Loc, n int) {
+	for i := range n {
+		if i > 0 {
+			s.currentTick++
+		}
+		s.turnLoc(loc, s.currentTick)
+	}
+}
+
+// TestTurnLoc_CountdownFiresAtTPlusDMinus1 pins the timing of TS Loc.turn
+// (Loc.ts:54-74 @e1dea19f): `--this.lifecycleTick` runs in World.processZones
+// every tick from the tick the duration was set, and the loc acts when the
+// count reaches 0 — at tick T+D-1 for a duration D set at tick T. goscape
+// used to store T+D and compare with the current tick, acting one tick late
+// (formerly DEVIATION-NAI-86-D-N86-4 / entity-base-1).
+func TestTurnLoc_CountdownFiresAtTPlusDMinus1(t *testing.T) {
+	s := newLocTurnTestServer(t)
+	s.currentTick = 100
+	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 0, 0)
+	s.AddLoc(loc, 5)
+
+	for tick := 100; tick <= 103; tick++ {
+		s.currentTick = tick
+		s.processZones()
+		if !loc.IsActive {
+			t.Fatalf("loc removed at tick %d; a duration of 5 set at tick 100 acts at tick 104", tick)
+		}
+	}
+	s.currentTick = 104
+	s.processZones()
+	if loc.IsActive {
+		t.Error("loc still active after the tick-104 zone pass (T+D-1)")
+	}
+}
+
+// TestTurnLoc_DurationOneActsTheSameTick: D = 1 reaches 0 on the first
+// decrement, in the processZones of the tick it was set.
+func TestTurnLoc_DurationOneActsTheSameTick(t *testing.T) {
+	s := newLocTurnTestServer(t)
+	s.currentTick = 100
+	loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 0, 0)
+	s.AddLoc(loc, 1)
+
+	s.processZones()
+
+	if loc.IsActive {
+		t.Error("a duration-1 loc must be removed by the same tick's zone pass")
 	}
 }
