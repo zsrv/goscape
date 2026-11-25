@@ -1,11 +1,13 @@
 package world
 
 import (
+	"io"
 	"slices"
 	"testing"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -297,5 +299,31 @@ func TestApproachEntitySize_LocUsesItsOwnDims(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	if w, l := approachEntitySize(p); w != 1 || l != 1 {
 		t.Errorf("player: got %dx%d, want 1x1", w, l)
+	}
+}
+
+// TestWriteOut_RecordsOutPos pins client.outPos as TS `client.out.pos` after
+// a write (NetworkPlayer.writeInner, NetworkPlayer.ts:191-232 @e1dea19f): the
+// framed size of the packet just written — opcode, the 1- or 2-byte length
+// prefix of a variable-size packet, payload. It is what updatePlayers and
+// updateNpcs hand to rsbuf as the start of the info packet's byte budget.
+func TestWriteOut_RecordsOutPos(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	go io.Copy(io.Discard, cc)
+
+	for _, tc := range []struct {
+		op      gameserver.Op
+		payload []byte
+		want    int
+	}{
+		{gameserver.OpIfClose, nil, 1},                             // fixed, empty
+		{gameserver.OpMessageGame, []byte("hello\n"), 1 + 1 + 6},   // 1-byte length
+		{gameserver.OpUpdateInvFull, make([]byte, 30), 1 + 2 + 30}, // 2-byte length
+	} {
+		p.writeOut(tc.op, tc.payload)
+		if p.client.outPos != tc.want {
+			t.Errorf("opcode %d: outPos = %d, want %d", tc.op.Opcode, p.client.outPos, tc.want)
+		}
 	}
 }

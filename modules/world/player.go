@@ -599,6 +599,21 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 		c.tap.Tap(p.accountID, c.sessionID, tapper.DirOut,
 			op.Opcode, payload, time.Now())
 	}
+
+	// n mirrors the framing staged by the switch above (opcode byte +
+	// prefix + payload) — keep the two in sync. It is TS's `client.out.pos`
+	// after the write (NetworkPlayer.ts:191-232 @e1dea19f: writeInner
+	// rewinds the per-client buffer with `buf.pos = 0` and leaves it at the
+	// framed size), which the next PLAYER_INFO / NPC_INFO encode is given
+	// (see client.outPos).
+	n := 1 + len(payload) // opcode byte + payload
+	switch op.PayloadSize {
+	case -1:
+		n++ // 1-byte length prefix
+	case -2:
+		n += 2 // 2-byte length prefix
+	}
+	c.outPos = n
 }
 
 // WriteEnableTracking sends the EnableTracking server packet (op 226,
