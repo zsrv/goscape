@@ -23,6 +23,8 @@ type mockWorld struct {
 	// NAI-127 Bundle 1: LookupPlayerByUID lookup table. Distinct from
 	// the existing `players int` field (which backs PlayerCount).
 	playersByUID map[int]ActivePlayer
+	// hash64Lookups counts LookupPlayerByHash64 calls (FINDHERO / NPC_FINDHERO).
+	hash64Lookups int
 	// NAI-162 B1: MAP_INDOORS seeded return value. Default false.
 	isIndoorsReturn bool
 	// NAI-163 B3: AddNpcAt mock. Handler tests inject behavior via
@@ -109,6 +111,14 @@ func (m *mockWorld) LookupPlayerByUID(uid int) ActivePlayer {
 		return nil
 	}
 	return m.playersByUID[uid]
+}
+
+func (m *mockWorld) LookupPlayerByHash64(hash64 int) ActivePlayer {
+	m.hash64Lookups++
+	if m.playersByUID == nil {
+		return nil
+	}
+	return m.playersByUID[hash64]
 }
 
 // NAI-115 T3: default no-op stub for OBJ_ADD/OBJ_ADDALL/INV_DROPSLOT
