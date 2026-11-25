@@ -194,6 +194,7 @@ func (f *fakeNonLoc) Angle() int              { return 0 }
 func (f *fakeNonLoc) Shape() int              { return 0 }
 func (f *fakeNonLoc) Layer() int              { return 0 }
 func (f *fakeNonLoc) Active() bool            { return false }
+func (f *fakeNonLoc) Dims() (int, int)        { return 1, 1 }
 
 // Suppress unused-script import warning if the file ends up not using script.
 var _ script.ActiveLoc = &fakeNonLoc{}

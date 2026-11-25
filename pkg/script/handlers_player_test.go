@@ -23,6 +23,8 @@ type mockActiveLoc struct {
 	shape       int
 	layer       int
 	active      bool
+	// width/length are the loc entity's own dimensions; zero means 1.
+	width, length int
 }
 
 func (m *mockActiveLoc) LocType() int              { return m.locType }
@@ -30,6 +32,7 @@ func (m *mockActiveLoc) Coords() (x, z, level int) { return m.x, m.z, m.level }
 func (m *mockActiveLoc) Angle() int                { return m.angle }
 func (m *mockActiveLoc) Shape() int                { return m.shape }
 func (m *mockActiveLoc) Layer() int                { return m.layer }
+func (m *mockActiveLoc) Dims() (int, int)          { return max(m.width, 1), max(m.length, 1) }
 func (m *mockActiveLoc) Active() bool              { return m.active }
 
 type mockActiveNpc struct {
