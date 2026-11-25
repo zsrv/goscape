@@ -406,54 +406,46 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 
 // writeNpcs encodes NPC spawn data and writes raw bytes to path.
 //
-// Rev-244 emission order: level 0..3 → x 0..63 → z 0..63 ascending.
-// (TS Pack.js:366-411 @ 9aadcec4 — nested array traversal replaces
-// 225's Map-insertion-order iteration.)
+// Emission order is the order in which each tile first appears in the
+// source's NPC section: TS iterates the JS Map readMap filled
+// (map/Pack.js:436-442 @ 1d25566c). The rev-244..254 packer walked nested
+// level/x/z arrays instead, and this function kept doing so after the pin
+// moved; the two only agree for a source that is already sorted that way.
 //
 // NPC type validation: for each id, checks npcTypes.Configs[id] exists.
-// Missing type → error "m<XZ>: NPC type does not exist: <id>".
-// (TS Pack.js:390-393 @ 9aadcec4 — printFatalError → Go return error.)
+// Missing type → error "m<XZ>: NPC type does not exist: <id>". (TS reads
+// type.models off the missing type in updateModelFlags, map/Pack.js:177,
+// and dies with a TypeError.)
 //
 // modelFlags: for each NpcType.Models and NpcType.Heads entry, sets
-// modelFlags[model] |= 0x4. (TS Pack.js:394-403 @ 9aadcec4.)
+// modelFlags[model] |= 0x4. (TS map/Pack.js:174-190.)
 func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, modelFlags []int) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
-	// TS Pack.js:366-407 @ 9aadcec4: nested for level/x/z loops.
-	for level := range 4 {
-		for x := range 64 {
-			for z := range 64 {
-				key := packKey(level, x, z)
-				ids, ok := m.Npc[key]
-				if !ok {
-					continue
-				}
-				pos := uint16((level << 12) | (x << 6) | z)
-				out.P2(pos)
-				out.P1(uint8(len(ids)))
-				for _, id := range ids {
-					out.P2(uint16(id))
+	for _, key := range m.NpcOrder {
+		ids := m.Npc[key]
+		out.P2(uint16(key))
+		out.P1(uint8(len(ids)))
+		for _, id := range ids {
+			out.P2(uint16(id))
 
-					// TS Pack.js:390-403 @ 9aadcec4: NPC type validation + modelFlags.
-					if npcTypes != nil {
-						if id < 0 || id >= len(npcTypes.Configs) || npcTypes.Configs[id] == nil {
-							return fmt.Errorf("m%s: NPC type does not exist: %d", mapXZ, id)
+			if npcTypes != nil {
+				if id < 0 || id >= len(npcTypes.Configs) || npcTypes.Configs[id] == nil {
+					return fmt.Errorf("m%s: NPC type does not exist: %d", mapXZ, id)
+				}
+				npc := npcTypes.Configs[id]
+				if modelFlags != nil {
+					for _, model := range npc.Models {
+						mid := int(model)
+						if mid < len(modelFlags) {
+							modelFlags[mid] |= 0x4
 						}
-						npc := npcTypes.Configs[id]
-						if modelFlags != nil {
-							for _, model := range npc.Models {
-								mid := int(model)
-								if mid < len(modelFlags) {
-									modelFlags[mid] |= 0x4
-								}
-							}
-							for _, model := range npc.Heads {
-								mid := int(model)
-								if mid < len(modelFlags) {
-									modelFlags[mid] |= 0x4
-								}
-							}
+					}
+					for _, model := range npc.Heads {
+						mid := int(model)
+						if mid < len(modelFlags) {
+							modelFlags[mid] |= 0x4
 						}
 					}
 				}
@@ -463,32 +455,20 @@ func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, 
 	return os.WriteFile(path, out.Data, 0o644)
 }
 
-// writeObjs encodes OBJ spawn data and writes raw bytes to path.
-//
-// Rev-244 emission order: level 0..3 → x 0..63 → z 0..63 ascending.
-// (TS Pack.js:416-447 @ 9aadcec4 — nested array traversal replaces
-// 225's Map-insertion-order iteration.)
+// writeObjs encodes OBJ spawn data and writes raw bytes to path, in the
+// order each tile first appears in the source's OBJ section (TS iterates
+// the JS Map, map/Pack.js:452-459 @ 1d25566c).
 func writeObjs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
-	// TS Pack.js:416-447 @ 9aadcec4: nested for level/x/z loops.
-	for level := range 4 {
-		for x := range 64 {
-			for z := range 64 {
-				key := packKey(level, x, z)
-				objs, ok := m.Obj[key]
-				if !ok {
-					continue
-				}
-				pos := uint16(((level & 0x3) << 12) | ((x & 0x3f) << 6) | (z & 0x3f))
-				out.P2(pos)
-				out.P1(uint8(len(objs)))
-				for _, o := range objs {
-					out.P2(uint16(o.ID))
-					out.P1(uint8(o.Count))
-				}
-			}
+	for _, key := range m.ObjOrder {
+		objs := m.Obj[key]
+		out.P2(uint16(key))
+		out.P1(uint8(len(objs)))
+		for _, o := range objs {
+			out.P2(uint16(o.ID))
+			out.P1(uint8(o.Count))
 		}
 	}
 	return os.WriteFile(path, out.Data, 0o644)

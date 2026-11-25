@@ -4,7 +4,7 @@ package maps
 //  1. Client m/l files compressed with gzip (not bzip2).
 //  2. Server m/l files remain raw (not compressed).
 //  3. cache.Write(4, mapPack.GetByName("m<XZ>"), on-disk gzip bytes, 1).
-//  4. NPC/OBJ emission: level 0..3 → x 0..63 → z 0..63 ascending order.
+//  4. NPC/OBJ emission order (source order since the rev-274 pin; see TestPack_NpcObjSourceOrder).
 //  5. Unknown NPC type → return error containing "NPC type does not exist".
 //  6. modelFlags[model] |= 0x4 for each NpcType.Models/Heads entry.
 //
@@ -207,14 +207,20 @@ func TestPack_CacheWritesArchive4(t *testing.T) {
 	}
 }
 
-// TestPack_NpcObjLevelXZOrder pins TS Pack.js:366-407, 416-447 @ 9aadcec4:
-// NPC and OBJ entries are emitted in level 0..3 → x 0..63 → z 0..63
-// ascending order, regardless of source-line insertion order.
+// TestPack_NpcObjSourceOrder pins map/Pack.js:344-372 @ 2e3bcf43: NPC and
+// OBJ entries are emitted in the order their tile first appears in the
+// source — TS iterates the JS Map that readMap filled. A tile that appears
+// again later joins its first entry.
+//
+// This test used to be TestPack_NpcObjLevelXZOrder and pinned the
+// earlier packer (nested level/x/z array walk, Pack.js:366-447 @
+// 9aadcec4): coordinate order whatever the source order. The pin moved; the
+// same source now packs in source order.
 //
 // Pos encoding: p2((level<<12)|(x<<6)|z).
 // NPC output: p2(pos) p1(count) p2(id)...
 // OBJ output: p2(pos) p1(count) [p2(id) p1(count)]...
-func TestPack_NpcObjLevelXZOrder(t *testing.T) {
+func TestPack_NpcObjSourceOrder(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
 	mapsDir := filepath.Join(src, "maps")
@@ -222,14 +228,13 @@ func TestPack_NpcObjLevelXZOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// NPC entries inserted in REVERSE order: (1,5,7) then (0,3,4).
-	// Expected emission order: (0,3,4) pos=196, then (1,5,7) pos=4423.
-	// OBJ entries in REVERSE: (2,10,5) then (0,1,2).
-	// Expected emission: (0,1,2) pos=66, then (2,10,5) pos=8837.
+	// NPC tiles in source order (1,5,7), (0,3,4), then (1,5,7) again.
+	// OBJ tiles in source order (2,10,5), (0,1,2).
 	writeFile244(t, filepath.Join(mapsDir, "m5050.jm2"), strings.Join([]string{
 		"==== NPC ====",
 		"1 5 7: 42",
 		"0 3 4: 7",
+		"1 5 7: 43",
 		"==== OBJ ====",
 		"2 10 5: 99 3",
 		"0 1 2: 11 1",
@@ -247,15 +252,15 @@ func TestPack_NpcObjLevelXZOrder(t *testing.T) {
 		pos2105 = (2 << 12) | (10 << 6) | 5 // 8837 = 0x2285
 	)
 
-	// NPC file: (pos034, count=1, npc-id=7), (pos157, count=1, npc-id=42).
+	// NPC file: (pos157, count=2, npc-ids 42 43), (pos034, count=1, npc-id=7).
 	wantNpc := []byte{
+		byte(pos157 >> 8), byte(pos157 & 0xFF), 0x02, 0x00, 0x2A, 0x00, 0x2B,
 		byte(pos034 >> 8), byte(pos034 & 0xFF), 0x01, 0x00, 0x07,
-		byte(pos157 >> 8), byte(pos157 & 0xFF), 0x01, 0x00, 0x2A,
 	}
-	// OBJ file: (pos012, count=1, obj-id=11, stack=1), (pos2105, count=1, obj-id=99, stack=3).
+	// OBJ file: (pos2105, count=1, obj-id=99, stack=3), (pos012, count=1, obj-id=11, stack=1).
 	wantObj := []byte{
-		byte(pos012 >> 8), byte(pos012 & 0xFF), 0x01, 0x00, 0x0B, 0x01,
 		byte(pos2105 >> 8), byte(pos2105 & 0xFF), 0x01, 0x00, 0x63, 0x03,
+		byte(pos012 >> 8), byte(pos012 & 0xFF), 0x01, 0x00, 0x0B, 0x01,
 	}
 
 	gotNpc, err := os.ReadFile(filepath.Join(out, "server", "maps", "n5050"))
