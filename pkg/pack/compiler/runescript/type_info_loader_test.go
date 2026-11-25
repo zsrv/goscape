@@ -2,6 +2,7 @@
 package runescript
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -95,30 +96,35 @@ func TestCompilerTypeInfoLoader_NoVartype_DefaultsToUnit(t *testing.T) {
 	}
 }
 
-// TestCompilerTypeInfoLoader_UnknownTypeNameMapsToError pins TS L23 —
-// type lookup that fails resolves to MetaType.Error. With a single-element
-// vartype, TupleFromList unwraps to the element directly, so capturedSub is
-// MetaError.
-func TestCompilerTypeInfoLoader_UnknownTypeNameMapsToError(t *testing.T) {
-	mapper := NewSymbolMapper(nil)
+// TestCompilerTypeInfoLoader_UnknownTypeNameIsAnError pins
+// CompilerTypeInfoLoader.ts:29 together with TypeManager.ts:91-95: the
+// vartype name is resolved with types.find(), which throws "Unable to find
+// type: '<name>'." for an unregistered name — the `?? MetaType.Error` next
+// to it is unreachable. Both loaders share the code.
+//
+// This test used to be ..._UnknownTypeNameMapsToError and pinned the
+// unreachable fallback (the sub type silently became MetaError).
+func TestCompilerTypeInfoLoader_UnknownTypeNameIsAnError(t *testing.T) {
 	info := &CompilerTypeInfo{
 		Map:     map[string]string{"0": "baz"},
-		Vartype: map[string]string{"0": "no_such_type"},
+		Vartype: map[string]string{"0": "unknown"},
 	}
-	var capturedSub typ.Type
-	loader := &CompilerTypeInfoLoader{
-		Mapper:  mapper,
-		Symbols: info,
-		TypeSupplier: func(sub typ.Type) typ.Type {
-			capturedSub = sub
-			return typ.PrimitiveInt
-		},
+	supplier := func(typ.Type) typ.Type {
+		t.Error("TypeSupplier called although the vartype does not resolve")
+		return typ.PrimitiveInt
 	}
-	if err := loader.Load(symbol.NewSymbolTable(nil), newStubCompilerContext(nil)); err != nil {
-		t.Fatal(err)
+	ctx := newStubCompilerContext(nil)
+
+	err := (&CompilerTypeInfoLoader{Mapper: NewSymbolMapper(nil), Symbols: info, TypeSupplier: supplier}).
+		Load(symbol.NewSymbolTable(nil), ctx)
+	if err == nil || !strings.Contains(err.Error(), "unable to find type: 'unknown'") {
+		t.Errorf("CompilerTypeInfoLoader: err = %v, want unable to find type: 'unknown'", err)
 	}
-	if capturedSub != typ.MetaError {
-		t.Errorf("unknown type: got %v, want MetaError", capturedSub)
+
+	err = (&CompilerTypeInfoProtectedLoader{Mapper: NewSymbolMapper(nil), Symbols: info, TypeSupplier: supplier}).
+		Load(symbol.NewSymbolTable(nil), ctx)
+	if err == nil || !strings.Contains(err.Error(), "unable to find type: 'unknown'") {
+		t.Errorf("CompilerTypeInfoProtectedLoader: err = %v, want unable to find type: 'unknown'", err)
 	}
 }
 
