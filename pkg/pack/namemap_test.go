@@ -110,21 +110,38 @@ func TestLoadPack_CRNormalization(t *testing.T) {
 	}
 }
 
-// TestLoadOrder_CRNormalization pins NameMap.ts:4-15 at 244: ALL \r
-// are stripped. A mid-line \r in a numeric line makes the parse fail
-// under the old split(/\r?\n/) contract but succeeds after the fix.
-//
-// Fixture: "1\r2\n3"  →  after strip: "12\n3"  →  [12, 3]
-// Before fix: "1\r2" is not a valid int → only [3].
-func TestLoadOrder_CRNormalization(t *testing.T) {
+// TestLoadOrder_CRNormalizationAndLenientLines pins loadOrder at this pin
+// (NameMap.ts:4-15 @9aadcec4): 'ascii' decoding, every \r removed, split on
+// \n, empty lines dropped, then parseInt per line. "1\r2" is therefore the
+// one line "12", and "12 " and " 7 // seven" are 12 and 7.
+func TestLoadOrder_CRNormalizationAndLenientLines(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.order")
-	if err := os.WriteFile(p, []byte("1\r2\n3"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("1\r2\n3\r\n\n12 \n 7 // seven\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got := LoadOrder(p)
-	want := []int{12, 3}
+	want := []int{12, 3, 12, 7}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v (mid-line \\r must be stripped)", got, want)
+	}
+}
+
+// TestNameMapReaders_ASCII pins the 'ascii' decoding of the NameMap.ts
+// readers: a UTF-8 "é" (C3 A9) in a pack name reads as "C)".
+func TestNameMapReaders_ASCII(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.pack")
+	if err := os.WriteFile(p, []byte("0=caf\xc3\xa9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ClearFsCache()
+	if got, want := LoadPack(p), []string{"cafC)"}; !slices.Equal(got, want) {
+		t.Errorf("LoadPack = %q, want %q", got, want)
+	}
+	var lines []string
+	NameMapLoadDir(dir, ".pack", func(src []string, _, _ string) { lines = src })
+	if want := []string{"0=cafC)"}; !slices.Equal(lines, want) {
+		t.Errorf("NameMapLoadDir = %q, want %q", lines, want)
 	}
 }

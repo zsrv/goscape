@@ -246,3 +246,34 @@ func TestReadTextNormalize_CRNormalization(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// TestSplitLinesReadline pins the node:readline line split that drives
+// readConfigs (PackShared.ts:147): a lone \r, U+2028 and U+2029 end a line
+// as \n and \r\n do, and a trailing terminator adds no empty last line.
+// Expectation produced with readline.createInterface under Node 24.
+func TestSplitLinesReadline(t *testing.T) {
+	got := splitLinesReadline("a=1\rb=2\r\nc=3\u2028d=4\n\re=5\u0085f=6")
+	want := []string{"a=1", "b=2", "c=3", "d=4", "", "e=5\u0085f=6"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for in, want := range map[string][]string{
+		"":         {},
+		"a":        {"a"},
+		"a\n":      {"a"},
+		"a\n\n":    {"a", ""},
+		"a\r\n\rb": {"a", "", "b"},
+	} {
+		if got := splitLinesReadline(in); !slices.Equal(got, want) {
+			t.Errorf("splitLinesReadline(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestDecodeASCII pins Node's 'ascii' decoding (bit 7 cleared per byte),
+// which NameMap.ts passes for .if, .order, .pack and .constant files.
+func TestDecodeASCII(t *testing.T) {
+	if got, want := decodeASCII([]byte("caf\xc3\xa9=\x80\xff")), "cafC)=\x00\x7f"; got != want {
+		t.Fatalf("decodeASCII = %q, want %q", got, want)
+	}
+}
