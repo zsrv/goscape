@@ -24,7 +24,28 @@ const defaultTickRate = 600 * time.Millisecond
 const (
 	timeoutNoResponse   = 100 // ticks = 60s at 600ms
 	timeoutNoConnection = 50  // ticks = 30s at 600ms
+
+	// timeoutDebugSocket replaces both of the above on a world run with
+	// node_debug_socket (see logoutTimeouts).
+	timeoutDebugSocket = 60000
 )
+
+// logoutTimeouts returns the two logout thresholds, in ticks. TS World.ts
+// :131-132 @e1dea19f:
+//
+//	TIMEOUT_NO_CONNECTION = Environment.NODE_DEBUG_SOCKET ? 60000 : 50;  // 30s with no connection
+//	TIMEOUT_NO_RESPONSE   = Environment.NODE_DEBUG_SOCKET ? 60000 : 100; // 60s without any response
+//
+// With NODE_DEBUG_SOCKET a player whose client is paused in a debugger (or
+// has dropped) is kept for ten hours instead of being logged out after 30 or
+// 60 seconds. goscape's node_debug_socket only lifted the socket read
+// deadline; the tick still logged the player out on the normal schedule.
+func (s *Server) logoutTimeouts() (noConnection, noResponse int) {
+	if s.cfg.NodeDebugSocket {
+		return timeoutDebugSocket, timeoutDebugSocket
+	}
+	return timeoutNoConnection, timeoutNoResponse
+}
 
 // invStockRate is the decay interval for unlisted shop stock (general
 // stores). Mirrors TS World.INV_STOCKRATE (World.ts:122) = 100 ticks (~1m).
@@ -462,6 +483,7 @@ func (s *Server) initPlayerVarps(p *Player) {
 func (s *Server) processLogouts() {
 	players := s.snapshotPlayers()
 
+	noConnection, noResponse := s.logoutTimeouts()
 	for _, p := range players {
 		force := false
 		if s.shutdown() {
@@ -471,11 +493,11 @@ func (s *Server) processLogouts() {
 			p.loggingOut = true
 			force = true
 			p.setCloseReason(closeReasonCodeShutdown)
-		} else if s.currentTick-p.lastResponse >= timeoutNoResponse {
+		} else if s.currentTick-p.lastResponse >= noResponse {
 			p.loggingOut = true
 			force = true
 			p.setCloseReason(closeReasonCodeTimeout)
-		} else if s.currentTick-p.lastConnected >= timeoutNoConnection {
+		} else if s.currentTick-p.lastConnected >= noConnection {
 			p.requestIdleLogout = true
 			p.setCloseReason(closeReasonCodeTimeout)
 		}
