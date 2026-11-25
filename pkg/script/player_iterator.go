@@ -21,7 +21,7 @@ const (
 //
 // Mirrors NpcIterator template (pkg/script/npc_iterator.go) closely:
 // same lazy zone-walking shape, same Stale check, same exhaustion
-// semantics. PlayerLookup.ZonePlayers provides the per-zone snapshot.
+// semantics. PlayerLookup.ZonePlayerCursor provides the live per-zone walk.
 //
 // Equivalence note (rev-244 B4): PlayerIterator is the Go equivalent of the
 // PLAYER branch of TS's HuntIterator (ScriptIterators.ts:77-97 at pin
@@ -46,13 +46,15 @@ type PlayerIterator struct {
 	curZoneX, curZoneZ int
 	started            bool
 
-	zonePlayers []ActivePlayer
-	zoneIdx     int
+	// zone is the live walk over the player list of the zone at
+	// (curZoneX, curZoneZ); nil between zones. See NpcIterator.
+	zone ZoneCursor[ActivePlayer]
+	done bool
 }
 
-// Stale reports whether the iterator was created in a prior tick.
-// HUNTNEXT MUST check this before calling Next. Strict greater-than
-// per `iterator_state_pattern.md` element 3 (TS-faithful).
+// Stale reports whether the iterator was created in a prior tick (strictly
+// greater, ScriptIterators.ts:208). Next applies it only when it has a next
+// valid player in hand; see ErrOldIterator.
 func (it *PlayerIterator) Stale(currentTick int) bool {
 	return currentTick > it.creationTick
 }
@@ -113,26 +115,50 @@ func NewHuntAllPlayerIterator(lookup PlayerLookup, lv LineValidator, tick, level
 	}
 }
 
-// Next advances and returns the next matching player. Returns
-// (nil, false) on exhaustion. Caller MUST check Stale first when the
-// single-tick lifetime invariant matters; HUNTNEXT does this.
-func (it *PlayerIterator) Next() (ActivePlayer, bool) {
-	if it.lookup == nil {
-		return nil, false
+// Next resumes the scan and returns the next matching player, (nil, false,
+// nil) when there are no more, or ErrOldIterator. now is World.currentTick at
+// this call. Mirrors one next() of the player arm of TS HuntIterator.generator
+// (ScriptIterators.ts:71-96 @3c16994c; HUNTALL builds a HuntIterator with
+// HuntModeType.PLAYER at this pin): zones x descending then z descending,
+// each zone's players walked live through getAllPlayersSafe(true), the tick
+// check first and the distance / visibility filters after it.
+func (it *PlayerIterator) Next(now int) (ActivePlayer, bool, error) {
+	if it.done || it.lookup == nil {
+		return nil, false, nil
 	}
 	for {
-		for it.zoneIdx < len(it.zonePlayers) {
-			p := it.zonePlayers[it.zoneIdx]
-			it.zoneIdx++
-			if it.passesFilter(p) {
-				return p, true
+		if it.zone == nil {
+			if !it.advanceZone() {
+				it.done = true
+				return nil, false, nil
 			}
+			it.zone = it.lookup.ZonePlayerCursor(it.level, it.curZoneX*8, it.curZoneZ*8)
 		}
-		if !it.advanceZone() {
-			return nil, false
+		p, ok := it.zone.Next()
+		if !ok {
+			it.zone = nil
+			continue
 		}
-		it.zonePlayers = it.lookup.ZonePlayers(it.level, it.curZoneX*8, it.curZoneZ*8)
-		it.zoneIdx = 0
+		if it.Stale(now) {
+			it.Close()
+			return nil, false, ErrOldIterator
+		}
+		if it.passesFilter(p) {
+			return p, true, nil
+		}
+	}
+}
+
+// Close finishes the iterator and releases its open zone walk. Idempotent;
+// nil-safe.
+func (it *PlayerIterator) Close() {
+	if it == nil {
+		return
+	}
+	it.done = true
+	if it.zone != nil {
+		it.zone.Close()
+		it.zone = nil
 	}
 }
 

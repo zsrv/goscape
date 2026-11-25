@@ -2513,6 +2513,10 @@ func (m *mockPlayerLookup) ZonePlayers(level, zoneX, zoneZ int) []ActivePlayer {
 	return m.byZone[zoneKey{level, zoneX, zoneZ}]
 }
 
+func (m *mockPlayerLookup) ZonePlayerCursor(level, zoneX, zoneZ int) ZoneCursor[ActivePlayer] {
+	return lazySliceCursor(func() []ActivePlayer { return m.ZonePlayers(level, zoneX, zoneZ) })
+}
+
 // TestPFindUID_HighBitUid_FastPathReacquire reproduces the player-
 // controls regression: after the PushInt int32-cast fix landed (the
 // "Someone else is fighting that." combat-bug fix), high-bit-set UIDs
@@ -4327,22 +4331,57 @@ func TestHandleHuntNext_NilIteratorPushesZero(t *testing.T) {
 	}
 }
 
+// TestHandleHuntNext_StaleIteratorReturnsError: an iterator created at tick 3
+// and used at tick 5 throws — when the scan has a valid player to offer
+// (ScriptIterators.ts:207-210). The check comes before the distance filter,
+// so the player need not be in range.
 func TestHandleHuntNext_StaleIteratorReturnsError(t *testing.T) {
-	// Iterator created at tick=3, World now at tick=5 → stale.
+	for _, target := range []*mockPlayer{
+		{username: "InRange", x: 3204, z: 3204},
+		{username: "OutOfRange", x: 3215, z: 3215}, // distance 15 > 8, same scanned zone
+	} {
+		lookup := &mockPlayerLookup{byZone: map[zoneKey][]ActivePlayer{
+			{0, 3200, 3200}: {target},
+		}}
+		iter := NewHuntAllPlayerIterator(lookup, nil, 3, 0, 3200, 3200, 8, objtype.HuntVisOff)
+		s := newHuntNextState(t, 5, iter)
+
+		err := handleHuntNext(s)
+		if err == nil {
+			t.Fatalf("%s: stale iterator with a player left should return error", target.username)
+		}
+		if !strings.Contains(err.Error(), "HUNTNEXT") {
+			t.Errorf("error should be tagged HUNTNEXT: %v", err)
+		}
+		if !strings.Contains(err.Error(), "tried to use an old iterator") {
+			t.Errorf("error message should mention old iterator: %v", err)
+		}
+		// A generator that threw is finished: the next call just reports done.
+		if err := handleHuntNext(s); err != nil {
+			t.Fatalf("%s: second HUNTNEXT after the throw: %v", target.username, err)
+		}
+		if got := s.PopInt(); got != 0 {
+			t.Errorf("%s: second HUNTNEXT pushed %d, want 0", target.username, got)
+		}
+	}
+}
+
+// TestHandleHuntNext_StaleButNothingLeftPushesZero: the same stale iterator
+// over zones with no player in them is NOT an error — the TS generator runs
+// off the end of its loops without reaching the tick check, next() is
+// {done: true}, and HUNTNEXT pushes 0. (This is the fixture the test above
+// used before; it asserted an error and is rewritten.)
+func TestHandleHuntNext_StaleButNothingLeftPushesZero(t *testing.T) {
 	iter := NewHuntAllPlayerIterator(
 		&mockPlayerLookup{}, nil, 3, 0, 3200, 3200, 8, objtype.HuntVisOff,
 	)
 	s := newHuntNextState(t, 5, iter)
 
-	err := handleHuntNext(s)
-	if err == nil {
-		t.Fatal("stale iterator should return error")
+	if err := handleHuntNext(s); err != nil {
+		t.Fatalf("stale iterator with nothing left must not error: %v", err)
 	}
-	if !strings.Contains(err.Error(), "HUNTNEXT") {
-		t.Errorf("error should be tagged HUNTNEXT: %v", err)
-	}
-	if !strings.Contains(err.Error(), "tried to use an old iterator") {
-		t.Errorf("error message should mention old iterator: %v", err)
+	if got := s.PopInt(); got != 0 {
+		t.Errorf("pushed %d, want 0", got)
 	}
 }
 

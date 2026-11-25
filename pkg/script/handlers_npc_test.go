@@ -1882,29 +1882,46 @@ func TestNpcFindExact_Match(t *testing.T) {
 }
 
 // TestNpcFindExact_ReplacesSharedIterator pins `state.npcIterator = new
-// NpcIterator(..., ZONE)` (TS NpcOps.ts:99): the script's shared iterator is
-// replaced and left partly consumed, so a following npc_findnext continues
-// over THIS zone from just past the match.
+// NpcIterator(..., ZONE)` followed by `for (const npc of state.npcIterator)`
+// (TS NpcOps.ts:99-108 @3c16994c): the script's shared iterator is replaced, and the
+// new one is left FINISHED — leaving a for-of early calls return() on the
+// generator. A following npc_findnext therefore pushes 0.
+//
+// This test used to assert the opposite — that npc_findnext carries on over
+// the zone from just past the match — and is rewritten. Running the TS
+// handler bodies verbatim under bun, with the zone holding [.., hit, after]:
+// npc_findexact → 1, then npc_findnext, npc_findnext → 0, 0 with active_npc
+// still the match; and after a miss, npc_findnext → 0.
 func TestNpcFindExact_ReplacesSharedIterator(t *testing.T) {
-	found := &mockNpc{typeID: 7, x: 3200, z: 3300}
-	after := &mockNpc{typeID: 9, x: 3203, z: 3301}
-	lookup := &mockNpcLookup{byZone: findExactZone(found, after)}
-	s := newNpcFindExactState(t, 0, findExactCoord, 7, map[int]bool{7: true}, lookup)
-	stale := NewZoneNpcIterator(lookup, 0, 0, 100, 100) // e.g. left by an earlier npc_findallzone
-	s.npcIterator = stale
+	for _, hit := range []bool{true, false} {
+		found := &mockNpc{typeID: 7, x: 3200, z: 3300}
+		after := &mockNpc{typeID: 9, x: 3203, z: 3301}
+		lookup := &mockNpcLookup{byZone: findExactZone(found, after)}
+		wantType := 7
+		if !hit {
+			wantType = 8 // registered, but no such npc in the zone
+		}
+		s := newNpcFindExactState(t, 0, findExactCoord, wantType, map[int]bool{7: true, 8: true}, lookup)
+		earlier := NewZoneNpcIterator(lookup, 0, 0, 100, 100) // e.g. left by an earlier npc_findallzone
+		s.npcIterator = earlier
 
-	if err := handleNpcFindExact(s); err != nil {
-		t.Fatalf("handleNpcFindExact: %v", err)
-	}
-	if s.PopInt() != 1 {
-		t.Fatal("expected a hit")
-	}
-	if s.npcIterator == stale {
-		t.Fatal("npcIterator was not replaced by NPC_FINDEXACT")
-	}
-	next, ok := s.npcIterator.Next()
-	if !ok || next != after {
-		t.Errorf("iterator after findexact: got (%v, %v), want the NPC after the match", next, ok)
+		if err := handleNpcFindExact(s); err != nil {
+			t.Fatalf("hit=%v: handleNpcFindExact: %v", hit, err)
+		}
+		if got, want := s.PopInt(), map[bool]int{true: 1, false: 0}[hit]; got != want {
+			t.Fatalf("hit=%v: pushed %d, want %d", hit, got, want)
+		}
+		if s.npcIterator == earlier {
+			t.Fatalf("hit=%v: npcIterator was not replaced by NPC_FINDEXACT", hit)
+		}
+		for i := range 2 {
+			if next, ok, err := s.npcIterator.Next(noTick); ok || err != nil {
+				t.Errorf("hit=%v: Next #%d after findexact: got (%v, %v, %v), want a finished iterator", hit, i, next, ok, err)
+			}
+		}
+		if hit && s.ActiveNpc != found {
+			t.Errorf("active_npc: got %v, want the match", s.ActiveNpc)
+		}
 	}
 }
 
@@ -5095,7 +5112,7 @@ func TestHandleNpcFindAll_PlumbsLineValidatorToIterator(t *testing.T) {
 	// Drive FINDNEXT loop via direct Next(); collect yielded npcs.
 	yielded := 0
 	for {
-		got, ok := s.npcIterator.Next()
+		got, ok, _ := s.npcIterator.Next(noTick)
 		if !ok {
 			break
 		}
@@ -5130,7 +5147,7 @@ func TestHandleNpcFindAllAny_PlumbsLineValidatorToIterator(t *testing.T) {
 	// Drive FINDNEXT loop via direct Next(); collect yielded npcs.
 	yielded := 0
 	for {
-		got, ok := s.npcIterator.Next()
+		got, ok, _ := s.npcIterator.Next(noTick)
 		if !ok {
 			break
 		}
@@ -5237,9 +5254,26 @@ func TestNpcHuntNext_StaleIteratorErrors(t *testing.T) {
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
-	// Directly seed a stale NpcIterator into huntIterator.
+	// A stale NpcIterator over an EMPTY scan: the "old iterator" throw sits
+	// inside the generator loop, after the zone has produced a valid npc
+	// (NpcHuntAllCommandIterator, ScriptIterators.ts:212-215 @3c16994c), so
+	// with nothing left npc_huntnext just answers 0. (This test used to
+	// expect the error here.)
 	s.huntIterator = NewHuntAllNpcIterator(
 		&mockNpcLookup{}, nil, nil, 3, 0, 3200, 3200, 10, objtype.HuntVisOff,
+	)
+	if err := handleNpcHuntNext(s); err != nil {
+		t.Fatalf("stale iterator with nothing left: unexpected error %v", err)
+	}
+	if got := s.PopInt(); got != 0 {
+		t.Fatalf("stale iterator with nothing left: pushed %d, want 0", got)
+	}
+
+	// With a valid npc still to offer, the same stale iterator throws.
+	npc := &mockNpc{typeID: 1, x: 3200, z: 3200, level: 0}
+	lookup := &mockNpcLookup{byZone: map[uint64][]ActiveNpc{mockZoneKey(0, 3200, 3200): {npc}}}
+	s.huntIterator = NewHuntAllNpcIterator(
+		lookup, nil, nil, 3, 0, 3200, 3200, 10, objtype.HuntVisOff,
 	)
 	err := handleNpcHuntNext(s)
 	if err == nil {

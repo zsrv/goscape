@@ -46,7 +46,17 @@ var buffersPool = sync.Pool{
 // are nil'd so use-after-release panics on a nil slice instead of silently
 // aliasing a recycled buffer, and so a double Release is a no-op.
 func Release(s *ScriptState) {
-	if s == nil || s.buf == nil {
+	if s == nil {
+		return
+	}
+	// A finished script will never call findnext again: end whatever zone
+	// walks its iterators still hold open (a dropped cursor is also released
+	// by its own cleanup, but there is no reason to wait for the collector).
+	s.npcIterator.Close()
+	s.closeHuntIterator()
+	s.locIterator.Close()
+	s.objIterator.Close()
+	if s.buf == nil {
 		return
 	}
 	b := s.buf

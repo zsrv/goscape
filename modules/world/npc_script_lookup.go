@@ -68,20 +68,19 @@ func (l serverNpcLookup) findClosestNpc(level, x, z, dist, huntvis int, want fun
 		level, x, z, dist, huntvis, -1)
 	var closest script.ActiveNpc
 	bestDist := 1<<53 - 1 // Number.MAX_SAFE_INTEGER
-	for {
-		n, ok := it.Next()
-		if !ok {
-			break
-		}
+	// Created and drained right here, so it cannot be stale and Drain cannot
+	// fail; the whole scan runs inside the one instruction.
+	_ = it.Drain(l.s.currentTick, func(n script.ActiveNpc) bool {
 		if !want(n) {
-			continue
+			return true
 		}
 		dx, dz := n.NpcX()-x, n.NpcZ()-z
 		if d := dx*dx + dz*dz; d <= bestDist {
 			closest = n
 			bestDist = d
 		}
-	}
+		return true
+	})
 	return closest
 }
 

@@ -116,15 +116,15 @@ func TestNpcIterator_ZoneMode_SingleZone(t *testing.T) {
 	}
 	it := NewZoneNpcIterator(lookup, 0, 0, 3200, 3300)
 
-	got1, ok1 := it.Next()
+	got1, ok1, _ := it.Next(noTick)
 	if !ok1 || got1 != npc1 {
 		t.Errorf("first: got (%v, %v), want (npc1, true)", got1, ok1)
 	}
-	got2, ok2 := it.Next()
+	got2, ok2, _ := it.Next(noTick)
 	if !ok2 || got2 != npc2 {
 		t.Errorf("second: got (%v, %v), want (npc2, true)", got2, ok2)
 	}
-	got3, ok3 := it.Next()
+	got3, ok3, _ := it.Next(noTick)
 	if ok3 || got3 != nil {
 		t.Errorf("third (exhausted): got (%v, %v), want (nil, false)", got3, ok3)
 	}
@@ -143,10 +143,10 @@ func TestNpcIterator_ZoneMode_TerminatesAfterOneZone(t *testing.T) {
 	// Empty zone, second Next is also (nil, false) — and ZoneNpcs called once
 	lookup := &mockNpcLookup{} // byZone nil → returns nil
 	it := NewZoneNpcIterator(lookup, 0, 0, 3200, 3300)
-	if got, ok := it.Next(); ok || got != nil {
+	if got, ok, _ := it.Next(noTick); ok || got != nil {
 		t.Errorf("first on empty: got (%v, %v), want (nil, false)", got, ok)
 	}
-	if got, ok := it.Next(); ok || got != nil {
+	if got, ok, _ := it.Next(noTick); ok || got != nil {
 		t.Errorf("second on empty: got (%v, %v), want (nil, false)", got, ok)
 	}
 	if lookup.zoneNpcsCalls != 1 {
@@ -168,7 +168,7 @@ func TestNpcIterator_DistanceMode_CursorOrder(t *testing.T) {
 	// Drain — Next loops until exhaustion. Empty zones produce no yields,
 	// so we just drive Next() until it returns false.
 	for {
-		if _, ok := it.Next(); !ok {
+		if _, ok, _ := it.Next(noTick); !ok {
 			break
 		}
 	}
@@ -208,7 +208,7 @@ func TestNpcIterator_DistanceMode_DistanceFilter(t *testing.T) {
 
 	yielded := []ActiveNpc{}
 	for {
-		n, ok := it.Next()
+		n, ok, _ := it.Next(noTick)
 		if !ok {
 			break
 		}
@@ -229,7 +229,7 @@ func TestNpcIterator_DistanceMode_TypeFilter(t *testing.T) {
 
 	yielded := []ActiveNpc{}
 	for {
-		n, ok := it.Next()
+		n, ok, _ := it.Next(noTick)
 		if !ok {
 			break
 		}
@@ -244,7 +244,7 @@ func TestNpcIterator_DistanceMode_TypeFilter(t *testing.T) {
 	it2 := NewDistanceNpcIterator(lookup2, nil, 0, 0, 3200, 3300, 5, 0, -1)
 	yielded2 := []ActiveNpc{}
 	for {
-		n, ok := it2.Next()
+		n, ok, _ := it2.Next(noTick)
 		if !ok {
 			break
 		}
@@ -446,7 +446,7 @@ func TestNpcIteratorDistance_HuntVisOff_NoFilter(t *testing.T) {
 	lv := &stubLineValidator{losReturn: false, lowReturn: false} // would block if consulted
 	it := NewDistanceNpcIterator(lookup, lv, 0, 0, 3200, 3300, 5, objtype.HuntVisOff, -1)
 
-	got, ok := it.Next()
+	got, ok, _ := it.Next(noTick)
 	if !ok || got != npc1 {
 		t.Errorf("HuntVisOff should emit npc1; got (%v, %v)", got, ok)
 	}
@@ -471,7 +471,7 @@ func TestNpcIteratorDistance_HuntVisLineOfSight(t *testing.T) {
 			lv := &stubLineValidator{losReturn: tc.losReturn}
 			it := NewDistanceNpcIterator(lookup, lv, 0, 0, 3200, 3300, 5, objtype.HuntVisLineOfSight, -1)
 
-			got, ok := it.Next()
+			got, ok, _ := it.Next(noTick)
 			if tc.wantEmit && (!ok || got != npc1) {
 				t.Errorf("expected emit npc1; got (%v, %v)", got, ok)
 			}
@@ -501,7 +501,7 @@ func TestNpcIteratorDistance_HuntVisLineOfWalk(t *testing.T) {
 			lv := &stubLineValidator{lowReturn: tc.lowReturn}
 			it := NewDistanceNpcIterator(lookup, lv, 0, 0, 3200, 3300, 5, objtype.HuntVisLineOfWalk, -1)
 
-			got, ok := it.Next()
+			got, ok, _ := it.Next(noTick)
 			if tc.wantEmit && (!ok || got != npc1) {
 				t.Errorf("expected emit npc1; got (%v, %v)", got, ok)
 			}
@@ -521,7 +521,7 @@ func TestNpcIteratorDistance_NilLineValidator_PessimisticAllow(t *testing.T) {
 	lookup := &mockNpcLookup{byZone: map[uint64][]ActiveNpc{zoneKey: {npc1}}}
 	it := NewDistanceNpcIterator(lookup, nil, 0, 0, 3200, 3300, 5, objtype.HuntVisLineOfSight, -1)
 
-	got, ok := it.Next()
+	got, ok, _ := it.Next(noTick)
 	if !ok || got != npc1 {
 		t.Errorf("nil-validator + LoS should pessimistically allow; got (%v, %v)", got, ok)
 	}
@@ -539,7 +539,7 @@ func TestNpcIteratorDistance_LineOfSightArgShape(t *testing.T) {
 	rec := &recordingLineValidator{losReturn: true}
 	it := NewDistanceNpcIterator(lookup, rec, 0, 7, 3200, 3300, 5, objtype.HuntVisLineOfSight, -1)
 
-	_, _ = it.Next()
+	_, _, _ = it.Next(noTick)
 	if rec.losLevel != 7 || rec.losSrcX != 3200 || rec.losSrcZ != 3300 || rec.losDestX != 3201 || rec.losDestZ != 3302 {
 		t.Errorf("LoS arg shape: got (level=%d, src=%d,%d, dst=%d,%d), want (7, 3200, 3300, 3201, 3302) — iterator-as-src",
 			rec.losLevel, rec.losSrcX, rec.losSrcZ, rec.losDestX, rec.losDestZ)
@@ -562,7 +562,7 @@ func TestNpcIteratorZone_HuntVisStillUnfiltered(t *testing.T) {
 	it.huntvis = objtype.HuntVisLineOfSight
 	it.lineValidator = &stubLineValidator{losReturn: false}
 
-	got, ok := it.Next()
+	got, ok, _ := it.Next(noTick)
 	if !ok || got != npc1 {
 		t.Errorf("Zone mode must ignore huntvis; got (%v, %v), want (npc1, true)", got, ok)
 	}
