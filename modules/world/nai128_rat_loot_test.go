@@ -226,13 +226,15 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("AiQueueCascade", func(t *testing.T) {
-		// One processNpcQueue call drains all entries with Delay<=0.
-		// Per spec §4.4 phase-collapse pre-flight: ai_queue2 firing
-		// runs npc_default_damage which calls NPC_QUEUE(3,0,0); the
-		// re-entered enqueue lands at end of n.queue with Delay=0 and
-		// fires within the SAME loop iteration via the for-len-grows
-		// pattern (npc_script.go:497-526). After this call, BOTH
-		// ai_queue2 AND ai_queue3 should have run.
+		// The first processNpcQueue call fires ai_queue2, which runs
+		// npc_default_damage and calls NPC_QUEUE(3,0,0); the new entry lands
+		// at the end of n.queue with Delay=0.
+		s.processNpcQueue(rat)
+		// ai_queue3 is queued by the ai_queue2 script while ai_queue2 is the
+		// LAST entry being visited, so TS's LinkList cursor does not reach
+		// it in that pass (Npc.processQueue, Npc.ts:550 @9aadcec4; see
+		// linkListWalk): it fires on the npc's next turn. Run that pass.
+		s.currentTick++
 		s.processNpcQueue(rat)
 		// Drive multi-tick to completion: ai_queue3 gosubs into
 		// [proc,npc_death] which contains NPC_ARRIVEDELAY (PC 4) and
