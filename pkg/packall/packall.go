@@ -90,7 +90,7 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string) error {
 	}
 
 	// TS PackAll.ts:38-40: modelFlags zeroed to ModelPack.max before cache open.
-	reg := &pack.Registry{SrcDir: srcDir}
+	reg := pack.NewPackRegistry(srcDir)
 	if _, err := reg.EnsureModel(); err != nil {
 		return fmt.Errorf("PackAll: EnsureModel: %w", err)
 	}

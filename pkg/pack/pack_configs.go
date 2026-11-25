@@ -104,7 +104,7 @@ func PackConfigsForRegistry(srcDir, outDir string) (*Registry, error) {
 // takes caller-owned reg, modelFlags, and cache so PackAll controls the
 // allocation order (TS PackAll.ts:38-40 initialises modelFlags before cache).
 func PackConfigsForRegistryAndModelFlags(srcDir, outDir string) (*Registry, []int, error) {
-	reg := &Registry{SrcDir: srcDir}
+	reg := NewPackRegistry(srcDir)
 	// Allocate modelFlags sized by ModelPack.max (reg.Model.Max after EnsureModel).
 	// EnsureModel is lazy; we call it here so the size is known before the
 	// pipeline starts. Matches TS PackAll.ts:38-40:
