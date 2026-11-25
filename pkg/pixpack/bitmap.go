@@ -7,6 +7,7 @@ package pixpack
 import (
 	"fmt"
 	"image"
+	"image/color"
 	_ "image/png" // register PNG decoder
 	"os"
 )
@@ -27,6 +28,13 @@ type Bitmap struct {
 
 // decodePNG reads <path>, decodes it as PNG, and returns a Bitmap
 // with the pixels laid out as R, G, B, A row-major.
+//
+// The channels are straight (non-premultiplied) alpha, as in Jimp's
+// bitmap.data, which PixPack.ts reads the colour of every pixel from
+// without looking at alpha. Go's color.Color.RGBA() is alpha-premultiplied,
+// so going through it darkened every translucent pixel (R,G,B scaled by
+// A/255) and turned fully transparent pixels black — different palette
+// entries than TS for any sprite with alpha below 255.
 func decodePNG(path string) (*Bitmap, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -43,14 +51,26 @@ func decodePNG(path string) (*Bitmap, error) {
 	w := bounds.Dx()
 	h := bounds.Dy()
 	data := make([]uint8, w*h*4)
+
+	// 8-bit RGBA PNGs decode to *image.NRGBA, whose Pix already is the
+	// file's straight RGBA — including the colour of alpha-0 pixels, which
+	// no colour-model conversion preserves.
+	if nrgba, ok := img.(*image.NRGBA); ok {
+		for y := range h {
+			off := nrgba.PixOffset(bounds.Min.X, bounds.Min.Y+y)
+			copy(data[y*w*4:], nrgba.Pix[off:off+w*4])
+		}
+		return &Bitmap{Width: w, Height: h, Data: data}, nil
+	}
+
 	for y := range h {
 		for x := range w {
-			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			c := color.NRGBAModel.Convert(img.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)
 			pos := (x + y*w) * 4
-			data[pos+0] = uint8(r >> 8)
-			data[pos+1] = uint8(g >> 8)
-			data[pos+2] = uint8(b >> 8)
-			data[pos+3] = uint8(a >> 8)
+			data[pos+0] = c.R
+			data[pos+1] = c.G
+			data[pos+2] = c.B
+			data[pos+3] = c.A
 		}
 	}
 	return &Bitmap{Width: w, Height: h, Data: data}, nil
