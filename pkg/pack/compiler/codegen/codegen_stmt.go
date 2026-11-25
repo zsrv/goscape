@@ -341,15 +341,24 @@ func resolveConstantValue(expr ast.Expression) any {
 		}
 		return e.Value
 	case *ast.BooleanLiteral:
-		// Boolean values are pushed as ints 0/1 — resolveConstantValue
-		// returns the raw bool for switch-case key matching.
+		// RuneScriptTS returns the raw boolean (`reference ?? value`). What
+		// the writer makes of it depends on the compiler version; a boolean
+		// case key was not tried against the compiler this pin uses and the
+		// writer here is left as it was (see binary_writer.go).
 		return e.Value
 	case *ast.CharacterLiteral:
 		return e.Value
 	case *ast.CoordLiteral:
 		return e.Value
 	case *ast.NullLiteral:
-		return nil
+		// `case null` is the key -1. RuneScriptTS: NullLiteral is a
+		// Literal<number> whose value is -1 (NullLiteral.ts:19). The compiler
+		// this pin runs, RuneScriptCompiler.jar (RuneScriptKt release 26,
+		// ScriptProvider.COMPILER_VERSION @3c16994c), writes the same thing:
+		// compiled there, `case null` becomes the switch key ff ff ff ff. It
+		// is not the "constant was not defined" null that
+		// visitSwitchStatement reports.
+		return e.Value()
 	}
 	return nil
 }
