@@ -384,31 +384,32 @@ func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, er
 		"backtrace", script.Backtrace(state))
 }
 
-// handlePlayerScriptError applies the TS-faithful script-error reaction for
-// a player-anchored script: MessageGames the formatted error + file + stack
-// backtrace to the player, then in NodeProduction triggers a graceful
-// logout and immediately flags loggingOut. Mirrors TS ScriptRunner.ts:
-// 188-206 (the `state.self instanceof Player` branch of the catch block).
+// handlePlayerScriptError applies the TS script-error reaction for a
+// player-anchored script: the formatted error, file and stack backtrace are
+// sent to the player, then in NodeProduction a graceful logout is triggered
+// and loggingOut flagged at once. Mirrors TS ScriptRunner.ts:188-206
+// @e1dea19f (the `state.self instanceof Player` branch of the catch block).
 //
-// Goscape deviations from TS:
-//   - Goscape uses MessageGame instead of TS's wrappedMessageGame because
-//     goscape has no font-driven word-wrap surface (world-ops-1 deviation,
-//     already documented). The user-visible difference is that long lines
-//     are not split.
-//   - Goscape pairs RequestLogout() (the graceful-logout flag consumed by
-//     processLogouts) with the direct loggingOut field write (so visibility
-//     and iteration filters drop the player on the same tick). TS achieves
-//     the same with logout()+loggingOut=true on the JS Player class.
+// Every line goes through wrappedMessageGame, as in TS: a long error — an
+// opcode name, a message and a path — is broken at the chat box's width
+// into several MESSAGE_GAME packets instead of one line the client clips.
 //
-// script-core-1 (with script-core-5 LineNumber accessor) closure.
+// Goscape pairs RequestLogout() (the graceful-logout flag consumed by
+// processLogouts) with the direct loggingOut field write (so visibility
+// and iteration filters drop the player on the same tick). TS does
+// logout() + loggingOut = true on the Player.
 func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.ActivePlayer, err error) {
 	if self == nil {
 		return
 	}
-	self.MessageGame(fmt.Sprintf("script error: %s", err))
-	self.MessageGame(fmt.Sprintf("file: %s", state.Script.FileName))
+	mes := self.MessageGame
+	if p, ok := self.(*Player); ok {
+		mes = p.wrappedMessageGame
+	}
+	mes(fmt.Sprintf("script error: %s", err))
+	mes(fmt.Sprintf("file: %s", state.Script.FileName))
 	for _, line := range script.Backtrace(state) {
-		self.MessageGame(line)
+		mes(line)
 	}
 	if s.cfg.NodeProduction {
 		if p, ok := self.(*Player); ok {
