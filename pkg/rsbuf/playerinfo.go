@@ -49,26 +49,31 @@ const (
 )
 
 // Encode produces the PlayerInfo payload for `pid` as a fresh []byte
-// (no opcode/length prefix; caller wraps with OpPlayerInfo).
-// Mirrors upstream PlayerInfo::encode at info.rs:32-70.
+// (no opcode/length prefix; caller wraps with OpPlayerInfo). TS
+// PlayerInfoEncoder.encode (rsbuf/info.ts:21-49 @1d25566c).
 //
-// Signature divergences from upstream:
-//   - `pos` upstream param dropped: NAI-30 always starts at byte 0
-//     (each Encode call wraps standalone).
-//   - `dx`, `dz`, `rebuild` upstream params dropped: NAI-30 doesn't
-//     run BuildArea.rebuild_players (view-distance resize is NAI-32).
-//   - `players: &[Option<Player>]`, `grid: &HashMap<...>`,
-//     `map: &mut ZoneMap` collapse into `b *Buf`.
-//   - `player: &mut Player` collapses into `b.players[pid]`.
+// dx and dz are how far the observer moved on each axis since the last
+// tick, and rebuild says it changed level (NetworkPlayer.ts:314 @3c16994c). An
+// observer that jumped further than it can see, or changed level, starts
+// its tracked set over; any other tick only lets the view distance adjust
+// (info.ts:24-28).
 //
 // Returns nil if pid is out of range or slot is unpopulated.
-func (pi *PlayerInfo) Encode(b *Buf, pid int32, renderer *Renderer) []byte {
+func (pi *PlayerInfo) Encode(b *Buf, pid int32, dx, dz int, rebuild bool, renderer *Renderer) []byte {
 	if pid < 0 || int(pid) >= len(b.players) {
 		return nil
 	}
 	self := b.players[pid]
 	if self == nil {
 		return nil
+	}
+
+	build := self.Build
+	if rebuild || dx > build.ViewDistance || dz > build.ViewDistance {
+		pos := coordgrid.UnpackCoord(self.Coord)
+		build.rebuildPlayers(&b.players, b.playerGrid, self.PID, pos.X, pos.Level, pos.Z)
+	} else {
+		build.resize()
 	}
 
 	// Reset scratch buffers (mirrors info.rs:53-56 zeroing).
@@ -213,7 +218,7 @@ func (pi *PlayerInfo) writePlayers(b *Buf, self *Player, renderer *Renderer) {
 		if other.PID == -1 ||
 			other.Tele ||
 			otherPos.Level != selfPos.Level ||
-			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, int(self.Build.ViewDistance)) ||
+			!withinDistanceSW(selfPos.X, selfPos.Z, otherPos.X, otherPos.Z, self.Build.ViewDistance) ||
 			!other.Active ||
 			other.Visibility == VisibilityHard {
 			pi.removeOther(self, otherPid)
@@ -285,13 +290,13 @@ func (pi *PlayerInfo) removeOther(self *Player, otherPid int32) {
 // PlayerInfo::write_new_players at info.rs:136-166.
 func (pi *PlayerInfo) writeNewPlayers(b *Buf, self *Player, renderer *Renderer) {
 	selfPos := coordgrid.UnpackCoord(self.Coord)
-	candidates := self.Build.GetNearbyPlayers(&b.players, b.zoneMap, self.PID, selfPos.X, selfPos.Level, selfPos.Z)
+	candidates := self.Build.GetNearbyPlayers(&b.players, b.playerGrid, b.zoneMap, self.PID, selfPos.X, selfPos.Level, selfPos.Z)
 
 	for _, otherPid := range candidates {
 		if self.Build.Players.Contains(otherPid) {
 			continue
 		}
-		if self.Build.Players.Len() >= int(preferredPlayers) {
+		if self.Build.Players.Len() >= preferredPlayers {
 			return
 		}
 		other := b.players[otherPid]
