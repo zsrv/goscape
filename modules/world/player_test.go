@@ -31,6 +31,11 @@ func newTestPlayer(t *testing.T) (*Player, net.Conn) {
 	c.state = ClientStateGame
 	p := newPlayer(c)
 	c.player = p
+	// The fixture stands for a player who is in the world. TS
+	// Entity.isActive is what makes a player a valid interaction target
+	// (Player.isValid, PathingEntity.setInteraction's entry gate); tests
+	// that need an inactive player clear it.
+	p.active = true
 	return p, clientConn
 }
 

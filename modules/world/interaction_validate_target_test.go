@@ -40,6 +40,7 @@ func TestSetInteraction_SnapshotsLocTyp(t *testing.T) {
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 	loc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
+	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
@@ -54,6 +55,7 @@ func TestSetInteraction_SnapshotsObjTyp(t *testing.T) {
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleDespawn, 77, 1)
+	obj.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
@@ -254,5 +256,37 @@ func TestValidateTarget_RemovedStaticLoc_False(t *testing.T) {
 	loc.IsActive = false // Zone.RemoveLoc on a static loc
 	if p.validateTarget() {
 		t.Error("validateTarget: true for a removed (inactive) loc; TS target.isValid() is false")
+	}
+}
+
+// TestSetInteraction_RefusesInvalidTarget pins the entry gate of TS
+// PathingEntity.setInteraction (PathingEntity.ts:513-516 @1d25566c):
+// `if (!target.isValid(this.hash64)) return false;` — nothing about the
+// current interaction changes.
+func TestSetInteraction_RefusesInvalidTarget(t *testing.T) {
+	keep := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
+	keep.IsActive = true
+
+	removedLoc := entitypkg.NewLoc(0, 101, 100, 1, 1, entitypkg.LifecycleRespawn, 6, 10, 0) // never active
+	takenObj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleDespawn, 77, 1)            // never active
+	deadNpc := &Npc{dead: true}
+	delayedNpc := &Npc{delayed: true}
+	loggingOut, _ := newTestPlayer(t)
+	loggingOut.loggingOut = true
+
+	for name, target := range map[string]entity{
+		"removed loc": removedLoc, "taken obj": takenObj, "dead npc": deadNpc,
+		"delayed npc": delayedNpc, "player logging out": loggingOut,
+	} {
+		p := validateTargetTestPlayer()
+		if !p.SetInteraction(InteractionEngine, keep, 1, -1) {
+			t.Fatalf("%s: precondition: an active loc must be accepted", name)
+		}
+		if p.SetInteraction(InteractionEngine, target, 2, -1) {
+			t.Errorf("%s: SetInteraction returned true", name)
+		}
+		if p.target != keep || p.targetOp != 1 {
+			t.Errorf("%s: the existing interaction was disturbed (target=%v op=%d)", name, p.target, p.targetOp)
+		}
 	}
 }
