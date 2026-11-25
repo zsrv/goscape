@@ -263,7 +263,8 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 	case 11:
 		ot.Stackable = true
 	case 12:
-		ot.Cost = int(dat.G4())
+		// TS ObjType.ts:210 @2e3bcf43: `this.cost = dat.g4s();` — signed.
+		ot.Cost = int(int32(dat.G4()))
 	case 13:
 		ot.WearPos = int(dat.G1())
 	case 14:
