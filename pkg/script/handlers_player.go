@@ -366,7 +366,7 @@ func handleStatAdd(s *ScriptState) error {
 	}
 	base := s.activePlayer().StatBase(id)
 	cur := s.activePlayer().Stat(id)
-	unclamped := cur + (constant + (base*percent)/100)
+	unclamped := cur + statDelta(constant, base, percent)
 	added := min(unclamped, 255)
 	s.activePlayer().SetCurLevel(id, added)
 	// TS PlayerOps.ts:513-515 — when STAT_ADD targets HITPOINTS and the
@@ -409,7 +409,7 @@ func handleStatSub(s *ScriptState) error {
 	}
 	base := s.activePlayer().StatBase(id)
 	cur := s.activePlayer().Stat(id)
-	unclamped := cur - (constant + (base*percent)/100)
+	unclamped := cur - statDelta(constant, base, percent)
 	subbed := max(unclamped, 0)
 	s.activePlayer().SetCurLevel(id, subbed)
 	// TS PlayerOps.ts:534-536 — pre-clamp predicate.
@@ -450,7 +450,7 @@ func handleStatBoost(s *ScriptState) error {
 	}
 	base := s.activePlayer().StatBase(id)
 	cur := s.activePlayer().Stat(id)
-	boost := constant + (base*percent)/100
+	boost := statDelta(constant, base, percent)
 	boosted := cur + boost
 	if ceiling := base + boost; boosted > ceiling {
 		boosted = ceiling
@@ -503,7 +503,7 @@ func handleStatDrain(s *ScriptState) error {
 		return err
 	}
 	cur := s.activePlayer().Stat(id)
-	unclamped := cur - (constant + (cur*percent)/100)
+	unclamped := cur - statDelta(constant, cur, percent)
 	subbed := max(unclamped, 0)
 	s.activePlayer().SetCurLevel(id, subbed)
 	// TS PlayerOps.ts:572-574 — pre-clamp predicate.
@@ -543,7 +543,7 @@ func handleStatHeal(s *ScriptState) error {
 	}
 	base := s.activePlayer().StatBase(id)
 	cur := s.activePlayer().Stat(id)
-	unclamped := cur + (constant + (base*percent)/100)
+	unclamped := cur + statDelta(constant, base, percent)
 	healed := min(unclamped, base)
 	if healed < cur {
 		healed = cur
@@ -1763,6 +1763,10 @@ func handleBothHeroPoints(s *ScriptState) error {
 		return err
 	}
 	damage := s.PopInt()
+	// TS PlayerOps.ts:1151: `check(state.popInt(), NumberNotNull)`.
+	if err := checkNotNull(damage, "BOTH_HEROPOINTS"); err != nil {
+		return err
+	}
 	secondary := s.Script.IntOperands[s.PC] == 1
 	var from, to ActivePlayer
 	if secondary {
