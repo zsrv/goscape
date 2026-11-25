@@ -852,9 +852,14 @@ func handleNpcFindCat(s *ScriptState) error {
 //   - Only NPCs the zone yields are candidates (Zone.getAllNpcsSafe: active
 //     and not delayed), in the zone's reverse list order — not dead NPCs
 //     awaiting respawn, and not "lowest nid first".
-//   - The script's shared npcIterator is REPLACED and left partly consumed,
-//     so an npc_findnext after npc_findexact continues over this zone rather
-//     than over whatever npc_findall had set up before.
+//   - The script's shared npcIterator is REPLACED, and it is left FINISHED
+//     whether or not the npc was found: the `for (const npc of
+//     state.npcIterator)` loop iterates the generator itself
+//     (ScriptIterator[Symbol.iterator] returns it, ScriptIterators.ts:27-29),
+//     and leaving a for-of early calls the generator's return(). So an
+//     npc_findnext after npc_findexact pushes 0 — it neither continues over
+//     this zone nor over whatever npc_findall had set up before. (Run under
+//     bun: hit then findnext, findnext → 1, 0, 0; miss then findnext → 0, 0.)
 //
 // Pointer-set is conditional on a hit.
 func handleNpcFindExact(s *ScriptState) error {
@@ -878,19 +883,26 @@ func handleNpcFindExact(s *ScriptState) error {
 	if s.World != nil {
 		tick = s.World.CurrentTick()
 	}
+	s.npcIterator.Close() // release the walk being replaced
 	s.npcIterator = NewZoneNpcIterator(s.Npcs, tick, level, x, z)
-	for {
-		npc, ok := s.npcIterator.Next()
-		if !ok {
-			break
-		}
+	var found ActiveNpc
+	// Created and drained in this one instruction, so never stale. Drain
+	// leaves the iterator finished on a hit and on a miss alike.
+	if err := s.npcIterator.Drain(tick, func(npc ActiveNpc) bool {
 		if npc.NpcType() == npcTypeID && npc.NpcX() == x && npc.NpcLevel() == level && npc.NpcZ() == z {
-			setActiveNpcSlot(s, npc)
-			s.PushInt(1)
-			return nil
+			found = npc
+			return false
 		}
+		return true
+	}); err != nil {
+		return fmt.Errorf("NPC_FINDEXACT: %w", err)
 	}
-	s.PushInt(0)
+	if found == nil {
+		s.PushInt(0)
+		return nil
+	}
+	setActiveNpcSlot(s, found)
+	s.PushInt(1)
 	return nil
 }
 
@@ -923,6 +935,7 @@ func handleNpcFindAllAny(s *ScriptState) error {
 	if s.Npcs == nil {
 		return nil
 	}
+	s.npcIterator.Close() // release the walk being replaced
 	s.npcIterator = NewDistanceNpcIterator(
 		s.Npcs, s.LineValidator, s.World.CurrentTick(),
 		level, x, z, distance, checkVis, -1,
@@ -960,6 +973,7 @@ func handleNpcFindAll(s *ScriptState) error {
 	if s.Npcs == nil {
 		return nil
 	}
+	s.npcIterator.Close() // release the walk being replaced
 	s.npcIterator = NewDistanceNpcIterator(
 		s.Npcs, s.LineValidator, s.World.CurrentTick(),
 		level, x, z, distance, checkVis, npcTypeID,
@@ -980,6 +994,7 @@ func handleNpcFindAllZone(s *ScriptState) error {
 	if s.Npcs == nil {
 		return nil
 	}
+	s.npcIterator.Close() // release the walk being replaced
 	s.npcIterator = NewZoneNpcIterator(s.Npcs, s.World.CurrentTick(), level, x, z)
 	return nil
 }
@@ -1014,6 +1029,7 @@ func handleNpcHuntAll(s *ScriptState) error {
 	if s.Npcs == nil {
 		return nil
 	}
+	s.npcIterator.Close() // release the walk being replaced
 	s.npcIterator = NewHuntAllNpcIterator(
 		s.Npcs, s.LineValidator, s.Configs, s.World.CurrentTick(),
 		level, x, z, distance, checkVis,
@@ -1063,14 +1079,7 @@ func handleNpcHunt(s *ScriptState) error {
 
 	var closest ActiveNpc
 	closestDist := math.MaxInt
-	for {
-		if it.Stale(s.World.CurrentTick()) {
-			return fmt.Errorf("NPC_HUNT: tried to use an old iterator. Create a new iterator instead.")
-		}
-		npc, ok := it.Next()
-		if !ok {
-			break
-		}
+	if err := it.Drain(s.World.CurrentTick(), func(npc ActiveNpc) bool {
 		dx := npc.NpcX() - x
 		dz := npc.NpcZ() - z
 		d := dx*dx + dz*dz
@@ -1078,6 +1087,9 @@ func handleNpcHunt(s *ScriptState) error {
 			closest = npc
 			closestDist = d
 		}
+		return true
+	}); err != nil {
+		return fmt.Errorf("NPC_HUNT: %w", err)
 	}
 
 	if closest == nil {
@@ -1096,29 +1108,29 @@ func handleNpcHunt(s *ScriptState) error {
 // (ScriptOpcodePointers.ts:595-600). Goscape encodes the require as a
 // nil-check on s.npcIterator.
 //
-// Stale-iterator semantics: TS throws on stale (ScriptIterators.ts:332,343);
-// goscape returns error → existing npc_script.go:169 log-warn +
-// ClearActiveScript path runs. Single-tick lifetime preserved.
+// Stale-iterator semantics: TS throws from INSIDE the generator loop
+// (ScriptIterators.ts:331-333, 342-344), so only when the iterator is used
+// in a later tick AND the zone scan still has a valid npc to offer; goscape
+// returns the error from NpcIterator.Next under the same condition (see
+// ErrOldIterator) → the npc_script.go log-warn + ClearActiveScript path
+// runs. An exhausted iterator in a later tick is just {done:true} → push 0.
+// The handler used to test the tick itself, before looking for an element,
+// which aborted scripts that TS lets finish — e.g. a loop that delays after
+// handling the last npc and then asks npc_findnext once more.
 //
 // Exhaustion does NOT clear s.npcIterator (matches TS
 // state.npcIterator?.next() returning {done:true} without nulling).
 // Subsequent FINDNEXT calls continue to return push-0.
-//
-// Stale-check timing: TS checks staleness inside the generator on
-// each yield (ScriptIterators.ts:331,342); goscape checks once at
-// handler entry. Equivalent in the single-tick lifetime model since
-// the iterator is consumed entirely within a single FINDNEXT call —
-// no opportunity for tick drift mid-iteration.
 func handleNpcFindNext(s *ScriptState) error {
 	it := s.npcIterator
 	if it == nil {
 		s.PushInt(0)
 		return nil
 	}
-	if it.Stale(s.World.CurrentTick()) {
-		return fmt.Errorf("NPC_FINDNEXT: tried to use an old iterator. Create a new iterator instead.")
+	npc, ok, err := it.Next(s.World.CurrentTick())
+	if err != nil {
+		return fmt.Errorf("NPC_FINDNEXT: %w", err)
 	}
-	npc, ok := it.Next()
 	if !ok {
 		s.PushInt(0)
 		return nil

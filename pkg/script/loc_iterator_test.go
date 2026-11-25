@@ -8,7 +8,8 @@ import "testing"
 // across other tests for MAP_LOCADDUNSAFE-style consumers).
 type locIterTestOps struct {
 	*fakeLocOps
-	zoneLocs []ActiveLoc
+	zoneLocs    []ActiveLoc
+	cursorCalls [][3]int // (level, x, z) of every ZoneLocCursor call
 }
 
 // AllLocsSafe returns the test fixture verbatim. The fixture is
@@ -21,6 +22,13 @@ func (o *locIterTestOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc 
 	return o.zoneLocs
 }
 
+// ZoneLocCursor is the iterator's source: a walk over the fixture, in the
+// order given, read at the first Next.
+func (o *locIterTestOps) ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc] {
+	o.cursorCalls = append(o.cursorCalls, [3]int{level, x, z})
+	return lazySliceCursor(func() []ActiveLoc { return o.zoneLocs })
+}
+
 func newLocIterTestOps(locs []ActiveLoc) *locIterTestOps {
 	return &locIterTestOps{
 		fakeLocOps: &fakeLocOps{},
@@ -29,7 +37,7 @@ func newLocIterTestOps(locs []ActiveLoc) *locIterTestOps {
 }
 
 // TestNewZoneLocIteratorStoresFields pins the constructor: tick, level,
-// x, z stored verbatim; iteration state (locs, idx, started) zeroed.
+// x, z stored verbatim; nothing read from the zone yet.
 func TestNewZoneLocIteratorStoresFields(t *testing.T) {
 	ops := newLocIterTestOps(nil)
 	it := NewZoneLocIterator(ops, 42, 0, 3200, 3300)
@@ -45,14 +53,11 @@ func TestNewZoneLocIteratorStoresFields(t *testing.T) {
 	if it.z != 3300 {
 		t.Errorf("z: got %d, want 3300", it.z)
 	}
-	if it.idx != 0 {
-		t.Errorf("idx: got %d, want 0", it.idx)
+	if it.started || it.done {
+		t.Errorf("started=%v done=%v: want false, false before the first Next", it.started, it.done)
 	}
-	if it.started {
-		t.Error("started: got true, want false (lazy snapshot)")
-	}
-	if it.locs != nil {
-		t.Error("locs: should be nil before first Next()")
+	if it.zone != nil || len(ops.cursorCalls) != 0 {
+		t.Error("the zone must not be opened before the first Next (a TS generator has not run yet)")
 	}
 }
 
@@ -85,7 +90,7 @@ func TestLocIteratorYieldsAllZoneLocs(t *testing.T) {
 
 	got := []ActiveLoc{}
 	for {
-		loc, ok := it.Next()
+		loc, ok, _ := it.Next(noTick)
 		if !ok {
 			break
 		}
@@ -104,7 +109,7 @@ func TestLocIteratorYieldsAllZoneLocs(t *testing.T) {
 func TestLocIteratorEmptyZone(t *testing.T) {
 	ops := newLocIterTestOps([]ActiveLoc{})
 	it := NewZoneLocIterator(ops, 0, 0, 3200, 3300)
-	if loc, ok := it.Next(); ok {
+	if loc, ok, _ := it.Next(noTick); ok {
 		t.Errorf("empty zone first Next: got (%v, true), want (nil, false)", loc)
 	}
 }
@@ -119,15 +124,15 @@ func TestLocIteratorExhaustionDoesNotClear(t *testing.T) {
 	it := NewZoneLocIterator(ops, 0, 0, 3200, 3300)
 
 	// Drain.
-	if _, ok := it.Next(); !ok {
+	if _, ok, _ := it.Next(noTick); !ok {
 		t.Fatal("first Next: expected hit")
 	}
-	if _, ok := it.Next(); ok {
+	if _, ok, _ := it.Next(noTick); ok {
 		t.Fatal("second Next: expected exhaustion")
 	}
 	// Subsequent calls must continue to return (nil, false).
 	for i := range 3 {
-		if loc, ok := it.Next(); ok || loc != nil {
+		if loc, ok, _ := it.Next(noTick); ok || loc != nil {
 			t.Errorf("post-exhaustion Next #%d: got (%v, %v), want (nil, false)", i, loc, ok)
 		}
 	}
@@ -137,45 +142,35 @@ func TestLocIteratorExhaustionDoesNotClear(t *testing.T) {
 // parallel: nil ops returns (nil, false) on first Next without panic.
 func TestLocIteratorNilOpsDegrades(t *testing.T) {
 	it := NewZoneLocIterator(nil, 0, 0, 3200, 3300)
-	if loc, ok := it.Next(); ok || loc != nil {
+	if loc, ok, _ := it.Next(noTick); ok || loc != nil {
 		t.Errorf("nil ops first Next: got (%v, %v), want (nil, false)", loc, ok)
 	}
 }
 
-// TestLocIteratorRoutesThroughAllLocsSafeWithReverseTrue pins the
-// h-loc-4 fix: LocIterator must source its snapshot from
-// LocOps.AllLocsSafe(level, x, z, reverse=true), mirroring TS
-// ScriptIterators.ts:378 (getAllLocsSafe(true)). Filter + reverse are
-// delegated to the impl (verified separately in
-// modules/world/script_loc_ops_test.go), so this test only asserts the
-// iterator's contract: it calls AllLocsSafe exactly once on first
-// Next() with reverse=true and the right coord triple.
-//
-// Toggle-off proof: revert pkg/script/loc_iterator.go's lazy-init from
-// AllLocsSafe(...) back to AllLocsInZone(...) → this test fails with
-// "AllLocsSafe call count: got 0, want 1".
-func TestLocIteratorRoutesThroughAllLocsSafeWithReverseTrue(t *testing.T) {
-	// Populate BOTH AllLocsSafe (the post-h-loc-4 source) and AllLocsInZone
-	// (the pre-h-loc-4 source) with the same fixture, so that if the
-	// iterator regresses to calling AllLocsInZone the failure surfaces as
-	// the routing-contract assertion below rather than an upstream
-	// empty-iterator path.
-	ops := newLocIterTestOps([]ActiveLoc{fakeActiveLoc{id: 100}})
-	ops.fakeLocOps.inZone = []ActiveLoc{fakeActiveLoc{id: 100}}
+// TestLocIteratorOpensZoneCursorOnce pins where LocIterator gets its locs:
+// one LocOps.ZoneLocCursor for the iterator's own (level, x, z), opened on the
+// first Next and walked from then on. (It used to pin a single
+// AllLocsSafe(reverse=true) call — the snapshot the iterator no longer takes;
+// rewritten. Order and validity are the cursor's job and are tested against
+// the production one in modules/world.)
+func TestLocIteratorOpensZoneCursorOnce(t *testing.T) {
+	ops := newLocIterTestOps([]ActiveLoc{fakeActiveLoc{id: 100}, fakeActiveLoc{id: 101}})
 	it := NewZoneLocIterator(ops, 0, 5, 3200, 3300)
 
-	if _, ok := it.Next(); !ok {
-		t.Fatal("first Next: expected hit")
+	for {
+		if _, ok, _ := it.Next(noTick); !ok {
+			break
+		}
 	}
+	it.Next(noTick)
 
-	if got := len(ops.allLocsSafeCalls); got != 1 {
-		t.Fatalf("AllLocsSafe call count: got %d, want 1 (LocIterator must source from AllLocsSafe, not AllLocsInZone)", got)
+	if got := len(ops.cursorCalls); got != 1 {
+		t.Fatalf("ZoneLocCursor call count: got %d, want 1", got)
 	}
-	call := ops.allLocsSafeCalls[0]
-	if call.level != 5 || call.x != 3200 || call.z != 3300 {
-		t.Errorf("AllLocsSafe coords: got (%d,%d,%d), want (5,3200,3300)", call.level, call.x, call.z)
+	if call := ops.cursorCalls[0]; call != [3]int{5, 3200, 3300} {
+		t.Errorf("ZoneLocCursor coords: got %v, want [5 3200 3300]", call)
 	}
-	if !call.reverse {
-		t.Errorf("AllLocsSafe reverse arg: got false, want true (TS ScriptIterators.ts:378 passes true)")
+	if got := len(ops.allLocsSafeCalls); got != 0 {
+		t.Errorf("AllLocsSafe call count: got %d, want 0 (no snapshot)", got)
 	}
 }

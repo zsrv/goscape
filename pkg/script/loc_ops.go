@@ -19,10 +19,17 @@ package script
 // Zone.getAllLocsUnsafe()).
 //
 // AllLocsSafe returns the locs in the zone owning (level, x, z) that
-// are currently "visible" (loc.IsActive==true), optionally reversed.
-// Mirrors TS Zone.getAllLocsSafe(reverse) at Zone.ts:459-465. Sole
-// caller is LocIterator (ScriptIterators.ts:377-385), which passes
-// reverse=true to match TS.
+// are currently "visible" (loc.IsActive==true) as one slice, optionally
+// reversed. Mirrors TS Zone.getAllLocsSafe(reverse) at Zone.ts:459-465.
+// Used where the whole list is consumed inside one instruction (the
+// reverse=false scan in handlers_map.go). LocIterator, which is
+// resumed across instructions, walks ZoneLocCursor instead.
+//
+// ZoneLocCursor opens a live walk over the valid locs of the zone owning
+// (level, x, z): TS Zone.getAllLocsSafe(true) (Zone.ts:459-465) as a
+// resumable cursor. See ZoneCursor for the contract. The zone must not be
+// read before the cursor's first Next. Never nil. Sole caller is
+// LocIterator (ScriptIterators.ts:377-385).
 //
 // GetLoc returns the loc at (level, x, z) whose type matches typ, or
 // nil if no such loc exists. Mirrors TS World.getLoc → Zone.getLoc
@@ -37,5 +44,6 @@ type LocOps interface {
 	LocsAtCoord(level, x, z int) []ActiveLoc
 	AllLocsInZone(level, x, z int) []ActiveLoc
 	AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc
+	ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc]
 	GetLoc(level, x, z, typ int) ActiveLoc
 }

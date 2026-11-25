@@ -620,6 +620,9 @@ func (m *mapLocAddUnsafeOps) AllLocsInZone(level, x, z int) []ActiveLoc   { retu
 func (m *mapLocAddUnsafeOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc {
 	return nil // MAP_LOCADDUNSAFE consumes AllLocsInZone, not AllLocsSafe.
 }
+func (m *mapLocAddUnsafeOps) ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc] {
+	return lazySliceCursor(func() []ActiveLoc { return nil })
+}
 func (m *mapLocAddUnsafeOps) GetLoc(level, x, z, typ int) ActiveLoc { return nil }
 
 // runMapLocAddUnsafe is the standard test harness: pushes the packed
