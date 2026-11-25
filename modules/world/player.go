@@ -597,6 +597,7 @@ func newPlayer(c *client) *Player {
 		client:         c,
 		reconnecting:   c.reconnecting,
 		lowMemory:      c.lowMemory,
+		mutedUntil:     c.mutedUntil, // TS World.ts:1897 @e1dea19f
 		username:       c.username,
 		displayName:    util.ToDisplayName(c.username),
 		username37:     util.ToBase37(c.username),
