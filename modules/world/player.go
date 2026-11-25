@@ -590,6 +590,13 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	if c.encryptor == nil {
 		return
 	}
+	// TS NetworkPlayer.write (Player.ts:2160-2166 @9aadcec4): `if
+	// (!isClientConnected(this)) return;`. A disconnected player is still
+	// in the world and scripts keep "sending" them packets; nothing is
+	// encoded, and the packet tap records nothing that was never sent.
+	if !c.connected() {
+		return
+	}
 	encrypted := byte((int(op.Opcode) + int(c.encryptor.GetNext())) & 0xff)
 	c.bufw.WriteByte(encrypted)
 
@@ -750,7 +757,7 @@ func newPlayer(c *client) *Player {
 	// `buildArea: BuildArea = new BuildArea(this);`.
 	p.buildArea = newBuildArea(p)
 	if c.server != nil {
-		// newPlayer is called from sendLoginOK on a per-connection
+		// newPlayer is called from queueLogin on a per-connection
 		// goroutine; read seqTypes from the atomic snapshot to avoid a
 		// torn read during Reload. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
 		p.seqTypes = c.server.loginConfigs().seqTypes
@@ -1178,6 +1185,14 @@ func (p *Player) processIn(currentTick int) {
 
 	c := p.client
 	if c.state != ClientStateGame {
+		return
+	}
+	// TS World.processClientsIn: `if (isClientConnected(player) &&
+	// player.decodeIn())` (World.ts:641 @9aadcec4). A player whose socket
+	// has closed reads nothing and — the point — does not refresh
+	// lastConnected, so processLogouts' 50-tick no-connection timeout can
+	// start counting.
+	if !c.connected() {
 		return
 	}
 

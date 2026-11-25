@@ -7,9 +7,9 @@ import (
 	"time"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
-	"github.com/zsrv/goscape/pkg/friendspb"
 	"github.com/zsrv/goscape/pkg/inventory"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
+	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
@@ -390,19 +390,84 @@ func (s *Server) processLogins() {
 	s.playersMu.Unlock()
 
 	for _, p := range batch {
-		if err := s.addPlayer(p); err != nil {
-			// world full — reject cleanly
-			p.writeOut(gameserver.OpLogout, nil)
-			_ = p.client.flushWrite()
-			p.client.closeConn()
-			// The player never entered the world, so no removal path will
-			// ever run for it (removePlayerOnTick no-ops on an unregistered
-			// player): this is the tick's last touch of the connection, so
-			// release the tick's buffer ref here or the pooled bufio
-			// buffers are never returned.
-			p.client.dropTickRef()
+		// The reply to an accepted login is decided here, on the tick, in
+		// TS's order (World.processLogins, World.ts:848-975 @9aadcec4).
+		// queueLogin has sent nothing yet.
+
+		// prevent logging in if a player save is being flushed (L851-861).
+		if s.isUsernameLoggingOut(p.username) {
+			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - old session is mid-logout")
+			s.rejectQueuedLogin(p, loginresp.OpDuplicate.Opcode)
 			continue
 		}
+
+		if other := s.playerInWorldByUsername(p.username); other != nil {
+			// reconnect a new socket with player in the world (L863-893).
+			if p.reconnecting {
+				s.reconnectPlayer(other, p)
+				continue
+			}
+			// player already logged in (L895-908).
+			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - already logged in")
+			s.rejectQueuedLogin(p, loginresp.OpDuplicate.Opcode)
+			continue
+		}
+
+		// DEVIATION C01-D1 (goscape-only safety): this reconnect was accepted
+		// on the strength of a player who was in the world when the login
+		// server was asked (has_save), so no save came back — and that
+		// player has left in the meantime. TS carries on into the normal
+		// login with the empty save, i.e. a blank default character under
+		// the account's name, whose next save would overwrite the real one
+		// (upstream has the corresponding rejection commented out at
+		// World.ts:1917-1922). The window is a tick wide and the mid-logout
+		// check above covers most of it; for the rest, turn the client away
+		// with reply 11 and let it log in again normally.
+		if p.reconnecting && p.client.reconnectHasSave {
+			p.AddSessionLog(LoggerEventTypeEngine, "Tried to reconnect - session is gone")
+			s.rejectQueuedLogin(p, loginresp.OpLoginServerRejected.Opcode)
+			continue
+		}
+
+		// prevent logging in when the server is shutting down (L910-918).
+		if s.shutdownSoon() {
+			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - server is shutting down")
+			s.forceLogoutQueuedLogin(p, loginresp.OpUpdateInProgress.Opcode)
+			continue
+		}
+
+		// normal login process (L920-932).
+		if err := s.addPlayer(p); err != nil {
+			// world full
+			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - world full")
+			s.forceLogoutQueuedLogin(p, loginresp.OpServerFull.Opcode)
+			continue
+		}
+
+		// L934-950. The reply is unencrypted and must be the first thing on
+		// the wire; every packet the login burst below writes follows it in
+		// the same buffer. TS at this pin answers with a single byte chosen
+		// by staff level (World.ts:943-949 @9aadcec4):
+		//
+		//	staffModLevel >= 2 → 19 (supermod/admin)
+		//	staffModLevel >= 1 → 18 (mod — right-click report abuse)
+		//	else               → 2  (normal)
+		if isClientConnected(p) {
+			if p.reconnecting {
+				p.AddSessionLog(LoggerEventTypeModerator, "Logged in (client reports reconnecting)")
+			} else {
+				p.AddSessionLog(LoggerEventTypeModerator, "Logged in")
+			}
+			switch {
+			case p.client.staffModLevel >= 2:
+				p.client.bufw.WriteByte(loginresp.OpLoginOKSupermod.Opcode)
+			case p.client.staffModLevel >= 1:
+				p.client.bufw.WriteByte(loginresp.OpLoginOKWithRights.Opcode)
+			default:
+				p.client.bufw.WriteByte(loginresp.OpOK.Opcode)
+			}
+		}
+
 		p.lastConnected = s.currentTick
 		p.lastResponse = s.currentTick
 		p.originX = p.x
@@ -414,44 +479,7 @@ func (s *Server) processLogins() {
 		// world logs warn and continues — TS-faithful: the friends-
 		// server is silent toward the world on rejection (TS
 		// FriendServer.ts:128-132 early-returns without notifying).
-		if s.friendsClient != nil && p.username != "" {
-			username37 := p.username37
-			worldID := int32(s.cfg.NodeID)
-			profile := s.cfg.NodeProfile
-			privateChat := int32(p.privateChat)
-			staffLvl := p.staffModLevel
-			// arch-29.13: enqueue on the single global friends dispatcher
-			// instead of firing an ad hoc goroutine, so this PlayerLogin
-			// executes strictly before any later friends mutation for
-			// this player (e.g. a same-tick or later-tick PlayerLogout)
-			// — restoring the TS friendThread.postMessage FIFO
-			// guarantee. The onResponse callback runs synchronously on
-			// the dispatcher's worker goroutine, outside the per-call
-			// ctx's cancellation reach, so it MUST stay fast and
-			// non-blocking — a blocking callback stalls every queued
-			// friends mutation (see the FriendsClient.PlayerLogin
-			// contract). This Warn-only body satisfies that, and it
-			// touches only s.logTick, never tick-owned player state. The
-			// per-call timeout bounds the gRPC call and now lives on the
-			// dispatcher's worker (context.WithTimeout(bridgesCtx,
-			// callTimeout) per dequeue).
-			s.friendsMutationDispatcher.enqueue(func(ctx context.Context) {
-				s.friendsClient.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-					WorldId:     worldID,
-					Profile:     profile,
-					Username37:  username37,
-					PrivateChat: privateChat,
-					StaffLvl:    staffLvl,
-				}, func(accepted bool) {
-					if !accepted {
-						s.logTick.Warn("friends-server rejected player login (cap reached or RPC error)",
-							slog.Int("world_id", int(worldID)),
-							slog.Uint64("username37", username37),
-						)
-					}
-				})
-			})
-		}
+		s.friendsPlayerLogin(p)
 
 		// NAI-S4A: start the SubscribeUpdates stream subscriber.
 		// Lives until logout/disconnect cancels p.friendsSubCancel.
@@ -1060,6 +1088,14 @@ func (s *Server) processClientsOut() {
 	players := s.snapshotPlayers()
 
 	for _, p := range players {
+		// TS World.processClientsOut (World.ts:1112-1116 @9aadcec4):
+		// `if (!isClientConnected(player)) continue;` — a player whose
+		// socket has closed gets no map/info/zone/inv/stat updates at all,
+		// so that state is still pending when a reconnect takes the
+		// session over.
+		if !isClientConnected(p) {
+			continue
+		}
 		p.processOut()
 	}
 }

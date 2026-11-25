@@ -208,8 +208,8 @@ func (s *Server) RelayReload() {
 // Slice 5b mapped this onto s.newPlayers and drained that instead, retiring
 // the NAI-S5A-D-DISPATCHER-NO-ACTION CLEARLOGINS bullet. That mapping is
 // withdrawn. s.newPlayers is a LATER stage: it holds players the login
-// server already ACCEPTED and sendLoginOK already answered with the 3-byte
-// login-accepted reply, and processLogins drains it unconditionally every
+// server already ACCEPTED and queueLogin handed to the tick, and
+// processLogins drains it unconditionally every
 // tick — so clearing it kicked whichever authenticated players happened to
 // log in during the preceding tick, and nobody else. TS's CLEARLOGINS never
 // kicks a player bound for the world, and an arbitrary sub-tick victim

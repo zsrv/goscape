@@ -14,7 +14,6 @@ import (
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/tapper"
 	applog "github.com/zsrv/goscape/pkg/util/log"
 )
@@ -48,7 +47,7 @@ type client struct {
 	bufw      *bufio.Writer
 	in        *packet.Packet
 	inMu      sync.Mutex // guards in, opcode, waiting between reader goroutine and tick goroutine
-	player    *Player    // nil until sendLoginOK; owned exclusively by tick goroutine after login
+	player    *Player    // nil until queueLogin; owned exclusively by tick goroutine after login
 	encryptor *io2.Isaac
 	decryptor *io2.Isaac
 	server    *Server
@@ -81,6 +80,10 @@ type client struct {
 	// branch. Copied onto Player at newPlayer(). Read by buildArea.ShouldRebuild
 	// to skip a full rebuild on actual reconnects.
 	reconnecting bool
+	// reconnectHasSave is what this world told the login server in the
+	// PlayerLogin request's has_save: the reconnect was for a player who was
+	// in the world at that moment, so no save was asked for or returned.
+	reconnectHasSave bool
 	// savePayload is the optional SAV bytes returned by the login server
 	// on PlayerLogin (resp.GetSave()). Read once by processLogins on the
 	// tick goroutine to populate the freshly-constructed Player via
@@ -106,7 +109,7 @@ type client struct {
 	// always gated on (c.tap != nil && c.sessionID != "").
 	tap tapper.Tapper
 	// sessionID is the per-login session correlation key for the tap
-	// pipeline, freshly minted in sendLoginOK. Distinct from sessionUUID
+	// pipeline, freshly minted in queueLogin. Distinct from sessionUUID
 	// (which is the friends-bridge correlation). Empty before login;
 	// stays set across teardown so the defer in handleTCPConn can fire
 	// SessionEnded before the field is cleared.
@@ -114,7 +117,7 @@ type client struct {
 	// teardownRefs counts the goroutines that may still touch this
 	// client's pooled buffers: the conn goroutine (always, from
 	// newClient) and the tick goroutine (from successful login in
-	// sendLoginOK until removePlayerOnTick). The last owner out
+	// queueLogin until removePlayerOnTick). The last owner out
 	// returns the buffers to their pools — releasing on the conn
 	// goroutine alone recycled bufw into a NEW connection while the
 	// tick was still flushing the old player's frames into it
@@ -152,6 +155,17 @@ type client struct {
 	// it; the socket error that follows as the peer goes away must not
 	// overwrite it.
 	closeReason atomic.Uint32
+	// disconnected is set once this connection is closed, by whichever side
+	// closes it: the connection goroutine when the socket goes away, or the
+	// tick when it closes the connection itself (logout, kick, reject). It is
+	// goscape's form of TS swapping `player.client` for a NullClientSocket on
+	// the socket 'close' event (TcpServer.ts:43-50 @9aadcec4), and
+	// client.connected() is TS isClientConnected (NetworkPlayer.ts:415-417).
+	//
+	// A player whose socket has closed is NOT removed: they stay in the world
+	// until the ordinary logout rules let them go, or until a reconnect hands
+	// their session a new client (Server.processLogins).
+	disconnected atomic.Bool
 	// out is the asynchronous socket writer that bufw drains into
 	// (SEC1 M-2). Nothing but out's own goroutine calls conn.Write, so a
 	// stalled peer can no longer hold the tick goroutine inside a socket
@@ -352,6 +366,7 @@ func (c *client) flushWriteOrClose() {
 // promptly on its own rather than holding the wait group open for one
 // write timeout per connection.
 func (c *client) closeConn() {
+	c.disconnected.Store(true)
 	if c.out != nil {
 		c.out.Close()
 		return
@@ -359,13 +374,35 @@ func (c *client) closeConn() {
 	_ = c.conn.Close()
 }
 
-// sendLoginOK queues the player for world registration on the next tick,
-// sends the login-accepted byte, and transitions to ClientStateGame.
-// Actual slot assignment happens in processLogins (next tick).
-func (c *client) sendLoginOK() error {
+// connected reports whether this connection is still open — TS
+// isClientConnected (NetworkPlayer.ts:420-422 @9aadcec4). Safe from any
+// goroutine.
+func (c *client) connected() bool {
+	return c != nil && !c.disconnected.Load()
+}
+
+// queueLogin hands a session the login server accepted to the tick and
+// transitions the connection to ClientStateGame. It writes NOTHING to the
+// socket: as in TS, where onLoginMessage only does `this.newPlayers.add(
+// player); client.state = 1` (World.ts:1961-1962 @9aadcec4), the reply is
+// decided and sent by processLogins on the next tick —
+//
+//	[19] / [18] / [2]              entered the world (staffModLevel >= 2,
+//	                               >= 1, otherwise; World.ts:943-949)
+//	[15]                           reconnected: took over the session of a
+//	                               player who is still in the world
+//	[5]                            already logged in / previous session still
+//	                               being saved
+//	[14]                           server is about to shut down
+//	[7]                            world full
+//
+// goscape used to answer 19/18/2 from here, on the connection
+// goroutine, before the tick had decided anything. That made the other four
+// replies unreachable, and with them the reconnect handover.
+func (c *client) queueLogin() error {
 	if c.server != nil {
 		p := newPlayer(c)
-		// sendLoginOK runs on a per-connection goroutine concurrently with
+		// queueLogin runs on a per-connection goroutine concurrently with
 		// the tick goroutine that may be running Reload; read invTypes from
 		// the atomic snapshot. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
 		if cfgs := c.server.loginConfigs(); cfgs.invTypes != nil {
@@ -385,20 +422,6 @@ func (c *client) sendLoginOK() error {
 		c.tap.SessionStarted(c.accountID, c.sessionID, time.Now())
 	}
 
-	// TS World.ts:943-949 (244 pin 9aadcec4):
-	//   staffModLevel >= 2 → 19 (supermod/admin)
-	//   staffModLevel >= 1 → 18 (mod — right-click report abuse)
-	//   else              → 2  (normal)
-	if c.staffModLevel >= 2 {
-		c.bufw.WriteByte(loginresp.OpLoginOKSupermod.Opcode)
-	} else if c.staffModLevel >= 1 {
-		c.bufw.WriteByte(loginresp.OpLoginOKWithRights.Opcode)
-	} else {
-		c.bufw.WriteByte(loginresp.OpOK.Opcode)
-	}
-	if err := c.flushWrite(); err != nil {
-		return fmt.Errorf("failed to flush login OK: %w", err)
-	}
 	c.state = ClientStateGame
 	return nil
 }

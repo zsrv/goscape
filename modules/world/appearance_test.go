@@ -80,7 +80,7 @@ func TestGenerateAppearancePlatebodyEquipped(t *testing.T) {
 // TestGenerateAppearanceSentinelDefaultReadsWorn pins NAI-21 Task (d):
 // when p.appearanceInv == -1 (the default sentinel from newPlayer), the
 // reader must fall back to invs.Worn. Production callers always go through
-// sendLoginOK → SetAppearanceInv before any tick fires (NAI-22 Bundle 3),
+// queueLogin → SetAppearanceInv before any tick fires (NAI-22 Bundle 3),
 // so this sentinel-fallback path exists as test-only safety for fixtures
 // that build a Player via newPlayer(c) directly without login wiring.
 func TestGenerateAppearanceSentinelDefaultReadsWorn(t *testing.T) {

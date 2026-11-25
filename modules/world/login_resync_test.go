@@ -117,7 +117,7 @@ func TestProcessLogins_FreshLogin_EmitsOpcodeOrder(t *testing.T) {
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 
 	// Walk the byte stream: each packet is an encrypted opcode byte followed
 	// by its fixed-length payload. Verify opcodes in order.
@@ -161,7 +161,10 @@ func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testin
 	p.client.server = s
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.shutdownTick = s.currentTick + 25
+	// More than 50 ticks out: inside the last 50 the login is turned away
+	// with reply 14 instead (TS World.ts:908-915; see
+	// TestProcessLogins_ShutdownSoon_RejectsWith14).
+	s.shutdownTick = s.currentTick + 100
 
 	s.playersMu.Lock()
 	s.newPlayers = append(s.newPlayers, p)
@@ -171,7 +174,7 @@ func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testin
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 
 	// Consume the first 4 packets: CHAT_FILTER_SETTINGS (1+3 bytes),
 	// UPDATE_PID (1+3 bytes, 244: p2+pbool), RESET_CLIENT_VARCACHE (1 byte),
@@ -184,7 +187,7 @@ func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testin
 
 	// 4th packet: UPDATE_REBOOT_TIMER opcode + 2-byte payload (25 == 0x0019).
 	wantOpcode := byte((int(gameserver.OpUpdateRebootTimer.Opcode) + int(enc.GetNext())) & 0xff)
-	wantPayload := []byte{0x00, 0x19}
+	wantPayload := []byte{0x00, 0x64}
 
 	if len(got) < offset+3 {
 		t.Fatalf("wire too short: got %d bytes, want at least %d", len(got), offset+3)
@@ -217,7 +220,7 @@ func TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer(t *testing.T) {
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 
 	// Compute the expected UPDATE_REBOOT_TIMER encrypted opcode if it were
 	// sent. We consume 4 ISAAC values for the 4 standard packets first.
@@ -268,7 +271,7 @@ func TestProcessLogins_FreshLogin_EmitsChatFilterSettingsFirst(t *testing.T) {
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 	want := []byte{
 		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
 		0x01, 0x02, 0x00,
@@ -301,7 +304,7 @@ func TestProcessLogins_FreshLogin_ChatFilterDefaults(t *testing.T) {
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 	want := []byte{
 		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
 		0x00, 0x00, 0x00,
@@ -345,7 +348,7 @@ func TestProcessLogins_FreshLogin_ChatFilterEmitReflectsSAV(t *testing.T) {
 	s.processLogins()
 	p.client.flushWrite()
 
-	got := <-received
+	got := stripLoginReply(t, <-received)
 	want := []byte{
 		byte((int(gameserver.OpChatFilterSettings.Opcode) + int(enc.GetNext())) & 0xff),
 		0x02, 0x01, 0x03,
@@ -358,4 +361,16 @@ func TestProcessLogins_FreshLogin_ChatFilterEmitReflectsSAV(t *testing.T) {
 			t.Errorf("byte[%d]: got 0x%02x, want 0x%02x", i, got[i], b)
 		}
 	}
+}
+
+// stripLoginReply checks that a fresh-login stream opens with the
+// unencrypted login-accepted reply processLogins writes — at this pin one
+// byte, 2 for a non-staff account (TS World.processLogins, World.ts:943-949
+// @9aadcec4) — and returns the game packets that follow it.
+func stripLoginReply(t *testing.T, wire []byte) []byte {
+	t.Helper()
+	if len(wire) < 1 || wire[0] != 2 {
+		t.Fatalf("login stream must open with the reply [2]; got % x", wire[:min(len(wire), 1)])
+	}
+	return wire[1:]
 }

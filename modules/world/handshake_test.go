@@ -25,6 +25,7 @@ package world
 import (
 	"bytes"
 	"io"
+	"net"
 	"testing"
 	"time"
 
@@ -256,10 +257,12 @@ func TestOp15OnDemandRoutingIntegration(t *testing.T) {
 // (d) staffModLevel — supermod byte 19
 // ---------------------------------------------------------------------------
 
-// TestSendLoginOKStaffTierMatrix pins all three tiers in one table.
-// TS World.ts:943-949 (244 pin 9aadcec4): >=2→19, >=1→18, else→2.
-// The state transition to ClientStateGame is asserted per row.
-func TestSendLoginOKStaffTierMatrix(t *testing.T) {
+// TestLoginReplyStaffTierMatrix pins the login-accepted reply for all staff
+// tiers. TS World.processLogins (World.ts:943-949 @9aadcec4): a single byte,
+// >=2→19, >=1→18, else→2. The reply is sent by the TICK (processLogins), not
+// by the connection goroutine: queueLogin only queues the player and moves
+// the connection to ClientStateGame.
+func TestLoginReplyStaffTierMatrix(t *testing.T) {
 	cases := []struct {
 		staffModLevel int32
 		wantByte      byte
@@ -272,35 +275,52 @@ func TestSendLoginOKStaffTierMatrix(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
+			s := newTestServer(t)
 			c, clientConn := newTestClient(t)
+			c.server = s
 			c.staffModLevel = tc.staffModLevel
 
-			received := make(chan byte, 1)
-			go func() {
-				buf := make([]byte, 1)
-				_ = clientConn.(interface{ SetReadDeadline(time.Time) error }).SetReadDeadline(time.Now().Add(time.Second))
-				if _, err := io.ReadFull(clientConn, buf); err == nil {
-					received <- buf[0]
-				}
-			}()
-
-			if err := c.sendLoginOK(); err != nil {
-				t.Fatalf("sendLoginOK: %v", err)
+			if got := loginReplyViaTick(t, s, c, clientConn); got != tc.wantByte {
+				t.Errorf("got byte %d, want %d", got, tc.wantByte)
 			}
-
-			select {
-			case got := <-received:
-				if got != tc.wantByte {
-					t.Errorf("got byte %d, want %d", got, tc.wantByte)
-				}
-			case <-time.After(time.Second):
-				t.Fatal("timeout")
-			}
-
 			if c.state != ClientStateGame {
-				t.Errorf("state after sendLoginOK: got %v, want ClientStateGame", c.state)
+				t.Errorf("state after queueLogin: got %v, want ClientStateGame", c.state)
 			}
 		})
+	}
+}
+
+// loginReplyViaTick runs an accepted login the way production does —
+// queueLogin on the connection side, then one processLogins on the tick —
+// and returns the first byte the client receives: at this pin the whole
+// login-accepted reply (World.ts:943-949 @9aadcec4).
+func loginReplyViaTick(t *testing.T, s *Server, c *client, clientConn net.Conn) byte {
+	t.Helper()
+	received := make(chan byte, 1)
+	go func() {
+		var buf [1]byte
+		_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, err := io.ReadFull(clientConn, buf[:]); err == nil {
+			received <- buf[0]
+		}
+		_, _ = io.Copy(io.Discard, clientConn) // the login burst that follows
+	}()
+
+	if err := c.queueLogin(); err != nil {
+		t.Fatalf("queueLogin: %v", err)
+	}
+	if n := c.bufw.Buffered(); n != 0 {
+		t.Fatalf("queueLogin wrote %d bytes; the reply belongs to processLogins", n)
+	}
+	s.processLogins()
+	_ = c.flushWrite()
+
+	select {
+	case got := <-received:
+		return got
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the login reply")
+		return 0
 	}
 }
 
