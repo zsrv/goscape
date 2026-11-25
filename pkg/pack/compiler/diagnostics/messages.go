@@ -30,6 +30,10 @@ const (
 	MessageInvalidCondition    = "Internal compiler error: %s is not a supported expression type for conditions."
 	MessageNullConstant        = "Internal compiler error: %s evaluated to 'null' constant value."
 	MessageExpressionNoSubExpr = "Internal compiler error: No sub expression node."
+	// MessageBooleanCaseKey is goscape's own (no RuneScriptTS counterpart): the
+	// compiler this revision bundles, runescript 0.9.6, has no encoding for a
+	// boolean switch case key (see codegen visitSwitchStatement).
+	MessageBooleanCaseKey = "Boolean case keys are not supported by the compiler this revision bundles (runescript 0.9.6): %s."
 
 	// Node type agnostic
 	MessageGenericInvalidType      = "'%s' is not a valid type."

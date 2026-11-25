@@ -2,6 +2,8 @@
 package codegen
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -655,12 +657,11 @@ switch_int ($x) {
 	}
 }
 
-// TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys that
-// TS resolves through `reference ?? value` (CodeGenerator.ts:402-404):
-// `case null` is the key -1 (NullLiteral.ts:19 — value -1, not a missing
-// constant) and `case true`/`case false` stay booleans for the writer. Go
-// used to report NULL_CONSTANT for the former.
-func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
+// TestCodeGenerator_Switch_NullKey pins the literal key TS resolves through
+// `reference ?? value`: `case null` is the key -1 (NullLiteral is a
+// Literal<number> with value -1, not a missing constant). Go used to report
+// NULL_CONSTANT for it.
+func TestCodeGenerator_Switch_NullKey(t *testing.T) {
 	rs := compileForTest(t, `[proc,foo](int $x)
 switch_int ($x) {
   case null, 5 :
@@ -670,17 +671,48 @@ switch_int ($x) {
 	if len(keys) != 2 || keys[0] != any(int32(-1)) || keys[1] != any(int32(5)) {
 		t.Errorf("switch_int keys: got %#v, want [int32(-1) int32(5)]", keys)
 	}
+}
 
-	rs = compileForTest(t, `[proc,foo](boolean $b)
+// TestCodeGenerator_Switch_BooleanKeyIsACompileError pins goscape's own
+// handling of `case true` / `case false` at this pin: a diagnostic, never a
+// panic in the writer. runescript 0.9.7 writes such a key as 1/0; the 0.9.6
+// this pin bundles has no arm for it and what it emits was not established
+// (see visitSwitchStatement), so the build is failed instead.
+func TestCodeGenerator_Switch_BooleanKeyIsACompileError(t *testing.T) {
+	tm := typ.NewTypeManager()
+	for _, p := range typ.PrimitiveAll {
+		_ = tm.RegisterByRepresentation(p)
+	}
+	tm.AddTypeChecker(func(left, right typ.Type) bool { return left == right })
+	trm := trigger.NewTriggerManager()
+	_ = trm.RegisterTrigger(makeProcTrigger())
+	root := symbol.NewSymbolTable(nil)
+	d := &diagnostics.Diagnostics{}
+
+	sf := parser.NewScriptFileParser(`[proc,foo](boolean $b)
 switch_boolean ($b) {
   case true :
   case false :
 }
-`)
-	cases := rs.SwitchTables[0].Cases()
-	if len(cases) != 2 || len(cases[0].Keys) != 1 || cases[0].Keys[0] != any(true) ||
-		len(cases[1].Keys) != 1 || cases[1].Keys[0] != any(false) {
-		t.Errorf("switch_boolean cases: got %#v, want [[true] [false]]", cases)
+`, "test.rs2").ParseScriptFile()
+	if sf == nil {
+		t.Fatal("parse failed (nil ScriptFile)")
+	}
+	semantics.NewScriptRegistration(tm, trm, root, d, semantics.StrictFeatureLevel{}).Visit(sf)
+	semantics.NewTypeChecker(tm, trm, root, map[string]semantics.DynamicCommandHandler{}, d, semantics.StrictFeatureLevel{}).Visit(sf)
+	if d.HasErrors() {
+		t.Fatalf("diagnostics before code generation: %+v", d.List())
+	}
+	NewCodeGenerator(root, map[string]semantics.DynamicCommandHandler{}, d).Visit(sf)
+
+	var hits int
+	for _, diag := range d.List() {
+		if strings.Contains(fmt.Sprint(diag), "Boolean case keys are not supported") {
+			hits++
+		}
+	}
+	if !d.HasErrors() || hits != 2 {
+		t.Errorf("want two boolean-case-key errors (one per key), got %d in %+v", hits, d.List())
 	}
 }
 
