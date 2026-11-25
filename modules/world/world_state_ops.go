@@ -174,7 +174,7 @@ func (s *Server) RelayShutdown(durationTicks int32) {
 // Runs on the tick goroutine via drainRelayActions, where reloadFn
 // (default *Server.Reload) executes synchronously against tick-owned
 // state. A reload error is logged at Error and otherwise swallowed —
-// there is no invoker to notify (unlike the ::rebuild path) and the old
+// nobody is told, as on the ::rebuild path, and the old
 // config remains partially/fully in place (reload.go D2-HALF-SWAP).
 //
 // Named `RelayReload` rather than the plan's `Reload` because *Server

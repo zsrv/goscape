@@ -1,8 +1,8 @@
 package world
 
 import (
-	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -15,8 +15,24 @@ import (
 type rebuildResult struct {
 	err       error
 	duration  time.Duration
-	invoker   *Player // nil for fsnotify-triggered rebuilds
 	startedAt time.Time
+}
+
+// rebuild is TS World.rebuild (World.ts:1802-1808 @2e3bcf43):
+//
+//	if (this.devThread) {
+//	    this.devThread.postMessage({ type: 'world_rebuild' });
+//	}
+//
+// TS has a dev thread only on a live-reload world; goscape has a pack
+// worker only when a content path is configured (world.go). Without one the
+// request goes nowhere, as in TS.
+func (s *Server) rebuild() {
+	if s.cfg.ContentPath == "" {
+		s.log.Warn("rebuild requested but --world.content-path is not configured; nothing to pack")
+		return
+	}
+	s.dispatchRebuildRequest()
 }
 
 // dispatchRebuildRequest is the single non-blocking-send helper used by
@@ -48,8 +64,16 @@ func (s *Server) runRebuildWorker() {
 		s.rebuildMu.Lock()
 		s.rebuildBusy = true
 		s.rebuildPending = false
-		invoker := s.rebuildManualInvoker
 		s.rebuildMu.Unlock()
+
+		// TS packAll opens with `parentPort.postMessage({ type:
+		// 'dev_progress', broadcast: 'Packing changes' })` (PackAll.ts:
+		// 117-123), which the world broadcasts (World.ts:1748-1752). Handed
+		// to the tick; never blocks the worker.
+		select {
+		case s.rebuildProgress <- "Packing changes":
+		default:
+		}
 
 		start := time.Now()
 		err := s.packFn(s.cfg.ContentPath, s.cfg.CachePath, s.cfg.CachePath, "data/raw")
@@ -59,14 +83,13 @@ func (s *Server) runRebuildWorker() {
 		// drains and runs Reload before worker accepts the next
 		// request. Worst-case wait ≈ 1 tick.
 		select {
-		case s.rebuildResult <- rebuildResult{err: err, duration: elapsed, invoker: invoker, startedAt: start}:
+		case s.rebuildResult <- rebuildResult{err: err, duration: elapsed, startedAt: start}:
 		case <-s.quit:
 			return
 		}
 
 		s.rebuildMu.Lock()
 		s.rebuildBusy = false
-		s.rebuildManualInvoker = nil
 		pending := s.rebuildPending
 		s.rebuildPending = false
 		s.rebuildMu.Unlock()
@@ -80,111 +103,76 @@ func (s *Server) runRebuildWorker() {
 	}
 }
 
-// handleRebuildResult runs on the tick goroutine. Calls reloadFn on
-// success and broadcasts the outcome to invoker (if any) + all online
-// staff (modlvl >= 4) via broadcastRebuildStaff.
+// drainRebuildEvents runs at the top of each tick: it delivers the pack
+// worker's progress line and then, if the pack has finished, its result.
+// The worker posts progress before the result, so on a tick that sees both
+// the progress line still comes first.
+func (s *Server) drainRebuildEvents() {
+	select {
+	case r := <-s.rebuildResult:
+		s.drainRebuildProgress()
+		s.handleRebuildResult(r)
+	default:
+		s.drainRebuildProgress()
+	}
+}
+
+// drainRebuildProgress is the `dev_progress` arm of TS's dev-thread message
+// handler (World.ts:1748-1752 @2e3bcf43):
+//
+//	if (msg.broadcast) {
+//	    printDebug(msg.broadcast);
+//	    this.broadcastMes(msg.broadcast);
+//	}
+func (s *Server) drainRebuildProgress() {
+	select {
+	case msg := <-s.rebuildProgress:
+		s.log.Debug(msg)
+		s.broadcast(msg)
+	default:
+	}
+}
+
+// handleRebuildResult runs on the tick goroutine: the `dev_reload` and
+// `dev_failure` arms of TS's dev-thread message handler (World.ts:1737-1747
+// @2e3bcf43).
+//
+//	if (msg.type === 'dev_reload') {
+//	    this.reload();
+//	} else if (msg.type === 'dev_failure') {
+//	    if (msg.error) {
+//	        console.error(msg.error);
+//	        this.broadcastMes(msg.error.replaceAll(`${Environment.BUILD_SRC_DIR}/scripts/`, ''));
+//	        this.broadcastMes('Check the console for more information.');
+//	    }
+//	}
+//
+// What players see of a rebuild is therefore, to EVERY player
+// (broadcastMes): "Packing changes" when the pack starts, then either
+// reload()'s own "Loaded N scripts." (debug worlds only, reload.go) or the
+// pack error and "Check the console for more information.". A reload that
+// fails is logged and tells nobody: TS's handler catches the throw and
+// console.errors it.
+//
+// goscape used to send its own "Rebuilt: <duration>." / "Rebuild failed:
+// <error>" and only to staff (modlevel >= 4) plus the player who typed
+// ::rebuild.
 func (s *Server) handleRebuildResult(r rebuildResult) {
 	if r.err != nil {
 		s.log.Error("rebuild: PackAll failed", "err", r.err)
-		s.broadcastRebuildStaff(r.invoker, "Rebuild failed: "+r.err.Error())
+		s.broadcast(strings.ReplaceAll(r.err.Error(), s.cfg.ContentPath+"/scripts/", ""))
+		s.broadcast("Check the console for more information.")
 		return
 	}
+	// TS PackAll.ts:81-86: `dev_progress` with `text` only — printInfo,
+	// not broadcast.
+	s.log.Info("Reloading with changes", "pack_duration", r.duration.Round(time.Millisecond))
 	if err := s.reloadFn(true); err != nil {
 		s.log.Error("rebuild: Reload failed", "err", err)
-		s.broadcastRebuildStaff(r.invoker, "Rebuild failed: reload returned error (see server log).")
 		return
 	}
 	if err := writePackStamp(filepath.Join(s.cfg.CachePath, ".pack-stamp"), r.startedAt); err != nil {
 		s.log.Warn("rebuild: writePackStamp failed", "err", err)
 		// continue — next session triggers one spurious replay, self-heals.
-	}
-	msg := fmt.Sprintf("Rebuilt: %s.", r.duration.Round(time.Millisecond))
-	s.broadcastRebuildStaff(r.invoker, msg)
-}
-
-// broadcastRebuildStaff sends msg privately to invoker (if non-nil)
-// AND to every online player with staffModLevel >= 4. Deduplicates.
-// Spec §4.5 (docs/superpowers/specs/2026-05-18-rebuild-async-fsnotify-design.md).
-//
-// GAP-WORLD-RELOAD-EVENTS-2-AND-3-D-STAFF-ONLY-AND-COARSE-REBUILD-BROADCAST
-// — CONFIRMED EXCEPTION (closes gap-world-reload-events-2 and
-// gap-world-reload-events-3 from the 2026-05-28 fresh audit; -2 covers
-// the in-flight `Packing/Reloading` progress granularity, -3 covers
-// the audience narrowing).
-//
-// TS World's rebuild-progress / outcome messages — the per-tick
-// `dev_progress` "Packing…" / "Reloading…" updates emitted from
-// PackAll.ts:18-22 + World.ts:1759-1766, plus the `dev_failure` and
-// `dev_thread exit` paths at World.ts:1750-1758, 1803-1811 — all
-// funnel into World.broadcastMes (World.ts:1808-1816), which iterates
-// the FULL players list. Every connected player receives every
-// "Packing…", "Reloading…", "Rebuilt: Ns.", and "Rebuild failed: …"
-// line, mid-rebuild and at completion.
-//
-// goscape deviates on two axes against the §4.5 spec
-// (docs/superpowers/specs/2026-05-18-rebuild-async-fsnotify-design.md):
-//
-//  1. AUDIENCE NARROWING (-3): the broadcast is restricted to staff
-//     (modlvl >= 4) plus the manual invoker. The §4.5 spec entry chose
-//     this scope to avoid spamming every connected player with rebuild
-//     churn during development sessions — content authors and operators
-//     see the progress they care about; non-staff players see nothing.
-//
-//  2. PROGRESS GRANULARITY (-2): goscape emits ONE pre-pack message
-//     ("Rebuilding scripts…" at handlers_game.go's `::rebuild` arm) and
-//     ONE completion message (this file's handleRebuildResult). No
-//     per-tick `Packing…` / `Reloading…` updates. This is a structural
-//     consequence of goscape's pack architecture: packFn (line 55) is a
-//     synchronous Go call inside the rebuildWorker goroutine; it
-//     returns only when the entire pack finishes. There is no per-tick
-//     progress signal to forward because the pack runs opaquely. TS's
-//     DevThread is a separate Worker that yields per-tick chunks back
-//     to the main loop, which is what makes the granular dev_progress
-//     stream possible. Porting the granular stream would require either
-//     re-architecting packFn into a chunked/cooperative state machine
-//     (large), or sampling progress from a side-channel
-//     (instrumentation overhead with no operator-visible benefit given
-//     -3's staff-only audience). The §4.5 spec accepted the coarse
-//     before/after pair as adequate signal — the operator sees the
-//     pack started, then sees it finished with a duration.
-//
-// Both axes have shipped through the rebuild-async-fsnotify design
-// review (#2026-05-18) and the content-watcher-replay design
-// (#docs/superpowers/plans/2026-05-18-content-watcher-replay.md);
-// promoting the broadcast back to "all players" OR forcing per-tick
-// granularity would re-litigate that decision against the
-// operator-noise + opaque-packFn rationales that motivated the spec.
-//
-// Coalesced manual invokers, fsnotify-triggered rebuilds with no
-// invoker, and the `::rebuild` ContentPath-empty private-error path
-// are covered by the staff-broadcast tests at
-// modules/world/rebuild_broadcast_test.go
-// (TestBroadcastRebuildStaff_DeliversToInvokerAndStaffOnly,
-// TestBroadcastRebuildStaff_FsnotifyTriggered_NoInvoker) and
-// modules/world/handler_cheat_rebuild_test.go
-// (TestHandleClientCheat_Rebuild_DispatchesAndBroadcastsInProgress,
-// TestHandleClientCheat_Rebuild_Async_PackError_BroadcastsFailureAndSkipsReload).
-func (s *Server) broadcastRebuildStaff(invoker *Player, msg string) {
-	s.playersMu.RLock()
-	var players []*Player
-	for p := range s.players.all() {
-		players = append(players, p)
-	}
-	s.playersMu.RUnlock()
-
-	delivered := false
-	for _, p := range players {
-		if p.staffModLevel < 4 && p != invoker {
-			continue
-		}
-		p.MessageGame(msg)
-		if p == invoker {
-			delivered = true
-		}
-	}
-	if invoker != nil && !delivered {
-		// Invoker not in players (e.g., test scaffolding) — deliver
-		// directly so per-invoker messages still pin.
-		invoker.MessageGame(msg)
 	}
 }
