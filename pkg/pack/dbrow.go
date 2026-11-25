@@ -75,12 +75,13 @@ func packDbRowConfigs(
 	for id := range pf.Max {
 		name := pf.GetByID(id)
 		if cfg, ok := configs[name]; ok {
-			// Pass 1: find the table line and resolve to *DbTableType.
+			// Pass 1: find the table line and resolve to *DbTableType. TS
+			// DbRowConfig.ts:93-99 keeps looping, so with several table=
+			// lines the last one wins.
 			tableID := -1
 			for _, line := range cfg {
 				if line.Key == "table" {
 					tableID = line.Value.(int)
-					break
 				}
 			}
 			if tableID < 0 {
@@ -145,18 +146,28 @@ func packDbRowConfigs(
 
 					pd.P1(uint8(len(fields)))
 					for _, field := range fields {
-						for k, t := range types {
-							if k >= len(field.values) {
-								// Go-side guard: TS reads values[k] as
-								// undefined and fails inside
-								// lookupParamValue; Go would panic.
-								return nil, packStepError(name, "Data invalid in row, too few values for column %s (want %d, got %d)",
-									field.column, len(types), len(field.values))
+						// TS DbRowConfig.ts:155-169 walks the values the line
+						// gives, not the column's types: a line with fewer
+						// values than types writes a short tuple without
+						// complaint, and a value beyond the last type is
+						// looked up with an undefined type — which fails,
+						// except for the literal "null", which
+						// lookupParamValue answers with -1 before it looks at
+						// the type.
+						for k, raw := range field.values {
+							invalid := packStepError(name, "Data invalid in row, double-check the reference exists: data=%s,%s",
+								field.column, strings.Join(field.values, ","))
+							if k >= len(types) {
+								if raw != "null" {
+									return nil, invalid
+								}
+								pd.P4(0xffffffff)
+								continue
 							}
-							val, err := lookupParamValue(t, field.values[k], lk)
+							t := types[k]
+							val, err := lookupParamValue(t, raw, lk)
 							if err != nil {
-								return nil, packStepError(name, "Data invalid in row, double-check the reference exists: data=%s,%s",
-									field.column, strings.Join(field.values, ","))
+								return nil, invalid
 							}
 							if t == objtype.ScriptVarTypeString {
 								pd.PJStr(val.(string))

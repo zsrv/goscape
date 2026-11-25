@@ -289,3 +289,22 @@ func TestPackDbTableConfigs_MidiDefaultUnknownNameErrors(t *testing.T) {
 		t.Fatalf("err=%q, want TS `Data invalid in column...` shape", err)
 	}
 }
+
+// TestPackDbTableConfigs_DefaultBeforeColumnErrors pins the single pass of
+// DbTableConfig.ts:90-146: a default= line is resolved against the columns
+// declared above it. Go collected every column first, so a default written
+// before its column was accepted.
+func TestPackDbTableConfigs_DefaultBeforeColumnErrors(t *testing.T) {
+	pf := newTestPF("dbtable", map[int]string{0: "t_one"})
+	configs := map[string][]ConfigLine{
+		"t_one": {
+			{Key: "default", Value: "score,5"},
+			{Key: "column", Value: "score,int"},
+		},
+	}
+	_, err := packDbTableConfigs(configs, pf, buildParamLookupsForDbRowTest(t), nil)
+	want := `[t_one] Could not assign default to column "score" - column does not exist`
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}

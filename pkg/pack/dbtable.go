@@ -61,68 +61,51 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 			var columns []dbTableColumn
 			defaults := map[int][]string{}
 
-			// Pass 1: collect columns in declaration order.
+			// One pass in line order, as TS DbTableConfig.ts:90-146: a
+			// default= line can only name a column declared above it.
 			for _, line := range cfg {
-				if line.Key != "column" {
-					continue
-				}
-				parts := parseCsv(line.Value.(string))
-				if len(parts) == 0 {
-					continue
-				}
-				col := dbTableColumn{name: parts[0]}
-				for _, part := range parts[1:] {
-					if part == "" {
-						continue
-					}
-					if part == strings.ToUpper(part) {
-						col.properties = append(col.properties, part)
-					} else {
-						// 2e3bcf43 (upstream 2dc4a811): getTypeChar returns
-						// null for unknown types and the packer throws
-						// `Invalid column type "<part>"` (TS
-						// DbTableConfig.ts:112-115). ScriptVarTypeFromName
-						// is the getTypeChar analog (midi → 77/'M' included).
-						t, ok := objtype.ScriptVarTypeFromName(part)
-						if !ok {
-							return nil, packStepError(name, "Invalid column type %q", part)
+				switch line.Key {
+				case "column":
+					parts := parseCsv(line.Value.(string))
+					col := dbTableColumn{name: parts[0]}
+					for _, part := range parts[1:] {
+						if part == "" {
+							continue
 						}
-						col.types = append(col.types, t)
+						if part == strings.ToUpper(part) {
+							col.properties = append(col.properties, part)
+						} else {
+							// 2e3bcf43 (upstream 2dc4a811): getTypeChar returns
+							// null for unknown types and the packer throws
+							// `Invalid column type "<part>"` (TS
+							// DbTableConfig.ts:112-115). ScriptVarTypeFromName
+							// is the getTypeChar analog (midi → 77/'M' included).
+							t, ok := objtype.ScriptVarTypeFromName(part)
+							if !ok {
+								return nil, packStepError(name, "Invalid column type %q", part)
+							}
+							col.types = append(col.types, t)
+						}
 					}
-				}
-				if slices.Contains(col.properties, "INDEXED") && !slices.Contains(col.properties, "REQUIRED") {
-					return nil, packStepError(name, "INDEXED columns must be marked REQUIRED as well")
-				}
-				columns = append(columns, col)
-			}
-
-			// Pass 2: collect per-column defaults.
-			for _, line := range cfg {
-				if line.Key != "default" {
-					continue
-				}
-				parts := parseCsv(line.Value.(string))
-				if len(parts) == 0 {
-					continue
-				}
-				colName := parts[0]
-				values := parts[1:]
-				colIdx := -1
-				for i, c := range columns {
-					if c.name == colName {
-						colIdx = i
-						break
+					if slices.Contains(col.properties, "INDEXED") && !slices.Contains(col.properties, "REQUIRED") {
+						return nil, packStepError(name, "INDEXED columns must be marked REQUIRED as well")
 					}
+					columns = append(columns, col)
+				case "default":
+					parts := parseCsv(line.Value.(string))
+					colName := parts[0]
+					values := parts[1:]
+					colIdx := slices.IndexFunc(columns, func(c dbTableColumn) bool { return c.name == colName })
+					// 2e3bcf43 (upstream 2dc4a811) error shapes — TS
+					// DbTableConfig.ts:137-143.
+					if colIdx == -1 {
+						return nil, packStepError(name, "Could not assign default to column %q - column does not exist", colName)
+					}
+					if slices.Contains(columns[colIdx].properties, "REQUIRED") {
+						return nil, packStepError(name, "Could not assign default to column %q - no default value is allowed because the column is marked REQUIRED", colName)
+					}
+					defaults[colIdx] = values
 				}
-				// 2e3bcf43 (upstream 2dc4a811) error shapes — TS
-				// DbTableConfig.ts:137-143.
-				if colIdx == -1 {
-					return nil, packStepError(name, "Could not assign default to column %q - column does not exist", colName)
-				}
-				if slices.Contains(columns[colIdx].properties, "REQUIRED") {
-					return nil, packStepError(name, "Could not assign default to column %q - no default value is allowed because the column is marked REQUIRED", colName)
-				}
-				defaults[colIdx] = values
 			}
 
 			if len(columns) > 0 {
