@@ -1009,13 +1009,19 @@ func (s *Server) processInfo() {
 		}
 
 		// NAI-29 Bundle 4 Task 4.5 — parallel-write npc state push.
-		// Iterates s.npcLoop (active list, parallel to T4.4's per-player
-		// iteration over playerLoop); skips slots where n is nil or
-		// n.dead is true (goscape "dead-bool divergence" — dead npcs
-		// remain in npcLoop until the existing dead-cleanup pass prunes
-		// them; we don't push their state to rsbuf).
+		// Iterates s.npcLoop — every npc, alive or dead — as TS
+		// World.processInfo does (World.ts:1045-1074 @e1dea19f): `for (const
+		// npc of this.npcs)` with no isActive test, passing npc.isActive to
+		// rsbuf.computeNpc. A dead RESPAWN-lifecycle npc keeps its rsbuf
+		// registration (only a DESPAWN removal calls rsbuf.removeNpc), so it
+		// has to be computed with active=false every tick it is dead: that
+		// is what makes the info encoder drop it from each observer
+		// (`!other.active`, rsbuf 225 info.rs:478). goscape used to skip dead
+		// npcs here, which left the last alive state in rsbuf and the corpse
+		// on every client until the npc respawned. A DESPAWN-lifecycle dead
+		// npc has no rsbuf slot any more, so ComputeNpc is a no-op for it.
 		for _, n := range s.npcLoop {
-			if n == nil || n.dead {
+			if n == nil {
 				continue
 			}
 			var sayPtr *string
