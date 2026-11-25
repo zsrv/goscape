@@ -9,6 +9,7 @@ import (
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
+	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -385,6 +386,8 @@ func TestProcessPostDecode_PathToTargetSkippedForFollowingPlayer(t *testing.T) {
 	s.cfg.NodeClientRoutefinder = false                             // gate's userPath/routefinder clause WOULD pass
 	p.opcalled = true                                               // satisfies opcalled clause
 	p.targetOp = 3                                                  // followingPlayer → BLOCKS gate at first clause
+	other, _ := newTestPlayer(t)
+	p.target = other // the follow op is op 3 on a PLAYER (TS APPLAYER3 / OPPLAYER3)
 	p.delayed = false
 	p.modalState = modalStateNone
 	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+1, p.z)}
@@ -492,5 +495,43 @@ func TestProcessPostDecode_WalktriggerFallback_Playersetup_SkipsWhenOpcalled(t *
 
 	if p.walktrigger != 42 {
 		t.Errorf("walktrigger: got %d, want 42 (PLAYERSETUP + opcalled=true → walktrigger NOT fired)", p.walktrigger)
+	}
+}
+
+// TestProcessPostDecode_ThirdOpOnNpcIsNotFollowingPlayer pins TS
+// World.ts:641, 659-662 @3c16994c: `followingPlayer` is `targetOp ===
+// APPLAYER3 || targetOp === OPPLAYER3`, a test of the trigger type, so only
+// the third op of a PLAYER suppresses the op-driven pathToTarget. goscape
+// keeps the raw op slot in targetOp and tested `== 3` for any target, so
+// op 3 on an npc was treated as following and was not pathed.
+func TestProcessPostDecode_ThirdOpOnNpcIsNotFollowingPlayer(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		target   func() entity
+		wantPath bool
+	}{
+		{"npc op 3 paths to the target", func() entity { return NewNpc(1, 7, 3210, 3210, 0, &objtype.NpcType{}) }, true},
+		{"player op 3 is the follow op and does not", func() entity {
+			o, _ := newTestPlayer(t)
+			o.x, o.z = 3210, 3210
+			return o
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newPostDecodeTestPlayer(t)
+			p.x, p.z = 3200, 3200
+			p.opcalled = true
+			p.userPath = nil // op packets clear it; the gate needs it empty (routefinder on)
+			p.target = tc.target()
+			p.targetOp = 3
+			p.moveStrategy = MoveStrategyFly // pathToTarget's simplest arm: queue the target tile
+			p.waypointIndex = -1
+
+			p.processPostDecode()
+
+			if got := p.hasWaypoints(); got != tc.wantPath {
+				t.Errorf("hasWaypoints after processPostDecode = %v, want %v", got, tc.wantPath)
+			}
+		})
 	}
 }
