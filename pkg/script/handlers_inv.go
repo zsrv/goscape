@@ -1856,11 +1856,16 @@ func handleBothMoveInv(s *ScriptState) error {
 		// non-empty. rev-254 A3: recipient keyed by session only
 		// (recipient_id removed upstream).
 		if len(fromLogs) > 0 || len(toItems) > 0 {
+			// TS InvOps.ts:480-490 @1d25566c: the TRADE event carries both
+			// sides — recipient_items and recipient_value as well. goscape
+			// computed them (for telemetry) and left them off the event.
 			fromPlayer.AddWealthEvent(WealthEvent{
 				EventType:        WealthEventTypeTrade,
 				AccountItems:     fromItems,
 				AccountValue:     fromTotal,
 				RecipientSession: toPlayer.RecipientSession(),
+				RecipientItems:   toItems,
+				RecipientValue:   toTotal,
 			})
 			var tradeWorldID int32
 			if s.World != nil {
@@ -2309,6 +2314,7 @@ func handleInvDropAll(s *ScriptState) error {
 		cost  int
 	}
 	var wealthLog map[int]*wealthEntry
+	var wealthOrder []int // obj ids in first-seen (slot) order
 	totalValue := 0
 
 	for slot := 0; slot < inv.Capacity; slot++ {
@@ -2339,6 +2345,7 @@ func handleInvDropAll(s *ScriptState) error {
 				e.count += count
 			} else {
 				wealthLog[objID] = &wealthEntry{id: objID, name: debugName, count: count, cost: cost}
+				wealthOrder = append(wealthOrder, objID)
 			}
 			totalValue += count * cost
 		}
@@ -2364,8 +2371,12 @@ func handleInvDropAll(s *ScriptState) error {
 
 	// Post-loop: emit single Death event if anything was accumulated.
 	if len(wealthLog) > 0 {
+		// TS builds the list from a Map (InvOps.ts:742, 773): insertion
+		// order, i.e. the order each obj id was first met walking the slots.
+		// Ranging the Go map listed the items in a different order each time.
 		items := make([]WealthItem, 0, len(wealthLog))
-		for _, e := range wealthLog {
+		for _, id := range wealthOrder {
+			e := wealthLog[id]
 			items = append(items, WealthItem{ID: e.id, Name: e.name, Count: e.count})
 		}
 		s.activePlayer().AddWealthEvent(WealthEvent{
