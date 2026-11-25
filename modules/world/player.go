@@ -240,6 +240,18 @@ type Player struct {
 
 	queue []playerQueueRequest
 
+	// weakQueueWalks counts the complete head()/next() walks TS makes over
+	// this player's weakQueue from inside a script: GETQUEUE
+	// (PlayerOps.ts:912-916 @3c16994c) and CLEARQUEUE → unlinkQueuedScript
+	// (Player.ts:851-855 @3c16994c). A TS LinkList has ONE shared cursor,
+	// and a completed walk leaves it null. Player.processWeakQueue at this
+	// pin saves and restores `this.queue.cursor` around the script — the
+	// OTHER list's cursor (Player.ts:911,916 @3c16994c) — so after such a
+	// walk the weak pass's own next() returns null and the pass ends. The
+	// weak pass in processPlayerQueueForType compares this counter before
+	// and after each script to reproduce that. Nothing else reads it.
+	weakQueueWalks uint64
+
 	// engineQueue is the per-player TS PlayerQueueType.ENGINE drain (NAI-144).
 	// Mirrors TS Player.engineQueue (Engine-TS/.../Player.ts:343
 	// LinkList<PlayerQueueRequest>). Drained by processPlayerEngineQueues

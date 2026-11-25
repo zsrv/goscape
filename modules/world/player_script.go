@@ -41,7 +41,13 @@ type playerQueueRequest struct {
 	IntArgs    []int
 	StringArgs []string
 	Type       script.PlayerQueueType
+
+	// seq identifies this entry across slice mutations for linkListWalk
+	// (the TS LinkList node identity). Assigned at enqueue; 0 = unassigned.
+	seq uint64
 }
+
+func playerQueueSeq(r *playerQueueRequest) *uint64 { return &r.seq }
 
 // SetDelayed marks the player as suspended for `ticks` ticks starting
 // next tick, per the P_DELAY opcode contract: the player resumes at
@@ -79,6 +85,7 @@ func (p *Player) EnqueueScriptFile(sf *script.ScriptFile, delay int, intArgs []i
 		IntArgs:    intArgs,
 		StringArgs: stringArgs,
 		Type:       qtype,
+		seq:        nextLinkSeq(),
 	}
 	if qtype == script.QueueEngine {
 		// NAI-144: TS Player.ts:823-826 — ENGINE entries land in the
@@ -126,6 +133,9 @@ func (p *Player) clearWeakQueue() {
 // Mirrors TS Player.unlinkQueuedScript(scriptId, type=NORMAL) at
 // Engine-TS/src/engine/entity/Player.ts:833-852. NAI-161 T1.
 func (p *Player) UnlinkQueuedScript(scriptID int) {
+	// TS walks queue and weakQueue to the end whatever the id is; see
+	// Player.weakQueueWalks for why the weak pass needs to know.
+	p.weakQueueWalks++
 	if p.client == nil || p.client.server == nil || p.client.server.scriptProvider == nil {
 		return
 	}
@@ -155,6 +165,9 @@ func (p *Player) UnlinkQueuedScript(scriptID int) {
 //
 // NAI-161 T2.
 func (p *Player) QueueCount(scriptID int) int {
+	// TS walks queue and weakQueue to the end whatever the id is; see
+	// Player.weakQueueWalks for why the weak pass needs to know.
+	p.weakQueueWalks++
 	if p.client == nil || p.client.server == nil || p.client.server.scriptProvider == nil {
 		return 0
 	}
