@@ -2726,7 +2726,9 @@ func TestNpcStepOnce_WidthGt1_FallsThroughToZ(t *testing.T) {
 	}
 }
 
-// TestNpcStepOnce_WidthGt1_BothBlocked pins TS L651 null when both axes fail.
+// TestNpcStepOnce_WidthGt1_BothBlocked pins TS takeStep for a width>1 entity
+// blocked on both axes: `return -1` (PathingEntity.ts:657 @3c16994c), which
+// drops the waypoint. It used to assert stepBlocked with the waypoint kept.
 func TestNpcStepOnce_WidthGt1_BothBlocked(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
@@ -2751,14 +2753,24 @@ func TestNpcStepOnce_WidthGt1_BothBlocked(t *testing.T) {
 	n.server = s
 	n.QueueWaypoint(3222, 3222)
 
-	wantWaypointIndex := n.waypointIndex
+	x, z := n.x, n.z
 	_, status := n.stepOnce(s)
 
-	if status != stepBlocked {
-		t.Fatalf("width>1 both-blocked: got status=%v, want stepBlocked", status)
+	// TS takeStep returns -1 for a width>1 entity blocked on both axes
+	// (PathingEntity.ts:657 @3c16994c), not null.
+	if status != stepDone {
+		t.Fatalf("width>1 both-blocked: got status=%v, want stepDone (TS -1)", status)
 	}
-	if n.waypointIndex != wantWaypointIndex {
-		t.Fatalf("width>1 both-blocked waypointIndex: got %d, want %d (D2: preserved)",
-			n.waypointIndex, wantWaypointIndex)
+
+	// Through the wrapper (PathingEntity.ts:205-212): -1 drops the waypoint;
+	// it was the only one, so the npc has no path left and has not moved.
+	if dir, moved := n.validateAndAdvanceStep(s); moved || dir != -1 {
+		t.Fatalf("validateAndAdvanceStep: got (%d, %v), want (-1, false)", dir, moved)
+	}
+	if n.waypointIndex != -1 {
+		t.Fatalf("width>1 both-blocked waypointIndex: got %d, want -1 (the waypoint is dropped)", n.waypointIndex)
+	}
+	if n.x != x || n.z != z {
+		t.Fatalf("npc moved to (%d,%d)", n.x, n.z)
 	}
 }

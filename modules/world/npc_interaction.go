@@ -458,9 +458,10 @@ func (n *Npc) stepOnce(s *Server) (int, stepStatus) {
 	}
 	dest := coordgrid.UnpackCoord(n.waypoints[n.waypointIndex])
 
-	// NAI-176 D3: TS PathingEntity.takeStep:642-651 — width>1 NPCs use
-	// axis-only Face checks (no diagonal step). X-axis tried first;
-	// returns stepBlocked if both axes fail.
+	// NAI-176 D3: TS PathingEntity.takeStep (PathingEntity.ts:648-658
+	// @3c16994c) — width>1 NPCs use axis-only Face checks (no diagonal
+	// step). X-axis tried first; if both axes fail TS returns -1, not null:
+	// the waypoint is DROPPED and the wrapper goes on to the next one.
 	if n.size > 1 {
 		if s != nil && s.gamemap != nil {
 			tryDirX := coordgrid.Face(n.x, 0, dest.X, 0)
@@ -471,8 +472,16 @@ func (n *Npc) stepOnce(s *Server) (int, stepStatus) {
 			if tryDirZ != -1 && s.gamemap.CanTravel(n.level, n.x, n.z, 0, coordgrid.DeltaZ(tryDirZ), n.Width(), extraFlag, *cs) {
 				return n.applyStep(s, dest, 0, coordgrid.DeltaZ(tryDirZ), int(tryDirZ))
 			}
-			// NAI-176 D2 + D3: both axes failed → stepBlocked (TS L651 null).
-			return -1, stepBlocked
+			// Both axes failed. TS `return -1;` (PathingEntity.ts:657
+			// @3c16994c) — the same value as "reached the destination", so
+			// validateAndAdvanceStep decrements waypointIndex and tries the
+			// next waypoint (PathingEntity.ts:207-212). goscape returned
+			// stepBlocked here, the `null` of the width-1 arm, and so kept
+			// a blocked multi-tile npc pushing at the same waypoint every
+			// tick where TS gives that waypoint up. (canTravel with a zero
+			// offset is false in rsmod-pathfinder 5.0.4 for every collision
+			// type, so the `!= -1` guards above change nothing.)
+			return -1, stepDone
 		}
 		// Test-fixture path with no gamemap — fall through to single-tile
 		// arm below (Face on full delta). Width>1 only matters when canTravel
