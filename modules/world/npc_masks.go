@@ -31,6 +31,11 @@ func (n *Npc) Animate(id, delay int) {
 }
 
 func (n *Npc) Say(msg []byte) {
+	// TS Npc.say (Npc.ts:487-490): `if (!text) return;` — an empty string
+	// sets neither the text nor the SAY mask.
+	if len(msg) == 0 {
+		return
+	}
 	n.sayText = msg
 	n.masks |= rsbuf.NpcMaskSay
 }
@@ -136,10 +141,17 @@ func (n *Npc) SpotAnim(id, height, delay int) {
 	n.masks |= rsbuf.NpcMaskSpotAnim
 }
 
+// FaceCoord turns the NPC to face the tile (x, z). TS Npc.faceSquare
+// (Npc.ts:496-498): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
+// true)`, and focus (PathingEntity.ts:321-333) writes the persistent
+// faceAngle as well as this tick's faceSquare + mask.
+//
+// Setting only faceSquare — which is cleared every tick — meant an observer
+// who saw the NPC on a later tick got its previous orientation back
+// (effectiveFaceCoord falls back to faceAngle). The player twin of this was
+// fixed as player-core-1.
 func (n *Npc) FaceCoord(x, z int) {
-	n.faceSquareX = x*2 + 1
-	n.faceSquareZ = z*2 + 1
-	n.masks |= rsbuf.NpcMaskFaceCoord
+	n.focus(x*2+1, z*2+1, true)
 }
 
 func (n *Npc) SetFaceEntity(entityIndex int) {
@@ -147,13 +159,17 @@ func (n *Npc) SetFaceEntity(entityIndex int) {
 	n.masks |= rsbuf.NpcMaskFaceEntity
 }
 
-// Damage applies `amount` damage of `dmgType` to the NPC this tick, flagging
-// NpcMaskDamage so the NPC-info encoder emits the hitsplat. levels[HP]
-// decrements by amount (clamped at 0). On overkill (amount > cur HP), the
-// emitted damageAmt is clamped to the pre-hit HP so the client shows only
-// damage actually dealt — matches TS Npc.applyDamage (Npc.ts:472-485).
-// Negative amount is coerced to 0 defensively so a script bug cannot heal
-// the NPC.
+// Damage applies `amount` damage of `dmgType` to the NPC this tick. Literal
+// port of TS Npc.applyDamage (Npc.ts:472-485 @e1dea19f):
+//
+//	const current = this.levels[NpcStat.HITPOINTS];
+//	if (current - damage <= 0) { this.levels[HITPOINTS] = 0; this.hitmarkDamage = current; }
+//	else { this.levels[HITPOINTS] = current - damage; }
+//
+// On overkill the emitted amount is the pre-hit HP. There is no lower clamp:
+// a NEGATIVE amount raises hitpoints (uncapped) and is emitted as it is. That
+// is TS's behaviour and no content relies on it either way; goscape used to
+// coerce negatives to 0.
 //
 // baseLevels[HP] is seeded at NPC construction (NewNpc) and refilled by
 // ResetHP; Damage no longer touches it. levels[HP] is persistent state
@@ -168,16 +184,15 @@ func (n *Npc) SetFaceEntity(entityIndex int) {
 // there (handleNpcDel → Server.removeNpc → NpcLifecycleRespawn at
 // npc_ai.go:26-65 → revertType + AI_SPAWN) is already wired.
 func (n *Npc) Damage(amount, dmgType int) {
-	if amount < 0 {
-		amount = 0
-	}
 	cur := n.levels[objtype.NpcStatHitpoints]
 	preHit := cur
-	n.damageAmt = min(amount, cur)
+	n.damageAmt = amount
 	n.damageType = dmgType
-	cur -= amount
-	if cur < 0 {
+	if cur-amount <= 0 {
 		cur = 0
+		n.damageAmt = preHit
+	} else {
+		cur -= amount
 	}
 	n.levels[objtype.NpcStatHitpoints] = cur
 	if n.server != nil && n.server.cfg.NodeDebug && n.server.log != nil {

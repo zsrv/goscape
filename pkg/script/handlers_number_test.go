@@ -478,3 +478,22 @@ func TestCoordOpsAbortOnInvalidCoord(t *testing.T) {
 		})
 	}
 }
+
+// TestStatDeltaJSParity pins the STAT_* / NPC_STAT* delta expression
+// `(constant + (base * percent) / 100) | 0` (PlayerOps.ts STAT_ADD/SUB/BOOST/
+// DRAIN/HEAL at PlayerOps.ts:511-606, NpcOps.ts:251,502,516 @e1dea19f). Expected values were
+// produced by evaluating that expression under bun. The rows where the two
+// terms have opposite signs are the ones integer division got wrong.
+func TestStatDeltaJSParity(t *testing.T) {
+	for _, v := range [][4]int{
+		{-3, 50, 5, 0}, {3, 50, 5, 5}, {0, 99, 7, 6}, {-1, 99, 1, 0},
+		{5, 1, 50, 5}, {-5, 1, 50, -4}, {2, 10, -15, 0}, {-2, 10, -15, -3},
+		{0, 0, 0, 0}, {1, 255, 33, 85}, {-10, 73, 13, 0}, {10, -73, 13, 0},
+		{0, 2147483647, 100, 2147483647}, {7, 2147483647, 3, 64424516},
+		{-2147483648, 1, 1, -2147483647},
+	} {
+		if got := statDelta(v[0], v[1], v[2]); got != v[3] {
+			t.Errorf("statDelta(%d, %d, %d) = %d, want %d", v[0], v[1], v[2], got, v[3])
+		}
+	}
+}
