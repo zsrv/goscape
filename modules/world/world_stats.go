@@ -25,10 +25,11 @@ const (
 // goscape's tick pipeline splits several TS sections into multiple passes
 // (documented deviations NAI-93/NAI-122/NAI-217 et al.), so the Go shape
 // zeroes the timing stats at tick start (resetCycleTimes) and ACCUMULATES
-// per pass — the per-section total is the same sum TS measures. uint16
-// arithmetic wraps mod 65536, matching TS Uint16Array truncation.
+// per pass — the per-section total is the same sum TS measures. The
+// counters are plain numbers at this pin and do not wrap (see
+// Server.cycleStats).
 func (s *Server) addCycleTime(stat int, start time.Time) {
-	s.cycleStats[stat] += uint16(time.Since(start).Milliseconds())
+	s.cycleStats[stat] += int(time.Since(start).Milliseconds())
 }
 
 // resetCycleTimes zeroes the ten timing entries at tick start. The two
@@ -56,7 +57,7 @@ func (s *Server) LastCycleStat(stat int) int {
 	if stat < 0 || stat >= numWorldStats {
 		return 0
 	}
-	return int(s.lastCycleStats[stat])
+	return s.lastCycleStats[stat]
 }
 
 // HealthSnapshot is a point-in-time liveness/observability snapshot

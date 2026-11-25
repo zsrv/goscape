@@ -21,17 +21,22 @@ func TestAddCycleTime_Accumulates(t *testing.T) {
 	}
 }
 
-// TestAddCycleTime_Uint16Wrap verifies that the counter wraps mod 65536,
-// matching TS Uint16Array truncation.
-func TestAddCycleTime_Uint16Wrap(t *testing.T) {
+// TestCycleStats_DoNotWrapAt16Bits pins the counters to TS's plain
+// `number[]` at this pin (World.ts:150-151, 177-178 @9aadcec4): a value
+// past 65535 is kept. (From the 254 pin they are a Uint16Array and wrap;
+// this branch used to wrap too.)
+func TestCycleStats_DoNotWrapAt16Bits(t *testing.T) {
 	s := newTestServer(t)
-	// Seed near overflow — 10 ms past should push it over 65535.
 	s.cycleStats[statWorld] = 65530
 	s.addCycleTime(statWorld, time.Now().Add(-10*time.Millisecond))
+	if got := s.cycleStats[statWorld]; got < 65540 {
+		t.Errorf("cycleStats[WORLD] = %d after adding 10ms to 65530, want >= 65540", got)
+	}
 
-	// The result must be the wrapped value (< 65530 means it wrapped).
-	if got := s.cycleStats[statWorld]; got >= 65530 {
-		t.Errorf("cycleStats[WORLD] = %d, expected uint16 wrap (< 65530)", got)
+	s.cycleStats[statBandwidthOut] = 70000
+	s.snapshotCycleStats()
+	if got := s.LastCycleStat(statBandwidthOut); got != 70000 {
+		t.Errorf("LastCycleStat(BANDWIDTH_OUT) = %d, want 70000", got)
 	}
 }
 
@@ -43,7 +48,7 @@ func TestResetCycleTimes_ZerosTimingButNotBandwidth(t *testing.T) {
 
 	// Seed all 12 entries.
 	for i := range numWorldStats {
-		s.cycleStats[i] = uint16(100 + i)
+		s.cycleStats[i] = 100 + i
 	}
 
 	s.resetCycleTimes()
@@ -56,10 +61,10 @@ func TestResetCycleTimes_ZerosTimingButNotBandwidth(t *testing.T) {
 	}
 
 	// Bandwidth counters must be untouched.
-	if got := s.cycleStats[statBandwidthIn]; got != uint16(100+statBandwidthIn) {
+	if got := s.cycleStats[statBandwidthIn]; got != 100+statBandwidthIn {
 		t.Errorf("cycleStats[BANDWIDTH_IN] = %d, want %d (not reset)", got, 100+statBandwidthIn)
 	}
-	if got := s.cycleStats[statBandwidthOut]; got != uint16(100+statBandwidthOut) {
+	if got := s.cycleStats[statBandwidthOut]; got != 100+statBandwidthOut {
 		t.Errorf("cycleStats[BANDWIDTH_OUT] = %d, want %d (not reset)", got, 100+statBandwidthOut)
 	}
 }
@@ -70,14 +75,14 @@ func TestSnapshotCycleStats_Copies(t *testing.T) {
 	s := newTestServer(t)
 
 	for i := range numWorldStats {
-		s.cycleStats[i] = uint16(200 + i)
+		s.cycleStats[i] = 200 + i
 		s.lastCycleStats[i] = 0
 	}
 
 	s.snapshotCycleStats()
 
 	for i := range numWorldStats {
-		want := uint16(200 + i)
+		want := 200 + i
 		if got := s.lastCycleStats[i]; got != want {
 			t.Errorf("lastCycleStats[%d] = %d after snapshot, want %d", i, got, want)
 		}
