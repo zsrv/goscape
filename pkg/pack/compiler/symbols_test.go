@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -1042,5 +1043,26 @@ func TestEnrich_SkipsIdsAbsentFromMap(t *testing.T) {
 		if _, ok := writeinv.Protect[i]; ok {
 			t.Errorf("Protect[%d]: present; want absent (id missing from Map)", i)
 		}
+	}
+}
+
+// TestLoadCompilerConstants_ReadsThroughLoadFileFull pins the reader of
+// the compiler-side constants (Compiler.ts:153 @e1dea19f loadDirExtFull → Parse.ts
+// loadFileFull): lines are trimmed, and `//` and `/* */` comments are
+// stripped wherever they appear, before the name/value split. The loader
+// used to read raw lines: the first two values kept their comment text and
+// the indented and whitespace-only lines were "line missing '='" errors.
+func TestLoadCompilerConstants_ReadsThroughLoadFileFull(t *testing.T) {
+	dir := t.TempDir()
+	writeConstantFile(t, dir, "a.constant",
+		"^a = 5 // five\n^b = 6 /* six */\n   \n  // indented comment\n/* block\n^hidden = 1\n*/\n\t^c = \"q\" \n")
+
+	m, err := loadCompilerConstants(filepath.Join(dir, "scripts"))
+	if err != nil {
+		t.Fatalf("loadCompilerConstants: %v", err)
+	}
+	want := map[string]string{"a": "5", "b": "6", "c": "q"}
+	if !maps.Equal(m, want) {
+		t.Errorf("constants = %q, want %q", m, want)
 	}
 }
