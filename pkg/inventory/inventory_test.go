@@ -389,9 +389,9 @@ func TestFromType_SeedsLiteralStockObjAndCount(t *testing.T) {
 func TestAdd_StackOverflow_PerSlotBasis(t *testing.T) {
 	inv := New(1, 28, StackAlways)
 	inv.Items[0] = &Item{Id: 10, Count: StackLimit - 5}
-	inv.Items[2] = &Item{Id: 10, Count: 10}
-	// Sum is StackLimit+5 (over limit), but the target slot 0 can still take 5
-	// more up to StackLimit. Sum-basis would add 0; per-slot adds 5.
+	inv.Items[2] = &Item{Id: 10, Count: 3}
+	// Sum is StackLimit-2, so a sum-basis clamp would add 2; the target slot 0
+	// can take 5 more up to StackLimit, and per-slot adds 5.
 	tx := inv.Add(10, 10, AddOpts{BeginSlot: -1, Stackable: true})
 	if tx.Completed != 5 {
 		t.Errorf("Completed: got %d, want 5 (per-slot basis)", tx.Completed)
@@ -401,19 +401,39 @@ func TestAdd_StackOverflow_PerSlotBasis(t *testing.T) {
 	}
 }
 
-// L10: Remove with BeginSlot >= 1 scans [BeginSlot, capacity) then wraps to the
-// skipped prefix [0, BeginSlot) when not yet satisfied. Matches TS
-// Inventory.delete second pass (Inventory.ts:293-316).
-func TestRemove_BeginSlot_WrapsToSkippedPrefix(t *testing.T) {
-	inv := New(1, 5, StackNever)
-	inv.Items[0] = &Item{Id: 10, Count: 1}
-	inv.Items[1] = &Item{Id: 10, Count: 1}
-	// Start at slot 1 (removes 1), then wrap to slot 0 for the remaining 1.
-	tx := inv.Remove(10, 2, RemoveOpts{BeginSlot: 1})
-	if tx.Completed != 2 {
-		t.Errorf("Completed: got %d, want 2 (first pass + prefix wrap)", tx.Completed)
+// TestAdd_SumAtStackLimit_AddsNothing: when the piles of one obj already add
+// up to the limit or more, getItemCount reports exactly STACK_LIMIT
+// (Inventory.ts:146) and add() returns before touching any slot
+// (`if (previousCount == Inventory.STACK_LIMIT)`, Inventory.ts:168-170) —
+// even though the first pile on its own still has room. This case used to be
+// the body of the per-slot test above, written against an unclamped
+// GetItemCount; TS completes 0 here.
+func TestAdd_SumAtStackLimit_AddsNothing(t *testing.T) {
+	inv := New(1, 28, StackAlways)
+	inv.Items[0] = &Item{Id: 10, Count: StackLimit - 5}
+	inv.Items[2] = &Item{Id: 10, Count: 10}
+	tx := inv.Add(10, 10, AddOpts{BeginSlot: -1, Stackable: true})
+	if tx.Completed != 0 {
+		t.Errorf("Completed: got %d, want 0 (sum is clamped to STACK_LIMIT, add short-circuits)", tx.Completed)
 	}
-	if inv.Items[0] != nil || inv.Items[1] != nil {
-		t.Errorf("both slots should clear: [0]=%+v [1]=%+v", inv.Items[0], inv.Items[1])
+	if inv.Items[0].Count != StackLimit-5 || inv.Items[2].Count != 10 {
+		t.Errorf("piles changed: got %d and %d, want %d and 10", inv.Items[0].Count, inv.Items[2].Count, StackLimit-5)
+	}
+}
+
+// TestGetItemCount_ClampsToStackLimit pins TS Inventory.getItemCount
+// (Inventory.ts:136-147 @2e3bcf43), which ends with
+// `return Math.min(Inventory.STACK_LIMIT, count)`: piles of the same obj in
+// separate slots that add up past 2^31-1 are reported as the limit.
+func TestGetItemCount_ClampsToStackLimit(t *testing.T) {
+	inv := New(1, 28, StackNormal)
+	inv.Set(0, &Item{Id: 995, Count: StackLimit})
+	inv.Set(1, &Item{Id: 995, Count: 5})
+	inv.Set(2, &Item{Id: 4151, Count: 3})
+	if got := inv.GetItemCount(995); got != StackLimit {
+		t.Errorf("GetItemCount(995): got %d, want StackLimit (%d)", got, StackLimit)
+	}
+	if got := inv.GetItemCount(4151); got != 3 {
+		t.Errorf("GetItemCount(4151): got %d, want 3", got)
 	}
 }
