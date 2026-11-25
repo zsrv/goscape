@@ -139,7 +139,7 @@ func TestWriteFullFollowsReplaysActiveLocs(t *testing.T) {
 	p.client.flushWrite()
 	got := <-received
 	if len(got) == 0 {
-		t.Fatal("expected FullFollows + PartialFollows + LocAddChange packets")
+		t.Fatal("expected FullFollows + LocAddChange packets")
 	}
 	// First byte should be the encrypted OpUpdateZoneFullFollows opcode.
 }
@@ -318,7 +318,9 @@ func TestFullFollowsHidesPrivateDropFromNonOwnerInReplay(t *testing.T) {
 // production-reachable Despawn+active state (AddLoc sets both IsActive=true and
 // schedules LifecycleTick > current; RemoveLoc sets IsActive=false AND removes
 // the loc from z.Locs, so no Despawn+!IsActive state is reachable in production).
-// Wire shape: FullFollows header (3) + PartialFollows wrapper (3) + LocAddChange (5) = 11 bytes.
+// Wire shape: FullFollows header (3) + LocAddChange (5) = 8 bytes. Loc replay
+// carries no PartialFollows wrapper (TS Zone.ts:149-162 @9aadcec4); this test
+// used to expect one.
 func TestWriteFullFollows_DespawnActiveLoc_EmitsLocAddChange(t *testing.T) {
 	s := newZoneTestServer(t)
 	p, cc := newZoneTestPlayer(t, s, 1, 3094, 3106, 0)
@@ -333,15 +335,16 @@ func TestWriteFullFollows_DespawnActiveLoc_EmitsLocAddChange(t *testing.T) {
 	p.writeFullFollows(z, 1) // LastLifecycleTick=0 ≠ 1 → not skipped.
 	p.client.flushWrite()
 	got := <-received
-	// FullFollows header (3) + PartialFollows wrapper (3) + LocAddChange (5) = 11.
-	if len(got) != 11 {
-		t.Errorf("T1.0: want 11 bytes (FullFollows+PartialFollows+LocAddChange); got %d", len(got))
+	// FullFollows header (3) + LocAddChange (5) = 8.
+	if len(got) != 8 {
+		t.Errorf("T1.0: want 8 bytes (FullFollows+LocAddChange); got %d", len(got))
 	}
 }
 
 // NAI-141 T1.1: NEW PRIMARY. Respawn loc with IsActive=false (removed via
 // RemoveLoc which keeps loc in z.Locs for Respawn lifecycle) replays as LocDel.
-// Wire shape: FullFollows header (3) + PartialFollows wrapper (3) + LocDel (3) = 9 bytes.
+// Wire shape: FullFollows header (3) + LocDel (3) = 6 bytes (no PartialFollows
+// wrapper for locs; this test used to expect one).
 func TestWriteFullFollows_RespawnInactiveLoc_EmitsLocDel(t *testing.T) {
 	s := newZoneTestServer(t)
 	p, cc := newZoneTestPlayer(t, s, 1, 3094, 3106, 0)
@@ -358,16 +361,17 @@ func TestWriteFullFollows_RespawnInactiveLoc_EmitsLocDel(t *testing.T) {
 	p.writeFullFollows(z, 1) // currentTick=1, LastLifecycleTick=0 → not skipped.
 	p.client.flushWrite()
 	got := <-received
-	// FullFollows header (3) + PartialFollows wrapper (3) + LocDel (3) = 9.
-	if len(got) != 9 {
-		t.Errorf("T1.1: want 9 bytes (FullFollows+PartialFollows+LocDel); got %d", len(got))
+	// FullFollows header (3) + LocDel (3) = 6.
+	if len(got) != 6 {
+		t.Errorf("T1.1: want 6 bytes (FullFollows+LocDel); got %d", len(got))
 	}
 }
 
 // NAI-141 T1.2: NEW PRIMARY. Respawn loc with IsChanged()=true (after Change)
 // replays as LocAddChange carrying the new type/shape/angle. Covers the
 // Lumbridge kitchen door after change_loc on a plane round-trip.
-// Wire shape: FullFollows header (3) + PartialFollows wrapper (3) + LocAddChange (5) = 11 bytes.
+// Wire shape: FullFollows header (3) + LocAddChange (5) = 8 bytes (no
+// PartialFollows wrapper for locs; this test used to expect one).
 func TestWriteFullFollows_RespawnChangedLoc_EmitsLocAddChange(t *testing.T) {
 	s := newZoneTestServer(t)
 	p, cc := newZoneTestPlayer(t, s, 1, 3094, 3106, 0)
@@ -384,9 +388,9 @@ func TestWriteFullFollows_RespawnChangedLoc_EmitsLocAddChange(t *testing.T) {
 	p.writeFullFollows(z, 1) // LastLifecycleTick=0 ≠ 1 → not skipped.
 	p.client.flushWrite()
 	got := <-received
-	// FullFollows header (3) + PartialFollows wrapper (3) + LocAddChange (5) = 11.
-	if len(got) != 11 {
-		t.Errorf("T1.2: want 11 bytes (FullFollows+PartialFollows+LocAddChange); got %d", len(got))
+	// FullFollows header (3) + LocAddChange (5) = 8.
+	if len(got) != 8 {
+		t.Errorf("T1.2: want 8 bytes (FullFollows+LocAddChange); got %d", len(got))
 	}
 }
 
