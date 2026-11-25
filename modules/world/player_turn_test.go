@@ -174,3 +174,81 @@ func TestInApproachDistance_RangeZero(t *testing.T) {
 		t.Error("range 0 standing under a pathing target: got true, want false")
 	}
 }
+
+// TestNpcLoop_AscendingNidAndLive pins how TS iterates the world's npcs —
+// EntityList's iterator runs over `ids`, which is indexed by nid
+// (EntityList.ts:36-46 @2e3bcf43) — for the cases that differ from an
+// append-order slice with a fixed length. Expected sequences come from
+// running EntityList's set/remove/iterator code under bun.
+func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
+	add := func(s *Server, nid int) *Npc {
+		n := &Npc{nid: nid}
+		s.insertNpcLoop(n)
+		return n
+	}
+	walk := func(s *Server, onTurn func(nid int)) []int {
+		var seen []int
+		s.walkNpcLoopLive(func(n *Npc) {
+			seen = append(seen, n.nid)
+			onTurn(n.nid)
+		})
+		return seen
+	}
+
+	t.Run("added out of order: iterated ascending", func(t *testing.T) {
+		s := &Server{}
+		add(s, 9)
+		add(s, 2)
+		add(s, 5)
+		if got, want := walk(s, func(int) {}), []int{2, 5, 9}; !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+	t.Run("added during a turn: higher nid visited, lower not", func(t *testing.T) {
+		s := &Server{}
+		add(s, 2)
+		add(s, 5)
+		add(s, 9)
+		got := walk(s, func(nid int) {
+			if nid == 5 {
+				add(s, 7)
+				add(s, 3)
+			}
+		})
+		if want := []int{2, 5, 7, 9}; !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+	t.Run("added by the last npc: visited", func(t *testing.T) {
+		s := &Server{}
+		add(s, 2)
+		add(s, 5)
+		add(s, 9)
+		got := walk(s, func(nid int) {
+			if nid == 9 {
+				add(s, 12)
+			}
+		})
+		if want := []int{2, 5, 9, 12}; !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+	t.Run("slot reused at the cursor: the newcomer waits", func(t *testing.T) {
+		s := &Server{}
+		add(s, 2)
+		add(s, 5)
+		add(s, 9)
+		visits := 0
+		got := walk(s, func(nid int) {
+			if nid == 5 {
+				visits++
+				if visits == 1 {
+					add(s, 5) // the old holder is still in the slice until compaction
+				}
+			}
+		})
+		if want := []int{2, 5, 9}; !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+}
