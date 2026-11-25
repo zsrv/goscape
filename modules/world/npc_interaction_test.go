@@ -1167,7 +1167,7 @@ func TestNpcResetDefaultsMatchesTS(t *testing.T) {
 	if n.targetSubject.com != -1 || n.targetSubject.typ != -1 {
 		t.Errorf("targetSubject: got %+v, want {com:-1 typ:-1} (clearInteraction)", n.targetSubject)
 	}
-	// Hunt + timer re-seed (Npc.ts:421-427). Without the huntMode restore an
+	// Hunt + timer re-seed (Npc.ts:420-425 @3c16994c). Without the huntMode restore an
 	// NPC that consumed a hunt target never hunts again until it respawns.
 	if n.huntMode != 3 {
 		t.Errorf("huntMode: got %d, want 3 (type.huntmode)", n.huntMode)

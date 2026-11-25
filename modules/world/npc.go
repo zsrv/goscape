@@ -153,8 +153,6 @@ type Npc struct {
 	// OrientationX, OrientationZ default to -1 per upstream npc.rs:16-17.
 	// See NAI-30-D1 (orientation field plumbed without producer).
 	OrientationX, OrientationZ int
-
-	changeTypeID int
 }
 
 // NewNpc constructs an Npc at the given coord, anchoring its spawn point.
@@ -215,7 +213,6 @@ func NewNpc(nid, typeId, x, z, level int, typ *objtype.NpcType) *Npc {
 		faceSquareZ:     -1,
 		OrientationX:    -1,
 		OrientationZ:    -1,
-		changeTypeID:    -1,
 		entitymask:      rsbuf.NpcMaskFaceEntity,
 		heroPoints:      NewHeroPoints(16), // NAI-120 Bundle 2D
 	}
@@ -439,10 +436,24 @@ func (n *Npc) SetWalkTriggerArg(arg int) { n.walktriggerArg = arg }
 // gets this for free via the ctor rerun; Go must re-arm explicitly.
 func (n *Npc) revertType() {
 	if !n.resetOnRevert {
-		// Light path — TS Npc.ts:1086-1090.
+		// Light path — TS Npc.ts:1093-1097 @3c16994c:
+		//   this.type = this.baseType;
+		//   this.masks |= NpcInfoProt.CHANGE_TYPE;
+		//   this.uid = (this.type << 16) | this.nid;
+		// The mask payload is the current type (ChangeTypeID → typeId), so
+		// observers are told to draw the base type again.
 		if n.typeId != n.baseType {
 			n.typeId = n.baseType
 			n.uid = (n.typeId << 16) | n.nid
+			// TS reads NpcType.get(this.type) fresh on every access; goscape
+			// snapshots it in n.typ, which changeTypeImpl refreshes on the
+			// way in and which must be refreshed on the way out too.
+			// Otherwise moverestrict, wanderrange, maxrange, the trigger
+			// category, regenrate and defaultmode keep coming from the morph
+			// type after a KEEPALL revert.
+			if baseTyp := n.lookupType(n.baseType); baseTyp != nil {
+				n.typ = baseTyp
+			}
 		}
 		n.masks |= rsbuf.NpcMaskChangeType
 		n.resetOnRevert = true
