@@ -14,21 +14,59 @@ import (
 func (p *Parser) parseStatement() ast.Statement {
 	switch p.ts.LA(1) {
 	case lexer.LBRACE:
-		return p.parseBlockStatement()
+		return stmtOrNil(p.parseBlockStatement())
 	case lexer.RETURN:
-		return p.parseReturnStatement()
+		return stmtOrNil(p.parseReturnStatement())
 	case lexer.IF:
-		return p.parseIfStatement()
+		return stmtOrNil(p.parseIfStatement())
 	case lexer.WHILE:
-		return p.parseWhileStatement()
+		return stmtOrNil(p.parseWhileStatement())
 	case lexer.SWITCH_TYPE:
-		return p.parseSwitchStatement()
+		return stmtOrNil(p.parseSwitchStatement())
 	case lexer.DEF_TYPE:
 		return p.parseDeclOrArrayDecl()
 	case lexer.SEMICOLON:
 		return p.parseEmptyStatement()
 	}
 	return p.parseAssignOrExprStatement()
+}
+
+// stmtOrNil, exprOrNil and varOrNil convert the result of a production
+// that returns a concrete node pointer into its interface type, mapping a
+// nil pointer to an untyped nil. Every caller detects a failed production
+// with `x == nil`; returning the pointer directly from an interface-typed
+// dispatcher would wrap a failed (nil) result in a non-nil interface,
+// which then passes those checks and is dereferenced later. A malformed
+// script must end as a syntax diagnostic, as it does under the TS ANTLR
+// parser (ParserErrorListener.ts), not as a panic.
+func stmtOrNil[T any, PT interface {
+	*T
+	ast.Statement
+}](n PT) ast.Statement {
+	if n == nil {
+		return nil
+	}
+	return n
+}
+
+func exprOrNil[T any, PT interface {
+	*T
+	ast.Expression
+}](n PT) ast.Expression {
+	if n == nil {
+		return nil
+	}
+	return n
+}
+
+func varOrNil[T any, PT interface {
+	*T
+	ast.VariableExpressionNode
+}](n PT) ast.VariableExpressionNode {
+	if n == nil {
+		return nil
+	}
+	return n
 }
 
 // parseBlockStatement parses `LBRACE statement* RBRACE`. Mirrors TS
@@ -41,9 +79,10 @@ func (p *Parser) parseBlockStatement() *ast.BlockStatement {
 	// malformed; without this guard, syncToStatement halts on LBRACK
 	// (a sync boundary) without consuming it, and the loop would spin.
 	for p.ts.LA(1) != lexer.RBRACE && p.ts.LA(1) != lexer.EOF && p.ts.LA(1) != lexer.LBRACK {
+		start := p.ts.Index()
 		st := p.parseStatement()
 		if st == nil {
-			p.syncToStatement()
+			p.syncToStatement(start)
 			continue
 		}
 		stmts = append(stmts, st)
@@ -257,10 +296,14 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 		return nil
 	}
 	stmts := []ast.Statement{}
-	for p.ts.LA(1) != lexer.CASE && p.ts.LA(1) != lexer.RBRACE && p.ts.LA(1) != lexer.EOF {
+	// Exit on LBRACK too, as parseBlockStatement does: a script header
+	// inside a case means the switch was never closed, and the enclosing
+	// parseSwitchStatement reports the missing RBRACE.
+	for p.ts.LA(1) != lexer.CASE && p.ts.LA(1) != lexer.RBRACE && p.ts.LA(1) != lexer.EOF && p.ts.LA(1) != lexer.LBRACK {
+		start := p.ts.Index()
 		st := p.parseStatement()
 		if st == nil {
-			p.syncToStatement()
+			p.syncToStatement(start)
 			continue
 		}
 		stmts = append(stmts, st)
@@ -450,9 +493,9 @@ func (p *Parser) tryParseAssignableVariableList() []ast.VariableExpressionNode {
 func (p *Parser) tryParseAssignableVariable() ast.VariableExpressionNode {
 	switch p.ts.LA(1) {
 	case lexer.DOLLAR:
-		return p.parseLocalVariableOrArray()
+		return varOrNil(p.parseLocalVariableOrArray())
 	case lexer.MOD, lexer.DOTMOD:
-		return p.parseGameVariable()
+		return varOrNil(p.parseGameVariable())
 	}
 	return nil
 }

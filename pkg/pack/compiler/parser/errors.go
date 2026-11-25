@@ -57,14 +57,26 @@ func (p *Parser) consume() lexer.Token {
 // token (SEMICOLON, LBRACE, RBRACE, LBRACK, or EOF). If sync landed on
 // SEMICOLON, consume it (assume the statement is done) and return.
 //
+// start is the token index at which the failed statement began. When
+// neither the statement nor the sync consumed anything — the failed
+// statement began on a boundary token the calling loop does not stop on,
+// such as a stray RBRACE at script level — one token is dropped, so a
+// statement loop can never spin on the same token (it used to, reporting
+// the same error until memory ran out).
+//
 // NAI-204-D-PARSER-PANIC-SYNC: panic-mode sync — see package doc.
-func (p *Parser) syncToStatement() {
+func (p *Parser) syncToStatement(start int) {
 	for {
 		switch p.ts.LA(1) {
 		case lexer.SEMICOLON:
 			p.ts.Consume()
 			return
-		case lexer.LBRACE, lexer.RBRACE, lexer.LBRACK, lexer.EOF:
+		case lexer.LBRACE, lexer.RBRACE, lexer.LBRACK:
+			if p.ts.Index() == start {
+				p.ts.Consume()
+			}
+			return
+		case lexer.EOF:
 			return
 		}
 		p.ts.Consume()
