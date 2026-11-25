@@ -61,61 +61,60 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 			var columns []dbTableColumn
 			defaults := map[int][]string{}
 
-			// Pass 1: collect columns in declaration order.
+			// One pass in line order, as TS DbTableConfig.ts:89-135
+			// @3c16994c: a `default=` line is resolved against the columns
+			// declared ABOVE it (columns.findIndex at the time the line is
+			// read). goscape used to collect every column first, and so
+			// accepted a default written before its column, which TS
+			// rejects with "unknown default column".
 			for _, line := range cfg {
-				if line.Key != "column" {
-					continue
-				}
-				parts := parseCsv(line.Value.(string))
-				if len(parts) == 0 {
-					continue
-				}
-				col := dbTableColumn{name: parts[0]}
-				for _, part := range parts[1:] {
-					if part == "" {
+				switch line.Key {
+				case "column":
+					parts := parseCsv(line.Value.(string))
+					if len(parts) == 0 {
 						continue
 					}
-					if part == strings.ToUpper(part) {
-						col.properties = append(col.properties, part)
-					} else {
-						t, ok := objtype.ScriptVarTypeFromName(part)
-						if !ok {
-							return nil, packStepError(name, "unknown column type %q", part)
+					col := dbTableColumn{name: parts[0]}
+					for _, part := range parts[1:] {
+						if part == "" {
+							continue
 						}
-						col.types = append(col.types, t)
+						if part == strings.ToUpper(part) {
+							col.properties = append(col.properties, part)
+						} else {
+							t, ok := objtype.ScriptVarTypeFromName(part)
+							if !ok {
+								return nil, packStepError(name, "unknown column type %q", part)
+							}
+							col.types = append(col.types, t)
+						}
 					}
-				}
-				if slices.Contains(col.properties, "INDEXED") && !slices.Contains(col.properties, "REQUIRED") {
-					return nil, packStepError(name, "INDEXED columns must be marked REQUIRED as well")
-				}
-				columns = append(columns, col)
-			}
-
-			// Pass 2: collect per-column defaults.
-			for _, line := range cfg {
-				if line.Key != "default" {
-					continue
-				}
-				parts := parseCsv(line.Value.(string))
-				if len(parts) == 0 {
-					continue
-				}
-				colName := parts[0]
-				values := parts[1:]
-				colIdx := -1
-				for i, c := range columns {
-					if c.name == colName {
-						colIdx = i
-						break
+					if slices.Contains(col.properties, "INDEXED") && !slices.Contains(col.properties, "REQUIRED") {
+						return nil, packStepError(name, "INDEXED columns must be marked REQUIRED as well")
 					}
+					columns = append(columns, col)
+				case "default":
+					parts := parseCsv(line.Value.(string))
+					if len(parts) == 0 {
+						continue
+					}
+					colName := parts[0]
+					values := parts[1:]
+					colIdx := -1
+					for i, c := range columns {
+						if c.name == colName {
+							colIdx = i
+							break
+						}
+					}
+					if colIdx == -1 {
+						return nil, packStepError(name, "unknown default column %q", colName)
+					}
+					if slices.Contains(columns[colIdx].properties, "REQUIRED") {
+						return nil, packStepError(name, "%s cannot have a default value because it is marked REQUIRED", colName)
+					}
+					defaults[colIdx] = values
 				}
-				if colIdx == -1 {
-					return nil, packStepError(name, "unknown default column %q", colName)
-				}
-				if slices.Contains(columns[colIdx].properties, "REQUIRED") {
-					return nil, packStepError(name, "%s cannot have a default value because it is marked REQUIRED", colName)
-				}
-				defaults[colIdx] = values
 			}
 
 			if len(columns) > 0 {
