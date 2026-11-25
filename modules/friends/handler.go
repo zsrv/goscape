@@ -298,23 +298,42 @@ func (h *handler) SubscribeUpdates(req *friendspb.SubscribeUpdatesRequest, strea
 }
 
 // sendInitialFriendlist mirrors TS sendFriendsListToPlayer
-// (FriendServer.ts:449-459). Builds one FriendlistUpdate containing
-// every friend with the friend's current world (0 if offline). Visibility
-// rules are applied via worldIfVisible (scalar IsVisibleTo per entry —
-// the broadcast hot path uses IsVisibleToMany instead).
+// (FriendServer.ts:421-431 @2e3bcf43): one FriendlistUpdate with every
+// friend and the world it is on, 0 if offline or hidden from the viewer.
+//
+// The order is the one TS getFriends builds
+// (FriendServerRepository.ts:131-160), and the client lists friends in the
+// order it is told about them:
+//
+//  1. Friends the viewer can see online, world by world in ascending world
+//     id, and within a world in the order of that world's player table.
+//  2. Everyone else on the friend list (offline, or online but hidden by
+//     their private-chat setting or ignore list), with world 0, in
+//     friend-list order (oldest first).
+//
+// goscape used to send the whole list in friend-list order.
 func (h *handler) sendInitialFriendlist(ctx context.Context, profile string, stream friendspb.FriendsService_SubscribeUpdatesServer, viewer uint64) error {
 	repo := h.repos.get(profile)
 	friends, err := repo.GetFriends(ctx, viewer)
 	if err != nil {
 		return status.Errorf(codes.Internal, "GetFriends: %v", err)
 	}
+
 	entries := make([]*friendspb.FriendEntry, 0, len(friends))
-	for _, f := range friends {
-		entries = append(entries, &friendspb.FriendEntry{
-			WorldId:    h.worldIfVisible(ctx, profile, viewer, f),
-			Username37: f,
-		})
+	listed := make(map[uint64]bool, len(friends))
+	for _, placed := range repo.PlacedAmong(friends) {
+		if !h.visibleTo(ctx, profile, viewer, placed.Username37) {
+			continue
+		}
+		entries = append(entries, &friendspb.FriendEntry{WorldId: placed.WorldId, Username37: placed.Username37})
+		listed[placed.Username37] = true
 	}
+	for _, f := range friends {
+		if !listed[f] {
+			entries = append(entries, &friendspb.FriendEntry{WorldId: 0, Username37: f})
+		}
+	}
+
 	return stream.Send(&friendspb.FriendsUpdate{
 		Update: &friendspb.FriendsUpdate_Friendlist{
 			Friendlist: &friendspb.FriendlistUpdate{Entries: entries},
@@ -337,23 +356,20 @@ func (h *handler) sendInitialIgnorelist(ctx context.Context, profile string, str
 	})
 }
 
-// worldIfVisible is the per-entry visibility helper used by initial
-// snapshots. For the broadcast hot path use IsVisibleToMany.
-func (h *handler) worldIfVisible(ctx context.Context, profile string, viewer, other uint64) int32 {
-	repo := h.repos.get(profile)
-	visible, err := repo.IsVisibleTo(ctx, viewer, other)
+// visibleTo reports whether viewer may see that other is online, for the
+// initial snapshot. A failed lookup counts as not visible. For the
+// broadcast hot path use IsVisibleToMany.
+func (h *handler) visibleTo(ctx context.Context, profile string, viewer, other uint64) bool {
+	visible, err := h.repos.get(profile).IsVisibleTo(ctx, viewer, other)
 	if err != nil {
 		h.log.Warn("IsVisibleTo failed; treating as not visible",
 			slog.String("profile", profile),
 			slog.Uint64("viewer", viewer),
 			slog.Uint64("other", other),
 			slog.Any("err", err))
-		return 0
+		return false
 	}
-	if !visible {
-		return 0
-	}
-	return repo.GetWorld(other)
+	return visible
 }
 
 // broadcastWorldToFollowers fans out a one-entry FriendlistUpdate to
