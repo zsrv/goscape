@@ -1,10 +1,12 @@
 package world
 
 import (
+	"encoding/json"
 	"log/slog"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
+	"github.com/zsrv/goscape/pkg/script"
 )
 
 // slogLoggerBridge is the production default LoggerBridge impl. Emits
@@ -102,6 +104,60 @@ func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 			"event_type", lg.EventType,
 			"event", lg.Event,
 		)
+	}
+}
+
+// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @3c16994c) as the
+// logger serialises it.
+type wealthItemJSON struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+func wealthItemsJSON(items []script.WealthItem) string {
+	out := make([]wealthItemJSON, len(items))
+	for i, it := range items {
+		out[i] = wealthItemJSON{ID: it.ID, Name: it.Name, Count: it.Count}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// SubmitWealthEvents emits one 'wealth_event' record per event, with the
+// columns TS's logger writes to its wealth_event table (LoggerServer.ts:43-66
+// @3c16994c): timestamp, coord, world, profile, event_type, account_id,
+// account_session, account_items (JSON), account_value and, when the event
+// has a counterparty, recipient_id, recipient_session, recipient_items
+// (JSON) and recipient_value. All eleven WealthEventType values pass
+// through.
+func (b *slogLoggerBridge) SubmitWealthEvents(events []WealthTransaction) {
+	for _, ev := range events {
+		attrs := []any{
+			"type", "wealth_event",
+			"world", b.nodeID,
+			"profile", b.profile,
+			"timestamp_ms", ev.Timestamp,
+			"coord", ev.Coord,
+			"event_type", ev.EventType,
+			"account_id", ev.AccountID,
+			"account_session", ev.AccountSession,
+			"account_items", wealthItemsJSON(ev.AccountItems),
+			"account_value", ev.AccountValue,
+		}
+		if ev.RecipientID != 0 {
+			attrs = append(attrs, "recipient_id", ev.RecipientID)
+		}
+		if ev.RecipientSession != "" {
+			attrs = append(attrs, "recipient_session", ev.RecipientSession)
+		}
+		if ev.RecipientItems != nil {
+			attrs = append(attrs,
+				"recipient_items", wealthItemsJSON(ev.RecipientItems),
+				"recipient_value", ev.RecipientValue,
+			)
+		}
+		b.log.Info("wealth_event", attrs...)
 	}
 }
 

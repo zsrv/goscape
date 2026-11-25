@@ -363,6 +363,18 @@ type Server struct {
 	sessionLogsMu sync.Mutex
 	sessionLogs   []SessionLog
 
+	// wealthTransactions / wealthGroups are TS World.wealthTransactions and
+	// World.wealthTransactionGroup (World.ts:163-164 @3c16994c): the
+	// cycle's wealth events, appended by addWealthEvent and emptied by
+	// processWealthEvents at the end of every tick. wealthGroups keeps the
+	// grouped records in the order their groups were opened (a JS Map's
+	// iteration order); wealthGroupIndex finds a group by key. wealthMu
+	// guards all three.
+	wealthMu           sync.Mutex
+	wealthTransactions []WealthTransaction
+	wealthGroups       []WealthTransaction
+	wealthGroupIndex   map[wealthGroupKey]int
+
 	testPathfinder pathfinderForTarget // injected by tests; nil in production
 
 	// broadcastMesFunc is the broadcast sink for Server.BroadcastMes-style

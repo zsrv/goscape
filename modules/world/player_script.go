@@ -406,25 +406,17 @@ func (p *Player) UID() int { return p.uid }
 // NAI-Phase2 backfill of telemetry account_id.
 func (p *Player) AccountID() int64 { return p.accountID }
 
-// RecipientSession implements script.ActivePlayer.RecipientSession.
-// Returns this player's per-login session UUID when a client is attached,
-// else "disconnected". Used when this player is the COUNTERPARTY of a
-// wealth event. Mirrors TS InvOps.ts:446 /
-// NetworkPlayer isClientConnected — connected → session UUID, else
-// 'disconnected'. Distinct from AddSessionLog's 'headless' fallback
-// (Player.ts:641), which covers the never-had-a-client path.
-// rev-244 B4 closes the NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY Session-not-exposed deferral.
-//
-// Honesty note: goscape never nils p.client on disconnect (players leave via
-// the server.go removePlayer* paths with the client intact), so the
-// "disconnected" branch is effectively unreachable in production — same
-// posture as AddSessionLog's "unreachable... kept for clarity" note. TS
-// reaches it via the NullClientSocket swap on socket close (TcpServer.ts:48).
+// RecipientSession implements script.ActivePlayer.RecipientSession: this
+// player's session as the COUNTERPARTY of a wealth event. Mirrors TS
+// `isClientConnected(toPlayer) ? toPlayer.client.uuid : 'disconnected'`
+// (InvOps.ts @3c16994c). Since a dropped connection no longer removes the
+// player, 'disconnected' is reachable: the counterparty may be lingering in
+// the world with a closed socket.
 func (p *Player) RecipientSession() string {
-	if p.client != nil {
-		return p.session
+	if p.client == nil {
+		return "disconnected"
 	}
-	return "disconnected"
+	return p.wealthSession()
 }
 
 // CanAccess implements script.ActivePlayer.CanAccess — the P_FINDUID
@@ -1890,65 +1882,53 @@ func (p *Player) ApplyDamage(amount, dmgType int) {
 	p.Damage(amount, dmgType)
 }
 
-// AddWealthEvent appends evt to this player's in-memory wealth log.
-// Mirrors TS Player.addWealthEvent. Per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY,
-// goscape does not emit an analytics RPC; the log is a queryable
-// in-memory record only.
+// AddWealthEvent implements script.ActivePlayer.AddWealthEvent — TS
+// NetworkPlayer.addWealthEvent (NetworkPlayer.ts:256-263 @3c16994c):
 //
-// NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY — CONFIRMED EXCEPTION (closes
-// logger-transport-5 + world-tick-8 from the 2026-05-28 fresh audit).
-// TS World.addWealthEvent (World.ts:2233-2263) does two things this Go
-// path intentionally omits:
+//	World.addWealthEvent({
+//	    coord: CoordGrid.packCoord(this.level, this.x, this.z),
+//	    account_id: this.account_id,
+//	    account_session: isClientConnected(this) ? this.client.uuid : 'disconnected',
+//	    ...event
+//	});
 //
-//  1. Filtering: TS drops wealth events whose type is in
-//     filteredEventTypes (DROP/PICKUP) when value <
-//     Environment.NODE_MINIMUM_WEALTH_VALUE_EVENT, suppressing low-value
-//     noise from the downstream analytics sink.
-//  2. Per-tick grouping: TS coalesces successive events whose type is in
-//     groupedEventTypes (DEATH / PVP / PARTY_ROOM) into one analytics
-//     record per (player, tick), summing values and concatenating
-//     extra-item lists.
+// The event is stamped with where the player stands, their account id and
+// their session, and handed to the world, which filters, groups and — at
+// the end of the tick — posts it to the logger (wealth_event.go). The
+// session is 'disconnected' for a player whose socket has closed and who is
+// still in the world, and 'headless' (the base Player.addWealthEvent,
+// Player.ts:637-644) for a player that never had a client.
 //
-// Both behaviours exist exclusively to shape the downstream Logger
-// analytics dispatch — TS's per-tick flushWealth pushes the
-// post-filter, post-group buffer into the moderator-facing
-// wealth-event pipeline. goscape opted out of that dispatch (NAI-162
-// B2): the wealthLog is a queryable in-memory record only — no
-// network sink, no analytics RPC, no third-party consumer that
-// depends on the filtered + grouped shape. Filtering would silently
-// drop entries that scripts and tests can legitimately observe via
-// the in-memory accessor; grouping would change the slice cardinality
-// that callers iterate over. Neither porting move makes sense without
-// a consuming analytics pipeline, which is itself out of scope for
-// the engine port (see the broader NAI-72/73/74/Phase2 logger-bridge
-// deferrals in docs/superpowers/audits/2026-05-28-ts-parity-audit-fresh
-// -coverage.md).
+// goscape used to append the event to a per-player slice
+// (NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY) that nothing read and nothing
+// emptied: it grew for as long as the player stayed logged in, and only the
+// three event types pkg/script also sends to telemetry reached any sink.
 //
-// If a future revision wires a real wealth-event analytics consumer,
-// the filtering/grouping belongs at the dispatch boundary (a Logger-
-// equivalent module's submit method, applied per outbound batch), not
-// here on the per-event append path that scripts observe. Keep this
-// helper one-line and side-effect-free until then.
-//
-// rev-244 B3 — account_id threading (WealthEvent.ts:21-22,
-// Player.ts:637-644, NetworkPlayer.ts:256-263):
-// AccountID is stamped from p.accountID (the persistent DB account.id,
-// sourced from the login reply at World.ts:1932).
-// AccountSession mirrors the Player / NetworkPlayer fork:
-//   - client present → p.session (per-login UUID, NetworkPlayer.ts:260)
-//   - no client       → "headless" (Player.ts:641)
-//
-// Coord is NOT embedded in the in-memory WealthEvent (goscape's internal
-// shape); it is computed at the analytics-dispatch boundary if/when a
-// real wealth-event consumer is wired (NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY).
+// goscape defensive: nil-client / nil-server short-circuit, as in
+// AddSessionLog.
 func (p *Player) AddWealthEvent(evt script.WealthEvent) {
-	evt.AccountID = p.accountID
-	if p.client != nil {
-		evt.AccountSession = p.session // NetworkPlayer.ts:260 — session UUID when connected
-	} else {
-		evt.AccountSession = "headless" // Player.ts:641 base impl
+	if p.client == nil || p.client.server == nil {
+		return
 	}
-	p.wealthLog = append(p.wealthLog, evt)
+	evt.AccountID = p.accountID
+	evt.AccountSession = p.wealthSession()
+	p.client.server.addWealthEvent(coordgrid.PackCoord(p.level, p.x, p.z), evt)
+}
+
+// wealthSession is the session string TS stamps on a wealth event for this
+// player, as its owner or as its counterparty: the client's uuid while the
+// socket is open, 'disconnected' once it has closed (NetworkPlayer.ts:260;
+// InvOps.ts `isClientConnected(toPlayer) ? toPlayer.client.uuid :
+// 'disconnected'`), 'headless' for a player with no client at all.
+func (p *Player) wealthSession() string {
+	switch {
+	case p.client == nil:
+		return "headless"
+	case isClientConnected(p):
+		return p.session
+	default:
+		return "disconnected"
+	}
 }
 
 // LastLoginInfo emits a LAST_LOGIN_INFO server packet with the

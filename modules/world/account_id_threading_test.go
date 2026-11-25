@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
-	"github.com/zsrv/goscape/pkg/script"
 )
 
 // --- SessionLog.AccountID ---
@@ -118,71 +117,6 @@ func TestCoordLogCarriesAccountID(t *testing.T) {
 	}
 }
 
-// --- WealthEvent AccountID / AccountSession threading ---
-
-// TestWealthEvent_AccountIDThreaded pins WealthEvent.ts:21 + Player.ts:640:
-// AddWealthEvent must stamp evt.AccountID from p.accountID.
-func TestWealthEvent_AccountIDThreaded(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.accountID = 55
-
-	p.AddWealthEvent(script.WealthEvent{
-		EventType:    script.WealthEventTypeDrop,
-		AccountValue: 1000,
-	})
-
-	if got := len(p.wealthLog); got != 1 {
-		t.Fatalf("len(wealthLog): got %d, want 1", got)
-	}
-	if got := p.wealthLog[0].AccountID; got != 55 {
-		t.Errorf("AccountID: got %d, want 55 (from p.accountID)", got)
-	}
-}
-
-// TestWealthEvent_AccountSessionWithClient pins WealthEvent.ts:22 +
-// NetworkPlayer.ts:260: when the player has a live client, AccountSession
-// must be the session UUID string.
-func TestWealthEvent_AccountSessionWithClient(t *testing.T) {
-	p, c := newTestPlayer(t)
-	_ = c
-	p.session = "sess-uuid-wealth"
-
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypePVP})
-
-	if got := p.wealthLog[0].AccountSession; got != "sess-uuid-wealth" {
-		t.Errorf("AccountSession with client: got %q, want sess-uuid-wealth", got)
-	}
-}
-
-// TestWealthEvent_AccountSessionHeadless pins Player.ts:641: when the
-// player has no client (headless/test context), AccountSession is "headless".
-func TestWealthEvent_AccountSessionHeadless(t *testing.T) {
-	p := &Player{accountID: 10, session: ""}
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeDrop})
-
-	if got := len(p.wealthLog); got != 1 {
-		t.Fatalf("len(wealthLog): got %d, want 1", got)
-	}
-	if got := p.wealthLog[0].AccountSession; got != "headless" {
-		t.Errorf("AccountSession headless: got %q, want headless", got)
-	}
-}
-
-// TestWealthEvent_RecipientIDPresent pins WealthEvent.ts:13
-// (recipient_id?: number). The RecipientID field must be preserved when
-// the caller explicitly sets it (non-zero value passes through).
-func TestWealthEvent_RecipientIDPresent(t *testing.T) {
-	p := &Player{accountID: 10}
-	p.AddWealthEvent(script.WealthEvent{
-		EventType:   script.WealthEventTypeTrade,
-		RecipientID: 99,
-	})
-
-	if got := p.wealthLog[0].RecipientID; got != 99 {
-		t.Errorf("RecipientID: got %d, want 99", got)
-	}
-}
-
 // --- slog bridge emits account_id ---
 
 // TestSlogBridgeSessionLog_EmitsAccountID pins rev-244 B3 adaptation to
@@ -202,28 +136,5 @@ func TestSlogBridgeSessionLog_EmitsAccountID(t *testing.T) {
 	}
 	if !strings.Contains(out, `"session":"s"`) {
 		t.Errorf("slog output missing session=s: %s", out)
-	}
-}
-
-// TestWealthEvent_AppendOrderPreserved pins that adding multiple events
-// still preserves insertion order, account_id threaded into each.
-func TestWealthEvent_AppendOrderAccountID(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.accountID = 100
-	p.session = "s"
-
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeDrop, AccountValue: 10})
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypePVP, AccountValue: 20})
-
-	if got := len(p.wealthLog); got != 2 {
-		t.Fatalf("len: got %d, want 2", got)
-	}
-	for i, e := range p.wealthLog {
-		if e.AccountID != 100 {
-			t.Errorf("wealthLog[%d].AccountID: got %d, want 100", i, e.AccountID)
-		}
-	}
-	if p.wealthLog[0].AccountValue != 10 || p.wealthLog[1].AccountValue != 20 {
-		t.Errorf("order preserved: %v", p.wealthLog)
 	}
 }

@@ -42,8 +42,8 @@ type LoginBridgeMod interface {
 }
 
 // LoggerBridge is the structured-log sink for engine analytics events.
-// Mirrors TS World.loggerThread.postMessage(...) for the 'report' and
-// 'input_track' channels. Default impl is slogLoggerBridge (see
+// Mirrors TS World.loggerThread.postMessage(...) for the 'report',
+// 'input_track', 'session_log' and 'wealth_event' channels. Default impl is slogLoggerBridge (see
 // logger_bridge.go); tests bind a recordingBridges capture impl.
 type LoggerBridge interface {
 	// NotifyPlayerReport posts an abuse report (TS World.notifyPlayerReport
@@ -62,6 +62,12 @@ type LoggerBridge interface {
 	// dispatched from World.cycle at World.ts:435-442). Called once per
 	// tick by Server.processSessionLogs when the buffer is non-empty.
 	SubmitSessionLogs(logs []SessionLog)
+
+	// SubmitWealthEvents posts the per-tick batch of wealth events.
+	// Mirrors TS LoggerThread 'wealth_event' channel (LoggerThread.ts:52-58
+	// @3c16994c, dispatched from World.cycle at World.ts:478-485). Called
+	// once per tick by Server.processWealthEvents when there are any.
+	SubmitWealthEvents(events []WealthTransaction)
 }
 
 // FriendsDispatcher is the world-side sink for server -> world friends
@@ -303,6 +309,7 @@ func (noopBridges) NotifyPlayerMute(string, string, time.Time)                {}
 func (noopBridges) NotifyPlayerReport(*Player, string, string)                {}
 func (noopBridges) SubmitInputTracking(string, string, []InputTrackingBlob)   {}
 func (noopBridges) SubmitSessionLogs([]SessionLog)                            {}
+func (noopBridges) SubmitWealthEvents([]WealthTransaction)                    {}
 func (noopBridges) OnFriendlistUpdate(uint64, []*friendspb.FriendEntry)       {}
 func (noopBridges) OnIgnorelistUpdate(uint64, []uint64)                       {}
 func (noopBridges) OnPrivateMessage(uint64, uint64, int32, uint32, string)    {}
