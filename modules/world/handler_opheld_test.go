@@ -307,7 +307,10 @@ func TestHandleOpHeld_NotInteractable(t *testing.T) {
 func TestHandleOpHeld_NotVisible(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	_ = s
-	p.tabs[0] = 0 // clear tab assignment so the component is not visible
+	// Not visible anywhere: no tab, and no modal slot holding its root (TS
+	// isComponentVisible compares the slots directly).
+	p.tabs[0] = -1
+	p.modalMain = -1
 
 	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
