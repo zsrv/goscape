@@ -32,22 +32,44 @@ func checkApTrigger(op int) bool {
 		(op >= objtype.NPCModeApNpc1 && op <= objtype.NPCModeApNpc5)
 }
 
-// resetDefaults clears target/targetOp to defaultMode baseline, clears
-// faceEntity, and emits the faceEntity mask bit. Matches TS
-// Npc.resetDefaults at Engine-TS/.../Npc.ts:411-425 — specifically the
-// `faceEntity = -1` at :415 and `this.masks |= this.entitymask` at :416.
+// resetDefaults returns the NPC to its type's idle baseline. Literal port of
+// TS Npc.resetDefaults (Npc.ts:411-425 @3c16994c):
 //
-// INTENTIONALLY retains NAI-11's stripped-flat shape — apRange,
-// apRangeCalled, targetSubject, huntMode, huntrange, huntClock,
-// huntTarget, and timerInterval are all non-cleared (TS clears them via
-// clearInteraction + :418-424; Go keeps the flat shape as a tracked
-// deviation). See spec § Scope — what's OUT §1 for the full deviation
-// tree at docs/superpowers/specs/2026-04-23-nai-14-face-entity-clearing-design.md.
+//	this.clearInteraction();
+//	this.targetOp = type.defaultmode;
+//	this.faceEntity = -1;
+//	this.masks |= this.entitymask;
+//	this.huntMode = npcType.huntmode;
+//	this.huntrange = npcType.huntrange;
+//	this.huntClock = 0;
+//	this.huntTarget = nil;
+//	this.timerInterval = type.timer;
+//
+// At this pin the `faceEntity = -1; masks |= entitymask` tail is still
+// present (a later revision derives facing per turn instead), so it is kept.
+//
+// The hunt re-seed is load-bearing, not housekeeping: consumeHuntTarget sets
+// huntMode = -1 once a target is found unless the hunt type opts into
+// find_keephunting ("it will no longer hunt until its interactions are
+// cleared", Npc.ts:922-926 @3c16994c) — and THIS is where interactions are
+// cleared. goscape used to reset only target/targetOp here (a scope cut
+// recorded in the NAI-14 spec as a "continuing deviation" for apRange/
+// apRangeCalled/targetSubject only), so an aggressive NPC hunted exactly once
+// per life and stayed passive until it respawned. npc_sethunt /
+// npc_sethuntmode / npc_settimer overrides also survived a reset, where TS
+// reverts them.
 func (n *Npc) resetDefaults() {
-	n.target = nil
+	n.clearInteraction()
 	n.targetOp = n.defaultMode()
 	n.faceEntity = -1
 	n.masks |= n.entitymask
+	if n.typ != nil {
+		n.huntMode = n.typ.HuntMode
+		n.huntRange = int(n.typ.HuntRange)
+		n.timerInterval = int(n.typ.Timer)
+	}
+	n.huntClock = 0
+	n.huntTarget = nil
 }
 
 // clearInteraction resets interaction state to idle: target, targetOp,

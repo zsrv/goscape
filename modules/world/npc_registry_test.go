@@ -432,14 +432,12 @@ func TestResetEntityForRespawnInvokesUnfocus(t *testing.T) {
 }
 
 // TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity pins the 2026-05-28
-// audit row npc-core-1. TS Npc.resetEntity(true) at Npc.ts:307 calls
-// resetDefaults(); TS resetDefaults (Npc.ts:411-425) clears target/targetOp/
-// apRange/apRangeCalled/targetSubject/faceEntity/timerInterval and sets
-// masks |= entitymask. goscape's (n *Npc).resetDefaults() is the NAI-11-
-// stripped subset (target/targetOp/faceEntity/masks only); the
-// apRange/apRangeCalled/targetSubject/timerInterval resets the stripped
-// subset omits must be re-applied inline by resetEntityForRespawn so the
-// respawn surface reaches full TS-fidelity.
+// audit row npc-core-1. TS Npc.resetEntity(true) at Npc.ts:307 @3c16994c
+// calls resetDefaults(); TS resetDefaults (Npc.ts:411-425 @3c16994c) clears
+// target/targetOp/apRange/apRangeCalled/targetSubject/faceEntity/
+// timerInterval and sets masks |= entitymask. (n *Npc).resetDefaults() is
+// the full port of that function, so the respawn surface reaches TS
+// fidelity through the one call.
 func TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity(t *testing.T) {
 	s := newTestServer(t)
 	typ := &objtype.NpcType{
