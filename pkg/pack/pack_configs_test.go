@@ -473,7 +473,7 @@ func TestPackConfigs_TwentyConfigsLand(t *testing.T) {
 	writeFile(t, filepath.Join(scripts, "k.npc"),
 		"[rat]\nname=Rat\n")
 	writeFile(t, filepath.Join(scripts, "o.obj"),
-		"[egg]\nname=Egg\n")
+		"[egg]\nname=Egg\ncategory=cat_one\n")
 	writeFile(t, filepath.Join(scripts, "q.seq"),
 		"[walk]\nloops=1\n")
 	writeFile(t, filepath.Join(scripts, "f.flo"),
@@ -927,5 +927,48 @@ func TestGenerateConfigPackIndexes_ScriptPack(t *testing.T) {
 	}
 	if want := "0=[proc,alpha]\n1=[label,beta]\n"; string(data) != want {
 		t.Errorf("script.pack = %q, want %q", string(data), want)
+	}
+}
+
+// TestPackConfigs_CategoryPackRebuildDropsStaleEntries pins the category
+// index rebuild (validateCategoryPack, PackFile.ts:180-204): on the rebuild
+// branch TS never loads the old pack file, so the saved index is exactly
+// the `category=` crawl. Go used to register the crawl over the loaded
+// file, which kept every old entry beyond the crawl length — a category no
+// config references any more stayed in category.pack and category.dat.
+func TestPackConfigs_CategoryPackRebuildDropsStaleEntries(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+	setupPackRoots(t, srcDir)
+	scripts := filepath.Join(srcDir, "scripts")
+
+	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=old_a\n1=old_b\n2=old_c\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "0=egg\n")
+	writeFile(t, filepath.Join(scripts, "o.obj"), "[egg]\nname=Egg\ncategory=new_a\n")
+	// The rebuild is gated on the index being older than a .loc/.npc/.obj.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(srcDir, "pack", "category.pack"), old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	ClearFsCache()
+	if err := PackConfigs(srcDir, outDir); err != nil {
+		t.Fatalf("PackConfigs: %v", err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(srcDir, "pack", "category.pack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "0=new_a\n" {
+		t.Errorf("category.pack = %q, want %q", got, "0=new_a\n")
+	}
+	cat, err := os.ReadFile(filepath.Join(outDir, "server", "category.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCat := []byte{0x00, 0x01, 0x01, 'n', 'e', 'w', '_', 'a', 0x0a, 0x00}
+	if !bytes.Equal(cat, wantCat) {
+		t.Errorf("category.dat mismatch:\ngot  % x\nwant % x", cat, wantCat)
 	}
 }
