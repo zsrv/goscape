@@ -2082,3 +2082,68 @@ func TestPreventLogoutMessageEmitted(t *testing.T) {
 		t.Error("requestLogout must be cleared after processLogouts")
 	}
 }
+
+// TestDotPDelay_ParksScriptOnTheDelayedPlayer pins TS Player.executeScript
+// (Player.ts:2139-2140 @9aadcec4) for a `.`-prefixed suspend:
+//
+//	script.activePlayer.activeScript = script;
+//	script.activePlayer.protect = protect;
+//
+// script.activePlayer is the operand-resolved player of the suspending
+// instruction. After the attacker's script runs `.p_delay(n)` on a victim
+// (pvp_dragon_spear.rs2, gnomeball_pass.rs2), the VICTIM is delayed, holds the
+// continuation and is protected; the attacker holds nothing, is not protected,
+// and the continuation runs when the victim's delay ends.
+func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
+	s := newTestServer(t)
+	s.scriptProvider = script.NewProvider()
+	attacker := newTestPlayerAt(t, s, 1, 3200, 3200, 0)
+	victim := newTestPlayerAt(t, s, 2, 3201, 3200, 0)
+	s.players.set(1, attacker)
+	s.players.set(2, victim)
+	attacker.active, victim.active = true, true
+
+	// `.p_delay(1);` then mes — the int operand 1 on P_DELAY is the dot.
+	sf := &script.ScriptFile{
+		Name: "[opplayer,dot_delay]",
+		Opcodes: []script.Opcode{
+			script.OpPushConstantInt, script.OpPDelay,
+			script.OpPushConstantString, script.OpMes, script.OpReturn,
+		},
+		IntOperands:      []int32{1, 1, 0, 0, 0},
+		StringOperands:   []string{"", "", "after", "", ""},
+		InstructionCount: 5,
+	}
+	state := s.buildPlayerScriptState(sf, attacker, victim, script.TriggerOpPlayer1, true, nil, nil)
+	state.Pointers |= script.PtrProtectedActivePlayer2 // as `.p_finduid` would grant
+	s.resumeOrFinish(state, attacker)
+
+	if state.Execution != script.Suspended {
+		t.Fatalf("Execution: got %v, want Suspended", state.Execution)
+	}
+	if !victim.delayed {
+		t.Error("victim.delayed: want true (.p_delay delays the secondary)")
+	}
+	if victim.activeScript != state {
+		t.Error("victim.activeScript: the continuation must be parked on the delayed player")
+	}
+	if !victim.protect {
+		t.Error("victim.protect: want true (script.activePlayer.protect = protect)")
+	}
+	if attacker.activeScript != nil {
+		t.Error("attacker.activeScript: want nil — the attacker did not suspend")
+	}
+	if attacker.protect {
+		t.Error("attacker.protect: want false after the run")
+	}
+	if attacker.delayed {
+		t.Error("attacker.delayed: want false")
+	}
+
+	// The victim resumes it once their delay has run out.
+	s.currentTick += 3
+	s.processActiveScripts()
+	if victim.activeScript != nil {
+		t.Error("victim.activeScript: want nil after the continuation finished")
+	}
+}
