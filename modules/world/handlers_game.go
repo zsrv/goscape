@@ -1293,15 +1293,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 		}
 	}
 
-	// Ungated arms. ::say has no TS counterpart in ClientCheatHandler
-	// (TS routes it through ChatHandler instead); kept ungated. NAI-183.
-	switch parts[0] {
-	case "say":
-		if args != "" {
-			p.Say([]byte(args))
-		}
-	}
-
+	// There are no ungated cheats: every command in TS ClientCheatHandler.ts
+	// sits inside a staffModLevel >= 2 / >= 3 / >= 4 block. goscape used to
+	// carry an ungated `::say <text>` here (forced overhead text) on the
+	// premise that TS handles it in a separate chat handler; no TS pin has
+	// such a command or handler, and it let any player put text over their
+	// head without the mute check, the word filter or chat logging.
 	return nil
 }
 
