@@ -632,10 +632,13 @@ func (p *Player) WriteFinishTracking() {
 
 func newPlayer(c *client) *Player {
 	p := &Player{
-		client:        c,
-		reconnecting:  c.reconnecting,
-		lowMemory:     c.lowMemory,
-		mutedUntil:    c.mutedUntil, // TS World.ts:1897 @e1dea19f
+		client:       c,
+		reconnecting: c.reconnecting,
+		lowMemory:    c.lowMemory,
+		mutedUntil:   c.mutedUntil, // TS World.ts:1897 @e1dea19f
+		// TS World.ts:1898 @e1dea19f: `player.members = members`, from the
+		// login response. PLAYERMEMBER reads it (PlayerOps.ts:1211-1213).
+		members:       c.members,
 		username:      c.username,
 		displayName:   util.ToDisplayName(c.username),
 		username37:    util.ToBase37(c.username),

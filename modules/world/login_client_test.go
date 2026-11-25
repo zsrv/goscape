@@ -520,3 +520,31 @@ func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {
 		}
 	}
 }
+
+// TestNewPlayer_CarriesMembers pins TS World.onLoginMessage
+// (World.ts:1898 @e1dea19f): `player.members = members`, the flag the login
+// response carries. The world cached it on the client and never copied it
+// onto the Player, so PLAYERMEMBER (PlayerOps.ts:1211-1213) answered 0 for
+// every account.
+func TestNewPlayer_CarriesMembers(t *testing.T) {
+	fake := newFakeLoginClient()
+	fake.playerLoginResp = &loginpb.PlayerLoginResponse{
+		Result:  loginpb.LoginResult_LOGIN_RESULT_OK,
+		Members: true,
+	}
+	c, _ := newClientWithFakeLoginServer(t, fake)
+	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if p := newPlayer(c); !p.Members() {
+		t.Error("Player.Members(): got false, want true (login response says members)")
+	}
+
+	fake.playerLoginResp = &loginpb.PlayerLoginResponse{Result: loginpb.LoginResult_LOGIN_RESULT_OK}
+	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if p := newPlayer(c); p.Members() {
+		t.Error("Player.Members(): got true, want false (login response says not members)")
+	}
+}
