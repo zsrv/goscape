@@ -47,12 +47,19 @@ func (p *Player) SetFaceEntity(entityIndex int) {
 	p.masks |= rsbuf.MaskFaceEntity
 }
 
-// UnsetMapFlag clears the player's map-click destination by sending the
-// matching client packet. Mirrors TS Player.unsetMapFlag (called by
-// P_EXACTMOVE at PlayerOps.ts:888 and by adjacent server-script paths).
-// Thin wrapper over the package-local helper. NAI-160 T4.
+// UnsetMapFlag is the script-facing form of TS Player.unsetMapFlag
+// (Player.ts:2168-2171 @9aadcec4):
+//
+//	this.clearWaypoints();
+//	this.write(new UnsetMapFlag());
+//
+// called by P_EXACTMOVE (PlayerOps.ts:879). It must clear the waypoint queue
+// as well as send the packet: this used to send the packet only, so an
+// exact-move issued while waypoints were still queued (from a queue or timer
+// script — op/ap scripts have already cleared them) left the player walking
+// the old path from the exact-move's end tile. NAI-160 T4.
 func (p *Player) UnsetMapFlag() {
-	sendUnsetMapFlag(p)
+	p.unsetMapFlag()
 }
 
 // ResetMasks clears mask bits + ephemeral per-tick state. Mirrors TS

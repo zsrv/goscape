@@ -567,19 +567,30 @@ func (p *Player) CoordPacked() int {
 }
 
 // TeleJump instantly teleports the player to (x, z, level) with no
-// interpolation, clearing any pending walk. ResetMasks clears the one-
-// shot tele/jump flags after emission.
+// interpolation. Literal port of TS PathingEntity.teleJump
+// (PathingEntity.ts:264-268 @9aadcec4):
+//
+//	this.teleport(x, z, level);
+//	this.moveSpeed = MoveSpeed.INSTANT;
+//	this.jump = true;
+//
+// It IS teleport() plus two writes. goscape used to re-implement a subset
+// inline, which lost three things teleport does — the level clamp, the
+// unallocated-zone reject (with its message) and focus() — and, more
+// visibly, never set moveSpeed = INSTANT. INSTANT is what stops the
+// movement phase from stepping this tick (TS Player.updateMovement /
+// PathingEntity.processMovement bail out on it): without it a same-level
+// p_telejump issued before the movement phase (queue, timer, resumed script,
+// pre-move interaction) still walked the player one step along whatever
+// waypoints were queued, and updateAfkZones took its non-jump branch.
+//
+// The two tail writes are unconditional in TS, so they run even when
+// teleport() rejected the destination. ResetMasks clears the one-shot
+// tele/jump flags and restores the default move speed after emission.
 func (p *Player) TeleJump(x, z, level int) {
-	prevX, prevZ, prevLevel := p.x, p.z, p.level
-	p.x = x
-	p.z = z
-	p.level = level
-	p.tele = true
+	p.Teleport(x, z, level)
+	p.moveSpeed = MoveSpeedInstant
 	p.jump = true
-	// Full zone presence (collision-follow + zone swap): TS teleJump
-	// routes through teleport → refreshZonePresence (PathingEntity.ts:
-	// 264-268, 293).
-	refreshPlayerZonePresence(p, prevX, prevZ, prevLevel)
 }
 
 // Teleport moves the player to (x, z, level) and flags the client for a
@@ -599,12 +610,19 @@ func (p *Player) Teleport(x, z, level int) {
 	} else if level > 3 {
 		level = 3
 	}
-	// D2: reject teleports to unallocated zones per PathingEntity.ts:273-278.
-	// (TS additionally exempts staffModLevel >= 3; goscape has no staff-mod
-	// flag yet, so the gate is unconditional. messageGame on rejection is
-	// a future polish item.)
+	// D2: reject teleports to unallocated zones per PathingEntity.ts:276-281
+	// @9aadcec4:
+	//
+	//	if (!isZoneAllocated(level, x, z) && (!(this instanceof Player) || this.staffModLevel < 3)) {
+	//	    if (this instanceof Player) { this.messageGame('Invalid teleport!'); }
+	//	    return;
+	//	}
+	//
+	// Staff level 3+ may teleport anywhere (that is how ::tele reaches
+	// unmapped zones); everyone else is refused and told so.
 	if p.client != nil && p.client.server != nil &&
-		!p.client.server.IsZoneAllocated(level, x, z) {
+		!p.client.server.IsZoneAllocated(level, x, z) && p.staffModLevel < 3 {
+		p.MessageGame("Invalid teleport!")
 		return
 	}
 
