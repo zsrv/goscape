@@ -9,6 +9,8 @@ import (
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
+	util "github.com/zsrv/goscape/pkg/util/jstring"
+
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -155,6 +157,10 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.x, p.z, p.level = 3094, 3107, 0
+	// Hero points are keyed by the account hash (username37), as in TS; give
+	// the fixture player one so the ledger entry is not the empty key.
+	p.username = "ratkiller"
+	p.username37 = util.ToBase37(p.username)
 
 	t.Run("BaselineState", func(t *testing.T) {
 		if rat.uid == 0 {
@@ -194,7 +200,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// damage value. Per spec §4 plan-vs-spec divergence note, this
 	// bypasses the RNG-bound hit-roll branch.
 	const damage = 5
-	rat.heroPoints.AddHero(p.UID(), damage)
+	rat.heroPoints.AddHero(p.Hash64(), damage)
 	rat.EnqueueScriptForTrigger(script.TriggerAiQueue2, 0, damage)
 
 	// Force rat HP to 1 so the next damage application kills (one-shot
@@ -203,8 +209,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 
 	t.Run("Preconditions", func(t *testing.T) {
 		top := rat.heroPoints.TopContributor()
-		if top != p.UID() {
-			t.Errorf("rat.heroPoints.TopContributor() = %d; want %d (player.UID)", top, p.UID())
+		if top != p.Hash64() {
+			t.Errorf("rat.heroPoints.TopContributor() = %d; want %d (player.Hash64)", top, p.Hash64())
 		}
 		if len(rat.queue) != 1 {
 			t.Fatalf("rat.queue len = %d; want 1 (ai_queue2 enqueued)", len(rat.queue))
