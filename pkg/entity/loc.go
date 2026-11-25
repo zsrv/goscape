@@ -88,12 +88,21 @@ func (l *Loc) Coords() (x, z, level int) {
 	return l.X, l.Z, l.Level
 }
 
-// IsValid returns the loc's intrinsic validity. Zone-membership
-// (pointer still in zoneMap.Get(level,x,z).Locs) is checked separately
-// by world-module helpers at the validateTarget call site, because
-// pkg/entity cannot depend on modules/world. The "in world right now"
-// check that gates Loc.Turn branches lives on IsActive.
-func (l *Loc) IsValid() bool { return true }
+// IsValid reports whether the loc is in the world right now. TS Loc does not
+// override Entity.isValid, which is `return this.isActive` (Entity.ts:32-34),
+// so this is the IsActive flag the zone maintains.
+//
+// It matters for static locs: Zone.removeLoc keeps a removed static loc in
+// the zone's list, inactive, until it respawns (Zone.ts:241-256). A player
+// walking to a tree, rock or pickable another player has just depleted still
+// holds that loc as their target, and Player.validateTarget's
+// `target.isValid()` is what drops the interaction (Player.ts:1199-1211).
+// This used to return true unconditionally — "pkg/entity cannot depend on
+// modules/world", though the flag is a field of this struct — and
+// locStillValid only checks type and list membership, so the late arrival's
+// op script still ran against the removed loc and handed out the resource a
+// second time.
+func (l *Loc) IsValid() bool { return l.IsActive }
 
 // Active reports whether the loc is currently zone-active. Mirrors the
 // field-backed flag mutated by pkg/zone Zone methods (AddStaticLoc/
