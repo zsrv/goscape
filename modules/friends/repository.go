@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -82,6 +84,30 @@ type Repository struct {
 type worldState struct {
 	playerCount int
 	limit       int
+
+	// slots is the world's player table, TS playersByWorld[world]
+	// (FriendServerRepository.ts:14-17 @3c16994c): limit entries, each a
+	// logged-in player or free. A login takes the first free slot and a
+	// logout frees its slot, so the table's order is not login order. It
+	// is the order a world's online friends are listed in (getFriends,
+	// FriendServerRepository.ts:139-142).
+	slots []rosterSlot
+}
+
+// rosterSlot is one entry of a world's player table.
+type rosterSlot struct {
+	taken      bool
+	username37 uint64
+}
+
+func newWorldState(limit int) *worldState {
+	return &worldState{limit: limit, slots: make([]rosterSlot, max(limit, 0))}
+}
+
+// Placement is a logged-in player and the world it is on.
+type Placement struct {
+	WorldId    int32
+	Username37 uint64
 }
 
 // playerState tracks a logged-in player's world placement and chat-mode
@@ -128,7 +154,7 @@ func (r *Repository) InitializeWorld(worldId int32, limit int) {
 	if _, ok := r.worlds[worldId]; ok {
 		return
 	}
-	r.worlds[worldId] = &worldState{playerCount: 0, limit: limit}
+	r.worlds[worldId] = newWorldState(limit)
 }
 
 // initializeWorldIfAbsent is the lazy-init variant of InitializeWorld:
@@ -142,13 +168,15 @@ func (r *Repository) initializeWorldIfAbsent(worldId int32, limit int) {
 	if _, ok := r.worlds[worldId]; ok {
 		return
 	}
-	r.worlds[worldId] = &worldState{playerCount: 0, limit: limit}
+	r.worlds[worldId] = newWorldState(limit)
 }
 
-// Register places the player on the given world. Returns false iff the
-// world's playerCount has already hit its limit, or the world has not
-// been initialized. Callers must Unregister the player first to dedupe
-// across worlds (TS does this in PLAYER_LOGIN, FriendServer.ts:125-127).
+// Register places the player on the given world, in the first free slot
+// of its player table. Returns false iff the table is full, or the world
+// has not been initialized. Callers must Unregister the player first to
+// dedupe across worlds (TS does this in PLAYER_LOGIN, FriendServer.ts:125-127).
+// TS FriendServerRepository.register (FriendServerRepository.ts:72-92
+// @3c16994c).
 func (r *Repository) Register(worldId int32, username37 uint64, privateChat, staffLvl int32) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -156,9 +184,11 @@ func (r *Repository) Register(worldId int32, username37 uint64, privateChat, sta
 	if !ok {
 		return false
 	}
-	if ws.playerCount >= ws.limit {
+	slot := slices.IndexFunc(ws.slots, func(s rosterSlot) bool { return !s.taken })
+	if slot == -1 {
 		return false
 	}
+	ws.slots[slot] = rosterSlot{taken: true, username37: username37}
 	r.players[username37] = &playerState{
 		worldId:     worldId,
 		privateChat: privateChat,
@@ -178,10 +208,43 @@ func (r *Repository) Unregister(username37 uint64) {
 	if !ok {
 		return
 	}
-	if ws, ok := r.worlds[ps.worldId]; ok && ws.playerCount > 0 {
-		ws.playerCount--
+	if ws, ok := r.worlds[ps.worldId]; ok {
+		if ws.playerCount > 0 {
+			ws.playerCount--
+		}
+		// FriendServerRepository.ts:101-105: the first slot holding the
+		// player is freed.
+		slot := slices.IndexFunc(ws.slots, func(s rosterSlot) bool { return s.taken && s.username37 == username37 })
+		if slot != -1 {
+			ws.slots[slot] = rosterSlot{}
+		}
 	}
 	delete(r.players, username37)
+}
+
+// PlacedAmong returns the logged-in players among candidates with the
+// world each is on, ordered by world id and then by slot in that world's
+// player table. This is the order TS getFriends walks to list a player's
+// online friends (FriendServerRepository.ts:135-142 @3c16994c):
+//
+//	for (const [worldId, worldPlayers] of this.playersByWorld.entries()) {
+//	    const friendsOnWorld = worldPlayers.filter(p => p !== null)
+//	        .filter(p => this.playerFriends[username].includes(p));
+func (r *Repository) PlacedAmong(candidates []uint64) []Placement {
+	if len(candidates) == 0 {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []Placement
+	for _, worldId := range slices.Sorted(maps.Keys(r.worlds)) {
+		for _, slot := range r.worlds[worldId].slots {
+			if slot.taken && slices.Contains(candidates, slot.username37) {
+				out = append(out, Placement{WorldId: worldId, Username37: slot.username37})
+			}
+		}
+	}
+	return out
 }
 
 // SetChatMode updates the player's privateChat setting. No-op if the
