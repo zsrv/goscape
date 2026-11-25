@@ -338,43 +338,89 @@ func handleInvItemSpace2(s *ScriptState) error {
 // per-slot ObjType.Params[param] across every non-empty slot. Missing
 // params fall back to ParamType.DefaultInt. Matches TS
 // Player._invTotalParam(..., stack=false) — does NOT multiply by slot
-// count (that's INV_TOTALPARAM_STACK).
+// count (that's INV_TOTALPARAM_STACK). TS InvOps.ts:790-794.
 func handleInvTotalParam(s *ScriptState) error {
 	param := s.PopInt()
 	typeID := s.PopInt()
-	if err := checkInvType(s, typeID, "INV_TOTALPARAM"); err != nil {
-		return err
-	}
-	inv, err := resolveInvOrErr(s, typeID, "INV_TOTALPARAM")
+	total, err := invTotalParam(s, typeID, param, false, "INV_TOTALPARAM")
 	if err != nil {
 		return err
 	}
-	if err := checkParamType(s, param, "INV_TOTALPARAM"); err != nil {
-		return err
+	s.PushInt(total)
+	return nil
+}
+
+// invTotalParam ports TS Player._invTotalParam (Player.ts:1679-1705), the one
+// body behind both INV_TOTALPARAM and INV_TOTALPARAM_STACK. Neither handler
+// validates its operands (InvOps.ts:790-800 — no check() at all), so what a
+// bad input does is decided entirely in here, and it is not symmetric:
+//
+//   - inv: getInventory returns null for -1 and for an id with no InvType
+//     (Player.ts:1426-1437), and _invTotalParam throws 'invTotalParam: Invalid
+//     inventory type: N'. Always an abort.
+//   - param: `ParamType.get(param)` is a bare array read (ParamType.ts:39-41)
+//     and yields undefined for an unknown id WITHOUT throwing. It is only
+//     dereferenced (`paramType.id`) inside the slot loop, after the
+//     `!item || item.id < 0 || item.id >= ObjType.count` skip. So an unknown
+//     param aborts the script only if the inventory holds at least one item
+//     with a valid obj id; over an empty inventory the result is 0.
+//
+// The sum is a JS number: with stack=true each term is `item.count * value`,
+// which can pass 2^53 and lose low bits before pushInt's toInt32 narrows it.
+// The accumulation is therefore done in float64 and narrowed with
+// floatToInt32 rather than in wrapping integer arithmetic (two slots of
+// 2147483647 x 2147483647 plus one of 3 x 2147483647 is -2147483648 in TS;
+// exact arithmetic gives 2147483647).
+func invTotalParam(s *ScriptState, typeID, param int, stack bool, op string) (int, error) {
+	// TS reads `state.activePlayer`, whose getter throws on a null player
+	// (ScriptState.ts:214-220).
+	if err := requireActivePlayer(s, op); err != nil {
+		return 0, err
 	}
+	if s.Configs == nil || s.Configs.InvType(typeID) == nil {
+		return 0, fmt.Errorf("%s: invTotalParam: Invalid inventory type: %d", op, typeID)
+	}
+	inv, err := resolveInvOrErr(s, typeID, op)
+	if err != nil {
+		return 0, err
+	}
+
+	// May be nil; see above — TS does not look at it until a slot needs it.
 	pt := s.Configs.ParamType(param)
-	total := 0
+
+	var total float64
 	for _, it := range inv.Items {
 		if it == nil || it.Id < 0 {
 			continue
 		}
 		ot := s.Configs.ObjType(it.Id)
-		if ot == nil {
+		if ot == nil { // item.id >= ObjType.count
 			continue
 		}
+		if pt == nil {
+			// TS: TypeError reading `paramType.id` (Player.ts:1696).
+			return 0, fmt.Errorf("%s: no ParamType with value (%d) found", op, param)
+		}
+		// ParamHelper.getIntParam (ParamHelper.ts:18-24): the obj's value when
+		// it is a number, else the param's default. Params hold the raw wire
+		// uint32; sign-extend through int32 (see paramLookup in
+		// handlers_config.go).
+		value := float64(pt.DefaultInt)
 		if v, ok := ot.Params[uint32(param)]; ok {
 			if iv, ok := v.(uint32); ok {
-				// NAI-122 in-scope-stretch: sign-extend through int32
-				// so negative-encoded bonuses sum correctly. See
-				// paramLookup in handlers_config.go for the rationale.
-				total += int(int32(iv))
-				continue
+				value = float64(int32(iv))
 			}
 		}
-		total += int(pt.DefaultInt)
+		if stack {
+			// The float64() conversion keeps the product and the sum two
+			// separately rounded operations, as in JS; without it Go may fuse
+			// them into one FMA on some architectures.
+			total += float64(float64(it.Count) * value)
+		} else {
+			total += value
+		}
 	}
-	s.PushInt(total)
-	return nil
+	return floatToInt32(total), nil
 }
 
 // handleInvTotalCat (INV_TOTALCAT) pops [inv, category] and sums the
@@ -2351,16 +2397,24 @@ func handleInvDropAll(s *ScriptState) error {
 	return nil
 }
 
-// handleInvTotalParamStack (INV_TOTALPARAM_STACK, opcode 4331). Pops
-// param then inv (LIFO; TS popInts(2) → [inv, param] means param is on
-// top). Delegates to Self.InvTotalParamStack and pushes the result.
-// Mirrors TS InvOps.ts:792-796.
+// handleInvTotalParamStack (INV_TOTALPARAM_STACK). Pops param then inv
+// (LIFO; TS popInts(2) → [inv, param] means param is on top) and pushes the
+// sum of slot.count × param value. Mirrors TS InvOps.ts:796-800 →
+// Player._invTotalParam(inv, param, stack=true); see invTotalParam for where
+// that throws and where it answers 0.
+//
+// This used to delegate to ActivePlayer.InvTotalParamStack, which answers 0
+// for every bad input (unknown inv, unknown param) and for an inventory the
+// player has not touched yet. TS aborts the script on an unknown inv, aborts
+// on an unknown param once a slot holds an item, and lazily creates the
+// inventory — stock included — through getInventory, which resolveInv does.
 func handleInvTotalParamStack(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_TOTALPARAM_STACK"); err != nil {
+	param := s.PopInt()
+	typeID := s.PopInt()
+	total, err := invTotalParam(s, typeID, param, true, "INV_TOTALPARAM_STACK")
+	if err != nil {
 		return err
 	}
-	param := s.PopInt()
-	inv := s.PopInt()
-	s.PushInt(s.activePlayer().InvTotalParamStack(inv, param))
+	s.PushInt(total)
 	return nil
 }
