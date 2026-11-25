@@ -630,6 +630,15 @@ type ActivePlayer interface {
 	// terminal setInteraction. NAI-120 Bundle 2B.
 	SetInteractionScriptPlayer(player2 ActivePlayer, op int)
 
+	// SetInteractionScriptPlayerT anchors the player on `player2` with
+	// trigger ApPlayerT as a script-queued interaction (TS
+	// Interaction.SCRIPT) and stores `spellCom` as targetSubject.com (the UI
+	// component id of the spell being cast). Matches TS PlayerOps.ts:1127-1135
+	// (P_OPPLAYERT): `setInteraction(Interaction.SCRIPT, target,
+	// ServerTriggerType.APPLAYERT, spellId)`. The player twin of
+	// SetInteractionScriptNpcT.
+	SetInteractionScriptPlayerT(player2 ActivePlayer, spellCom int)
+
 	// SetInteractionScriptObj anchors the player on `obj` with trigger
 	// APOBJ<op> as a script-queued interaction (TS Interaction.SCRIPT).
 	// Mirrors TS Player.setInteraction

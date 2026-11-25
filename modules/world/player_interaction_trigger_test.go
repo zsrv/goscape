@@ -491,3 +491,37 @@ func TestApTriggerPlayer_SameTickRetry_FullCycle(t *testing.T) {
 		t.Errorf("clicker.target: got %v, want target (NAI-68 restore from call 1 preserved)", clicker.target)
 	}
 }
+
+// TestSetInteractionScriptPlayerT_TargetsApPlayerT pins the P_OPPLAYERT
+// bridge to TS PlayerOps.ts:1134 —
+// `setInteraction(Interaction.SCRIPT, target, ServerTriggerType.APPLAYERT,
+// spellId)`: the op is the fixed APPLAYERT marker and the spell is the
+// interaction's component. Before the fix the script path stored the spell
+// component id as the OP (with com=-1), for which apPlayerTriggerForOp has no
+// trigger, so the interaction was dropped instead of running
+// [applayert,<spell>].
+func TestSetInteractionScriptPlayerT_TargetsApPlayerT(t *testing.T) {
+	s := newTestServer(t)
+	caster := newTestPlayerAt(t, s, 1, 3200, 3200, 0)
+	victim := newTestPlayerAt(t, s, 2, 3201, 3200, 0)
+
+	const spellCom = 1234
+	caster.SetInteractionScriptPlayerT(victim, spellCom)
+
+	if caster.target != entity(victim) {
+		t.Fatalf("target: got %v, want the victim", caster.target)
+	}
+	if caster.targetOp != targetOpPlayerT {
+		t.Errorf("targetOp: got %d, want targetOpPlayerT (%d)", caster.targetOp, targetOpPlayerT)
+	}
+	if caster.targetSubject.com != spellCom {
+		t.Errorf("targetSubject.com: got %d, want %d", caster.targetSubject.com, spellCom)
+	}
+	trig, ok := apPlayerTriggerForOp(caster.targetOp)
+	if !ok || trig != script.TriggerApPlayerT {
+		t.Errorf("apPlayerTriggerForOp(targetOp): got (%v, %v), want (TriggerApPlayerT, true)", trig, ok)
+	}
+	if got := tsTriggerForOpFire(caster.target, caster.targetOp); got != script.TriggerOpPlayerT {
+		t.Errorf("tsTriggerForOpFire: got %v, want TriggerOpPlayerT", got)
+	}
+}
