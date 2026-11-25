@@ -1207,22 +1207,21 @@ func (s *Server) walkNpcLoopLive(visit func(*Npc)) {
 // Enclosed-event buffer for every tracked zone. Mirrors TS
 // World.processZones (Engine-TS/.../World.ts:961-986).
 //
-// Snapshots the tracker before iterating because each turnLoc may
-// mutate the tracker (RemoveLoc / RevertLoc both call SetLifeCycle(-1)
-// → Unregister) and we cannot iterate a list that's being unlinked.
+// The tracker is walked LIVE, as TS walks its LinkList (`for (const event
+// of this.locObjTracker.all())`, World.ts:983): the successor is taken
+// before each turn runs, so a turn may unlink its own entry, and an entry a
+// turn appends is reached later in the same pass — unless it was appended
+// while the last entry was being processed. That matters now that the
+// lifecycle is a countdown: an entity whose turn re-arms it is decremented
+// again in the same pass exactly when TS does so. goscape used to iterate a
+// snapshot, which never saw a re-armed entity until the next tick.
 func (s *Server) processZones() {
 	if s.locObjTracker != nil {
-		// Snapshot to a slice — the tracker uses a linked list whose
-		// iteration is invalidated by mid-iteration Unlink. The bare
-		// type-assert (no comma-ok) panics if the field ever holds
-		// something other than *locObjTracker, surfacing the bug
-		// loudly rather than silently dropping all per-tick processing.
+		// The bare type-assert (no comma-ok) panics if the field ever holds
+		// something other than *locObjTracker, surfacing the bug loudly
+		// rather than silently dropping all per-tick processing.
 		t := s.locObjTracker.(*locObjTracker)
-		snap := make([]*entitypkg.NonPathing, 0, t.list.Size())
 		for np := range t.All() {
-			snap = append(snap, np)
-		}
-		for _, np := range snap {
 			switch p := np.Parent().(type) {
 			case *entitypkg.Loc:
 				s.turnLoc(p, s.currentTick)

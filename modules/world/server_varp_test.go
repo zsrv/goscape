@@ -187,7 +187,7 @@ func TestWorldVarsViewRemoveObj_PlumbsDuration(t *testing.T) {
 
 	w.RemoveObj(obj, 42)
 
-	if got, want := obj.LifecycleTick, s.currentTick+42; got != want {
+	if got, want := obj.LifecycleTick, 42; got != want {
 		t.Errorf("obj.LifecycleTick: got %d, want %d (duration plumbed through, identity scale)", got, want)
 	}
 }
