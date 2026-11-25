@@ -295,7 +295,18 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 	// Under client-routefinder, store the full path; otherwise store
 	// only the dest. Mirrors TS MoveClickHandler.ts:23-37.
 	if s.cfg.NodeClientRoutefinder {
-		p.userPath = append(p.userPath[:0], packed...)
+		if len(packed) == 1 && startX == p.x && startZ == p.z {
+			// TS MoveClickHandler.ts:24-26 @9aadcec4: "this check ignores
+			// setting the path when the player is clicking on their
+			// current tile" — userPath is EMPTY, not the one tile. The
+			// pathToMoveClick below then clears the waypoints, no
+			// walktrigger fires (hasWaypoints is false), and the
+			// post-decode pass sees no user path. goscape stored the tile,
+			// queued it as a waypoint and fired the walktrigger.
+			p.userPath = p.userPath[:0]
+		} else {
+			p.userPath = append(p.userPath[:0], packed...)
+		}
 	} else {
 		dest := packed[len(packed)-1]
 		if cap(p.userPath) > 0 {
