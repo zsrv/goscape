@@ -20,14 +20,8 @@ func writeMaskHeader(buf *packet.Packet, masks int) {
 //
 // forceMasks is the effective mask set to write (may differ from p.Masks() for
 // low-def variants). Callers requesting CHAT suppression must pre-strip
-// MaskChat from forceMasks before calling (see buildPayload at renderer.go:122).
-//
-// Returns the offset within buf.Data of the EXACT_MOVE payload's first byte,
-// or -1 when the block carries no EXACT_MOVE. The four coordinate bytes there
-// are relative to the OBSERVER's build-area origin (see writeExactMove), so a
-// cached block has to be patched per observer when it is copied out.
-func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) (exactOff int) {
-	exactOff = -1
+// MaskChat from forceMasks before calling (see buildPayload).
+func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) {
 	if forceMasks&MaskAppearance != 0 {
 		writeAppearance(buf, p)
 	}
@@ -53,10 +47,8 @@ func writeMaskPayloads(buf *packet.Packet, p PlayerSource, forceMasks int) (exac
 		writeSpotAnim(buf, p)
 	}
 	if forceMasks&MaskExactMove != 0 {
-		exactOff = len(buf.Data)
 		writeExactMove(buf, p, p.OriginX(), p.OriginZ())
 	}
-	return exactOff
 }
 
 func writeAnim(buf *packet.Packet, p PlayerSource) {
@@ -83,8 +75,9 @@ func exactMoveLocalBase(origin int) int { return ((origin >> 3) - 6) << 3 }
 //	let z: i32 = (((player.origin.z() as i32) >> 3) - 6) << 3;
 //	renderer.writeExactmove(&mut self.updates, exactmove.start_x - x, ...);
 //
-// which is why TS never caches this block. originX/originZ are that
-// observer's origin.
+// which is why TS never caches this block, and why PlayerInfo.writeBlocks
+// writes it itself. Renderer has no observer in hand and passes the mover's
+// own origin.
 func writeExactMove(buf *packet.Packet, p PlayerSource, originX, originZ int) {
 	localOrigin := exactMoveLocalBase(originX)
 	localZOrigin := exactMoveLocalBase(originZ)

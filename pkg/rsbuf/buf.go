@@ -4,38 +4,33 @@ import (
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
-// Buf is the rsbuf instance handle. One per world. Mirrors the upstream
-// lib.rs unsafe-static globals (PLAYERS, NPCS, ZONE_MAP, PLAYER_GRID,
-// PLAYER_RENDERER, NPC_RENDERER, PLAYER_INFO, NPC_INFO at lib.rs:28-37)
-// collected onto a single value type.
+// Buf is the rsbuf instance handle. One per world. It gathers what
+// Engine-TS's rsbuf module keeps in module globals (PLAYERS, PLAYER_GRID,
+// PLAYER_RENDERER, PLAYER_INFO, NPCS, NPC_RENDERER, NPC_INFO, ZONE_MAP at
+// rsbuf/index.ts:10-19 @1d25566c), and its methods are that module's
+// exported functions.
 //
-// Concurrency: tick-goroutine-owned. All methods are tick-goroutine-
-// only; no internal synchronization (matches upstream's WASM single-
-// threaded model).
-//
-// NAI-29 lands the entity-state subset (players, npcs, zoneMap,
-// playerGrid). NAI-30 adds Encoder fields (PlayerInfo, NpcInfo);
-// Renderer fields and the renderer-cache compute-info wiring migrate
-// at NAI-31. NAI-32 will add the view-distance / spiral-search
-// optimization hooks.
+// Concurrency: tick-goroutine-owned. No internal synchronization.
 type Buf struct {
-	players    [2048]*Player
-	npcs       [8192]*Npc
-	zoneMap    *zoneMap
-	playerGrid map[uint32][]int32 // pids by tile, refilled by ComputePlayer every tick; read by BuildArea.getNearbyPlayersNearest
-	PlayerInfo *PlayerInfo
-	NpcInfo    *NpcInfo
+	players        [2048]*Player
+	npcs           [8192]*Npc
+	zoneMap        *zoneMap
+	playerGrid     map[uint32][]int32 // pids by tile, refilled by ComputePlayer every tick; read by BuildArea.getNearbyPlayersNearest
+	playerRenderer *playerRenderer
+	npcRenderer    *npcRenderer
+	PlayerInfo     *PlayerInfo
+	NpcInfo        *NpcInfo
 }
 
-// New constructs an empty Buf with all slot tables nil-initialized,
-// empty zoneMap, empty playerGrid. Mirrors upstream Lazy::new at
-// lib.rs:28-37.
+// New constructs an empty Buf.
 func New() *Buf {
 	return &Buf{
-		zoneMap:    newZoneMap(),
-		playerGrid: map[uint32][]int32{},
-		PlayerInfo: NewPlayerInfo(),
-		NpcInfo:    NewNpcInfo(),
+		zoneMap:        newZoneMap(),
+		playerGrid:     map[uint32][]int32{},
+		playerRenderer: new(playerRenderer),
+		npcRenderer:    new(npcRenderer),
+		PlayerInfo:     NewPlayerInfo(),
+		NpcInfo:        NewNpcInfo(),
 	}
 }
 
@@ -56,42 +51,28 @@ func (b *Buf) AddPlayer(pid int32) {
 	b.players[pid] = p
 }
 
-// RemovePlayer unregisters pid. Steps (mirroring upstream remove_player
-// at lib.rs:186-203):
-//  1. Remove pid from the zoneMap zone at the player's last coord
-//  2. For each nid in player.Build.Npcs.Iter(), decrement npcs[nid].Observers (floor at 0)
-//  3. Call player.Build.Cleanup() (clears tracking + appearances)
-//  4. (NAI-30) PLAYER_RENDERER.removePermanent(pid) — skipped here
-//  5. Set slot[pid] = nil
+// RemovePlayer unregisters pid: it leaves its zone, gives back the observer
+// count of every npc it tracked, and its build area and renderer state are
+// cleared. TS removePlayer (rsbuf/index.ts:148-167).
 //
-// No-op if pid < 0, pid >= 2048, or slot[pid] is nil. (Upstream guards
-// only pid == -1; goscape broadens to pid < 0 — negative slice indexing
-// panics in Go.)
+// No-op if pid < 0 or pid >= 2048. (TS guards only pid == -1; goscape
+// broadens it because a negative index panics in Go.)
 func (b *Buf) RemovePlayer(pid int32) {
 	if pid < 0 || int(pid) >= len(b.players) {
 		return
 	}
-	p := b.players[pid]
-	if p == nil {
-		return
-	}
-	// Step 1: remove from zoneMap.
-	pos := coordgrid.UnpackCoord(p.Coord)
-	b.zoneMap.Zone(pos.X, pos.Level, pos.Z).RemovePlayer(pid)
-	// Step 2: decrement observer counts for tracked npcs.
-	for _, nid := range p.Build.Npcs.Iter() {
-		if int(nid) >= len(b.npcs) {
-			continue
+	if p := b.players[pid]; p != nil {
+		pos := coordgrid.UnpackCoord(p.Coord)
+		b.zoneMap.Zone(pos.X, pos.Level, pos.Z).RemovePlayer(pid)
+		for _, nid := range p.Build.Npcs.Iter() {
+			if n := b.npcs[nid]; n != nil {
+				n.Observers = max(n.Observers-1, 0)
+			}
 		}
-		n := b.npcs[nid]
-		if n != nil && n.Observers > 0 {
-			n.Observers--
-		}
+		p.Build.Cleanup()
 	}
-	// Step 3: cleanup BuildArea.
-	p.Build.Cleanup()
-	// Step 4 deferred to NAI-30.
-	// Step 5: nil the slot.
+
+	b.playerRenderer.removePermanent(pid)
 	b.players[pid] = nil
 }
 
@@ -107,54 +88,43 @@ func (b *Buf) AddNpc(nid, ntype int32) {
 	b.npcs[nid] = newNpc(nid, ntype)
 }
 
-// RemoveNpc unregisters nid. Steps (mirroring upstream remove_npc at
-// lib.rs:313-324):
-//  1. Remove nid from the zoneMap zone at the npc's last coord
-//  2. (NAI-30) NPC_RENDERER.removePermanent(nid) — skipped here
-//  3. Set slot[nid] = nil
+// RemoveNpc unregisters nid: it leaves its zone and its renderer state is
+// cleared. TS removeNpc (rsbuf/index.ts:270-281). Observers still tracking
+// it drop it on their next NPC_INFO.
 //
-// No-op if nid < 0, nid >= 8192, or slot[nid] is nil. (Upstream guards
-// nid == -1; goscape broadens to nid < 0 for slice safety.)
+// No-op if nid < 0 or nid >= 8192. (TS guards only nid == -1.)
 func (b *Buf) RemoveNpc(nid int32) {
 	if nid < 0 || int(nid) >= len(b.npcs) {
 		return
 	}
-	n := b.npcs[nid]
-	if n == nil {
-		return
+	if n := b.npcs[nid]; n != nil {
+		pos := coordgrid.UnpackCoord(n.Coord)
+		b.zoneMap.Zone(pos.X, pos.Level, pos.Z).RemoveNpc(nid)
 	}
-	// Step 1: remove nid from zoneMap.
-	pos := coordgrid.UnpackCoord(n.Coord)
-	b.zoneMap.Zone(pos.X, pos.Level, pos.Z).RemoveNpc(nid)
-	// Step 2 deferred to NAI-30.
-	// Step 3: nil the slot.
+	b.npcRenderer.removePermanent(nid)
 	b.npcs[nid] = nil
 }
 
-// ComputePlayer writes ALL per-tick state for pid in one call. Mirrors
-// upstream compute_player at lib.rs:39-153. Argument order matches
-// upstream verbatim except pid is promoted to position 0 (Go method-
-// receiver convention; upstream places pid at param 6 — lib.rs:46).
+// ComputePlayer records pid's state for this tick and encodes the payloads
+// its masks call for. TS computePlayer (rsbuf/index.ts:23-126). The
+// arguments are TS's, with pid moved to the front and staffModLevel added
+// (see PlayerInfo.writePlayers).
 //
-// Side effects:
-//  1. If new coord crosses a zone boundary OR changes level (vs the
-//     player's previous Coord): zoneMap.Zone(old).RemovePlayer(pid)
-//     then zoneMap.Zone(new).AddPlayer(pid). Same-zone moves skip this
-//     step (matches upstream lib.rs:115's zone-bound check).
-//  2. Write all 35+ fields onto players[pid].
-//  3. (NAI-30) PLAYER_RENDERER.compute_info(player) — skipped here.
-//  4. Push pid onto playerGrid[player.Coord] (tile-keyed; unconditional;
-//     mirrors upstream lib.rs:151).
+//  1. If the player changed zone or level, it moves between zone sets
+//     (index.ts:82-85).
+//  2. Its state is overwritten (index.ts:87-116).
+//  3. The player renderer computes its info (index.ts:118).
+//  4. Its pid is pushed onto the tile grid (index.ts:120-125).
 //
-// No-op if pid < 0, pid >= 2048, or slot[pid] is nil. (Upstream guards
-// pid == -1; goscape broadens to pid < 0 for slice safety.)
+// No-op if pid < 0, pid >= 2048, or the slot is empty. (TS guards
+// pid == -1.)
 //
-// Sub-struct construction:
-//   - say *string is stored verbatim (nil = no say this tick).
-//   - message []byte: nil produces Chat=nil; non-nil produces Chat with
-//     {bytes, color, effect, ignored}.
-//   - exactStartX < 0 produces ExactMove=nil; otherwise a populated
-//     ExactMove. Mirrors upstream lib.rs:90-103.
+// Two arguments carry "absent" differently from TS, where say is a string
+// or null and message a Uint8Array or null. A Go caller with empty text or
+// an empty chat message naturally passes nil, which TS would treat as "no
+// payload" while the mask still names one. So when masks carries SAY or
+// CHAT and the argument is nil, it is taken as empty rather than absent,
+// which is what an empty string or array does in TS.
 func (b *Buf) ComputePlayer(
 	pid int32,
 	x, level, z int,
@@ -224,10 +194,13 @@ func (b *Buf) ComputePlayer(
 	p.AnimID = animID
 	p.AnimDelay = animDelay
 	p.Say = say
+	if say == nil && masks&MaskSay != 0 {
+		p.Say = new("")
+	}
 
-	// Sub-struct construction: Chat from message bytes; ExactMove from
-	// the exact-move 7-tuple (sentinel exactStartX < 0 = no exact move).
-	if message != nil {
+	// index.ts:79-80: a Chat when there is a message, an ExactMove unless
+	// exactStartX is the -1 sentinel.
+	if message != nil || masks&MaskChat != 0 {
 		p.Chat = &Chat{
 			Bytes:   message,
 			Color:   color,
@@ -242,7 +215,7 @@ func (b *Buf) ComputePlayer(
 	p.GraphicHeight = graphicHeight
 	p.GraphicDelay = graphicDelay
 
-	if exactStartX >= 0 {
+	if exactStartX != -1 {
 		p.ExactMove = &ExactMove{
 			StartX: exactStartX, StartZ: exactStartZ,
 			EndX: exactEndX, EndZ: exactEndZ,
@@ -253,18 +226,10 @@ func (b *Buf) ComputePlayer(
 		p.ExactMove = nil
 	}
 
-	// Step 3 deferred to NAI-30/31 (renderer compute_info).
+	b.playerRenderer.computeInfo(p)
 
-	// Step 4: unconditional playerGrid push (mirrors lib.rs:151).
-	//
-	// Arc 18 NEW-E: preallocate bucket on first-insert with capacity
-	// playerGridBucketCap (expected players per tile). The hot path
-	// is ~2000 appends/tick across all tiles; cleanup() clears entries
-	// each tick so buckets are recreated rather than reused. A nonzero
-	// initial capacity eliminates the first 3 grow-reallocs (1→2→4→8)
-	// for any tile with >1 occupant — the common case at banks / spawn
-	// points / mass events. Tiles with a single occupant pay one
-	// 32-byte overallocation; the trade is favorable vs the alloc churn.
+	// The grid is rebuilt every tick (Cleanup empties it), so a bucket is
+	// allocated with room for a crowded tile up front.
 	key := uint32(newCoord)
 	bucket, ok := b.playerGrid[key]
 	if !ok {
@@ -278,27 +243,14 @@ func (b *Buf) ComputePlayer(
 // Arc 18 NEW-E.
 const playerGridBucketCap = 8
 
-// ComputeNpc writes ALL per-tick state for nid in one call. Mirrors
-// upstream compute_npc at lib.rs:217-281. Argument order matches
-// upstream verbatim except nid/ntype are promoted to positions 0/1
-// (Go method-receiver convention + symmetry with ComputePlayer;
-// upstream places (x, y, z) at positions 0-2 and nid/ntype at 3/4 —
-// lib.rs:218-222).
+// ComputeNpc records nid's state for this tick and encodes the payloads its
+// masks call for. TS computeNpc (rsbuf/index.ts:176-248). The arguments
+// are TS's, with nid and ntype moved to the front.
 //
-// Side effects:
-//  1. If new coord crosses a zone boundary OR changes level: zoneMap
-//     remove+add (mirrors lib.rs:251).
-//  2. Write 22 fields onto npcs[nid] (note: ntype is overwritten —
-//     mirrors upstream lib.rs:256).
-//  3. (NAI-30) NPC_RENDERER.compute_info(npc) — skipped here.
+// No-op if nid < 0, nid >= 8192, ntype < 0, or the slot is empty. (TS
+// guards nid == -1 || ntype == -1.)
 //
-// No-op if nid < 0, nid >= 8192, ntype < 0, or slot[nid] is nil.
-// (Upstream guards nid == -1 || ntype == -1; goscape broadens to <0
-// for slice safety.)
-//
-// Note: NPCs do NOT update playerGrid (matches upstream — the
-// tile-keyed grid is player-only). NPCs are spatially indexed only
-// via zoneMap.zones[k].npcs.
+// A nil say with SAY in masks is taken as empty text; see ComputePlayer.
 func (b *Buf) ComputeNpc(
 	nid, ntype int32,
 	x, level, z int,
@@ -354,22 +306,24 @@ func (b *Buf) ComputeNpc(
 	n.AnimID = animID
 	n.AnimDelay = animDelay
 	n.Say = say
+	if say == nil && masks&NpcMaskSay != 0 {
+		n.Say = new("")
+	}
 	n.GraphicID = graphicID
 	n.GraphicHeight = graphicHeight
 	n.GraphicDelay = graphicDelay
 
-	// Step 3 (renderer compute_info) deferred to NAI-30/31.
+	b.npcRenderer.computeInfo(n)
 }
 
-// Cleanup resets the tile-keyed playerGrid and calls cleanup() on every
-// populated Player + Npc. Called once per tick at end-of-tick (after
-// info encoding completes). Mirrors upstream cleanup at lib.rs:348-363.
-//
-// (NAI-30) PLAYER_RENDERER.removeTemporary + NPC_RENDERER.removeTemporary
-// at lib.rs:351-352 are skipped here pending NAI-31 renderer port.
+// Cleanup ends the tick: the tile grid and every per-tick payload are
+// dropped and each player and npc is reset to its idle state. TS cleanup
+// (rsbuf/index.ts:297-308).
 func (b *Buf) Cleanup() {
-	// Clear playerGrid (tile-keyed; rebuilt fresh each tick).
 	clear(b.playerGrid)
+	b.playerRenderer.removeTemporary()
+	b.npcRenderer.removeTemporary()
+
 	for _, p := range b.players {
 		if p != nil {
 			p.cleanup()
