@@ -160,8 +160,6 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: redirect / to rs2.cgi?
-
 	// public/ static-file fallback — mirrors web.ts:114-119.
 	// http.Dir handles path-traversal safety (rejects ".." escape and absolute
 	// paths via cleaning + filepath.Join scoped to the root).

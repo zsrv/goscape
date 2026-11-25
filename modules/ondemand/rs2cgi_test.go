@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -224,5 +226,80 @@ func TestRs2CgiTryParseIntFallback(t *testing.T) {
 	body, _ := io.ReadAll(rr.Body)
 	if !strings.Contains(string(body), "new Client( 10 ,  0 ,  true )") {
 		t.Errorf("expected lowmem fallback to 0; body=%s", body)
+	}
+}
+
+// TestRs2CgiPagesAre789x532 pins the game area size of both client pages
+// against Engine-TS @e1dea19f: view/client.ejs draws a 789x532 canvas
+// (`<canvas id="canvas" width="789" height="532">`, the canvas CSS rule with
+// its `image-rendering: pixelated`, and the size selector's arithmetic) and
+// view/java.ejs embeds the applet at `width=789 height=532`, loading
+// loader.jar / loader.class. The 765x503 page, its max-width line and the
+// rs2client.jar applet belong to later pins.
+func TestRs2CgiPagesAre789x532(t *testing.T) {
+	a := &OnDemand{log: discardLogger(), cfg: Config{NodeID: 10, Members: true, Debug: true, Port: 43594}}
+	page := func(query string) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/rs2.cgi"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /rs2.cgi%s: status %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+
+	client := page("")
+	for _, want := range []string{
+		`<canvas id="canvas" width="789" height="532">`,
+		"width: 789px;",
+		"height: 532px;",
+		"image-rendering: pixelated;",
+		"canvas.style.width = (789 * parseInt(size)) + 'px';",
+		"canvas.style.height = (532 * parseInt(size)) + 'px';",
+	} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client page missing %q", want)
+		}
+	}
+	java := page("?plugin=1")
+	if want := "<applet name=app width=789 height=532 archive=loader.jar code=loader.class MAYSCRIPT>"; !strings.Contains(java, want) {
+		t.Errorf("java page missing %q", want)
+	}
+	for name, body := range map[string]string{"client": client, "java": java} {
+		for _, later := range []string{"765", "503", "rs2client.jar", "let maxWidth"} {
+			if strings.Contains(body, later) {
+				t.Errorf("%s page mentions %s, which is a later pin's", name, later)
+			}
+		}
+	}
+}
+
+// TestRs2CgiTemplatesMatchReferenceViews compares the embedded templates
+// with view/client.ejs and view/java.ejs of an Engine-TS checkout at this
+// pin (GOSCAPE_REF225_DIR, the engine directory): after rewriting the EJS
+// substitutions the way templates.go describes, the files must be equal.
+// Skipped when the reference checkout is not available.
+func TestRs2CgiTemplatesMatchReferenceViews(t *testing.T) {
+	ref := os.Getenv("GOSCAPE_REF225_DIR")
+	if ref == "" {
+		t.Skip("GOSCAPE_REF225_DIR not set")
+	}
+	subst := strings.NewReplacer(
+		"<%= nodeid %>", "{{.NodeID}}",
+		"<%= lowmem %>", "{{.Lowmem}}",
+		"<%= members %>", "{{.Members}}",
+		"<%= portoff %>", "{{.Portoff}}",
+	)
+	for view, tmpl := range map[string]string{"client.ejs": "templates/client.html", "java.ejs": "templates/java.html"} {
+		want, err := os.ReadFile(filepath.Join(ref, "view", view))
+		if err != nil {
+			t.Skipf("reference view unavailable: %v", err)
+		}
+		got, err := templatesFS.ReadFile(tmpl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if subst.Replace(string(want)) != string(got) {
+			t.Errorf("%s differs from view/%s beyond the EJS substitutions", tmpl, view)
+		}
 	}
 }
