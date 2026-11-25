@@ -43,6 +43,39 @@ type BinaryScriptWriter struct {
 	SourceRoots []string
 
 	ctx *BinaryScriptWriterContext // set per Write() call
+
+	// err is the first error met while writing the current script (see
+	// resolveSwitchKey); Write returns it instead of emitting the script.
+	err error
+}
+
+// UnsupportedSwitchKeyError is what the compiler this pin runs,
+// @lostcityrs/runescript 0.9.4, throws for a switch case key its binary
+// writer has no encoding for — in practice a boolean, from `case true :` /
+// `case false :` in a switch_boolean. Its BinaryScriptWriter.findCaseKeyValue
+// is
+//
+//	if (typeof key === 'number') return key;
+//	return this.idProvider.get(key);
+//
+// and the id provider, which knows no symbol `true`, ends in
+//
+//	throw Error(`Unable to find id for '${key}'.`);
+//
+// so CompileServerScript throws out of its write loop: run under bun over the
+// reference content plus one script with a boolean switch,
+//
+//	error: Unable to find id for 'true'.
+//	    at get ... at writeSwitch ... at write ... at compile ... at run
+//
+// with the text of whichever case is written first. Error reproduces that
+// message.
+type UnsupportedSwitchKeyError struct {
+	Key any
+}
+
+func (e *UnsupportedSwitchKeyError) Error() string {
+	return fmt.Sprintf("Unable to find id for '%v'.", e.Key)
 }
 
 // Compile-time check that BinaryScriptWriter satisfies OpcodeWriter.
@@ -55,14 +88,23 @@ func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinarySc
 
 // Write is the public entry-point: compute the lookup key, drive the
 // dispatch through writer.WriteScript, then call Finish + emit via Output.
-func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) {
+//
+// It returns an error, and emits nothing for the script, when the script
+// cannot be encoded: the one such case is an UnsupportedSwitchKeyError. The
+// caller stops there, as the thrown Error stops the TS write loop.
+func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) error {
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
+	b.err = nil
 	writer.WriteScript(b, b.ctx.BaseContext, script)
+	if b.err != nil {
+		return fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
+	}
 	data := b.ctx.Finish()
 	if b.Output != nil {
 		b.Output.OutputScript(script, data)
 	}
+	return nil
 }
 
 // relativeSourceName returns sourceName relative to the first root that
@@ -239,8 +281,15 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
-// resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
-// Numeric keys flow through; symbol keys are mapped via IdProvider.
+// resolveSwitchKey ports BinaryScriptWriter.findCaseKeyValue. Numeric keys
+// flow through; symbol keys are mapped via IdProvider.
+//
+// A boolean key has no encoding in the compiler this pin runs (see
+// UnsupportedSwitchKeyError). It is recorded as the script's error — the
+// first one wins, as the first one is what TS throws on — and Write
+// reports it; the 0 returned here is never emitted. It used to fall through
+// to the panic below, which took the packer down instead of failing the
+// build.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
@@ -249,6 +298,11 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return v
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
+	case bool:
+		if b.err == nil {
+			b.err = &UnsupportedSwitchKeyError{Key: v}
+		}
+		return 0
 	}
 	panic(fmt.Sprintf("BinaryScriptWriter: unsupported switch key %T", key))
 }

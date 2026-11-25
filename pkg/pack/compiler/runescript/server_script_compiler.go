@@ -107,7 +107,10 @@ func (c *ServerScriptCompiler) Run(ext string) error {
 		return nil // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE early-return
 	}
 
-	c.writePhase(scripts)
+	if err := c.writePhase(scripts); err != nil {
+		// The sink is not closed: nothing is written to disk. See writePhase.
+		return err
+	}
 
 	if closer, ok := c.Writer.(io.Closer); ok {
 		return closer.Close()
@@ -291,13 +294,28 @@ func (c *ServerScriptCompiler) collectOverlayInterfaces() []string {
 // writePhase writes every emitted script through BinaryWriter, skipping any
 // script whose source path is under an ExcludePaths entry. Mirrors TS
 // ScriptCompiler.write L450-465.
-func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) {
+//
+// It stops at the first script the writer cannot encode and returns that
+// error (a boolean switch case key; see UnsupportedSwitchKeyError), which
+// fails the build.
+//
+// Nothing is written to disk in that case, as in TS: ScriptCompiler.run is
+// `this.compile(ext); if ("close" in this.scriptWriter) this.scriptWriter
+// .close()`, the Jag sink writes script.dat / script.idx in close(), and the
+// throw leaves run() before it. (Run under bun: after the failed build the
+// files in data/pack/server are untouched; after a good one both are
+// rewritten.) The caller returns before Close for the same effect. The error
+// is prefixed with the script and file, which the TS message does not name.
+func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) error {
 	for _, s := range scripts {
 		if c.isExcluded(s.SourceName) {
 			continue
 		}
-		c.BinaryWriter.Write(s)
+		if err := c.BinaryWriter.Write(s); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
 	}
+	return nil
 }
 
 // isExcluded reports whether sourceName lives under any ExcludePaths entry.
