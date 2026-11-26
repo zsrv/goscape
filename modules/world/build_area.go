@@ -28,8 +28,14 @@ type buildArea struct {
 	player      *Player
 	loadedZones map[int]bool
 	activeZones map[int]bool
-	mapsquares  map[uint16]bool
-	lastBuild   int
+	// activeZoneOrder lists activeZones in the order rebuildZones added
+	// them. TS's activeZones is a Set, which iterates in insertion order
+	// (NetworkPlayer.updateZones, NetworkPlayer.ts:333 @3c16994c); a Go map
+	// does not, so the zones' packets used to leave in a different order
+	// every tick. Read it through activeZoneList().
+	activeZoneOrder []int
+	mapsquares      map[uint16]bool
+	lastBuild       int
 }
 
 // newBuildArea constructs a fresh buildArea bound to the given player.
@@ -53,6 +59,7 @@ func newBuildArea(p *Player) *buildArea {
 func (b *buildArea) clear(reconnecting bool) {
 	if !reconnecting {
 		b.activeZones = map[int]bool{}
+		b.activeZoneOrder = b.activeZoneOrder[:0]
 		b.loadedZones = map[int]bool{}
 		b.mapsquares = map[uint16]bool{}
 	}
@@ -72,6 +79,7 @@ func (b *buildArea) clear(reconnecting bool) {
 func (b *buildArea) rebuildZones() {
 	p := b.player
 	b.activeZones = map[int]bool{}
+	b.activeZoneOrder = b.activeZoneOrder[:0]
 	centerX := p.x >> 3
 	centerZ := p.z >> 3
 	originZoneX := p.originX >> 3
@@ -88,7 +96,11 @@ func (b *buildArea) rebuildZones() {
 			if x < 0 || z < 0 { // (goscape defensive; TS skips this check)
 				continue
 			}
-			b.activeZones[coordgrid.ZoneIndex(x<<3, z<<3, p.level)] = true
+			idx := coordgrid.ZoneIndex(x<<3, z<<3, p.level)
+			if !b.activeZones[idx] {
+				b.activeZones[idx] = true
+				b.activeZoneOrder = append(b.activeZoneOrder, idx)
+			}
 		}
 	}
 }
@@ -199,4 +211,18 @@ func (b *buildArea) rebuildNormal() {
 	b.rebuildScenery(p.client.server.currentTick)
 	p.reconnecting = false
 	sendRebuildNormal(p)
+}
+
+// activeZoneList returns the active zones in TS Set order (see
+// activeZoneOrder). Should the map have been written directly — test
+// fixtures do — the order is rebuilt from it in ascending zone index.
+func (b *buildArea) activeZoneList() []int {
+	if len(b.activeZoneOrder) != len(b.activeZones) {
+		b.activeZoneOrder = b.activeZoneOrder[:0]
+		for idx := range b.activeZones {
+			b.activeZoneOrder = append(b.activeZoneOrder, idx)
+		}
+		slices.Sort(b.activeZoneOrder)
+	}
+	return b.activeZoneOrder
 }
