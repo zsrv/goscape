@@ -9,7 +9,7 @@ import (
 // payload, writes the result as an OpNpcInfo packet.
 func (p *Player) updateNpcs() {
 	s := p.client.server
-	if s == nil || s.rsbuf == nil || s.renderer == nil {
+	if s == nil || s.rsbuf == nil {
 		return
 	}
 	// TS NetworkPlayer.updateNpcs (NetworkPlayer.ts:317-319 @3c16994c).

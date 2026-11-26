@@ -7,7 +7,6 @@ import (
 	"github.com/zsrv/goscape/pkg/gamemap"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -111,7 +110,6 @@ func TestTilePositionEnvelopeCarriesOrigin(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	a := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 	s.processInfo()

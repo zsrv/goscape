@@ -21,7 +21,7 @@ import (
 // distance or a level change.
 func (p *Player) updatePlayers() {
 	s := p.client.server
-	if s == nil || s.rsbuf == nil || s.renderer == nil {
+	if s == nil || s.rsbuf == nil {
 		return
 	}
 	dx, dz, rebuild := p.infoDelta()
