@@ -26,7 +26,7 @@ func (s *Server) playerInWorldByUsername(username string) *Player {
 	}
 	s.playersMu.RLock()
 	defer s.playersMu.RUnlock()
-	for _, other := range s.playerLoop {
+	for other := range s.playerLoop.all() {
 		if other.username == username {
 			return other
 		}

@@ -33,7 +33,7 @@ func newRebuildCheatFixture(t *testing.T) *rebuildCheatFixture {
 		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 		p.slot = slot
 		f.s.players[slot] = p
-		f.s.playerLoop = append(f.s.playerLoop, p)
+		f.s.addToLoop(p)
 		f.conns[p] = conn
 		return p
 	}

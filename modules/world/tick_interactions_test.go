@@ -31,7 +31,7 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	p1.x, p1.z, p1.level = 100, 100, 0
 	p1.SetInteraction(InteractionEngine, npc1, 1, -1)
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p1)
+	s.addToLoop(p1)
 	s.playersMu.Unlock()
 
 	// Player 2: adjacent to npc2 at slot 2
@@ -46,7 +46,7 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	p2.x, p2.z, p2.level = 199, 200, 0
 	p2.SetInteraction(InteractionEngine, npc2, 1, -1)
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p2)
+	s.addToLoop(p2)
 	s.playersMu.Unlock()
 
 	// Drain both conns before calling processInteractions (avoids net.Pipe deadlock).
@@ -93,7 +93,7 @@ func TestProcessInteractionsNoTargetNoOp(t *testing.T) {
 	p.x, p.z, p.level = 100, 100, 0
 	// No target set.
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	s.playersMu.Unlock()
 
 	drain := drainConn(t, cc)

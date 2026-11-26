@@ -1,6 +1,7 @@
 package world
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ import (
 func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
 	s := &Server{}
 	for range 128 {
-		s.playerLoop = append(s.playerLoop, &Player{})
+		s.addToLoop(&Player{})
 	}
 
 	// Warm the scratch to steady state.
@@ -31,21 +32,21 @@ func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
 
 // TestSnapshotPlayersCopiesAndDecouples pins the semantic the passes rely
 // on: the snapshot reflects playerLoop at call time and stays stable while
-// the live slice mutates mid-iteration (processLogouts splices players out
-// of playerLoop while ranging the snapshot).
+// the live table mutates mid-iteration (processLogouts unlinks players from
+// playerLoop while ranging the snapshot).
 func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 	a, b, c := &Player{}, &Player{}, &Player{}
-	s := &Server{playerLoop: []*Player{a, b, c}}
+	s := &Server{playerLoop: loopOf(a, b, c)}
 
 	snap := s.snapshotPlayers()
 	if len(snap) != 3 || snap[0] != a || snap[1] != b || snap[2] != c {
 		t.Fatalf("snapshot does not mirror playerLoop order/content")
 	}
 
-	// Splice b out of the live slice (what removePlayerInternal does).
-	s.playerLoop = append(s.playerLoop[:1], s.playerLoop[2:]...)
+	// Unlink b from the live table (what removePlayerInternal does).
+	s.playerLoop.unlink(b)
 	if len(snap) != 3 || snap[0] != a || snap[1] != b || snap[2] != c {
-		t.Errorf("snapshot mutated by live-slice splice; want stable copy")
+		t.Errorf("snapshot mutated by the unlink; want stable copy")
 	}
 
 	// The next snapshot reflects the new state.
@@ -62,11 +63,13 @@ func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 func TestSnapshotPlayersClearsStaleTail(t *testing.T) {
 	s := &Server{}
 	for range 8 {
-		s.playerLoop = append(s.playerLoop, &Player{})
+		s.addToLoop(&Player{})
 	}
-	s.snapshotPlayers() // scratch now holds 8 player pointers
+	players := slices.Clone(s.snapshotPlayers()) // scratch now holds 8 player pointers
 
-	s.playerLoop = s.playerLoop[:2] // 6 players "log out"
+	for _, p := range players[2:] { // 6 players "log out"
+		s.playerLoop.unlink(p)
+	}
 	s.snapshotPlayers()
 
 	scratch := s.playerScratch[:cap(s.playerScratch)]
@@ -84,7 +87,7 @@ func BenchmarkSnapshotPlayers(b *testing.B) {
 		b.Run(map[int]string{50: "players50", 500: "players500"}[n], func(b *testing.B) {
 			s := &Server{}
 			for range n {
-				s.playerLoop = append(s.playerLoop, &Player{})
+				s.addToLoop(&Player{})
 			}
 			b.ReportAllocs()
 			for b.Loop() {

@@ -96,7 +96,7 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 	// composeUID output) failed every p_finduid call after the int32-cast
 	// PushInt fix landed.
 	target := int32(uid)
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if p == nil || !p.active {
 			continue
 		}
@@ -117,7 +117,7 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 // username37 (base37-encoded) but the inputs to this lookup are
 // already strings in goscape's call sites.
 func (s *Server) LookupPlayerByUsername(name string) *Player {
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if p == nil || !p.active {
 			continue
 		}

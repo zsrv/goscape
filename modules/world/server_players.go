@@ -25,6 +25,34 @@ var errWorldFull = errors.New("world full")
 // would be read by every observer as end-of-list.
 const playerSlotLimit = 2047
 
+// loginLoopKey is the playerLoop key a player logging in is given — the
+// last thing TS processLogins decides before it fills the slot (World.ts:
+// 902-932 @e1dea19f):
+//
+//	if (isClientConnected(player)) {
+//	    ...
+//	    const remote = player.client.remoteAddress;
+//	    ... this.playerLoop.add(BigInt(bucket), player);   // see playerLoopKey
+//	} else {
+//	    // 127.0.0.1
+//	    this.playerLoop.add(2130706433n, player);
+//	}
+//
+// A player whose socket has already closed when the login is processed is
+// not connected and gets the 127.0.0.1 key, whatever address it had. The key
+// is not looked at again: a reconnect hands the player a new client and
+// leaves them where they are in the loop (World.ts:833-864).
+func (s *Server) loginLoopKey(p *Player) int64 {
+	if !isClientConnected(p) || p.client.conn == nil {
+		return playerLoopHeadlessKey
+	}
+	addr := p.client.conn.RemoteAddr()
+	if addr == nil {
+		return playerLoopHeadlessKey
+	}
+	return playerLoopKey(addr.String())
+}
+
 func (s *Server) addPlayer(p *Player) error {
 	s.playersMu.Lock()
 	defer s.playersMu.Unlock()
@@ -34,7 +62,7 @@ func (s *Server) addPlayer(p *Player) error {
 			p.slot = i
 			p.uid = composeUID(p.username37, p.slot) // NAI-113: TS World.ts:937
 			s.players[i] = p
-			s.playerLoop = append(s.playerLoop, p)
+			s.playerLoop.add(s.loginLoopKey(p), p)
 			p.active = true
 			// Seed the default-south orientation now that p.x/p.z are set, so
 			// the always-forced FACE_COORD low-def orients a freshly-logged-in
@@ -196,12 +224,8 @@ func (s *Server) removePlayerInternal(p *Player) {
 		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, false)
 	}
 
-	for i, lp := range s.playerLoop {
-		if lp == p {
-			s.playerLoop = append(s.playerLoop[:i], s.playerLoop[i+1:]...)
-			break
-		}
-	}
+	// World.ts:1600 `player.unlink();`
+	s.playerLoop.unlink(p)
 }
 
 // logoutSaveAttempts bounds sendPlayerLogoutWithRetry's retry loop
@@ -345,8 +369,7 @@ const playerSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
 // operator stops the server lost all progress since the last autosave.
 func (s *Server) saveAllOnShutdown() {
 	s.playersMu.RLock()
-	players := make([]*Player, len(s.playerLoop))
-	copy(players, s.playerLoop)
+	players := s.playerLoop.appendAll(nil)
 	s.playersMu.RUnlock()
 	for _, p := range players {
 		if p != nil && p.username != "" {
@@ -386,7 +409,7 @@ func (s *Server) autosavePlayers() {
 	if s.loginClient == nil {
 		return
 	}
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if p == nil || p.username == "" {
 			continue
 		}
@@ -420,10 +443,9 @@ func (s *Server) crashSavePlayers(saveFn func(*Player) []byte) {
 	if s.loginClient == nil {
 		return
 	}
-	// rev-225 iterates s.playerLoop (the tick-goroutine-owned live slice)
-	// exactly as autosavePlayers above does; later revisions range a
-	// PlayerList iterator instead.
-	for _, p := range s.playerLoop {
+	// Iterates s.playerLoop (tick-goroutine-owned) exactly as
+	// autosavePlayers above does.
+	for p := range s.playerLoop.all() {
 		if p == nil {
 			continue
 		}

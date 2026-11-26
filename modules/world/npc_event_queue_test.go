@@ -719,7 +719,7 @@ func newLoggingOutPlayer(t *testing.T, s *Server) *Player {
 }
 
 func playerInLoop(s *Server, p *Player) bool {
-	return slices.Contains(s.playerLoop, p)
+	return slices.Contains(s.playerLoop.appendAll(nil), p)
 }
 
 // TestProcessLogouts_NonDiscardableQueueBlocks pins H5: a logging-out player

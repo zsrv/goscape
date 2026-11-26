@@ -216,8 +216,12 @@ func (s *Server) tickOnce() {
 }
 
 // snapshotPlayers returns a stable copy of s.playerLoop for one tick pass
-// to iterate: passes like processLogouts splice players out of the live
-// slice mid-iteration, so ranging playerLoop directly would skip entries.
+// to iterate, in TS's processing order (playerLoopTable.all: bucket by
+// bucket, login order within a bucket). Passes like processLogouts unlink
+// the player they are visiting, which shifts that bucket under a live
+// range; TS's iterator copes by reading `next` before it yields
+// (HashTable.ts:54-55 @e1dea19f), and visits the same players in the same
+// order as this copy.
 //
 // The copy lands in s.playerScratch, reused across passes — pre-PERF-1
 // each of the 13 passes allocated a fresh slice, ~13 allocs/tick scaling
@@ -227,7 +231,7 @@ func (s *Server) tickOnce() {
 func (s *Server) snapshotPlayers() []*Player {
 	s.playersMu.RLock()
 	prev := len(s.playerScratch)
-	s.playerScratch = append(s.playerScratch[:0], s.playerLoop...)
+	s.playerScratch = s.playerLoop.appendAll(s.playerScratch[:0])
 	s.playersMu.RUnlock()
 	// Nil any tail left over from a previous, larger snapshot so departed
 	// players aren't pinned by the scratch's spare capacity. Invariant:

@@ -99,6 +99,11 @@ type Player struct {
 	// === network (from sub-spec 1) ===
 	slot   int
 	client *client
+	// loopBucket is 1 + the index of this player's bucket in
+	// Server.playerLoop, 0 while the player is not in the loop. It stands in
+	// for the TS Linkable prev/next links (Linkable.ts:3-5 @e1dea19f) and is
+	// written only by playerLoopTable.add and unlink.
+	loopBucket int
 
 	// === identity ===
 	username      string

@@ -136,7 +136,7 @@ func queueTestPlayer(t *testing.T, run func(s *Server, p *Player, f *script.Scri
 	p.client.server = s
 	p.slot = 1
 	s.players[1] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	fired := &[]string{}
 	s.runScriptFn = func(f *script.ScriptFile, _ script.ActivePlayer, _ any, _ script.ServerTriggerType, _ bool, _ []int, _ []string) {
 		*fired = append(*fired, f.Name)

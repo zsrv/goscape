@@ -14,7 +14,7 @@ func (p *Player) Hash64() int { return int(p.username37) }
 func (s *Server) LookupPlayerByHash64(hash64 int) script.ActivePlayer {
 	s.playersMu.RLock()
 	defer s.playersMu.RUnlock()
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if int(p.username37) == hash64 {
 			return p
 		}

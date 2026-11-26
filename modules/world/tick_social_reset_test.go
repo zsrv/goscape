@@ -11,7 +11,7 @@ func TestProcessCleanupResetsSocialFlags(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	s.playersMu.Unlock()
 
 	p.socialProtect = true
@@ -34,7 +34,7 @@ func TestProcessCleanupPreservesStaffModLevel(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	s.playersMu.Unlock()
 
 	p.staffModLevel = 2

@@ -40,7 +40,7 @@ func TestResolveListenerInvPlayerSourceMatch(t *testing.T) {
 		},
 	}
 	s.players[target.slot] = target
-	s.playerLoop = append(s.playerLoop, target)
+	s.addToLoop(target)
 	want := target.invs[42]
 
 	got := resolveListenerInv(s, InventoryListener{Type: 42, Source: 98765})
@@ -80,7 +80,7 @@ func TestResolveListenerInvPlayerSourceNullInv(t *testing.T) {
 		// value, so target.invs[42] is nil.
 	}
 	s.players[target.slot] = target
-	s.playerLoop = append(s.playerLoop, target)
+	s.addToLoop(target)
 
 	got := resolveListenerInv(s, InventoryListener{Type: 42, Source: 98765})
 

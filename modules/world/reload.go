@@ -190,7 +190,7 @@ func (s *Server) Reload(clearInvs bool) error {
 
 	// ─── Step 4: clearInvs reconcile ───
 	if clearInvs {
-		s.invs = reconcileInvs(s.players[:], s.invTypes)
+		s.invs = reconcileInvs(s.playerLoop.appendAll(nil), s.invTypes)
 	}
 
 	// ─── Step 5: load post-inv configs ───

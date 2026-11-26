@@ -571,7 +571,7 @@ func TestProcessValidateDistanceWalked_ExactMoveGate(t *testing.T) {
 	exact.lastTickX, exact.lastTickZ, exact.lastLevel = 3200, 3194, 0 // 6 tiles
 	exact.masks |= MaskExactMove
 
-	s.playerLoop = append(s.playerLoop, moved, exact)
+	s.addToLoop(moved, exact)
 	s.processValidateDistanceWalked()
 
 	if !moved.jump {

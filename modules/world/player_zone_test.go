@@ -27,7 +27,7 @@ func newZoneTestPlayer(t *testing.T, s *Server, slot, x, z, level int) (*Player,
 	_ = p.buildArea.rebuildScenery(0)
 	p.buildArea.rebuildZones()
 	s.players[slot] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	return p, cc
 }
 

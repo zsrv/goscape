@@ -37,7 +37,7 @@ func newInvListenerTestPlayer(t *testing.T, s *Server, slot int) (*Player, net.C
 	p.active = true
 	p.invs = map[int]*inventory.Inventory{}
 	s.players[slot] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	return p, cc
 }
 

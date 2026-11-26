@@ -422,8 +422,8 @@ func TestAddPlayerAssignsSlot(t *testing.T) {
 	if s.players[p.slot] != p {
 		t.Error("players[slot] should point to p")
 	}
-	if len(s.playerLoop) != 1 {
-		t.Errorf("playerLoop len: got %d, want 1", len(s.playerLoop))
+	if s.playerLoop.len() != 1 {
+		t.Errorf("playerLoop len: got %d, want 1", s.playerLoop.len())
 	}
 }
 
@@ -440,8 +440,8 @@ func TestRemovePlayerClearsSlot(t *testing.T) {
 	if s.players[slot] != nil {
 		t.Error("players[slot] should be nil after remove")
 	}
-	if len(s.playerLoop) != 0 {
-		t.Errorf("playerLoop len: got %d, want 0", len(s.playerLoop))
+	if s.playerLoop.len() != 0 {
+		t.Errorf("playerLoop len: got %d, want 0", s.playerLoop.len())
 	}
 }
 
@@ -520,7 +520,7 @@ func TestAddPlayerConcurrentSafety(t *testing.T) {
 
 	for range 50 {
 		s.playersMu.RLock()
-		_ = len(s.playerLoop)
+		_ = s.playerLoop.len()
 		s.playersMu.RUnlock()
 	}
 
@@ -567,7 +567,7 @@ func TestProcessLoginsDrainsNewPlayers(t *testing.T) {
 
 	s.playersMu.RLock()
 	queued := len(s.newPlayers)
-	inLoop := len(s.playerLoop)
+	inLoop := s.playerLoop.len()
 	s.playersMu.RUnlock()
 
 	if queued != 0 {
@@ -586,7 +586,7 @@ func TestProcessLoginsWorldFullRejectsCleanly(t *testing.T) {
 
 	for i := 1; i < len(s.players); i++ {
 		s.players[i] = &Player{slot: i}
-		s.playerLoop = append(s.playerLoop, s.players[i])
+		s.addToLoop(s.players[i])
 	}
 
 	c, clientConn := newTestClient(t)
@@ -633,7 +633,7 @@ func TestProcessLogoutsTimeoutMarksLoggingOut(t *testing.T) {
 		t.Error("loggingOut should be true after lastResponse timeout")
 	}
 	s.playersMu.RLock()
-	still := len(s.playerLoop)
+	still := s.playerLoop.len()
 	s.playersMu.RUnlock()
 	if still != 0 {
 		t.Errorf("playerLoop should be empty after logout, got %d", still)

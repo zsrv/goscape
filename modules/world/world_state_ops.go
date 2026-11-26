@@ -81,7 +81,7 @@ func (s *Server) drainRemovals() {
 // to every world; the target may live on a different one). Callers log
 // a miss at Debug — not Warn — to avoid log spam.
 func (s *Server) lookupPlayerByUsername37(u37 uint64) *Player {
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if p == nil || !p.active {
 			continue
 		}

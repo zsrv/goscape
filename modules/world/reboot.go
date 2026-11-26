@@ -20,7 +20,7 @@ func sendUpdateRebootTimer(p *Player, ticks int) {
 // NAI-182.
 func (s *Server) rebootTimer(duration int) {
 	s.shutdownTick = s.currentTick + duration
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if p == nil {
 			continue
 		}
@@ -80,7 +80,7 @@ func (s *Server) processShutdown() {
 	// (World.ts:752-755). goscape used to set loggingOut here instead,
 	// without the force — so during a shutdown a player in combat stayed
 	// connected and playing until their combat timer ran out.
-	for _, p := range s.playerLoop {
+	for p := range s.playerLoop.all() {
 		if isClientConnected(p) {
 			p.setCloseReason(closeReasonCodeShutdown)
 			logoutAndClose(p)
@@ -107,13 +107,12 @@ func (s *Server) processShutdown() {
 	// removePlayerOnTick → removePlayerInternal is idempotent (slot-identity
 	// guard at server.go) and is the same removal helper processLogouts
 	// itself invokes inside a range over s.playerLoop, so iterating here is
-	// safe. Snapshot the loop first: removePlayerInternal mutates
-	// s.playerLoop (splicing the removed player out), so ranging the live
-	// slice while removing would skip entries.
+	// safe. Snapshot the loop first: removePlayerInternal unlinks the
+	// removed player from its bucket, so ranging the live table while
+	// removing would skip entries.
 	if duration >= 1024 {
 		s.playersMu.RLock()
-		stuck := make([]*Player, len(s.playerLoop))
-		copy(stuck, s.playerLoop)
+		stuck := s.playerLoop.appendAll(nil)
 		s.playersMu.RUnlock()
 		for _, p := range stuck {
 			if p == nil {

@@ -107,7 +107,7 @@ func registerActivePlayer(t *testing.T, s *Server, username string, slot int) *P
 	p.username37 = jstring.ToBase37(username)
 	p.slot = slot
 	s.players[slot] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	p.active = true
 	return p
 }

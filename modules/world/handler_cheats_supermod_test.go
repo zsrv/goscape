@@ -380,7 +380,7 @@ func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
 	target.client.server = s
 	target.username = targetName
 	target.active = true
-	s.playerLoop = append(s.playerLoop, target)
+	s.addToLoop(target)
 	return target
 }
 

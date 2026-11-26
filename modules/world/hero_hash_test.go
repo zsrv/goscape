@@ -24,19 +24,19 @@ func TestHeroPoints_KeyedByAccountNotSession(t *testing.T) {
 	first.slot = 5
 	first.uid = composeUID(first.username37, first.slot)
 	s.players[5] = first
-	s.playerLoop = append(s.playerLoop, first)
+	s.addToLoop(first)
 	n.AddHeroPoints(first.Hash64(), 30)
 
 	// They log out and back in, into slot 9.
 	s.players[5] = nil
-	s.playerLoop = s.playerLoop[:0]
+	s.playerLoop.unlink(first)
 	second, _ := newTestPlayer(t)
 	second.username = "bob"
 	second.username37 = util.ToBase37("bob")
 	second.slot = 9
 	second.uid = composeUID(second.username37, second.slot)
 	s.players[9] = second
-	s.playerLoop = append(s.playerLoop, second)
+	s.addToLoop(second)
 
 	if first.uid == second.uid {
 		t.Fatal("precondition: the two sessions must have different UIDs")

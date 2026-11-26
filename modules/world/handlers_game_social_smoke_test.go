@@ -20,7 +20,7 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	rec := installRecordingBridges(s)
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	s.playersMu.Unlock()
 
 	target := util.ToBase37("bob")

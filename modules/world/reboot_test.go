@@ -64,7 +64,7 @@ func TestRebootTimer_SetsShutdownTickAndBroadcasts(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
@@ -92,7 +92,7 @@ func TestRebootTimer_DurationZero(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
@@ -149,7 +149,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.slot = 1
 	s.players[1] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	drained := drainConn(t, cc)
 
 	s.shutdownTick = s.currentTick
@@ -344,7 +344,7 @@ func TestProcessShutdown_ForceRemovesStuckPlayerAfter1024(t *testing.T) {
 	if s.players[slot] != nil {
 		t.Errorf("after 1024-tick processShutdown: s.players[%d] still set, want nil (player not force removed)", slot)
 	}
-	for _, lp := range s.playerLoop {
+	for lp := range s.playerLoop.all() {
 		if lp == p {
 			t.Errorf("after 1024-tick processShutdown: player still in playerLoop, want removed")
 		}

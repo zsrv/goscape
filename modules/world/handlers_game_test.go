@@ -389,7 +389,7 @@ func teleTestPlayer(t *testing.T) (*Player, net.Conn, *Server) {
 	p.lastTickX, p.lastTickZ, p.lastLevel = 3094, 3106, 0
 	p.slot = 1
 	s.players[1] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	p.active = true
 	if s.rsbuf != nil {
 		s.rsbuf.AddPlayer(int32(1))
@@ -1197,7 +1197,7 @@ func addOtherTestPlayer(t *testing.T, s *Server, username string, x, z, level in
 	}
 	other.slot = slot
 	s.players[slot] = other
-	s.playerLoop = append(s.playerLoop, other)
+	s.addToLoop(other)
 	other.active = true
 	if s.rsbuf != nil {
 		s.rsbuf.AddPlayer(int32(slot))
@@ -2826,7 +2826,7 @@ func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
 	p.staffModLevel = 3
 	p.slot = 1
 	s.players[1] = p
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	p.session = "sess-case"
 
 	received := drainConn(t, cc)

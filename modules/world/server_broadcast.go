@@ -23,10 +23,7 @@ import "strings"
 func (s *Server) BroadcastMes(msg string) {
 	s.playersMu.RLock()
 	defer s.playersMu.RUnlock()
-	for _, p := range s.players {
-		if p == nil {
-			continue
-		}
+	for p := range s.playerLoop.all() {
 		for segment := range strings.SplitSeq(msg, "\n") {
 			p.wrappedMessageGame(segment)
 		}

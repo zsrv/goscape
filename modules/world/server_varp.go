@@ -62,7 +62,7 @@ func (w worldVarsView) PlayerCount() int {
 		return 0
 	}
 	w.s.playersMu.RLock()
-	n := len(w.s.playerLoop)
+	n := w.s.playerLoop.len()
 	w.s.playersMu.RUnlock()
 	return n
 }

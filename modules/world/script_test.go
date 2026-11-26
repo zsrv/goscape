@@ -306,7 +306,7 @@ func TestResumeAfterDelayExpires(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	s.runScript(buildDelayScript(), p, nil, script.TriggerProc, true, nil, nil)
 	if p.activeScript == nil {
@@ -330,7 +330,7 @@ func TestResumedScriptEmitsMessageGame(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	received := drainConn(t, cc)
 	s.runScript(buildDelayScript(), p, nil, script.TriggerProc, true, nil, nil)
@@ -370,7 +370,7 @@ func TestQueueFiresAtDelayExpiry(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xAAAA, 1, nil, nil, script.QueueNormal)
@@ -410,7 +410,7 @@ func TestQueueZeroDelayFiresSameTick(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xBBBB, 0, nil, nil, script.QueueNormal)
@@ -435,7 +435,7 @@ func TestQueueMultipleEntriesPreservesOrder(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xCCC1, 0, nil, nil, script.QueueNormal)
@@ -997,7 +997,7 @@ func TestStrongQueueWaitsForCanAccessWhileDelayed(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	// Force the player into a busy (delayed) state.
 	p.delayed = true
@@ -1042,7 +1042,7 @@ func TestSetTimerFiresAfterInterval(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	// Register a timer at interval=5, starting at current tick 0.
 	p.SetTimer(0xA1, 5, nil, nil, script.TimerNormal)
@@ -1090,7 +1090,7 @@ func TestProcessPlayerTimers_NormalFiresBeforeSoftWithinTick(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	p.SetTimer(10, 1, nil, nil, script.TimerSoft)
 	p.SetTimer(20, 1, nil, nil, script.TimerNormal)
@@ -1144,7 +1144,7 @@ func TestProcessPlayers_EachPlayerFinishesTheirTurnBeforeTheNext(t *testing.T) {
 	pb, _ := newTestPlayer(t)
 	pb.client.server = s
 	pb.client.encryptor = io2.New([4]uint32{5, 6, 7, 8})
-	s.playerLoop = append(s.playerLoop, pa, pb)
+	s.addToLoop(pa, pb)
 
 	pa.SetTimer(30, 1, nil, nil, script.TimerSoft)
 	pb.SetTimer(40, 1, nil, nil, script.TimerNormal)
@@ -1185,7 +1185,7 @@ func TestSoftTimerFiresWhileDelayed(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	p.delayed = true
 	p.delayedUntil = s.currentTick + 99
 
@@ -1218,7 +1218,7 @@ func TestNormalTimerBlockedByModalThenFires(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	p.SetTimer(0xD4, 1, nil, nil, script.TimerNormal)
 	p.modalState = modalStateMain // not delayed, but a modal is open → !canAccess
@@ -1257,7 +1257,7 @@ func TestClearTimerStopsFiring(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	p.SetTimer(0xC3, 1, nil, nil, script.TimerNormal)
 	p.ClearTimer(0xC3)
@@ -1358,7 +1358,7 @@ func TestNormalQueueWaitsForIdle(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	p.delayed = true
 	p.delayedUntil = s.currentTick + 99
@@ -1623,7 +1623,7 @@ func TestProcessPlayerQueueDeliversAllArgs(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	received := drainConn(t, cc)
 	// Enqueue with 2 int args via the new parallel-slice signature.
@@ -1906,7 +1906,7 @@ func TestSuspendedThenWorldSuspendedNoDoubleFire(t *testing.T) {
 
 	// Register player so processActiveScripts iterates over it.
 	s.playersMu.Lock()
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	s.playersMu.Unlock()
 
 	// processActiveScripts must NOT re-fire: gate is Execution == Suspended only.
@@ -2067,7 +2067,7 @@ func TestTimersSuppressedWhileLoggingOut(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	p.SetTimer(0xE5, 1, nil, nil, script.TimerSoft) // soft: fires even while busy
 	p.loggingOut = true
@@ -2093,7 +2093,7 @@ func TestPreventLogoutMessageEmitted(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 
 	s.currentTick = 100
 	p.lastResponse = s.currentTick // avoid timeout force-logout
@@ -2140,7 +2140,7 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 	victim := newTestPlayerAt(t, s, 2, 3201, 3200, 0)
 	s.players[1] = attacker
 	s.players[2] = victim
-	s.playerLoop = append(s.playerLoop, attacker, victim)
+	s.addToLoop(attacker, victim)
 	attacker.active, victim.active = true, true
 
 	// `.p_delay(1);` then mes — the int operand 1 on P_DELAY is the dot.

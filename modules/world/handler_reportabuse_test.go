@@ -320,7 +320,7 @@ func reportAbuseSetupWithOnlineOffender(t *testing.T, offenderName string) (*Pla
 	offender.client.server = s
 	offender.username = offenderName
 	offender.active = true
-	s.playerLoop = append(s.playerLoop, offender)
+	s.addToLoop(offender)
 	return reporter, offender, rec
 }
 

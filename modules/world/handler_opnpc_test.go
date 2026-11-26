@@ -580,7 +580,7 @@ func TestHandleOpNpcUHappyPathWithOtherPlayerInv(t *testing.T) {
 	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
 	other.invs[93] = inv
 	s.players[2] = other
-	s.playerLoop = append(s.playerLoop, other)
+	s.addToLoop(other)
 
 	p.invListenOnCom(93, 149, 0xDEADBEEF)
 

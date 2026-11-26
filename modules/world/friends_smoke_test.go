@@ -988,7 +988,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	p.username37 = recipient
 	p.active = true
 	p.client.server = s // required: sendMessagePrivate calls server.wordenc.Filter
-	s.playerLoop = append(s.playerLoop, p)
+	s.addToLoop(p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
