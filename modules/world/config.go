@@ -75,6 +75,14 @@ type Config struct {
 	NodeProduction              bool          `yaml:"node_production"`
 	ContentWatch                bool          `yaml:"content_watch"`
 	Enable                      bool          `yaml:"enable"`
+	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
+	// build.verify / build.verifyFolder / build.verifyPack (BUILD_VERIFY,
+	// BUILD_VERIFY_FOLDER, BUILD_VERIFY_PACK in a legacy .env; all true by
+	// default, WorldConfig.ts:138-140). They govern the world's in-process
+	// pack (::rebuild and content_watch): see pkg/pack.Verify.
+	BuildVerify       bool `yaml:"build_verify"`
+	BuildVerifyFolder bool `yaml:"build_verify_folder"`
+	BuildVerifyPack   bool `yaml:"build_verify_pack"`
 }
 
 // RegisterFlagsAndApplyDefaults registers flags and applies defaults.
@@ -115,6 +123,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.RSAPrivateKeyPath, "world.rsa-private-key-path", "", "Optional PEM RSA private key (PKCS#1/PKCS#8) for login decryption, replacing the built-in default key. The client must carry the matching public key. Empty uses the built-in key.")
 	f.StringVar(&c.WordEncPath, "world.wordenc-path", "data/raw/wordenc", "Path to the wordenc jagfile (chat word-censoring filter data), resolved against the process working directory. Default is the TS-faithful hardcoded relative path; override for embedders that run from a different cwd.")
 	f.BoolVar(&c.ContentWatch, "world.content-watch", false, "Watch ContentPath subdirs and auto-trigger ::rebuild on changes (debounced 1s). Requires --world.content-path.")
+	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when a packed archive does not match the checksum pinned for the reference content, or when a transmitted config and its pack/<type>.pack disagree. Content other than the pinned reference tree needs false.")
+	f.BoolVar(&c.BuildVerifyFolder, "world.build-verify-folder", true, "Mirror of TS BUILD_VERIFY_FOLDER: the in-process pack fails when a script, config or interface file is not inside a scripts, configs or interfaces directory.")
+	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")
 	// rev-254 A4 login rate limits (TS Environment.ts:57-58 @2e3bcf43).

@@ -62,6 +62,7 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		"Preserve auto-created --out-dir on exit.")
 	stopOnError := fs.Bool("stop-on-error", false,
 		"Exit at the first failing stage (default: log and continue).")
+	verify := registerVerifyFlags(fs)
 
 	var logLevel slog.Level = slog.LevelInfo
 	fs.TextVar(&logLevel, "log.level", logLevel,
@@ -118,7 +119,7 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		effectiveDataPack = effectiveOut
 	}
 	runStart := time.Now()
-	results, err := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, logger)
+	results, err := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, verify(), logger)
 	if err != nil {
 		fmt.Fprintf(stderr, "smoke-pack: cache setup failed: %v\n", err)
 		return 3
@@ -341,7 +342,11 @@ func safeRun(fn func() error) (err error) {
 // render as SKIP because they consume the *pack.Registry it produces. When
 // refDir != "", every successful stage is also byte-diffed against the same
 // relpath under refDir; results are attached to stageResult.Diffs.
-func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, logger *slog.Logger) ([]stageResult, error) {
+//
+// verify is the build-verification settings every stage runs under, as in
+// packall.PackAll: with the defaults a stage whose output fails a check is an
+// ERR row, and a PackConfigs failure skips everything after it.
+func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) ([]stageResult, error) {
 	pack.ClearFsCache()
 
 	// Create the FileStream cache (createNew=true, matching TS PackAll.ts:43).
@@ -374,7 +379,7 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 	var reg *pack.Registry
 	var modelFlags []int
 	pcErr := safeRun(func() error {
-		reg = pack.NewPackRegistry(srcDir)
+		reg = pack.NewPackRegistry(srcDir, verify)
 		if _, err := reg.EnsureModel(); err != nil {
 			return err
 		}
@@ -414,10 +419,10 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 			return compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir)
 		}},
 		{"RunServerCompiler", func() error { return compiler.RunServerCompiler(srcDir, outDir, dataPackDir) }},
-		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache) }},
+		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache, verify) }},
 		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache) }},
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir, cache) }},
-		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache) }},
+		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache, verify) }},
 		{"Sound", func() error { return audio.PackSound(reg, srcDir, outDir, cache) }},
 		{"Graphics", func() error { return graphics.Pack(reg, srcDir, modelFlags, cache, nil) }},
 		{"Midi", func() error { return audio.PackMidi(reg, srcDir, cache) }},

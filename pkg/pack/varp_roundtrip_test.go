@@ -21,7 +21,7 @@ func TestVarpPacker_LoaderRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,7 +68,7 @@ func TestVarpPacker_LoaderRoundTrip_ProtectFalse(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,7 +100,7 @@ func TestVarpPacker_LoaderRoundTrip_ProtectDefaultsTrue(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

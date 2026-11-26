@@ -1,8 +1,10 @@
 package audio
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
@@ -35,7 +37,7 @@ func TestPackSound_BytePinned(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureSynth(); err != nil {
 		t.Fatalf("EnsureSynth: %v", err)
 	}
@@ -73,7 +75,7 @@ func TestPackSound_WritesToCache(t *testing.T) {
 	// Minimal fixture: no synth files, empty order → terminator-only sounds.dat.
 	_ = os.WriteFile(filepath.Join(src, "pack", "synth.order"), []byte(""), 0o644)
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureSynth(); err != nil {
 		t.Fatalf("EnsureSynth: %v", err)
 	}
@@ -92,5 +94,49 @@ func TestPackSound_WritesToCache(t *testing.T) {
 
 	if !fs.Has(0, 8) {
 		t.Fatal("cache(0,8) has no entry after PackSound")
+	}
+}
+
+// TestPackSound_VerifyRejectsForeignArchive pins TS sound/pack.ts:63-68
+// @1d25566c:
+//
+//	const packed = fs.readFileSync('data/pack/client/sounds');
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -759577225)) {
+//	    throw new Error('sounds checksum mismatch!...');
+//	}
+//	cache.write(0, 8, packed);
+//
+// Under the TS default (a Registry's zero Verify) an archive other than the
+// pinned one fails the pack before it reaches the cache; with build.verify
+// off it is written. goscape used to log the mismatch and write it anyway.
+func TestPackSound_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	_ = os.MkdirAll(filepath.Join(src, "synth"), 0o755)
+	_ = os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "pack", "synth.order"), []byte(""), 0o644)
+
+	fs, err := filestream.New(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
+	defer fs.Close()
+
+	for _, cache := range []*filestream.FileStream{fs, nil} {
+		err = PackSound(&pack.Registry{SrcDir: src}, src, filepath.Join(tmp, "out"), cache)
+		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "sounds checksum mismatch!") {
+			t.Fatalf("PackSound(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+		}
+	}
+	if fs.Has(0, 8) {
+		t.Error("cache(0,8) was written although verification failed")
+	}
+
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := PackSound(reg, src, filepath.Join(tmp, "out"), fs); err != nil {
+		t.Fatalf("PackSound(build.verify off) = %v, want nil", err)
+	}
+	if !fs.Has(0, 8) {
+		t.Error("cache(0,8) missing after an unverified pack")
 	}
 }

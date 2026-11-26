@@ -1,23 +1,100 @@
 package pack
 
 import (
+	"errors"
 	"fmt"
-	"os"
 
 	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
+// Verify is Engine-TS's three build-verification settings: `build.verify`,
+// `build.verifyFolder` and `build.verifyPack` in data/config/world.json, all
+// `true` by default (src/util/WorldConfig.ts:138-140 @ 1d25566c). A legacy
+// .env spells them BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK
+// (:272-274), the name TS's own error text still uses.
+//
+// The fields are stored inverted so that the zero value is the TS default:
+// every check on. A caller has to name a check to switch it off; nothing
+// turns verification off by leaving a field out.
+type Verify struct {
+	// SkipBuild is `build.verify = false`. With verification on (the
+	// default), TS:
+	//
+	//   - throws when a packed archive does not match its pinned checksum:
+	//     title, interface, textures, wordenc, sounds (the *CRCMagic
+	//     constants below) and the nine client config files
+	//     (config/PackShared.ts:313);
+	//   - throws when a transmitted config (flo, idk, loc, npc, obj, seq,
+	//     spotanim, varp, varbit) has no line in its pack/<type>.pack, or
+	//     when that file names a config no source defines
+	//     (PackFile.ts:162-181).
+	//
+	// With it off none of those fail, and a transmitted config without an
+	// id is given the next free one and written back to the .pack file, as
+	// TS does for the server-only families (PackFile.ts:143-151, :184-186).
+	SkipBuild bool
+
+	// SkipFolder is `build.verifyFolder = false`. With it on, a script must
+	// sit in a directory named `scripts`, a config in one named `configs`
+	// and an interface in one named `interfaces` — or one level below it
+	// (PackFile.ts:227-233, :384-395).
+	SkipFolder bool
+
+	// SkipPack is `build.verifyPack = false`. With it on, every name in
+	// pack/texture.pack must have a .png under textures/ (PackFile.ts:120-126).
+	SkipPack bool
+}
+
+// DefaultVerify is the TS default: all three settings on.
+func DefaultVerify() Verify { return Verify{} }
+
+// NoVerify switches all three settings off. It is what content other than
+// the pinned reference tree needs at least in part: the checksums only match
+// that tree.
+func NoVerify() Verify { return Verify{SkipBuild: true, SkipFolder: true, SkipPack: true} }
+
+// VerifySettings builds a Verify from the three TS settings as TS spells
+// them (true = on).
+func VerifySettings(verify, verifyFolder, verifyPack bool) Verify {
+	return Verify{SkipBuild: !verify, SkipFolder: !verifyFolder, SkipPack: !verifyPack}
+}
+
+// Build reports `build.verify`.
+func (v Verify) Build() bool { return !v.SkipBuild }
+
+// Folder reports `build.verifyFolder`.
+func (v Verify) Folder() bool { return !v.SkipFolder }
+
+// Pack reports `build.verifyPack`.
+func (v Verify) Pack() bool { return !v.SkipPack }
+
+// ErrVerify marks an error raised by one of the checks a Verify setting
+// switches off, so a caller can tell "the content failed verification" from
+// any other pack failure (errors.Is).
+var ErrVerify = errors.New("build verification failed")
+
+// verifyError wraps msg so that errors.Is(err, ErrVerify) holds while the
+// text stays the TS message.
+type verifyError struct{ msg string }
+
+func (e *verifyError) Error() string        { return e.msg }
+func (e *verifyError) Is(target error) bool { return target == ErrVerify }
+
+func verifyErrorf(format string, args ...any) error {
+	return &verifyError{msg: fmt.Sprintf(format, args...)}
+}
+
 // BuildVerify checks that the CRC of the first length bytes of data
-// matches expected. Used by clientinterface (active) and audio
-// (commented-out in TS, magic number retained as a constant).
+// matches expected.
 //
-// expected is the int32 magic number from TS source (e.g. -2146838800
-// for interface). Internally we convert to uint32 for packet.CheckCRC.
+// expected is the int32 magic number from TS source (the *CRCMagic and
+// clientConfigCRC* constants). Internally we convert to uint32 for
+// packet.CheckCRC.
 //
-// TS source: PixPack.ts uses Packet.checkcrc(data, 0, pos, expected).
+// TS source: Packet.checkcrc(data, 0, length, expected).
 func BuildVerify(data []uint8, length int, expected int32) error {
 	if !packet.CheckCRC(data, 0, length, uint32(expected)) {
-		return fmt.Errorf("CRC mismatch (got=%d want=%d)", packet.GetCRC(data, 0, length), expected)
+		return fmt.Errorf("CRC mismatch (got=%d want=%d)", int32(packet.GetCRC(data, 0, length)), expected)
 	}
 	return nil
 }
@@ -36,26 +113,35 @@ func BuildVerify(data []uint8, length int, expected int32) error {
 // All five values were confirmed empirically against goscape's own byte-parity
 // output at Engine-TS 1d25566c / Content 2b62ae68d.
 const (
-	TitleCRCMagic     int32 = 410306098  // archive (0, 1) — TS sprite/title.ts:49
+	TitleCRCMagic     int32 = 410306098  // archive (0, 1) — TS sprite/title.ts:48
 	InterfaceCRCMagic int32 = 2135735991 // archive (0, 3) — TS interface/PackClient.ts:45
 	TextureCRCMagic   int32 = 915347346  // archive (0, 6) — TS sprite/textures.ts:39
-	WordencCRCMagic   int32 = 1386621111 // archive (0, 7) — TS chat/pack.ts:10
+	WordencCRCMagic   int32 = 1386621111 // archive (0, 7) — TS chat/pack.ts:9
 	SoundCRCMagic     int32 = -759577225 // archive (0, 8) — TS sound/pack.ts:64
 )
 
-// VerifyArchive checks a packed archive's file bytes against its pinned CRC
-// and reports a mismatch on stderr without failing the pack.
+// VerifyChecksum is the TS checksum gate:
 //
-// TS throws here when BUILD_VERIFY is set. goscape logs instead, extending the
-// established NAI-213-D-BUILDVERIFY-*-MAY-DIVERGE posture (see the long
-// rationale at pkg/pack/clientinterface/pack.go and pkg/pack/audio/sound.go)
-// to the three archives 8139461a newly gated. The reasoning is unchanged: the
-// magic is a hash of one specific content tree, and goscape must stay able to
-// pack custom trees and synthetic fixtures. The constants are still pinned so
-// a real regression is visible in the log, and the byte-parity gate against
-// the reference cache is what actually enforces correctness in CI.
-func VerifyArchive(name string, data []uint8, expected int32) {
-	if err := BuildVerify(data, len(data), expected); err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v (NAI-213-D-BUILDVERIFY-MAY-DIVERGE)\n", name, err)
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, <magic>)) {
+//	    throw new Error('<name> checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
+//	}
+//
+// name is the word TS puts in front of "checksum mismatch!" — `title`,
+// `interface`, `textures`, `wordenc`, `sounds`, or a config extension such as
+// `.seq`. It returns nil when v.Build() is off or the checksum matches, and an
+// ErrVerify error otherwise; the caller fails the pack with it, before the
+// archive reaches the cache, as TS does.
+//
+// The checksums are hashes of one content tree — the one Engine-TS pins. Any
+// other content has to pack with build verification off, as it does in TS.
+func VerifyChecksum(v Verify, name string, data []uint8, expected int32) error {
+	if !v.Build() {
+		return nil
 	}
+	if err := BuildVerify(data, len(data), expected); err != nil {
+		return verifyErrorf("%s checksum mismatch! %v\n"+
+			"You can disable this safety check by turning build verification off "+
+			"(goscape-cli pack --verify=false, or world.build_verify: false)", name, err)
+	}
+	return nil
 }

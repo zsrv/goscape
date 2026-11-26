@@ -26,7 +26,7 @@ func TestPackIdkRoundTrip(t *testing.T) {
 		"[man_hair_default]\ntype=man_hair\nmodel1=hair_model\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

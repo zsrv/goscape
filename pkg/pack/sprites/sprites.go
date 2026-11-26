@@ -30,9 +30,12 @@ import (
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/title jagfile bytes are written to cache.Write(0, 1, data, 0),
-// mirroring TS title.ts:34: `cache.write(0, 1, fs.readFileSync('data/pack/client/title'))`.
-// Real handle is wired in T15.
-func PackTitle(srcDir, outDir string, cache *filestream.FileStream) error {
+// mirroring TS title.ts:52: `cache.write(0, 1, fs.readFileSync('data/pack/client/title'))`.
+//
+// verify is the TS build.verify* settings: under `build.verify` the saved
+// archive must match pack.TitleCRCMagic or the pack fails (title.ts:47-50
+// @1d25566c).
+func PackTitle(srcDir, outDir string, cache *filestream.FileStream, verify pack.Verify) error {
 	if _, err := os.Stat(filepath.Join(srcDir, "title")); os.IsNotExist(err) {
 		return nil
 	}
@@ -87,14 +90,17 @@ func PackTitle(srcDir, outDir string, cache *filestream.FileStream) error {
 		return err
 	}
 
+	// TS sprite/title.ts:47-52 @1d25566c — read the saved file back, gate the
+	// FILE bytes (not the pre-save packet) and only then write the cache.
+	// New at 8139461a; title had no gate before.
+	data, err := os.ReadFile(dest)
+	if err != nil {
+		return fmt.Errorf("PackTitle: read client/title: %w", err)
+	}
+	if err := pack.VerifyChecksum(verify, "title", data, pack.TitleCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(dest)
-		if err != nil {
-			return fmt.Errorf("PackTitle: read client/title for cache: %w", err)
-		}
-		// TS sprite/title.ts:45-50 @1d25566c — gate the FILE bytes, not the
-		// pre-save packet. New at 8139461a; title had no gate before.
-		pack.VerifyArchive("packClientTitle", data, pack.TitleCRCMagic)
 		cache.Write(0, 1, data, 0)
 	}
 	return nil
@@ -177,8 +183,10 @@ func PackMedia(srcDir, outDir string, cache *filestream.FileStream) error {
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/textures jagfile bytes are written to cache.Write(0, 6, data, 0),
-// mirroring TS textures.ts:25: `cache.write(0, 6, fs.readFileSync('data/pack/client/textures'))`.
-// Real handle is wired in T15.
+// mirroring TS textures.ts:43: `cache.write(0, 6, fs.readFileSync('data/pack/client/textures'))`.
+//
+// Under `build.verify` (reg.Verify) the saved archive must match
+// pack.TextureCRCMagic or the pack fails (textures.ts:38-41 @1d25566c).
 func PackTexture(reg *pack.Registry, srcDir, outDir string, cache *filestream.FileStream) error {
 	texturePack, err := reg.EnsureTexture()
 	if err != nil {
@@ -219,13 +227,16 @@ func PackTexture(reg *pack.Registry, srcDir, outDir string, cache *filestream.Fi
 		return err
 	}
 
+	// TS sprite/textures.ts:38-43 @1d25566c — new gate at 8139461a, over the
+	// saved file bytes, ahead of the cache write.
+	data, err := os.ReadFile(dest)
+	if err != nil {
+		return fmt.Errorf("PackTexture: read client/textures: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "textures", data, pack.TextureCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(dest)
-		if err != nil {
-			return fmt.Errorf("PackTexture: read client/textures for cache: %w", err)
-		}
-		// TS sprite/textures.ts:35-40 @1d25566c — new gate at 8139461a.
-		pack.VerifyArchive("packClientTexture", data, pack.TextureCRCMagic)
 		cache.Write(0, 6, data, 0)
 	}
 	return nil

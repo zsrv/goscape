@@ -33,14 +33,13 @@ import (
 //
 // Wraps in a Jagfile saved to <outDir>/client/sounds.
 //
-// Build-verify: calls pack.BuildVerify with soundCRCMagic (mirroring TS
-// sound/pack.ts:47-49). Mismatch is logged to stderr and execution continues
-// (NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE; same posture as clientinterface).
+// Build-verify: under `build.verify` (reg.Verify) the saved archive must
+// match pack.SoundCRCMagic or the pack fails (TS sound/pack.ts:63-66
+// @1d25566c).
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/sounds jagfile bytes are written to cache.Write(0, 8, data, 0),
 // mirroring TS: `cache.write(0, 8, fs.readFileSync('data/pack/client/sounds'))`.
-// Real handle is wired in T15.
 func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.FileStream) error {
 	synthPack, err := reg.EnsureSynth()
 	if err != nil {
@@ -95,15 +94,17 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 		return err
 	}
 
+	// TS sound/pack.ts:63-68 @1d25566c moved this gate off the pre-save
+	// out packet and onto the saved file bytes, which is why the magic
+	// changed 2127412105 -> -759577225.
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("PackSound: read client/sounds: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "sounds", data, pack.SoundCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(clientOut)
-		if err != nil {
-			return fmt.Errorf("PackSound: read client/sounds for cache: %w", err)
-		}
-		// TS sound/pack.ts:63-68 @1d25566c moved this gate off the pre-save
-		// out packet and onto the saved file bytes, which is why the magic
-		// changed 2127412105 -> -759577225.
-		pack.VerifyArchive("packClientSound", data, pack.SoundCRCMagic)
 		cache.Write(0, 8, data, 0)
 	}
 	return nil

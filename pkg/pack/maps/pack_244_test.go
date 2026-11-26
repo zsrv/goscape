@@ -85,7 +85,7 @@ func buildNpcDatIntoOutDir(t *testing.T, outDir string, entries []npcFixtureEntr
 	writeFile244(t, filepath.Join(srcDir, "scripts", "test.hunt"), "[default_hunt]\n")
 
 	pack.ClearFsCache()
-	if err := pack.PackConfigs(srcDir, outDir); err != nil {
+	if err := pack.PackConfigs(srcDir, outDir, pack.NoVerify()); err != nil {
 		t.Fatalf("buildNpcDatIntoOutDir: PackConfigs: %v", err)
 	}
 }

@@ -42,6 +42,11 @@ type Registry struct {
 	// (`new PackFile('model')`) and leave it false.
 	ValidateSources bool
 
+	// Verify is the TS build.verify / build.verifyFolder / build.verifyPack
+	// settings every stage that takes this Registry packs under. The zero
+	// value is the TS default, all on.
+	Verify Verify
+
 	Interface, Obj, Seq, Loc, Npc, Model, Anim, Base,
 	Synth, Texture, Varp, Varbit, Varn, Vars, Inv, SpotAnim, Idk,
 	Flo, Category, Hunt, Param, DbTable, DbRow, MesAnim, Struct,
@@ -49,9 +54,10 @@ type Registry struct {
 }
 
 // NewPackRegistry returns the Registry the pack pipeline uses: packs reload
-// from <srcDir>/pack and the file-backed ones validate their source files.
-func NewPackRegistry(srcDir string) *Registry {
-	return &Registry{SrcDir: srcDir, ValidateSources: true}
+// from <srcDir>/pack and the file-backed ones validate their source files,
+// under the given build-verification settings.
+func NewPackRegistry(srcDir string, verify Verify) *Registry {
+	return &Registry{SrcDir: srcDir, ValidateSources: true, Verify: verify}
 }
 
 func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) {
@@ -60,17 +66,19 @@ func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) 
 	}
 	if r.SuspendAutoReload {
 		pf := newEmptyPackFile(r.SrcDir, packType, nil)
+		pf.Verify = r.Verify
 		*field = pf
 		return pf, nil
 	}
 	var validator Validator
 	if r.ValidateSources {
-		validator = sourceValidator(r.SrcDir, packType)
+		validator = sourceValidator(r.SrcDir, packType, r.Verify)
 	}
 	pf, err := NewPackFile(r.SrcDir, packType, validator)
 	if err != nil {
 		return nil, err
 	}
+	pf.Verify = r.Verify
 	*field = pf
 	return pf, nil
 }
@@ -80,8 +88,10 @@ func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) 
 // validated by syncConfigPackNames / generateConfigPackIndexes).
 //
 // TS source: tools/pack/PackFile.ts:278-307 @ 1d25566c.
-func sourceValidator(srcDir, packType string) Validator {
+func sourceValidator(srcDir, packType string, verify Verify) Validator {
 	switch packType {
+	case "interface":
+		return validateInterfacePack(verify)
 	case "animset":
 		return validateFilesPack([]string{srcDir + "/models"}, ".anim", true)
 	case "anim":
@@ -97,7 +107,7 @@ func sourceValidator(srcDir, packType string) Validator {
 	case "synth":
 		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", true)
 	case "texture":
-		return validateImagePack(srcDir+"/textures", ".png")
+		return validateImagePack(srcDir+"/textures", ".png", verify)
 	}
 	return nil
 }

@@ -17,12 +17,19 @@ RUN make clean && make IMAGE_TAG=${IMAGE_TAG} goscape goscape-cli
 
 # Pack the game cache from source content (must be present at data/src in the
 # build context) into /pack, to be baked into the final image.
+#
+# PACK_FLAGS is empty by default, which is Engine-TS's default: build
+# verification on, so the build fails unless data/src is the pinned Content
+# tree. For any other content pass --build-arg PACK_FLAGS=--verify=false
+# (see `goscape-cli pack -h`).
 ARG CACHE_SRC_DIR=data/src
 ARG CACHE_RAW_DIR=data/raw
+ARG PACK_FLAGS=""
 RUN ./cmd/goscape-cli/goscape-cli pack \
       --src-dir "${CACHE_SRC_DIR}" \
       --raw-dir "${CACHE_RAW_DIR}" \
-      --out-dir /pack
+      --out-dir /pack \
+      ${PACK_FLAGS}
 
 ## https://hub.docker.com/r/rockylinux/rockylinux
 #FROM docker.io/rockylinux/rockylinux:10.1.20251123

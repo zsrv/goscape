@@ -2,6 +2,7 @@
 package pack
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ import (
 // 2127412105 → -759577225. Title (410306098), textures (915347346) and
 // wordenc (1386621111) gained gates they never had. All five constants moved
 // into pkg/pack/build_verify.go so they sit together with the shared
-// VerifyArchive helper.
+// VerifyChecksum helper.
 func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
 	raw, err := os.ReadFile("build_verify.go")
 	if err != nil {
@@ -72,21 +73,70 @@ func TestArchiveCRCMagicsAreDistinct(t *testing.T) {
 	}
 }
 
-// TestVerifyArchiveDetectsCorruption pins that the gate is not vacuous: a
-// single flipped byte must be reported. BuildVerify is the failing half of
-// VerifyArchive (which logs rather than returns), so it is asserted directly.
-func TestVerifyArchiveDetectsCorruption(t *testing.T) {
+// TestVerifyChecksum pins the TS gate every pinned archive goes through
+// (e.g. sprite/title.ts:48-50 @1d25566c):
+//
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, <magic>)) {
+//	    throw new Error('<name> checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
+//	}
+//
+// It is not vacuous — one flipped byte fails it — the failure is an error
+// (goscape used to print it and carry on: VerifyArchive), and only
+// build.verify switches it off.
+func TestVerifyChecksum(t *testing.T) {
 	data := []uint8{1, 2, 3, 4, 5, 6, 7, 8}
 	good := int32(packet.GetCRC(data, 0, len(data)))
 
-	if err := BuildVerify(data, len(data), good); err != nil {
-		t.Fatalf("BuildVerify on intact data: %v", err)
+	if err := VerifyChecksum(DefaultVerify(), "title", data, good); err != nil {
+		t.Fatalf("intact data: %v", err)
 	}
 
 	corrupt := append([]uint8(nil), data...)
 	corrupt[3] ^= 0x01
-	if err := BuildVerify(corrupt, len(corrupt), good); err == nil {
-		t.Error("BuildVerify on corrupted data: got nil error, want CRC mismatch")
+	err := VerifyChecksum(DefaultVerify(), "title", corrupt, good)
+	if !errors.Is(err, ErrVerify) {
+		t.Fatalf("corrupted data, build.verify on: err = %v, want an ErrVerify", err)
+	}
+	for _, want := range []string{"title checksum mismatch!", "You can disable this safety check"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+
+	// build.verifyFolder and build.verifyPack do not switch it off...
+	if err := VerifyChecksum(Verify{SkipFolder: true, SkipPack: true}, "title", corrupt, good); !errors.Is(err, ErrVerify) {
+		t.Errorf("folder and pack off: err = %v, want an ErrVerify", err)
+	}
+	// ...build.verify does.
+	if err := VerifyChecksum(Verify{SkipBuild: true}, "title", corrupt, good); err != nil {
+		t.Errorf("build.verify off: err = %v, want nil", err)
+	}
+}
+
+// TestVerify_ZeroValueIsTheTSDefault pins the defaults of
+// src/util/WorldConfig.ts:138-140 @1d25566c — verify, verifyFolder and
+// verifyPack all true — as the zero Verify, so that a Registry or PackFile
+// built without naming one verifies everything.
+func TestVerify_ZeroValueIsTheTSDefault(t *testing.T) {
+	for name, v := range map[string]Verify{"zero": {}, "DefaultVerify": DefaultVerify(), "VerifySettings(true...)": VerifySettings(true, true, true)} {
+		if !v.Build() || !v.Folder() || !v.Pack() {
+			t.Errorf("%s = %+v, want every check on", name, v)
+		}
+	}
+	if v := NoVerify(); v.Build() || v.Folder() || v.Pack() {
+		t.Errorf("NoVerify() = %+v, want every check off", v)
+	}
+	if v := VerifySettings(false, true, true); v.Build() || !v.Folder() || !v.Pack() {
+		t.Errorf("VerifySettings(false, true, true) = %+v", v)
+	}
+	if v := VerifySettings(true, false, true); !v.Build() || v.Folder() || !v.Pack() {
+		t.Errorf("VerifySettings(true, false, true) = %+v", v)
+	}
+	if v := VerifySettings(true, true, false); !v.Build() || !v.Folder() || v.Pack() {
+		t.Errorf("VerifySettings(true, true, false) = %+v", v)
+	}
+	if (&Registry{}).Verify != DefaultVerify() || (&PackFile{}).Verify != DefaultVerify() {
+		t.Error("a zero Registry / PackFile must carry the TS default")
 	}
 }
 

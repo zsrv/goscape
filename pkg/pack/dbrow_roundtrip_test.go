@@ -20,7 +20,7 @@ func TestPackConfigs_DbRowRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "dbrow.pack"), "0=r_one\n")
 	writeAllOtherEmptyPacks_NAI198(t, srcDir, "dbtable", "dbrow")
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

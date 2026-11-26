@@ -34,8 +34,9 @@ type component struct {
 // Pack ports tools/pack/interface/PackClient.ts:packClientInterface.
 //
 // Calls packInterface (the workhorse from PackShared.ts:162-597) to
-// produce both client and server Packets, build-verify-checks the
-// client output, then saves both. compressWhole=true matches TS
+// produce both client and server Packets and saves both, then checks the
+// saved client archive against pack.InterfaceCRCMagic: under `build.verify`
+// (reg.Verify) a mismatch fails the pack. compressWhole=true matches TS
 // Jagfile.new(true) at PackClient.ts:8.
 //
 // modelFlags is the shared flags slice allocated by PackAll (TS PackAll.ts:38-40).
@@ -88,18 +89,20 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 		}
 	}
 
-	// TS PackClient.ts:48: cache.write(0, 3, fs.readFileSync('data/pack/client/interface'))
-	// — UNCONDITIONAL. Re-writes the intermediate (freshly built or pre-existing)
-	// into the cache so a createNew=true truncate never leaves it empty.
+	// TS PackClient.ts:44-48 @1d25566c: read the intermediate back (freshly
+	// built or pre-existing), gate its FILE bytes under build.verify, then
+	// cache.write(0, 3, ...) — UNCONDITIONAL, so a createNew=true truncate
+	// never leaves the archive empty. The gate moved here from the pre-save
+	// client packet at 8139461a, which is why the magic changed
+	// 2041671134 -> 2135735991.
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("Pack: read client/interface: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "interface", data, pack.InterfaceCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(clientOut)
-		if err != nil {
-			return fmt.Errorf("Pack: read client/interface for cache: %w", err)
-		}
-		// TS interface/PackClient.ts:44-48 @1d25566c moved this gate off the
-		// pre-save client packet and onto the saved file bytes, which is why
-		// the magic changed 2041671134 -> 2135735991.
-		pack.VerifyArchive("packClientInterface", data, pack.InterfaceCRCMagic)
 		cache.Write(0, 3, data, 0)
 	}
 	return nil

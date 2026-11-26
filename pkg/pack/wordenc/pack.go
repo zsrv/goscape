@@ -27,19 +27,22 @@ import (
 // "data/raw" (the project-root-relative location), which matches the TS
 // convention. Tests may supply a custom rawDir pointing to a fixture.
 //
+// verify is the TS build.verify* settings: under `build.verify` the blob must
+// match pack.WordencCRCMagic or the pack fails (chat/pack.ts:8-11 @1d25566c,
+// new at 8139461a).
+//
 // cache is an optional *filestream.FileStream. When nil the blob is read and
-// validated (fail-fast on missing file) but the cache.Write is skipped.
-// Real handle is wired in T15.
-func Pack(rawDir string, cache *filestream.FileStream) error {
+// verified but the cache.Write is skipped.
+func Pack(rawDir string, cache *filestream.FileStream, verify pack.Verify) error {
 	blobPath := filepath.Join(rawDir, "wordenc")
 	data, err := os.ReadFile(blobPath)
 	if err != nil {
 		return fmt.Errorf("wordenc.Pack: read %q: %w", blobPath, err)
 	}
+	if err := pack.VerifyChecksum(verify, "wordenc", data, pack.WordencCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		// TS chat/pack.ts:8-11 @1d25566c — new gate at 8139461a, over the raw
-		// data/raw/wordenc blob.
-		pack.VerifyArchive("packClientWordenc", data, pack.WordencCRCMagic)
 		cache.Write(0, 7, data, 0)
 	}
 	return nil

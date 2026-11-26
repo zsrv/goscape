@@ -2,11 +2,13 @@ package sprites
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
@@ -51,7 +53,7 @@ func TestPackTitle_AllArtifactsPresent(t *testing.T) {
 	}
 
 	out := filepath.Join(tmp, "out")
-	if err := PackTitle(src, out, nil); err != nil {
+	if err := PackTitle(src, out, nil, pack.NoVerify()); err != nil {
 		t.Fatalf("PackTitle: %v", err)
 	}
 	jag, err := jagfile.LoadJagfile(filepath.Join(out, "client", "title"))
@@ -91,7 +93,7 @@ func TestPackTitle_WritesToCache(t *testing.T) {
 	}
 	defer fs.Close()
 
-	if err := PackTitle(src, out, fs); err != nil {
+	if err := PackTitle(src, out, fs, pack.NoVerify()); err != nil {
 		t.Fatalf("PackTitle: %v", err)
 	}
 	if !fs.Has(0, 1) {
@@ -162,7 +164,7 @@ func TestPackTexture_FixedLoop(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "texture.pack"), []byte("0=t0\n"), 0o644)
 	writePNG(t, filepath.Join(texDir, "t0.png"), 2, 2, color.RGBA{1, 2, 3, 255})
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureTexture(); err != nil {
 		t.Fatalf("EnsureTexture: %v", err)
 	}
@@ -193,7 +195,7 @@ func TestPackTexture_WritesToCache(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "texture.pack"), []byte("0=t0\n"), 0o644)
 	writePNG(t, filepath.Join(texDir, "t0.png"), 2, 2, color.RGBA{1, 2, 3, 255})
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureTexture(); err != nil {
 		t.Fatalf("EnsureTexture: %v", err)
 	}
@@ -211,5 +213,90 @@ func TestPackTexture_WritesToCache(t *testing.T) {
 	}
 	if !fs.Has(0, 6) {
 		t.Fatal("cache(0,6) has no entry after PackTexture")
+	}
+}
+
+// TestPackTitle_VerifyRejectsForeignArchive pins TS sprite/title.ts:47-52
+// @1d25566c:
+//
+//	const packed = fs.readFileSync('data/pack/client/title');
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 410306098)) {
+//	    throw new Error('title checksum mismatch!...');
+//	}
+//	cache.write(0, 1, packed);
+//
+// goscape used to log the mismatch and write the archive anyway.
+func TestPackTitle_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	for _, p := range []string{"title", "fonts", "binary"} {
+		_ = os.MkdirAll(filepath.Join(src, p), 0o755)
+	}
+	for _, name := range []string{"logo", "runes", "titlebox", "titlebutton"} {
+		writePNG(t, filepath.Join(src, "title", name+".png"), 2, 2, color.RGBA{1, 2, 3, 255})
+	}
+	for _, name := range []string{"b12_full", "p11_full", "p12_full", "q8_full"} {
+		writePNG(t, filepath.Join(src, "fonts", name+".png"), 2, 2, color.RGBA{4, 5, 6, 255})
+	}
+	_ = os.WriteFile(filepath.Join(src, "binary", "title.jpg"), []byte("jpg-bytes"), 0o644)
+
+	out := filepath.Join(tmp, "out")
+	fs, err := filestream.New(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
+	defer fs.Close()
+
+	for _, cache := range []*filestream.FileStream{fs, nil} {
+		err = PackTitle(src, out, cache, pack.DefaultVerify())
+		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "title checksum mismatch!") {
+			t.Fatalf("PackTitle(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+		}
+	}
+	if fs.Has(0, 1) {
+		t.Error("cache(0,1) was written although verification failed")
+	}
+	if err := PackTitle(src, out, fs, pack.Verify{SkipBuild: true}); err != nil {
+		t.Fatalf("PackTitle(build.verify off) = %v, want nil", err)
+	}
+	if !fs.Has(0, 1) {
+		t.Error("cache(0,1) missing after an unverified pack")
+	}
+}
+
+// TestPackTexture_VerifyRejectsForeignArchive pins TS sprite/textures.ts:38-43
+// @1d25566c, the same gate over client/textures (magic 915347346) ahead of
+// cache.write(0, 6, packed). The Registry's Verify decides; its zero value is
+// the TS default.
+func TestPackTexture_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	_ = os.MkdirAll(filepath.Join(src, "textures"), 0o755)
+	_ = os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "pack", "texture.pack"), []byte("0=t0\n"), 0o644)
+	writePNG(t, filepath.Join(src, "textures", "t0.png"), 2, 2, color.RGBA{1, 2, 3, 255})
+
+	out := filepath.Join(tmp, "out")
+	fs, err := filestream.New(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
+	defer fs.Close()
+
+	for _, cache := range []*filestream.FileStream{fs, nil} {
+		err = PackTexture(&pack.Registry{SrcDir: src}, src, out, cache)
+		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "textures checksum mismatch!") {
+			t.Fatalf("PackTexture(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+		}
+	}
+	if fs.Has(0, 6) {
+		t.Error("cache(0,6) was written although verification failed")
+	}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := PackTexture(reg, src, out, fs); err != nil {
+		t.Fatalf("PackTexture(build.verify off) = %v, want nil", err)
+	}
+	if !fs.Has(0, 6) {
+		t.Error("cache(0,6) missing after an unverified pack")
 	}
 }
