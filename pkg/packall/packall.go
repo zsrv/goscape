@@ -23,7 +23,7 @@ import (
 // Pipeline (TS-faithful order):
 //  1. ClearFsCache
 //  2. PackConfigsForRegistry (server-side configs + registry of *PackFile singletons)
-//  3. clientinterface.Pack (build-verify-gated, informational only)
+//  3. clientinterface.Pack
 //  4. compiler.RunServerCompiler
 //  5. sprites.PackTitle / PackMedia / PackTexture (PixPack-backed)
 //  6. wordenc.Pack
@@ -40,11 +40,26 @@ import (
 // Errors from any stage are wrapped with the stage name and returned
 // immediately. Subsequent stages do not execute.
 //
+// verify is Engine-TS's BUILD_VERIFY / BUILD_VERIFY_FOLDER /
+// BUILD_VERIFY_PACK (pack.Verify). pack.DefaultVerify() is the TS default —
+// all on — under which a packed client config or interface archive that does
+// not match its pinned checksum, a transmitted config without a pack id, a
+// source file in the wrong kind of directory or a texture id without a file
+// fails the pack with an error that errors.Is(err, pack.ErrVerify). The
+// checksums are those of the content tree Engine-TS pins, so any other
+// content must be packed with at least BUILD_VERIFY off, exactly as with TS.
+//
+// TS reacts to that error per caller, and goscape's callers do the same:
+// tools/pack/Build.ts and the boot-time pack in src/app.ts:12-28 @e1dea19f
+// print it and exit 1 (goscape-cli pack); src/cache/DevThread.ts:23-41 posts
+// a dev_failure and the world keeps running on the old cache (modules/world's
+// rebuild worker).
+//
 // NAI-212-D-REVALIDATEPACK-INSIDE-PACKCONFIGS: TS packAll calls
 // revalidatePack() before packConfigs(). PackConfigs constructs+saves
 // every PackFile it touches internally, making a standalone revalidate
 // a no-op in goscape. Permanent.
-func PackAll(srcDir, outDir, dataPackDir string) error {
+func PackAll(srcDir, outDir, dataPackDir string, verify pack.Verify) error {
 	pack.ClearFsCache()
 
 	// PSG: incremental freshness is keyed on SOURCE mtimes, so it cannot see
@@ -64,7 +79,7 @@ func PackAll(srcDir, outDir, dataPackDir string) error {
 			"out_dir", outDir, "format_version", pack.FormatVersion)
 	}
 
-	reg, err := pack.PackConfigsForRegistry(srcDir, outDir)
+	reg, err := pack.PackConfigsForRegistry(srcDir, outDir, verify)
 	if err != nil {
 		return fmt.Errorf("PackAll: PackConfigs: %w", err)
 	}

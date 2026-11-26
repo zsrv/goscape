@@ -41,7 +41,7 @@ func TestPackConfigs_DbTableRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "dbtable.pack"), "0=t_demo\n")
 	writeAllOtherEmptyPacks_NAI198(t, srcDir, "dbtable")
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

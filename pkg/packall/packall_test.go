@@ -1,10 +1,13 @@
 package packall
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/pack"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -84,7 +87,7 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "pack", "synth.order"), []byte(""), 0o644)
 
 	outDir := filepath.Join(dir, "out")
-	if err := PackAll(dir, outDir, outDir); err != nil {
+	if err := PackAll(dir, outDir, outDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
 
@@ -135,12 +138,49 @@ func TestPackAll_PackConfigsErrorPropagates(t *testing.T) {
 		"0=duplicate_name\n")
 
 	outDir := filepath.Join(dir, "out")
-	err := PackAll(dir, outDir, outDir)
+	err := PackAll(dir, outDir, outDir, pack.NoVerify())
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
 	if !strings.Contains(err.Error(), "PackConfigs") {
 		t.Errorf("error %q does not name the failing stage (\"PackConfigs\")",
 			err.Error())
+	}
+}
+
+// TestPackAll_VerifyIsFatalByDefault pins how Engine-TS treats content that
+// is not the tree its checksums are pinned for: under the default settings
+// (BUILD_VERIFY / BUILD_VERIFY_FOLDER / BUILD_VERIFY_PACK all true,
+// Environment.ts:101-105 @e1dea19f) packAll throws, and the callers stop —
+// tools/pack/Build.ts and the boot pack in src/app.ts:12-28 print the error
+// and process.exit(1). goscape used to print the interface mismatch, check
+// nothing else, and finish the pack.
+//
+// Each setting is what stands between a made-up tree and a pack, in the
+// order TS reaches them: the folder rule (revalidatePack), then the
+// checksums (packConfigs onwards).
+func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "scripts", "o.obj"), "[bronze_sword]\nname=Bronze sword\n")
+	writeFile(t, filepath.Join(dir, "pack", "obj.pack"), "0=bronze_sword\n")
+	writeFile(t, filepath.Join(dir, "scripts", "helper.rs2"), "[proc,helper]\nreturn;\n")
+
+	outDir := filepath.Join(dir, "out")
+	err := PackAll(dir, outDir, outDir, pack.DefaultVerify())
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), `must be located inside a "configs" directory.`) {
+		t.Fatalf("TS defaults: err = %v, want the folder rule as a pack.ErrVerify", err)
+	}
+
+	pack.ClearFsCache()
+	err = PackAll(dir, outDir, outDir, pack.Verify{SkipFolder: true})
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "checksum mismatch!") {
+		t.Fatalf("BUILD_VERIFY_FOLDER off: err = %v, want a checksum mismatch as a pack.ErrVerify", err)
+	}
+	if !strings.Contains(err.Error(), "PackAll: PackConfigs: ") {
+		t.Errorf("error %q does not name the failing stage", err)
+	}
+	// A failed pack is not stamped as a good one.
+	if _, statErr := os.Stat(pack.FormatStampPath(outDir)); statErr == nil {
+		t.Error("format stamp written for a pack that failed verification")
 	}
 }

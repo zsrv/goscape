@@ -33,7 +33,7 @@ func TestPackSeqRoundTrip(t *testing.T) {
 		"[walk]\nloops=2\npriority=5\nframe1=walk_frame_1\ndelay1=1\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -38,12 +38,12 @@ func TestRunPack_DeterministicOutput(t *testing.T) {
 
 	out1 := t.TempDir()
 	var stderr1 bytes.Buffer
-	if code := runPack([]string{"--src-dir", src, "--out-dir", out1}, io.Discard, &stderr1); code != 0 {
+	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out1}, io.Discard, &stderr1); code != 0 {
 		t.Fatalf("run 1: runPack returned %d; stderr=%s", code, stderr1.String())
 	}
 	out2 := t.TempDir()
 	var stderr2 bytes.Buffer
-	if code := runPack([]string{"--src-dir", src, "--out-dir", out2}, io.Discard, &stderr2); code != 0 {
+	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out2}, io.Discard, &stderr2); code != 0 {
 		t.Fatalf("run 2: runPack returned %d; stderr=%s", code, stderr2.String())
 	}
 

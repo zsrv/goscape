@@ -9,6 +9,23 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
+// clientConfigCRC* are the BUILD_VERIFY checksums of the eight client config
+// files (the `.dat` of each transmitted family), from the validate callbacks
+// of TS packConfigs (tools/pack/config/PackShared.ts:472, 495, 518, 541, 564,
+// 587, 610, 633 @e1dea19f). A client config file that does not match fails
+// the pack (saveTransmittedConfig). They are hashes of the content tree
+// Engine-TS pins at this revision.
+const (
+	clientConfigCRCSeq      int32 = 1638136604
+	clientConfigCRCLoc      int32 = 891497087
+	clientConfigCRCFlo      int32 = 1976597026
+	clientConfigCRCSpotAnim int32 = -1279835623
+	clientConfigCRCNpc      int32 = -2140681882
+	clientConfigCRCObj      int32 = -840233510
+	clientConfigCRCIdk      int32 = -359342366
+	clientConfigCRCVarp     int32 = 705633567
+)
+
 // PackConfigsForRegistry runs the per-config packing pipeline,
 // returning a *Registry whose fields (Obj, Seq, Loc, ...) are the
 // *PackFile singletons constructed during the run. NAI-191-NAI-198
@@ -19,6 +36,9 @@ import (
 // Server outputs land at <outDir>/server/<type>.{dat,idx}.
 // Client outputs land in a fresh jagfile at <outDir>/client/config.
 //
+// verify is the TS BUILD_VERIFY* settings the pack runs under (see Verify);
+// DefaultVerify() is the TS default and only fits the pinned content tree.
+//
 // The three var-domain PackFiles (varp/varn/vars) are constructed
 // up-front so the cross-domain uniqueness check has all three name
 // maps available. Each *.pack file is small (<1 KB); cost is fixed.
@@ -27,9 +47,11 @@ import (
 // VarpPack/VarnPack/VarsPack singletons; goscape constructs *PackFile
 // from srcDir per call (continuation of NAI-191 §2 / NAI-192).
 //
-// NAI-191-D-VALIDATE-FLAGS-DEFERRED: TS BUILD_VERIFY callback (.varp
-// magic 705633567 at PackShared.ts:631-633) deferred — continuation
-// of NAI-191 §2.
+// NAI-191-D-VALIDATE-FLAGS: the pack-id checks run in validateConfigPack
+// (up front in generateConfigPackIndexes, and again at each packAndSave*
+// call site), and the eight CLIENT checksum checks
+// (seq/loc/flo/spotanim/npc/obj/idk/varp) in saveTransmittedConfig. Both
+// fail the pack while BUILD_VERIFY is on (reg.Verify), as in TS.
 //
 // NAI-196-D-UNCONDITIONAL-CLIENT-PACK: .param, .seq, .loc, .flo,
 // .spotanim, .npc, .obj, .idk, .varp run on EVERY PackConfigs
@@ -60,18 +82,17 @@ import (
 // branches (empty stringKeys/numberKeys/booleanKeys arrays).
 //
 // TS source: tools/pack/config/PackShared.ts:261-669 (packConfigs).
-func PackConfigsForRegistry(srcDir, outDir string) (*Registry, error) {
-	reg := NewPackRegistry(srcDir)
+func PackConfigsForRegistry(srcDir, outDir string, verify Verify) (*Registry, error) {
+	reg := NewPackRegistry(srcDir, verify)
 	if err := packConfigsCore(srcDir, outDir, reg); err != nil {
 		return nil, err
 	}
 	return reg, nil
 }
 
-// PackConfigs is the original entry point (2-arg). Kept for backward
-// compatibility with non-PackAll callers.
-func PackConfigs(srcDir, outDir string) error {
-	_, err := PackConfigsForRegistry(srcDir, outDir)
+// PackConfigs is the entry point for non-PackAll callers.
+func PackConfigs(srcDir, outDir string, verify Verify) error {
+	_, err := PackConfigsForRegistry(srcDir, outDir, verify)
 	return err
 }
 
@@ -123,9 +144,10 @@ func packConfigsCore(srcDir, outDir string, reg *Registry) error {
 		return nil
 	}
 
-	// Build every non-transmitted config index before anything packs — a
-	// fresh Content clone ships none of them, and the families reference each
-	// other across a fixed order. See generateConfigPackIndexes.
+	// Validate every config family's pack index before anything packs — a
+	// fresh Content clone ships none of the server-only ones, the families
+	// reference each other across a fixed order, and TS reports a pack-id
+	// problem ahead of any checksum. See generateConfigPackIndexes.
 	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
 		return err
 	}
@@ -507,14 +529,15 @@ func checkVarNameUniqueness(pfs ...*PackFile) error {
 	return nil
 }
 
-// validateTransmittedPack ports the two BUILD_VERIFY checks validateConfigPack
-// runs for a TRANSMITTED config pack (tools/pack/PackFile.ts:78-128
-// @e1dea19f; the eight packs registered with `true`, PackFile.ts:199-215:
-// flo, idk, loc, npc, obj, seq, spotanim, varp). Their ids are baked into the
-// client cache, so TS neither assigns ids for them nor tolerates a mismatch:
+// validateConfigPack ports validateConfigPack (tools/pack/PackFile.ts:78-128
+// @e1dea19f) for one config family, under pf.Verify.
 //
 //	const names = crawlConfigNames(ext);
 //	...
+//	if (!transmitted || (!Environment.BUILD_VERIFY && transmitted)) {
+//	    for (name of names) if (!pack.names.has(name)) pack.register(pack.max++, name);
+//	    pack.refreshNames();
+//	}
 //	for (name of names) if (!pack.names.has(name) && !name.startsWith('cert_')) missing.push(name);
 //	if (Environment.BUILD_VERIFY && missing.length > 0) {
 //	    printError(`Missing ${pack.type} pack ID(s) for:`); ...
@@ -527,17 +550,26 @@ func checkVarNameUniqueness(pfs ...*PackFile) error {
 //	        }
 //	    }
 //	}
+//	if (!transmitted || (!Environment.BUILD_VERIFY && transmitted)) pack.save();
 //
-// goscape ran neither: a transmitted config with no id line, or an id line
-// with no config behind it, was packed as it came. BUILD_VERIFY defaults to
-// true (Environment.ts:101) and is not modelled as a switch here; the checks
-// always run. The server-only families are not checked — TS registers their
-// missing names instead (generateConfigPackIndexes) and has no orphan check
-// for them at this pin.
-func validateTransmittedPack(srcDir string, pf *PackFile, ext string) error {
-	names, err := CrawlConfigNames(srcDir, ext, false)
+// A server-only family registers every name it does not know and saves its
+// index. A TRANSMITTED family (flo, idk, loc, npc, obj, seq, spotanim, varp —
+// the `true` registrations at PackFile.ts:199-216) does that only with
+// BUILD_VERIFY off: its ids are baked into the client cache. With it on:
+//
+//   - a config with no id line fails the pack, naming every such config
+//     (`cert_*` names are the obj packer's own);
+//   - a name in the .pack file that no source defines fails the pack.
+//
+// Both are ErrVerify errors. goscape ran them unconditionally before
+// BUILD_VERIFY was a setting here, and only as each family was packed.
+func validateConfigPack(srcDir string, pf *PackFile, ext string, transmitted bool) error {
+	names, err := CrawlConfigNames(srcDir, ext, false, pf.Verify)
 	if err != nil {
 		return err
+	}
+	if !transmitted || !pf.Verify.Build() {
+		return registerNames(pf, names)
 	}
 	configNames := make(map[string]struct{}, len(names))
 	var missing []string
@@ -552,7 +584,7 @@ func validateTransmittedPack(srcDir string, pf *PackFile, ext string) error {
 		if len(missing) == 1 {
 			noun = "pack ID"
 		}
-		return fmt.Errorf("missing %s %s for %v: you may need to edit %s/pack/%s.pack",
+		return verifyErrorf("missing %s %s for %v: you may need to edit %s/pack/%s.pack",
 			pf.Type, noun, missing, pf.SrcDir, pf.Type)
 	}
 	return ValidateConfigPackNames(pf, configNames, ext)
@@ -560,17 +592,30 @@ func validateTransmittedPack(srcDir string, pf *PackFile, ext string) error {
 
 // saveTransmittedConfig is the shared tail of the eight transmitted
 // packAndSave* funcs (flo, idk, loc, npc, obj, seq, spotanim, varp —
-// the configs that contribute to the client jagfile): save the server
-// pack, then queue the client pack into clientJag. name is the
-// lowercase file basename (e.g. "varp") used for both
-// serverOut/<name>.{dat,idx} and the clientJag entry names.
+// the configs that contribute to the client jagfile): check the client
+// buffer against crc, save the server pack, then queue the client pack
+// into clientJag.
 //
-// NAI-191-D-VALIDATE-FLAGS-DEFERRED: rev-225 has not yet wired
-// BuildVerify CRC checks into these configs (see
-// nai193_deviation_pins_test.go et al.), so this helper does not call
-// BuildVerify -- only server.Save + the two clientJag.Write calls are
-// duplicated across the eight callers.
-func saveTransmittedConfig(serverOut, name string, server, client *PackedData, clientJag *jagfile.Jagfile) error {
+// The check is TS readConfigs' tail (config/PackShared.ts:249-256 @e1dea19f):
+//
+//	const { client, server } = pack(configs);
+//	if (Environment.BUILD_VERIFY && validate && !validate(client.dat, server.dat)) {
+//	    throw new Error(`${extension} checksum mismatch!\n...`);
+//	}
+//	saveClient(client.dat, client.idx);
+//	saveServer(server.dat, server.idx);
+//
+// so a mismatch fails the pack before either side is saved. goscape did not
+// check these at all.
+//
+// name is the lowercase file basename (e.g. "varp") used for
+// serverOut/<name>.{dat,idx}, the clientJag entry names and, with a leading
+// dot, the extension in the error. The checksums are the clientConfigCRC*
+// constants.
+func saveTransmittedConfig(verify Verify, serverOut, name string, server, client *PackedData, clientJag *jagfile.Jagfile, crc int32) error {
+	if err := VerifyChecksum(verify, "."+name, client.Dat.Data, crc); err != nil {
+		return err
+	}
 	if err := server.Save(
 		filepath.Join(serverOut, name+".dat"),
 		filepath.Join(serverOut, name+".idx"),
@@ -583,7 +628,7 @@ func saveTransmittedConfig(serverOut, name string, server, client *PackedData, c
 }
 
 func packAndSaveVarp(srcDir, serverOut string, pf *PackFile, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, pf, ".varp"); err != nil {
+	if err := validateConfigPack(srcDir, pf, ".varp", true); err != nil {
 		return err
 	}
 	cfgs, err := ReadTypedConfigs(srcDir, ".varp", nil, parseVarpConfig, c)
@@ -591,7 +636,7 @@ func packAndSaveVarp(srcDir, serverOut string, pf *PackFile, c Constants, client
 		return err
 	}
 	server, client := packVarpConfigs(cfgs, pf)
-	return saveTransmittedConfig(serverOut, "varp", server, client, clientJag)
+	return saveTransmittedConfig(pf.Verify, serverOut, "varp", server, client, clientJag, clientConfigCRCVarp)
 }
 
 func packAndSaveVarn(srcDir, serverOut string, pf *PackFile, c Constants) error {
@@ -729,7 +774,7 @@ func packAndSaveStruct(srcDir, serverOut string, pf *PackFile, paramTypes *objty
 //
 // TS source: tools/pack/config/LocConfig.ts:172-432.
 func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, locPack, ".loc"); err != nil {
+	if err := validateConfigPack(srcDir, locPack, ".loc", true); err != nil {
 		return err
 	}
 	parse := parseLocConfigFor(categoryPack, seqPack, texturePack, lk, paramTypes)
@@ -741,7 +786,7 @@ func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, 
 	if err != nil {
 		return err
 	}
-	return saveTransmittedConfig(serverOut, "loc", server, client, clientJag)
+	return saveTransmittedConfig(locPack.Verify, serverOut, "loc", server, client, clientJag, clientConfigCRCLoc)
 }
 
 // packAndSaveNpc reads .npc sources, packs them, writes server
@@ -752,7 +797,7 @@ func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, 
 //
 // TS source: tools/pack/config/NpcConfig.ts:265-509.
 func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, seqPack, huntPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, npcPack, ".npc"); err != nil {
+	if err := validateConfigPack(srcDir, npcPack, ".npc", true); err != nil {
 		return err
 	}
 	parse := parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack, lk, paramTypes)
@@ -764,7 +809,7 @@ func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, 
 	if err != nil {
 		return err
 	}
-	return saveTransmittedConfig(serverOut, "npc", server, client, clientJag)
+	return saveTransmittedConfig(npcPack.Verify, serverOut, "npc", server, client, clientJag, clientConfigCRCNpc)
 }
 
 // packAndSaveObj reads .obj sources, packs them, writes server
@@ -775,7 +820,7 @@ func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, 
 //
 // TS source: tools/pack/config/ObjConfig.ts:196-440.
 func packAndSaveObj(srcDir, serverOut string, objPack, modelPack, categoryPack, seqPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, objPack, ".obj"); err != nil {
+	if err := validateConfigPack(srcDir, objPack, ".obj", true); err != nil {
 		return err
 	}
 	parse := parseObjConfigFor(modelPack, categoryPack, seqPack, objPack, lk, paramTypes)
@@ -787,7 +832,7 @@ func packAndSaveObj(srcDir, serverOut string, objPack, modelPack, categoryPack, 
 	if err != nil {
 		return err
 	}
-	return saveTransmittedConfig(serverOut, "obj", server, client, clientJag)
+	return saveTransmittedConfig(objPack.Verify, serverOut, "obj", server, client, clientJag, clientConfigCRCObj)
 }
 
 // packAndSaveSeq reads .seq sources, packs them, writes server
@@ -799,7 +844,7 @@ func packAndSaveObj(srcDir, serverOut string, objPack, modelPack, categoryPack, 
 //
 // TS source: tools/pack/config/SeqConfig.ts:121-208.
 func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFile, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, seqPack, ".seq"); err != nil {
+	if err := validateConfigPack(srcDir, seqPack, ".seq", true); err != nil {
 		return err
 	}
 	parse := parseSeqConfigFor(animPack, objPack)
@@ -808,7 +853,7 @@ func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFi
 		return err
 	}
 	server, client := packSeqConfigs(cfgs, seqPack)
-	return saveTransmittedConfig(serverOut, "seq", server, client, clientJag)
+	return saveTransmittedConfig(seqPack.Verify, serverOut, "seq", server, client, clientJag, clientConfigCRCSeq)
 }
 
 // packAndSaveFlo reads .flo sources, packs them, writes server
@@ -819,7 +864,7 @@ func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFi
 //
 // TS source: tools/pack/config/FloConfig.ts:63-104.
 func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, floPack, ".flo"); err != nil {
+	if err := validateConfigPack(srcDir, floPack, ".flo", true); err != nil {
 		return err
 	}
 	parse := parseFloConfigFor(texturePack)
@@ -828,7 +873,7 @@ func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c 
 		return err
 	}
 	server, client := packFloConfigs(cfgs, floPack)
-	return saveTransmittedConfig(serverOut, "flo", server, client, clientJag)
+	return saveTransmittedConfig(floPack.Verify, serverOut, "flo", server, client, clientJag, clientConfigCRCFlo)
 }
 
 // packAndSaveSpotAnim reads .spotanim sources, packs them, writes
@@ -838,7 +883,7 @@ func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c 
 //
 // TS source: tools/pack/config/SpotAnimConfig.ts:92-152.
 func packAndSaveSpotAnim(srcDir, serverOut string, spotanimPack, modelPack, seqPack *PackFile, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, spotanimPack, ".spotanim"); err != nil {
+	if err := validateConfigPack(srcDir, spotanimPack, ".spotanim", true); err != nil {
 		return err
 	}
 	parse := parseSpotAnimConfigFor(modelPack, seqPack)
@@ -847,7 +892,7 @@ func packAndSaveSpotAnim(srcDir, serverOut string, spotanimPack, modelPack, seqP
 		return err
 	}
 	server, client := packSpotAnimConfigs(cfgs, spotanimPack)
-	return saveTransmittedConfig(serverOut, "spotanim", server, client, clientJag)
+	return saveTransmittedConfig(spotanimPack.Verify, serverOut, "spotanim", server, client, clientJag, clientConfigCRCSpotAnim)
 }
 
 // packAndSaveDbTable reads .dbtable sources, packs them, and writes
@@ -911,7 +956,7 @@ func packAndSaveHunt(srcDir, serverOut string, huntPack, categoryPack, invPack, 
 //
 // TS source: tools/pack/config/IdkConfig.ts:126-205.
 func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Constants, clientJag *jagfile.Jagfile) error {
-	if err := validateTransmittedPack(srcDir, idkPack, ".idk"); err != nil {
+	if err := validateConfigPack(srcDir, idkPack, ".idk", true); err != nil {
 		return err
 	}
 	parse := parseIdkConfigFor(modelPack)
@@ -920,56 +965,75 @@ func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Co
 		return err
 	}
 	server, client := packIdkConfigs(cfgs, idkPack)
-	return saveTransmittedConfig(serverOut, "idk", server, client, clientJag)
+	return saveTransmittedConfig(idkPack.Verify, serverOut, "idk", server, client, clientJag, clientConfigCRCIdk)
 }
 
-// generateConfigPackIndexes rebuilds the ten NON-TRANSMITTED config indexes
-// before any family is packed.
+// generateConfigPackIndexes validates every config family's pack index before
+// any family is packed, as TS does: each PackFile runs its validator when it
+// is constructed and again in revalidatePack at the top of packAll
+// (tools/pack/PackFile.ts:193-247, PackAll.ts:26 @e1dea19f), in this order.
 //
+// For the ten NON-TRANSMITTED families and the script index that means
+// registering every name the sources define and writing the index back:
 // Content gitignores these ("generated for the server only"), so a fresh clone
 // has none of them. They cannot be filled in lazily as each family packs,
 // because families reference each other across the fixed pack order: npc
 // resolves `huntmode=` through the hunt index but packs before hunt, and struct
-// resolves `param=` through the param index. TS registers each pack on first
-// access, which makes its order irrelevant; goscape's order is fixed, so the
-// indexes are built up front instead.
+// resolves `param=` through the param index.
 //
-// Transmitted families are excluded: their ids are baked into the client cache
-// and Content tracks those .pack files, so they are never auto-assigned.
+// For the eight TRANSMITTED families it is validateConfigPack's verify path:
+// their ids are baked into the client cache and Content tracks those .pack
+// files, so under BUILD_VERIFY a name without an id — or an id without a
+// config — fails the pack here, ahead of every checksum, which is the error
+// TS reports first. With BUILD_VERIFY off TS registers and saves them like
+// the others (PackFile.ts:84-92, :125-127), up front for the same
+// cross-reference reason.
 //
-// PIG-D3 (this pin only): rev-254 and later thread a transmitted flag through
-// readAndValidate, which lets a per-family seam self-heal. rev-225 has no
-// readAndValidate helper, so generation for the server-only families lives
-// entirely in this function; the transmitted families are checked, not
-// generated, by validateTransmittedPack.
+// The file-backed packs (anim, base, model, synth, texture, interface) and
+// the category index sit between these in TS's order; here they are
+// validated when a stage first uses them, so with several violations at
+// once the first one reported can differ from TS's for those.
 //
-// TS source: tools/pack/PackFile.ts:validateConfigPack (register + save).
+// TS source: tools/pack/PackFile.ts:78-128 (validateConfigPack), :180-191
+// (regenScriptPack) @e1dea19f.
 func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 	for _, f := range []struct {
-		ext      string
-		ensure   func() (*PackFile, error)
-		brackets bool
+		ext         string
+		ensure      func() (*PackFile, error)
+		transmitted bool
 	}{
-		{".param", reg.EnsureParam, false},
-		{".enum", reg.EnsureEnum, false},
-		{".struct", reg.EnsureStruct, false},
-		{".inv", reg.EnsureInv, false},
-		{".mesanim", reg.EnsureMesAnim, false},
-		{".dbtable", reg.EnsureDbTable, false},
 		{".dbrow", reg.EnsureDbRow, false},
+		{".dbtable", reg.EnsureDbTable, false},
+		{".enum", reg.EnsureEnum, false},
+		{".flo", reg.EnsureFlo, true},
 		{".hunt", reg.EnsureHunt, false},
-		{".varn", reg.EnsureVarn, false},
-		{".vars", reg.EnsureVars, false},
+		{".idk", reg.EnsureIdk, true},
+		{".inv", reg.EnsureInv, false},
+		{".loc", reg.EnsureLoc, true},
+		{".mesanim", reg.EnsureMesAnim, false},
+		{".npc", reg.EnsureNpc, true},
+		{".obj", reg.EnsureObj, true},
+		{".param", reg.EnsureParam, false},
 		// Scripts keep their brackets: the compiler loads this index as its
 		// "runescript" symbol table, and without it nothing compiles.
-		// TS source: tools/pack/PackFile.ts:regenScriptPack.
-		{".rs2", reg.EnsureScript, true},
+		{".rs2", reg.EnsureScript, false},
+		{".seq", reg.EnsureSeq, true},
+		{".spotanim", reg.EnsureSpotAnim, true},
+		{".struct", reg.EnsureStruct, false},
+		{".varp", reg.EnsureVarp, true},
+		{".varn", reg.EnsureVarn, false},
+		{".vars", reg.EnsureVars, false},
 	} {
 		pf, err := f.ensure()
 		if err != nil {
 			return err
 		}
-		if err := registerMissingNames(srcDir, pf, f.ext, f.brackets); err != nil {
+		if f.ext == ".rs2" {
+			err = registerMissingNames(srcDir, pf, f.ext, true)
+		} else {
+			err = validateConfigPack(srcDir, pf, f.ext, f.transmitted)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -983,10 +1047,14 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 // Ordering matters: ids are written into the packed .dat files, so ranging a
 // map here would make two packs of identical content differ.
 func registerMissingNames(srcDir string, pf *PackFile, ext string, includeBrackets bool) error {
-	names, err := CrawlConfigNames(srcDir, ext, includeBrackets)
+	names, err := CrawlConfigNames(srcDir, ext, includeBrackets, pf.Verify)
 	if err != nil {
 		return err
 	}
+	return registerNames(pf, names)
+}
+
+func registerNames(pf *PackFile, names []string) error {
 	added := false
 	for _, name := range names {
 		if _, ok := pf.Names[name]; ok {

@@ -56,6 +56,7 @@ func TestRunPack_HappyPath(t *testing.T) {
 
 	var stderr bytes.Buffer
 	code := runPack([]string{
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--src-dir", dir,
 		"--out-dir", outDir,
 	}, io.Discard, &stderr)
@@ -87,6 +88,7 @@ func TestRunPack_PackAllErrorReturns1(t *testing.T) {
 	outDir := filepath.Join(dir, "out")
 
 	code := runPack([]string{
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--src-dir", dir,
 		"--out-dir", outDir,
 	}, io.Discard, io.Discard)
@@ -121,6 +123,48 @@ func TestRunPack_HelpFlagReturns0(t *testing.T) {
 			}
 			if !strings.Contains(stderr.String(), "src-dir") {
 				t.Errorf("stderr %q missing pack flag listing", stderr.String())
+			}
+		})
+	}
+}
+
+// TestRunPack_VerifyFlagsDefaultToEngineTS pins the three pack flags at
+// Engine-TS's defaults — BUILD_VERIFY, BUILD_VERIFY_FOLDER and
+// BUILD_VERIFY_PACK are all true (Environment.ts:101-105 @e1dea19f) — and
+// that a failed verification ends the command the way tools/pack/Build.ts
+// does: the error is printed and the exit code is 1.
+//
+// The minimal fixture is not the pinned reference tree, so it fails the
+// folder rule, then (with that off) the checksums, and packs only with both
+// off. It names no textures, so --verify-pack is never what stops it.
+func TestRunPack_VerifyFlagsDefaultToEngineTS(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		flags    []string
+		wantCode int
+		wantLog  string
+	}{
+		{"defaults", nil, 1, `must be located inside a \"configs\" directory.`},
+		{"folder off", []string{"--verify-folder=false"}, 1, "checksum mismatch!"},
+		{"verify off", []string{"--verify=false"}, 1, `must be located inside a \"configs\" directory.`},
+		{"both off", []string{"--verify=false", "--verify-folder=false"}, 0, "pack succeeded"},
+		{"all off", []string{"--verify=false", "--verify-folder=false", "--verify-pack=false"}, 0, "pack succeeded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			seedMinimalPackFixture(t, dir)
+			outDir := filepath.Join(dir, "out")
+
+			var stderr bytes.Buffer
+			args := append([]string{"--src-dir", dir, "--out-dir", outDir}, tc.flags...)
+			if code := runPack(args, io.Discard, &stderr); code != tc.wantCode {
+				t.Fatalf("runPack returned %d, want %d; stderr=%s", code, tc.wantCode, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.wantLog) {
+				t.Errorf("stderr %q lacks %q", stderr.String(), tc.wantLog)
+			}
+			if tc.wantCode == 1 && !strings.Contains(stderr.String(), "build verification") {
+				t.Errorf("stderr %q does not say the pack failed build verification", stderr.String())
 			}
 		})
 	}

@@ -619,7 +619,7 @@ autodisable=yes
 	// pack, so a matching .npc source stub is required.
 	writeFile(t, filepath.Join(scriptsDir, "stub.npc"), "[man]\n")
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 

@@ -41,6 +41,11 @@ DEBUG_GO_FLAGS := -gcflags "all=-N -l" -trimpath -ldflags "$(GO_LDFLAGS)"
 # Cache packing (baked into the goscape image)
 CACHE_SRC_DIR ?= data/src
 CACHE_OUT_DIR ?= data/pack
+# Extra `goscape-cli pack` flags. Empty means Engine-TS's defaults: build
+# verification on, which only the pinned Content tree passes. To pack any
+# other content:  make pack PACK_FLAGS=--verify=false
+# (see `goscape-cli pack -h` for --verify, --verify-folder and --verify-pack).
+PACK_FLAGS ?=
 
 # Image names
 IMAGE_PREFIX      ?= goscape
@@ -154,13 +159,15 @@ pack: goscape-cli ## pack the game cache from $(CACHE_SRC_DIR) into $(CACHE_OUT_
 	rm -rf $(CACHE_OUT_DIR)
 	CGO_ENABLED=0 ./cmd/goscape-cli/goscape-cli pack \
 		--src-dir $(CACHE_SRC_DIR) \
-		--out-dir $(CACHE_OUT_DIR)
+		--out-dir $(CACHE_OUT_DIR) \
+		$(PACK_FLAGS)
 
 .PHONY: pack-incremental
 pack-incremental: goscape-cli ## pack incrementally, reusing up-to-date artifacts in $(CACHE_OUT_DIR)
 	CGO_ENABLED=0 ./cmd/goscape-cli/goscape-cli pack \
 		--src-dir $(CACHE_SRC_DIR) \
-		--out-dir $(CACHE_OUT_DIR)
+		--out-dir $(CACHE_OUT_DIR) \
+		$(PACK_FLAGS)
 
 ########
 # Helm #
@@ -384,7 +391,7 @@ images: goscape-image goscape-cli-image
 
 # goscape image
 goscape-image: ## build the goscape docker image
-	$(OCI_BUILD) -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
+	$(OCI_BUILD) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
 goscape-debug-image: ## build the goscape debug docker image
 	$(OCI_BUILD) -t $(GOSCAPE_IMAGE)-debug -f cmd/goscape/Dockerfile.debug .
 
@@ -392,7 +399,7 @@ goscape-debug-image: ## build the goscape debug docker image
 # Default architecture for local builds
 LOCAL_ARCH ?= linux/amd64
 goscape-local-image: ## build the goscape docker image locally (set LOCAL_ARCH=linux/arm64 for arm64)
-	docker buildx build --load --platform=$(LOCAL_ARCH) -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
+	docker buildx build --load --platform=$(LOCAL_ARCH) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
 
 # goscape-cli image
 goscape-cli-image: ## build the goscape-cli docker image

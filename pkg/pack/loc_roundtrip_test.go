@@ -29,7 +29,7 @@ func TestPackLocRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.seq"), "[idle]\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,7 +66,7 @@ func TestPackLocRoundTrip(t *testing.T) {
 // files for every registry that PackConfigs (and loadParamLookups) touches.
 //
 // Entries of a TRANSMITTED pack (flo, idk, loc, npc, obj, seq, spotanim,
-// varp) are validated against the config sources (validateTransmittedPack),
+// varp) are validated against the config sources (validateConfigPack),
 // so each needs a matching source file in scripts/. Entries that are not
 // needed as cross-reference lookups in the roundtrip fixtures are therefore
 // written as empty stubs. Per-test overrides (e.g. npc.pack=0=rat in

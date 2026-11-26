@@ -33,7 +33,7 @@ func TestPackConfigs_StructRoundTrip_ExercisesParamRuntimeLoad(t *testing.T) {
 	)
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 
