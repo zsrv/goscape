@@ -1,6 +1,7 @@
 package pix
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -263,9 +264,11 @@ func sheetDimensions(count int) (sheetWidth, sheetHeight int, ok bool) {
 	return sheetWidth, sheetHeight, true
 }
 
-// UnpackFull decodes all sprites from jag[name], writes <dir>/<outputName>.png,
-// and writes <dir>/meta/<outputName>.opt when the .opt conditions are met.
-// No-op when zero sprites found. TS Pix.ts:33-70.
+// UnpackFull decodes all sprites from jag[name] and writes them as
+// <dir>/<outputName>.png — unless a file with the same pixels is already
+// there — plus, for a sheet of several sprites, the one-line tiling sidecar
+// <dir>/meta/<outputName>.opt. No-op when zero sprites found.
+// TS Pix.ts:33-76 @1d25566c.
 //
 // outputName overrides the output file stem (PNG + .opt) while name still
 // selects the jag entry.  When outputName is "", name is used for output too.
@@ -307,7 +310,7 @@ func UnpackFull(jag *jagfile.Jagfile, dir, name, outputName string, errorf func(
 	//
 	// TS Pix.ts:191-194: when sheetWidth*sheetHeight != count, unpackJagToPng
 	// calls printError and returns null.  TS Pix.ts:52 then skips the PNG write
-	// because `if (png)` is false, but the .opt write at Pix.ts:56-69 still runs.
+	// because `if (png)` is false, but the .opt write after it still runs.
 	// We mirror that: on dimension failure we call Errorf (wired by the CLI),
 	// set img=nil (skip PNG), and fall through to the .opt section.
 	var img *image.NRGBA
@@ -363,46 +366,103 @@ func UnpackFull(jag *jagfile.Jagfile, dir, name, outputName string, errorf func(
 		}
 	}
 
-	// TS Pix.ts:52-54 — write PNG file only when unpackJagToPng returned non-null.
-	// On dimension failure img is nil and we skip the write (mirrors `if (png)` guard).
+	// TS Pix.ts:52-64 @1d25566c — write the PNG only when unpackJagToPng
+	// returned non-null (on dimension failure img is nil), and only when
+	// there is no file yet or the one on disk decodes to different pixels:
+	//
+	//	if (fs.existsSync(file)) {
+	//	    const existing = await Jimp.read(fs.readFileSync(file));
+	//	    write = existing.bitmap.width !== png.bitmap.width || existing.bitmap.height !== png.bitmap.height
+	//	        || Buffer.compare(Buffer.from(existing.bitmap.data), Buffer.from(png.bitmap.data)) !== 0;
+	//	}
+	//
+	// So unpacking over a tree that already holds the same image leaves its
+	// file — bytes and mtime — alone. (Before 8139461a every run rewrote it.)
 	if img != nil {
 		// PORTING-EXCEPTION (rev244-b7-png-bytes, Jimp-vs-image/png encoder — parity is decoded-pixel-level). See docs/PORTING.md.
 		pngPath := filepath.Join(dir, outName+".png")
-		if err := writePNG(pngPath, img); err != nil {
-			return fmt.Errorf("pix: write PNG: %w", err)
+		write, err := pngDiffers(pngPath, img)
+		if err != nil {
+			return fmt.Errorf("pix: read existing PNG: %w", err)
+		}
+		if write {
+			if err := writePNG(pngPath, img); err != nil {
+				return fmt.Errorf("pix: write PNG: %w", err)
+			}
 		}
 	}
 
-	// TS Pix.ts:56-58 — ensure meta/ directory exists.
+	// TS Pix.ts:66-68 @1d25566c — ensure meta/ directory exists.
 	metaDir := filepath.Join(dir, "meta")
 	if err := os.MkdirAll(metaDir, 0755); err != nil {
 		return fmt.Errorf("pix: mkdir meta: %w", err)
 	}
 
-	// TS Pix.ts:60-69 — write .opt file under the appropriate conditions.
+	// TS Pix.ts:70-75 @1d25566c — the sidecar is the sheet's tiling and
+	// nothing else:
+	//
+	//	const metadataPath = `${path}/meta/${name}.opt`;
+	//	if (all.length > 1) {
+	//	    fs.writeFileSync(metadataPath, `${all[0].width}x${all[0].height}\n`);
+	//	} else if (fs.existsSync(metadataPath)) {
+	//	    fs.unlinkSync(metadataPath);
+	//	}
+	//
+	// It is exactly what the packer reads back (PixPack.ts:107-110: the first
+	// line, split on "x"); crop bounds and pixel order are re-derived from the
+	// image when it is packed. A single sprite has no sidecar at all, and one
+	// left behind by an earlier run is removed: the packer would take it for a
+	// tiling, and sprites/media.ts:25-37 orders the archive by which sprites
+	// have one.
+	//
+	// Until 8139461a the sidecar also carried one "left,top,width,height" crop
+	// line per sprite, and a cropped single sprite got a crop-only sidecar.
 	optPath := filepath.Join(metaDir, outName+".opt")
 	if len(all) > 1 {
-		// TS Pix.ts:61-64 — multi-sprite: sheet cell dims + per-sprite crop lines.
-		var opt []byte
-		opt = fmt.Appendf(opt, "%dx%d\n", all[0].Width, all[0].Height)
-		for _, s := range all {
-			opt = fmt.Appendf(opt, "%d,%d,%d,%d\n", s.CropLeft, s.CropTop, s.CropRight, s.CropBottom)
-		}
-		if err := os.WriteFile(optPath, opt, 0644); err != nil {
+		opt := fmt.Sprintf("%dx%d\n", all[0].Width, all[0].Height)
+		if err := os.WriteFile(optPath, []byte(opt), 0644); err != nil {
 			return fmt.Errorf("pix: write .opt: %w", err)
 		}
-	} else {
-		// TS Pix.ts:67-69 — single sprite: only emit .opt when crop != full cell.
-		s := all[0]
-		if s.CropLeft != 0 || s.CropTop != 0 || s.CropRight != s.Width || s.CropBottom != s.Height {
-			opt := fmt.Sprintf("%d,%d,%d,%d\n", s.CropLeft, s.CropTop, s.CropRight, s.CropBottom)
-			if err := os.WriteFile(optPath, []byte(opt), 0644); err != nil {
-				return fmt.Errorf("pix: write .opt: %w", err)
-			}
-		}
+	} else if err := os.Remove(optPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("pix: remove .opt: %w", err)
 	}
 
 	return nil
+}
+
+// pngDiffers reports whether img must be written to path: true when there is
+// no file there, or when the file's size or decoded pixels differ from img.
+// A file that exists but cannot be decoded is an error, as Jimp.read's throw
+// is in TS.
+//
+// Pixels are compared as 8-bit non-premultiplied RGBA, the form Jimp's bitmap
+// holds them in.
+func pngDiffers(path string, img *image.NRGBA) (bool, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	existing, err := png.Decode(f)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	eb, ib := existing.Bounds(), img.Bounds()
+	if eb.Dx() != ib.Dx() || eb.Dy() != ib.Dy() {
+		return true, nil
+	}
+	for y := range ib.Dy() {
+		for x := range ib.Dx() {
+			got := color.NRGBAModel.Convert(existing.At(eb.Min.X+x, eb.Min.Y+y)).(color.NRGBA)
+			if got != img.NRGBAAt(ib.Min.X+x, ib.Min.Y+y) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // writePNG encodes img as a PNG file at path, creating parent dirs as needed.

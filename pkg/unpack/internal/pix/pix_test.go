@@ -1,19 +1,21 @@
 package pix
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/io/packet"
+	"github.com/zsrv/goscape/pkg/pixpack"
 )
 
 // ---- fixture helpers --------------------------------------------------------
@@ -334,73 +336,117 @@ func TestUnpackFull_MultiSprite(t *testing.T) {
 	assert.Equal(t, color.NRGBA{R: 0x00, G: 0x00, B: 0xFF, A: 0xFF}, pixelAt(img, 8, 0), "sprite2 top-left = blue")
 	assert.Equal(t, color.NRGBA{R: 0x00, G: 0x00, B: 0xFF, A: 0xFF}, pixelAt(img, 11, 3), "sprite2 bottom-right = blue")
 
-	// .opt must exist for multi-sprite (TS Pix.ts:60-66).
+	// .opt must exist for multi-sprite (TS Pix.ts:70-72 @1d25566c): the cell
+	// dims and nothing else. (Before 8139461a three "0,0,4,4" crop lines
+	// followed.)
 	optPath := filepath.Join(dir, "meta", "sprites.opt")
 	require.FileExists(t, optPath)
 
 	optBytes, err := os.ReadFile(optPath)
 	require.NoError(t, err)
-	// First line: cell dims "4x4". Then 3 crop lines "0,0,4,4".
-	optStr := string(optBytes)
-	assert.Equal(t, "4x4\n0,0,4,4\n0,0,4,4\n0,0,4,4\n", optStr)
+	assert.Equal(t, "4x4\n", string(optBytes))
 }
 
-// TestUnpackFull_OptBytes — Test 5: .opt bytes for both multi-sprite and
-// single-sprite-with-nonzero-crop; also verifies no-.opt for uncropped single sprite.
+// TestUnpackFull_OptBytes — Test 5: the .opt sidecar, as TS Pix.ts:70-75
+// @1d25566c writes it:
+//
+//	const metadataPath = `${path}/meta/${name}.opt`;
+//	if (all.length > 1) {
+//	    fs.writeFileSync(metadataPath, `${all[0].width}x${all[0].height}\n`);
+//	} else if (fs.existsSync(metadataPath)) {
+//	    fs.unlinkSync(metadataPath);
+//	}
+//
+// A sheet gets its tiling on one line; a single sprite gets no sidecar,
+// cropped or not, and loses one it had.
+//
+// This test used to pin the form before Engine-TS 8139461a: the tiling line
+// followed by one "left,top,width,height" line per sprite ("8x8\n1,2,3,4\n
+// 5,6,2,1\n"), and a crop-only sidecar ("1,1,2,2\n") for a cropped single
+// sprite — which the packer at this pin rejects as invalid image metadata.
 func TestUnpackFull_OptBytes(t *testing.T) {
-	t.Run("multi-sprite opt", func(t *testing.T) {
-		// 2 sprites 8×8, with different crops.
-		palette := []int32{0, 0xFF0000, 0x00FF00}
-		specs := []spriteSpec{
-			{
-				width: 8, height: 8,
-				cropLeft: 1, cropTop: 2, cropRight: 3, cropBottom: 4,
-				pixelOrder: 0,
-				pixels:     make([]uint8, 3*4), // all index 0
-				palette:    palette,
-			},
-			{
-				width: 8, height: 8,
-				cropLeft: 5, cropTop: 6, cropRight: 2, cropBottom: 1,
-				pixelOrder: 0,
-				pixels:     make([]uint8, 2*1), // all index 0
-				palette:    palette,
-			},
-		}
-		jag := buildJag(t, "multi", specs)
+	palette := []int32{0, 0xFF0000, 0x00FF00}
+	sheet := []spriteSpec{
+		{
+			width: 8, height: 8,
+			cropLeft: 1, cropTop: 2, cropRight: 3, cropBottom: 4,
+			pixelOrder: 0,
+			pixels:     make([]uint8, 3*4), // all index 0
+			palette:    palette,
+		},
+		{
+			width: 8, height: 8,
+			cropLeft: 5, cropTop: 6, cropRight: 2, cropBottom: 1,
+			pixelOrder: 0,
+			pixels:     make([]uint8, 2*1), // all index 0
+			palette:    palette,
+		},
+	}
+	cropped := spriteSpec{
+		// Single 4×4 cell, pixel data is 2×2 at offset (1,1).
+		width: 4, height: 4,
+		cropLeft: 1, cropTop: 1, cropRight: 2, cropBottom: 2,
+		pixelOrder: 0,
+		pixels:     []uint8{1, 1, 1, 1},
+		palette:    palette,
+	}
+
+	t.Run("sheet: one tiling line", func(t *testing.T) {
+		jag := buildJag(t, "multi", sheet)
 		dir := t.TempDir()
 		require.NoError(t, UnpackFull(jag, dir, "multi", "", nil))
 
 		optBytes, err := os.ReadFile(filepath.Join(dir, "meta", "multi.opt"))
 		require.NoError(t, err)
-		// TS Pix.ts:61: "${all[0].width}x${all[0].height}\n"
-		// TS Pix.ts:63: per sprite "${cropLeft},${cropTop},${cropRight},${cropBottom}\n"
-		assert.Equal(t, "8x8\n1,2,3,4\n5,6,2,1\n", string(optBytes))
+		assert.Equal(t, "8x8\n", string(optBytes))
 	})
 
-	t.Run("single cropped opt", func(t *testing.T) {
-		// Single 4×4 cell, pixel data is 2×2 at offset (1,1).
-		palette := []int32{0, 0xFF0000}
-		spec := spriteSpec{
-			width: 4, height: 4,
-			cropLeft: 1, cropTop: 1, cropRight: 2, cropBottom: 2,
-			pixelOrder: 0,
-			pixels:     []uint8{1, 1, 1, 1},
-			palette:    palette,
-		}
-		jag := buildJag(t, "cropped", []spriteSpec{spec})
+	t.Run("sheet: replaces an older long-form sidecar", func(t *testing.T) {
+		jag := buildJag(t, "multi", sheet)
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "meta"), 0o755))
+		optPath := filepath.Join(dir, "meta", "multi.opt")
+		require.NoError(t, os.WriteFile(optPath, []byte("8x8\n1,2,3,4\n5,6,2,1\n"), 0o644))
+		require.NoError(t, UnpackFull(jag, dir, "multi", "", nil))
+
+		optBytes, err := os.ReadFile(optPath)
+		require.NoError(t, err)
+		assert.Equal(t, "8x8\n", string(optBytes))
+	})
+
+	t.Run("sheet: named by outputName", func(t *testing.T) {
+		jag := buildJag(t, "7", sheet)
+		dir := t.TempDir()
+		require.NoError(t, UnpackFull(jag, dir, "7", "door", nil))
+		require.FileExists(t, filepath.Join(dir, "meta", "door.opt"))
+		assert.NoFileExists(t, filepath.Join(dir, "meta", "7.opt"))
+	})
+
+	t.Run("single cropped: no sidecar", func(t *testing.T) {
+		jag := buildJag(t, "cropped", []spriteSpec{cropped})
 		dir := t.TempDir()
 		require.NoError(t, UnpackFull(jag, dir, "cropped", "", nil))
 
-		optBytes, err := os.ReadFile(filepath.Join(dir, "meta", "cropped.opt"))
-		require.NoError(t, err)
-		// TS Pix.ts:68: "${cropLeft},${cropTop},${cropRight},${cropBottom}\n"
-		assert.Equal(t, "1,1,2,2\n", string(optBytes))
+		assert.NoFileExists(t, filepath.Join(dir, "meta", "cropped.opt"))
+		// TS Pix.ts:66-68 still creates meta/ for every sprite.
+		assert.DirExists(t, filepath.Join(dir, "meta"))
 	})
 
-	t.Run("single uncropped no opt", func(t *testing.T) {
-		// Single 2×2, crop == full cell → no .opt emitted. TS Pix.ts:67.
-		palette := []int32{0, 0xFF0000}
+	t.Run("single: a sidecar left behind is removed", func(t *testing.T) {
+		jag := buildJag(t, "cropped", []spriteSpec{cropped})
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "meta"), 0o755))
+		optPath := filepath.Join(dir, "meta", "cropped.opt")
+		other := filepath.Join(dir, "meta", "other.opt")
+		require.NoError(t, os.WriteFile(optPath, []byte("1,1,2,2\n"), 0o644))
+		require.NoError(t, os.WriteFile(other, []byte("2x2\n"), 0o644))
+		require.NoError(t, UnpackFull(jag, dir, "cropped", "", nil))
+
+		assert.NoFileExists(t, optPath)
+		assert.FileExists(t, other, "only the unpacked sprite's own sidecar is touched")
+	})
+
+	t.Run("single uncropped: no sidecar", func(t *testing.T) {
 		spec := spriteSpec{
 			width: 2, height: 2,
 			cropLeft: 0, cropTop: 0, cropRight: 2, cropBottom: 2,
@@ -412,10 +458,158 @@ func TestUnpackFull_OptBytes(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, UnpackFull(jag, dir, "full", "", nil))
 
-		// .opt must NOT exist. TS Pix.ts:67 condition:
-		//   cropLeft!=0 || cropTop!=0 || cropRight!=width || cropBottom!=height
-		_, err := os.Stat(filepath.Join(dir, "meta", "full.opt"))
-		assert.True(t, os.IsNotExist(err), "no .opt for uncropped single sprite")
+		assert.NoFileExists(t, filepath.Join(dir, "meta", "full.opt"))
+	})
+}
+
+// TestUnpackFull_SidecarIsWhatThePackerReads pins the sidecar against its one
+// reader, the pack side's ConvertImage (TS PixPack.ts:107-114 @1d25566c):
+//
+//	[tileX, tileY] = fs.readFileSync(metadataPath, 'ascii').split(/\r?\n/, 1)[0].trim().split('x').map(Number);
+//	if (!Number.isInteger(tileX) || !Number.isInteger(tileY) || img.bitmap.width % tileX !== 0 || ...) {
+//	    throw new Error(`Invalid image metadata: ${metadataPath}`);
+//	}
+//
+// An unpacked sheet and an unpacked cropped single sprite both pack back, and
+// unpacking that again gives the same sprites — cell size, crop box and
+// pixels. (The cropped single sprite is the case the older crop-only sidecar
+// broke: "1,1,2,2" is not a tiling.)
+func TestUnpackFull_SidecarIsWhatThePackerReads(t *testing.T) {
+	palette := []int32{0, 0xFF0000, 0x00FF00}
+	for name, specs := range map[string][]spriteSpec{
+		"sheet": {
+			{width: 4, height: 4, cropLeft: 1, cropTop: 1, cropRight: 2, cropBottom: 2, pixels: []uint8{1, 2, 2, 1}, palette: palette},
+			{width: 4, height: 4, cropLeft: 0, cropTop: 2, cropRight: 3, cropBottom: 1, pixels: []uint8{2, 1, 2}, palette: palette},
+		},
+		"single": {
+			{width: 4, height: 4, cropLeft: 1, cropTop: 1, cropRight: 2, cropBottom: 2, pixels: []uint8{1, 2, 2, 1}, palette: palette},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, UnpackFull(buildJag(t, name, specs), dir, name, "", nil))
+
+			index := packet.Alloc(1)
+			dat, err := pixpack.ConvertImage(index, dir, name)
+			require.NoError(t, err, "the packer must accept what the unpack wrote")
+
+			repacked := jagfile.NewEmptyJagfile(true)
+			repacked.Write("index.dat", index)
+			repacked.Write(name+".dat", dat)
+			jagPath := filepath.Join(t.TempDir(), "repacked.jag")
+			require.NoError(t, repacked.Save(jagPath))
+			loaded, err := jagfile.LoadJagfile(jagPath)
+			require.NoError(t, err)
+
+			for i, want := range specs {
+				got, err := UnpackJag(loaded, name, i)
+				require.NoError(t, err)
+				require.NotNil(t, got, "sprite %d missing after the round trip", i)
+				assert.Equal(t, [6]int{want.width, want.height, want.cropLeft, want.cropTop, want.cropRight, want.cropBottom},
+					[6]int{got.Width, got.Height, got.CropLeft, got.CropTop, got.CropRight, got.CropBottom}, "sprite %d geometry", i)
+				gotRGB := make([]int32, len(got.Pixels))
+				for j, px := range got.Pixels {
+					gotRGB[j] = got.Palette[px]
+				}
+				wantRGB := make([]int32, len(want.pixels))
+				for j, px := range want.pixels {
+					wantRGB[j] = want.palette[px]
+				}
+				assert.Equal(t, wantRGB, gotRGB, "sprite %d pixels", i)
+			}
+			extra, err := UnpackJag(loaded, name, len(specs))
+			require.NoError(t, err)
+			assert.Nil(t, extra, "the round trip must not add a sprite")
+		})
+	}
+}
+
+// TestUnpackFull_SamePixelsLeavesThePNGAlone pins TS Pix.ts:52-64 @1d25566c:
+//
+//	let write = true;
+//	if (fs.existsSync(file)) {
+//	    const existing = await Jimp.read(fs.readFileSync(file));
+//	    write = existing.bitmap.width !== png.bitmap.width || existing.bitmap.height !== png.bitmap.height
+//	        || Buffer.compare(Buffer.from(existing.bitmap.data), Buffer.from(png.bitmap.data)) !== 0;
+//	}
+//	if (write) { await png.write(file); }
+//
+// A PNG that already decodes to the unpacked image is not rewritten, however
+// it happens to be encoded. goscape used to rewrite every PNG on every run,
+// as TS did before 8139461a.
+func TestUnpackFull_SamePixelsLeavesThePNGAlone(t *testing.T) {
+	palette := []int32{0, 0x0000FF}
+	spec := spriteSpec{
+		// 3×2 cell: blue everywhere but the last pixel, which stays magenta.
+		width: 3, height: 2,
+		cropLeft: 0, cropTop: 0, cropRight: 3, cropBottom: 2,
+		pixels:  []uint8{1, 1, 1, 1, 1, 0},
+		palette: palette,
+	}
+	blue := color.NRGBA{B: 0xFF, A: 0xFF}
+	magenta := color.NRGBA{R: 0xFF, B: 0xFF, A: 0xFF}
+
+	// encode writes a 3×2 paletted PNG: not the RGBA encoding UnpackFull
+	// would produce, so a rewrite always changes the bytes.
+	encode := func(t *testing.T, path string, w, h int, last color.NRGBA) []byte {
+		t.Helper()
+		img := image.NewPaletted(image.Rect(0, 0, w, h), color.Palette{blue, magenta, color.NRGBA{G: 0xFF, A: 0xFF}})
+		img.Set(w-1, h-1, last)
+		var buf bytes.Buffer
+		require.NoError(t, png.Encode(&buf, img))
+		require.NoError(t, os.WriteFile(path, buf.Bytes(), 0o644))
+		return buf.Bytes()
+	}
+	unpack := func(t *testing.T, dir string) []byte {
+		t.Helper()
+		require.NoError(t, UnpackFull(buildJag(t, "blue", []spriteSpec{spec}), dir, "blue", "", nil))
+		data, err := os.ReadFile(filepath.Join(dir, "blue.png"))
+		require.NoError(t, err)
+		return data
+	}
+
+	t.Run("same pixels: untouched", func(t *testing.T) {
+		dir := t.TempDir()
+		pngPath := filepath.Join(dir, "blue.png")
+		before := encode(t, pngPath, 3, 2, magenta)
+		old := time.Now().Add(-time.Hour)
+		require.NoError(t, os.Chtimes(pngPath, old, old))
+
+		assert.Equal(t, before, unpack(t, dir), "bytes must be left as they were")
+		info, err := os.Stat(pngPath)
+		require.NoError(t, err)
+		assert.True(t, info.ModTime().Equal(old), "mtime must be left as it was")
+	})
+
+	t.Run("different pixel: rewritten", func(t *testing.T) {
+		dir := t.TempDir()
+		before := encode(t, filepath.Join(dir, "blue.png"), 3, 2, color.NRGBA{G: 0xFF, A: 0xFF})
+		after := unpack(t, dir)
+		assert.NotEqual(t, before, after)
+		img := loadPNG(t, filepath.Join(dir, "blue.png"))
+		assert.Equal(t, magenta, pixelAt(img, 2, 1))
+	})
+
+	t.Run("different size: rewritten", func(t *testing.T) {
+		dir := t.TempDir()
+		encode(t, filepath.Join(dir, "blue.png"), 2, 3, blue)
+		unpack(t, dir)
+		img := loadPNG(t, filepath.Join(dir, "blue.png"))
+		assert.Equal(t, image.Rect(0, 0, 3, 2), img.Bounds())
+	})
+
+	t.Run("no file: written", func(t *testing.T) {
+		dir := t.TempDir()
+		unpack(t, dir)
+		img := loadPNG(t, filepath.Join(dir, "blue.png"))
+		assert.Equal(t, blue, pixelAt(img, 0, 0))
+	})
+
+	t.Run("unreadable file: an error, as Jimp.read throws", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "blue.png"), []byte("not a png"), 0o644))
+		err := UnpackFull(buildJag(t, "blue", []spriteSpec{spec}), dir, "blue", "", nil)
+		require.Error(t, err)
 	})
 }
 
@@ -573,7 +767,7 @@ func TestSheetDimensionsReachability(t *testing.T) {
 	assert.Greater(t, failureCount, 0, "sheetDimensions failure IS reachable for sprite counts in 2..1000")
 }
 
-// TestUnpackFull_SheetDimFailure_WritesOptSkipsPNG — mirrors TS Pix.ts:191-194 + Pix.ts:52-69.
+// TestUnpackFull_SheetDimFailure_WritesOptSkipsPNG — mirrors TS Pix.ts:191-194 + Pix.ts:52-75.
 // When sheetDimensions fails (e.g. 14 sprites), unpackJagToPng returns null in TS.
 // TS unpackFull then: skips the PNG write (Pix.ts:52 `if (png)`), still writes .opt
 // (Pix.ts:56-69), and returns without error.
@@ -619,37 +813,15 @@ func TestUnpackFull_SheetDimFailure_WritesOptSkipsPNG(t *testing.T) {
 	_, statErr := os.Stat(filepath.Join(dir, "fourteen.png"))
 	assert.True(t, os.IsNotExist(statErr), "PNG must NOT be written on dimension mismatch")
 
-	// .opt MUST be written. TS Pix.ts:56-69 runs regardless of `if (png)`.
+	// .opt MUST be written. TS Pix.ts:66-75 @1d25566c runs regardless of
+	// `if (png)`: 14 sprites of cell 4×4 → the tiling line alone. (Before
+	// 8139461a fourteen "1,1,2,2" crop lines followed it.)
 	optPath := filepath.Join(dir, "meta", "fourteen.opt")
 	require.FileExists(t, optPath, ".opt must still be written on dimension mismatch")
 
 	optBytes, err := os.ReadFile(optPath)
 	require.NoError(t, err)
-	// 14 sprites, all with same cell dims 4×4 and crop 1,1,2,2.
-	// First line: "4x4\n"; then 14 crop lines "1,1,2,2\n".
-	lines := string(optBytes)
-	assert.True(t, strings.HasPrefix(lines, "4x4\n"), "first .opt line must be cell dims")
-	assert.Equal(t, 15, len(splitLines(lines)), ".opt must have 1 header + 14 crop lines")
-}
-
-// splitLines splits a string on "\n", ignoring a final trailing newline.
-func splitLines(s string) []string {
-	if len(s) > 0 && s[len(s)-1] == '\n' {
-		s = s[:len(s)-1]
-	}
-	if s == "" {
-		return nil
-	}
-	result := []string{}
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			result = append(result, s[start:i])
-			start = i + 1
-		}
-	}
-	result = append(result, s[start:])
-	return result
+	assert.Equal(t, "4x4\n", string(optBytes))
 }
 
 // TestUnpackFull_4Sprite2x2Sheet — 4 sprites produces a 2×2 sheet. TS Pix.ts:167-169.

@@ -20,6 +20,30 @@
 # validateCategoryPack (PackFile.ts @dee467c8) regenerates it at module load
 # whenever any .loc/.npc/.obj source is mtime-newer; module-load noise, not
 # unpack-family behavior (a no-op subtraction when the committed bytes match).
+#
+# 2026-11 — SELF-CAPTURED from goscape's own output. The lines below are no
+# longer a TS reference run: upstream deleted tools/unpack/sprite at 8139461a,
+# so at the rev-274 pin (Engine-TS 1d25566c) there is no TS tool to run. What
+# the pin still has is the function those tools called, Pix.unpackFull
+# (src/cache/graphics/Pix.ts:33-76), and it changed in the same commit: a
+# spritesheet's meta/<name>.opt is the single "<w>x<h>" line, a single sprite
+# has no sidecar (one left behind is deleted), and a PNG whose pixels are
+# already on disk is not rewritten. goscape's unpack is a port of that
+# function; this is its changed-set over Content 2b62ae68 (the rev-274 Content
+# pin), from the same unpack-ref/cache input.
+# Relative to the dee467c8 TS run described above, nothing was added and these
+# lines were removed:
+# 11 "ADDED textures/meta/<id>.opt" and their 11 "WROTE" lines (crop-only
+# sidecars of single sprites, no longer written: every texture is a single
+# sprite). The 50 "ADDED textures/<id>.png" lines are unchanged from the TS run;
+# PNG entries are compared by decoded pixels against unpack-ref/sprite-textures.post.
+# What backs this instead of a TS run, both in
+# pkg/unpack/sprite.TestSpriteUnpackRoundTrip_Ref274 (pinned reference cache
+# unpacked into an empty tree):
+#   (a) the .opt files written are exactly the 35 that Content 2b62ae68 ships
+#       under fonts/, sprites/, title/ and textures/ — same names, byte for byte;
+#   (b) packing the unpacked tree reproduces the title, media and textures
+#       archives byte for byte (and passes the pinned title/textures checksums).
 ADDED textures/0.png 93acd26581263bac0df7e0c1eaf580f8b8f0e907f61ec3c4941db3643358a544
 ADDED textures/1.png ff2baeb19c6a5775453799e550d733f88907fd3ab20dba445db06bf9eae79db7
 ADDED textures/10.png d2963bab8cefa8262a560943ca72f3694742ce84101f2e82f65474d49fe3a75c
@@ -70,17 +94,6 @@ ADDED textures/6.png 423dbf240fcc3f01b13512ad508f5810724f086bdbd7015eab76f03e9fd
 ADDED textures/7.png 4e65860e701b151f4f75376640afbea973c1500a497c1e2c262576b50537ac69
 ADDED textures/8.png a954ea97ea659851b04519a305e46e288c34794ce2bbde1f0fcbd6122dd16fad
 ADDED textures/9.png 8ebbd96f493cb5b1525bafacec1d4d1427d69538d7c1f75e015c06b56a22461b
-ADDED textures/meta/17.opt 88e54498492626caca4831d8c7487a15fdd01ac85af5868c65a61d5dd22c2a78
-ADDED textures/meta/21.opt bc185703d6e4650cb2b345d7be91be701f31c8f4b943eb8ce4839589d35a7947
-ADDED textures/meta/28.opt 80983dd445dc24efd5e2b5dfe4f52eb41c5dc82843d0a7d1f271c7df7d9d8920
-ADDED textures/meta/29.opt 0a75d9b3477db2ad44798d9cd00cb1e601fb417896277c958655e2798e17fde8
-ADDED textures/meta/33.opt f90bd73a9abcde9cc65caf25a35c13d14fa4d67a7b65f7e8cadb586a129d2f41
-ADDED textures/meta/34.opt 2d912198757e364826ac3e10f5e8052321b54f21730d65cdb2fb34221a44be5d
-ADDED textures/meta/40.opt 419c154d76c325d8c207511dccda527d6e213103ddd0507f9b147feb3defe501
-ADDED textures/meta/41.opt dfac2fdca0cc480931e2267f51b715cb24f4f1c27aa05ed89b585f00a7201949
-ADDED textures/meta/42.opt 482708cb06f304dce4a75434d1adbb03e79a1897db0fb3f30efd5d32e969eaa9
-ADDED textures/meta/43.opt 61255ae11aec9823a2867513de2851bb8ce8e067984b0bf862ca6c5f7428d249
-ADDED textures/meta/8.opt d7ca622cae4b58f99cf72084ba2e0a76051ad793388e78bd27d3974c025c4312
 WROTE textures/0.png
 WROTE textures/1.png
 WROTE textures/10.png
@@ -131,15 +144,4 @@ WROTE textures/6.png
 WROTE textures/7.png
 WROTE textures/8.png
 WROTE textures/9.png
-WROTE textures/meta/17.opt
-WROTE textures/meta/21.opt
-WROTE textures/meta/28.opt
-WROTE textures/meta/29.opt
-WROTE textures/meta/33.opt
-WROTE textures/meta/34.opt
-WROTE textures/meta/40.opt
-WROTE textures/meta/41.opt
-WROTE textures/meta/42.opt
-WROTE textures/meta/43.opt
-WROTE textures/meta/8.opt
 STDOUT-NORM e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

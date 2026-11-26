@@ -20,26 +20,34 @@
 # validateCategoryPack (PackFile.ts @dee467c8) regenerates it at module load
 # whenever any .loc/.npc/.obj source is mtime-newer; module-load noise, not
 # unpack-family behavior (a no-op subtraction when the committed bytes match).
-MODIFIED fonts/b12_full.png 984b08242735f0711ffabe751cb6093f512f2d5216f504080a223da80098086b
-MODIFIED fonts/p11_full.png 57da52c793a5f8614b2b5c0a42051c8d9124bea25a58d3f01c54f6d180c4b6c3
-MODIFIED fonts/p12_full.png c3fb6561617efea79edab9291b5683efbfb6e729f54696b5254d4fb54fdc044e
-MODIFIED fonts/q8_full.png 02c8941607e056ed5975101c002b31650205a9566a70d0cfb08dd8a8900885fb
-MODIFIED title/logo.png be1e079b33f61f5802dc9baad84cfdadafb119d3e7f5b48828cfbe34506aeb88
-MODIFIED title/runes.png 6c981aaf0b38a082bf2ffb25f8482e9e8f4b4a03cdcdee902aa8f14e4db5a241
-MODIFIED title/titlebox.png 85f7eefeda5c57aef2fecf5abc31e99b5c3cedde6e7b0733e229ff47614b0c14
-MODIFIED title/titlebutton.png 850752f19c503ccb3c7c1c48e962113c2be3286be672544be10a0670739d2514
+#
+# 2026-11 — SELF-CAPTURED from goscape's own output. The lines below are no
+# longer a TS reference run: upstream deleted tools/unpack/sprite at 8139461a,
+# so at the rev-274 pin (Engine-TS 1d25566c) there is no TS tool to run. What
+# the pin still has is the function those tools called, Pix.unpackFull
+# (src/cache/graphics/Pix.ts:33-76), and it changed in the same commit: a
+# spritesheet's meta/<name>.opt is the single "<w>x<h>" line, a single sprite
+# has no sidecar (one left behind is deleted), and a PNG whose pixels are
+# already on disk is not rewritten. goscape's unpack is a port of that
+# function; this is its changed-set over Content 2b62ae68 (the rev-274 Content
+# pin), from the same unpack-ref/cache input.
+# Relative to the dee467c8 TS run described above, nothing was added and these
+# lines were removed:
+# 8 "MODIFIED" and 8 "WROTE" lines for fonts/<name>.png and title/<name>.png
+# (every PNG was re-encoded by the old tool; all 8 already hold these pixels in
+# the Content tree and are now left alone). What is left is binary/title.jpg
+# and the 5 spritesheet sidecars, rewritten with the bytes Content ships.
+# What backs this instead of a TS run, both in
+# pkg/unpack/sprite.TestSpriteUnpackRoundTrip_Ref274 (pinned reference cache
+# unpacked into an empty tree):
+#   (a) the .opt files written are exactly the 35 that Content 2b62ae68 ships
+#       under fonts/, sprites/, title/ and textures/ — same names, byte for byte;
+#   (b) packing the unpacked tree reproduces the title, media and textures
+#       archives byte for byte (and passes the pinned title/textures checksums).
 WROTE binary/title.jpg
-WROTE fonts/b12_full.png
 WROTE fonts/meta/b12_full.opt
 WROTE fonts/meta/p11_full.opt
 WROTE fonts/meta/p12_full.opt
 WROTE fonts/meta/q8_full.opt
-WROTE fonts/p11_full.png
-WROTE fonts/p12_full.png
-WROTE fonts/q8_full.png
-WROTE title/logo.png
 WROTE title/meta/runes.opt
-WROTE title/runes.png
-WROTE title/titlebox.png
-WROTE title/titlebutton.png
 STDOUT-NORM e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
