@@ -181,7 +181,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// Register the player with the server before crediting heroPoints.
 	// addPlayer assigns p.pid, p.uid=composeUID(username37, slot), and
 	// adds to s.players with active=true. Required so
-	// downstream NPC_FINDHERO -> LookupPlayerByUID(uid) resolves the
+	// downstream NPC_FINDHERO -> LookupPlayerByHash64 resolves the
 	// player at T5 (controller pre-flight: tut_giant_rat.rs2:6 gates
 	// obj_add behind npc_findhero=^true).
 	if err := s.addPlayer(p); err != nil {
@@ -192,13 +192,22 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// captures both the test-side TriggerAiQueue2 enqueue and the
 	// cascade-side TriggerAiQueue3 enqueue. Replaces the production
 	// discardLogger with a capturingHandler for the duration of this test.
+	//
+	// The component loggers are derived from the base logger once
+	// (initChildLoggers), so replacing s.log alone leaves s.logScript on the
+	// old one. The G4 queuefire probe and the "npc script execute error"
+	// warning are both written to s.logScript - they moved there in the
+	// logging sweep (cd135b86) and this test was not re-pointed, so from then
+	// on it could see neither.
 	rec := &capturingHandler{}
 	s.log = slog.New(rec)
+	s.initChildLoggers(slog.New(rec))
 
 	// Simulate the state player_melee_attack would leave: rat ledger
-	// credited with the player's UID, and ai_queue2 enqueued with the
-	// damage value. Per spec §4 plan-vs-spec divergence note, this
-	// bypasses the RNG-bound hit-roll branch.
+	// credited with the player's hash64 (TS `npc.heroPoints.addHero(
+	// state.activePlayer.hash64, ...)`, NpcOps.ts:428 @9aadcec4), and
+	// ai_queue2 enqueued with the damage value. Per spec §4 plan-vs-spec
+	// divergence note, this bypasses the RNG-bound hit-roll branch.
 	const damage = 5
 	rat.heroPoints.AddHero(p.Hash64(), damage)
 	rat.EnqueueScriptForTrigger(script.TriggerAiQueue2, 0, damage)
@@ -412,7 +421,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 				return true
 			})
 			if pushed != 1 {
-				t.Errorf("G5: first record pushed=%d; want 1 (test setup credits heroPoints + Phase A wires LookupPlayerByUID)", pushed)
+				t.Errorf("G5: first record pushed=%d; want 1 (test setup credits heroPoints by hash64; NPC_FINDHERO resolves it with LookupPlayerByHash64)", pushed)
 			}
 		}
 
