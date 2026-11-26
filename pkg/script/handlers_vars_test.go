@@ -121,7 +121,7 @@ func (m *mockWorld) EnqueueObjDelayed(level, x, z, typeID, count, duration, dela
 // NAI-154: default no-op stubs for OBJ_FIND / OBJ_FINDALLZONE test
 // fixtures. Tests exercising these override via fakeWorldObjFind /
 // fakeWorldZoneObjs wrappers defined in handlers_obj_test.go.
-func (m *mockWorld) GetObj(level, x, z, objId, receiverUID int) ActiveObj {
+func (m *mockWorld) GetObj(level, x, z, objId, receiverID int) ActiveObj {
 	return nil
 }
 

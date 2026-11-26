@@ -397,6 +397,7 @@ type mockPlayer struct {
 	// Staff-mod level (pre-seed for STAFFMODLEVEL query).
 	staffModLevelValue int
 	uidValue           int
+	hash64Value        int // Hash64(); 0 = same number as uidValue
 	accountIDValue     int64
 	// recipientSessionValue is what RecipientSession returns.
 	recipientSessionValue string
@@ -881,12 +882,18 @@ func (m *mockPlayer) Slot() int        { return m.slot }
 func (m *mockPlayer) StaffModLevel() int32 { return int32(m.staffModLevelValue) }
 func (m *mockPlayer) UID() int             { return m.uidValue }
 
-// Hash64 reuses uidValue: script tests give every mock player one identity
-// number and seed lookups with it; which accessor a handler reads it
-// through is what the hero-point tests pin.
-func (m *mockPlayer) Hash64() int      { return m.uidValue }
-func (m *mockPlayer) AccountID() int64 { return m.accountIDValue }
-
+// Hash64 is hash64Value when a test sets it. The tests of every opcode that
+// names a ground obj's receiver do, with a different uidValue, so that the
+// number they assert on can only have come through Hash64() — TS passes
+// `player.hash64` there, never the uid. Left unset it reuses uidValue, for
+// the tests that give a mock player one identity number.
+func (m *mockPlayer) Hash64() int {
+	if m.hash64Value != 0 {
+		return m.hash64Value
+	}
+	return m.uidValue
+}
+func (m *mockPlayer) AccountID() int64         { return m.accountIDValue }
 func (m *mockPlayer) RecipientSession() string { return m.recipientSessionValue }
 
 // NAI-35-T2: ActivePlayer.X/Z used by MAP_PLAYERCOUNT rect filter and

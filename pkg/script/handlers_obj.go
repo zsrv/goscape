@@ -67,9 +67,9 @@ func checkObjStack(c int, op string) error {
 }
 
 // objAddCommon is the shared body of OBJ_ADD and OBJ_ADDALL. Differs
-// only in receiverID: OBJ_ADD passes the active player's UID for a
-// caller-only private drop; OBJ_ADDALL passes zone.PublicReceiver (-1)
-// for broadcast.
+// only in receiverID: OBJ_ADD passes the active player's Hash64() for a
+// caller-only private drop (TS `state.activePlayer.hash64`, ObjOps.ts:43,
+// 50); OBJ_ADDALL passes zone.PublicReceiver (-1) for broadcast.
 //
 // Mirrors TS ObjOps.ts:20-92 (both opcodes share the validation chain
 // + stackable branch). Pop order matches popInts(4): top-of-stack is
@@ -143,7 +143,7 @@ func handleObjAdd(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("OBJ_ADD: no world surface")
 	}
-	return objAddCommon(s, "OBJ_ADD", s.activePlayer().UID())
+	return objAddCommon(s, "OBJ_ADD", s.activePlayer().Hash64())
 }
 
 // handleObjDel (OBJ_DEL, opcode 3504) removes the active obj. Mirrors
@@ -214,9 +214,6 @@ func handleObjCoord(s *ScriptState) error {
 //	    return;
 //	}
 //	state.pushInt(0);
-//
-// goscape uses Self.UID() (composeUID-shaped int) instead of TS bigint
-// hash64. See NAI-153-D2 in the spec.
 func handleObjCount(s *ScriptState) error {
 	if err := requireActiveObj(s, "OBJ_COUNT"); err != nil {
 		return err
@@ -224,7 +221,7 @@ func handleObjCount(s *ScriptState) error {
 	if err := requireActivePlayer(s, "OBJ_COUNT"); err != nil {
 		return err
 	}
-	if s.activeObj().IsValidFor(s.activePlayer().UID()) {
+	if s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
 		s.PushInt(s.activeObj().ObjCount())
 		return nil
 	}
@@ -276,7 +273,7 @@ func handleObjTakeItem(s *ScriptState) error {
 		return err
 	}
 
-	if !s.activeObj().IsValidFor(s.activePlayer().UID()) {
+	if !s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
 		return nil // TS returns false; goscape no-op (matches OBJ_DEL idiom)
 	}
 
@@ -353,7 +350,8 @@ func handleObjTakeItem(s *ScriptState) error {
 // Pop order: objId is at the top of the stack (last pushed); coord
 // below it. Matches TS `[coord, objId] = state.popInts(2)`.
 //
-// Receiver UID is s.activePlayer().UID() per NAI-153-D2 (goscape UID vs TS hash64).
+// The receiver is the active player's Hash64() (TS
+// `state.activePlayer.hash64`, ObjOps.ts:174).
 func handleObjFind(s *ScriptState) error {
 	if err := requireActivePlayer(s, "OBJ_FIND"); err != nil {
 		return err
@@ -377,7 +375,7 @@ func handleObjFind(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	obj := s.World.GetObj(level, x, z, objId, s.activePlayer().UID())
+	obj := s.World.GetObj(level, x, z, objId, s.activePlayer().Hash64())
 	if obj == nil {
 		s.PushInt(0)
 		return nil

@@ -59,10 +59,12 @@ func TestTurnObj_RevealAtZero_UsesReceiverPlayerSlot(t *testing.T) {
 
 	seedTradeableObjType(s, 995)
 
-	// Place a player at slot 3 with uid=42.
+	// Place a player at slot 3 with hash64 42. TS finds the slot with
+	// World.getPlayerByHash64(initialReceiver) (Zone.ts:322 @e1dea19f); the
+	// uid is set to something else to show it is not the key.
 	p, _ := newZoneTestPlayer(t, s, 3, 3094, 3106, 0)
-	p.uid = 42
-	p.active = true // required for LookupPlayerByUID to find the player
+	p.username37 = 42
+	p.uid = 4242
 
 	o := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
 	o.ReceiverID = 42
@@ -89,13 +91,13 @@ func TestTurnObj_RevealAtZero_UsesReceiverPlayerSlot(t *testing.T) {
 }
 
 // TestTurnObj_RevealAtZero_LoggedOutReceiverPassesSlotZero verifies that an
-// unknown/logged-out receiver UID results in slot 0 in the OBJ_REVEAL bytes.
+// unknown/logged-out receiver hash64 results in slot 0 in the OBJ_REVEAL bytes.
 func TestTurnObj_RevealAtZero_LoggedOutReceiverPassesSlotZero(t *testing.T) {
 	s := newZoneTestServer(t)
 	seedTradeableObjType(s, 995)
 
 	o := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
-	o.ReceiverID = 99999 // no player with this UID
+	o.ReceiverID = 99999 // no player with this hash64
 	o.Reveal = 1
 	o.LifecycleTick = 999
 
@@ -339,7 +341,7 @@ func TestRevealObj_GatedStaysPrivate(t *testing.T) {
 		o := newObjWithReceiver(s)
 		z := s.zoneMap.Get(o.Level, o.X, o.Z)
 
-		s.RevealObj(o, 0)
+		s.RevealObj(o)
 
 		if o.ReceiverID != 42 {
 			t.Errorf("non-tradeable: ReceiverID got %d, want 42 (stays private)", o.ReceiverID)
@@ -363,7 +365,7 @@ func TestRevealObj_GatedStaysPrivate(t *testing.T) {
 		o := newObjWithReceiver(s)
 		z := s.zoneMap.Get(o.Level, o.X, o.Z)
 
-		s.RevealObj(o, 0)
+		s.RevealObj(o)
 
 		if o.ReceiverID != 42 || o.Reveal != -1 || len(z.Events()) != 0 {
 			t.Errorf("members-in-f2p: ReceiverID=%d Reveal=%d events=%d, want 42, -1, 0",
@@ -382,7 +384,7 @@ func TestRevealObj_GatedStaysPrivate(t *testing.T) {
 		o := newObjWithReceiver(s)
 		z := s.zoneMap.Get(o.Level, o.X, o.Z)
 
-		s.RevealObj(o, 0)
+		s.RevealObj(o)
 
 		if o.ReceiverID != zone.PublicReceiver {
 			t.Errorf("members-in-p2p: ReceiverID got %d, want PublicReceiver (%d)", o.ReceiverID, zone.PublicReceiver)

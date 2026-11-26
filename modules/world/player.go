@@ -116,7 +116,8 @@ type Player struct {
 	// accountID is the persistent DB account.id from PlayerLogin RPC,
 	// copied off client.accountID in newPlayer. Distinct from uid (which
 	// is composeUID(username37, slot), a per-session identity used by
-	// scripts). Used as the partition key on every telemetry envelope.
+	// scripts) and from Hash64() (the base-37 username, which private
+	// ground objs and hero points are keyed by). Used as the partition key on every telemetry envelope.
 	// Zero for connections that bypass the login bridge. NAI-Phase2.
 	accountID int64
 
