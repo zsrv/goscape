@@ -64,7 +64,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 
 	// Gate 4: obj missing → UnsetMapFlag. TS OpObjHandler.ts:30-35
 	// @2e3bcf43 (244's moveClickRequest=false branch is gone).
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
 		return nil
@@ -169,7 +169,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	}
 
 	// Gate 5: obj missing. TS OpObjTHandler.ts:41-46 @2e3bcf43.
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
 		return nil
@@ -254,7 +254,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 
 	// Gate 4: obj missing — moved before the component check at the pin.
 	// TS OpObjUHandler.ts:33-38 @2e3bcf43.
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
 		return nil

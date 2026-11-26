@@ -198,7 +198,7 @@ func TestHandleObjAddStackable(t *testing.T) {
 	w := newFakeWorldMembers()
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, false, 0)
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	// Push order: bottom-up matches TS popInts(4) destructuring [coord, objId, count, duration].
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
@@ -224,7 +224,7 @@ func TestHandleObjAddNonStackable(t *testing.T) {
 	w := newFakeWorldMembers()
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, false, false, 0)
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(590)
@@ -267,7 +267,7 @@ func TestHandleObjAddNegativeIdShortCircuits(t *testing.T) {
 	w := newFakeWorldMembers()
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, false, 0)
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(-1) // objId == -1 → short-circuit return
@@ -287,7 +287,7 @@ func TestHandleObjAddDummyItemErrors(t *testing.T) {
 	w := newFakeWorldMembers()
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, false, 1) // dummyitem=1
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(590)
@@ -304,7 +304,7 @@ func TestHandleObjAddMembersGate(t *testing.T) {
 	w := newFakeWorldF2P() // F2P world
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, true, 0) // members=true
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(590)
@@ -323,7 +323,7 @@ func TestHandleObjAddNilWorldErrors(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	s.World = nil
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, false, 0)
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(590)
@@ -394,7 +394,7 @@ func TestHandleObjAddSetsActiveObjAndPointer(t *testing.T) {
 	w := newFakeWorldMembers()
 	s.World = w
 	s.Configs = withObjForObjAdd(newTestConfigs(), 590, true, false, 0)
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(590)
@@ -442,7 +442,7 @@ func TestHandleObjTypeNilActive(t *testing.T) {
 
 func TestHandleObjCount_PushesCount_WhenValid(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// Public obj (reveal: -1): IsValidFor(any) returns true.
 	s.ActiveObj = &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 7, reveal: -1}
@@ -457,9 +457,9 @@ func TestHandleObjCount_PushesCount_WhenValid(t *testing.T) {
 
 func TestHandleObjCount_PushesCount_WhenPrivateSelf(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
-	// Private obj where receiverID matches Self.UID: IsValidFor(12345) = true.
+	// Private obj whose receiverID is Self.Hash64(): IsValidFor(12345) = true.
 	s.ActiveObj = &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 3, reveal: 50, receiverID: 12345}
 
 	if err := handleObjCount(s); err != nil {
@@ -472,7 +472,7 @@ func TestHandleObjCount_PushesCount_WhenPrivateSelf(t *testing.T) {
 
 func TestHandleObjCount_PushesZero_WhenPrivateOther(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// Private obj with non-matching receiver: IsValidFor(12345) = false → push 0.
 	s.ActiveObj = &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 7, reveal: 50, receiverID: 99999}
@@ -487,7 +487,7 @@ func TestHandleObjCount_PushesZero_WhenPrivateOther(t *testing.T) {
 
 func TestHandleObjCount_PushesZero_WhenDepleted(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// Public obj with count=0: IsValidFor returns false (count<1) → push 0.
 	s.ActiveObj = &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 0, reveal: -1}
@@ -502,7 +502,7 @@ func TestHandleObjCount_PushesZero_WhenDepleted(t *testing.T) {
 
 func TestHandleObjCount_NoActiveObj(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// s.ActiveObj == nil
 
@@ -543,13 +543,13 @@ func (f *fakeWorldTakeItem) AddObj(level, x, z, typeID, count, duration, receive
 }
 
 // newTakeItemFixture builds the standard TAKEITEM happy-path harness:
-// player UID 12345 with PtrActivePlayer set, mindrune (id 558) ObjType
+// player hash64 12345 (uid 54321) with PtrActivePlayer set, mindrune (id 558) ObjType
 // registered, inventory 93 (28 slots) registered, world recording
 // RemoveObj/AddObj. Caller sets s.ActiveObj and pushes the invType.
 func newTakeItemFixture(t *testing.T) (*ScriptState, *fakeWorldTakeItem, *inventory.Inventory) {
 	t.Helper()
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 
 	w := &fakeWorldTakeItem{mockWorld: newMockWorld()}
@@ -686,6 +686,28 @@ func TestHandleObjTakeItem_NearFullInv_AssuresFullInsertion(t *testing.T) {
 	}
 }
 
+// TestHandleObjTakeItem_OwnPrivateObj: a still-private obj is taken by the
+// player whose hash64 it carries — TS `obj.isValid(state.activePlayer.hash64)`
+// (ObjOps.ts:143 @2e3bcf43). The fixture's uid (54321) is not the receiver,
+// so asking with the uid would refuse it.
+func TestHandleObjTakeItem_OwnPrivateObj(t *testing.T) {
+	s, w, inv := newTakeItemFixture(t)
+	active := &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 1, reveal: 50, receiverID: 12345}
+	s.ActiveObj = active
+
+	s.PushInt(93)
+
+	if err := handleObjTakeItem(s); err != nil {
+		t.Fatalf("OBJ_TAKEITEM: %v", err)
+	}
+	if got := inv.Get(0); got == nil || got.Id != 558 || got.Count != 1 {
+		t.Errorf("inv slot 0: got %+v, want {Id:558 Count:1}", got)
+	}
+	if len(w.removed) != 1 || w.removed[0].obj != active {
+		t.Errorf("expected the obj to be removed from the world, got %v", w.removed)
+	}
+}
+
 func TestHandleObjTakeItem_InvalidObj_Noop(t *testing.T) {
 	s, w, inv := newTakeItemFixture(t)
 	// Private obj with non-matching receiver: IsValidFor returns false.
@@ -762,7 +784,7 @@ func TestHandleObjTakeItem_NoActivePlayer(t *testing.T) {
 
 func TestHandleObjTakeItem_NoWorld(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	s.ActiveObj = &mockActiveObj{objType: 558, x: 3200, z: 3200, level: 0, count: 1, reveal: -1}
 	// s.World == nil
@@ -777,7 +799,7 @@ func TestHandleObjTakeItem_NoWorld(t *testing.T) {
 
 // objFindCall records a single WorldVars.GetObj invocation.
 type objFindCall struct {
-	level, x, z, objId, receiverUID int
+	level, x, z, objId, receiverID int
 }
 
 // fakeWorldObjFind extends mockWorld to record GetObj calls and return a
@@ -788,8 +810,8 @@ type fakeWorldObjFind struct {
 	calls  []objFindCall
 }
 
-func (w *fakeWorldObjFind) GetObj(level, x, z, objId, receiverUID int) ActiveObj {
-	w.calls = append(w.calls, objFindCall{level, x, z, objId, receiverUID})
+func (w *fakeWorldObjFind) GetObj(level, x, z, objId, receiverID int) ActiveObj {
+	w.calls = append(w.calls, objFindCall{level, x, z, objId, receiverID})
 	return w.result
 }
 
@@ -798,11 +820,11 @@ func newFakeWorldObjFind(result ActiveObj) *fakeWorldObjFind {
 }
 
 // newObjFindState builds a ScriptState ready for handleObjFind: World
-// wired, Configs wired with the given objId registered, Self+UID
+// wired, Configs wired with the given objId registered, Self+hash64
 // populated, IntOperand set for slot routing, and the coord+objId
 // pre-pushed onto the int stack (bottom-up matches popInts semantics:
 // coord pushed first, objId pushed second).
-func newObjFindState(t *testing.T, w WorldVars, mc *mockConfigs, intOperand int32, coord, objId, uid int) *ScriptState {
+func newObjFindState(t *testing.T, w WorldVars, mc *mockConfigs, intOperand int32, coord, objId, hash64 int) *ScriptState {
 	t.Helper()
 	s := &ScriptState{
 		Script:      &ScriptFile{IntOperands: []int32{intOperand}},
@@ -812,13 +834,13 @@ func newObjFindState(t *testing.T, w WorldVars, mc *mockConfigs, intOperand int3
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
-	s.Self = &mockPlayer{uidValue: uid}
+	s.Self = &mockPlayer{uidValue: ^hash64, hash64Value: hash64}
 	s.Pointers |= PtrActivePlayer
 	// OBJ_FIND is operand-aware for the player too (TS getObj uses
 	// state.activePlayer.hash64): operand=1 resolves the secondary player, so
-	// bind Self2 with the same receiver uid for that case.
+	// bind Self2 with the same hash64 for that case.
 	if intOperand == 1 {
-		s.Self2 = &mockPlayer{uidValue: uid}
+		s.Self2 = &mockPlayer{uidValue: ^hash64, hash64Value: hash64}
 		s.Pointers |= PtrActivePlayer2
 	}
 	s.PushInt(coord)
@@ -986,14 +1008,16 @@ func TestObjFindInvalidCoord(t *testing.T) {
 	}
 }
 
-// TestObjFindUIDPropagation pins NAI-153-D2: receiverUID passed to
-// WorldVars.GetObj is s.Self.UID() (goscape player UID, not TS hash64).
-func TestObjFindUIDPropagation(t *testing.T) {
+// TestObjFindHash64Propagation: the receiver passed to WorldVars.GetObj is
+// the active player's Hash64() — TS `World.getObj(..., state.activePlayer.hash64)`
+// (ObjOps.ts:174 @2e3bcf43) — not their UID(). The fixture gives the player
+// a uid that differs from the hash64.
+func TestObjFindHash64Propagation(t *testing.T) {
 	obj := &mockActiveObj{objType: 590, count: 1}
 	w := newFakeWorldObjFind(obj)
 	mc := withObjForObjAdd(newTestConfigs(), 590, true, false, 0)
 	coord := coordgrid.PackCoord(0, 3200, 3300)
-	s := newObjFindState(t, w, mc, 0, coord, 590, 98765 /*uid*/)
+	s := newObjFindState(t, w, mc, 0, coord, 590, 98765 /*hash64*/)
 
 	if err := handleObjFind(s); err != nil {
 		t.Fatalf("handleObjFind: %v", err)
@@ -1002,7 +1026,7 @@ func TestObjFindUIDPropagation(t *testing.T) {
 		t.Fatalf("GetObj calls: got %d, want 1", len(w.calls))
 	}
 	got := w.calls[0]
-	want := objFindCall{level: 0, x: 3200, z: 3300, objId: 590, receiverUID: 98765}
+	want := objFindCall{level: 0, x: 3200, z: 3300, objId: 590, receiverID: 98765}
 	if got != want {
 		t.Errorf("GetObj call: got %+v, want %+v", got, want)
 	}
@@ -1462,7 +1486,7 @@ func TestObjParamUnknownType(t *testing.T) {
 // ObjOps.ts:149-154.
 func TestNAI115D1Retirement_ObjTakeItemEmitsPickupWealthEvent(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	mp := &mockPlayer{uidValue: 12345}
+	mp := &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Self = mp
 	s.Pointers |= PtrActivePlayer
 

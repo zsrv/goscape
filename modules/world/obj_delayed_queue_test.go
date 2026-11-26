@@ -55,10 +55,9 @@ func TestObjDelayedQueue_FiresAfterDelayTicks(t *testing.T) {
 // After fire: zoneMap-resolved zone has the obj, receiverID propagated.
 func TestObjDelayedQueue_DrainCallsServerAddObj(t *testing.T) {
 	s := newZoneTestServer(t)
-	const receiverUID = 0x1234
+	const receiver = 0x1234 // a hash64
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 10)
-	obj.ReceiverID = receiverUID
-	s.enqueueObjDelayed(obj, receiverUID, 200, 0, 0)
+	s.enqueueObjDelayed(obj, receiver, 200, 0, 0)
 
 	s.processObjDelayedQueue()
 
@@ -66,8 +65,13 @@ func TestObjDelayedQueue_DrainCallsServerAddObj(t *testing.T) {
 	if z == nil {
 		t.Fatalf("expected zone at (0,3094,3106) to exist after drain")
 	}
-	if got := obj.ReceiverID; got != receiverUID {
-		t.Errorf("obj.ReceiverID after drain: got %d, want %d", got, receiverUID)
+	// World.addObj gives the obj the request's receiver (World.ts:570,
+	// 1464 @2e3bcf43); nothing set it before.
+	if got := obj.ReceiverID; got != receiver {
+		t.Errorf("obj.ReceiverID after drain: got %d, want %d", got, receiver)
+	}
+	if !obj.IsActive || obj.Reveal != entitypkg.ObjReveal {
+		t.Errorf("after drain: IsActive=%v Reveal=%d, want true / %d", obj.IsActive, obj.Reveal, entitypkg.ObjReveal)
 	}
 }
 
