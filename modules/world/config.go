@@ -9,6 +9,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/io/protocol"
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -173,4 +174,11 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// packVerify is the build verification the in-process pack (::rebuild,
+// content watch) runs with: the three build_verify* options, in the order
+// pack.VerifySettings takes them.
+func (c Config) packVerify() pack.Verify {
+	return pack.VerifySettings(c.BuildVerify, c.BuildVerifyFolder, c.BuildVerifyPack)
 }
