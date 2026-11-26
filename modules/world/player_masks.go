@@ -183,8 +183,8 @@ func (p *Player) ResetMasks() {
 	p.spotanimHeight = -1
 	p.spotanimDelay = -1
 	// D1: reset faceSquare each tick (TS PathingEntity.ts:608-609). FACE_COORD is
-	// a one-tick event: processInfo already read FaceSquareX()/Z() (→
-	// effectiveFaceCoord) for this tick's payload, so clearing here makes
+	// a one-tick event: processInfo already read effectiveFaceCoord for this
+	// tick's payload, so clearing here makes
 	// effectiveFaceCoord fall back to faceAngle next tick. Without this a square
 	// set by FaceSquare/setInteraction(engine) the player then walks away from
 	// would render stale to every newly-visible observer (the rsbuf low-def

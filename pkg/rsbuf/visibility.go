@@ -24,3 +24,14 @@ const (
 	MaskSpotAnim   = 0x100
 	MaskExactMove  = 0x200
 )
+
+// NPC mask bit constants — matches rsbuf branch 225 NpcInfoProt.
+const (
+	NpcMaskAnim       = 0x2
+	NpcMaskFaceEntity = 0x4
+	NpcMaskSay        = 0x8
+	NpcMaskDamage     = 0x10
+	NpcMaskChangeType = 0x20
+	NpcMaskSpotAnim   = 0x40
+	NpcMaskFaceCoord  = 0x80
+)

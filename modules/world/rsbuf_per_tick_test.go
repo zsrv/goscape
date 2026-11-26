@@ -5,7 +5,6 @@ import (
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/gamemap"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // Smoke tests for NAI-29 Bundle 4 Task 4.4 — ComputePlayer per-tick
@@ -19,7 +18,6 @@ func TestProcessInfo_ComputePlayerPushSmoke(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	// Reserve the matching rsbuf player slot so ComputePlayer's
@@ -54,7 +52,6 @@ func TestProcessInfo_ComputeNpcPushSmoke(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	n := newTestNpc(50)
 	if err := s.addNpc(n, -1, true); err != nil {
@@ -100,7 +97,6 @@ func TestProcessInfo_PassesRealOrientationFields(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	s.rsbuf.AddPlayer(int32(p.slot))
@@ -132,7 +128,6 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	s.rsbuf.AddPlayer(int32(p.slot))
@@ -153,15 +148,13 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 // TestProcessInfoInvokesReorient pins NAI-66's per-tick wire-up on the
 // player side: a player with a *Loc target and cached targetX/Z +
 // stepsTaken == 0 must have targetX/Z cleared and faceAngleX/Z written
-// before processInfo's rsbuf ComputePlayers pass runs (ordering claim).
-// Uses a valid slot (slot=1) and initialises s.renderer so ComputePlayers
-// actually executes rather than being short-circuited by slot<1.
+// before processInfo's rsbuf ComputePlayer pass runs (ordering claim).
+// Uses a valid slot (slot=1) so ComputePlayer actually executes.
 func TestProcessInfoInvokesReorient(t *testing.T) {
 	s := newTestServer(t)
-	s.renderer = rsbuf.NewRenderer()
 
 	// setupInfoPlayer wires slot=1, active=true, adds to s.rsbuf and
-	// s.playerLoop — ComputePlayers will execute for this slot.
+	// s.playerLoop — ComputePlayer will execute for this slot.
 	p := setupInfoPlayer(t, s, 1, 100, 100, 0)
 
 	loc := entitypkg.NewLoc(0, 105, 108, 1, 1, entitypkg.LifecycleForever, 0, 10, 0)
@@ -173,26 +166,25 @@ func TestProcessInfoInvokesReorient(t *testing.T) {
 	s.processInfo()
 
 	if p.targetX != -1 {
-		t.Errorf("targetX: got %d, want -1 (reorient must clear before ComputePlayers)", p.targetX)
+		t.Errorf("targetX: got %d, want -1 (reorient must clear before ComputePlayer)", p.targetX)
 	}
 	if p.targetZ != -1 {
-		t.Errorf("targetZ: got %d, want -1 (reorient must clear before ComputePlayers)", p.targetZ)
+		t.Errorf("targetZ: got %d, want -1 (reorient must clear before ComputePlayer)", p.targetZ)
 	}
 	if p.faceAngleX != 999 {
-		t.Errorf("faceAngleX: got %d, want 999 (reorient must focus before ComputePlayers)", p.faceAngleX)
+		t.Errorf("faceAngleX: got %d, want 999 (reorient must focus before ComputePlayer)", p.faceAngleX)
 	}
 	if p.faceAngleZ != 1001 {
-		t.Errorf("faceAngleZ: got %d, want 1001 (reorient must focus before ComputePlayers)", p.faceAngleZ)
+		t.Errorf("faceAngleZ: got %d, want 1001 (reorient must focus before ComputePlayer)", p.faceAngleZ)
 	}
 }
 
 // TestProcessInfoInvokesNpcReorient pins the NPC-side reorient wire-up
 // (TS World.ts:1046). An NPC with a *Loc target, cached targetX/Z, and
 // stepsTaken == 0 must have targetX/Z cleared and faceAngleX/Z written
-// before processInfo's rsbuf ComputeNpcs pass runs.
+// before processInfo's rsbuf ComputeNpc pass runs.
 func TestProcessInfoInvokesNpcReorient(t *testing.T) {
 	s := newTestServer(t)
-	s.renderer = rsbuf.NewRenderer()
 
 	n := makeInteractionNpc(t, s, 1, 50, 50, 0)
 
@@ -205,15 +197,15 @@ func TestProcessInfoInvokesNpcReorient(t *testing.T) {
 	s.processInfo()
 
 	if n.targetX != -1 {
-		t.Errorf("npc targetX: got %d, want -1 (npc reorient must clear before ComputeNpcs)", n.targetX)
+		t.Errorf("npc targetX: got %d, want -1 (npc reorient must clear before ComputeNpc)", n.targetX)
 	}
 	if n.targetZ != -1 {
-		t.Errorf("npc targetZ: got %d, want -1 (npc reorient must clear before ComputeNpcs)", n.targetZ)
+		t.Errorf("npc targetZ: got %d, want -1 (npc reorient must clear before ComputeNpc)", n.targetZ)
 	}
 	if n.faceAngleX != 888 {
-		t.Errorf("npc faceAngleX: got %d, want 888 (npc reorient must focus before ComputeNpcs)", n.faceAngleX)
+		t.Errorf("npc faceAngleX: got %d, want 888 (npc reorient must focus before ComputeNpc)", n.faceAngleX)
 	}
 	if n.faceAngleZ != 777 {
-		t.Errorf("npc faceAngleZ: got %d, want 777 (npc reorient must focus before ComputeNpcs)", n.faceAngleZ)
+		t.Errorf("npc faceAngleZ: got %d, want 777 (npc reorient must focus before ComputeNpc)", n.faceAngleZ)
 	}
 }

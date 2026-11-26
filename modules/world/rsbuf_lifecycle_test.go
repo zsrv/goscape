@@ -2,8 +2,6 @@ package world
 
 import (
 	"testing"
-
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // Smoke test for NAI-29 Bundle 4 Task 4.2 — AddPlayer / RemovePlayer
@@ -103,7 +101,6 @@ func TestServer_RemoveNpcCleansRsbufSlot(t *testing.T) {
 // respawned.
 func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 	s := newTestServer(t)
-	s.renderer = rsbuf.NewRenderer()
 
 	// Spawn a RESPAWN-lifecycle NPC (default for NewNpc).
 	n := newTestNpc(0)

@@ -280,7 +280,6 @@ type Server struct {
 	worldScriptQueue []worldScriptQueueEntry
 	objDelayedQueue  []objDelayedRequest // NAI-134
 
-	renderer *rsbuf.Renderer
 	// rsbuf is the per-tick stateful encoder core (NAI-29). Tick-goroutine-
 	// owned: connection goroutines never touch it. Hooks for AddPlayer/
 	// AddNpc/ComputePlayer/Cleanup wired in NAI-29 Bundle 4 Tasks 4.2-4.6.
@@ -646,8 +645,6 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.configsView = serverConfigsView{s: s}
 	s.invLookup = invLookupView{s: s}
 	s.npcLookup = serverNpcLookup{s: s}
-
-	s.renderer = rsbuf.NewRenderer()
 
 	npcTypes, err := objtype.LoadNPCTypes(cfg.CachePath)
 	if err != nil {

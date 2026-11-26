@@ -244,8 +244,8 @@ func TestNpcTurnRespawnAliveMorphReverts(t *testing.T) {
 	if !n.tele {
 		t.Error("tele: got false, want true (revertType raises it)")
 	}
-	if got := n.ChangeTypeID(); got != n.baseType {
-		t.Errorf("ChangeTypeID: got %d, want baseType %d", got, n.baseType)
+	if n.typeId != n.baseType {
+		t.Errorf("typeId (the CHANGE_TYPE payload): got %d, want baseType %d", n.typeId, n.baseType)
 	}
 }
 
@@ -254,8 +254,10 @@ func TestNpcTurnRespawnAliveMorphReverts(t *testing.T) {
 // the mask payload — the NPC's CURRENT type (rsbuf 244 renderer.rs:329-335
 // `new NpcInfoChangeType(npc.ntype)`) — is the base type. goscape used to send
 // a changeTypeID that only npc_changetype wrote, so the revert re-sent the
-// morph id and observers never saw the NPC change back. It also pins that the
-// n.typ snapshot follows the type back (TS reads NpcType.get(this.type) fresh).
+// morph id and observers never saw the NPC change back; what an observer is
+// actually sent is pinned by TestNpcChangeTypeBlockCarriesCurrentType. It also
+// pins that the n.typ snapshot follows the type back (TS reads
+// NpcType.get(this.type) fresh).
 func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
 	s := newTestServer(t)
 	baseTyp := &objtype.NpcType{Size: 1, WanderRange: 3}
@@ -266,8 +268,8 @@ func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
 	n := newRegisteredNpc(t, s, baseTyp, true)
 
 	n.ChangeTypeKeepAll(2, 5)
-	if got := n.ChangeTypeID(); got != 2 {
-		t.Fatalf("after changetype_keepall: ChangeTypeID got %d, want 2", got)
+	if n.typeId != 2 {
+		t.Fatalf("after changetype_keepall: typeId got %d, want 2", n.typeId)
 	}
 	if n.typ != morphTyp {
 		t.Fatalf("after changetype_keepall: n.typ is not the morph type")
@@ -282,9 +284,6 @@ func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
 	}
 	if n.masks&rsbuf.NpcMaskChangeType == 0 {
 		t.Error("masks: NpcMaskChangeType not raised by the light revert (TS Npc.ts:1088)")
-	}
-	if got := n.ChangeTypeID(); got != n.baseType {
-		t.Errorf("CHANGE_TYPE payload: got %d, want baseType %d (stale morph id)", got, n.baseType)
 	}
 	if n.typ != baseTyp {
 		t.Error("n.typ: still the morph type after the revert; TS re-reads NpcType.get(this.type)")

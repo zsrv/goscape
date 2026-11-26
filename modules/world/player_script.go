@@ -387,8 +387,8 @@ func (p *Player) HintStop() {
 	p.writeOut(gameserver.OpHintArrow, payload)
 }
 
-// StaffModLevel is provided by player_source.go (returns int32 per
-// rsbuf.PlayerSource). Re-used here to satisfy script.ActivePlayer.
+// StaffModLevel is provided by player_source.go; it satisfies
+// script.ActivePlayer.
 
 // UID implements script.ActivePlayer.UID. Returns the persistent
 // account uid captured during login.

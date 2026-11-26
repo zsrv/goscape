@@ -1,9 +1,12 @@
 package world
 
 import (
+	"bufio"
+	"bytes"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
+	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
@@ -35,7 +38,6 @@ func TestTwoPlayersSeeEachOther(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	a := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 	_ = setupInfoPlayer(t, s, 2, 3095, 3106, 0)
@@ -48,26 +50,60 @@ func TestTwoPlayersSeeEachOther(t *testing.T) {
 	}
 }
 
-func TestSayProducesChatMaskInHighDef(t *testing.T) {
+// infoPayload runs one of p's info updates (updatePlayers / updateNpcs) and
+// returns the payload of the packet it wrote: what the client is sent.
+func infoPayload(t *testing.T, p *Player, name string, update func()) []byte {
+	t.Helper()
+	seed := [4]uint32{7, 7, 7, 7}
+	var out bytes.Buffer
+	p.client.encryptor = io2.New(seed)
+	p.client.bufw = bufio.NewWriter(&out)
+	update()
+	_ = p.client.bufw.Flush()
+	pkts := decodeGameStream(t, out.Bytes(), seed)
+	if len(pkts) != 1 || pkts[0].name != name {
+		t.Fatalf("update wrote %v, want one %s", packetNames(pkts), name)
+	}
+	return pkts[0].payload
+}
+
+// wantInfoBlock checks that an info packet ends with the given mask block.
+// The update blocks follow the packet's bit section in the order their
+// entities were written, so with one entity carrying masks its block is the
+// tail of the packet.
+func wantInfoBlock(t *testing.T, payload, block []byte) {
+	t.Helper()
+	if !bytes.HasSuffix(payload, block) {
+		t.Errorf("packet % x does not end with the block % x", payload, block)
+	}
+}
+
+// TestSayProducesSayBlockOnTheWire: a player who says something gets a SAY
+// block in their own PLAYER_INFO - header MaskSay (0x8), then the text,
+// newline-terminated. (This test used to look at the block the old eager
+// rsbuf.Renderer built, which nothing sent.)
+func TestSayProducesSayBlockOnTheWire(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	a := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	a.Say([]byte("hello"))
 	s.processInfo()
 
-	highDef := s.renderer.HighDefOf(1)
-	if len(highDef) == 0 {
-		t.Fatal("high-def should be non-empty after Say()")
-	}
-	// Header byte should include MaskSay (0x8). Note: rendering suppresses CHAT
-	// (rsbuf.MaskChat=0x40) but MaskSay is the "speech bubble" and IS included.
-	if highDef[0]&rsbuf.MaskSay == 0 {
-		t.Errorf("high-def header should have MaskSay (0x8): got %d (%#x)", highDef[0], highDef[0])
-	}
+	payload := infoPayload(t, a, "PLAYER_INFO", a.updatePlayers)
+	wantInfoBlock(t, payload, []byte{rsbuf.MaskSay, 'h', 'e', 'l', 'l', 'o', '\n'})
+}
+
+// trackNpcs runs one whole info tick for the observer, so that the npcs
+// around it are in its tracked set and a later tick's block for them is the
+// high-definition one (the npc's own masks, nothing forced).
+func trackNpcs(t *testing.T, s *Server, observer *Player) {
+	t.Helper()
+	s.processInfo()
+	infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
+	s.processCleanup()
 }
