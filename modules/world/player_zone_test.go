@@ -251,8 +251,12 @@ func TestPartialFollowsHidesPrivateDropFromNonOwnerByUID(t *testing.T) {
 	other.writePartialFollows(z)
 	other.client.flushWrite()
 	got := <-received
-	if len(got) != 0 {
-		t.Errorf("non-owner must receive no bytes; got %d (%v)", len(got), got)
+	// The UpdateZonePartialFollows header (opcode + 2 bytes) and nothing
+	// behind it: TS writes the header whenever the zone has an event this
+	// tick, before filtering by receiver (Zone.ts:185-188 @e1dea19f). This
+	// test used to expect no bytes at all.
+	if len(got) != 3 {
+		t.Errorf("non-owner must receive the bare header (3 bytes); got %d (%v)", len(got), got)
 	}
 }
 
