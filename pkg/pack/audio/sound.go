@@ -15,8 +15,8 @@ import (
 )
 
 // soundCRCMagic is the TS sound/pack.ts:47 build-verify constant at rev-244
-// (Engine-TS@9aadcec4). Updated from the 225 placeholder (-1570057128) which
-// was commented out; this value is now active.
+// (Engine-TS@9aadcec4): the CRC of the sounds.dat data before it goes into
+// the jagfile.
 const soundCRCMagic int32 = -1415586973
 
 // PackSound ports TS sound/pack.ts:packClientSound at revision 244.
@@ -30,14 +30,13 @@ const soundCRCMagic int32 = -1415586973
 //
 // Wraps in a Jagfile saved to <outDir>/client/sounds.
 //
-// Build-verify: calls pack.BuildVerify with soundCRCMagic (mirroring TS
-// sound/pack.ts:47-49). Mismatch is logged to stderr and execution continues
-// (NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE; same posture as clientinterface).
+// Build-verify: with the TS build-verify setting on (reg.Verify) the sounds.dat data must
+// match soundCRCMagic or the pack fails, before the jagfile is written (TS
+// sound/pack.ts:47-49 @9aadcec4).
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/sounds jagfile bytes are written to cache.Write(0, 8, data, 0),
 // mirroring TS: `cache.write(0, 8, fs.readFileSync('data/pack/client/sounds'))`.
-// Real handle is wired in T15.
 func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.FileStream) error {
 	synthPack, err := reg.EnsureSynth()
 	if err != nil {
@@ -77,37 +76,14 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 	}
 	out.P2(0xffff) // TS out.p2(-1) terminator
 
-	// Build-verify: TS sound/pack.ts:47-49 at 9aadcec4.
-	if err := pack.BuildVerify(out.Data, out.Length(), soundCRCMagic); err != nil {
-		// NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE — CONFIRMED-EXCEPTION
-		// (pack-media-compiler-13, rev-244 B6 audit closure):
-		//
-		// TS sound/pack.ts:47-49 hard-throws on CRC mismatch when the
-		// TS environment's build-verify toggle is set. goscape downgrades to an
-		// informational stderr log and continues writing. The downgrade
-		// is INTENTIONAL and STRUCTURAL — not a transient defer:
-		//
-		//   1. The soundCRCMagic constant is a hash of TS's synth pack
-		//      at a specific build moment. goscape's synth set derives
-		//      from the content tree being packed (which may be stock
-		//      LostCity, a custom content tree, or a synthetic test
-		//      fixture). Any name-id divergence — by design or accident
-		//      — produces a different CRC than the TS-stored magic.
-		//   2. Aborting on mismatch would make goscape unable to pack
-		//      ANY content tree whose synth set doesn't byte-match
-		//      LostCity's at the build that generated the magic. Custom
-		//      content trees and synthetic test fixtures are first-class
-		//      use cases in goscape's design; the log lets the operator
-		//      see the mismatch without breaking the pipeline.
-		//   3. The magic constant is retained so it CAN re-engage if
-		//      upstream pack consumers ever become TS-byte-faithful
-		//      end-to-end (an env-gate could promote the log to a throw
-		//      then), but that activation is not in scope for the
-		//      current 1:1 parity arc.
-		//
-		// Audit row pack-media-compiler-13 closed as ✅ EXCEPTION-
-		// DOCUMENTED — see docs/PORTING-CLOSED.md.
-		fmt.Fprintf(os.Stderr, "packClientSound: %v (NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE)\n", err)
+	// TS sound/pack.ts:47-49 @9aadcec4: with the build-verify setting on, an
+	// `out` buffer whose CRC is not the pinned one throws
+	// ".synth checksum mismatch!" — before jag.save and the cache write.
+	// goscape used to print the mismatch to stderr and carry on
+	// (NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE); content other than the
+	// pinned tree now has to switch build verification off, as in TS.
+	if err := pack.VerifyChecksum(reg.Verify, ".synth", out.Data[:out.Length()], soundCRCMagic); err != nil {
+		return err
 	}
 
 	jag.Write("sounds.dat", out)

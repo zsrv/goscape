@@ -81,6 +81,13 @@ type Config struct {
 	ContentWatch                     bool               `yaml:"content_watch"`
 	Enable                           bool               `yaml:"enable"`
 	EnableTCPServer                  bool               `yaml:"enable_tcp_server"`
+	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
+	// BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK (all true by
+	// default, Environment.ts:103-107 @9aadcec4). They govern the world's
+	// in-process pack (::rebuild and content_watch): see pkg/pack.Verify.
+	BuildVerify       bool `yaml:"build_verify"`
+	BuildVerifyFolder bool `yaml:"build_verify_folder"`
+	BuildVerifyPack   bool `yaml:"build_verify_pack"`
 }
 
 // RegisterFlagsAndApplyDefaults registers flags and applies defaults.
@@ -126,6 +133,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.WordEncPath, "world.wordenc-path", "data/raw/wordenc", "Path to the wordenc jagfile (chat word-censoring filter data), resolved against the process working directory. Default is the TS-faithful hardcoded relative path; override for embedders that run from a different cwd.")
 	f.BoolVar(&c.ContentWatch, "world.content-watch", false, "Watch ContentPath subdirs and auto-trigger ::rebuild on changes (debounced 1s). Requires --world.content-path.")
 	f.IntVar(&c.NodeMaxPlayers, "world.node-max-players", 2047, "")
+	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when a packed client config file, the interface data or the sounds data does not match the checksum pinned for the reference content, when a transmitted config has no line in its pack/<type>.pack, or when a config pack/<type>.pack names a config no source defines. Content other than the pinned reference tree needs false.")
+	f.BoolVar(&c.BuildVerifyFolder, "world.build-verify-folder", true, "Mirror of TS BUILD_VERIFY_FOLDER: the in-process pack fails when a script, config or interface file is not inside a scripts, configs or interfaces directory.")
+	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
 	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", 8191, "")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")

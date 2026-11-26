@@ -370,6 +370,30 @@ world:
   # Watch content_path subdirs and auto-::rebuild on change (debounced 1s).
   # Requires content_path to be set. CLI: --world.content-watch (default: false)
   content_watch: false
+  # Build verification for the in-process pack above (::rebuild, content_watch).
+  # These are Engine-TS's BUILD_VERIFY, BUILD_VERIFY_FOLDER and
+  # BUILD_VERIFY_PACK, on by default as there. A pack that fails one is abandoned: the error is logged and
+  # broadcast, and the world keeps running on the cache it has.
+  # `goscape-cli pack` takes the same three as --verify, --verify-folder and
+  # --verify-pack.
+  #
+  # build_verify: the packed client config files, the interface data and the
+  # sounds data must match the checksums pinned for the reference content
+  # tree; every transmitted config (flo, idk, loc, npc, obj, seq, spotanim,
+  # varp) must have a line in pack/<type>.pack; and every line of any config
+  # family's pack/<type>.pack must name a config that exists. Content
+  # that is not exactly the pinned reference tree CANNOT pass this: set it to
+  # false, as with Engine-TS. New transmitted configs are then given the next
+  # free id and written to the .pack file.
+  # CLI: --world.build-verify (default: true)
+  build_verify: true
+  # build_verify_folder: scripts must be in a directory named "scripts",
+  # configs in one named "configs" and interfaces in one named "interfaces"
+  # (or one level below it). CLI: --world.build-verify-folder (default: true)
+  build_verify_folder: true
+  # build_verify_pack: every name in pack/texture.pack must have a .png under
+  # textures/. CLI: --world.build-verify-pack (default: true)
+  build_verify_pack: true
   # Optional PEM RSA private key (PKCS#1/PKCS#8) to decrypt the login block,
   # replacing the built-in default key. The Java client must carry the matching
   # public key. Empty uses the built-in key.

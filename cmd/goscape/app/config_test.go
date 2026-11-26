@@ -1,6 +1,7 @@
 package app
 
 import (
+	"flag"
 	"net"
 	"strconv"
 	"strings"
@@ -152,5 +153,48 @@ func TestDefaultListenPortsDoNotCollide(t *testing.T) {
 			continue
 		}
 		seen[key] = l.name
+	}
+}
+
+// TestConfig_WorldBuildVerifyDefaultsToEngineTS pins the three world options
+// that carry Engine-TS's BUILD_VERIFY / BUILD_VERIFY_FOLDER /
+// BUILD_VERIFY_PACK at Engine-TS's defaults — all true
+// (src/util/Environment.ts:103-107 @9aadcec4) — and that each can be
+// switched off on its own. The world hands
+// them to its in-process pack (::rebuild, content_watch); goscape had no such
+// options and never failed a pack on verification.
+func TestConfig_WorldBuildVerifyDefaultsToEngineTS(t *testing.T) {
+	c := NewDefaultConfig()
+	if !c.World.BuildVerify || !c.World.BuildVerifyFolder || !c.World.BuildVerifyPack {
+		t.Fatalf("defaults: build_verify=%v build_verify_folder=%v build_verify_pack=%v, want all true",
+			c.World.BuildVerify, c.World.BuildVerifyFolder, c.World.BuildVerifyPack)
+	}
+
+	for _, tc := range []struct {
+		flag string
+		got  func(*Config) bool
+	}{
+		{"world.build-verify", func(c *Config) bool { return c.World.BuildVerify }},
+		{"world.build-verify-folder", func(c *Config) bool { return c.World.BuildVerifyFolder }},
+		{"world.build-verify-pack", func(c *Config) bool { return c.World.BuildVerifyPack }},
+	} {
+		c := &Config{}
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		c.RegisterFlagsAndApplyDefaults(fs)
+		if err := fs.Parse([]string{"--" + tc.flag + "=false"}); err != nil {
+			t.Fatalf("%s: %v", tc.flag, err)
+		}
+		if tc.got(c) {
+			t.Errorf("--%s=false left the option on", tc.flag)
+		}
+		off := 0
+		for _, on := range []bool{c.World.BuildVerify, c.World.BuildVerifyFolder, c.World.BuildVerifyPack} {
+			if !on {
+				off++
+			}
+		}
+		if off != 1 {
+			t.Errorf("--%s=false switched off %d options, want exactly 1", tc.flag, off)
+		}
 	}
 }

@@ -60,7 +60,9 @@ Requirements: Go ≥ 1.27.
 # Build the server and the CLI
 make            # or: go build ./cmd/goscape ./cmd/goscape-cli
 
-# Pack game content (generates data/pack/ — the server's config/script/map cache)
+# Pack game content (generates data/pack/ — the server's config/script/map cache).
+# Build verification is on by default, as in Engine-TS, and only the pinned
+# Content tree passes it; pack anything else with --verify=false.
 ./cmd/goscape-cli/goscape-cli pack -h
 
 # Run with the bundled example config

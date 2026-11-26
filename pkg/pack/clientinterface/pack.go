@@ -15,9 +15,9 @@ import (
 	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
-// interfaceCRCMagic is the TS PackClient.ts:16 build-verify constant.
-// Rev-244 (9aadcec4) PackClient.ts:21: updated from the rev-225 value
-// (-2146838800) to the rev-244 value below.
+// interfaceCRCMagic is the TS interface/PackClient.ts:19 build-verify
+// constant at rev-244 (Engine-TS@9aadcec4): the CRC of the client interface
+// data before it goes into the jagfile.
 const interfaceCRCMagic int32 = 316858560
 
 // component mirrors the TS Component type (PackShared.ts:156-160).
@@ -34,9 +34,10 @@ type component struct {
 // Pack ports tools/pack/interface/PackClient.ts:packClientInterface.
 //
 // Calls packInterface (the workhorse from PackShared.ts:162-597) to
-// produce both client and server Packets, build-verify-checks the
-// client output, then saves both. compressWhole=true matches TS
-// Jagfile.new(true) at PackClient.ts:8.
+// produce both client and server Packets, checks the client data against
+// interfaceCRCMagic — with the TS build-verify setting on (reg.Verify) a mismatch fails the
+// pack before anything is saved (PackClient.ts:19-21 @9aadcec4) — and saves
+// both. compressWhole=true matches TS Jagfile.new(true) at PackClient.ts:8.
 //
 // modelFlags is the shared flags slice allocated by PackAll (TS PackAll.ts:38-40).
 // When a component type 6 writes a model or activemodel, modelFlags[modelId]
@@ -96,36 +97,14 @@ func buildInterfaceIntermediates(reg *pack.Registry, srcDir, clientOut, serverOu
 	defer client.Release()
 	defer server.Release()
 
-	if err := pack.BuildVerify(client.Data, client.Length(), interfaceCRCMagic); err != nil {
-		// NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE — CONFIRMED-EXCEPTION
-		// (pack-media-compiler-12, 2026-05-28 audit closure):
-		//
-		// TS PackClient.ts:16-18 hard-throws on CRC mismatch when the
-		// TS environment's build-verify toggle is set. goscape downgrades to an
-		// informational stderr log and continues writing. The downgrade
-		// is INTENTIONAL and STRUCTURAL — not a transient defer:
-		//
-		//   1. The interfaceCRCMagic constant is a hash of TS's stored
-		//      name-id maps + script ordering. goscape's name-id maps
-		//      derive from the cache being packed (which may be stock
-		//      LostCity, a custom content tree, or a synthetic test
-		//      fixture). Any name-id divergence — by design or accident
-		//      — produces a different CRC than the TS-stored magic.
-		//   2. Aborting on mismatch would make goscape unable to pack
-		//      ANY content tree whose name-id map doesn't byte-match
-		//      LostCity's at the build that generated the magic. Custom
-		//      content trees and synthetic test fixtures are first-class
-		//      use cases in goscape's design; the log lets the operator
-		//      see the mismatch without breaking the pipeline.
-		//   3. The magic constant is retained so it CAN re-engage if
-		//      upstream pack consumers ever become TS-byte-faithful
-		//      end-to-end (an env-gate could promote the log to a throw
-		//      then), but that activation is not in scope for the
-		//      current 1:1 parity arc.
-		//
-		// Audit row pack-media-compiler-12 closed as ✅ EXCEPTION-
-		// DOCUMENTED — see docs/PORTING-CLOSED.md.
-		fmt.Fprintf(os.Stderr, "clientinterface: %v (NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE)\n", err)
+	// TS PackClient.ts:19-21 @9aadcec4: with the build-verify setting on, a
+	// `client` buffer whose CRC is not the pinned one throws
+	// ".if checksum mismatch!" — before jag.save, server.save and the cache
+	// write. goscape used to print the mismatch to stderr and carry on
+	// (NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE); content other than the
+	// pinned tree now has to switch build verification off, as in TS.
+	if err := pack.VerifyChecksum(reg.Verify, ".if", client.Data[:client.Length()], interfaceCRCMagic); err != nil {
+		return err
 	}
 
 	// TS PackClient.ts:23-24: jag.write('data', client); jag.save('data/pack/client/interface').

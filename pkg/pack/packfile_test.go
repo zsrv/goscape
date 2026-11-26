@@ -275,8 +275,8 @@ func TestPackFileGetByIDMissingReturnsEmpty(t *testing.T) {
 //	| +    for (const name of pack.names) {
 //	| +        if (Environment.BUILD_VERIFY && !configNames.has(name) ...
 //
-// In Go, BUILD_VERIFY is not an env-var gate — the check is always-on
-// (consistent with Go dropping env-var gates in favour of structural enforcement).
+// This function is the check itself; the BUILD_VERIFY gate is its caller's —
+// validateConfigPack.
 func TestValidateConfigPackNames_UniversalGate(t *testing.T) {
 	// Pack contains "ghost_name" which is NOT in any source config file.
 	pf := &PackFile{
@@ -403,7 +403,7 @@ func TestRegistry_FilesPackMissingIDLine(t *testing.T) {
 		{"synth", (*Registry).EnsureSynth, "synth/a/extra.synth"},
 	} {
 		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
-		_, err := tc.ensure(NewPackRegistry(srcDir))
+		_, err := tc.ensure(NewPackRegistry(srcDir, DefaultVerify()))
 		want := tc.packType + ": extra is missing an ID line, you may need to edit " + srcDir + "/pack/" + tc.packType + ".pack"
 		if err == nil || err.Error() != want {
 			t.Errorf("%s: err = %v, want %q", tc.file, err, want)
@@ -424,7 +424,7 @@ func TestRegistry_FilesPackUnverifiedFamilies(t *testing.T) {
 		{"map", (*Registry).EnsureMap, "maps/extra.jm2"},
 	} {
 		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
-		pf, err := tc.ensure(NewPackRegistry(srcDir))
+		pf, err := tc.ensure(NewPackRegistry(srcDir, DefaultVerify()))
 		if err != nil || pf.GetByName("known") != 0 {
 			t.Errorf("%s: pf=%v err=%v, want the pack loaded without error", tc.packType, pf, err)
 		}
@@ -447,22 +447,58 @@ func TestRegistry_FilesPackWithoutValidation(t *testing.T) {
 func TestRegistry_ImagePack(t *testing.T) {
 	srcDir := validatorFixture(t, "texture", "0=door\n1=tiled\n",
 		"textures/door.png", "textures/meta/tiled.png", "textures/meta/unlisted.png")
-	if _, err := NewPackRegistry(srcDir).EnsureTexture(); err != nil {
+	if _, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureTexture(); err != nil {
 		t.Fatalf("EnsureTexture: %v", err)
 	}
 
 	srcDir = validatorFixture(t, "texture", "0=door\n", "textures/door.png", "textures/extra.png")
-	_, err := NewPackRegistry(srcDir).EnsureTexture()
+	_, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureTexture()
 	want := "texture: extra is missing an ID line, you may need to edit " + srcDir + "/pack/texture.pack"
 	if err == nil || err.Error() != want {
 		t.Errorf("unlisted file: err = %v, want %q", err, want)
 	}
 
 	srcDir = validatorFixture(t, "texture", "0=door\n1=gone\n2=also_gone\n", "textures/door.png")
-	_, err = NewPackRegistry(srcDir).EnsureTexture()
+	_, err = NewPackRegistry(srcDir, DefaultVerify()).EnsureTexture()
 	want = "texture: gone was not found on your disk, you may need to edit " + srcDir + "/pack/texture.pack"
 	if err == nil || err.Error() != want {
 		t.Errorf("orphan name: err = %v, want %q", err, want)
+	}
+	if !errors.Is(err, ErrVerify) {
+		t.Errorf("orphan name: err = %v, want an ErrVerify", err)
+	}
+}
+
+// TestRegistry_ImagePackVerifyPackOff pins the gate on that last check:
+//
+//	if (Environment.BUILD_VERIFY_PACK) {
+//	    for (const name of pack.names) {
+//	        if (!fileNames.has(name)) { throw ... was not found on your disk ... }
+//
+// (PackFile.ts:67-73 @9aadcec4). With BUILD_VERIFY_PACK off a pack name
+// with no file is accepted; neither of the other two settings touches it,
+// and an unlisted FILE is rejected regardless. goscape used to run the
+// check unconditionally.
+func TestRegistry_ImagePackVerifyPackOff(t *testing.T) {
+	srcDir := validatorFixture(t, "texture", "0=door\n1=gone\n", "textures/door.png")
+	pf, err := NewPackRegistry(srcDir, Verify{SkipPack: true}).EnsureTexture()
+	if err != nil {
+		t.Fatalf("BUILD_VERIFY_PACK off: err = %v, want the pack loaded", err)
+	}
+	if pf.GetByName("gone") != 1 {
+		t.Errorf("gone = %d, want id 1 kept", pf.GetByName("gone"))
+	}
+
+	srcDir = validatorFixture(t, "texture", "0=door\n1=gone\n", "textures/door.png")
+	if _, err := NewPackRegistry(srcDir, Verify{SkipBuild: true, SkipFolder: true}).EnsureTexture(); !errors.Is(err, ErrVerify) {
+		t.Errorf("BUILD_VERIFY and BUILD_VERIFY_FOLDER off, BUILD_VERIFY_PACK on: err = %v, want an ErrVerify", err)
+	}
+
+	srcDir = validatorFixture(t, "texture", "0=door\n", "textures/door.png", "textures/extra.png")
+	_, err = NewPackRegistry(srcDir, NoVerify()).EnsureTexture()
+	want := "texture: extra is missing an ID line, you may need to edit " + srcDir + "/pack/texture.pack"
+	if err == nil || err.Error() != want {
+		t.Errorf("unlisted file, everything off: err = %v, want %q", err, want)
 	}
 }
 
@@ -472,7 +508,7 @@ func TestRegistry_ImagePack(t *testing.T) {
 func TestRegistry_ValidatorSavesCanonicalPack(t *testing.T) {
 	srcDir := validatorFixture(t, "model", "# comment\r\n2=b\r\n0=a\r\n")
 	path := filepath.Join(srcDir, "pack", "model.pack")
-	if _, err := NewPackRegistry(srcDir).EnsureModel(); err != nil {
+	if _, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureModel(); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
@@ -485,7 +521,7 @@ func TestRegistry_ValidatorSavesCanonicalPack(t *testing.T) {
 		t.Fatal(err)
 	}
 	ClearFsCache()
-	if _, err := NewPackRegistry(srcDir).EnsureModel(); err != nil {
+	if _, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureModel(); err != nil {
 		t.Fatal(err)
 	}
 	info, _ := os.Stat(path)

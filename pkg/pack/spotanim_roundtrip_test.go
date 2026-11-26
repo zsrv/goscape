@@ -29,7 +29,7 @@ func TestPackSpotAnimRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.seq"), "[flame_anim]\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,8 +1,10 @@
 package clientinterface
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,7 +48,7 @@ func TestPack_BytePinned(t *testing.T) {
 		t.Fatalf("WriteFile mychat.if: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
 	if err := Pack(reg, src, out, nil, nil); err != nil {
 		t.Fatalf("Pack: %v", err)
@@ -111,7 +113,7 @@ func TestPack_StringFieldsRoundTrip(t *testing.T) {
 		t.Fatalf("WriteFile mychat.if: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
 	if err := Pack(reg, src, out, nil, nil); err != nil {
 		t.Fatalf("Pack: %v", err)
@@ -178,7 +180,7 @@ func TestAtoiOr0(t *testing.T) {
 
 func TestPack_MissingSrcReturnsNil(t *testing.T) {
 	tmp := t.TempDir()
-	reg := &pack.Registry{SrcDir: filepath.Join(tmp, "src")}
+	reg := &pack.Registry{SrcDir: filepath.Join(tmp, "src"), Verify: pack.NoVerify()}
 	if err := Pack(reg, filepath.Join(tmp, "src"), filepath.Join(tmp, "out"), nil, nil); err != nil {
 		t.Errorf("Pack: %v, want nil", err)
 	}
@@ -225,7 +227,7 @@ func TestPack_RepackWritesArchiveIntoTruncatedCache(t *testing.T) {
 		t.Fatalf("Chtimes: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
 
 	// First PackAll run: fresh (empty) cache, then pack.
@@ -319,7 +321,7 @@ func TestPack_LayerIdZeroErrors(t *testing.T) {
 		t.Fatalf("WriteFile chat.if: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
 	err := Pack(reg, src, out, nil, nil)
 	if err == nil {
@@ -366,7 +368,7 @@ func TestPack_ModelFlagsSet(t *testing.T) {
 		t.Fatalf("WriteFile myif.if: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
 	flags := make([]int, 1) // model max = 1 (id=0)
 	if err := Pack(reg, src, out, flags, nil); err != nil {
@@ -374,5 +376,69 @@ func TestPack_ModelFlagsSet(t *testing.T) {
 	}
 	if flags[0]&0x2 == 0 {
 		t.Errorf("flags[0] = %d, want 0x2 bit set (TS PackShared.ts:511 modelFlags[modelId] |= 0x2)", flags[0])
+	}
+}
+
+// TestPack_VerifyRejectsForeignArchive pins TS interface/PackClient.ts:19-21
+// @9aadcec4: with the build-verify setting on, client interface data whose
+// CRC is not the pinned one throws ".if checksum mismatch!" before jag.save,
+// server.save and the cache write.
+//
+// Under the TS default (a Registry's zero Verify) interface data other than
+// the pinned one fails the pack and nothing is written; with verification
+// off it is. goscape used to log the mismatch and write it anyway.
+func TestPack_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	scriptsDir := filepath.Join(src, "scripts")
+	packDir := filepath.Join(src, "pack")
+	for _, d := range []string{scriptsDir, packDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+	}
+	for name, body := range map[string]string{
+		"interface.pack":  "0=mychat\n1=mychat:layer1\n",
+		"interface.order": "0\n1\n",
+		"obj.pack":        "", "model.pack": "", "seq.pack": "", "varp.pack": "",
+	} {
+		if err := os.WriteFile(filepath.Join(packDir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("WriteFile %s: %v", name, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(scriptsDir, "mychat.if"), []byte("[layer1]\ntype=layer\nwidth=100\nheight=100\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile mychat.if: %v", err)
+	}
+	out := filepath.Join(tmp, "out")
+
+	pack.ClearFsCache()
+	cache := filestream.New(t.TempDir(), true, false)
+	defer cache.Close()
+
+	// Twice: nothing was saved the first time, so the second pack rebuilds
+	// and is checked again.
+	for range 2 {
+		pack.ClearFsCache()
+		err := Pack(&pack.Registry{SrcDir: src}, src, out, nil, cache)
+		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), ".if checksum mismatch!") {
+			t.Fatalf("Pack(verification on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+		}
+		if cache.Has(0, 3) {
+			t.Error("cache(0,3) was written although verification failed")
+		}
+		for _, f := range []string{filepath.Join(out, "client", "interface"), filepath.Join(out, "server", "interface.dat")} {
+			if _, statErr := os.Stat(f); statErr == nil {
+				t.Errorf("%s was saved although verification failed", f)
+			}
+		}
+	}
+
+	pack.ClearFsCache()
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := Pack(reg, src, out, nil, cache); err != nil {
+		t.Fatalf("Pack(verification off) = %v, want nil", err)
+	}
+	if !cache.Has(0, 3) {
+		t.Error("cache(0,3) missing after an unverified pack")
 	}
 }

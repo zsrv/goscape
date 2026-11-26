@@ -61,6 +61,7 @@ func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, io.Discard, &stderr)
 
@@ -168,6 +169,7 @@ func TestRunSmokePack_TelemetryPopulated(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--log.format", "json",
 	}, io.Discard, &stderr)
@@ -195,6 +197,7 @@ func TestRunSmokePack_SummaryTableShape(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
@@ -236,7 +239,7 @@ func TestRunSmokePack_AutoOutDirCleanup(t *testing.T) {
 	seedSmokeFixture(t, dir)
 
 	var stdout bytes.Buffer
-	code := runSmokePack([]string{"--content-dir", dir}, &stdout, io.Discard)
+	code := runSmokePack([]string{"--content-dir", dir, "--verify=false", "--verify-folder=false"}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
 		t.Fatalf("runSmokePack returned %d, want 0 or 1", code)
 	}
@@ -253,7 +256,7 @@ func TestRunSmokePack_AutoOutDirKept(t *testing.T) {
 	seedSmokeFixture(t, dir)
 
 	var stdout bytes.Buffer
-	code := runSmokePack([]string{"--content-dir", dir, "--keep"}, &stdout, io.Discard)
+	code := runSmokePack([]string{"--content-dir", dir, "--verify=false", "--verify-folder=false", "--keep"}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
 		t.Fatalf("runSmokePack returned %d, want 0 or 1", code)
 	}
@@ -277,6 +280,7 @@ func TestRunSmokePack_OperatorOutDirPreserved(t *testing.T) {
 
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, io.Discard, io.Discard)
 	if code != 0 && code != 1 {
@@ -310,6 +314,7 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--datapack-dir", notADir,
 		"--stop-on-error",
@@ -369,6 +374,7 @@ func TestRunSmokePack_RefDirMissingReturns3(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", missing,
 	}, io.Discard, &stderr)
@@ -392,6 +398,7 @@ func TestRunSmokePack_RefDirEmpty_DiffColumnAbsent(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
@@ -418,6 +425,7 @@ func TestRunSmokePack_RefDir_DiffColumnPresent(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -443,6 +451,7 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 	// Run #1: populate refDir.
 	if code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", refDir,
 	}, io.Discard, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("seed run returned %d, want 0 or 1", code)
@@ -455,6 +464,7 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -496,6 +506,7 @@ func TestRunSmokePack_RefDir_BuildStampIsNotCompared(t *testing.T) {
 	if code := runSmokePack([]string{
 		"--content-dir", dir,
 		"--out-dir", refDir,
+		"--verify=false", "--verify-folder=false", // made-up content
 	}, io.Discard, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("seed run returned %d, want 0 or 1", code)
 	}
@@ -519,6 +530,7 @@ func TestRunSmokePack_RefDir_BuildStampIsNotCompared(t *testing.T) {
 		"--content-dir", dir,
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
+		"--verify=false", "--verify-folder=false", // made-up content
 	}, &stdout, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("compare run returned %d, want 0 or 1", code)
 	}
@@ -544,6 +556,7 @@ func TestRunSmokePack_RefDir_PerturbedReferenceSurfacesDiff(t *testing.T) {
 	}
 	if code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", refDir,
 	}, io.Discard, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("seed run returned %d, want 0 or 1", code)
@@ -581,6 +594,7 @@ func TestRunSmokePack_RefDir_PerturbedReferenceSurfacesDiff(t *testing.T) {
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -629,4 +643,39 @@ func extractOutDirPath(t *testing.T, stdout string) string {
 	}
 	t.Fatalf("stdout missing 'out-dir:' line; got:\n%s", stdout)
 	return ""
+}
+
+// TestRunSmokePack_VerifyFlagsDefaultToEngineTS pins that smoke-pack takes
+// the same three build-verification flags as pack, at the same Engine-TS
+// defaults: without them a made-up tree fails PackConfigs on the folder rule
+// (everything after it is skipped), and with only that off the checksum of
+// the first transmitted config stops it.
+func TestRunSmokePack_VerifyFlagsDefaultToEngineTS(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{"defaults", nil, `must be located inside a "configs" directory.`},
+		{"folder off", []string{"--verify-folder=false"}, ".seq checksum mismatch!"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			seedSmokeFixture(t, dir)
+			outDir := filepath.Join(dir, "out")
+
+			var stdout bytes.Buffer
+			args := append([]string{"--content-dir", dir, "--out-dir", outDir}, tc.flags...)
+			if code := runSmokePack(args, &stdout, io.Discard); code != 1 {
+				t.Fatalf("runSmokePack returned %d, want 1; stdout=%s", code, stdout.String())
+			}
+			out := stdout.String()
+			if !strings.Contains(out, tc.wantErr) {
+				t.Errorf("summary lacks %q:\n%s", tc.wantErr, out)
+			}
+			if !strings.Contains(out, "1 ERR, 15 SKIP") {
+				t.Errorf("want PackConfigs ERR and the 15 later stages SKIP:\n%s", out)
+			}
+		})
+	}
 }
