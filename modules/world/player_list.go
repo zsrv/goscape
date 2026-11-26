@@ -1,10 +1,11 @@
 package world
 
 import (
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 	"iter"
+	"math"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 )
@@ -86,10 +87,18 @@ func ipv6LoopKey(host string) uint64 {
 	var key uint64
 	for _, h := range hextets {
 		if h != "" {
-			// parse failure -> 0, matching JS parseInt -> NaN -> 0 in the
-			// BigInt coercion TS relies on.
-			v, _ := strconv.ParseUint(h, 16, 64)
-			key = key<<16 | v
+			// TS: `BigInt(parseInt(hextet, 16))` (World.ts:923 @1d25566c).
+			// parseInt takes a hex PREFIX ("1fz" is 0x1f).
+			//
+			// DEVIATION: for a group with no hex prefix at all parseInt is
+			// NaN and BigInt(NaN) throws — inside World.cycle, whose catch
+			// removes every player and exits the process. goscape uses 0
+			// for that group instead of taking the world down.
+			v := jsnum.ParseIntRadix(h, 16)
+			if math.IsNaN(v) {
+				v = 0
+			}
+			key = key<<16 | uint64(v)
 		} else if omitted > 0 {
 			key <<= uint(omitted * 16)
 			omitted = 0
@@ -221,13 +230,15 @@ func splitHostPort(addr string) (host, port string) {
 //     big-endian — bucket = key & 7 = the last octet's low 3 bits. JS
 //     packs through signed int32 then BigInt; two's complement preserves
 //     the low bits, so the Go uint32 pack selects identical buckets.
-//     Octets that fail to parse contribute 0, matching JS parseInt → NaN
-//     coercing to 0 under <</| (relevant for v4-mapped forms like
-//     "::ffff:1.2.3.4", whose first "octet" is "::ffff:1").
-//   - IPv6 ("site prefix determines the bucket"): the third hextet
-//     parsed as hex, mod 256. A missing/unparseable hextet contributes 0
-//     (TS would throw on BigInt(NaN); unreachable for net.Conn-sourced
-//     addresses, which are always well-formed).
+//     Each octet goes through JS parseInt (a numeric prefix is taken;
+//     no number at all is NaN, which <</| coerce to 0 — relevant for
+//     v4-mapped forms like "::ffff:1.2.3.4", whose first "octet" is
+//     "::ffff:1").
+//   - IPv6: every group folded into one BigInt, 16 bits per group, with
+//     the "::" gap expanded (see ipv6LoopKey); the bucket is the low
+//     three bits of the last group. A group with no hex prefix
+//     contributes 0 where TS would throw on BigInt(NaN) — see the
+//     DEVIATION in ipv6LoopKey; well-formed addresses have none.
 //   - no address (headless login, no client socket): 2130706433 =
 //     127.0.0.1 (TS World.ts:914-917) → bucket 1.
 //
@@ -256,17 +267,20 @@ func playerLoopKey(remoteAddr string) uint64 {
 	host, _ := splitHostPort(remoteAddr)
 	if strings.Contains(host, ".") {
 		octets := strings.Split(host, ".")
+		// Each part goes through JS parseInt, which takes a numeric PREFIX
+		// and tolerates leading whitespace and a 0x form ("7abc" is 7,
+		// "0x10" is 16, "abc" is NaN), then through the ToInt32 that `<<`
+		// and `|` apply to their operands (NaN becomes 0). goscape parsed
+		// each part whole, so a part that was not purely decimal counted
+		// as 0.
 		octet := func(i int) uint32 {
 			if i >= len(octets) {
-				return 0 // JS: octets[i] undefined → parseInt → NaN → 0
+				return 0 // parseInt(undefined) is NaN
 			}
-			n, _ := strconv.Atoi(octets[i]) // parse failure → 0 (JS NaN)
-			return uint32(int32(n))
+			return uint32(jsnum.ToInt(jsnum.ParseInt(octets[i])))
 		}
-		// TS: ((o0 << 24) | (o1 << 16) | (o2 << 8) | o3) >>> 0. Engine-TS
-		// 8139461a added the >>> 0 so a leading octet >= 128 no longer
-		// produces a negative bucket key; goscape already computed in uint32,
-		// which yields the same bits, so this half is unchanged.
+		// TS: ((o0 << 24) | (o1 << 16) | (o2 << 8) | o3) >>> 0
+		// (World.ts:913-914 @1d25566c).
 		key := octet(0)<<24 | octet(1)<<16 | octet(2)<<8 | octet(3)
 		return uint64(key)
 	}

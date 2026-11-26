@@ -24,8 +24,13 @@ func (s *Server) addPlayer(p *Player) error {
 	// clients derive the key from their remote address; headless logins
 	// (no client socket) land in the 127.0.0.1 bucket. The bucket fixes
 	// this player's per-tick processing position — independent of slot.
+	//
+	// The address is used only `if (isClientConnected(player))`
+	// (World.ts:893 @1d25566c): a login whose socket has already closed by
+	// the time processLogins reaches it goes in the 127.0.0.1 bucket, like
+	// a headless one. goscape used the address whenever a conn existed.
 	var remoteAddr string
-	if p.client != nil && p.client.conn != nil {
+	if p.client != nil && p.client.conn != nil && p.client.connected() {
 		remoteAddr = p.client.conn.RemoteAddr().String()
 	}
 	s.players.add(slot, playerLoopKey(remoteAddr), p) // sets p.slot (TS World.ts:919-921)
