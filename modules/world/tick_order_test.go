@@ -7,7 +7,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // TestTickPhaseOrder_NpcEventQueueBeforeInteractions pins the NAI-122 fix:
@@ -97,7 +96,6 @@ func TestProcessInfo_TeleAcrossWindow_LocalCoordsInRange(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	// Player at Tutorial Island spawn. setupInfoPlayer pins originX/Z to
 	// (x, z), matching the post-processLogins state where origin = spawn.

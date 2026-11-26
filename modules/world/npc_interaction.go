@@ -1211,7 +1211,7 @@ func (n *Npc) unfocus() {
 // the wire: its active faceSquare when set, otherwise its resting orientation
 // (faceAngle — default south via unfocus on spawn, or the last-movement
 // direction). The rsbuf FACE_COORD payload is always forced into the NPC
-// low-def (renderer.go), so a freshly-observed resting NPC whose faceSquare is
+// low-def (NpcInfo.lowdefinition), so a freshly-observed resting NPC whose faceSquare is
 // unset (-1) must fall back to faceAngle; otherwise the client receives
 // FACE_COORD(-1,-1) and orients the NPC to its own default (north-east) instead
 // of south. Mirrors TS, which passes faceAngleX/Z to rsbuf as the orientation.

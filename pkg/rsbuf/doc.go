@@ -30,7 +30,5 @@
 // scripted scenarios; TestTSParity and TestTSParityCases hold this package to
 // it byte for byte.
 //
-// The package also carries the zone-packet encoders (zone_encoders.go) and
-// Renderer, an older whole-block cache the encoders no longer read (see its
-// doc comment).
+// The package also carries the zone-packet encoders (zone_encoders.go).
 package rsbuf

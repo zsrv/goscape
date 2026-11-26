@@ -108,3 +108,17 @@ func TestComputePlayer_NilPayloadWithMaskIsEmpty(t *testing.T) {
 		t.Errorf("got % x, want % x", out, want)
 	}
 }
+
+// TestMaskDamage2BitValue pins MaskDamage2 == 0x400 (rsbuf 244 prot.rs DAMAGE2=0x400).
+func TestMaskDamage2BitValue(t *testing.T) {
+	if MaskDamage2 != 0x400 {
+		t.Errorf("MaskDamage2: got 0x%x, want 0x400", MaskDamage2)
+	}
+}
+
+// TestNpcMaskDamage2BitValue pins NpcMaskDamage2 == 0x1 (rsbuf 244 prot.rs DAMAGE2=0x1).
+func TestNpcMaskDamage2BitValue(t *testing.T) {
+	if NpcMaskDamage2 != 0x1 {
+		t.Errorf("NpcMaskDamage2: got 0x%x, want 0x1", NpcMaskDamage2)
+	}
+}

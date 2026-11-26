@@ -597,9 +597,8 @@ func TestNpcInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 }
 
 // TestNpcInfo_FaceCoord_PreservedAcrossEncode pins that Encode does not
-// mutate b.npcs[nid].FaceX or FaceZ. The encoder reads NpcHighDefOf /
-// NpcLowDefOf (eager Renderer) for the face-coord wire bits but never
-// writes back to the Npc struct.
+// mutate b.npcs[nid].FaceX or FaceZ. The encoder reads them for the
+// face-coord block but never writes back to the Npc struct.
 //
 // NAI-31 will port the upstream Rust lowdefinition fallback ladder
 // (info.rs:642-664) where face_x falls back to orientation_x when

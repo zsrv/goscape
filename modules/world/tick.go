@@ -11,7 +11,6 @@ import (
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -1036,7 +1035,7 @@ func (s *Server) processInfo() {
 	// Loc/Obj targetX/Z when the player took zero steps this tick.
 	//
 	// NAI-93: TS World.ts:996 — buildArea.rebuildNormal() runs in this
-	// loop, BEFORE the ComputePlayers/ComputePlayer calls below, so the
+	// loop, BEFORE the ComputePlayer calls below, so the
 	// rsbuf-cached Origin matches the just-emitted RebuildNormal packet's
 	// zoneX/zoneZ. Inverting this order produces stale-origin tele leaves
 	// on cross-window teles → Java client AIOOBE in getHeightmapY/getTopLevel.
@@ -1059,27 +1058,17 @@ func (s *Server) processInfo() {
 		}
 	}
 
-	sources := make([]rsbuf.PlayerSource, len(players))
-	for i, p := range players {
-		sources[i] = p
-	}
-	s.renderer.ComputePlayers(sources)
-
-	// NAI-66: TS World.ts:1046 — npc-side per-tick refocus.
+	// NAI-66: TS World.ts:1067 @9aadcec4 — npc-side per-tick refocus.
 	for _, n := range s.npcLoop {
 		n.reorient()
 	}
 
-	npcSources := make([]rsbuf.NpcSource, len(s.npcLoop))
-	for i, n := range s.npcLoop {
-		npcSources[i] = n
-	}
-	s.renderer.ComputeNpcs(npcSources)
-
-	// NAI-29 Bundle 4 Task 4.4 — parallel-write to rsbuf state. Existing
-	// Encode/EncodeNpc path doesn't yet read this; NAI-30 does the
-	// read-flip. Pushed AFTER all per-player movement + appearance regen
-	// is finalized so coord/originX/originZ/appearanceBuf are stable.
+	// Hand every player and npc to rsbuf, which caches each one's mask
+	// payloads for this tick (TS rsbuf.computePlayer / computeNpc,
+	// World.ts:1019, 1068 @9aadcec4 — the @2004scape/rsbuf crate's
+	// renderer); PlayerInfo.Encode and NpcInfo.Encode read them. Pushed
+	// AFTER all per-player movement + appearance regen is finalized so
+	// coord/originX/originZ/appearanceBuf are stable.
 	if s.rsbuf != nil {
 		for _, p := range players {
 			if p == nil {

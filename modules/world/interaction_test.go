@@ -2940,7 +2940,7 @@ func TestPlayer_InOperableDistance_Obj_CrossLevel(t *testing.T) {
 // reported bug "the player faces the wrong way when interacting with an
 // object (like a tree)". The fine-grained centre coord that drives the
 // face-coord mask is sent to the client as a 16-bit value
-// (pkg/rsbuf/mask_payload.go: writeFaceCoord uses uint16). TS
+// (pkg/rsbuf/inforenderer.go: msgFaceCoord writes two u16). TS
 // CoordGrid.fine produces `pos*2 + size`; for a 1x1 tree at world
 // X=3201 that is 6403 which fits cleanly in uint16. The Go port
 // originally shipped Fine() as `coord*64 + (size*64-1)/2` (NAI-11,
