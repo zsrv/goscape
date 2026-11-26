@@ -29,7 +29,7 @@ func TestPackConfigs_MesanimRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(scripts, "test.seq"), "[idle]\n[walk]\n[death]\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 

@@ -32,7 +32,7 @@ func TestPackConfigs_InvRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(scripts, "test.obj"), "[egg]\n[bone]\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 

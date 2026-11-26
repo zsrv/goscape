@@ -62,6 +62,7 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		"Preserve auto-created --out-dir on exit.")
 	stopOnError := fs.Bool("stop-on-error", false,
 		"Exit at the first failing stage (default: log and continue).")
+	verify := registerVerifyFlags(fs)
 
 	var logLevel slog.Level = slog.LevelInfo
 	fs.TextVar(&logLevel, "log.level", logLevel,
@@ -118,7 +119,7 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		effectiveDataPack = effectiveOut
 	}
 	runStart := time.Now()
-	results := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, logger)
+	results := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, verify(), logger)
 	totalElapsed := time.Since(runStart)
 	printSummary(stdout, results, totalElapsed, *refDir != "")
 
@@ -337,7 +338,11 @@ func safeRun(fn func() error) (err error) {
 // render as SKIP because they consume the *pack.Registry it produces. When
 // refDir != "", every successful stage is also byte-diffed against the same
 // relpath under refDir; results are attached to stageResult.Diffs.
-func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, logger *slog.Logger) []stageResult {
+//
+// verify is the build-verification settings every stage runs under, as in
+// packall.PackAll: with the defaults a stage whose output fails a check is an
+// ERR row, and a PackConfigs failure skips everything after it.
+func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) []stageResult {
 	pack.ClearFsCache()
 
 	// Create the FileStream cache (createNew=true, matching TS PackAll.ts:43).
@@ -362,7 +367,7 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 	var reg *pack.Registry
 	var modelFlags []int
 	pcErr := safeRun(func() error {
-		reg = pack.NewPackRegistry(srcDir)
+		reg = pack.NewPackRegistry(srcDir, verify)
 		if _, err := reg.EnsureModel(); err != nil {
 			return err
 		}

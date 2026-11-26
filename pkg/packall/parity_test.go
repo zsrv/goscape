@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/pack"
 )
 
 // TestPackAll_Ref245FullTreeParity is the full-tree byte-parity acceptance
@@ -88,7 +90,11 @@ func TestPackAll_Ref245FullTreeParity(t *testing.T) {
 	outDir := t.TempDir()
 	// dataPackDir: RunServerCompiler reads back the cache PackConfigs just wrote,
 	// so pass outDir (same as the smoke test).
-	if err := PackAll(contentDir, outDir, outDir, rawDir); err != nil {
+	// The pinned reference tree is the one content that passes Engine-TS's
+	// build verification, so it packs under the TS defaults (all on): this
+	// is also the gate that every pinned checksum, pack-id, folder and
+	// texture check holds for it.
+	if err := PackAll(contentDir, outDir, outDir, rawDir, pack.DefaultVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
 

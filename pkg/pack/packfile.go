@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -31,10 +32,15 @@ type PackFile struct {
 	Type      string
 	SrcDir    string
 	Validator Validator
-	Pack      map[int]string
-	Names     map[string]struct{}
-	NameToID  map[string]int
-	Max       int
+	// Verify is the TS BUILD_VERIFY* settings this pack is validated and
+	// packed under (TS reads the Environment global; same shape as
+	// SrcDir). The zero value is the TS default, all on. A Registry sets it
+	// from its own.
+	Verify   Verify
+	Pack     map[int]string
+	Names    map[string]struct{}
+	NameToID map[string]int
+	Max      int
 }
 
 var packLineRE = regexp.MustCompile(`^\d+=`)
@@ -226,9 +232,10 @@ func validateFilesPack(paths []string, ext string, verify bool) Validator {
 // validateImagePack ports validateImagePack (tools/pack/PackFile.ts:46-76 @3c16994c
 // @3c16994c). Files in a `meta` directory need no id line, but their
 // basenames still count as present for the reverse check. That reverse
-// check is gated on BUILD_VERIFY_PACK in TS (default true,
-// Environment.ts:107); goscape has no such switch and always runs it.
-func validateImagePack(path, ext string) Validator {
+// check — every name in the pack file has a file on disk — is the one
+// BUILD_VERIFY_PACK switches (PackFile.ts:67, default true at
+// Environment.ts:107).
+func validateImagePack(path, ext string, verify Verify) Validator {
 	return func(pf *PackFile) error {
 		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
 			return err
@@ -249,17 +256,78 @@ func validateImagePack(path, ext string) Validator {
 					pf.Type, name, pf.SrcDir, pf.Type)
 			}
 		}
-		// pack.names is a Set in pack-file line order; report the
-		// lowest-id orphan (same reasoning as ValidateConfigPackNames).
-		for _, id := range slices.Sorted(maps.Keys(pf.Pack)) {
-			name := pf.Pack[id]
-			if _, ok := fileNames[name]; !ok {
-				return fmt.Errorf("%s: %s was not found on your disk, you may need to edit %s/pack/%s.pack",
-					pf.Type, name, pf.SrcDir, pf.Type)
+		if verify.Pack() {
+			// pack.names is a Set in pack-file line order; report the
+			// lowest-id orphan (same reasoning as ValidateConfigPackNames).
+			for _, id := range slices.Sorted(maps.Keys(pf.Pack)) {
+				name := pf.Pack[id]
+				if _, ok := fileNames[name]; !ok {
+					return verifyErrorf("%s: %s was not found on your disk, you may need to edit %s/pack/%s.pack",
+						pf.Type, name, pf.SrcDir, pf.Type)
+				}
 			}
 		}
 		return pf.saveIfChanged()
 	}
+}
+
+// validateInterfacePack ports validateInterfacePack (tools/pack/PackFile.ts
+// :145-175 @3c16994c): every .if file under scripts/ needs an id line for
+// the interface (its file name) and one for each `[component]` in it. Under
+// BUILD_VERIFY_FOLDER the file must also sit in a directory named
+// `interfaces`, or one level below one (PackFile.ts:149-155). The pack is
+// not saved.
+func validateInterfacePack(verify Verify) Validator {
+	return func(pf *PackFile) error {
+		packFile := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")
+		if err := pf.Load(packFile); err != nil {
+			return err
+		}
+		var cbErr error
+		err := LoadDirExtFull(pf.SrcDir+"/scripts", ".if", func(lines []string, file string) {
+			if cbErr != nil {
+				return
+			}
+			if verify.Folder() {
+				dir := path.Base(path.Dir(file))
+				parent := path.Base(path.Dir(path.Dir(file)))
+				if dir != "interfaces" && parent != "interfaces" {
+					cbErr = verifyErrorf("Interface file %s must be located inside an \"interfaces\" directory.", file)
+					return
+				}
+			}
+			inter := sourceBaseName(file, ".if")
+			if _, ok := pf.Names[inter]; !ok {
+				cbErr = fmt.Errorf("%s/pack/interface.pack is missing ID for interface %s from %s", pf.SrcDir, inter, file)
+				return
+			}
+			for _, line := range lines {
+				if !strings.HasPrefix(line, "[") {
+					continue
+				}
+				// TS: line.substring(1, line.length - 1).
+				name := inter + ":" + jsSubstring1ToLast(line)
+				if _, ok := pf.Names[name]; !ok {
+					cbErr = fmt.Errorf("%s/pack/interface.pack is missing ID for component %s from %s", pf.SrcDir, name, file)
+					return
+				}
+			}
+		})
+		if err != nil {
+			return err
+		}
+		return cbErr
+	}
+}
+
+// jsSubstring1ToLast is JS `s.substring(1, s.length - 1)` for a non-empty
+// string. A one-character string gives itself back: substring swaps its
+// arguments when start > end.
+func jsSubstring1ToLast(s string) string {
+	if len(s) < 2 {
+		return s
+	}
+	return s[1 : len(s)-1]
 }
 
 // sourceBaseName strips the directory and the extension from a listed
@@ -284,11 +352,12 @@ func (pf *PackFile) GetByName(name string) int {
 // absent, unless the name has the "cert_" prefix (those are synthesised
 // by the obj packer and have no source counterpart).
 //
-// This ports the rev-244 removal of the `if (transmitted)` gate in
-// TS PackFile.ts:114-121 @ 9aadcec4. Before the change the check only
-// ran for transmitted packs; now it runs for ALL config packs. In Go,
-// BUILD_VERIFY is not modelled as a runtime env-var — the check is
-// always-on, consistent with Go's structural-enforcement approach.
+// At this pin TS runs this for ALL config packs, transmitted or not, and
+// only under BUILD_VERIFY (PackFile.ts:117-121 @3c16994c; rev-244 removed
+// the `if (transmitted)` gate around it, and the rev-274 TS has one again).
+// The BUILD_VERIFY gate lives in the caller (validateConfigPack in
+// pack_configs.go), keeping this function's contract unconditional. The
+// error is an ErrVerify.
 //
 // Error format mirrors TS PackFile.ts:119 @ 9aadcec4:
 //
@@ -317,7 +386,7 @@ func ValidateConfigPackNames(pf *PackFile, configNames map[string]struct{}, ext 
 			continue
 		}
 		if _, ok := configNames[name]; !ok {
-			return fmt.Errorf("%s: %s was not found in any %s files, you may need to edit %s/pack/%s.pack",
+			return verifyErrorf("%s: %s was not found in any %s files, you may need to edit %s/pack/%s.pack",
 				pf.Type, name, ext, pf.SrcDir, pf.Type)
 		}
 	}

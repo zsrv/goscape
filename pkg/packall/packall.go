@@ -33,7 +33,7 @@ import (
 //  2. Alloc reg + EnsureModel → alloc modelFlags (TS PackAll.ts:38-40)
 //  3. FileStream created with createNew=true (truncates cache on every pack)
 //  4. PackConfigsForPackAll (server-side configs + registry + modelFlags + cache.Write(0,2))
-//  5. clientinterface.Pack (BUILD_VERIFY-gated, informational only; cache.Write(0,3))
+//  5. clientinterface.Pack (cache.Write(0,3))
 //  6. compiler.RunServerCompiler (native compiler; no jar download)
 //  7. sprites.PackTitle    → cache.Write(0,1)
 //  8. sprites.PackMedia    → cache.Write(0,4)
@@ -56,6 +56,26 @@ import (
 // Callers should pass "data/raw" (the TS-faithful project-root-relative path).
 // Tests may supply a temp-dir fixture. Mirrors TS's hardcoded relative path.
 //
+// verify is Engine-TS's BUILD_VERIFY / BUILD_VERIFY_FOLDER /
+// BUILD_VERIFY_PACK (pack.Verify). pack.DefaultVerify() is the TS default —
+// all on — under which packed data that does not match its pinned checksum,
+// a transmitted config without a pack id, a pack id without a config, a
+// source file in the wrong kind of directory or a texture id without a file
+// fails the pack with an error that errors.Is(err, pack.ErrVerify). The
+// checksums are those of the content tree Engine-TS pins, so any other
+// content must be packed with at least BUILD_VERIFY off, exactly as with TS
+// (BUILD_VERIFY=false).
+//
+// TS reacts to a packAll throw per caller, and goscape's callers do the same:
+// tools/pack/Build.ts:9-20 and the boot-time pack in src/app.ts:18-32 print
+// it and exit 1 (goscape-cli pack); src/cache/DevThread.ts:23-42 posts a
+// dev_failure and the world keeps running on the old cache (modules/world's
+// rebuild worker). The pack-file validators are caught earlier, in
+// PackFile.reload (PackFileBase.ts:32-48 @3c16994c): outside the dev worker
+// that is printFatalError, which also exits 1; inside it the error is only
+// printed and TS carries on packing with whatever the pack file held. goscape
+// fails the pack in both cases.
+//
 // Errors from any stage are wrapped with the stage name and returned
 // immediately. Subsequent stages do not execute.
 //
@@ -66,10 +86,10 @@ import (
 //
 // rev244-b6-packall-modelflags: TS packAll(modelFlags) out-param is read by
 // NO caller at the pin (app.ts:28-29, DevThread.ts:24-25, Build.ts:163-166).
-// Go keeps PackAll(srcDir,outDir,dataPackDir,rawDir) and owns the slice
+// Go keeps PackAll(srcDir,outDir,dataPackDir,rawDir,verify) and owns the slice
 // internally. NO-OP at the boundary; CLOSES the B1-deferred DevThread row +
 // B3-deferred app.ts packAll row.
-func PackAll(srcDir, outDir, dataPackDir, rawDir string) error {
+func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) error {
 	pack.ClearFsCache()
 
 	// PSG: incremental freshness is keyed on SOURCE mtimes, so it cannot see
@@ -90,7 +110,7 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string) error {
 	}
 
 	// TS PackAll.ts:38-40: modelFlags zeroed to ModelPack.max before cache open.
-	reg := pack.NewPackRegistry(srcDir)
+	reg := pack.NewPackRegistry(srcDir, verify)
 	if _, err := reg.EnsureModel(); err != nil {
 		return fmt.Errorf("PackAll: EnsureModel: %w", err)
 	}

@@ -7,9 +7,35 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/packall"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
+
+// registerVerifyFlags adds the three build-verification flags to fs and
+// returns a func that reads them back as a pack.Verify once fs is parsed.
+//
+// They are Engine-TS's BUILD_VERIFY, BUILD_VERIFY_FOLDER and
+// BUILD_VERIFY_PACK environment settings with TS's defaults, all true
+// (src/util/Environment.ts:103-107 @3c16994c).
+func registerVerifyFlags(fs *flag.FlagSet) func() pack.Verify {
+	verify := fs.Bool("verify", true,
+		"Engine-TS BUILD_VERIFY. Fail the pack when packed data (the client configs, the interfaces, the "+
+			"sounds) does not match the checksum pinned for the reference content, when a transmitted config "+
+			"(flo, idk, loc, npc, obj, seq, spotanim, varp) has no id in its pack/<type>.pack, or when a "+
+			"pack/<type>.pack names a config that no source defines. Content other than the pinned reference "+
+			"tree needs --verify=false; new transmitted configs are then given the next free id.")
+	verifyFolder := fs.Bool("verify-folder", true,
+		"Engine-TS BUILD_VERIFY_FOLDER. Fail the pack when a script is not inside a "+
+			"\"scripts\" directory, a config not inside a \"configs\" directory or an interface not inside an "+
+			"\"interfaces\" directory.")
+	verifyPack := fs.Bool("verify-pack", true,
+		"Engine-TS BUILD_VERIFY_PACK. Fail the pack when pack/texture.pack names a texture "+
+			"with no .png under textures/.")
+	return func() pack.Verify {
+		return pack.VerifySettings(*verify, *verifyFolder, *verifyPack)
+	}
+}
 
 // runPack implements the `pack` verb: parses flags, calls
 // packall.PackAll, returns an exit code.
@@ -21,7 +47,9 @@ import (
 // Exit codes:
 //
 //	0 — success (or `-h`/`--help` print)
-//	1 — logger init failed or packall.PackAll returned an error
+//	1 — logger init failed or packall.PackAll returned an error. A failed
+//	    build verification is one of those: Engine-TS's tools/pack/Build.ts
+//	    prints the error and exits 1.
 //	2 — flag parse error
 func runPack(args []string, stdout, stderr io.Writer) int {
 	_ = stdout // unused
@@ -36,6 +64,7 @@ func runPack(args []string, stdout, stderr io.Writer) int {
 		"Entity-type cache directory (default: --out-dir).")
 	rawDir := fs.String("raw-dir", "data/raw",
 		"Engine-owned raw blobs directory (contains wordenc Jagfile).")
+	verify := registerVerifyFlags(fs)
 
 	var logLevel slog.Level = slog.LevelInfo
 	fs.TextVar(&logLevel, "log.level", logLevel,
@@ -66,7 +95,13 @@ func runPack(args []string, stdout, stderr io.Writer) int {
 		"out_dir", *outDir,
 		"datapack_dir", dpd,
 	)
-	if err := packall.PackAll(*srcDir, *outDir, dpd, *rawDir); err != nil {
+	if err := packall.PackAll(*srcDir, *outDir, dpd, *rawDir, verify()); err != nil {
+		if errors.Is(err, pack.ErrVerify) {
+			logger.Error("pack failed: build verification", "err", err,
+				"hint", "the content did not pass Engine-TS's build verification, which is on by default and "+
+					"pinned to the reference content tree; see --verify, --verify-folder and --verify-pack")
+			return 1
+		}
 		logger.Error("pack failed", "err", err)
 		return 1
 	}
