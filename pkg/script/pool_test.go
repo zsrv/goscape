@@ -58,12 +58,21 @@ func TestReleaseNoopOnUnpooledState(t *testing.T) {
 	Release(s) // must not panic
 }
 
+// poolReuseAttempts is how many Release→Init cycles the reuse tests allow
+// before concluding the pool never hands a bundle back. Five was not enough
+// under `go test -race`: there sync.Pool.Put discards a quarter of what it is
+// given, so five misses in a row happen about once in a thousand runs — a
+// flaky failure with no race behind it. Fifty makes a false failure
+// impossible in practice while a broken pool still fails immediately.
+const poolReuseAttempts = 50
+
 func TestInitReusesReleasedBuffers(t *testing.T) {
 	// sync.Pool gives no hard reuse guarantee (a background GC empties
-	// it), so accept reuse on ANY of 5 attempts; all-5 misses means the
-	// pool wiring is broken.
+	// it, and under the race detector Put deliberately drops one item in
+	// four), so accept reuse on ANY of poolReuseAttempts; missing every
+	// time means the pool wiring is broken.
 	reused := false
-	for range 5 {
+	for range poolReuseAttempts {
 		s1 := Init(newPoolTestScript(), nil, false, nil, nil)
 		p := &s1.IntStack[0]
 		Release(s1)
@@ -74,7 +83,7 @@ func TestInitReusesReleasedBuffers(t *testing.T) {
 		Release(s2)
 	}
 	if !reused {
-		t.Fatal("no buffer reuse observed across 5 Release→Init cycles")
+		t.Fatalf("no buffer reuse observed across %d Release→Init cycles", poolReuseAttempts)
 	}
 }
 
@@ -84,7 +93,7 @@ func TestInitReusesReleasedBuffers(t *testing.T) {
 // (e.g. a background GC emptied the pool) — it retries like
 // TestInitReusesReleasedBuffers and fails only if reuse never happens.
 func TestRecycledStateLeaksNothing(t *testing.T) {
-	for range 5 {
+	for range poolReuseAttempts {
 		s1 := Init(newPoolTestScript(), nil, false, []int{111, 222}, []string{"stale-local"})
 		s1.PushInt(31337)
 		s1.PushString("stale-stack")
@@ -125,7 +134,7 @@ func TestRecycledStateLeaksNothing(t *testing.T) {
 		}
 		return
 	}
-	t.Fatal("no buffer reuse observed across 5 Release→Init cycles; stale-leak pin never exercised")
+	t.Fatalf("no buffer reuse observed across %d Release→Init cycles; stale-leak pin never exercised", poolReuseAttempts)
 }
 
 func BenchmarkInitRelease(b *testing.B) {
