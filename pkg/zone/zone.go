@@ -138,8 +138,9 @@ func (z *Zone) queueEvent(np *entity.NonPathing, e ZoneEvent) {
 }
 
 // UpdatedThisTick reports whether this tick already queued an obj event that
-// makes the obj's state ambiguous for viewerUID, in which case a full-zone
-// refresh must skip it and let the queued event speak instead.
+// makes the obj's state ambiguous for the viewer, in which case a full-zone
+// refresh must skip it and let the queued event speak instead. viewerHash64
+// is the viewer's hash64 (TS `player.hash64`), the key ReceiverID holds.
 //
 // Ports TS Zone.updatedThisTick (Zone.ts:124-146 @1d25566c). Engine-TS
 // 8139461a introduced it to replace a plain `obj.lastLifecycleTick ===
@@ -157,7 +158,7 @@ func (z *Zone) queueEvent(np *entity.NonPathing, e ZoneEvent) {
 // The event kind is read from Bytes[0]: encodeNested writes the rsbuf zone
 // opcode as the first byte of every queued event. Tombstoned events (nil
 // Bytes, from clearQueuedEvents) are skipped.
-func (z *Zone) UpdatedThisTick(obj *entity.Obj, viewerUID int) bool {
+func (z *Zone) UpdatedThisTick(obj *entity.Obj, viewerHash64 int) bool {
 	if obj == nil {
 		return false
 	}
@@ -175,11 +176,11 @@ func (z *Zone) UpdatedThisTick(obj *entity.Obj, viewerUID int) bool {
 		case rsbuf.ZoneOpObjDel:
 			return true
 		case rsbuf.ZoneOpObjAdd:
-			if e.ReceiverID == PublicReceiver || e.ReceiverID == viewerUID {
+			if e.ReceiverID == PublicReceiver || e.ReceiverID == viewerHash64 {
 				return true
 			}
 		case rsbuf.ZoneOpObjReveal:
-			if e.ReceiverID != viewerUID {
+			if e.ReceiverID != viewerHash64 {
 				return true
 			}
 		}
@@ -391,8 +392,9 @@ func (z *Zone) FirstDespawnObj() *entity.Obj {
 }
 
 // AddObj appends a dynamic obj to z.Objs and queues an OBJ_ADD event.
-// Enclosed if receiverID == PublicReceiver; Follows otherwise. The per-zone
-// obj cap (MaxObjs) is enforced by the caller (Server.AddObj) before this.
+// Enclosed if receiverID == PublicReceiver; Follows otherwise, addressed to
+// the hash64 in receiverID. The per-zone obj cap (MaxObjs) is enforced by
+// the caller (Server.AddObj) before this.
 func (z *Zone) AddObj(obj *entity.Obj, receiverID int, dropperAccountID int64) {
 	// Unconditional assignment is correct today: all respawn-lifecycle
 	// callers pass dropperAccountID=0 because respawn objs are engine-
@@ -489,7 +491,7 @@ func (z *Zone) RemoveObj(obj *entity.Obj, currentTick int) {
 // (`ObjReveal && event.receiver64 !== player.hash64` → skip the replay,
 // Zone.ts:141-143). The client ignores an OBJ_REVEAL addressed to its own
 // slot — it already has the obj — so the original receiver must get it
-// from the replay instead, and with their uid on the event they do.
+// from the replay instead, and with their hash64 on the event they do.
 // goscape queued the event as public, so the replay skipped the obj for
 // EVERY newcomer: an owner who walked into the zone on the tick their drop
 // went public saw nothing there.

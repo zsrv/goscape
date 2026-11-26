@@ -13,10 +13,12 @@ type Obj struct {
 	Count int // stack size
 
 	// Runtime state.
-	// ReceiverID is UID-space — mirrors TS Engine-TS entity/Obj.ts receiver64.
-	// PublicReceiver (-1) for public drops; else the owning player's UID per
-	// modules/world.composeUID(username37, slot). Set by worldVarsView.AddObj
-	// at modules/world/server_varp.go:169 for private drops.
+	// ReceiverID is TS Obj.receiver64 (Obj.ts:17 @1d25566c): -1
+	// (zone.PublicReceiver, TS Obj.NO_RECEIVER) for an obj anyone may see,
+	// otherwise the hash64 of the player it belongs to — the base-37
+	// username, script.ActivePlayer.Hash64(). It names the ACCOUNT, not the
+	// session: it does not contain the slot, so a private obj is still its
+	// owner's after they log out and back in. Set by Server.AddObj.
 	ReceiverID int
 	Reveal     int // tick countdown until OBJ_REVEAL fires; -1 if already public
 	LastChange int // last tick Count was modified; -1 if never
@@ -29,16 +31,16 @@ type Obj struct {
 
 	// dropperAccountID is the persistent account_id of the human player
 	// who dropped this obj, or 0 if NPC-spawned / world-spawned / respawn.
-	// Distinct from ReceiverID (a session-scoped UID for the 60s
-	// visibility window). Required for cross-account drop+pickup attribution.
+	// Distinct from ReceiverID (the hash64 the obj is private to, cleared
+	// when it is revealed). Required for cross-account drop+pickup attribution.
 	// Unexported to avoid Go same-name field+method conflict; accessed via
 	// DropperAccountID() which satisfies script.ActiveObj.
 	dropperAccountID int64
 }
 
 // NewObj constructs a 1×1 ground item with public visibility by default
-// (ReceiverID -1, Reveal -1). Callers that drop a private item must set
-// ReceiverID and Reveal after construction.
+// (ReceiverID -1, Reveal -1). Server.AddObj sets both when it is given a
+// receiver, as TS World.addObj does.
 func NewObj(level, x, z int, lc Lifecycle, typ, count int) *Obj {
 	o := &Obj{
 		Type: typ, Count: count,
@@ -78,31 +80,32 @@ func (o *Obj) ObjType() int { return o.Type }
 // disallows same-name field + method; same convention as ObjType().)
 func (o *Obj) ObjCount() int { return o.Count }
 
-// IsValidFor reports whether the obj is consumable by the given player
-// UID. Mirrors TS Obj.ts:52-62 with goscape's UID-int receiver instead
-// of TS bigint hash64:
+// IsValidFor is TS Obj.isValid(hash64) (Obj.ts:52-62 @1d25566c):
 //
 //	if (this.reveal > -1 && hash64 && hash64 !== this.receiver64) return false;
 //	if (this.count < 1) return false;
 //	return super.isValid();          // Entity.isValid(): this.isActive
 //
-// Reveal>-1 means private; non-receiver players see invalid. Count<1 means
-// depleted. The trailing isActive check is what makes an obj that has
-// already been removed from its zone invalid: Zone.RemoveObj clears
-// IsActive but leaves Count alone, so without it OBJ_TAKEITEM would hand
-// out an item someone else had just picked up (a script holding active_obj
-// across a suspend, or a second player's pending op on the same obj), and
-// OBJ_COUNT would report the stale stack size instead of 0.
+// hash64 is the asking player's script.ActivePlayer.Hash64() — the same
+// key ReceiverID holds. Reveal > -1 means the obj is still private, and
+// only its receiver finds it valid. Count < 1 means depleted. The trailing
+// isActive check is what makes an obj that has already been removed from
+// its zone invalid: Zone.RemoveObj clears IsActive but leaves Count alone,
+// so without it OBJ_TAKEITEM would hand out an item someone else had just
+// picked up (a script holding active_obj across a suspend, or a second
+// player's pending op on the same obj), and OBJ_COUNT would report the
+// stale stack size instead of 0.
 //
-// NAI-153-D2: TS uses hash64 (bigint username hash); goscape uses
-// ReceiverID = composeUID(username37, slot) per
-// modules/world/server_varp.go:169.
+// `hash64 &&` is JS truthiness: TS skips the private gate when the hash is
+// undefined (an npc asking, PathingEntity.ts:535) or 0n. goscape's npc
+// path does not come through here; the 0 arm is kept so a hash64 of 0 —
+// toBase37 of a name with no letters or digits — behaves as it does in TS.
 //
 // Distinct from the no-arg IsValid() (intrinsic base, always true)
 // which satisfies the polymorphic entity interface — Go disallows
 // method overloading, so the player-aware variant gets its own name.
-func (o *Obj) IsValidFor(playerUID int) bool {
-	if o.Reveal > -1 && playerUID != o.ReceiverID {
+func (o *Obj) IsValidFor(hash64 int) bool {
+	if o.Reveal > -1 && hash64 != 0 && hash64 != o.ReceiverID {
 		return false
 	}
 	if o.Count < 1 {
@@ -119,7 +122,7 @@ func (o *Obj) IsRespawnLifecycle() bool {
 
 // DropperAccountID returns the persistent account_id of the human player
 // who dropped this obj, or 0 if NPC-spawned, world-spawned, or respawned.
-// Satisfies script.ActiveObj. Distinct from ReceiverID (session-scoped UID).
+// Satisfies script.ActiveObj. Distinct from ReceiverID (the hash64 a private obj belongs to).
 func (o *Obj) DropperAccountID() int64 {
 	return o.dropperAccountID
 }

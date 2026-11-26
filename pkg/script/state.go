@@ -142,8 +142,8 @@ type WorldVars interface {
 	AddNpcAt(level, x, z, typeID, duration int) (ActiveNpc, error)
 
 	// AddObj routes a ground-item spawn. receiverID is the owning
-	// player's UID for caller-only drops, or zone.PublicReceiver (-1)
-	// for broadcast. Returns the just-spawned ActiveObj so handlers can
+	// player's Hash64() for caller-only drops (TS `player.hash64` at every
+	// World.addObj call site), or zone.PublicReceiver (-1) for broadcast. Returns the just-spawned ActiveObj so handlers can
 	// write back to state.ActiveObj and pointerAdd(ActiveObj). Mirrors
 	// TS World.addObj which returns the constructed Obj.
 	// Used by OBJ_ADD, OBJ_ADDALL, INV_DROPSLOT.
@@ -152,15 +152,16 @@ type WorldVars interface {
 	// EnqueueObjDelayed appends an INV_DROPITEM_DELAYED request to the
 	// world's per-tick spawn-delay queue. The Obj is constructed at the
 	// implementation side (worldVarsView in modules/world). Mirrors TS
-	// World.objDelayedQueue.addTail at InvOps.ts:208. Used by INV_DROPITEM_DELAYED.
+	// World.objDelayedQueue.addTail at InvOps.ts:208; receiverID is the
+	// dropper's Hash64(). Used by INV_DROPITEM_DELAYED.
 	EnqueueObjDelayed(level, x, z, typeID, count, duration, delay, receiverID int, dropperAccountID int64)
 
 	// GetObj returns the first ground obj at (level, x, z) whose type
-	// matches objId and is visible to the caller. receiverUID is the
-	// player UID gating private-receiver visibility (NAI-153-D2 — goscape
-	// uses player UID where TS uses hash64). Returns nil on miss. Mirrors
-	// TS World.getObj consumed via OBJ_FIND. NAI-154.
-	GetObj(level, x, z, objId, receiverUID int) ActiveObj
+	// matches objId and is visible to the caller. receiverID is the
+	// asking player's Hash64(): public objs and objs private to that
+	// hash64 match. Returns nil on miss. Mirrors TS World.getObj consumed
+	// via OBJ_FIND. NAI-154.
+	GetObj(level, x, z, objId, receiverID int) ActiveObj
 
 	// ZoneObjs returns the valid objs of the zone owning (level, zoneX,
 	// zoneZ) as one slice, last-added first (TS Zone.getAllObjsSafe(true)),

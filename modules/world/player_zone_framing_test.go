@@ -70,7 +70,7 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		setup func(z *zone.Zone, uid int)
+		setup func(z *zone.Zone, me int)
 		want  []uint8
 	}{
 		{
@@ -80,17 +80,17 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 		},
 		{
 			name: "a header in front of every obj",
-			setup: func(z *zone.Zone, uid int) {
+			setup: func(z *zone.Zone, me int) {
 				z.Objs = append(z.Objs,
 					newObj(entitypkg.LifecycleDespawn, true, zone.PublicReceiver),
 					newObj(entitypkg.LifecycleRespawn, true, zone.PublicReceiver),
-					newObj(entitypkg.LifecycleDespawn, true, uid))
+					newObj(entitypkg.LifecycleDespawn, true, me))
 			},
 			want: []uint8{full, partial, objAdd, partial, objAdd, partial, objAdd},
 		},
 		{
 			name: "an obj that is not on the ground still gets its header",
-			setup: func(z *zone.Zone, uid int) {
+			setup: func(z *zone.Zone, me int) {
 				z.Objs = append(z.Objs,
 					newObj(entitypkg.LifecycleRespawn, false, zone.PublicReceiver),
 					newObj(entitypkg.LifecycleDespawn, true, zone.PublicReceiver))
@@ -99,14 +99,14 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 		},
 		{
 			name: "someone else's private obj gets nothing",
-			setup: func(z *zone.Zone, uid int) {
-				z.Objs = append(z.Objs, newObj(entitypkg.LifecycleDespawn, true, uid+1))
+			setup: func(z *zone.Zone, me int) {
+				z.Objs = append(z.Objs, newObj(entitypkg.LifecycleDespawn, true, me+1))
 			},
 			want: []uint8{full},
 		},
 		{
 			name: "locs get no header",
-			setup: func(z *zone.Zone, uid int) {
+			setup: func(z *zone.Zone, me int) {
 				up := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 5, 2)
 				up.IsActive = true
 				z.Locs = append(z.Locs, up)
@@ -121,7 +121,7 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 		},
 		{
 			name: "objs then locs",
-			setup: func(z *zone.Zone, uid int) {
+			setup: func(z *zone.Zone, me int) {
 				z.Objs = append(z.Objs, newObj(entitypkg.LifecycleDespawn, true, zone.PublicReceiver))
 				up := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 5, 2)
 				up.IsActive = true
@@ -135,9 +135,10 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newZoneTestServer(t)
 			p, cc := newZoneTestPlayer(t, s, slot, 3094, 3106, 0)
-			p.uid = composeUID(1, slot)
+			p.username37 = 123456
+			p.uid = composeUID(p.username37, slot)
 			z := s.zoneMap.Get(0, 3094, 3106)
-			tt.setup(z, p.uid)
+			tt.setup(z, p.Hash64())
 			// A loc removed or changed in setup must not count as "this
 			// tick": replay at a later tick.
 			const tick = 50
@@ -240,7 +241,6 @@ func TestWritePartialFollows_Header(t *testing.T) {
 			name: "my private obj removed on a later tick",
 			setup: func(s *Server, me int) {
 				o := newObj()
-				o.ReceiverID = me
 				s.AddObj(o, me, 500, 0)
 				endZoneTick(s)
 				s.RemoveObj(o, 0)
@@ -251,7 +251,6 @@ func TestWritePartialFollows_Header(t *testing.T) {
 			name: "someone else's private obj removed on a later tick: the header alone",
 			setup: func(s *Server, _ int) {
 				o := newObj()
-				o.ReceiverID = someoneElse
 				s.AddObj(o, someoneElse, 500, 0)
 				endZoneTick(s)
 				s.RemoveObj(o, 0)
@@ -265,8 +264,9 @@ func TestWritePartialFollows_Header(t *testing.T) {
 			s := newZoneTestServer(t)
 			s.currentTick = 10
 			p, cc := newZoneTestPlayer(t, s, slot, 3094, 3106, 0)
-			p.uid = composeUID(1, slot)
-			tt.setup(s, p.uid)
+			p.username37 = 123456
+			p.uid = composeUID(p.username37, slot)
+			tt.setup(s, p.Hash64())
 
 			received := drainConn(t, cc)
 			p.writePartialFollows(s.zoneMap.Get(0, 3094, 3106))

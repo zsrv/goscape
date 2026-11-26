@@ -12,9 +12,7 @@ import (
 //
 // Two independent arms:
 //  1. Reveal countdown — fires every tick the obj is tracked,
-//     independent of the lifecycle arm. On hitting 0, dispatches
-//     OBJ_REVEAL via the receiver's player slot (0 if the receiver
-//     logged out, matching TS `?? 0`).
+//     independent of the lifecycle arm. On hitting 0, World.revealObj.
 //  2. Lifecycle arm — TS `--this.lifecycleTick`, acting at 0 and
 //     untracking (with an error) below 0. A countdown, as in TS; see
 //     Entity.LifecycleTick for why the old absolute-tick form
@@ -24,11 +22,7 @@ func (s *Server) turnObj(o *entitypkg.Obj, now int) {
 	if o.Reveal > -1 {
 		o.Reveal--
 		if o.Reveal == 0 {
-			slot := 0
-			if p := s.LookupPlayerByUID(o.ReceiverID); p != nil {
-				slot = p.Slot()
-			}
-			s.RevealObj(o, slot)
+			s.RevealObj(o)
 		}
 	}
 

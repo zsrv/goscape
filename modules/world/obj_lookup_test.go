@@ -28,7 +28,7 @@ func TestServerGetObjReturnsPrivateObjForMatchingReceiver(t *testing.T) {
 	s.zoneMap = zone.NewZoneMap()
 	obj := entitypkg.NewObj(0, 3200, 3200, entitypkg.LifecycleDespawn, 42, 1)
 	obj.IsActive = true
-	obj.ReceiverID = 5 // privately owned by player slot 5
+	obj.ReceiverID = 5 // private to the player whose hash64 is 5
 	z := s.zoneMap.Get(0, 3200, 3200)
 	z.Objs = append(z.Objs, obj)
 
@@ -43,7 +43,7 @@ func TestServerGetObjRejectsPrivateObjForNonMatchingReceiver(t *testing.T) {
 	s.zoneMap = zone.NewZoneMap()
 	obj := entitypkg.NewObj(0, 3200, 3200, entitypkg.LifecycleDespawn, 42, 1)
 	obj.IsActive = true
-	obj.ReceiverID = 5 // owned by slot 5
+	obj.ReceiverID = 5 // private to hash64 5
 	z := s.zoneMap.Get(0, 3200, 3200)
 	z.Objs = append(z.Objs, obj)
 

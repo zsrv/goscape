@@ -28,13 +28,16 @@ import (
 //     either the last obj's header or the UpdateZoneFullFollows itself; both
 //     name this zone, and the client keeps the zone it was last told.
 //
-// Private drops are filtered by obj.ReceiverID against p.uid (TS
-// obj.receiver64 vs player.hash64); PublicReceiver drops are visible to all.
+// Private drops are filtered by obj.ReceiverID against the player's hash64
+// (TS `obj.receiver64 !== player.hash64`, Zone.ts:162) — the account, not
+// the session uid, so an owner who logged out and back in is replayed their
+// own drop; PublicReceiver drops are visible to all.
 func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 	buf := packet.NewPacket(nil)
 	rsbuf.EncodeZoneFullFollows(buf, z.X, z.Z, p.originX, p.originZ)
 	p.writeOut(gameserver.OpUpdateZoneFullFollows, buf.Bytes())
 
+	hash64 := p.Hash64()
 	for _, obj := range z.Objs {
 		// Zone.ts:164-166. Engine-TS 8139461a replaced the
 		// `obj.lastLifecycleTick === currentTick` test with an inspection of
@@ -42,7 +45,7 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 		// only says "something happened this tick", not what or to whom, so
 		// an obj added and removed in the same tick — or one whose add
 		// targeted a different player — was misjudged.
-		if z.UpdatedThisTick(obj, p.uid) || (obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != p.uid) {
+		if z.UpdatedThisTick(obj, hash64) || (obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != hash64) {
 			continue
 		}
 		hb := packet.NewPacket(nil)
@@ -107,12 +110,14 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 // change or a map animation, or someone else's private drop. goscape sent
 // it lazily, in front of the first event the player was actually given.
 //
-// Recipient filter compares e.ReceiverID against p.uid. PublicReceiver
-// events are delivered to all observers.
+// Recipient filter compares e.ReceiverID against the player's hash64 —
+// the account, not the session uid. PublicReceiver events are delivered to
+// all observers.
 func (p *Player) writePartialFollows(z *zone.Zone) {
 	if !z.HasEvents() {
 		return
 	}
+	hash64 := p.Hash64()
 	hb := packet.NewPacket(nil)
 	rsbuf.EncodeZonePartialFollows(hb, z.X, z.Z, p.originX, p.originZ)
 	p.writeOut(gameserver.OpUpdateZonePartialFollows, hb.Bytes())
@@ -120,7 +125,7 @@ func (p *Player) writePartialFollows(z *zone.Zone) {
 		if e.Type != zone.ZoneEventFollows || e.Bytes == nil {
 			continue
 		}
-		if e.ReceiverID != zone.PublicReceiver && e.ReceiverID != p.uid {
+		if e.ReceiverID != zone.PublicReceiver && e.ReceiverID != hash64 {
 			continue
 		}
 		sendZoneNested(p, e.Bytes)

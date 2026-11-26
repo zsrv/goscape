@@ -3135,7 +3135,7 @@ func TestNpcGetMode_NoActiveNpcErrors(t *testing.T) {
 // inspect IsValidFor (OBJ_COORD, OBJ_TYPE, NPC_SETMODE OPOBJ), so the
 // default is benign.
 // T3/T4 tests driving IsValidFor must set reveal: -1 for public
-// or reveal: N, receiverID: uid for private — the zero value is not neutral.
+// or reveal: N, receiverID: hash64 for private — the zero value is not neutral.
 type mockActiveObj struct {
 	objType, x, z, level int
 	count                int
@@ -3147,8 +3147,8 @@ type mockActiveObj struct {
 func (m *mockActiveObj) ObjType() int              { return m.objType }
 func (m *mockActiveObj) Coords() (x, z, level int) { return m.x, m.z, m.level }
 func (m *mockActiveObj) ObjCount() int             { return m.count }
-func (m *mockActiveObj) IsValidFor(playerUID int) bool {
-	if m.reveal > -1 && playerUID != m.receiverID {
+func (m *mockActiveObj) IsValidFor(hash64 int) bool {
+	if m.reveal > -1 && hash64 != 0 && hash64 != m.receiverID {
 		return false
 	}
 	if m.count < 1 {

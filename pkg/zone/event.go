@@ -27,9 +27,11 @@ const (
 // is removed after queuing events. ComputeShared skips tombstoned entries.
 type ZoneEvent struct {
 	Type ZoneEventType
-	// ReceiverID is UID-space — mirrors TS Engine-TS Zone.ts ZoneEvent.receiver64.
-	// PublicReceiver (-1) for Enclosed events and public Follows; otherwise the
-	// owning player's UID per modules/world.composeUID(username37, slot).
+	// ReceiverID is TS ZoneEvent.receiver64 (ZoneEvent.ts:6 @1d25566c):
+	// PublicReceiver (-1) for an event meant for everyone, otherwise the
+	// hash64 of the one player it is for (the base-37 username,
+	// script.ActivePlayer.Hash64()) — the same key as entity.Obj.ReceiverID,
+	// and like it independent of the player's slot.
 	ReceiverID int
 	Bytes      []byte
 }

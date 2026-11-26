@@ -571,7 +571,7 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, dropOverflow bool, op
 		level := (s.activePlayer().CoordPacked() >> 28) & 0x3
 		x := s.activePlayer().X()
 		z := s.activePlayer().Z()
-		receiverID := s.activePlayer().UID()
+		receiverID := s.activePlayer().Hash64()
 		if !stackable || overflow == 1 {
 			for range overflow {
 				s.World.AddObj(level, x, z, obj, 1, 200, receiverID, s.activePlayer().AccountID())
@@ -874,7 +874,7 @@ func dropOverflowToFloor(s *ScriptState, obj, overflow int, stackable bool) {
 	level := (s.activePlayer().CoordPacked() >> 28) & 0x3
 	x := s.activePlayer().X()
 	z := s.activePlayer().Z()
-	receiverID := s.activePlayer().UID()
+	receiverID := s.activePlayer().Hash64()
 	accountID := s.activePlayer().AccountID()
 	if !stackable || overflow == 1 {
 		for range overflow {
@@ -1173,8 +1173,9 @@ func handleInvDropSlot(s *ScriptState) error {
 		return nil
 	}
 
-	// Caller-only (private) drop: receiverID = active player's UID.
-	receiverID := s.activePlayer().UID()
+	// Caller-only (private) drop: receiverID = active player's hash64
+	// (TS `player.hash64`, InvOps.ts:248, 255).
+	receiverID := s.activePlayer().Hash64()
 
 	// Stackable branch: mirrors TS InvOps.ts:248-258.
 	// state.activeObj set after each spawn; last wins for non-stackable count=N.
@@ -1434,7 +1435,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 	// DEVIATION-NAI-130-D2: defensive nil-World guard (goscape defensive; TS skips this check).
 	if overflow > 0 && s.World != nil {
 		level := (s.activePlayer().CoordPacked() >> 28) & 0x3
-		receiverID := s.activePlayer().UID()
+		receiverID := s.activePlayer().Hash64()
 		// TS comment: "should be a stackable cert already" → single stacked drop.
 		s.World.AddObj(level, s.activePlayer().X(), s.activePlayer().Z(), finalObj, overflow, 200, receiverID, s.activePlayer().AccountID())
 	}
@@ -1585,7 +1586,7 @@ func handleInvDropItem(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("INV_DROPITEM: no world surface")
 	}
-	receiverID := s.activePlayer().UID()
+	receiverID := s.activePlayer().Hash64()
 	o := s.World.AddObj(level, x, z, obj, completed, duration, receiverID, s.activePlayer().AccountID())
 	if o != nil {
 		// L20: operand-aware writeback (TS InvOps.ts:184-185
@@ -1770,7 +1771,7 @@ func handleBothMoveInv(s *ScriptState) error {
 			level := (toPlayer.CoordPacked() >> 28) & 0x3
 			x := toPlayer.X()
 			z := toPlayer.Z()
-			receiverID := toPlayer.UID()
+			receiverID := toPlayer.Hash64()
 			if !objType.Stackable || overflow == 1 {
 				for range overflow {
 					s.World.AddObj(level, x, z, objID, 1, 200, receiverID, s.activePlayer().AccountID())
@@ -1989,7 +1990,7 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("INV_DROPITEM_DELAYED: no world surface")
 	}
-	s.World.EnqueueObjDelayed(level, x, z, obj, completed, duration, delay, s.activePlayer().UID(), s.activePlayer().AccountID())
+	s.World.EnqueueObjDelayed(level, x, z, obj, completed, duration, delay, s.activePlayer().Hash64(), s.activePlayer().AccountID())
 	return nil
 }
 
@@ -2225,7 +2226,7 @@ func handleBothDropSlot(s *ScriptState) error {
 	if !objType.Tradeable {
 		receiver = fromPlayer
 	}
-	s.World.AddObj(level, x, z, objID, completed, duration, receiver.UID(), s.activePlayer().AccountID())
+	s.World.AddObj(level, x, z, objID, completed, duration, receiver.Hash64(), s.activePlayer().AccountID())
 	return nil
 }
 
@@ -2364,7 +2365,7 @@ func handleInvDropAll(s *ScriptState) error {
 		// (244 skipped untradeables after the delete with no AddObj.)
 		receiver := -1
 		if !tradeable {
-			receiver = s.activePlayer().UID()
+			receiver = s.activePlayer().Hash64()
 		}
 		s.World.AddObj(level, x, z, objID, count, duration, receiver, s.activePlayer().AccountID())
 	}

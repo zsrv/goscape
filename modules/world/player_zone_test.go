@@ -166,17 +166,19 @@ func TestWriteFullFollowsSkipsThisTickTransitions(t *testing.T) {
 
 func TestPartialFollowsFiltersByReceiverID(t *testing.T) {
 	s := newZoneTestServer(t)
-	// Player at slot 7 with a derived UID (username37=1 → uid = (1<<11)|7 = 2055).
+	// Player at slot 7. The receiver of a zone event is a hash64 (TS
+	// `event.receiver64 !== player.hash64`, Zone.ts:214 @1d25566c).
 	p, cc := newZoneTestPlayer(t, s, 7, 3094, 3106, 0)
-	p.uid = composeUID(1, 7)
-	otherUID := composeUID(2, 3) // username37=2, slot 3 → uid = (2<<11)|3 = 4099 (distinct, > 2047)
+	p.username37 = 1001
+	p.uid = composeUID(p.username37, 7)
+	const otherHash64 = 2002
 
 	z := s.zoneMap.Get(0, 3094, 3106)
-	// Two Follows events: one for otherUID, one for p.uid.
+	// Two Follows events: one for the other player, one for p.
 	objOther := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
 	objMine := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 995, 1)
-	s.AddObj(objOther, otherUID, 0, 0)
-	s.AddObj(objMine, p.uid, 0, 0)
+	s.AddObj(objOther, otherHash64, 0, 0)
+	s.AddObj(objMine, p.Hash64(), 0, 0)
 	for zi := range s.zonesTracking {
 		zi.ComputeShared()
 	}
@@ -186,12 +188,12 @@ func TestPartialFollowsFiltersByReceiverID(t *testing.T) {
 	p.client.flushWrite()
 	got := <-received
 	if len(got) == 0 {
-		t.Fatal("expected follows packets for p.uid")
+		t.Fatal("expected follows packets for p")
 	}
-	// Should include exactly one Follows wrapper + one ObjAdd for p.uid
-	// (otherUID filtered). 2 + 5 = 7 bytes payload + 2 opcode bytes = 9.
+	// Should include exactly one Follows wrapper + one ObjAdd for p (the
+	// other player's filtered). 2 + 5 = 7 bytes payload + 2 opcode bytes = 9.
 	if len(got) != 9 {
-		t.Errorf("want 9 bytes (1 header + 1 ObjAdd for p.uid); got %d", len(got))
+		t.Errorf("want 9 bytes (1 header + 1 ObjAdd for p); got %d", len(got))
 	}
 }
 
@@ -205,14 +207,15 @@ func TestSendZoneNestedUnknownOpcodePanics(t *testing.T) {
 	sendZoneNested(p, []byte{255, 0, 0})
 }
 
-func TestPartialFollowsDeliversPrivateDropToOwnerByUID(t *testing.T) {
+func TestPartialFollowsDeliversPrivateDropToOwnerByHash64(t *testing.T) {
 	s := newZoneTestServer(t)
 	p, cc := newZoneTestPlayer(t, s, 5, 3094, 3106, 0)
-	p.uid = composeUID(1, 5) // uid = (1<<11)|5 = 2053
+	p.username37 = 1001
+	p.uid = composeUID(p.username37, 5)
 
 	z := s.zoneMap.Get(0, 3094, 3106)
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 526, 1)
-	s.AddObj(obj, p.uid, 0, 0)
+	s.AddObj(obj, p.Hash64(), 0, 0)
 	for zi := range s.zonesTracking {
 		zi.ComputeShared()
 	}
@@ -226,22 +229,22 @@ func TestPartialFollowsDeliversPrivateDropToOwnerByUID(t *testing.T) {
 	// writes 1-byte coord-pack stub + 2-byte type + 1-byte count … but the
 	// existing slot=7 test pins this combined wire shape at 9 bytes).
 	if len(got) != 9 {
-		t.Errorf("want 9 bytes (1 Follows wrapper + 1 ObjAdd for p.uid); got %d", len(got))
+		t.Errorf("want 9 bytes (1 Follows wrapper + 1 ObjAdd for p); got %d", len(got))
 	}
 }
 
-func TestPartialFollowsHidesPrivateDropFromNonOwnerByUID(t *testing.T) {
+func TestPartialFollowsHidesPrivateDropFromNonOwnerByHash64(t *testing.T) {
 	s := newZoneTestServer(t)
-	// Owner at slot 5 with uid = (1<<11)|5 = 2053.
 	owner, _ := newZoneTestPlayer(t, s, 5, 3094, 3106, 0)
-	owner.uid = composeUID(1, 5)
-	// Other player at slot 9 with uid = (2<<11)|9 = 4105 (distinct).
+	owner.username37 = 1001
 	other, otherCC := newZoneTestPlayer(t, s, 9, 3094, 3106, 0)
-	other.uid = composeUID(2, 9)
+	other.username37 = 2002
+	// The two share a uid: it is not what the filter looks at.
+	owner.uid, other.uid = 77, 77
 
 	z := s.zoneMap.Get(0, 3094, 3106)
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 526, 1)
-	s.AddObj(obj, owner.uid, 0, 0)
+	s.AddObj(obj, owner.Hash64(), 0, 0)
 	for zi := range s.zonesTracking {
 		zi.ComputeShared()
 	}
@@ -259,18 +262,18 @@ func TestPartialFollowsHidesPrivateDropFromNonOwnerByUID(t *testing.T) {
 	}
 }
 
-func TestFullFollowsReplaysPrivateDropToOwnerByUID(t *testing.T) {
+func TestFullFollowsReplaysPrivateDropToOwnerByHash64(t *testing.T) {
 	s := newZoneTestServer(t)
 	p, cc := newZoneTestPlayer(t, s, 5, 3094, 3106, 0)
-	p.uid = composeUID(1, 5) // uid = 2053
+	p.username37 = 1001
+	p.uid = composeUID(p.username37, 5)
 
-	// Preload a dynamic Obj into the zone with ReceiverID == p.uid. Bypass
-	// Server.AddObj so nothing lives in zonesTracking — we're testing the
-	// replay path only. Set obj.ReceiverID directly to mirror what
-	// worldVarsView.AddObj does at server_varp.go:169.
+	// Preload a dynamic Obj into the zone with ReceiverID == the player's
+	// hash64. Bypass Server.AddObj so nothing lives in zonesTracking — we're
+	// testing the replay path only.
 	z := s.zoneMap.Get(0, 3094, 3106)
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 526, 1)
-	obj.ReceiverID = p.uid
+	obj.ReceiverID = p.Hash64()
 	obj.LifecycleTick = 100 // despawn at tick 100 (kept for documentation; gate is IsActive now)
 	obj.IsActive = true     // M30 gate-swap: writeFullFollows reads stored IsActive (Server.AddObj sets it; this test bypasses AddObj).
 	z.Objs = append(z.Objs, obj)
@@ -294,14 +297,17 @@ func TestFullFollowsReplaysPrivateDropToOwnerByUID(t *testing.T) {
 func TestFullFollowsHidesPrivateDropFromNonOwnerInReplay(t *testing.T) {
 	s := newZoneTestServer(t)
 	owner, _ := newZoneTestPlayer(t, s, 5, 3094, 3106, 0)
-	owner.uid = composeUID(1, 5) // uid = 2053
+	owner.username37 = 1001
 	other, otherCC := newZoneTestPlayer(t, s, 9, 3094, 3106, 0)
-	other.uid = composeUID(2, 9) // uid = 4105
+	other.username37 = 2002
+	// The two share a uid: it is not what the filter looks at.
+	owner.uid, other.uid = 77, 77
 
 	z := s.zoneMap.Get(0, 3094, 3106)
 	obj := entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 526, 1)
-	obj.ReceiverID = owner.uid
-	obj.LifecycleTick = 100 // alive at tick 1 — proves filter is UID, not lifecycle
+	obj.ReceiverID = owner.Hash64()
+	obj.IsActive = true
+	obj.LifecycleTick = 100 // alive at tick 1 — proves the filter is the receiver, not lifecycle
 	z.Objs = append(z.Objs, obj)
 
 	received := drainConn(t, otherCC)
@@ -424,7 +430,7 @@ func TestWriteFullFollows_RespawnUntouchedStatic_NoReplay(t *testing.T) {
 // the tick-derived CheckLifecycle to the stored IsActive flag, matching TS
 // Zone.ts:142-146 (both Despawn+isActive and Respawn+isActive emit ObjAdd, so
 // the effective test is just isActive).
-// (a) Despawn obj: covered by existing TestFullFollowsReplaysPrivateDropToOwnerByUID.
+// (a) Despawn obj: covered by existing TestFullFollowsReplaysPrivateDropToOwnerByHash64.
 // (b) Respawn obj that is active: emits ObjAdd.
 // Wire shape: FullFollows header (3) + PartialFollows wrapper (3) + ObjAdd (6) = 12 bytes.
 func TestWriteFullFollows_ObjAdd_RespawnEmits(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/script"
 	applog "github.com/zsrv/goscape/pkg/util/log"
-	"github.com/zsrv/goscape/pkg/zone"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 )
@@ -225,19 +224,15 @@ func (w worldVarsView) AddNpcAt(level, x, z, typeID, duration int) (script.Activ
 }
 
 // AddObj implements script.WorldVars.AddObj. Constructs a
-// DESPAWN-lifecycle Obj at (level, x, z) with typeID/count, sets
-// ReceiverID to the caller's UID (or PublicReceiver=-1 for broadcast),
-// initialises the receiver-targeted reveal countdown, and routes via
-// Server.AddObj. Mirrors TS World.addObj (Engine-TS/.../World.ts:1467-1484).
+// DESPAWN-lifecycle Obj at (level, x, z) with typeID/count and hands it to
+// Server.AddObj with receiverID — the receiving player's Hash64(), or
+// PublicReceiver (-1) for everyone. TS `World.addObj(new Obj(...),
+// receiver64, duration)`.
 func (w worldVarsView) AddObj(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) script.ActiveObj {
 	if w.s == nil {
 		return nil
 	}
 	obj := entitypkg.NewObj(level, x, z, entitypkg.LifecycleDespawn, typeID, count)
-	obj.ReceiverID = receiverID
-	if receiverID != zone.PublicReceiver {
-		obj.Reveal = entitypkg.ObjReveal
-	}
 	w.s.AddObj(obj, receiverID, duration, dropperAccountID)
 	if w.s.cfg.NodeDebug && w.s.log != nil {
 		applog.Trace(w.s.log, "nai128.obj.add",
@@ -255,8 +250,11 @@ func (w worldVarsView) AddObj(level, x, z, typeID, count, duration, receiverID i
 
 // EnqueueObjDelayed implements script.WorldVars.EnqueueObjDelayed
 // (NAI-134). Constructs a DESPAWN-lifecycle Obj at (level,x,z) with
-// typeID/count, sets ReceiverID, and appends to s.objDelayedQueue via
-// s.enqueueObjDelayed.
+// typeID/count and appends it to s.objDelayedQueue with its receiver (the
+// dropper's Hash64(), TS `player.hash64`, InvOps.ts:208) via
+// s.enqueueObjDelayed. The obj gets that receiver when the queue adds it to
+// the world, as in TS (ObjDelayedRequest.receiver64 → World.addObj,
+// World.ts:571).
 //
 // The Obj is constructed at enqueue time (not drain time), mirroring TS
 // InvOps.ts:207-208 where `new Obj(...)` is the call-site argument to
@@ -266,10 +264,6 @@ func (w worldVarsView) EnqueueObjDelayed(level, x, z, typeID, count, duration, d
 		return
 	}
 	obj := entitypkg.NewObj(level, x, z, entitypkg.LifecycleDespawn, typeID, count)
-	obj.ReceiverID = receiverID
-	if receiverID != zone.PublicReceiver {
-		obj.Reveal = entitypkg.ObjReveal
-	}
 	w.s.enqueueObjDelayed(obj, receiverID, duration, delay, dropperAccountID)
 	if w.s.cfg.NodeDebug && w.s.log != nil {
 		applog.Trace(w.s.log, "nai134.obj.delayed.enqueue",
@@ -327,11 +321,11 @@ func (w worldVarsView) LookupNpcBySlot(slot int) script.ActiveNpc {
 // returned *entity.Obj implements script.ActiveObj via the NAI-153
 // surface extension. Returns nil when no matching obj is at the tile
 // or the caller lacks visibility. NAI-154.
-func (w worldVarsView) GetObj(level, x, z, objId, receiverUID int) script.ActiveObj {
+func (w worldVarsView) GetObj(level, x, z, objId, receiverID int) script.ActiveObj {
 	if w.s == nil {
 		return nil
 	}
-	o := w.s.GetObj(level, x, z, objId, receiverUID)
+	o := w.s.GetObj(level, x, z, objId, receiverID)
 	if o == nil {
 		return nil
 	}
