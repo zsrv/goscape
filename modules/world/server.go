@@ -20,7 +20,6 @@ import (
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/protocol"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/packall"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
@@ -537,8 +536,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.initChildLoggers(logger)
 	s.rsaKey = rsaKey
 	s.packFn = func(srcDir, outDir, dataPackDir string) error {
-		return packall.PackAll(srcDir, outDir, dataPackDir,
-			pack.VerifySettings(cfg.BuildVerify, cfg.BuildVerifyFolder, cfg.BuildVerifyPack))
+		return packall.PackAll(srcDir, outDir, dataPackDir, cfg.packVerify())
 	}
 	s.reloadFn = s.Reload
 	s.watchSessionFn = s.runWatchSession
