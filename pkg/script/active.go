@@ -583,9 +583,8 @@ type ActivePlayer interface {
 
 	// StaffModLevel returns the player's staff moderation level.
 	// 0 for regular players; >0 for mods/admins. Used by STAFFMODLEVEL
-	// opcode to gate mod-only behaviour. Matches the rsbuf.PlayerSource
-	// signature so *Player can satisfy both interfaces without a
-	// duplicate method.
+	// opcode to gate mod-only behaviour. int32, as processInfo hands it to
+	// rsbuf.ComputePlayer.
 	StaffModLevel() int32
 
 	// UID returns the player's per-session composeUID(username37, slot)

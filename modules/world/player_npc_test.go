@@ -1,7 +1,6 @@
 package world
 
 import (
-	"bytes"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
@@ -48,7 +47,6 @@ func TestPlayerSeesNearbyNpc(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupNpcInfoPlayer(t, s, 1, 3094, 3106, 0)
 	npc := setupNpc(t, s, 3095, 3106, 0)
@@ -61,26 +59,84 @@ func TestPlayerSeesNearbyNpc(t *testing.T) {
 	}
 }
 
-func TestNpcSayProducesSayMaskInRenderer(t *testing.T) {
+// TestNpcSayProducesSayBlockOnTheWire: an npc that says something gets a SAY
+// block in an observer's NPC_INFO - header NpcMaskSay (0x8), then the text,
+// newline-terminated. (This test used to look at the block the old eager
+// rsbuf.Renderer built, which nothing sent.)
+func TestNpcSayProducesSayBlockOnTheWire(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
+
+	// Someone has to be sent the block: an observer next to the npc.
+	observer := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	npc := setupNpc(t, s, 3095, 3106, 0)
+	trackNpcs(t, s, observer)
+
 	npc.Say([]byte("hello"))
 	s.processInfo()
 
-	highDef := s.renderer.NpcHighDefOf(npc.nid)
-	if len(highDef) == 0 {
-		t.Fatal("NpcHighDefOf should be non-empty after Say()")
+	payload := infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
+	wantInfoBlock(t, payload, []byte{rsbuf.NpcMaskSay, 'h', 'e', 'l', 'l', 'o', '\n'})
+}
+
+// TestNpcChangeTypeBlockCarriesCurrentType: the CHANGE_TYPE block an observer
+// is sent names the npc's CURRENT type - the morph on the change, the base
+// type on the KEEPALL revert. TS passes npc.type to rsbuf.computeNpc
+// (World.ts:1034-1039 @2e3bcf43) and the renderer caches
+// NpcInfoChangeType(npc.ntype) (rsbuf 254 renderer.rs:329-335). goscape once kept
+// a separate id that only npc_changetype wrote, so the revert re-sent the
+// morph id and the npc never visibly changed back.
+func TestNpcChangeTypeBlockCarriesCurrentType(t *testing.T) {
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
 	}
-	if highDef[0]&rsbuf.NpcMaskSay == 0 {
-		t.Errorf("header byte: NpcMaskSay (0x8) should be set; got %d", highDef[0])
+	observer := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
+	npc := setupNpc(t, s, 3095, 3106, 0) // type 0
+	trackNpcs(t, s, observer)
+
+	npc.ChangeTypeKeepAll(2, 5)
+	s.processInfo()
+	wantInfoBlock(t, infoPayload(t, observer, "NPC_INFO", observer.updateNpcs),
+		[]byte{rsbuf.NpcMaskChangeType, 0x00, 0x02})
+	s.processCleanup()
+
+	npc.revertType()
+	s.processInfo()
+	wantInfoBlock(t, infoPayload(t, observer, "NPC_INFO", observer.updateNpcs),
+		[]byte{rsbuf.NpcMaskChangeType, 0x00, 0x00})
+}
+
+// TestNpcFirstSightFaceCoordOnTheWire: an npc coming into view is sent with
+// a FACE_COORD block (rsbuf forces it for a newly visible npc), and for a
+// resting npc it carries the effective face coord - the orientation, south
+// after spawn - not the unset faceSquare (-1, which the client reads as a
+// far north-east target).
+func TestNpcFirstSightFaceCoordOnTheWire(t *testing.T) {
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
 	}
-	if !bytes.Contains(highDef, []byte("hello")) {
-		t.Errorf("expected 'hello' bytes in payload; got %v", highDef)
+	observer := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
+	npc := setupNpc(t, s, 3095, 3106, 0)
+	if npc.faceSquareX != -1 || npc.faceSquareZ != -1 {
+		t.Fatalf("precondition: a fresh npc has no faceSquare, got (%d,%d)", npc.faceSquareX, npc.faceSquareZ)
 	}
+	x, z := npc.effectiveFaceCoord()
+	if x == -1 || z == -1 {
+		t.Fatalf("precondition: a fresh npc has an orientation, got (%d,%d)", x, z)
+	}
+
+	s.processInfo()
+	payload := infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
+
+	// FACE_COORD is the last block of an npc's update
+	// (NpcInfo.writeBlocks): two big-endian shorts.
+	wantInfoBlock(t, payload, []byte{byte(x >> 8), byte(x), byte(z >> 8), byte(z)})
 }

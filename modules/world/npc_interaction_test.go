@@ -332,7 +332,8 @@ func TestNpcUpdateMovementWalk(t *testing.T) {
 // a resting NPC (no active faceSquare, -1) reports its orientation (faceAngle,
 // south after unfocus) as the face coord, so the always-forced FACE_COORD
 // low-def orients it south instead of the client's north-east default. An NPC
-// with an active faceSquare reports that instead.
+// with an active faceSquare reports that instead. That the value reaches the
+// FACE_COORD block is pinned by TestNpcFirstSightFaceCoordOnTheWire.
 func TestNpcEffectiveFaceCoord_FallsBackToOrientation(t *testing.T) {
 	typ := &objtype.NpcType{Size: 1}
 	n := NewNpc(1, 0, 3200, 3300, 0, typ)
@@ -345,19 +346,11 @@ func TestNpcEffectiveFaceCoord_FallsBackToOrientation(t *testing.T) {
 	if x, z := n.effectiveFaceCoord(); x != wantX || z != wantZ {
 		t.Errorf("resting NPC effectiveFaceCoord = (%d,%d), want faceAngle/south (%d,%d)", x, z, wantX, wantZ)
 	}
-	// The FaceSquareX/Z accessors (the rsbuf FACE_COORD payload's read path)
-	// must report the effective coord, not the raw faceSquare(-1).
-	if x, z := n.FaceSquareX(), n.FaceSquareZ(); x != wantX || z != wantZ {
-		t.Errorf("resting NPC FaceSquareX/Z accessor = (%d,%d), want faceAngle/south (%d,%d)", x, z, wantX, wantZ)
-	}
 
 	// Active faceSquare takes precedence.
 	n.faceSquareX, n.faceSquareZ = 500, 600
 	if x, z := n.effectiveFaceCoord(); x != 500 || z != 600 {
 		t.Errorf("active NPC effectiveFaceCoord = (%d,%d), want faceSquare (500,600)", x, z)
-	}
-	if x, z := n.FaceSquareX(), n.FaceSquareZ(); x != 500 || z != 600 {
-		t.Errorf("active NPC FaceSquareX/Z accessor = (%d,%d), want faceSquare (500,600)", x, z)
 	}
 }
 

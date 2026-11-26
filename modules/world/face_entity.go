@@ -42,12 +42,10 @@ package world
 // pre-ee28c1aa the reset only fired for nil targets at tick end (the
 // Loc/Obj clear lived in the World.ts post-decode block instead).
 //
-// Arc-30 lesson #202 check: the wire FACE_ENTITY payload is serialized
-// from the renderer accessors FaceEntity() (player_source.go:21,
-// npc_source.go:19) and the direct tick.go ComputePlayers/ComputeNpcs
-// reads (tick.go:1076/:1123) — all read the same p.faceEntity/n.faceEntity
-// field written here. There is no parallel compute path for FACE_ENTITY
-// (unlike FACE_COORD's effectiveFaceCoord).
+// Arc-30 lesson #202 check: the wire FACE_ENTITY payload comes from
+// processInfo's rsbuf.ComputePlayer / ComputeNpc calls, which read the
+// p.faceEntity / n.faceEntity field written here. There is no parallel
+// compute path for FACE_ENTITY (unlike FACE_COORD's effectiveFaceCoord).
 //
 // Go fork note (lesson "TS-unified-handler / Go-fork drift"): TS has ONE
 // method on PathingEntity; goscape's Player/Npc forks below must stay

@@ -476,8 +476,8 @@ func (n *Npc) revertType() {
 		//   this.type = this.baseType;
 		//   this.masks |= NpcInfoProt.CHANGE_TYPE;
 		//   this.uid = (this.type << 16) | this.nid;
-		// The mask payload is the current type (ChangeTypeID → typeId), so
-		// observers are told to draw the base type again.
+		// The mask payload is the current type (typeId), so observers are
+		// told to draw the base type again.
 		if n.typeId != n.baseType {
 			n.typeId = n.baseType
 			n.uid = (n.typeId << 16) | n.nid
