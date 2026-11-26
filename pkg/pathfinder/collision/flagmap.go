@@ -94,8 +94,9 @@ func (m *FlagMap) Add(absoluteX int, absoluteZ int, level int, mask int) {
 // collision map is the @2004scape/rsmod-pathfinder 5.0.4 wasm package, which
 // does exactly that: taking a flag off a tile of an unallocated zone leaves
 // the zone allocated and the tile 0 (checked by running the package). The
-// later in-tree TS CollisionEngine.remove
-// (engine/routefinder/CollisionEngine.ts:58-62 @1d25566c) spells it out:
+// later in-tree TS CollisionEngine.remove (Engine-TS's own
+// engine/routefinder/CollisionEngine.ts, which replaced the package after
+// this pin) spells it out:
 //
 //	const zone = this.allocateIfAbsentByIndex(zoneIndex);
 //	zone[tile] = (zone[tile] & ~mask) >>> 0;

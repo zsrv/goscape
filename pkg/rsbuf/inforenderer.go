@@ -2,8 +2,10 @@ package rsbuf
 
 import "github.com/zsrv/goscape/pkg/io/packet"
 
-// This file ports the two renderers of Engine-TS's rsbuf
-// (src/network/rsbuf/renderer.ts @1d25566c, the 274 pin). A renderer holds, per entity
+// This file ports the two renderers of rsbuf: the crate's renderer.rs at
+// this pin, cited here through its later in-tree TypeScript form
+// (src/network/rsbuf/renderer.ts at the 274 pin; see doc.go). A renderer
+// holds, per entity
 // and per info mask, the encoded payload of that mask for the current tick,
 // and two byte counts the encoders charge against the packet budget.
 //

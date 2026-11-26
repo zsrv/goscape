@@ -4,11 +4,12 @@ import (
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
-// Buf is the rsbuf instance handle. One per world. It gathers what
-// Engine-TS's rsbuf module keeps in module globals (PLAYERS, PLAYER_GRID,
-// PLAYER_RENDERER, PLAYER_INFO, NPCS, NPC_RENDERER, NPC_INFO, ZONE_MAP at
-// rsbuf/index.ts:10-19 @1d25566c), and its methods are that module's
-// exported functions.
+// Buf is the rsbuf instance handle. One per world. It gathers what rsbuf
+// keeps in module globals — PLAYERS, PLAYER_GRID, PLAYER_RENDERER,
+// PLAYER_INFO, NPCS, NPC_RENDERER, NPC_INFO and ZONE_MAP in the later in-tree
+// TypeScript form of the crate this pin uses (rsbuf/index.ts:10-19 at the
+// 274 pin; see doc.go) — and its methods are that module's exported
+// functions.
 //
 // Concurrency: tick-goroutine-owned. No internal synchronization.
 type Buf struct {

@@ -162,10 +162,11 @@ func TestWriteFormatStampRoundTrips(t *testing.T) {
 	}
 }
 
-// TestFormatStampPathMirrorsTSLayout pins the location. TS writes
-// data/pack/.stamps/*.txt (FsCache.ts:165 @1d25566c); keeping the same shape
-// means the two output trees can be diffed side by side without the stamp
-// directory itself showing up as a structural difference.
+// TestFormatStampPathMirrorsTSLayout pins the location. Later Engine-TS
+// writes data/pack/.stamps/*.txt (its FsCache.ts; the packer at this pin,
+// e1dea19f, writes no stamps); keeping the same shape on every revision
+// branch means their output trees can be diffed side by side without the
+// stamp directory itself showing up as a structural difference.
 func TestFormatStampPathMirrorsTSLayout(t *testing.T) {
 	got := FormatStampPath("data/pack")
 	want := filepath.Join("data", "pack", ".stamps", "pack-format.txt")

@@ -7,10 +7,12 @@ import (
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
-// The expected values in this file were produced by running Engine-TS's
-// BuildArea (src/network/rsbuf/build.ts @1d25566c, the 274 pin) under bun on the same
-// inputs. TestTSParity covers the same code over whole simulated ticks;
-// these are the small, readable cases.
+// The expected values in this file were produced by running the BuildArea of
+// Engine-TS's later in-tree rsbuf (src/network/rsbuf/build.ts at the 274
+// pin) under bun on the same inputs; this pin, e1dea19f, has that code only
+// as the @2004scape/rsbuf crate. TestTSParity checks the same code against
+// the crate's own wasm build over whole simulated ticks; these are the
+// small, readable cases.
 
 // TestBuildArea_Resize_TS feeds resize the tracked-player count it would
 // see on successive ticks. want is TS's (viewDistance, lastResize) after

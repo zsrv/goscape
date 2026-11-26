@@ -12,8 +12,9 @@ import (
 //
 // The expected visit orders in TestLinkListWalk_MatchesTSLinkList are
 // OBSERVATIONS: they were produced by running the real
-// Engine-TS src/datastruct/LinkList.ts + Linkable.ts (pin 1d25566c) under a
-// JS runtime, iterating with `for (const node of list.all())` and — like
+// Engine-TS src/datastruct/LinkList.ts + Linkable.ts under a JS runtime (the
+// two files are byte-identical at this pin, e1dea19f, and at the later pin
+// the run was made on), iterating with `for (const node of list.all())` and — like
 // Player.processQueue — unlinking the current node before running its
 // "script". Each scenario's script appends and/or unlinks other nodes.
 //
