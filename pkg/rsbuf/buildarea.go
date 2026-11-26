@@ -13,7 +13,8 @@ import "github.com/zsrv/goscape/pkg/coordgrid"
 // the candidate walks below — and there it follows the crate. The parity
 // test (tsparity_test.go) checks the result against the wasm build itself.
 
-// Sizing constants: TS BuildArea statics (rsbuf/build.ts:54-57 @1d25566c).
+// Sizing constants: TS BuildArea statics (rsbuf/build.ts:54-57 in the
+// rev-274 tree).
 const (
 	// resizeInterval is how many consecutive ticks below the player cap
 	// must pass before the view distance grows back by one tile
@@ -34,7 +35,7 @@ const (
 // BuildArea is one observer's encoder state: the players and npcs its
 // client currently tracks, which appearances it has been sent, and the view
 // distance it is currently allowed. A port of TS BuildArea
-// (rsbuf/build.ts:53-261 @1d25566c).
+// (rsbuf/build.ts:53-261 in the rev-274 tree).
 //
 // Concurrency: tick-goroutine-owned. Allocated by *Buf.AddPlayer;
 // cleaned by *Buf.RemovePlayer at logout.

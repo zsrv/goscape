@@ -4,9 +4,11 @@ import "testing"
 
 // TestRemoveOnUnallocatedZone_TS: removing a flag from a tile whose zone
 // has never been allocated allocates the zone and leaves the tile open.
-// The expected values are what Engine-TS's CollisionEngine
-// (engine/routefinder/CollisionEngine.ts @1d25566c, the 274 pin) gives under bun for
-// the same calls.
+// The expected values are what Engine-TS's later in-tree CollisionEngine
+// (engine/routefinder/CollisionEngine.ts at the rev-274 pin) gives under bun
+// for the same calls. At this pin (9aadcec4) the collision map is the
+// @2004scape/rsmod-pathfinder 5.0.4 wasm package, which behaves the same way
+// (see FlagMap.Remove).
 //
 // goscape used to read the tile first, got FlagNull for the missing zone,
 // and stored FlagNull&^mask: 0x7ffffffd after removing FlagWallNorth.

@@ -15,7 +15,7 @@ import (
 // + Linkable.ts under a JS runtime, iterating with `for (const node of
 // list.all())` and — like Player.processQueue — unlinking the current node
 // before running its "script". Each scenario's script appends and/or unlinks
-// other nodes. They were recorded at pin 1d25566c and re-run for this branch
+// other nodes. They were recorded at the rev-274 pin and re-run for this branch
 // against src/util/LinkList.ts @9aadcec4, both with all() and with the
 // explicit head()/next() loop plus cursor save/restore that processQueue uses
 // at this pin (Player.ts:882-902): all eleven come out the same.
