@@ -108,7 +108,6 @@ type Player struct {
 	// === identity ===
 	username      string
 	username37    uint64
-	hash64        uint64
 	displayName   string
 	uid           int
 	members       bool
@@ -883,8 +882,8 @@ func (p *Player) updateZones() {
 		}
 	}
 
-	// Deliver each active zone.
-	for idx := range p.buildArea.activeZones {
+	// Deliver each active zone, in the order TS's Set yields them.
+	for _, idx := range p.buildArea.activeZoneList() {
 		z := s.zoneMap.GetByIndex(idx)
 
 		if !p.buildArea.loadedZones[idx] {
