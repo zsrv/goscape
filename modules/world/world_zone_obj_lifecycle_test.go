@@ -234,11 +234,16 @@ func TestWorldVarsViewAddObj_PublicReceiverLeavesRevealNegOne(t *testing.T) {
 }
 
 // TestWorldVarsViewEnqueueObjDelayed_ReceiverTargetedSetsReveal100 pins that
-// the INV_DROPITEM_DELAYED producer also initialises Reveal for non-public
-// receivers — without it, combat loot routed via the delayed-drop queue would
-// skip the 100-tick private window now that turnObj actively enforces it.
-// Sibling of TestWorldVarsViewAddObj_ReceiverTargetedSetsReveal100. NAI-177 B1
-// review fix.
+// an obj dropped through INV_DROPITEM_DELAYED gets its receiver and the
+// 100-tick private window — without them, combat loot routed via the
+// delayed-drop queue would be public at once. Sibling of
+// TestWorldVarsViewAddObj_ReceiverTargetedSetsReveal100.
+//
+// Both are set when the queue adds the obj to the world, as in TS: the
+// request carries receiver64 (ObjDelayedRequest.ts:8) and World.addObj
+// writes obj.receiver64 / obj.reveal (World.ts:598, 1508-1516 @9aadcec4).
+// The queued obj is a fresh `new Obj(...)` until then. This test used to
+// expect Reveal on the queued obj, where goscape set it early.
 func TestWorldVarsViewEnqueueObjDelayed_ReceiverTargetedSetsReveal100(t *testing.T) {
 	s := newZoneTestServer(t)
 	w := worldVarsView{s: s}
@@ -249,8 +254,19 @@ func TestWorldVarsViewEnqueueObjDelayed_ReceiverTargetedSetsReveal100(t *testing
 		t.Fatalf("objDelayedQueue len: got %d, want 1", len(s.objDelayedQueue))
 	}
 	obj := s.objDelayedQueue[0].obj
+	if obj.Reveal != -1 || obj.ReceiverID != zone.PublicReceiver {
+		t.Errorf("queued obj: Reveal=%d ReceiverID=%d, want -1 / -1 (a fresh Obj)", obj.Reveal, obj.ReceiverID)
+	}
+	if got := s.objDelayedQueue[0].receiverID; got != receiverID {
+		t.Errorf("request receiver: got %d, want %d", got, receiverID)
+	}
+
+	s.processObjDelayedQueue()
 	if obj.Reveal != entitypkg.ObjReveal {
-		t.Errorf("obj.Reveal: got %d, want %d (ObjReveal)", obj.Reveal, entitypkg.ObjReveal)
+		t.Errorf("obj.Reveal once added: got %d, want %d (ObjReveal)", obj.Reveal, entitypkg.ObjReveal)
+	}
+	if obj.ReceiverID != receiverID {
+		t.Errorf("obj.ReceiverID once added: got %d, want %d", obj.ReceiverID, receiverID)
 	}
 }
 

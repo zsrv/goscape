@@ -10,6 +10,7 @@ import (
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
+	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -112,23 +113,22 @@ func TestHandleOpObj1SetsInteraction(t *testing.T) {
 // dropping an item, the dropper must be able to pick it up immediately during
 // the private (unrevealed) window — not only once the reveal timer expires.
 //
-// Private drops store ReceiverID = the dropper's UID (the drop path uses
-// s.Self.UID(), the zone-visibility filter uses p.uid, reveal uses
-// LookupPlayerByUID). The take handler must therefore query GetObj with p.uid,
-// NOT p.pid. With p.pid, the dropper's own private obj never matches (uid !=
-// slot) until reveal flips ReceiverID to PublicReceiver — exactly the bug.
-// Mirrors TS: drop uses player.hash64, take uses player.hash64 (both sides
-// identical by construction).
+// Private drops store ReceiverID = the dropper's hash64, and the take
+// handler asks for the obj with the same key: TS `World.getObj(x, z,
+// player.level, objId, player.hash64)` (OpObjHandler.ts:29 @9aadcec4). NOT
+// the slot and NOT the session uid — with either, the dropper's own private
+// obj would not match (or would stop matching after a relog) until reveal
+// flips ReceiverID to PublicReceiver.
 func TestHandleOpObj_DropperCanTakeOwnPrivateObj(t *testing.T) {
 	_, p, obj, _ := makeOpObjFixture(t)
 
-	// Production-shaped distinction: slot is a small index, uid is a
-	// composeUID hash. If the handler used p.pid the lookup would miss.
+	// Three different numbers: the slot, the session uid and the hash64.
 	p.pid = 1
-	p.uid = 0x4F3A0001 // composeUID-shaped, deliberately != slot
+	p.username37 = util.ToBase37("dropper")
+	p.uid = composeUID(p.username37, p.pid)
 
 	// Make the obj a PRIVATE drop owned by this player, still unrevealed.
-	obj.ReceiverID = p.uid
+	obj.ReceiverID = p.Hash64()
 	obj.Reveal = entitypkg.ObjReveal
 
 	if err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
@@ -141,6 +141,58 @@ func TestHandleOpObj_DropperCanTakeOwnPrivateObj(t *testing.T) {
 	if !p.opcalled {
 		t.Error("opcalled: want true (dropper's take of own private obj must proceed before reveal)")
 	}
+}
+
+// TestHandleOpObjTU_OwnPrivateObjIsFoundByHash64: the spell-on-obj and
+// item-on-obj handlers look the obj up with the same key as the plain op,
+// `World.getObj(x, z, player.level, objId, player.hash64)`
+// (OpObjTHandler.ts:36, OpObjUHandler.ts:52 @9aadcec4). The fixture's uid
+// is not the hash64, so a lookup by uid misses the player's own private obj.
+func TestHandleOpObjTU_OwnPrivateObjIsFoundByHash64(t *testing.T) {
+	private := func(p *Player, obj *entitypkg.Obj) {
+		p.pid = 1
+		p.username37 = util.ToBase37("dropper")
+		p.uid = composeUID(p.username37, p.pid)
+		obj.ReceiverID = p.Hash64()
+		obj.Reveal = entitypkg.ObjReveal
+	}
+
+	t.Run("OPOBJT", func(t *testing.T) {
+		s, p, obj, _ := makeOpObjFixture(t)
+		private(p, obj)
+		seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+			7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
+		})
+		p.tabs[0] = 7777
+		if err := handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777)); err != nil {
+			t.Fatalf("handleOpObjT: %v", err)
+		}
+		if p.target != obj || !p.opcalled {
+			t.Errorf("target=%v opcalled=%v, want the player's own private obj and true", p.target, p.opcalled)
+		}
+	})
+
+	t.Run("OPOBJU", func(t *testing.T) {
+		s, p, obj, _ := makeOpObjFixture(t)
+		private(p, obj)
+		seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+			149: {RootLayer: 149, Interactable: true},
+		})
+		p.tabs[0] = 149
+		if s.invs == nil {
+			s.invs = make(map[int]*inventory.Inventory)
+		}
+		inv := inventory.New(93, 28, inventory.StackNormal)
+		inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
+		s.invs[93] = inv
+		p.invListenOnCom(93, 149, -1)
+		if err := handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)); err != nil {
+			t.Fatalf("handleOpObjU: %v", err)
+		}
+		if p.target != obj || !p.opcalled {
+			t.Errorf("target=%v opcalled=%v, want the player's own private obj and true", p.target, p.opcalled)
+		}
+	})
 }
 
 func TestHandleOpObjAllFiveOpsRouteIndependently(t *testing.T) {

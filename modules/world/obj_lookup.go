@@ -7,14 +7,14 @@ import (
 
 // GetObj returns the first obj at (level, x, z) whose type matches objId and
 // is visible to receiverID, or nil. Mirrors TS World.getObj / Zone.getObj
-// (Zone.ts:353-360): matches public objs (ReceiverID == zone.PublicReceiver)
-// OR objs privately owned by this player (ReceiverID == receiverID).
-// Callers pass the player's UID (p.uid / Self.UID()) as receiverID — the
-// same identity the drop path stores (handlers_inv.go / handlers_obj.go use
-// s.Self.UID()) and the zone-visibility filter compares (player_zone.go
-// p.uid). NOT p.pid: a private drop's ReceiverID is a composeUID-shaped
-// hash, so querying with the small pid index would never match the
-// dropper's own obj until reveal flips it to PublicReceiver.
+// (Zone.ts:352-359 @9aadcec4): matches public objs (ReceiverID ==
+// zone.PublicReceiver) OR objs private to this player (ReceiverID ==
+// receiverID). Callers pass the player's hash64 (Player.Hash64(), TS
+// `player.hash64`: OpObjHandler.ts:29, OpObjTHandler.ts:36,
+// OpObjUHandler.ts:52, ObjOps.ts:174) — the same identity the drop path
+// stores and the zone-visibility filter compares. NOT the pid and NOT the
+// session uid: either would stop matching the dropper's own obj once they
+// logged back in to a different pid.
 func (s *Server) GetObj(level, x, z, objId, receiverID int) *entitypkg.Obj {
 	zn := s.zoneMap.Get(level, x, z)
 	for _, o := range zn.Objs {

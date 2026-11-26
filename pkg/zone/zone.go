@@ -341,8 +341,9 @@ func (z *Zone) FirstDespawnObj() *entity.Obj {
 }
 
 // AddObj appends a dynamic obj to z.Objs and queues an OBJ_ADD event.
-// Enclosed if receiverID == PublicReceiver; Follows otherwise. The per-zone
-// obj cap (MaxObjs) is enforced by the caller (Server.AddObj) before this.
+// Enclosed if receiverID == PublicReceiver; Follows otherwise, addressed to
+// the hash64 in receiverID. The per-zone obj cap (MaxObjs) is enforced by
+// the caller (Server.AddObj) before this.
 func (z *Zone) AddObj(obj *entity.Obj, receiverID int, dropperAccountID int64) {
 	// Unconditional assignment is correct today: all respawn-lifecycle
 	// callers pass dropperAccountID=0 because respawn objs are engine-

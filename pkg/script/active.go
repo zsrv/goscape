@@ -583,7 +583,9 @@ type ActivePlayer interface {
 	// (PlayerLoading.ts:32 @9aadcec4). Unlike UID it does not contain the
 	// slot, so it identifies the same account across sessions. Hero-point
 	// ledgers are keyed by it (NPC_HEROPOINTS, BOTH_HEROPOINTS) and
-	// FINDHERO / NPC_FINDHERO resolve it with World.getPlayerByHash64.
+	// FINDHERO / NPC_FINDHERO resolve it with World.getPlayerByHash64. It
+	// is also who a private ground obj belongs to: the receiver passed to
+	// WorldVars.AddObj / GetObj and to ActiveObj.IsValidFor.
 	Hash64() int
 
 	// AccountID returns the persistent DB account.id (int64) captured
@@ -1171,10 +1173,10 @@ type ActiveLoc interface {
 // use to read obj state. Narrow by design — extend as future sub-specs
 // wire more obj script opcodes.
 type ActiveObj interface {
-	ObjType() int                  // underlying ObjType id
-	Coords() (x, z, level int)     // world position
-	ObjCount() int                 // current stack size; consumed by OBJ_COUNT, OBJ_TAKEITEM (NAI-153)
-	IsValidFor(playerUID int) bool // private-receiver + count>0 (NAI-153); see *entity.Obj.IsValidFor
+	ObjType() int               // underlying ObjType id
+	Coords() (x, z, level int)  // world position
+	ObjCount() int              // current stack size; consumed by OBJ_COUNT, OBJ_TAKEITEM (NAI-153)
+	IsValidFor(hash64 int) bool // TS Obj.isValid(hash64): private-receiver + count>0; see *entity.Obj.IsValidFor
 	// IsRespawnLifecycle reports whether the obj is RESPAWN-lifecycle
 	// (engine-spawned, comes back after a timer). Used by OBJ_TAKEITEM
 	// to gate the respawn-duration arg passed to WorldVars.RemoveObj
@@ -1183,7 +1185,7 @@ type ActiveObj interface {
 
 	// DropperAccountID returns the persistent account_id of the human
 	// dropper, or 0 if the obj was NPC-spawned, world-spawned, or
-	// respawned. Distinct from the visibility-window receiver UID
+	// respawned. Distinct from the visibility-window receiver hash64
 	// (ReceiverID). Required for cross-account drop+pickup attribution.
 	DropperAccountID() int64
 }

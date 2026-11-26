@@ -156,7 +156,11 @@ func TestValidateTarget_NpcDelayed_False(t *testing.T) {
 // Obj.IsValidFor) — something the NPC path cannot do.
 func TestValidateTarget_ObjPrivateReveal(t *testing.T) {
 	p := validateTargetTestPlayer()
-	p.uid = 555
+	// TS `this.target.isValid(this.hash64)` (Player.ts:1210 @9aadcec4): the
+	// key is the hash64. The uid is given the "other player" number to show
+	// it plays no part.
+	p.username37 = 555
+	p.uid = 999
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleDespawn, 42, 1)
 	obj.Reveal = 50      // private (reveal > -1)
 	obj.ReceiverID = 999 // owned by a different player

@@ -131,11 +131,20 @@ func (s *Server) MergeLoc(
 	s.TrackZone(z)
 }
 
-// AddObj routes a ground-item spawn. receiverID == zone.PublicReceiver for
-// public drops; otherwise the receiving player's UID per composeUID. The
-// per-player delivery filter at player_zone.go (writeFullFollows /
-// writePartialFollows) compares this against p.uid, mirroring TS
-// Engine-TS Zone.ts:138, 190 (obj.receiver64 vs player.hash64).
+// AddObj is TS World.addObj(obj, receiver64, duration) (World.ts:1487-1522
+// @9aadcec4). receiverID == zone.PublicReceiver (TS Obj.NO_RECEIVER) for an
+// obj everyone sees; otherwise the hash64 of the one player it is for
+// (script.ActivePlayer.Hash64(), the base-37 username). Every TS caller
+// passes `player.hash64` — never the uid — so the obj belongs to the
+// account: its owner still sees it, can still take it and is still named
+// by its reveal after logging out and back in to another pid, and whoever
+// takes over the old pid does not. The per-player filters in
+// player_zone.go compare it against Player.Hash64() (Zone.ts:137, 189).
+//
+// A receiver makes the obj private and starts its reveal countdown
+// (World.ts:1508-1516); without one the countdown is cleared
+// (World.ts:1517-1521). Both are set here, after the zone has the obj, as
+// in TS — not by the caller.
 //
 // duration > 0 schedules despawn via NonPathing.SetLifeCycle, registering
 // the obj in s.locObjTracker for per-tick processing. duration == 0 leaves
@@ -188,6 +197,16 @@ func (s *Server) AddObj(obj *entitypkg.Obj, receiverID, duration int, dropperAcc
 	obj.SetLifeCycle(duration, s.currentTick, s.locObjTracker)
 	z.AddObj(obj, receiverID, dropperAccountID)
 	s.TrackZone(z)
+	if receiverID != zone.PublicReceiver {
+		// "objs with a receiver always attempt to reveal 100 ticks after
+		// being dropped. items that can't be revealed (untradable, members
+		// obj in f2p) will be skipped in revealObj"
+		obj.ReceiverID = receiverID
+		obj.Reveal = entitypkg.ObjReveal
+	} else {
+		// TS leaves receiver64 alone on this arm.
+		obj.Reveal = -1
+	}
 }
 
 // ChangeObj updates obj.Count and routes an OBJ_COUNT follows event.
@@ -234,12 +253,25 @@ func (s *Server) RemoveObj(obj *entitypkg.Obj, duration int) {
 // public. obj.Reveal is forced to -1 either way so the countdown does not
 // retrigger (the reveal===-1 arm of the TS guard is structurally satisfied by
 // turnObj only calling this at Reveal==0).
-func (s *Server) RevealObj(obj *entitypkg.Obj, receiverSlot int) {
+//
+// The OBJ_REVEAL message names the receiver's pid so that their client,
+// which already has the obj, ignores it. TS finds that pid by the obj's
+// hash64 at the moment of the reveal (Zone.ts:321 @9aadcec4):
+//
+//	World.getPlayerByHash64(initialReceiver)?.pid ?? 0
+//
+// so it is the pid the owner holds NOW — not the one they dropped from —
+// and 0 when they are not in the world.
+func (s *Server) RevealObj(obj *entitypkg.Obj) {
 	obj.LastChange = -1
 	ot := s.objTypeFor(obj.Type)
 	if ot == nil || !ot.Tradeable || (ot.Members && !s.cfg.NodeMembers) {
 		obj.Reveal = -1 // stays private with its original receiver
 		return
+	}
+	receiverSlot := 0
+	if p := s.LookupPlayerByHash64(obj.ReceiverID); p != nil {
+		receiverSlot = p.Slot()
 	}
 	z := s.zoneMap.Get(obj.Level, obj.X, obj.Z)
 	z.RevealObj(obj, receiverSlot)
