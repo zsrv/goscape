@@ -450,6 +450,10 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 	return results
 }
 
+// buildStampRel is the output file that holds the pack time rather than
+// packed content. See computeStageDiffs.
+const buildStampRel = "server/build"
+
 // computeStageDiffs is a no-op when refDir is empty. Otherwise it
 // snapshots outDir, computes the delta against prev, and byte-diffs
 // each added/modified file against the same relpath under refDir.
@@ -462,6 +466,13 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 // spurious SIZE diffs. The cache files are effectively the "sum" of all
 // stage writes; final parity is already implied by the ondemand.zip and
 // the per-archive content visible after all stages complete.
+//
+// server/build is excluded too: it is the pack's wall-clock stamp, four
+// bytes of unix seconds (packall.WriteServerBuild; TS PackAll.ts:73-75 @3c16994c:
+// `build.p4(Date.now() / 1000)`), so it differs from any reference that was
+// not packed within the same second. Reporting it would flag every
+// comparison against a real reference, and made two back-to-back packs of
+// the same tree differ whenever a second ticked over between them.
 func computeStageDiffs(refDir, outDir string, prev stageSnapshot) ([]fileDiff, stageSnapshot) {
 	if refDir == "" {
 		return nil, nil
@@ -474,6 +485,9 @@ func computeStageDiffs(refDir, outDir string, prev stageSnapshot) ([]fileDiff, s
 		// so per-stage size comparison against a completed refDir is meaningless.
 		base := filepath.Base(rel)
 		if strings.HasPrefix(base, "main_file_cache.") {
+			continue
+		}
+		if rel == buildStampRel {
 			continue
 		}
 		d, err := diffOneFile(filepath.Join(outDir, rel), filepath.Join(refDir, rel))
