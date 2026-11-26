@@ -264,7 +264,7 @@ func TestValidateTarget_RemovedStaticLoc_False(t *testing.T) {
 }
 
 // TestSetInteraction_RefusesInvalidTarget pins the entry gate of TS
-// PathingEntity.setInteraction (PathingEntity.ts:526-529 @1d25566c):
+// PathingEntity.setInteraction (PathingEntity.ts:526-529 @2e3bcf43):
 // `if (!target.isValid(this.hash64)) return false;` — nothing about the
 // current interaction changes.
 func TestSetInteraction_RefusesInvalidTarget(t *testing.T) {

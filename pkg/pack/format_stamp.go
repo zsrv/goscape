@@ -37,9 +37,10 @@ import (
 //	1 — initial, at Engine-TS 2e3bcf43 / Content caee3f2eb.
 const FormatVersion = 1
 
-// formatStampName is the stamp file, placed under a .stamps/ directory to
-// mirror TS's data/pack/.stamps/*.txt layout (FsCache.ts:165 @1d25566c) so the
-// two trees stay comparable side by side. TS stamps
+// formatStampName is the stamp file, placed under a .stamps/ directory:
+// the layout of the build stamps later Engine-TS keeps
+// (data/pack/.stamps/*.txt; TS has none at this pin, 2e3bcf43), so the
+// trees stay comparable side by side across revisions. TS stamps
 // "<packer source path>=<mtime>"; goscape stamps a format version instead —
 // DEVIATION PSG-D2, forced by goscape shipping a compiled binary with no .go
 // files at runtime. The mechanism is equivalent in effect; only the identity

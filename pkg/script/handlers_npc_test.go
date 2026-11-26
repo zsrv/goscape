@@ -3514,7 +3514,7 @@ func TestNpcWalkTrigger_QueueIDAboveTwenty_Errors(t *testing.T) {
 }
 
 // TestHandleNpcWalkTriggerZeroClears pins TS NPC_WALKTRIGGER for queue id 0
-// (NpcOps.ts:483-490 @1d25566c): QueueValid is [0, 19], and `walktrigger =
+// (NpcOps.ts:483-490 @2e3bcf43): QueueValid is [0, 19], and `walktrigger =
 // queueId - 1` stores -1 — the "no walktrigger" value the movement code
 // tests for. npc_walktrigger(0, ...) is how a script CLEARS a walktrigger.
 // This test used to assert that 0 is rejected, on the reasoning that -1 was

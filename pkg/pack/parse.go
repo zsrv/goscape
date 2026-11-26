@@ -260,9 +260,9 @@ func ReadConfigs(srcDir, ext string) (map[string][]string, error) {
 }
 
 // splitLinesCRLF ports String.prototype.split(/\r?\n/), the line split of
-// Parse.ts loadFile and every NameMap.ts reader at 1d25566c: the separator
-// is \n or \r\n, so a \r survives anywhere else — mid-line, or at the end
-// of a last line that has no \n.
+// Parse.ts loadFile (:12) and every NameMap.ts reader (:11, :25, :42, :56)
+// at 2e3bcf43: the separator is \n or \r\n, so a \r survives anywhere else
+// — mid-line, or at the end of a last line that has no \n.
 func splitLinesCRLF(s string) []string {
 	lines := strings.Split(s, "\n")
 	for i := range len(lines) - 1 {

@@ -11,7 +11,8 @@ const NpcTerminator = 16383
 
 // NpcInfo encodes NPC_INFO payloads. One instance per *Buf; its two scratch
 // buffers are reset and reused by every Encode call. A port of TS
-// NpcInfoEncoder (rsbuf/info.ts:269-471 @1d25566c).
+// NpcInfoEncoder (rsbuf/info.ts:269-471 in the 274 TypeScript; info.rs in
+// this pin's crate, see doc.go).
 type NpcInfo struct {
 	buf     *packet.Packet // bit-packed entries
 	updates *packet.Packet // the mask blocks they refer to

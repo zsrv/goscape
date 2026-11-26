@@ -18,7 +18,7 @@ import (
 
 // loadCompilerConstants walks scriptsDir recursively for *.constant
 // files and returns a flat map of constant name → raw textual value.
-// Mirrors TS Compiler.ts:149-171 @ 1d25566c.
+// Mirrors TS Compiler.ts:149-171 @2e3bcf43.
 //
 // NAI-202-D-CONSTANT-LOOSE-PARSER: this is goscape's second .constant
 // parser. TS has two semantically different parsers — PackShared.ts:265

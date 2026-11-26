@@ -408,9 +408,9 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 //
 // Emission order is the order in which each tile first appears in the
 // source's NPC section: TS iterates the JS Map readMap filled
-// (map/Pack.js:436-442 @ 1d25566c). The rev-244..254 packer walked nested
-// level/x/z arrays instead, and this function kept doing so after the pin
-// moved; the two only agree for a source that is already sorted that way.
+// (map/Pack.js:348-354 @2e3bcf43). This function used to walk nested
+// level/x/z arrays instead; the two only agree for a source that is already
+// sorted that way.
 //
 // NPC type validation: for each id, checks npcTypes.Configs[id] exists.
 // Missing type → error "m<XZ>: NPC type does not exist: <id>". (TS reads
@@ -457,7 +457,7 @@ func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, 
 
 // writeObjs encodes OBJ spawn data and writes raw bytes to path, in the
 // order each tile first appears in the source's OBJ section (TS iterates
-// the JS Map, map/Pack.js:452-459 @ 1d25566c).
+// the JS Map, map/Pack.js:364-371 @2e3bcf43).
 func writeObjs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()

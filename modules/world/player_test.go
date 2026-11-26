@@ -1467,7 +1467,7 @@ func TestPlayerWalk_NoPathfinder_NoOp(t *testing.T) {
 }
 
 // TestProcessIn_NoTimeoutIsNotCounted pins TS NetworkPlayer.read
-// (NetworkPlayer.ts:133-150 @1d25566c): the limit counters are touched only
+// (NetworkPlayer.ts:138-155 @2e3bcf43): the limit counters are touched only
 // inside `if (decoder) { ... }`, and NO_TIMEOUT — the client's keep-alive —
 // has a ClientGameProt entry but no decoder. Any number of them in one tick
 // leaves all three counters at zero and is consumed in full.
