@@ -6,8 +6,11 @@ import (
 )
 
 // PlayerInfo encodes PLAYER_INFO payloads. One instance per *Buf; its two
-// scratch buffers are reset and reused by every Encode call. A port of TS
-// PlayerInfoEncoder (rsbuf/info.ts:12-267 @1d25566c).
+// scratch buffers are reset and reused by every Encode call. At this pin that
+// is PlayerInfo in the rsbuf crate (info.rs:13-412 on its 244 branch); the
+// code was ported from the crate's later in-tree TypeScript form,
+// PlayerInfoEncoder (rsbuf/info.ts:12-267 at the rev-274 pin) — see the note
+// in buildarea.go.
 type PlayerInfo struct {
 	// buf is the bit-packed half of the packet: the observer's own
 	// movement, one entry per tracked player, then the newly visible

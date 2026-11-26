@@ -95,7 +95,8 @@ func (m *FlagMap) Add(absoluteX int, absoluteZ int, level int, mask int) {
 // does exactly that: taking a flag off a tile of an unallocated zone leaves
 // the zone allocated and the tile 0 (checked by running the package). The
 // later in-tree TS CollisionEngine.remove
-// (engine/routefinder/CollisionEngine.ts:58-62 @1d25566c) spells it out:
+// (engine/routefinder/CollisionEngine.ts:58-62 at the rev-274 pin; not in
+// this pin's tree) spells it out:
 //
 //	const zone = this.allocateIfAbsentByIndex(zoneIndex);
 //	zone[tile] = (zone[tile] & ~mask) >>> 0;

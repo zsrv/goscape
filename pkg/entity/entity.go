@@ -10,7 +10,7 @@ type Entity struct {
 	// LifecycleTick is TS Entity.lifecycleTick: a COUNTDOWN, the number of
 	// zone passes left before the next transition (-1: none scheduled). The
 	// owner's turn decrements it once per World.processZones and acts when
-	// it reaches 0 (Loc.ts:54-74, Obj.ts:26-49 @1d25566c).
+	// it reaches 0 (Loc.ts:54-74, Obj.ts:26-50 @3c16994c).
 	//
 	// It used to hold an absolute tick (set-tick + duration) tested with
 	// `== now`. That fires a tick late: TS's first decrement happens in the

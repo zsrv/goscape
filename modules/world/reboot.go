@@ -67,7 +67,7 @@ func (s *Server) shutdownTicksRemaining() int {
 func (s *Server) processShutdown() {
 	// (a) TS World.processShutdown (World.ts:1221-1226 @3c16994c):
 	//
-	//	for (const player of this.playerLoop.all()) {
+	//	for (const player of this.players) {
 	//	    if (isClientConnected(player)) { player.logout(); player.client.close(); }
 	//	}
 	//

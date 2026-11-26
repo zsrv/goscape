@@ -10,8 +10,10 @@ import (
 const NpcTerminator = 8191
 
 // NpcInfo encodes NPC_INFO payloads. One instance per *Buf; its two scratch
-// buffers are reset and reused by every Encode call. A port of TS
-// NpcInfoEncoder (rsbuf/info.ts:269-471 @1d25566c).
+// buffers are reset and reused by every Encode call. At this pin that is
+// NpcInfo in the rsbuf crate (info.rs:414-714 on its 244 branch); the code
+// was ported from the crate's later in-tree TypeScript form, NpcInfoEncoder
+// (rsbuf/info.ts:269-471 at the rev-274 pin) — see the note in buildarea.go.
 type NpcInfo struct {
 	buf     *packet.Packet // bit-packed entries
 	updates *packet.Packet // the mask blocks they refer to

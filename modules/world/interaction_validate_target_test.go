@@ -264,9 +264,9 @@ func TestValidateTarget_RemovedStaticLoc_False(t *testing.T) {
 }
 
 // TestSetInteraction_RefusesInvalidTarget pins the entry gate of TS
-// PathingEntity.setInteraction (PathingEntity.ts:513-516 @1d25566c):
-// `if (!target.isValid(this.hash64)) return false;` — nothing about the
-// current interaction changes.
+// PathingEntity.setInteraction (PathingEntity.ts:513-516 @3c16994c):
+// `if (!target.isValid(this instanceof Player ? this.hash64 : undefined))
+// return false;` — nothing about the current interaction changes.
 func TestSetInteraction_RefusesInvalidTarget(t *testing.T) {
 	keep := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
 	keep.IsActive = true
