@@ -676,3 +676,36 @@ func TestAddStaticObjSetsIsActive(t *testing.T) {
 		t.Error("AddStaticObj must set obj.IsActive=true (mirrors TS Zone.addStaticObj Zone.ts:214)")
 	}
 }
+
+// TestHasEvents: TS `this.events.size !== 0` (Zone.ts:185 @2e3bcf43). TS
+// deletes an entity's queued events from the set when the entity is removed
+// (clearQueuedEvents, Zone.ts:569-577); goscape tombstones them, and a
+// tombstone is not an event.
+func TestHasEvents(t *testing.T) {
+	z := New(0, 0, 0, 0)
+	if z.HasEvents() {
+		t.Fatal("a fresh zone has no events")
+	}
+
+	// Added and removed within one tick: the add is cleared and, because
+	// the obj's lifecycle was set this tick, no delete is queued.
+	obj := entity.NewObj(0, 3094, 3106, entity.LifecycleDespawn, 995, 1)
+	obj.LastLifecycleTick = 7
+	z.AddObj(obj, PublicReceiver, 0)
+	if !z.HasEvents() {
+		t.Fatal("an obj add is an event")
+	}
+	z.RemoveObj(obj, 7)
+	if z.HasEvents() {
+		t.Errorf("only a tombstone is left (%d slots): TS events.size is 0", len(z.Events()))
+	}
+
+	z.AnimMap(3094, 3106, 1, 0, 0)
+	if !z.HasEvents() {
+		t.Error("a map anim is an event")
+	}
+	z.Reset()
+	if z.HasEvents() {
+		t.Error("Reset clears the tick's events")
+	}
+}

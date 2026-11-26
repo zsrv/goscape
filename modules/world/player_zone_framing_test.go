@@ -18,7 +18,7 @@ func zoneOpcodes(t *testing.T, slot int, stream []byte) []uint8 {
 	sizes := map[uint8]int{}
 	for _, op := range []gameserver.Op{
 		gameserver.OpUpdateZoneFullFollows, gameserver.OpUpdateZonePartialFollows,
-		gameserver.OpObjAdd, gameserver.OpLocAddChange, gameserver.OpLocDel,
+		gameserver.OpObjAdd, gameserver.OpObjDel, gameserver.OpLocAddChange, gameserver.OpLocDel,
 	} {
 		sizes[op.Opcode] = op.PayloadSize
 	}
@@ -151,4 +151,140 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWritePartialFollows_Header pins when a player is sent
+// UpdateZonePartialFollows for a zone, per TS Zone.writePartialFollows
+// (Zone.ts:184-195 @2e3bcf43):
+//
+//	if (this.events.size === 0) return;
+//	player.write(new UpdateZonePartialFollows(...));
+//	for (const event of this.follows()) {
+//	    if (event.receiver64 !== Obj.NO_RECEIVER && event.receiver64 !== player.hash64) continue;
+//	    player.write(event.message);
+//	}
+//
+// The header depends on the zone having any event at all, not on the player
+// being given one. The expected sequences were produced by running that
+// method, lifted from Zone.ts together with addObj / removeObj /
+// queueEvent / clearQueuedEvents and World.addObj / removeObj, over the same
+// steps: "PARTIAL" for a bystander on a tick with someone else's private
+// add, with only a public (enclosed) add, and with someone else's private
+// delete; nothing on a quiet tick or when the only obj added was removed
+// again within the tick (events.size is 0).
+//
+// goscape sent the header lazily, in front of the first event addressed to
+// the player, so a bystander got nothing in all of these.
+func TestWritePartialFollows_Header(t *testing.T) {
+	const slot = 5
+	partial := gameserver.OpUpdateZonePartialFollows.Opcode
+	objAdd := gameserver.OpObjAdd.Opcode
+	objDel := gameserver.OpObjDel.Opcode
+	const someoneElse = 777777
+
+	newObj := func() *entitypkg.Obj {
+		return entitypkg.NewObj(0, 3094, 3106, entitypkg.LifecycleDespawn, 526, 1)
+	}
+	tests := []struct {
+		name  string
+		setup func(s *Server, me int)
+		want  []uint8
+	}{
+		{
+			name:  "nothing happened in the zone",
+			setup: func(*Server, int) {},
+			want:  nil,
+		},
+		{
+			name:  "only a public event: the header alone",
+			setup: func(s *Server, _ int) { s.AddObj(newObj(), zone.PublicReceiver, 500, 0) },
+			want:  []uint8{partial},
+		},
+		{
+			name: "only a loc event: the header alone",
+			setup: func(s *Server, _ int) {
+				s.AddLoc(entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleDespawn, 100, 0, 0), 0)
+			},
+			want: []uint8{partial},
+		},
+		{
+			name:  "only someone else's private drop: the header alone",
+			setup: func(s *Server, _ int) { s.AddObj(newObj(), someoneElse, 500, 0) },
+			want:  []uint8{partial},
+		},
+		{
+			name:  "my private drop",
+			setup: func(s *Server, me int) { s.AddObj(newObj(), me, 500, 0) },
+			want:  []uint8{partial, objAdd},
+		},
+		{
+			name: "one header for the tick, then every event that is mine",
+			setup: func(s *Server, me int) {
+				s.AddObj(newObj(), someoneElse, 500, 0)
+				s.AddObj(newObj(), me, 500, 0)
+				s.AddObj(newObj(), zone.PublicReceiver, 500, 0)
+				s.AddObj(newObj(), me, 500, 0)
+			},
+			want: []uint8{partial, objAdd, objAdd},
+		},
+		{
+			name: "an obj added and removed within the tick leaves no event",
+			setup: func(s *Server, _ int) {
+				o := newObj()
+				s.AddObj(o, zone.PublicReceiver, 500, 0)
+				s.RemoveObj(o, 0)
+			},
+			want: nil,
+		},
+		{
+			name: "my private obj removed on a later tick",
+			setup: func(s *Server, me int) {
+				o := newObj()
+				o.ReceiverID = me
+				s.AddObj(o, me, 500, 0)
+				endZoneTick(s)
+				s.RemoveObj(o, 0)
+			},
+			want: []uint8{partial, objDel},
+		},
+		{
+			name: "someone else's private obj removed on a later tick: the header alone",
+			setup: func(s *Server, _ int) {
+				o := newObj()
+				o.ReceiverID = someoneElse
+				s.AddObj(o, someoneElse, 500, 0)
+				endZoneTick(s)
+				s.RemoveObj(o, 0)
+			},
+			want: []uint8{partial},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newZoneTestServer(t)
+			s.currentTick = 10
+			p, cc := newZoneTestPlayer(t, s, slot, 3094, 3106, 0)
+			p.uid = composeUID(1, slot)
+			tt.setup(s, p.uid)
+
+			received := drainConn(t, cc)
+			p.writePartialFollows(s.zoneMap.Get(0, 3094, 3106))
+			p.client.flushWrite()
+			got := zoneOpcodes(t, slot, <-received)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("packet opcodes %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// endZoneTick is the end-of-tick zone cleanup of Server.tick followed by the
+// clock moving on: every tracked zone forgets its events.
+func endZoneTick(s *Server) {
+	for z := range s.zonesTracking {
+		z.Reset()
+	}
+	clear(s.zonesTracking)
+	s.currentTick++
 }

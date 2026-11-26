@@ -85,6 +85,19 @@ func (z *Zone) Shared() []byte { return z.shared }
 // need per-player Follows iteration read from this slice directly).
 func (z *Zone) Events() []ZoneEvent { return z.events }
 
+// HasEvents is TS `this.events.size !== 0` (Zone.ts:185 @2e3bcf43): whether
+// any event queued this tick is still standing. TS deletes an entity's
+// events from the set when the entity is removed (clearQueuedEvents);
+// goscape tombstones them in place, so the tombstones do not count.
+func (z *Zone) HasEvents() bool {
+	for i := range z.events {
+		if z.events[i].Bytes != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // ComputeShared concatenates the Bytes of every non-tombstoned Enclosed
 // event into z.shared. Must be called once per tick before any per-player
 // delivery pass. Safe on a zone with zero Enclosed events — sets shared
