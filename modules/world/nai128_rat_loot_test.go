@@ -9,6 +9,7 @@ import (
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
+	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -161,10 +162,14 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	rat := NewNpc(1, ratTypeID, 3094, 3106, 0, ratType)
 	rat.server = s
 
-	// Spawn a player adjacent to the rat.
+	// Spawn a player adjacent to the rat. It needs a name: the rat's hero
+	// points are kept by hash64, the base-37 username (NpcOps.ts:494
+	// @1d25566c), and a nameless player's 0 is not a usable key.
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.x, p.z, p.level = 3094, 3107, 0
+	p.username = "ratkiller"
+	p.username37 = util.ToBase37(p.username)
 
 	t.Run("BaselineState", func(t *testing.T) {
 		if rat.uid == 0 {
@@ -185,7 +190,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// Register the player with the server before crediting heroPoints.
 	// addPlayer assigns p.slot, p.uid=composeUID(username37, slot), and
 	// adds to s.players with active=true. Required so
-	// downstream NPC_FINDHERO -> LookupPlayerByUID(uid) resolves the
+	// downstream NPC_FINDHERO -> LookupPlayerByHash64 resolves the
 	// player at T5 (controller pre-flight: tut_giant_rat.rs2:6 gates
 	// obj_add behind npc_findhero=^true).
 	if err := s.addPlayer(p); err != nil {
@@ -196,15 +201,24 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// captures both the test-side TriggerAiQueue2 enqueue and the
 	// cascade-side TriggerAiQueue3 enqueue. Replaces the production
 	// discardLogger with a capturingHandler for the duration of this test.
+	//
+	// The component loggers are derived from the base logger once
+	// (initChildLoggers), so replacing s.log alone leaves s.logScript on the
+	// old one. The G4 queuefire probe and the "npc script execute error"
+	// warning are both written to s.logScript - they moved there in the
+	// logging sweep (95fe57c0) and this test was not re-pointed, so from then
+	// on it could see neither.
 	rec := &capturingHandler{}
 	s.log = slog.New(rec)
+	s.initChildLoggers(slog.New(rec))
 
 	// Simulate the state player_melee_attack would leave: rat ledger
-	// credited with the player's UID, and ai_queue2 enqueued with the
-	// damage value. Per spec §4 plan-vs-spec divergence note, this
-	// bypasses the RNG-bound hit-roll branch.
+	// credited with the player's hash64 (TS `npc.heroPoints.addHero(
+	// state.activePlayer.hash64, ...)`, NpcOps.ts:494), and ai_queue2
+	// enqueued with the damage value. Per spec §4 plan-vs-spec divergence
+	// note, this bypasses the RNG-bound hit-roll branch.
 	const damage = 5
-	rat.heroPoints.AddHero(p.UID(), damage)
+	rat.heroPoints.AddHero(p.Hash64(), damage)
 	rat.EnqueueScriptForTrigger(script.TriggerAiQueue2, 0, damage)
 
 	// Force rat HP to 1 so the next damage application kills (one-shot
@@ -213,8 +227,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 
 	t.Run("Preconditions", func(t *testing.T) {
 		top := rat.heroPoints.TopContributor()
-		if top != p.UID() {
-			t.Errorf("rat.heroPoints.TopContributor() = %d; want %d (player.UID)", top, p.UID())
+		if top != p.Hash64() {
+			t.Errorf("rat.heroPoints.TopContributor() = %d; want %d (player.Hash64)", top, p.Hash64())
 		}
 		if len(rat.queue) != 1 {
 			t.Fatalf("rat.queue len = %d; want 1 (ai_queue2 enqueued)", len(rat.queue))
@@ -236,21 +250,62 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("AiQueueCascade", func(t *testing.T) {
-		// One processNpcQueue call drains all entries with Delay<=0.
-		// Per spec §4.4 phase-collapse pre-flight: ai_queue2 firing
-		// runs npc_default_damage which calls NPC_QUEUE(3,0,0); the
-		// re-entered enqueue lands at end of n.queue with Delay=0 and
-		// fires within the SAME loop iteration via the for-len-grows
-		// pattern (npc_script.go:497-526). After this call, BOTH
-		// ai_queue2 AND ai_queue3 should have run.
+		// The cascade takes two npc turns, as it does in TS.
+		//
+		// Turn 1: ai_queue2 fires and runs ~npc_default_damage, which
+		// takes the rat to 0 hp and does npc_queue(3, 0, 0). That request
+		// is NOT run in the same pass: TS Npc.processQueue walks
+		// `this.queue.all()` (Npc.ts:561-582 @1d25566c), and LinkList.all
+		// has already taken its cursor past the entry it is yielding
+		// (LinkList.ts:46-54, 97-111) - past the only entry, that is the
+		// end of the list, and a request added behind it is not seen.
+		//
+		// Checked by running the TS: Linkable, LinkList, NpcQueueRequest and
+		// Npc.enqueueScript / processQueue lifted verbatim, with a queue
+		// holding ai_queue2 alone, gave
+		//
+		//	turn 1: fired [ai_queue2], pending [q3(delay=0)]
+		//	turn 2: fired [ai_queue3], pending []
+		//
+		// (With another request queued behind ai_queue2 the same run fires
+		// all three in turn 1 - the "speedup quirk".) This sub-test used to
+		// expect both in one processNpcQueue call, which is what goscape did
+		// until its queues got the cursor semantics (7d6eed3c).
 		s.processNpcQueue(rat)
-		// Drive multi-tick to completion: ai_queue3 gosubs into
-		// [proc,npc_death] which contains NPC_ARRIVEDELAY (PC 4) and
-		// NPC_DELAY (PC 30). Both suspend the script with delayedUntil
-		// set on the NPC. n.turn() resumes when currentTick>=delayedUntil.
-		// Without this loop, the cascade halts at NPC_ARRIVEDELAY before
-		// reaching NPC_FINDHERO and the obj_add calls in ai_queue3.
-		// Bound: 16 ticks (worst-case 2 suspends × ~8 ticks each).
+
+		// Cascade link 1: NPC_DAMAGE (called inside ~npc_default_damage)
+		// must have decremented HP to 0.
+		if hp := rat.levels[objtype.NpcStatHitpoints]; hp != 0 {
+			t.Errorf("rat HP after one processNpcQueue = %d; want 0 (binding candidate B/C: NPC_DAMAGE handler bug or [ai_queue2,_] not dispatching)", hp)
+		}
+		// Cascade link 2: ai_queue3 is queued, with the delay it was given,
+		// and has not run.
+		if len(rat.queue) != 1 || rat.queue[0].Trigger != script.TriggerAiQueue3 || rat.queue[0].Delay != 0 {
+			t.Errorf("rat.queue after turn 1: want exactly [ai_queue3 delay=0]")
+			for i, req := range rat.queue {
+				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
+			}
+		}
+		if rat.activeScript != nil {
+			t.Errorf("turn 1 left a suspended script (%q): ai_queue3 must not have started", rat.activeScript.Script.Name)
+		}
+
+		// Turn 2: ai_queue3 fires. It gosubs into [proc,npc_death], which
+		// suspends (NPC_ARRIVEDELAY, then NPC_DELAY) with delayedUntil set
+		// on the NPC; n.turn() resumes it when currentTick>=delayedUntil.
+		s.currentTick++
+		rat.turn(s)
+		if len(rat.queue) != 0 {
+			t.Errorf("rat.queue len after turn 2 = %d; want 0 (ai_queue3 fires on the turn after it was queued)", len(rat.queue))
+			for i, req := range rat.queue {
+				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
+			}
+		}
+
+		// Drive the suspended death script to completion. Without this the
+		// cascade halts at NPC_ARRIVEDELAY before reaching NPC_FINDHERO and
+		// the obj_add in ai_queue3. Bound: 16 ticks (worst-case 2 suspends ×
+		// ~8 ticks each).
 		for tick := 0; tick < 16 && rat.activeScript != nil; tick++ {
 			s.currentTick++
 			rat.turn(s)
@@ -258,23 +313,6 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 		if rat.activeScript != nil {
 			t.Errorf("cascade did not complete within 16 ticks; activeScript still suspended at PC=%d Script=%q",
 				rat.activeScript.PC, rat.activeScript.Script.Name)
-		}
-
-		// Cascade link 1: NPC_DAMAGE (called inside ~npc_default_damage)
-		// must have decremented HP to 0.
-		if hp := rat.levels[objtype.NpcStatHitpoints]; hp != 0 {
-			t.Errorf("rat HP after one processNpcQueue = %d; want 0 (binding candidate B/C: NPC_DAMAGE handler bug or [ai_queue2,_] not dispatching)", hp)
-		}
-
-		// Cascade link 2: queue must be drained. If ai_queue3 enqueued
-		// but didn't fire (phase-collapse hypothesis wrong), the queue
-		// will still contain the ai_queue3 entry. If ai_queue2 didn't
-		// dispatch at all, we'd have hit the HP assertion above.
-		if remaining := len(rat.queue); remaining != 0 {
-			t.Errorf("rat.queue len after cascade = %d; want 0 (binding candidate D-or-tick-order: ai_queue3 enqueued but not fired in same call)", remaining)
-			for i, req := range rat.queue {
-				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
-			}
 		}
 	})
 
@@ -363,8 +401,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 		}
 
 		// G4 — processNpcQueue per-fire gateway. Both ai_queue2 and
-		// ai_queue3 should fire during the cascade per spec §4.4
-		// phase-collapse. Assert one queuefire record each by sf.Name
+		// ai_queue3 fire during the cascade (on consecutive turns; see
+		// AiQueueCascade). Assert one queuefire record each by sf.Name
 		// shape (rat-specific scripts).
 		var queueFireRecs []slog.Record
 		var sawAi2Fire, sawAi3Fire bool
@@ -414,7 +452,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 				return true
 			})
 			if pushed != 1 {
-				t.Errorf("G5: first record pushed=%d; want 1 (test setup credits heroPoints + Phase A wires LookupPlayerByUID)", pushed)
+				t.Errorf("G5: first record pushed=%d; want 1 (test setup credits heroPoints by hash64; NPC_FINDHERO resolves it with LookupPlayerByHash64)", pushed)
 			}
 		}
 
