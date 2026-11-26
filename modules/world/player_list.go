@@ -2,11 +2,13 @@ package world
 
 import (
 	"iter"
+	"math"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // playerList ports the rev-254 World player containers (TS World.ts:145-148
@@ -49,9 +51,10 @@ type playerList struct {
 // bucket index is key & (playerLoopBuckets - 1) (TS HashTable.ts:35).
 const playerLoopBuckets = 8
 
-// playerLoopHeadlessKey is the loop key for logins with no attached
-// client socket: 2130706433 = 127.0.0.1 (TS World.ts:914-917).
-const playerLoopHeadlessKey uint64 = 2130706433
+// playerLoopHeadlessKey is the loop key of a login whose client is not
+// connected: `this.playerLoop.add(2130706433n, player)`, 127.0.0.1 (TS
+// World.ts:914-917 @2e3bcf43).
+const playerLoopHeadlessKey int64 = 2130706433
 
 func newPlayerList(size int) *playerList {
 	return &playerList{entities: make([]*Player, size)}
@@ -87,7 +90,7 @@ func (l *playerList) nextSlot() int {
 // remove-by-player slot lookup is always coherent). TS HashTable.add
 // unlinks an already-linked value before appending it at the bucket
 // tail (HashTable.ts:30-43); add replicates both behaviors.
-func (l *playerList) add(slot int, key uint64, p *Player) {
+func (l *playerList) add(slot int, key int64, p *Player) {
 	if l.entities[slot] == nil {
 		l.count.Add(1)
 	}
@@ -154,9 +157,7 @@ func (l *playerList) all() iter.Seq[*Player] {
 }
 
 // splitHostPort wraps net.SplitHostPort and tolerates a missing port by
-// returning the input as the host unchanged. Parse problems are absorbed
-// (never surfaced) — playerLoopKey treats any unparseable address as the
-// headless 127.0.0.1 bucket, so there is nothing to signal.
+// returning the input as the host unchanged.
 func splitHostPort(addr string) (host, port string) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -165,67 +166,90 @@ func splitHostPort(addr string) (host, port string) {
 	return host, port
 }
 
-// playerLoopKey derives the playerLoop key from the client's remote
-// address, porting the TS login bucketing (World.ts:902-917 @2e3bcf43):
+// playerLoopKey is the key TS World.processLogins derives from a connected
+// client's address (World.ts:902-913 @2e3bcf43):
 //
-//   - IPv4 ("last octet determines the bucket"): all four octets packed
-//     big-endian — bucket = key & 7 = the last octet's low 3 bits. JS
-//     packs through signed int32 then BigInt; two's complement preserves
-//     the low bits, so the Go uint32 pack selects identical buckets.
-//     Octets that fail to parse contribute 0, matching JS parseInt → NaN
-//     coercing to 0 under <</| (relevant for v4-mapped forms like
-//     "::ffff:1.2.3.4", whose first "octet" is "::ffff:1").
-//   - IPv6 ("site prefix determines the bucket"): the third hextet
-//     parsed as hex, mod 256. A missing/unparseable hextet contributes 0
-//     (TS would throw on BigInt(NaN); unreachable for net.Conn-sourced
-//     addresses, which are always well-formed).
-//   - no address (headless login, no client socket): 2130706433 =
-//     127.0.0.1 (TS World.ts:914-917) → bucket 1.
+//	const remote = player.client.remoteAddress;
+//	if (remote.indexOf('.') !== -1) {
+//	    // IPv4 - last octet determines the bucket
+//	    const octets = remote.split('.');
+//	    const bucket = (parseInt(octets[0]) << 24) | (parseInt(octets[1]) << 16) | (parseInt(octets[2]) << 8) | parseInt(octets[3]);
+//	    this.playerLoop.add(BigInt(bucket), player);
+//	} else if (remote.indexOf(':') !== -1) {
+//	    // IPv6 - site prefix determines the bucket
+//	    const hextets = remote.split(':');
+//	    const bucket = parseInt(hextets[2], 16) % 256;
+//	    this.playerLoop.add(BigInt(bucket), player);
+//	}
 //
-// DEVIATION (unreachable-path hardening): a connected client whose
-// address contains neither '.' nor ':' is never playerLoop.add-ed in TS
-// at all — the player would hold a slot but never be processed. Real
-// net.Conn addresses always contain one of the two; goscape routes the
-// impossible remainder (and net.Pipe's "pipe" test address) into the
-// headless 127.0.0.1 bucket instead of silently never processing the
-// player.
+// It works on the text of the address, so this does too. The value is the
+// TS BigInt: a signed 32-bit number for IPv4 (192.168.1.2 is negative —
+// this pin has no `>>> 0`), and JS parseInt's rules for each part — the
+// longest numeric prefix counts ("7abc" is 7), leading whitespace and a 0x
+// form are accepted, a part with no number is NaN, and NaN is 0 under `<<`
+// and `|`. That makes "::ffff:10.1.2.5" the key of 0.1.2.5 and gives
+// "fe80::3%eth0" the key 3. Only the third ':'-separated part of an IPv6
+// address is read, mod 256. The bucket is the key's low three bits.
+//
+// remoteAddr is what net.Conn.RemoteAddr reports: "host:port" for a TCP
+// client, the bare forwarded address for a WebSocket client behind a proxy
+// (ondemand's wsClientAddr). TS's remoteAddress never has a port, so one is
+// removed first (splitHostPort, as for the login rate limits).
+//
+// A player whose client is not connected does not come here: the caller
+// (Server.addPlayer) gives it playerLoopHeadlessKey.
+//
+// DEVIATION (addresses TS does not survive): for two kinds of address TS
+// has no key, and goscape picks one rather than reproduce the outcome.
+// Neither is out of reach: the address of a WebSocket client is whatever
+// the proxy's cf-connecting-ip / x-forwarded-for header holds.
+//
+//   - No '.' and no ':' in it ("unknown", TS's own default for a socket
+//     without an address — ClientSocket.ts:10; here also net.Pipe's "pipe"
+//     in tests). TS takes neither arm: the player gets a slot and is never
+//     added to the loop, so no pass ever visits them. goscape uses
+//     playerLoopHeadlessKey.
+//   - An IPv6 address whose third ':'-separated part is empty or not hex —
+//     any address that compresses there, "2001:db8::1" included. parseInt
+//     gives NaN, `BigInt(NaN)` throws a RangeError inside World.cycle, and
+//     the cycle's catch removes every player and exits the process
+//     (World.ts:506-522). goscape uses key 0.
 //
 // DEVIATION (key-0 sentinel skip NOT replicated): TS HashTable seeds
-// every bucket with a key-0 sentinel Linkable and its iteration stops
-// at the first key-0 node, so a player whose derived key is 0 — e.g.
-// IPv6 with third hextet 0 ("2001:db8:0:…" → 0 % 256 = 0) or IPv4
-// 0.0.0.0 — is never yielded AND hides every later login in bucket 0
-// from per-tick processing (TS HashTable.ts sentinel scan). That is an
-// upstream container bug, not intended behavior; goscape's slice
-// buckets iterate key-0 players normally. Pinned by
-// TestPlayerLoopKeyZeroStillProcessed.
-//
-// TS parses the raw address string (split on '.' / ':'), so the Go port
-// does the same rather than using net.IP. remoteAddr may be
-// "host:port", a bare host, or "" (no client).
-func playerLoopKey(remoteAddr string) uint64 {
-	host, _ := splitHostPort(remoteAddr)
-	if strings.Contains(host, ".") {
-		octets := strings.Split(host, ".")
-		octet := func(i int) uint32 {
+// every bucket with a key-0 sentinel Linkable and HashTable.findnext takes
+// any node whose key is 0n for it (HashTable.ts:45-47), so a player whose
+// derived key is 0 — an IPv6 address whose third group is a multiple of
+// 256 ("2001:db8:0:1::5", "2001:db8:100::1"), 0.0.0.0, a v4-mapped address
+// ending in .0.0.0 — is never yielded AND hides every later login in
+// bucket 0 from per-tick processing: they hold a slot, no pass visits them
+// (no input, no output, no logout), and they stay until the process ends.
+// goscape's slice buckets iterate key-0 players normally. Pinned by
+// TestPlayerLoopKeyZeroStillProcessed and the "key 0" scenario of
+// TestPlayerLoop_OrderMatchesTS.
+func playerLoopKey(remoteAddr string) int64 {
+	remote, _ := splitHostPort(remoteAddr)
+	switch {
+	case strings.Contains(remote, "."):
+		octets := strings.Split(remote, ".")
+		octet := func(i int) int32 {
 			if i >= len(octets) {
-				return 0 // JS: octets[i] undefined → parseInt → NaN → 0
+				return 0 // parseInt(undefined) is NaN
 			}
-			n, _ := strconv.Atoi(octets[i]) // parse failure → 0 (JS NaN)
-			return uint32(int32(n))
+			// ToInt32, the conversion `<<` and `|` apply to an operand.
+			return int32(uint32(jsnum.ToInt(jsnum.ParseInt(octets[i]))))
 		}
-		// TS: (o0 << 24) | (o1 << 16) | (o2 << 8) | o3, through signed
-		// int32 — uint32 arithmetic yields the same low 32 bits.
-		key := octet(0)<<24 | octet(1)<<16 | octet(2)<<8 | octet(3)
-		return uint64(key)
-	}
-	if strings.Contains(host, ":") {
-		if hextets := strings.Split(host, ":"); len(hextets) > 2 {
-			if v, err := strconv.ParseUint(hextets[2], 16, 64); err == nil {
-				return v % 256
-			}
+		return int64(octet(0)<<24 | octet(1)<<16 | octet(2)<<8 | octet(3))
+	case strings.Contains(remote, ":"):
+		hextets := strings.Split(remote, ":")
+		if len(hextets) <= 2 {
+			return 0 // DEVIATION: BigInt(NaN) throws
 		}
-		return 0
+		bucket := math.Mod(jsnum.ParseIntRadix(hextets[2], 16), 256)
+		if math.IsNaN(bucket) {
+			return 0 // DEVIATION: BigInt(NaN) throws
+		}
+		return int64(bucket)
+	default:
+		return playerLoopHeadlessKey // DEVIATION: TS does not add the player
 	}
-	return playerLoopHeadlessKey
 }

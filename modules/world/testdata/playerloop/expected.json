@@ -1,0 +1,1003 @@
+{
+ "pin": "2e3bcf43",
+ "bucketCount": 8,
+ "scenarios": [
+  {
+   "name": "mixed addresses",
+   "hidden": false,
+   "steps": [
+    {
+     "op": "login",
+     "name": "ann",
+     "addr": "10.0.0.7",
+     "outcome": "added",
+     "key": "167772167",
+     "bucket": 7,
+     "order": [
+      "ann"
+     ],
+     "linked": [
+      "ann"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "bob",
+     "addr": "192.168.1.2",
+     "outcome": "added",
+     "key": "-1062731518",
+     "bucket": 2,
+     "order": [
+      "bob",
+      "ann"
+     ],
+     "linked": [
+      "bob",
+      "ann"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "cat",
+     "addr": "10.0.0.7",
+     "outcome": "added",
+     "key": "167772167",
+     "bucket": 7,
+     "order": [
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "dan",
+     "addr": "2001:db8:a1::1",
+     "outcome": "added",
+     "key": "161",
+     "bucket": 1,
+     "order": [
+      "dan",
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "dan",
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "eve",
+     "addr": null,
+     "outcome": "added",
+     "key": "2130706433",
+     "bucket": 1,
+     "order": [
+      "dan",
+      "eve",
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "dan",
+      "eve",
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "fay",
+     "addr": "203.0.113.16",
+     "outcome": "added",
+     "key": "-889163504",
+     "bucket": 0,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "gus",
+     "addr": "::1",
+     "outcome": "added",
+     "key": "1",
+     "bucket": 1,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "hal",
+     "addr": "::ffff:10.1.2.5",
+     "outcome": "added",
+     "key": "66053",
+     "bucket": 5,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "hal",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "hal",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "ivy",
+     "addr": "255.255.255.255",
+     "outcome": "added",
+     "key": "-1",
+     "bucket": 7,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "jon",
+     "addr": "fe80::3%eth0",
+     "outcome": "added",
+     "key": "3",
+     "bucket": 3,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "jon",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "jon",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "kim",
+     "addr": "2001:db8:1234:5678::9",
+     "outcome": "added",
+     "key": "52",
+     "bucket": 4,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "jon",
+      "kim",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "jon",
+      "kim",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "lee",
+     "addr": "192.168.1.2",
+     "outcome": "added",
+     "key": "-1062731518",
+     "bucket": 2,
+     "order": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "lee",
+      "jon",
+      "kim",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ],
+     "linked": [
+      "fay",
+      "dan",
+      "eve",
+      "gus",
+      "bob",
+      "lee",
+      "jon",
+      "kim",
+      "hal",
+      "ann",
+      "cat",
+      "ivy"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bucket order is the reverse of login order",
+   "hidden": false,
+   "steps": [
+    {
+     "op": "login",
+     "name": "first",
+     "addr": "10.0.0.7",
+     "outcome": "added",
+     "key": "167772167",
+     "bucket": 7,
+     "order": [
+      "first"
+     ],
+     "linked": [
+      "first"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "second",
+     "addr": "10.0.0.2",
+     "outcome": "added",
+     "key": "167772162",
+     "bucket": 2,
+     "order": [
+      "second",
+      "first"
+     ],
+     "linked": [
+      "second",
+      "first"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "login, logout, login",
+   "hidden": false,
+   "steps": [
+    {
+     "op": "login",
+     "name": "ann",
+     "addr": "10.0.0.1",
+     "outcome": "added",
+     "key": "167772161",
+     "bucket": 1,
+     "order": [
+      "ann"
+     ],
+     "linked": [
+      "ann"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "bob",
+     "addr": "10.0.0.9",
+     "outcome": "added",
+     "key": "167772169",
+     "bucket": 1,
+     "order": [
+      "ann",
+      "bob"
+     ],
+     "linked": [
+      "ann",
+      "bob"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "cat",
+     "addr": "10.0.0.17",
+     "outcome": "added",
+     "key": "167772177",
+     "bucket": 1,
+     "order": [
+      "ann",
+      "bob",
+      "cat"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "dan",
+     "addr": "10.0.0.4",
+     "outcome": "added",
+     "key": "167772164",
+     "bucket": 4,
+     "order": [
+      "ann",
+      "bob",
+      "cat",
+      "dan"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat",
+      "dan"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "ann",
+     "order": [
+      "bob",
+      "cat",
+      "dan"
+     ],
+     "linked": [
+      "bob",
+      "cat",
+      "dan"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "ann",
+     "addr": "10.0.0.1",
+     "outcome": "added",
+     "key": "167772161",
+     "bucket": 1,
+     "order": [
+      "bob",
+      "cat",
+      "ann",
+      "dan"
+     ],
+     "linked": [
+      "bob",
+      "cat",
+      "ann",
+      "dan"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "cat",
+     "order": [
+      "bob",
+      "ann",
+      "dan"
+     ],
+     "linked": [
+      "bob",
+      "ann",
+      "dan"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "cat",
+     "addr": "10.0.0.3",
+     "outcome": "added",
+     "key": "167772163",
+     "bucket": 3,
+     "order": [
+      "bob",
+      "ann",
+      "cat",
+      "dan"
+     ],
+     "linked": [
+      "bob",
+      "ann",
+      "cat",
+      "dan"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "dan",
+     "order": [
+      "bob",
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "bob",
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "bob",
+     "order": [
+      "ann",
+      "cat"
+     ],
+     "linked": [
+      "ann",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "bob",
+     "addr": null,
+     "outcome": "added",
+     "key": "2130706433",
+     "bucket": 1,
+     "order": [
+      "ann",
+      "bob",
+      "cat"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "ann",
+     "order": [
+      "bob",
+      "cat"
+     ],
+     "linked": [
+      "bob",
+      "cat"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "cat",
+     "order": [
+      "bob"
+     ],
+     "linked": [
+      "bob"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "bob",
+     "order": [],
+     "linked": []
+    }
+   ]
+  },
+  {
+   "name": "logouts during a pass",
+   "hidden": false,
+   "steps": [
+    {
+     "op": "login",
+     "name": "ann",
+     "addr": "10.0.0.1",
+     "outcome": "added",
+     "key": "167772161",
+     "bucket": 1,
+     "order": [
+      "ann"
+     ],
+     "linked": [
+      "ann"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "bob",
+     "addr": "10.0.0.9",
+     "outcome": "added",
+     "key": "167772169",
+     "bucket": 1,
+     "order": [
+      "ann",
+      "bob"
+     ],
+     "linked": [
+      "ann",
+      "bob"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "cat",
+     "addr": "10.0.0.17",
+     "outcome": "added",
+     "key": "167772177",
+     "bucket": 1,
+     "order": [
+      "ann",
+      "bob",
+      "cat"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "dan",
+     "addr": "10.0.0.4",
+     "outcome": "added",
+     "key": "167772164",
+     "bucket": 4,
+     "order": [
+      "ann",
+      "bob",
+      "cat",
+      "dan"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat",
+      "dan"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "eve",
+     "addr": "10.0.0.12",
+     "outcome": "added",
+     "key": "167772172",
+     "bucket": 4,
+     "order": [
+      "ann",
+      "bob",
+      "cat",
+      "dan",
+      "eve"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat",
+      "dan",
+      "eve"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "fay",
+     "addr": "10.0.0.6",
+     "outcome": "added",
+     "key": "167772166",
+     "bucket": 6,
+     "order": [
+      "ann",
+      "bob",
+      "cat",
+      "dan",
+      "eve",
+      "fay"
+     ],
+     "linked": [
+      "ann",
+      "bob",
+      "cat",
+      "dan",
+      "eve",
+      "fay"
+     ]
+    },
+    {
+     "op": "pass",
+     "logout": [
+      "bob",
+      "dan",
+      "fay"
+     ],
+     "visited": [
+      "ann",
+      "bob",
+      "cat",
+      "dan",
+      "eve",
+      "fay"
+     ],
+     "order": [
+      "ann",
+      "cat",
+      "eve"
+     ],
+     "linked": [
+      "ann",
+      "cat",
+      "eve"
+     ]
+    },
+    {
+     "op": "pass",
+     "logout": [
+      "ann",
+      "cat",
+      "eve"
+     ],
+     "visited": [
+      "ann",
+      "cat",
+      "eve"
+     ],
+     "order": [],
+     "linked": []
+    },
+    {
+     "op": "pass",
+     "logout": [],
+     "visited": [],
+     "order": [],
+     "linked": []
+    }
+   ]
+  },
+  {
+   "name": "key 0",
+   "hidden": true,
+   "steps": [
+    {
+     "op": "login",
+     "name": "bea",
+     "addr": "10.0.0.16",
+     "outcome": "added",
+     "key": "167772176",
+     "bucket": 0,
+     "order": [
+      "bea"
+     ],
+     "linked": [
+      "bea"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "zed",
+     "addr": "2001:db8:100::1",
+     "outcome": "added",
+     "key": "0",
+     "bucket": 0,
+     "order": [
+      "bea"
+     ],
+     "linked": [
+      "bea",
+      "zed"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "amy",
+     "addr": "10.0.0.8",
+     "outcome": "added",
+     "key": "167772168",
+     "bucket": 0,
+     "order": [
+      "bea"
+     ],
+     "linked": [
+      "bea",
+      "zed",
+      "amy"
+     ]
+    },
+    {
+     "op": "login",
+     "name": "col",
+     "addr": "10.0.0.9",
+     "outcome": "added",
+     "key": "167772169",
+     "bucket": 1,
+     "order": [
+      "bea",
+      "col"
+     ],
+     "linked": [
+      "bea",
+      "zed",
+      "amy",
+      "col"
+     ]
+    },
+    {
+     "op": "logout",
+     "name": "zed",
+     "order": [
+      "bea",
+      "amy",
+      "col"
+     ],
+     "linked": [
+      "bea",
+      "amy",
+      "col"
+     ]
+    }
+   ]
+  }
+ ],
+ "addresses": [
+  {
+   "addr": "10.0.0.7",
+   "outcome": "added",
+   "key": "167772167",
+   "bucket": 7
+  },
+  {
+   "addr": "127.0.0.1",
+   "outcome": "added",
+   "key": "2130706433",
+   "bucket": 1
+  },
+  {
+   "addr": "203.0.113.47",
+   "outcome": "added",
+   "key": "-889163473",
+   "bucket": 7
+  },
+  {
+   "addr": "255.255.255.255",
+   "outcome": "added",
+   "key": "-1",
+   "bucket": 7
+  },
+  {
+   "addr": "10.0.0.0",
+   "outcome": "added",
+   "key": "167772160",
+   "bucket": 0
+  },
+  {
+   "addr": "0.0.0.0",
+   "outcome": "added",
+   "key": "0",
+   "bucket": 0
+  },
+  {
+   "addr": "::ffff:127.0.0.1",
+   "outcome": "added",
+   "key": "1",
+   "bucket": 1
+  },
+  {
+   "addr": "::ffff:10.0.0.0",
+   "outcome": "added",
+   "key": "0",
+   "bucket": 0
+  },
+  {
+   "addr": "1.2.3",
+   "outcome": "added",
+   "key": "16909056",
+   "bucket": 0
+  },
+  {
+   "addr": "1.2.3.4.5",
+   "outcome": "added",
+   "key": "16909060",
+   "bucket": 4
+  },
+  {
+   "addr": "1.2.3.4:5678",
+   "outcome": "added",
+   "key": "16909060",
+   "bucket": 4
+  },
+  {
+   "addr": "0x10.1.1.1",
+   "outcome": "added",
+   "key": "268501249",
+   "bucket": 1
+  },
+  {
+   "addr": "300.1.1.1",
+   "outcome": "added",
+   "key": "738263297",
+   "bucket": 1
+  },
+  {
+   "addr": "4294967296.0.0.9",
+   "outcome": "added",
+   "key": "9",
+   "bucket": 1
+  },
+  {
+   "addr": " 10.0.0.7",
+   "outcome": "added",
+   "key": "167772167",
+   "bucket": 7
+  },
+  {
+   "addr": "::1",
+   "outcome": "added",
+   "key": "1",
+   "bucket": 1
+  },
+  {
+   "addr": "2001:db8:a1::1",
+   "outcome": "added",
+   "key": "161",
+   "bucket": 1
+  },
+  {
+   "addr": "2001:db8:1234:5678::9",
+   "outcome": "added",
+   "key": "52",
+   "bucket": 4
+  },
+  {
+   "addr": "2001:db8:0:1::5",
+   "outcome": "added",
+   "key": "0",
+   "bucket": 0
+  },
+  {
+   "addr": "2001:db8:100::1",
+   "outcome": "added",
+   "key": "0",
+   "bucket": 0
+  },
+  {
+   "addr": "2001:db8:ffff::1",
+   "outcome": "added",
+   "key": "255",
+   "bucket": 7
+  },
+  {
+   "addr": "2001:db8::1",
+   "outcome": "throws",
+   "error": "RangeError"
+  },
+  {
+   "addr": "fe80::1",
+   "outcome": "added",
+   "key": "1",
+   "bucket": 1
+  },
+  {
+   "addr": "fe80::3%eth0",
+   "outcome": "added",
+   "key": "3",
+   "bucket": 3
+  },
+  {
+   "addr": "::",
+   "outcome": "throws",
+   "error": "RangeError"
+  },
+  {
+   "addr": "1:2",
+   "outcome": "throws",
+   "error": "RangeError"
+  },
+  {
+   "addr": "1:2:-7::",
+   "outcome": "added",
+   "key": "-7",
+   "bucket": 1
+  },
+  {
+   "addr": "1:2:0x1f::",
+   "outcome": "added",
+   "key": "31",
+   "bucket": 7
+  },
+  {
+   "addr": "1:2:1g::",
+   "outcome": "added",
+   "key": "1",
+   "bucket": 1
+  },
+  {
+   "addr": "unknown",
+   "outcome": "not added"
+  },
+  {
+   "addr": "pipe",
+   "outcome": "not added"
+  },
+  {
+   "addr": "",
+   "outcome": "not added"
+  }
+ ],
+ "headless": {
+  "outcome": "added",
+  "key": "2130706433",
+  "bucket": 1
+ }
+}

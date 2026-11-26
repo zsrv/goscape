@@ -20,16 +20,25 @@ func (s *Server) addPlayer(p *Player) error {
 	if slot == -1 {
 		return errWorldFull
 	}
-	// playerLoop bucketing by client IP (TS World.ts:902-917): connected
-	// clients derive the key from their remote address; headless logins
-	// (no client socket) land in the 127.0.0.1 bucket. The bucket fixes
-	// this player's per-tick processing position — independent of slot.
-	var remoteAddr string
-	if p.client != nil && p.client.conn != nil {
-		remoteAddr = p.client.conn.RemoteAddr().String()
+	// playerLoop bucketing by client address (TS World.ts:885-917
+	// @2e3bcf43): a connected client's key is derived from its remote
+	// address (playerLoopKey); every other login lands in the 127.0.0.1
+	// bucket. The bucket fixes this player's per-tick processing position
+	// — independent of slot.
+	//
+	// The address is used only `if (isClientConnected(player))`
+	// (World.ts:885): a login whose socket has already closed by the time
+	// processLogins reaches it goes in the 127.0.0.1 bucket, like a
+	// headless one, whatever address it had. goscape used the address
+	// whenever a conn existed.
+	key := playerLoopHeadlessKey
+	if p.client != nil && p.client.conn != nil && p.client.connected() {
+		if addr := p.client.conn.RemoteAddr(); addr != nil {
+			key = playerLoopKey(addr.String())
+		}
 	}
-	s.players.add(slot, playerLoopKey(remoteAddr), p) // sets p.slot (TS World.ts:919-921)
-	p.uid = composeUID(p.username37, p.slot)          // NAI-113: TS World.ts:922
+	s.players.add(slot, key, p)              // sets p.slot (TS World.ts:919-921)
+	p.uid = composeUID(p.username37, p.slot) // NAI-113: TS World.ts:922
 	p.active = true
 	// Seed the default-south orientation now that p.x/p.z are set, so
 	// the always-forced FACE_COORD low-def orients a freshly-logged-in
