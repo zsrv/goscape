@@ -15,12 +15,15 @@ func (s *Server) addPlayer(p *Player) error {
 	defer s.playersMu.Unlock()
 
 	// Derive the preferred pid window from the client's remote address.
-	// TS World.ts:920-924: getNextPid(isClientConnected(player) ? player.client : null).
-	// Connected clients pass their remote address for IP-windowed allocation;
-	// headless/bot logins (no client) fall back to plain round-robin.
-	// TS World.ts:1758-1773.
-	// A client that has already gone away by the time the tick gets to its
-	// login counts as no client (isClientConnected is false), as in TS.
+	// TS World.ts:924 @3c16994c:
+	//
+	//	pid = this.getNextPid(isClientConnected(player) ? player.client : null);
+	//
+	// Connected clients pass their remote address for IP-windowed allocation
+	// (World.ts:1758-1774); a headless login, and one whose socket has
+	// already closed by the time processLogins reaches it (its client is a
+	// NullClientSocket by then, TcpServer.ts:43-50), get the plain
+	// round-robin.
 	var remoteAddr string
 	if isClientConnected(p) && p.client.conn != nil {
 		remoteAddr = p.client.conn.RemoteAddr().String()

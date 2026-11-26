@@ -2,10 +2,12 @@ package world
 
 import (
 	"iter"
+	"math"
 	"net"
-	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // playerList ports TS EntityList/PlayerList (EntityList.ts:6-115 at the 244
@@ -101,7 +103,14 @@ func (l *playerList) next() int {
 
 // nextPriority scans the 100-wide preferred window [start, start+100),
 // skipping pid 0 via the init quirk, then falls back to the DEFAULT-start
-// round-robin (TS calls super.next() with no args). TS EntityList.ts:100-114.
+// round-robin (TS calls super.next() with no args). TS EntityList.ts:100-114
+// @3c16994c.
+//
+// TS tests `this.ids[index] === -1`. An index outside the Int32Array —
+// past the end, or negative — reads undefined, which is not -1, so that
+// pid is simply not free and the scan moves on. A negative start comes
+// from an address whose part parses negative (see getNextPid); goscape
+// indexed the slice with it and panicked on the tick goroutine.
 func (l *playerList) nextPriority(start int) int {
 	init := 0
 	if start == 0 {
@@ -109,7 +118,7 @@ func (l *playerList) nextPriority(start int) int {
 	}
 	for i := init; i < 100; i++ {
 		pid := start + i
-		if pid < len(l.entities) && l.entities[pid] == nil {
+		if pid >= 0 && pid < len(l.entities) && l.entities[pid] == nil {
 			return pid
 		}
 	}
@@ -139,27 +148,68 @@ func splitHostPort(addr string) (host, port string) {
 	return host, port
 }
 
-// getNextPid ports TS World.getNextPid (World.ts:1758-1773): derive the
-// preferred pid window from the remote address. TS parses the raw address
-// string (split on '.' / ':'), so the Go port does the same rather than
-// using net.IP; any parse failure falls back to the plain round-robin.
-// remoteAddr may be "host:port", a bare host, or "" (no client).
+// getNextPid ports TS World.getNextPid (World.ts:1758-1774 @3c16994c):
+// derive the preferred pid window from the remote address.
+//
+//	const ip = client.remoteAddress;
+//	if (ip.indexOf('.') !== -1) {
+//	    // IPv4 - first available index starting from (low ip octet % 20) * 100
+//	    const octets = ip.split('.');
+//	    const start = (parseInt(octets[3]) % 20) * 100;
+//	    return this.players.next(true, start);
+//	} else if (ip.indexOf(':') !== -1) {
+//	    // IPv6 - first available index starting from (low site prefix % 20) * 100
+//	    const start = (parseInt(ip.split(':')[2], 16) % 20) * 100;
+//	    return this.players.next(true, start);
+//	}
+//	return this.players.next();
+//
+// TS works on the raw address string, and the string is not always a
+// well-formed address: a WebSocket client's is whatever its
+// cf-connecting-ip / x-forwarded-for header said (web.ts:17-25, 156). So
+// the details are JavaScript's:
+//
+//   - the IPv4 part is octets[3] — the FOURTH dot-separated part, not the
+//     last — and the IPv6 part is the third colon-separated one; a missing
+//     part is parseInt(undefined), NaN;
+//   - parseInt takes a numeric PREFIX ("7abc" is 7, "1fz" is 0x1f), skips
+//     leading whitespace, reads a sign and, without a radix, a 0x form;
+//   - `%` keeps the sign of the dividend, so a negative part gives a
+//     negative start, whose window lies outside the list (nextPriority);
+//   - a NaN start makes every `this.ids[NaN]` undefined: the window finds
+//     nothing and the plain round-robin answers.
+//
+// goscape parsed the LAST part whole with strconv: "10.0.0.7abc" got no
+// window, "1.2.3" got one, and a negative part ("10.0.0.-5") indexed the
+// list at -500 and panicked on the tick goroutine, which ends the process
+// — from a header a client chooses.
+//
+// The one Go-side adaptation: a net.Conn address carries a port
+// ("10.0.0.7:43594", "[::1]:43594") where TS's socket.remoteAddress does
+// not, so it is split off first. remoteAddr may also be a bare host, or ""
+// (no client).
 func getNextPid(l *playerList, remoteAddr string) int {
 	host, _ := splitHostPort(remoteAddr)
-	if strings.Contains(host, ".") {
-		// IPv4 — first available pid starting from (low ip octet % 20) * 100.
-		octets := strings.Split(host, ".")
-		if n, err := strconv.Atoi(octets[len(octets)-1]); err == nil {
-			return l.nextPriority((n % 20) * 100)
+	var parsed float64
+	switch {
+	case strings.Contains(host, "."):
+		parsed = math.NaN()
+		if octets := strings.Split(host, "."); len(octets) > 3 {
+			parsed = jsnum.ParseInt(octets[3])
 		}
-	} else if strings.Contains(host, ":") {
-		// IPv6 — first available pid starting from (low site prefix % 20) * 100.
-		hextets := strings.Split(host, ":")
-		if len(hextets) > 2 {
-			if n, err := strconv.ParseInt(hextets[2], 16, 64); err == nil {
-				return l.nextPriority((int(n) % 20) * 100)
-			}
+	case strings.Contains(host, ":"):
+		parsed = math.NaN()
+		if groups := strings.Split(host, ":"); len(groups) > 2 {
+			parsed = jsnum.ParseIntRadix(groups[2], 16)
 		}
+	default:
+		return l.next()
 	}
-	return l.next()
+	// JS `%` on numbers is math.Mod: sign of the dividend, NaN for a
+	// non-finite one.
+	start := math.Mod(parsed, 20) * 100
+	if math.IsNaN(start) {
+		return l.next()
+	}
+	return l.nextPriority(int(start))
 }
