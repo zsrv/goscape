@@ -1,10 +1,12 @@
 package world
 
 import (
+	"bufio"
 	"bytes"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
+	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 )
@@ -36,7 +38,6 @@ func TestTwoPlayersSeeEachOther(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	a := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 	_ = setupInfoPlayer(t, s, 2, 3095, 3106, 0)
@@ -49,54 +50,76 @@ func TestTwoPlayersSeeEachOther(t *testing.T) {
 	}
 }
 
-func TestSayProducesChatMaskInHighDef(t *testing.T) {
+// infoPayload runs one of p's info updates (updatePlayers / updateNpcs) and
+// returns the payload of the packet it wrote: what the client is sent.
+func infoPayload(t *testing.T, p *Player, name string, update func()) []byte {
+	t.Helper()
+	seed := [4]uint32{7, 7, 7, 7}
+	var out bytes.Buffer
+	p.client.encryptor = io2.New(seed)
+	p.client.bufw = bufio.NewWriter(&out)
+	update()
+	_ = p.client.bufw.Flush()
+	pkts := decodeGameStream(t, out.Bytes(), seed)
+	if len(pkts) != 1 || pkts[0].name != name {
+		t.Fatalf("update wrote %v, want one %s", packetNames(pkts), name)
+	}
+	return pkts[0].payload
+}
+
+// wantInfoBlock checks that an info packet ends with the given mask block.
+// The update blocks follow the packet's bit section in the order their
+// entities were written, so with one entity carrying masks its block is the
+// tail of the packet.
+func wantInfoBlock(t *testing.T, payload, block []byte) {
+	t.Helper()
+	if !bytes.HasSuffix(payload, block) {
+		t.Errorf("packet % x does not end with the block % x", payload, block)
+	}
+}
+
+// TestSayProducesSayBlockOnTheWire: a player who says something gets a SAY
+// block in their own PLAYER_INFO - header MaskSay (0x8), then the text,
+// newline-terminated. (This test used to look at the block the old eager
+// rsbuf.Renderer built, which nothing sent.)
+func TestSayProducesSayBlockOnTheWire(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	a := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	a.Say([]byte("hello"))
 	s.processInfo()
 
-	highDef := s.renderer.HighDefOf(1)
-	if len(highDef) == 0 {
-		t.Fatal("high-def should be non-empty after Say()")
-	}
-	// Header byte should include MaskSay (0x8). Note: rendering suppresses CHAT
-	// (rsbuf.MaskChat=0x40) but MaskSay is the "speech bubble" and IS included.
-	if highDef[0]&rsbuf.MaskSay == 0 {
-		t.Errorf("high-def header should have MaskSay (0x8): got %d (%#x)", highDef[0], highDef[0])
-	}
+	payload := infoPayload(t, a, "PLAYER_INFO", a.updatePlayers)
+	wantInfoBlock(t, payload, []byte{rsbuf.MaskSay, 'h', 'e', 'l', 'l', 'o', '\n'})
 }
 
 // TestDamage2ThreadsToWire_Player pins the T13 integration property for the
 // player path: two Damage() calls in the same tick produce BOTH a DAMAGE block
-// and a DAMAGE2 block in the renderer's high-def wire payload, with DAMAGE
-// strictly BEFORE DAMAGE2 (player canonical order: DAMAGE2 last, info.rs:402-404).
+// and a DAMAGE2 block in the player's PLAYER_INFO, with DAMAGE strictly BEFORE
+// DAMAGE2 (player canonical order: DAMAGE2 last, TS rsbuf/info.ts writeBlocks).
 //
-// Flow: entity Damage()×2 → processInfo() → s.renderer.ComputePlayers (live
-// PlayerSource adapter) → buildPayload → HighDefOf. This is the Arc-30 bug class
-// (two parallel compute paths), so the pin goes through the full live Source
-// adapter path rather than a fake/stub.
+// Flow: entity Damage()×2 → processInfo() → rsbuf.ComputePlayer →
+// PlayerInfo.Encode → the PLAYER_INFO packet. (This test used to read the
+// block out of the old eager rsbuf.Renderer, a second compute path that
+// nothing on the wire read.)
 //
 // Wire layout for masks = MaskDamage(0x10)|MaskDamage2(0x400) = 0x410:
 //
 //	header:  IP2(0x410|0x80=0x490) little-endian = [0x90, 0x04]
 //	DAMAGE:  p1(3) p1(0) p1(curHP) p1(baseHP)   — written at canonical position 4 (before DAMAGE2)
-//	DAMAGE2: p1(5) p1(1) p1(curHP) p1(baseHP)   — written LAST (info.rs:402-404)
+//	DAMAGE2: p1(5) p1(1) p1(curHP) p1(baseHP)   — written LAST
 func TestDamage2ThreadsToWire_Player(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
-	// slot=1 to satisfy ComputePlayers slot≥1 guard.
 	p := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 	p.baseLevels[objtype.PlayerStatHitpoints] = 50
 	p.levels[objtype.PlayerStatHitpoints] = 50
@@ -107,70 +130,41 @@ func TestDamage2ThreadsToWire_Player(t *testing.T) {
 	// After: curHP = 50-3-5 = 42, baseHP = 50.
 
 	s.processInfo()
+	payload := infoPayload(t, p, "PLAYER_INFO", p.updatePlayers)
 
-	highDef := s.renderer.HighDefOf(1)
-	if len(highDef) == 0 {
-		t.Fatal("HighDefOf(1) is nil — ComputePlayers did not populate slot 1")
-	}
-
-	// Both mask bits must be advertised in the 2-byte IP2 header.
-	// IP2(0x490) little-endian: byte[0]=0x90, byte[1]=0x04.
-	const wantHeader0 = byte(0x90) // low byte of 0x490
-	const wantHeader1 = byte(0x04) // high byte of 0x490
-	if len(highDef) < 2 {
-		t.Fatalf("highDef too short (%d bytes) to contain 2-byte IP2 header", len(highDef))
-	}
-	if highDef[0] != wantHeader0 || highDef[1] != wantHeader1 {
-		t.Errorf("IP2 header: got [%#x %#x], want [%#x %#x] (MaskDamage|MaskDamage2|MaskBig)",
-			highDef[0], highDef[1], wantHeader0, wantHeader1)
-	}
-
-	// Exact wire layout: 2-byte header + 4-byte DAMAGE block + 4-byte DAMAGE2 block = 10 bytes.
+	// 2-byte header + 4-byte DAMAGE block + 4-byte DAMAGE2 block.
 	// curHP=42 (0x2a), baseHP=50 (0x32).
-	wantDamage := []byte{0x03, 0x00, 0x2a, 0x32}  // DAMAGE: amt=3, type=0, cur=42, base=50
-	wantDamage2 := []byte{0x05, 0x01, 0x2a, 0x32} // DAMAGE2: amt=5, type=1, cur=42, base=50
+	wantInfoBlock(t, payload, []byte{
+		0x90, 0x04, // IP2(MaskDamage|MaskDamage2|MaskBig)
+		0x03, 0x00, 0x2a, 0x32, // DAMAGE: amt=3, type=0, cur=42, base=50
+		0x05, 0x01, 0x2a, 0x32, // DAMAGE2: amt=5, type=1, cur=42, base=50
+	})
+}
 
-	const wantLen = 2 + 4 + 4 // header + DAMAGE + DAMAGE2
-	if len(highDef) != wantLen {
-		t.Fatalf("highDef length: got %d, want %d (full=%#v)", len(highDef), wantLen, highDef)
-	}
-
-	// DAMAGE block is at offset 2 (immediately after the 2-byte header).
-	if !bytes.Equal(highDef[2:6], wantDamage) {
-		t.Errorf("DAMAGE block at [2:6]: got %#v, want %#v", highDef[2:6], wantDamage)
-	}
-
-	// DAMAGE2 block is at offset 6 (strictly AFTER DAMAGE, last in payload).
-	if !bytes.Equal(highDef[6:10], wantDamage2) {
-		t.Errorf("DAMAGE2 block at [6:10]: got %#v, want %#v", highDef[6:10], wantDamage2)
-	}
-
-	// Order invariant: DAMAGE bytes must appear strictly before DAMAGE2 bytes.
-	dmgOff := bytes.Index(highDef, wantDamage)
-	dmg2Off := bytes.Index(highDef, wantDamage2)
-	if dmgOff < 0 {
-		t.Errorf("DAMAGE block %#v not found in highDef %#v", wantDamage, highDef)
-	}
-	if dmg2Off < 0 {
-		t.Errorf("DAMAGE2 block %#v not found in highDef %#v", wantDamage2, highDef)
-	}
-	if dmgOff >= 0 && dmg2Off >= 0 && dmgOff >= dmg2Off {
-		t.Errorf("DAMAGE block (off=%d) must be strictly BEFORE DAMAGE2 block (off=%d)", dmgOff, dmg2Off)
-	}
+// trackNpcs runs one whole info tick for the observer, so that the npcs
+// around it are in its tracked set and a later tick's block for them is the
+// high-definition one (the npc's own masks, nothing forced).
+func trackNpcs(t *testing.T, s *Server, observer *Player) {
+	t.Helper()
+	s.processInfo()
+	infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
+	s.processCleanup()
 }
 
 // TestDamage2ThreadsToWire_Npc pins the T13 integration property for the NPC
 // path: two Damage() calls produce BOTH NpcMaskDamage2 and NpcMaskDamage blocks
-// in the renderer's NPC high-def payload, with DAMAGE2 strictly FIRST (NPC
-// canonical order: DAMAGE2 first, info.rs:683-685).
+// in an observer's NPC_INFO, with DAMAGE2 strictly FIRST (NPC canonical order:
+// DAMAGE2 first, TS rsbuf/info.ts writeBlocks).
 //
-// Flow: entity Damage()×2 → processInfo() → s.renderer.ComputeNpcs (live
-// NpcSource adapter) → writeNpcMaskPayloads → NpcHighDefOf.
+// Flow: entity Damage()×2 → processInfo() → rsbuf.ComputeNpc →
+// NpcInfo.Encode → the NPC_INFO packet. (This test used to read the block out
+// of the old eager rsbuf.Renderer; its npc was never registered with rsbuf,
+// so it was not on the wire at all.)
 //
 // Wire layout for masks = NpcMaskDamage(0x10)|NpcMaskDamage2(0x01) = 0x11:
 //
 //	header:  p1(0x11)                            — 1-byte NPC mask header
-//	DAMAGE2: p1(5) p1(1) p1(curHP) p1(baseHP)   — written FIRST (info.rs:683-685)
+//	DAMAGE2: p1(5) p1(1) p1(curHP) p1(baseHP)   — written FIRST
 //	DAMAGE:  p1(3) p1(0) p1(curHP) p1(baseHP)   — written after DAMAGE2
 func TestDamage2ThreadsToWire_Npc(t *testing.T) {
 	s := newTestServer(t)
@@ -178,19 +172,17 @@ func TestDamage2ThreadsToWire_Npc(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	// rev-274 processInfo gate (World.ts:979-981): processInfo short-circuits
-	// on an empty world. This test drives the NPC compute pass, so it needs a
-	// player online. Place it adjacent to the NPC.
-	_ = setupInfoPlayer(t, s, 1, 3095, 3106, 0)
+	// on an empty world, and someone has to be sent the block. Place the
+	// observer adjacent to the NPC.
+	observer := setupInfoPlayer(t, s, 1, 3095, 3106, 0)
 
-	// makeInteractionNpc adds the NPC to s.npcLoop so processInfo's
-	// ComputeNpcs pass picks it up. nid=1 satisfies the ComputeNpcs nid≥1 guard.
-	n := makeInteractionNpc(t, s, 1, 3094, 3106, 0)
+	n := setupNpc(t, s, 3094, 3106, 0)
 	// Give the NPC HP so clamping is deterministic: baseHP=50, curHP=50.
 	n.baseLevels[objtype.NpcStatHitpoints] = 50
 	n.levels[objtype.NpcStatHitpoints] = 50
+	trackNpcs(t, s, observer)
 
 	// Two hits same tick: slot 0 → NpcMaskDamage, slot 1 → NpcMaskDamage2.
 	n.Damage(3, 0) // first hit: damageAmt=3, damageType=0
@@ -198,47 +190,13 @@ func TestDamage2ThreadsToWire_Npc(t *testing.T) {
 	// After: curHP = 50-3-5 = 42, baseHP = 50.
 
 	s.processInfo()
+	payload := infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
 
-	npcHighDef := s.renderer.NpcHighDefOf(1)
-	if len(npcHighDef) == 0 {
-		t.Fatal("NpcHighDefOf(1) is nil — ComputeNpcs did not populate nid 1")
-	}
-
-	// 1-byte header for masks=0x11.
-	if npcHighDef[0] != 0x11 {
-		t.Errorf("NPC mask header: got %#x, want 0x11 (NpcMaskDamage|NpcMaskDamage2)", npcHighDef[0])
-	}
-
-	// Exact wire layout: 1-byte header + 4-byte DAMAGE2 + 4-byte DAMAGE = 9 bytes.
+	// 1-byte header + 4-byte DAMAGE2 + 4-byte DAMAGE.
 	// curHP=42 (0x2a), baseHP=50 (0x32).
-	wantDamage2 := []byte{0x05, 0x01, 0x2a, 0x32} // DAMAGE2: amt=5, type=1, cur=42, base=50 — FIRST
-	wantDamage := []byte{0x03, 0x00, 0x2a, 0x32}  // DAMAGE:  amt=3, type=0, cur=42, base=50
-
-	const wantLen = 1 + 4 + 4 // header + DAMAGE2 + DAMAGE
-	if len(npcHighDef) != wantLen {
-		t.Fatalf("npcHighDef length: got %d, want %d (full=%#v)", len(npcHighDef), wantLen, npcHighDef)
-	}
-
-	// DAMAGE2 block is at offset 1 (immediately after the 1-byte header) — FIRST.
-	if !bytes.Equal(npcHighDef[1:5], wantDamage2) {
-		t.Errorf("DAMAGE2 block at [1:5]: got %#v, want %#v", npcHighDef[1:5], wantDamage2)
-	}
-
-	// DAMAGE block is at offset 5 (strictly AFTER DAMAGE2).
-	if !bytes.Equal(npcHighDef[5:9], wantDamage) {
-		t.Errorf("DAMAGE block at [5:9]: got %#v, want %#v", npcHighDef[5:9], wantDamage)
-	}
-
-	// Order invariant: DAMAGE2 bytes must appear strictly before DAMAGE bytes.
-	dmg2Off := bytes.Index(npcHighDef, wantDamage2)
-	dmgOff := bytes.Index(npcHighDef, wantDamage)
-	if dmg2Off < 0 {
-		t.Errorf("DAMAGE2 block %#v not found in npcHighDef %#v", wantDamage2, npcHighDef)
-	}
-	if dmgOff < 0 {
-		t.Errorf("DAMAGE block %#v not found in npcHighDef %#v", wantDamage, npcHighDef)
-	}
-	if dmg2Off >= 0 && dmgOff >= 0 && dmg2Off >= dmgOff {
-		t.Errorf("DAMAGE2 block (off=%d) must be strictly BEFORE DAMAGE block (off=%d) for NPC", dmg2Off, dmgOff)
-	}
+	wantInfoBlock(t, payload, []byte{
+		0x11,                   // NpcMaskDamage|NpcMaskDamage2
+		0x05, 0x01, 0x2a, 0x32, // DAMAGE2: amt=5, type=1, cur=42, base=50 — FIRST
+		0x03, 0x00, 0x2a, 0x32, // DAMAGE:  amt=3, type=0, cur=42, base=50
+	})
 }

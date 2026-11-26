@@ -5,7 +5,6 @@ import (
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/gamemap"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // Smoke tests for NAI-29 Bundle 4 Task 4.4 — ComputePlayer per-tick
@@ -19,7 +18,6 @@ func TestProcessInfo_ComputePlayerPushSmoke(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	// Reserve the matching rsbuf player slot so ComputePlayer's
@@ -54,7 +52,6 @@ func TestProcessInfo_ComputeNpcPushSmoke(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	n := newTestNpc(50)
 	if err := s.addNpc(n, -1, true); err != nil {
@@ -100,7 +97,6 @@ func TestProcessInfo_PassesRealOrientationFields(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	s.rsbuf.AddPlayer(int32(p.slot))
@@ -132,7 +128,6 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	s.rsbuf.AddPlayer(int32(p.slot))
@@ -155,15 +150,13 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 // player.reorient(), called from processPlayerReorient in the tick loop
 // (after processInteractions, before processEnergy). A player with a
 // *Loc target and cached targetX/Z + stepsTaken == 0 keeps that state
-// untouched across processInfo's rsbuf ComputePlayers pass. Uses a valid
-// slot (slot=1) and initialises s.renderer so ComputePlayers actually
-// executes rather than being short-circuited by slot<1.
+// untouched across processInfo's rsbuf ComputePlayer pass. Uses a valid
+// slot (slot=1) so ComputePlayer actually executes.
 func TestProcessInfoDoesNotReorientPlayer(t *testing.T) {
 	s := newTestServer(t)
-	s.renderer = rsbuf.NewRenderer()
 
 	// setupInfoPlayer wires slot=1, active=true, adds to s.rsbuf and
-	// s.players — ComputePlayers will execute for this slot.
+	// s.players — ComputePlayer will execute for this slot.
 	p := setupInfoPlayer(t, s, 1, 100, 100, 0)
 
 	loc := entitypkg.NewLoc(0, 105, 108, 1, 1, entitypkg.LifecycleForever, 0, 10, 0)
@@ -193,14 +186,13 @@ func TestProcessInfoDoesNotReorientPlayer(t *testing.T) {
 // (e31a8719): processInfo no longer reorients npcs — that moved to
 // Npc.turn() (reorientEntity/reorient, npc_ai.go). An NPC with a *Loc
 // target, cached targetX/Z, and stepsTaken == 0 keeps that state
-// untouched across processInfo's rsbuf ComputeNpcs pass.
+// untouched across processInfo's rsbuf ComputeNpc pass.
 func TestProcessInfoDoesNotReorientNpc(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	// rev-274 processInfo gate (World.ts:979-981): the info pass is skipped
 	// when the world is empty. This test exercises the NPC-side path, so it

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // Smoke test for NAI-29 Bundle 4 Task 4.2 — AddPlayer / RemovePlayer
@@ -114,7 +113,6 @@ func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	// rev-274 processInfo gate (World.ts:979-981): processInfo is skipped when
 	// the world is empty. This test drives the NPC compute pass, so it needs a

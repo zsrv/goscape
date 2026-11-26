@@ -271,7 +271,6 @@ func TestProcessInfoDoesNotReorientNpcWithoutTurn(t *testing.T) {
 	if err := s.gamemap.Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	s.renderer = rsbuf.NewRenderer()
 
 	// processInfo's 0-player gate (World.ts:979-981) requires a player
 	// online; use setupInfoPlayer (full 3a/3b scaffolding) so

@@ -5,7 +5,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
 // rev-274 perf gates (TS World.ts @dee467c8): when zero players are online,
@@ -17,20 +16,21 @@ import (
 
 // TestProcessInfo_ZeroPlayers_SkipsBody pins the rev-274 processInfo gate:
 // with getTotalPlayers()==0 the function returns immediately, before the
-// npc-loop ComputeNpcs push runs. processInfo no longer reorients npcs
+// npc-loop ComputeNpc push runs. processInfo no longer reorients npcs
 // (TS World.ts:1045 @4c95f87e, e31a8719 — that moved to Npc.turn()), so
-// the observable is the renderer's per-nid low-def cache: ComputeNpcs
-// always recomputes NpcLowDefOf for every npc it processes (it force-emits
-// FACE_COORD), so it stays nil iff processInfo's body never ran.
+// the observable is rsbuf's own record of the npc: ComputeNpc writes the
+// npc's coord and active flag for every npc it is handed, so they keep the
+// values AddNpc gave them (coord 0, inactive) iff processInfo's body never
+// ran. (This test used to look at the old eager rsbuf.Renderer's cache.)
 func TestProcessInfo_ZeroPlayers_SkipsBody(t *testing.T) {
 	s := newTestServer(t)
-	s.renderer = rsbuf.NewRenderer()
 
 	n := newNpcForLifecycleTest(t)
 	n.server = s
 	n.x, n.z, n.level = 3094, 3106, 0
 	n.target = nil // nid=1 (NewNpc(1, ...) inside newNpcForLifecycleTest)
 	s.npcLoop = append(s.npcLoop, n)
+	s.rsbuf.AddNpc(int32(n.nid), int32(n.typeId))
 
 	if got := s.getTotalPlayers(); got != 0 {
 		t.Fatalf("precondition: getTotalPlayers()=%d, want 0", got)
@@ -38,9 +38,9 @@ func TestProcessInfo_ZeroPlayers_SkipsBody(t *testing.T) {
 
 	s.processInfo()
 
-	if got := s.renderer.NpcLowDefOf(n.nid); got != nil {
-		t.Errorf("processInfo ran its body at 0 players (NpcLowDefOf(%d) = %v, want nil); "+
-			"the World.ts:979-981 0-player early return is missing", n.nid, got)
+	if got := s.rsbuf.NpcForTest(int32(n.nid)); got.Coord != 0 || got.Active {
+		t.Errorf("processInfo ran its body at 0 players (rsbuf npc %d: coord=%d active=%v, want 0 and false); "+
+			"the World.ts:979-981 0-player early return is missing", n.nid, got.Coord, got.Active)
 	}
 }
 
