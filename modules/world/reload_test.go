@@ -333,8 +333,11 @@ func TestReload_ClearInvsTrue_DeletesTempScopeFromPlayer(t *testing.T) {
 	if tempID < 0 {
 		t.Skip("no SCOPE_TEMP inv in real cache")
 	}
+	// The sweep walks the player loop, as TS does (`for (const player of
+	// this.playerLoop.all())`, World.ts:229 @e1dea19f) - not the slot array.
 	p := &Player{invs: map[int]*inventory.Inventory{tempID: {}}}
 	s.players[1] = p
+	s.addToLoop(p)
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
