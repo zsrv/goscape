@@ -37,8 +37,9 @@ type component struct {
 // Pack ports tools/pack/interface/PackClient.ts:packClientInterface.
 //
 // Calls packInterface (the workhorse from PackShared.ts:162-597) to
-// produce both client and server Packets, build-verify-checks the
-// client output, then saves both. compressWhole=true matches TS
+// produce both client and server Packets, checks the client output
+// against interfaceCRCMagic under reg.Verify.Build() (failing with a
+// pack.ErrVerify on a mismatch), then saves both. compressWhole=true matches TS
 // Jagfile.new(true) at PackClient.ts:8.
 //
 // modelFlags is the shared flags slice allocated by PackAll (TS PackAll.ts:38-40).
@@ -75,36 +76,12 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 	defer client.Release()
 	defer server.Release()
 
-	if err := pack.BuildVerify(client.Data, client.Length(), interfaceCRCMagic); err != nil {
-		// NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE — CONFIRMED-EXCEPTION
-		// (pack-media-compiler-12, 2026-05-28 audit closure):
-		//
-		// TS PackClient.ts:16-18 hard-throws on CRC mismatch when the
-		// TS environment's build-verify toggle is set. goscape downgrades to an
-		// informational stderr log and continues writing. The downgrade
-		// is INTENTIONAL and STRUCTURAL — not a transient defer:
-		//
-		//   1. The interfaceCRCMagic constant is a hash of TS's stored
-		//      name-id maps + script ordering. goscape's name-id maps
-		//      derive from the cache being packed (which may be stock
-		//      LostCity, a custom content tree, or a synthetic test
-		//      fixture). Any name-id divergence — by design or accident
-		//      — produces a different CRC than the TS-stored magic.
-		//   2. Aborting on mismatch would make goscape unable to pack
-		//      ANY content tree whose name-id map doesn't byte-match
-		//      LostCity's at the build that generated the magic. Custom
-		//      content trees and synthetic test fixtures are first-class
-		//      use cases in goscape's design; the log lets the operator
-		//      see the mismatch without breaking the pipeline.
-		//   3. The magic constant is retained so it CAN re-engage if
-		//      upstream pack consumers ever become TS-byte-faithful
-		//      end-to-end (an env-gate could promote the log to a throw
-		//      then), but that activation is not in scope for the
-		//      current 1:1 parity arc.
-		//
-		// Audit row pack-media-compiler-12 closed as ✅ EXCEPTION-
-		// DOCUMENTED — see docs/PORTING-CLOSED.md.
-		fmt.Fprintf(os.Stderr, "clientinterface: %v (NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE)\n", err)
+	// TS PackClient.ts:19-21 @2e3bcf43: with build verification on a
+	// mismatch throws, before either output is saved or the cache touched. The magic
+	// is a hash of the pinned content tree's interfaces; any other content
+	// packs with build verification off, as in TS.
+	if err := pack.VerifyChecksum(reg.Verify, ".if", client.Data[:client.Length()], interfaceCRCMagic); err != nil {
+		return err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(clientOut), 0o755); err != nil {

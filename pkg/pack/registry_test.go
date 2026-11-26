@@ -40,7 +40,7 @@ func TestRegistry_PackConfigsForRegistry(t *testing.T) {
 	// without error (see TestPackConfigs_NoSourceFilesReturnsNoError).
 	ClearFsCache()
 
-	reg, err := PackConfigsForRegistry(srcDir, outDir)
+	reg, err := PackConfigsForRegistry(srcDir, outDir, NoVerify())
 	if err != nil {
 		t.Fatalf("PackConfigsForRegistry: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestPackConfigs_BackwardCompat(t *testing.T) {
 	outDir := filepath.Join(tmp, "out")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 }

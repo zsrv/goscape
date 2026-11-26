@@ -2,6 +2,7 @@ package pack
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func TestPackConfigs_EndToEnd_VarnAndVars(t *testing.T) {
 	ClearFsCache()
 
 	outDir := filepath.Join(dir, "out")
-	if err := PackConfigs(dir, outDir); err != nil {
+	if err := PackConfigs(dir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +75,7 @@ func TestPackConfigs_FreshnessGateSkipsSecondRun(t *testing.T) {
 	ClearFsCache()
 
 	outDir := filepath.Join(dir, "out")
-	if err := PackConfigs(dir, outDir); err != nil {
+	if err := PackConfigs(dir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 	datPath := filepath.Join(outDir, "server", "varn.dat")
@@ -90,7 +91,7 @@ func TestPackConfigs_FreshnessGateSkipsSecondRun(t *testing.T) {
 	// Re-run — ShouldBuild should return false because varn.dat is
 	// fresher than the source files.
 	ClearFsCache()
-	if err := PackConfigs(dir, outDir); err != nil {
+	if err := PackConfigs(dir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 	info2, err := os.Stat(datPath)
@@ -106,7 +107,7 @@ func TestPackConfigs_NoSourceFilesReturnsNoError(t *testing.T) {
 	dir := t.TempDir()
 	// No scripts at all.
 	ClearFsCache()
-	if err := PackConfigs(dir, filepath.Join(dir, "out")); err != nil {
+	if err := PackConfigs(dir, filepath.Join(dir, "out"), NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 	// Freshness-gated outputs (varn, vars, enum, inv, mesanim, struct) not written;
@@ -124,7 +125,7 @@ func TestPackConfigs_PropagatesParseError(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "pack", "varn.pack"),
 		"0=npctier\n")
 	ClearFsCache()
-	err := PackConfigs(dir, filepath.Join(dir, "out"))
+	err := PackConfigs(dir, filepath.Join(dir, "out"), NoVerify())
 	if err == nil {
 		t.Fatal("want parse error, got nil")
 	}
@@ -143,7 +144,7 @@ func TestPackConfigs_VarpOnly_ProducesServerAndClientJagfile(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +174,7 @@ func TestPackConfigs_MixedVarpVarnVars(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "0=shared_a\n")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -206,7 +207,7 @@ func TestPackConfigs_NoVarpSource_ClientJagfileAlwaysWritten(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -234,7 +235,7 @@ func TestPackConfigs_VarbitEndToEnd(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "varbit.pack"), "0=run_low\n")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -274,7 +275,7 @@ func TestPackConfigs_VarbitDuplicateVarpNameRejected(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "varbit.pack"), "0=dup_name\n")
 	ClearFsCache()
 
-	err := PackConfigs(srcDir, outDir)
+	err := PackConfigs(srcDir, outDir, NoVerify())
 	if err == nil {
 		t.Fatal("want non-unique var name error for varp/varbit collision")
 	}
@@ -296,7 +297,7 @@ func TestPackConfigs_CrossDomainUniquenessRejection(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	err := PackConfigs(srcDir, outDir)
+	err := PackConfigs(srcDir, outDir, NoVerify())
 	if err == nil {
 		t.Fatal("want error for cross-domain duplicate name")
 	}
@@ -364,7 +365,7 @@ func TestPackConfigs_ParamOnly_PrimitiveDefault(t *testing.T) {
 	setupParamFixture(t, srcDir, "health_param", "int", "100", nil)
 	writeEmptyTypedPacks(t, srcDir)
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 
@@ -394,7 +395,7 @@ func TestPackConfigs_ParamWithTypedDefault(t *testing.T) {
 	// enforces the 244 invariant so a matching .npc source stub is required.
 	writeFile(t, filepath.Join(srcDir, "scripts", "stub.npc"), "[kalphite_queen]\n")
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 	// Round-trip via LoadParamTypes confirms DefaultInt=42.
@@ -422,7 +423,7 @@ func TestPackConfigs_ParamMissingTypedPackFile(t *testing.T) {
 	// (missing files are not errors), but packParamConfigs will fail when
 	// lookupParamValue cannot resolve "kalphite_queen" against the empty npcPF.
 
-	err := PackConfigs(srcDir, outDir)
+	err := PackConfigs(srcDir, outDir, NoVerify())
 	if err == nil {
 		t.Fatalf("missing npc.pack: want error, got nil")
 	}
@@ -447,7 +448,7 @@ func TestPackConfigs_ParamNoSrc_WritesEmptyOutputs(t *testing.T) {
 	// but with empty registries — pack succeeds and writes empty
 	// .dat/.idx pairs.
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 	// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: .param always runs, so
@@ -468,7 +469,7 @@ func TestPackConfigs_ParamUnknownTypedDefault(t *testing.T) {
 		writeFile(t, filepath.Join(srcDir, "pack", kind+".pack"), "")
 	}
 
-	err := PackConfigs(srcDir, outDir)
+	err := PackConfigs(srcDir, outDir, NoVerify())
 	if err == nil {
 		t.Fatalf("unknown npc default: want error, got nil")
 	}
@@ -555,7 +556,7 @@ func TestPackConfigs_TwentyConfigsLand(t *testing.T) {
 		"[h_off]\ntype=off\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 
@@ -663,7 +664,7 @@ func TestPackConfigsModelFlagsPlumbing_SharedBackingArray(t *testing.T) {
 	modelFlags := make([]int, 10)
 	modelFlags[5] = 0x1 // sentinel; T5 must not overwrite it
 
-	reg := &Registry{SrcDir: srcDir}
+	reg := &Registry{SrcDir: srcDir, Verify: NoVerify()}
 	if err := packConfigsCoreWithModelFlags(srcDir, outDir, reg, modelFlags, nil); err != nil {
 		t.Fatalf("packConfigsCoreWithModelFlags: %v", err)
 	}
@@ -718,7 +719,9 @@ func TestPackConfigs_OrphanPackNameRejected(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	err := PackConfigs(srcDir, outDir)
+	// BUILD_VERIFY on (the fixture keeps a.varp directly under scripts/, so
+	// BUILD_VERIFY_FOLDER is off).
+	err := PackConfigs(srcDir, outDir, Verify{SkipFolder: true})
 	if err == nil {
 		t.Fatal("want error for orphan pack name, got nil")
 	}
@@ -727,6 +730,19 @@ func TestPackConfigs_OrphanPackNameRejected(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "ghost_varp") {
 		t.Errorf("error should name the orphan entry; got: %v", err)
+	}
+	if !errors.Is(err, ErrVerify) {
+		t.Errorf("err = %v, want an ErrVerify", err)
+	}
+
+	// TS PackFile.ts:119 @2e3bcf43 gates the throw on Environment.BUILD_VERIFY:
+	// with it off the orphan stays in the pack file and the pack goes through.
+	ClearFsCache()
+	if err := PackConfigs(srcDir, t.TempDir(), Verify{SkipBuild: true, SkipFolder: true}); err != nil {
+		t.Fatalf("BUILD_VERIFY off: PackConfigs = %v, want nil", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", "varp.pack")); string(got) != "0=real_varp\n1=ghost_varp\n" {
+		t.Errorf("varp.pack = %q, want the orphan kept", got)
 	}
 }
 
@@ -749,7 +765,17 @@ func TestPackConfigs_OrphanNonTransmittedAccepted(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	// The acceptance is the `transmitted` gate, not BUILD_VERIFY being off:
+	// with BUILD_VERIFY ON the pack-id pass (TS revalidatePack) lets the
+	// orphan through. (A full PackConfigs of made-up content would stop at
+	// the first checksum under BUILD_VERIFY, so the pass is run on its own.)
+	reg := &Registry{SrcDir: srcDir, Verify: Verify{SkipFolder: true}}
+	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
+		t.Fatalf("orphan in non-transmitted varn.pack must not error at 254 (BUILD_VERIFY on); got: %v", err)
+	}
+
+	ClearFsCache()
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("orphan in non-transmitted varn.pack must not error at 254; got: %v", err)
 	}
 }
@@ -785,7 +811,7 @@ func TestPackConfigsConfigJagCacheWrite(t *testing.T) {
 	cache := filestream.New(cacheDir, true, false)
 	defer cache.Close()
 
-	reg := &Registry{SrcDir: srcDir}
+	reg := &Registry{SrcDir: srcDir, Verify: NoVerify()}
 	if _, err := reg.EnsureModel(); err != nil {
 		t.Fatalf("EnsureModel: %v", err)
 	}
@@ -867,6 +893,7 @@ func TestSyncConfigPackNames_RegistersMissingNonTransmitted(t *testing.T) {
 	pf := &PackFile{
 		Type:     "param",
 		SrcDir:   srcDir,
+		Verify:   Verify{SkipFolder: true}, // a.param sits directly under scripts/
 		Pack:     map[int]string{},
 		Names:    map[string]struct{}{},
 		NameToID: map[string]int{},
@@ -917,7 +944,7 @@ func TestSyncConfigPackNames_DeterministicAcrossRuns(t *testing.T) {
 		writeScript(t, filepath.Join(srcDir, "scripts"), "a.param", body)
 		ClearFsCache()
 		pf := &PackFile{
-			Type: "param", SrcDir: srcDir,
+			Type: "param", SrcDir: srcDir, Verify: Verify{SkipFolder: true},
 			Pack: map[int]string{}, Names: map[string]struct{}{}, NameToID: map[string]int{},
 		}
 		if err := syncConfigPackNames(srcDir, pf, cfgs, ".param", false); err != nil {
@@ -955,7 +982,7 @@ func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 
 	// The index knows coins but not bronze_dagger.
 	pf := &PackFile{
-		Type: "obj", SrcDir: srcDir,
+		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // BUILD_VERIFY on
 		Pack:     map[int]string{0: "coins"},
 		Names:    map[string]struct{}{"coins": {}},
 		NameToID: map[string]int{"coins": 0},
@@ -986,7 +1013,7 @@ func TestSyncConfigPackNames_MissingTransmittedExemptsCert(t *testing.T) {
 	ClearFsCache()
 
 	pf := &PackFile{
-		Type: "obj", SrcDir: srcDir,
+		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // BUILD_VERIFY on
 		Pack:     map[int]string{0: "coins"},
 		Names:    map[string]struct{}{"coins": {}},
 		NameToID: map[string]int{"coins": 0},
@@ -1045,7 +1072,7 @@ func TestGenerateConfigPackIndexes_RunsAheadOfPacking(t *testing.T) {
 	writeScript(t, scripts, "a.param", "[pyre_level]\ntype=int\n")
 	ClearFsCache()
 
-	reg := &Registry{SrcDir: srcDir}
+	reg := &Registry{SrcDir: srcDir, Verify: Verify{SkipFolder: true}}
 	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
 		t.Fatalf("generateConfigPackIndexes: %v", err)
 	}
@@ -1116,7 +1143,7 @@ func TestPackConfigs_CategoryPackRebuildDropsStaleEntries(t *testing.T) {
 	}
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 

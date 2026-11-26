@@ -22,7 +22,7 @@ func TestCrawlConfigNamesReturnsHeadersInOrder(t *testing.T) {
 	scripts := filepath.Join(srcDir, "scripts")
 	writeScript(t, scripts, "a.obj", "[coins]\nmodel=c\n[bronze_dagger]\nmodel=bd")
 	ClearFsCache()
-	got, err := CrawlConfigNames(srcDir, ".obj", false)
+	got, err := CrawlConfigNames(srcDir, ".obj", false, Verify{SkipFolder: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCrawlConfigNamesDedups(t *testing.T) {
 	writeScript(t, scripts, "a.obj", "[coins]\nmodel=a")
 	writeScript(t, scripts, "b.obj", "[coins]\nmodel=b\n[oak_log]\nmodel=o")
 	ClearFsCache()
-	got, err := CrawlConfigNames(srcDir, ".obj", false)
+	got, err := CrawlConfigNames(srcDir, ".obj", false, Verify{SkipFolder: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestCrawlConfigNamesSkipsEngineRs2(t *testing.T) {
 	writeScript(t, scripts, "engine.rs2", "[command_signature]\nfoo=bar")
 	writeScript(t, scripts, "real.rs2", "[real_proc]\nfoo=bar")
 	ClearFsCache()
-	got, err := CrawlConfigNames(srcDir, ".rs2", false)
+	got, err := CrawlConfigNames(srcDir, ".rs2", false, Verify{SkipFolder: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestCrawlConfigNamesIncludeBrackets(t *testing.T) {
 	scripts := filepath.Join(srcDir, "scripts")
 	writeScript(t, scripts, "a.obj", "[coins]\nmodel=c")
 	ClearFsCache()
-	got, err := CrawlConfigNames(srcDir, ".obj", true)
+	got, err := CrawlConfigNames(srcDir, ".obj", true, Verify{SkipFolder: true})
 	if err != nil {
 		t.Fatal(err)
 	}

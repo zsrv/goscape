@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/packall"
 )
 
@@ -38,7 +39,7 @@ func TestRunCompile_HappyPath_Check(t *testing.T) {
 	rawDir := filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
 	seedWorldmapJagStub(t, dir) // 254: keep the packMaps worldmap gate closed
-	if err := packall.PackAll(dir, dir, dir, rawDir); err != nil {
+	if err := packall.PackAll(dir, dir, dir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll seed: %v", err)
 	}
 
@@ -66,7 +67,7 @@ func TestRunCompile_SourceError(t *testing.T) {
 	rawDir := filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
 	seedWorldmapJagStub(t, dir) // 254: keep the packMaps worldmap gate closed
-	if err := packall.PackAll(dir, dir, dir, rawDir); err != nil {
+	if err := packall.PackAll(dir, dir, dir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll seed: %v", err)
 	}
 	// Overwrite helper.rs2 with a clearly-broken source (unknown

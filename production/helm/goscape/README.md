@@ -8,7 +8,10 @@ Installed **once per role**, selected by `deploymentMode`.
 - Kubernetes + Helm v3.
 - A goscape image with the packed game cache baked in at
   `/usr/share/goscape/pack`. Build it with the repo's `cmd/goscape/Dockerfile`
-  after placing the source content at `data/src` (see repo `make pack`).
+  after placing the source content at `data/src` (see repo `make pack`). The
+  pack step verifies the content against the checksums pinned for the
+  reference Content tree, as Engine-TS does; for any other content build with
+  `PACK_FLAGS=--verify=false`.
 
 ## Deployment modes
 

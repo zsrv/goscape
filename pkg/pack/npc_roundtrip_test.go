@@ -32,7 +32,7 @@ func TestPackNpcRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.loc"), "[table]\n")
 
 	ClearFsCache()
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 

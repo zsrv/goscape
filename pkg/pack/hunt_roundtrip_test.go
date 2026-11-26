@@ -17,7 +17,7 @@ func TestPackConfigs_HuntRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "hunt.pack"), "0=h_test\n")
 	writeAllOtherEmptyPacks_NAI198(t, srcDir, "hunt")
 
-	if err := PackConfigs(srcDir, outDir); err != nil {
+	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatal(err)
 	}
 
