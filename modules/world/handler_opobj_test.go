@@ -10,6 +10,7 @@ import (
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
+	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -112,23 +113,22 @@ func TestHandleOpObj1SetsInteraction(t *testing.T) {
 // dropping an item, the dropper must be able to pick it up immediately during
 // the private (unrevealed) window — not only once the reveal timer expires.
 //
-// Private drops store ReceiverID = the dropper's UID (the drop path uses
-// s.Self.UID(), the zone-visibility filter uses p.uid, reveal uses
-// LookupPlayerByUID). The take handler must therefore query GetObj with p.uid,
-// NOT p.pid. With p.pid, the dropper's own private obj never matches (uid !=
-// slot) until reveal flips ReceiverID to PublicReceiver — exactly the bug.
-// Mirrors TS: drop uses player.hash64, take uses player.hash64 (both sides
-// identical by construction).
+// Private drops store ReceiverID = the dropper's hash64, and the take
+// handler asks for the obj with the same key: TS `World.getObj(x, z,
+// player.level, objId, player.hash64)` (OpObjHandler.ts:29 @3c16994c). NOT
+// the slot and NOT the session uid — with either, the dropper's own private
+// obj would not match (or would stop matching after a relog) until reveal
+// flips ReceiverID to PublicReceiver.
 func TestHandleOpObj_DropperCanTakeOwnPrivateObj(t *testing.T) {
 	_, p, obj, _ := makeOpObjFixture(t)
 
-	// Production-shaped distinction: slot is a small index, uid is a
-	// composeUID hash. If the handler used p.pid the lookup would miss.
+	// Three different numbers: the slot, the session uid and the hash64.
 	p.pid = 1
-	p.uid = 0x4F3A0001 // composeUID-shaped, deliberately != slot
+	p.username37 = util.ToBase37("dropper")
+	p.uid = composeUID(p.username37, p.pid)
 
 	// Make the obj a PRIVATE drop owned by this player, still unrevealed.
-	obj.ReceiverID = p.uid
+	obj.ReceiverID = p.Hash64()
 	obj.Reveal = entitypkg.ObjReveal
 
 	if err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {

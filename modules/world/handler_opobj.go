@@ -61,7 +61,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 
 	// Gate 4: obj missing — no UnsetMapFlag, just moveClickRequest + clearPendingAction.
 	// TS OpObjHandler.ts:29-34 (244).
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		p.moveClickRequest = false
 		p.ClearPendingAction()
@@ -176,7 +176,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	}
 
 	// Gate 5: obj missing — clearPendingAction. TS OpObjTHandler.ts:36-41 (244).
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
@@ -288,7 +288,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	}
 
 	// Gate 7: obj missing — clearPendingAction. TS OpObjUHandler.ts:52-57 (244).
-	obj := s.GetObj(p.level, x, z, objId, p.uid)
+	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()

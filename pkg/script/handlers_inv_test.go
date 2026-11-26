@@ -235,7 +235,9 @@ func runInvOpWithWorld(t *testing.T, op Opcode, intInputs []int, lookup InvLooku
 		StringOperands:   []string{"", ""},
 		InstructionCount: 2,
 	}
-	mp := &mockPlayer{}
+	// A hash64 that differs from the uid: a floor drop made by the op must
+	// name the former as its receiver (TS `player.hash64`).
+	mp := &mockPlayer{uidValue: invOpTestUID, hash64Value: invOpTestHash64}
 	state := Init(sf, mp, false, nil, nil)
 	state.Pointers |= PtrActivePlayer
 	state.Inv = lookup
@@ -249,6 +251,12 @@ func runInvOpWithWorld(t *testing.T, op Opcode, intInputs []int, lookup InvLooku
 	}
 	return state
 }
+
+// The identity of the player runInvOpWithWorld runs an op as.
+const (
+	invOpTestUID    = 54321
+	invOpTestHash64 = 12345
+)
 
 // -- Reads --
 
@@ -528,6 +536,10 @@ func TestInvMoveItem_OverflowDropsToFloor(t *testing.T) {
 	if got := w.addedCalls[0]; got.typeID != testObjCoin || got.count != 30 || got.duration != 200 {
 		t.Errorf("AddObj: got %+v, want {typeID:%d count:30 duration:200}", got, testObjCoin)
 	}
+	// TS InvOps.ts:529-532 @3c16994c: World.addObj(..., player.hash64, 200).
+	if got := w.addedCalls[0].receiverID; got != invOpTestHash64 {
+		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
+	}
 }
 
 // TestInvMoveFromSlot_OverflowDropsToFloor pins H8: the whole source slot is
@@ -555,6 +567,10 @@ func TestInvMoveFromSlot_OverflowDropsToFloor(t *testing.T) {
 	}
 	if got := w.addedCalls[0]; got.typeID != testObjCoin || got.count != 15 || got.duration != 200 {
 		t.Errorf("AddObj: got %+v, want {typeID:%d count:15 duration:200}", got, testObjCoin)
+	}
+	// TS InvOps.ts:344-347 @3c16994c: World.addObj(..., player.hash64, 200).
+	if got := w.addedCalls[0].receiverID; got != invOpTestHash64 {
+		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
 }
 
@@ -756,7 +772,7 @@ func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 // production-realistic uid shapes.
 func TestInvTransmitSourceTracksActivePlayerUID(t *testing.T) {
 	const wantUID = 0xDEADBEE
-	mp := &mockPlayer{uidValue: wantUID}
+	mp := &mockPlayer{uidValue: wantUID, hash64Value: 0x1234567} // TS passes the uid here, not hash64 (InvOps.ts:654 @3c16994c)
 
 	sf := &ScriptFile{
 		Name: "inv_transmit_uid_track",
@@ -1073,7 +1089,7 @@ func TestHandleInvDropSlotHappyPath(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
 
@@ -1108,7 +1124,7 @@ func TestHandleInvDropSlotHappyPath(t *testing.T) {
 		t.Errorf("AddObj typeID: got %d, want 1511", got)
 	}
 	if got := w.addedCalls[0].receiverID; got != 12345 {
-		t.Errorf("AddObj receiverID: got %d, want 12345 (player UID)", got)
+		t.Errorf("AddObj receiverID: got %d, want 12345 (player hash64, not the uid 54321)", got)
 	}
 	if got := w.addedCalls[0].count; got != 1 {
 		t.Errorf("AddObj count: got %d, want 1", got)
@@ -1121,7 +1137,7 @@ func TestHandleInvDropSlotHappyPath(t *testing.T) {
 func TestHandleInvDropSlotEmptySlotErrors(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	s.World = newFakeWorldMembers()
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
 
@@ -1150,7 +1166,7 @@ func TestHandleInvDropSlotEmptySlotErrors(t *testing.T) {
 func TestHandleInvDropSlotProtectedRequired(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	s.World = newFakeWorldMembers()
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// not protected — protect gate must fire (Pointers zero-value lacks PtrProtectedActivePlayer)
 
@@ -1180,7 +1196,7 @@ func TestHandleInvDropSlotSharedScopeBypassesProtect(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	// not protected — protect gate must fire (Pointers zero-value lacks PtrProtectedActivePlayer)
 
@@ -1218,7 +1234,7 @@ func TestHandleInvDropSlotSetsActiveObjAndPointer(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
 
@@ -1277,7 +1293,8 @@ func newInvAddOverflowState(t *testing.T) (*ScriptState, *fakeWorldAddObj, *inve
 	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{testInvMain: inv}}
 
 	s.Self = &mockPlayer{
-		uidValue:    12345,
+		uidValue:    54321,
+		hash64Value: 12345,
 		coordPacked: coordgrid.PackCoord(0, 3200, 3200),
 		x:           3200,
 		z:           3200,
@@ -1398,10 +1415,10 @@ func TestInvAdd_OverflowDropUsesPlayerCoord(t *testing.T) {
 	}
 }
 
-// (6) Overflow drop receiverID is the player's UID.
-func TestInvAdd_OverflowDropReceiverIsPlayerUID(t *testing.T) {
+// (6) Overflow drop receiverID is the player's hash64.
+func TestInvAdd_OverflowDropReceiverIsPlayerHash64(t *testing.T) {
 	s, w, inv := newInvAddOverflowState(t)
-	s.Self.(*mockPlayer).uidValue = 99999
+	s.Self.(*mockPlayer).hash64Value = 99999
 	for i := range 28 {
 		inv.Items[i] = &inventory.Item{Id: testObjSword, Count: 1}
 	}
@@ -1970,6 +1987,10 @@ func TestInvMoveItemCert_OverflowDropsToWorld(t *testing.T) {
 		t.Errorf("AddObj args: got typeID=%d count=%d duration=%d, want typeID=%d count=10 duration=200",
 			got.typeID, got.count, got.duration, testObjCoin)
 	}
+	// TS InvOps.ts:568 @3c16994c: World.addObj(..., player.hash64, 200).
+	if got.receiverID != invOpTestHash64 {
+		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got.receiverID, invOpTestHash64)
+	}
 }
 
 func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
@@ -2033,6 +2054,10 @@ func TestInvDropItem_StackableSpawnsSingleStackedObj(t *testing.T) {
 	}
 	if world.addedCalls[0].count != 100 {
 		t.Errorf("AddObj count: got %d, want 100 (single stacked)", world.addedCalls[0].count)
+	}
+	// TS InvOps.ts:184 @3c16994c: World.addObj(floorObj, player.hash64, duration).
+	if got := world.addedCalls[0].receiverID; got != invOpTestHash64 {
+		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
 }
 
@@ -2193,8 +2218,8 @@ func (m *twoPlayerInvLookup) Get(p ActivePlayer, typeID int) *inventory.Inventor
 // their own main + bank inventories. Inventories are seeded as fresh
 // (capacity 28 main, 100 bank).
 func newTwoPlayerInvFixture() (*twoPlayerInvLookup, *mockPlayer, *mockPlayer) {
-	self := &mockPlayer{username: "Self", uidValue: 1, x: 100, z: 100}
-	self2 := &mockPlayer{username: "Self2", uidValue: 2, x: 200, z: 200}
+	self := &mockPlayer{username: "Self", uidValue: 1, hash64Value: 101, x: 100, z: 100}
+	self2 := &mockPlayer{username: "Self2", uidValue: 2, hash64Value: 102, x: 200, z: 200}
 	selfMain := inventory.New(testInvMain, 28, inventory.StackNormal)
 	selfBank := inventory.New(testInvBank, 100, inventory.StackAlways)
 	self2Main := inventory.New(testInvMain, 28, inventory.StackNormal)
@@ -2329,6 +2354,10 @@ func TestBothMoveInv_Overflow_StackableDropsSingleStack(t *testing.T) {
 	}
 	if call.duration != 200 {
 		t.Errorf("AddObj duration: got %d, want 200 (TS InvOps.ts:430)", call.duration)
+	}
+	// TS InvOps.ts:431 @3c16994c: World.addObj(..., toPlayer.hash64, 200).
+	if call.receiverID != self2.Hash64() || call.receiverID == self2.UID() {
+		t.Errorf("AddObj receiverID: got %d, want %d (toPlayer's hash64, not its uid %d)", call.receiverID, self2.Hash64(), self2.UID())
 	}
 }
 
@@ -2654,7 +2683,8 @@ func makeDropItemDelayedState(t *testing.T, protect bool, scope int, count int) 
 	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{testInvMain: inv}}
 
 	s.Self = &mockPlayer{
-		uidValue:    12345,
+		uidValue:    54321,
+		hash64Value: 12345,
 		coordPacked: coordgrid.PackCoord(0, 3200, 3200),
 		x:           3200,
 		z:           3200,
@@ -2731,8 +2761,8 @@ func TestInvDropItemDelayed_HappyPath_EnqueueArgs(t *testing.T) {
 	if c.delay != wantDelay {
 		t.Errorf("enqueue delay: got %d, want %d", c.delay, wantDelay)
 	}
-	if c.receiverID != s.Self.UID() {
-		t.Errorf("enqueue receiverID: got %d, want %d (Self.UID)", c.receiverID, s.Self.UID())
+	if c.receiverID != s.Self.Hash64() {
+		t.Errorf("enqueue receiverID: got %d, want %d (Self.Hash64)", c.receiverID, s.Self.Hash64())
 	}
 	// TS-asymmetry vs INV_DROPITEM: ActiveObj NOT set (obj does not yet exist).
 	if s.ActiveObj != nil {
@@ -3180,7 +3210,7 @@ func TestInvAllStockInvalidType(t *testing.T) {
 // happy path so OBJ_TAKEITEM (NAI-153 T4) can rely on the shared impl.
 func TestPerformInvAdd_DirectCall(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
-	s.Self = &mockPlayer{uidValue: 12345}
+	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
 	s.Pointers |= PtrActivePlayer
 
 	mc := newTestInvConfigs()
@@ -3251,7 +3281,7 @@ func TestNAI115D1Retirement_InvDropSlotScopePermEmitsWealthEvent(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	mp := &mockPlayer{uidValue: 99}
+	mp := &mockPlayer{uidValue: 1099, hash64Value: 99}
 	s.Self = mp
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
@@ -3304,7 +3334,7 @@ func TestNAI115D1Retirement_InvDropSlotScopeTempNoWealthEvent(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	mp := &mockPlayer{uidValue: 99}
+	mp := &mockPlayer{uidValue: 1099, hash64Value: 99}
 	s.Self = mp
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
@@ -3418,8 +3448,8 @@ func newBothDropState(operand int32, self, self2 *mockPlayer, mc *mockConfigs, l
 // removed: 244 stops the drop entirely after invDel for untradeables).
 func TestHandleBothDropSlot_PrimaryFromSelf_Untradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3445,11 +3475,11 @@ func TestHandleBothDropSlot_PrimaryFromSelf_Untradeable(t *testing.T) {
 }
 
 // TestHandleBothDropSlot_PrimaryFromSelf_Tradeable: tradeable obj →
-// addObj.receiverID = toPlayer (self2) UID.
+// addObj.receiverID = toPlayer (self2) hash64.
 func TestHandleBothDropSlot_PrimaryFromSelf_Tradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3470,9 +3500,9 @@ func TestHandleBothDropSlot_PrimaryFromSelf_Tradeable(t *testing.T) {
 	if len(world.addedCalls) != 1 {
 		t.Fatalf("addObj: got %d, want 1", len(world.addedCalls))
 	}
-	// Tradeable: receiver = toPlayer (self2) UID
+	// Tradeable: receiver = toPlayer (self2) hash64
 	if world.addedCalls[0].receiverID != 22 {
-		t.Errorf("tradeable receiver: got %d, want 22 (self2.UID)", world.addedCalls[0].receiverID)
+		t.Errorf("tradeable receiver: got %d, want 22 (self2.Hash64)", world.addedCalls[0].receiverID)
 	}
 }
 
@@ -3482,8 +3512,8 @@ func TestHandleBothDropSlot_PrimaryFromSelf_Tradeable(t *testing.T) {
 // asserted receiverID=self2.UID (225 behaviour, now removed).
 func TestHandleBothDropSlot_SecondaryFromSelf2_Untradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3509,11 +3539,11 @@ func TestHandleBothDropSlot_SecondaryFromSelf2_Untradeable(t *testing.T) {
 }
 
 // TestHandleBothDropSlot_SecondaryFromSelf2_Tradeable: secondary=1,
-// tradeable → receiver = toPlayer (self) UID.
+// tradeable → receiver = toPlayer (self) hash64.
 func TestHandleBothDropSlot_SecondaryFromSelf2_Tradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3535,9 +3565,9 @@ func TestHandleBothDropSlot_SecondaryFromSelf2_Tradeable(t *testing.T) {
 	if len(world.addedCalls) != 1 {
 		t.Fatalf("addObj: got %d, want 1", len(world.addedCalls))
 	}
-	// tradeable: receiver = toPlayer (self) UID
+	// tradeable: receiver = toPlayer (self) hash64
 	if world.addedCalls[0].receiverID != 11 {
-		t.Errorf("secondary tradeable receiver: got %d, want 11 (self.UID)", world.addedCalls[0].receiverID)
+		t.Errorf("secondary tradeable receiver: got %d, want 11 (self.Hash64)", world.addedCalls[0].receiverID)
 	}
 }
 
@@ -3547,8 +3577,8 @@ func TestHandleBothDropSlot_SecondaryFromSelf2_Tradeable(t *testing.T) {
 // uses a zero-value self2 so RecipientSession="" and RecipientID=0.
 func TestHandleBothDropSlot_ScopePerm_EmitsPVPWealthEvent(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3585,8 +3615,8 @@ func TestHandleBothDropSlot_ScopePerm_EmitsPVPWealthEvent(t *testing.T) {
 // no wealth event emitted.
 func TestHandleBothDropSlot_ScopeNormal_NoWealthEvent(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3612,7 +3642,7 @@ func TestHandleBothDropSlot_ScopeNormal_NoWealthEvent(t *testing.T) {
 // TestHandleBothDropSlot_NullToPlayer: Self2 absent → error.
 func TestHandleBothDropSlot_NullToPlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	sf := &ScriptFile{
 		Name:             "test_BOTH_DROPSLOT",
 		Opcodes:          []Opcode{OpBothDropSlot, OpReturn},
@@ -3642,8 +3672,8 @@ func TestHandleBothDropSlot_NullToPlayer(t *testing.T) {
 // TestHandleBothDropSlot_EmptySlot: slot has no item → error "$slot is empty".
 func TestHandleBothDropSlot_EmptySlot(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3671,8 +3701,8 @@ func TestHandleBothDropSlot_EmptySlot(t *testing.T) {
 // scope!=SHARED, no PtrProtectedActivePlayer → error.
 func TestHandleBothDropSlot_ProtectedGate_PrimaryMissing(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3712,8 +3742,8 @@ func TestHandleBothDropSlot_ProtectedGate_PrimaryMissing(t *testing.T) {
 // inv.protect=true, no PtrProtectedActivePlayer2 → error.
 func TestHandleBothDropSlot_ProtectedGate_SecondaryMissing(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3781,8 +3811,8 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 // AddObj call. Pins spec §5.4 #10.
 func TestHandleBothDropSlot_InvDelZero(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -3828,7 +3858,7 @@ func newInvDropAllState(operand int32, self *mockPlayer, mc *mockConfigs, inv *i
 // TestHandleInvDropAll_EmptyInv: all slots nil → no addObj, no wealth event.
 func TestHandleInvDropAll_EmptyInv(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	inv := inventory.New(5, 28, inventory.StackNormal) // all nil slots
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
 
@@ -3854,7 +3884,7 @@ func TestHandleInvDropAll_EmptyInv(t *testing.T) {
 // Prior to rev-244 this expected 3 AddObj calls (225 behaviour, now removed).
 func TestHandleInvDropAll_MixedSlots_ScopeNormal(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	inv := inventory.New(5, 28, inventory.StackNormal)
 	inv.Set(0, &inventory.Item{Id: 10, Count: 2}) // untradeable
 	inv.Set(1, &inventory.Item{Id: 20, Count: 3}) // tradeable
@@ -3888,7 +3918,7 @@ func TestHandleInvDropAll_MixedSlots_ScopeNormal(t *testing.T) {
 // with the untradeable having receiverID=self.UID (225 behaviour, now removed).
 func TestHandleInvDropAll_TradeableSplit(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	inv := inventory.New(5, 28, inventory.StackNormal)
 	inv.Set(0, &inventory.Item{Id: 10, Count: 1}) // untradeable
 	inv.Set(1, &inventory.Item{Id: 20, Count: 1}) // tradeable
@@ -3924,7 +3954,7 @@ func TestHandleInvDropAll_TradeableSplit(t *testing.T) {
 // Prior to rev-244 this expected 3 AddObj calls (225 behaviour, now removed).
 func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	inv := inventory.New(6, 28, inventory.StackNormal)
 	inv.Set(0, &inventory.Item{Id: 10, Count: 3}) // cost=100 → 300 (untradeable)
 	inv.Set(1, &inventory.Item{Id: 20, Count: 2}) // cost=50  → 100 (tradeable)
@@ -4015,7 +4045,7 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 func TestHandleInvDropSlot_StockObjRetainsPlaceholder(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	s.World = newFakeWorldMembers()
-	s.Self = &mockPlayer{uidValue: 99}
+	s.Self = &mockPlayer{uidValue: 1099, hash64Value: 99}
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
 
@@ -4058,7 +4088,7 @@ func TestNAI162Probe_InvDropSlot_FiresUnderNodeDebug(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	mp := &mockPlayer{uidValue: 99}
+	mp := &mockPlayer{uidValue: 1099, hash64Value: 99}
 	s.Self = mp
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
@@ -4121,7 +4151,7 @@ func TestNAI162Probe_InvDropSlot_SuppressedWhenNodeDebugFalse(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	w := newFakeWorldMembers()
 	s.World = w
-	mp := &mockPlayer{uidValue: 99}
+	mp := &mockPlayer{uidValue: 1099, hash64Value: 99}
 	s.Self = mp
 	s.Pointers |= PtrActivePlayer
 	s.Pointers |= PtrProtectedActivePlayer
@@ -4188,7 +4218,8 @@ func runInvOpProtectSlot1(t *testing.T, op Opcode, intInputs []int, protectFlags
 		InstructionCount: 2,
 	}
 	mp := &mockPlayer{
-		uidValue:    12345,
+		uidValue:    54321,
+		hash64Value: 12345,
 		coordPacked: coordgrid.PackCoord(0, 3200, 3200),
 		x:           3200,
 		z:           3200,
@@ -4320,7 +4351,8 @@ func TestInvWriteOpcodes_ProtectGate_BadOperand_Errors(t *testing.T) {
 				InstructionCount: 2,
 			}
 			mp := &mockPlayer{
-				uidValue:    12345,
+				uidValue:    54321,
+				hash64Value: 12345,
 				coordPacked: coordgrid.PackCoord(0, 3200, 3200),
 				x:           3200,
 				z:           3200,
@@ -4443,8 +4475,8 @@ func TestTradeEmitsWealthEvent(t *testing.T) {
 // old 225 fromPlayer-receiver behaviour); the inv slot IS cleared by invDel.
 func TestBothDropSlot_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -4477,8 +4509,8 @@ func TestBothDropSlot_UntradeableStops244(t *testing.T) {
 // where fromPlayer=Self2. TS InvOps.ts:722-724 applies regardless of operand.
 func TestBothDropSlot_SecondaryFromSelf2_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
-	self2 := &mockPlayer{uidValue: 22}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
+	self2 := &mockPlayer{uidValue: 1022, hash64Value: 22}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -4515,7 +4547,7 @@ func TestBothDropSlot_SecondaryFromSelf2_UntradeableStops244(t *testing.T) {
 // call (for the tradeable, with NO_RECEIVER=-1), and both slots cleared.
 func TestInvDropAll_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	inv := inventory.New(5, 28, inventory.StackNormal)
 	inv.Set(0, &inventory.Item{Id: 10, Count: 1}) // untradeable
 	inv.Set(1, &inventory.Item{Id: 20, Count: 1}) // tradeable
@@ -4559,7 +4591,7 @@ func TestBothDropSlot_WealthRecipientRekey244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	// Use tradeable obj in SCOPE_PERM inv so the wealth event fires.
 	// obj 20 is tradeable, inv 6 is SCOPE_PERM.
-	self := &mockPlayer{uidValue: 11}
+	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
 	self2 := &mockPlayer{uidValue: 22, accountIDValue: 42, recipientSessionValue: "disconnected"}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self

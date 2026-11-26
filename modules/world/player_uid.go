@@ -11,6 +11,11 @@ package world
 // session. Goscape masks pid to 11 bits defensively (TS pid is ≤2047
 // by construction); username37 is masked to 21 bits matching TS.
 //
+// The uid is a session identity: TS reads it for the UID script opcode,
+// p_finduid / World.getPlayerByUid, and inv listeners (INV_TRANSMIT). It is
+// NOT who a private ground obj or a hero-point entry belongs to — those are
+// keyed by hash64 (Player.Hash64), which survives a relog into another slot.
+//
 // Single source of truth for the formula. Production callers:
 // Server.addPlayer. Test callers: newInvListenerTestPlayer (and any
 // future test fixture that needs a deterministic per-player uid).

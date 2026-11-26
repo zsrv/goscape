@@ -203,14 +203,14 @@ func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int
 //     target's current type — catches a mid-interaction morph),
 //  3. the polymorphic target.isValid(hash64): Npc → !dead && !delayed
 //     (TS Npc.isValid), Obj → private-reveal + count keyed on this player's
-//     UID (TS Obj.isValid(hash64); hash64 → composeUID per NAI-153-D2),
+//     hash64 (TS Obj.isValid(hash64)),
 //     else the intrinsic Entity.isValid (Player loggingOut/visibility,
 //     Loc/other isActive).
 //
 // Gate 2 reads p.targetSubject.typ, snapshotted by SetInteraction. This is
 // the player counterpart of (*Npc).validateTarget (npc_interaction.go);
 // the player path additionally honours the obj reveal hash64 because, unlike
-// an NPC, a player is an observer with a UID. interaction-1.
+// an NPC, a player is an observer with a hash64. interaction-1.
 func (p *Player) validateTarget() bool {
 	if p.target == nil {
 		return false
@@ -249,7 +249,7 @@ func (p *Player) targetIsValid(target entity) bool {
 		return !t.dead && !t.delayed
 	case *entitypkg.Obj:
 		// TS Obj.isValid(hash64) (Obj.ts:52-62): private-reveal + count.
-		return t.IsValidFor(p.UID())
+		return t.IsValidFor(p.Hash64())
 	default:
 		// Player → !loggingOut && visibility==DEFAULT && isActive;
 		// Loc/other → intrinsic isActive (TS Entity.isValid base).
