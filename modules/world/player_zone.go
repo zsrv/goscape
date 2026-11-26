@@ -81,27 +81,44 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 	}
 }
 
-// writePartialFollows iterates the zone's per-tick Follows events, filtered
-// by recipient, emitting a PartialFollows header once (if any match) then
-// each event as its own top-level zone-nested packet.
+// writePartialFollows sends this tick's Follows events of the zone to the
+// player, each as its own top-level packet behind one
+// UpdateZonePartialFollows. TS Zone.writePartialFollows (Zone.ts:183-194
+// @9aadcec4):
 //
-// Recipient filter compares e.ReceiverID against p.uid, matching TS
-// Engine-TS Zone.ts:190 (event.receiver64 vs player.hash64). PublicReceiver
+//	if (this.events.size === 0) {
+//	    return;
+//	}
+//	player.write(new UpdateZonePartialFollows(this.x, this.z, player.originX, player.originZ));
+//	for (const event of this.follows()) {
+//	    if (event.receiver64 !== Obj.NO_RECEIVER && event.receiver64 !== player.hash64) {
+//	        continue;
+//	    }
+//	    player.write(event.message);
+//	}
+//
+// The header is gated on the zone having ANY event this tick — Enclosed
+// ones included — and is written before the events are filtered. So every
+// player watching the zone gets it whenever anything happened there, also
+// when nothing after it is for them: a tick whose only event is a loc
+// change or a map animation, or someone else's private drop. goscape sent
+// it lazily, in front of the first event the player was actually given.
+//
+// Recipient filter compares e.ReceiverID against p.uid. PublicReceiver
 // events are delivered to all observers.
 func (p *Player) writePartialFollows(z *zone.Zone) {
-	hasAnyForMe := false
+	if !z.HasEvents() {
+		return
+	}
+	hb := packet.NewPacket(nil)
+	rsbuf.EncodeZonePartialFollows(hb, z.X, z.Z, p.originX, p.originZ)
+	p.writeOut(gameserver.OpUpdateZonePartialFollows, hb.Bytes())
 	for _, e := range z.Events() {
 		if e.Type != zone.ZoneEventFollows || e.Bytes == nil {
 			continue
 		}
 		if e.ReceiverID != zone.PublicReceiver && e.ReceiverID != p.uid {
 			continue
-		}
-		if !hasAnyForMe {
-			hb := packet.NewPacket(nil)
-			rsbuf.EncodeZonePartialFollows(hb, z.X, z.Z, p.originX, p.originZ)
-			p.writeOut(gameserver.OpUpdateZonePartialFollows, hb.Bytes())
-			hasAnyForMe = true
 		}
 		sendZoneNested(p, e.Bytes)
 	}
