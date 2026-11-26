@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -473,6 +474,61 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 		if strings.Contains(out, marker) {
 			t.Errorf("identical run contains diff marker %q; got:\n%s", marker, out)
 		}
+	}
+}
+
+// TestRunSmokePack_RefDir_BuildStampIsNotCompared pins that server/build —
+// the pack's wall-clock stamp (unix seconds, TS PackAll.ts
+// `build.p4(Date.now() / 1000)`) — is left out of the reference diff. Two
+// packs of the same tree legitimately differ in it, so
+// TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs used to fail whenever
+// its two runs straddled a second boundary (about 1 run in 50).
+//
+// The reference's stamp is set an hour back, which is what any earlier pack
+// looks like, so this fails deterministically if the file is compared.
+func TestRunSmokePack_RefDir_BuildStampIsNotCompared(t *testing.T) {
+	dir := t.TempDir()
+	seedSmokeFixture(t, dir)
+	refDir := filepath.Join(dir, "ref")
+	if err := os.MkdirAll(refDir, 0o755); err != nil {
+		t.Fatalf("mkdir ref: %v", err)
+	}
+	if code := runSmokePack([]string{
+		"--content-dir", dir,
+		"--out-dir", refDir,
+	}, io.Discard, io.Discard); code != 0 && code != 1 {
+		t.Fatalf("seed run returned %d, want 0 or 1", code)
+	}
+	stampPath := filepath.Join(refDir, "server", "build")
+	stamp, err := os.ReadFile(stampPath)
+	if err != nil || len(stamp) != 4 {
+		t.Fatalf("reference server/build: %d bytes, err=%v; want the 4-byte stamp", len(stamp), err)
+	}
+	old := binary.BigEndian.Uint32(stamp) - 3600
+	binary.BigEndian.PutUint32(stamp, old)
+	if err := os.WriteFile(stampPath, stamp, 0o644); err != nil {
+		t.Fatalf("rewrite reference stamp: %v", err)
+	}
+
+	outDir := filepath.Join(dir, "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatalf("mkdir out: %v", err)
+	}
+	var stdout bytes.Buffer
+	if code := runSmokePack([]string{
+		"--content-dir", dir,
+		"--out-dir", outDir,
+		"--reference-dir", refDir,
+	}, &stdout, io.Discard); code != 0 && code != 1 {
+		t.Fatalf("compare run returned %d, want 0 or 1", code)
+	}
+	if out := stdout.String(); strings.Contains(out, "Diff details:") || strings.Contains(out, "server/build") {
+		t.Errorf("server/build must not be reported against a reference packed at another time; got:\n%s", out)
+	}
+	// The stamp itself is still written.
+	got, err := os.ReadFile(filepath.Join(outDir, "server", "build"))
+	if err != nil || len(got) != 4 || binary.BigEndian.Uint32(got) <= old {
+		t.Errorf("out server/build = %v (err %v), want a fresh 4-byte stamp", got, err)
 	}
 }
 
