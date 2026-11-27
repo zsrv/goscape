@@ -5,7 +5,6 @@ package codegen
 
 import (
 	"fmt"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -95,11 +94,13 @@ var longOperations = map[string]Opcode{
 	"|": LongOr,
 }
 
-// visitIntegerLiteral lowers an integer literal. When the literal carries a
-// Reference (resolved by type-checking), emit PushConstantSymbol; when the
-// expression type is string (enum-constant-as-string context), emit
-// PushConstantString of the decimal text; otherwise PushConstantInt.
-// Mirrors TS visitIntegerLiteral (CodeGenerator.ts L700-L720).
+// visitIntegerLiteral lowers an integer literal. Mirrors TS
+// visitIntegerLiteral (CodeGenerator.ts L676-699 @ runescript 0.9.7): a
+// literal that resolved to a symbol pushes the symbol; one typed string
+// pushes its TEXT as written (`mes(0x1F)` pushes "1F", `mes(007)` "007");
+// otherwise the number type checking gave it decides — PushConstantInt for an
+// int, PushConstantLong for a long. A literal with no number here is a
+// compiler bug and throws in TS.
 //
 // Retires NAI-207-D-INTLIT-T5-STUB: the T5 inline stub in Visit dispatch is
 // replaced by delegation to this function in T10.
@@ -111,10 +112,17 @@ func (g *CodeGenerator) visitIntegerLiteral(il *ast.IntegerLiteral) {
 	}
 	t := getExpressionType(il)
 	if t == typ.PrimitiveString {
-		g.Instruction(PushConstantString, strconv.Itoa(int(il.Value)), il.Source())
+		g.Instruction(PushConstantString, il.Value, il.Source())
 		return
 	}
-	g.Instruction(PushConstantInt, int(il.Value), il.Source())
+	switch n := il.NumberValue.(type) {
+	case int32:
+		g.Instruction(PushConstantInt, int(n), il.Source())
+	case int64:
+		g.Instruction(PushConstantLong, n, il.Source())
+	default:
+		panic("Integer literal has no numeric value: " + il.Value)
+	}
 }
 
 // visitCoordLiteral lowers a coord literal (packed int32 from N_N_N_N_N syntax).

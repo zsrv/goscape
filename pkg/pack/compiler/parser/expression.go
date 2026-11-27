@@ -228,41 +228,20 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 }
 
 // parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
-// Mirrors TS AstBuilder.visitIntegerLiteral lines 296-303.
+// Mirrors TS AstBuilder.visitIntegerLiteral / visitHexLiteral /
+// visitBinLiteral (AstBuilder.ts:297-307 @ runescript 0.9.7): the literal is
+// kept as text plus radix, `0x` / `0b` stripped. Its value — and whether it
+// fits its type — is decided by type checking, so a literal of any length
+// parses.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	v, err := decodeIntegerLiteralText(tok.Type, tok.Text)
-	if err != nil {
-		p.reportError(&tok, "invalid integer literal %q: %v", tok.Text, err)
-		return nil
-	}
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: v}
-}
-
-// decodeIntegerLiteralText converts a lexer integer-literal token's
-// text into an int32. INTEGER_LITERAL is decimal (with optional leading
-// '-'). HEX_LITERAL is 0x/0X-prefixed hex. BIN_LITERAL is 0b/0B-prefixed
-// binary.
-func decodeIntegerLiteralText(tt lexer.TokenType, text string) (int32, error) {
-	switch tt {
+	switch tok.Type {
 	case lexer.HEX_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 16, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixHexadecimal}
 	case lexer.BIN_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 2, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixBinary}
 	default: // INTEGER_LITERAL
-		n, err := strconv.ParseInt(text, 10, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(n), nil
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text, Radix: ast.RadixDecimal}
 	}
 }
 

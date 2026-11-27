@@ -16,47 +16,33 @@ func parseSingleExprStmt(t *testing.T, src string) ast.Expression {
 	return es.Expression
 }
 
-func TestParseExpression_IntegerDecimal(t *testing.T) {
-	e := parseSingleExprStmt(t, "42")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 42 {
-		t.Errorf("Value = %d, want 42", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerNegative(t *testing.T) {
-	e := parseSingleExprStmt(t, "-5")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != -5 {
-		t.Errorf("Value = %d, want -5", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerHex(t *testing.T) {
-	e := parseSingleExprStmt(t, "0xff")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 0xff {
-		t.Errorf("Value = %d, want 0xff", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerBin(t *testing.T) {
-	e := parseSingleExprStmt(t, "0b1010")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 10 {
-		t.Errorf("Value = %d, want 10", il.Value)
+// The parser keeps an integer literal as written — text plus radix, the
+// `0x` / `0b` prefix dropped (TS AstBuilder.ts:297-307 @ runescript 0.9.7).
+// Its value is type checking's business, so a literal too large for any type
+// still parses.
+func TestParseExpression_IntegerLiteralIsTextAndRadix(t *testing.T) {
+	for _, tc := range []struct {
+		src, value string
+		radix      int
+	}{
+		{"42", "42", ast.RadixDecimal},
+		{"-5", "-5", ast.RadixDecimal},
+		{"007", "007", ast.RadixDecimal},
+		{"0xff", "ff", ast.RadixHexadecimal},
+		{"0XaB", "aB", ast.RadixHexadecimal},
+		{"0b1010", "1010", ast.RadixBinary},
+		{"99999999999999999999999999", "99999999999999999999999999", ast.RadixDecimal},
+		{"0x1ffffffffffffffffffff", "1ffffffffffffffffffff", ast.RadixHexadecimal},
+	} {
+		e := parseSingleExprStmt(t, tc.src)
+		il, ok := e.(*ast.IntegerLiteral)
+		if !ok {
+			t.Fatalf("%s: expr = %T, want *IntegerLiteral", tc.src, e)
+		}
+		if il.Value != tc.value || il.Radix != tc.radix || il.NumberValue != nil {
+			t.Errorf("%s: got {%q radix %d number %v}, want {%q radix %d number <nil>}",
+				tc.src, il.Value, il.Radix, il.NumberValue, tc.value, tc.radix)
+		}
 	}
 }
 

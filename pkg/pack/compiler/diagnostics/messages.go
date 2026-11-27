@@ -36,6 +36,9 @@ const (
 	MessageGenericTypeMismatch     = "Type mismatch: '%s' was given but '%s' was expected."
 	MessageGenericUnresolvedSymbol = "'%s' could not be resolved to a symbol."
 	MessageArithmeticInvalidType   = "Type mismatch: '%s' was given but 'int' or 'long' was expected."
+	// MessageIntegerValueOutOfRange mirrors TS INTEGER_VALUE_OUT_OF_RANGE
+	// (runescript 0.9.7).
+	MessageIntegerValueOutOfRange = "Integer value is out of range for type '%s'."
 
 	// Script node specific
 	MessageScriptRedeclaration             = "[%s,%s] is already defined."

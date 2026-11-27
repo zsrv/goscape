@@ -216,8 +216,15 @@ func dumpExprText(expr ast.Expression) string {
 		// TS: visitStringLiteral — `"value"`
 		return `"` + e.Value + `"`
 	case *ast.IntegerLiteral:
-		// TS: visitLiteral — `String(value)`
-		return fmt.Sprintf("%d", e.Value)
+		// TS ExpressionGenerator.visitIntegerLiteral (runescript 0.9.7,
+		// RuneScriptTS a9c2aad): the literal as written, prefix restored.
+		switch e.Radix {
+		case ast.RadixHexadecimal:
+			return "0x" + e.Value
+		case ast.RadixBinary:
+			return "0b" + e.Value
+		}
+		return e.Value
 	case *ast.CoordLiteral:
 		// TS: visitLiteral — `String(value)`
 		return fmt.Sprintf("%d", e.Value)

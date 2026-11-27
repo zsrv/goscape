@@ -38,7 +38,8 @@
 package semantics
 
 import (
-	"fmt"
+	"math"
+	"math/big"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -918,7 +919,7 @@ func (tc *TypeChecker) parseConstantExpression(value string, source lexer.NodeSo
 //        JoinedStringExpression, JoinedStringPart.
 //
 // TS reference: TypeChecking.ts HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47
-//   visitIntegerLiteral        L1083-1098
+//   visitIntegerLiteral        L1090-1119 @ runescript 0.9.7
 //   visitCoordLiteral          L1100-1102
 //   visitBooleanLiteral        L1104-1118
 //   visitCharacterLiteral      L1120-1122
@@ -1088,37 +1089,91 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 	id.Reference = sym
 }
 
-// intToString formats an int32 as a decimal string, used by
-// visitIntegerLiteral to pass the integer value as a name to resolveSymbol.
-func intToString(n int32) string {
-	return fmt.Sprintf("%d", n)
-}
-
-// visitIntegerLiteral mirrors TS visitIntegerLiteral (L1083-1098).
-// Branch order is preserved exactly from TS:
-//  1. No hint / Unit hint / int-assignable hint → int.
-//  2. Non-literal hint → resolveSymbol (sets .Type and .Reference).
-//  3. Boolean hint with value 0 or 1 → boolean.
-//  4. String hint → string.
-//  5. Any other literal hint → int.
+// visitIntegerLiteral mirrors TS visitIntegerLiteral (TypeChecking.ts
+// L1090-1119 @ runescript 0.9.7, RuneScriptTS dfa9910). The literal arrives
+// as text plus radix; this is where it gets a value:
+//
+//  1. String hint → string. The text is what gets pushed, as written.
+//  2. Boolean hint and the DECIMAL text "0" or "1" → boolean. `01`, `-0`,
+//     `0x1` and `0b1` are not boolean literals (they fall to 4 and mismatch).
+//  3. Any other hint that is not a literal type (and not error / unit) →
+//     resolveSymbol on the text.
+//  4. Otherwise the literal is a long when the hint is long and an int in
+//     every other case, and its value must fit: INTEGER_VALUE_OUT_OF_RANGE
+//     and the error type when it does not.
+//
+// 0.9.6 converted in the parser and tested `hint == null || unit ||
+// check(hint, int)` first.
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
 	hint := asType(il.TypeHint)
-	if hint == nil || hint == typ.MetaUnit || tc.typeManager.Check(hint, typ.PrimitiveInt) {
-		il.Type = typ.PrimitiveInt
-	} else if !literalTypes[hint] {
-		il.Reference = tc.resolveSymbol(il, intToString(il.Value), hint, false)
-		// resolveSymbol (T18) always sets il.Type; the stub (T17) returns nil
-		// without setting it, so guard with a fallback.
-		if il.Type == nil {
-			il.Type = typ.PrimitiveInt
-		}
-	} else if hint == typ.PrimitiveBoolean && (il.Value == 0 || il.Value == 1) {
-		il.Type = typ.PrimitiveBoolean
-	} else if hint == typ.PrimitiveString {
+
+	if hint == typ.PrimitiveString {
 		il.Type = typ.PrimitiveString
-	} else {
-		il.Type = typ.PrimitiveInt
+		return
 	}
+
+	if hint == typ.PrimitiveBoolean && il.Radix == ast.RadixDecimal && (il.Value == "0" || il.Value == "1") {
+		il.NumberValue = int32(il.Value[0] - '0')
+		il.Type = typ.PrimitiveBoolean
+		return
+	}
+
+	if hint != nil && hint != typ.MetaError && hint != typ.MetaUnit && !literalTypes[hint] {
+		il.Reference = tc.resolveSymbol(il, il.Value, hint, false)
+		return
+	}
+
+	var t typ.Type = typ.PrimitiveInt
+	if hint == typ.PrimitiveLong {
+		t = typ.PrimitiveLong
+	}
+	n, ok := parseIntegerLiteral(il.Value, il.Radix, t == typ.PrimitiveLong)
+	if !ok {
+		diagnostics.ReportErrorAt(tc.diagnostics, il, diagnostics.MessageIntegerValueOutOfRange, t.Representation())
+		il.Type = typ.MetaError
+		return
+	}
+	il.NumberValue = n
+	il.Type = t
+}
+
+// parseIntegerLiteral is TS parseNumericValue (TypeChecking.ts L1126-1146 @
+// runescript 0.9.7): the literal's value as an int32, or as an int64 when
+// long is set, and false when it does not fit.
+//
+// A decimal literal must lie in the signed range of its type. A hex or
+// binary literal is a bit pattern: anything from 0 up to the unsigned
+// maximum is accepted and reinterpreted as signed (0xffffffff is -1).
+func parseIntegerLiteral(text string, radix int, long bool) (any, bool) {
+	base := 10
+	if radix == ast.RadixHexadecimal || radix == ast.RadixBinary {
+		base = radix
+	}
+	v := new(big.Int)
+	// BigInt("") is 0n; the lexer never produces it.
+	if text != "" {
+		if _, ok := v.SetString(text, base); !ok {
+			return nil, false
+		}
+	}
+	bits := 32
+	if long {
+		bits = 64
+	}
+	one := big.NewInt(1)
+	if base == 10 {
+		limit := new(big.Int).Lsh(one, uint(bits-1)) // 2^(bits-1)
+		if v.Cmp(new(big.Int).Neg(limit)) < 0 || v.Cmp(limit) >= 0 {
+			return nil, false
+		}
+	} else if v.Sign() < 0 || v.Cmp(new(big.Int).Lsh(one, uint(bits))) >= 0 {
+		return nil, false
+	}
+	// BigInt.asIntN(bits, v): keep the low bits, read them as signed.
+	if long {
+		return int64(new(big.Int).And(v, new(big.Int).SetUint64(math.MaxUint64)).Uint64()), true
+	}
+	return int32(uint32(new(big.Int).And(v, big.NewInt(math.MaxUint32)).Uint64())), true
 }
 
 // visitCoordLiteral mirrors TS visitCoordLiteral (L1100-1102).

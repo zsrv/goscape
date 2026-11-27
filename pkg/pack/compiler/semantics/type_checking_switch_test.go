@@ -12,7 +12,7 @@ import (
 
 func TestVisitSwitchStatement_InvalidType(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	cond := &ast.IntegerLiteral{Value: 0}
+	cond := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	cond.Type = typ.PrimitiveInt
 	sw := &ast.SwitchStatement{
 		TypeToken: &ast.Token{Text: "switch_nonexistent"},
@@ -47,7 +47,7 @@ func TestVisitSwitchStatement_DuplicateDefault(t *testing.T) {
 	}
 	d1 := &ast.SwitchCase{Keys: nil} // default
 	d2 := &ast.SwitchCase{Keys: nil} // duplicate default
-	cond := &ast.IntegerLiteral{Value: 0}
+	cond := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	cond.Type = typ.PrimitiveInt
 	sw := &ast.SwitchStatement{
 		TypeToken: &ast.Token{Text: "switch_int"},
@@ -72,7 +72,7 @@ func TestVisitSwitchStatement_DuplicateDefault(t *testing.T) {
 
 func TestIsConstantExpression_IntegerLiteral(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	if !tc.isConstantExpression(&ast.IntegerLiteral{Value: 7}) {
+	if !tc.isConstantExpression(&ast.IntegerLiteral{Value: "7", Radix: ast.RadixDecimal}) {
 		t.Error("integer literal should be constant")
 	}
 }

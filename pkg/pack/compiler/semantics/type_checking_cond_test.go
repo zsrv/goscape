@@ -10,7 +10,7 @@ import (
 
 func TestVisitParenthesizedExpression_RelaysHintAndType(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	inner := &ast.IntegerLiteral{Value: 1}
+	inner := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	inner.Type = typ.PrimitiveInt
 	paren := &ast.ParenthesizedExpression{Expression: inner}
 	paren.TypeHint = typ.PrimitiveInt
@@ -23,9 +23,9 @@ func TestVisitParenthesizedExpression_RelaysHintAndType(t *testing.T) {
 
 func TestVisitConditionExpression_BasicEquality(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	left := &ast.IntegerLiteral{Value: 1}
+	left := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	left.Type = typ.PrimitiveInt
-	right := &ast.IntegerLiteral{Value: 2}
+	right := &ast.IntegerLiteral{Value: "2", Radix: ast.RadixDecimal}
 	right.Type = typ.PrimitiveInt
 	c := &ast.ConditionExpression{
 		Left:     left,
@@ -68,7 +68,7 @@ func TestCheckCondition_NonBinaryExpression(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	// Bare IntegerLiteral as condition — TS findInvalidConditionExpression
 	// returns it ⇒ MessageConditionInvalidNodeType.
-	tc.checkCondition(&ast.IntegerLiteral{Value: 1})
+	tc.checkCondition(&ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal})
 	found := false
 	for _, d := range tc.diagnostics.List() {
 		if strings.Contains(d.Message, "only allowed to be binary") {

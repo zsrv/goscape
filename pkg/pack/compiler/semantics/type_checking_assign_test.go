@@ -14,12 +14,12 @@ func TestVisitAssignment_MultiAssignArrayRejected(t *testing.T) {
 	// LHS array element (Index non-nil ⇒ IsArray)
 	arr := &ast.LocalVariableExpression{
 		Name:  &ast.Identifier{Text: "arr"},
-		Index: &ast.IntegerLiteral{Value: 0},
+		Index: &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal},
 	}
 	scalar := &ast.LocalVariableExpression{Name: &ast.Identifier{Text: "y"}}
-	rhs1 := &ast.IntegerLiteral{Value: 1}
+	rhs1 := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	rhs1.Type = typ.PrimitiveInt
-	rhs2 := &ast.IntegerLiteral{Value: 2}
+	rhs2 := &ast.IntegerLiteral{Value: "2", Radix: ast.RadixDecimal}
 	rhs2.Type = typ.PrimitiveInt
 	a := &ast.AssignmentStatement{
 		Vars:        []ast.VariableExpressionNode{arr, scalar},
@@ -40,7 +40,7 @@ func TestVisitAssignment_MultiAssignArrayRejected(t *testing.T) {
 
 func TestVisitExpressionStatement_NoSideEffectWarns(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	lit := &ast.IntegerLiteral{Value: 1}
+	lit := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	lit.Type = typ.PrimitiveInt
 	es := &ast.ExpressionStatement{Expression: lit}
 	tc.Visit(es)
@@ -66,7 +66,7 @@ func TestExpressionHasSideEffects_ProcCall(t *testing.T) {
 
 func TestExpressionHasSideEffects_IntegerLiteral(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	if tc.expressionHasSideEffects(&ast.IntegerLiteral{Value: 5}) {
+	if tc.expressionHasSideEffects(&ast.IntegerLiteral{Value: "5", Radix: ast.RadixDecimal}) {
 		t.Error("IntegerLiteral should NOT have side effects")
 	}
 }

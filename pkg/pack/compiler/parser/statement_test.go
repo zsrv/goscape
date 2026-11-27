@@ -84,8 +84,8 @@ func TestParseReturnStatement_OneExpr(t *testing.T) {
 	if !ok {
 		t.Fatalf("expr type = %T, want *IntegerLiteral", r.Expressions[0])
 	}
-	if lit.Value != 42 {
-		t.Errorf("Value = %d, want 42", lit.Value)
+	if lit.Value != "42" {
+		t.Errorf("Value = %q, want 42", lit.Value)
 	}
 }
 
@@ -199,8 +199,8 @@ func TestParseDeclarationStatement_WithInit(t *testing.T) {
 	if !ok {
 		t.Fatalf("Initializer type = %T, want *IntegerLiteral", d.Initializer)
 	}
-	if lit.Value != 0 {
-		t.Errorf("Value = %d, want 0", lit.Value)
+	if lit.Value != "0" {
+		t.Errorf("Value = %q, want 0", lit.Value)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestParseArrayDeclarationStatement(t *testing.T) {
 	if !ok {
 		t.Fatalf("Initializer = %T, want *IntegerLiteral", a.Initializer)
 	}
-	if lit.Value != 50 {
-		t.Errorf("Initializer value = %d, want 50", lit.Value)
+	if lit.Value != "50" {
+		t.Errorf("Initializer value = %q, want 50", lit.Value)
 	}
 }

@@ -14,7 +14,7 @@ import (
 // emits no diagnostics on a happy path.
 func TestNAI206_Smoke_MinimalReturnStatement(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 7}
+	il := &ast.IntegerLiteral{Value: "7", Radix: ast.RadixDecimal}
 	il.Type = typ.PrimitiveInt
 	rs := &ast.ReturnStatement{Expressions: []ast.Expression{il}}
 	s := &ast.Script{
@@ -37,7 +37,7 @@ func TestNAI206_Smoke_DispatchCoverage(t *testing.T) {
 	// EmptyStatement (T8)
 	tc.Visit(&ast.EmptyStatement{})
 	// IntegerLiteral (T17)
-	il := &ast.IntegerLiteral{Value: 1}
+	il := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	tc.Visit(il)
 	// BooleanLiteral (T17)
 	tc.Visit(&ast.BooleanLiteral{Value: true})

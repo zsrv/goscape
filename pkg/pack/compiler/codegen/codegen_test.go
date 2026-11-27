@@ -913,8 +913,10 @@ func TestCodeGenerator_ClientScript_NoTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "foo"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{},
@@ -959,15 +961,19 @@ func TestCodeGenerator_ClientScript_WithTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "bar"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{
 			// A coord literal as the transmit element (int-typed for the push).
 			&ast.IntegerLiteral{
-				Value: 0,
-				Type:  typ.PrimitiveInt,
+				Value:       "0",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(0),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		Symbol: cs,

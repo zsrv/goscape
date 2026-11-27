@@ -10,7 +10,7 @@ import (
 
 func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 5}
+	il := &ast.IntegerLiteral{Value: "5", Radix: ast.RadixDecimal}
 	tc.Visit(il)
 	gotType, _ := il.Type.(typ.Type)
 	if gotType != typ.PrimitiveInt {
@@ -20,7 +20,7 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 
 func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 1}
+	il := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	il.TypeHint = typ.PrimitiveBoolean
 	tc.Visit(il)
 	gotType, _ := il.Type.(typ.Type)

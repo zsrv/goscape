@@ -265,18 +265,12 @@ func (g *CodeGenerator) visitEmptyStatement(es *ast.EmptyStatement) {
 	_ = es
 }
 
-// defaultValueFor returns the language-level zero value for a type. Mirrors
-// TS visitDeclarationStatement (CodeGenerator.ts L420-L427) which reads
-// `symbol.type.defaultValue` directly — each Type carries its own default
-// (PrimitiveInt = 0, PrimitiveBoolean = 0, PrimitiveCoord/Char/Mapzone/etc.
-// = -1, PrimitiveString = "", PrimitiveLong = -1L, ScriptVarType / ParamType
-// / DbColumn = -1).
-//
-// For BaseVarInteger types the type's DefaultValue() returns either 0 (Int,
-// Boolean) or -1 (Coord, Char, Mapzone, Category) — both are int. For
-// BaseVarLong the wire format requires int64, so we promote here regardless
-// of the underlying Type's int default. BaseVarString returns the string
-// default ("").
+// defaultValueFor returns the value an uninitialised local of type t starts
+// with. Mirrors TS visitDeclarationStatement (CodeGenerator.ts L420-L431 @
+// runescript 0.9.7), which reads `symbol.type.defaultValue` and picks the
+// push by its JS type: a number is a PushConstantInt, a string a
+// PushConstantString, a bigint a PushConstantLong. Each Type carries its own
+// default — int and boolean 0, string "", long 0L, every other type -1.
 //
 // PRECONDITION: t is non-nil. Caller (visitDeclaration) guards sym != nil.
 func defaultValueFor(t typ.Type) any {
@@ -296,7 +290,10 @@ func defaultValueFor(t typ.Type) any {
 		}
 		return ""
 	case typ.BaseVarLong:
-		return int64(-1)
+		if dv, ok := t.DefaultValue().(int64); ok {
+			return dv
+		}
+		return int64(0)
 	default:
 		return 0
 	}
@@ -331,10 +328,11 @@ func resolveConstantValue(expr ast.Expression) any {
 		}
 		return nil
 	case *ast.IntegerLiteral:
+		// TS: `expression.reference ?? expression.numberValue`.
 		if e.Reference != nil {
 			return e.Reference
 		}
-		return e.Value
+		return e.NumberValue
 	case *ast.StringLiteral:
 		if e.Reference != nil {
 			return e.Reference
