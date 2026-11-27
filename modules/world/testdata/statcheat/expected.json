@@ -1,0 +1,1395 @@
+[
+ {
+  "cheat": "setstat attack",
+  "handled": false,
+  "thrown": null,
+  "xp": 373440,
+  "base": 40,
+  "level": 35,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat attack ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 54,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat attack +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints",
+  "handled": false,
+  "thrown": null,
+  "xp": 373440,
+  "base": 40,
+  "level": 35,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat hitpoints ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 53,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 45,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 42,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat hitpoints +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "setstat cooking",
+  "handled": false,
+  "thrown": null,
+  "xp": 373440,
+  "base": 40,
+  "level": 35,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 0,
+  "level": 0,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "setstat cooking +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat attack",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 2",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 54,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 50",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 99",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 143911600,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 70,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 99",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 16",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 12",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 7",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat attack +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 0",
+   "log Levelled up attack from 1 to 3",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 2",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 53,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 50",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 99",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 143911600,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 65,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 99",
+   "log Reached total level 750",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 45,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 16",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 44,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 12",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 42,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 7",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat hitpoints +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 41,
+  "events": [
+   "changeStat 3",
+   "log Levelled up hitpoints from 1 to 3",
+   "buildAppearance"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking ",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking -5",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 0",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 1",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 2",
+  "handled": true,
+  "thrown": null,
+  "xp": 830,
+  "base": 2,
+  "level": 2,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 2"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 50",
+  "handled": true,
+  "thrown": null,
+  "xp": 1013330,
+  "base": 50,
+  "level": 50,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 50",
+   "log Reached total level 750"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 99",
+  "handled": true,
+  "thrown": null,
+  "xp": 130344310,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 99",
+   "log Reached total level 750"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 100",
+  "handled": true,
+  "thrown": null,
+  "xp": 143911600,
+  "base": 99,
+  "level": 99,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 99",
+   "log Reached total level 750"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 101",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 150",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 0x10",
+  "handled": true,
+  "thrown": null,
+  "xp": 27460,
+  "base": 16,
+  "level": 16,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 16"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 12abc",
+  "handled": true,
+  "thrown": null,
+  "xp": 15840,
+  "base": 12,
+  "level": 12,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 12"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking 1e3",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking 99999999999",
+  "handled": true,
+  "thrown": null,
+  "xp": 0,
+  "base": 1,
+  "level": 1,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": []
+ },
+ {
+  "cheat": "advancestat cooking \t7",
+  "handled": true,
+  "thrown": null,
+  "xp": 6500,
+  "base": 7,
+  "level": 7,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 7"
+  ]
+ },
+ {
+  "cheat": "advancestat cooking +3",
+  "handled": true,
+  "thrown": null,
+  "xp": 1740,
+  "base": 3,
+  "level": 3,
+  "combatBefore": 51,
+  "combat": 51,
+  "events": [
+   "changeStat 7",
+   "log Levelled up cooking from 1 to 3"
+  ]
+ }
+]

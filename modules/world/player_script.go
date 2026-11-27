@@ -803,6 +803,39 @@ func (p *Player) SetStat(stat, level int) {
 	p.recomputeCombatLevel(true)
 }
 
+// setLevelJS is TS Player.setLevel (Player.ts:1823-1834 @e1dea19f) for a
+// level that is a JavaScript number, as ::setstat passes it — a bare
+// parseInt of what the player typed:
+//
+//	level = Math.min(99, Math.max(1, level));
+//	this.baseLevels[stat] = level;
+//	this.levels[stat] = level;
+//	this.stats[stat] = getExpByLevel(level);
+//
+// For a number that is SetStat. For NaN (an argument parseInt cannot read)
+// it is not: Math.max and Math.min pass NaN through, the two Uint8Arrays
+// store NaN as 0 and `levelExperience[NaN - 2]` is undefined, which the
+// Int32Array stores as 0 — base level 0, current level 0, no xp. Nothing
+// throws, and the combat-level check at the end runs on the new base level
+// like any other. (Run under bun: `::setstat attack abc` on a player with
+// every stat at 40 leaves attack at base 0 / level 0 / xp 0 and takes combat
+// level 51 to 44.) A base level of 0 does not survive a save: only xp and
+// the current level are stored, and the base level is derived from xp on
+// load, so the player comes back with base 1 and a drained current level.
+func (p *Player) setLevelJS(stat int, level float64) {
+	if !statBounds(stat) {
+		return
+	}
+	if math.IsNaN(level) {
+		p.baseLevels[stat] = 0
+		p.levels[stat] = 0
+		p.stats[stat] = 0
+		p.recomputeCombatLevel(true)
+		return
+	}
+	p.SetStat(stat, int(math.Min(99, math.Max(1, level))))
+}
+
 // calcCombatLevel ports TS Player.getCombatLevel (Player.ts:1302-1308).
 // Pure formula, no side effects. Uses baseLevels[] (NOT levels[]) so
 // buffs/drains don't move combat level. Result is bounded: at fresh
