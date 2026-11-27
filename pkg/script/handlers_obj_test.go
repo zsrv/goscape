@@ -1630,10 +1630,14 @@ func TestObjParamRequiresConfigs(t *testing.T) {
 	}
 }
 
-// TestObjParamUnknownType pins the unknown-objId guard.
+// TestObjParamUnknownType pins the unknown-objId guard. The param is a
+// registered one: TS validates it before it looks at the obj
+// (ObjOps.ts:96-98), so an unknown param would be the error instead.
 func TestObjParamUnknownType(t *testing.T) {
 	obj := &mockActiveObj{objType: 999, count: 1}
-	s := newObjNameOrParamState(t, obj, newTestConfigs()) // 999 not registered
+	mc := newTestConfigs() // 999 not registered
+	mc.params[7] = objtype.NewParamType(7)
+	s := newObjNameOrParamState(t, obj, mc)
 	s.PushInt(7)
 
 	err := handleObjParam(s)
