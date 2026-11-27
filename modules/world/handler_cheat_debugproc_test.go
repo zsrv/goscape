@@ -116,3 +116,60 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		t.Fatal("no case was compared")
 	}
 }
+
+// TestDebugprocScriptNameMatchesTS: which script a cheat is looked up under
+// as a debugproc, for a given node_debugproc_char. The expected values were
+// produced by RUNNING the head of ClientCheatHandler.handle and its
+// debugproc test (ClientCheatHandler.ts:46-61 @3c16994c), cut out of the
+// pinned file as text, under bun; "" is "not a debugproc" (the lookup was
+// never made).
+func TestDebugprocScriptNameMatchesTS(t *testing.T) {
+	for _, tc := range []struct{ char, cheat, lookup string }{
+		{"~", "~foo", "[debugproc,foo]"},
+		{"~", "~foo 1 2", "[debugproc,foo]"},
+		{"~", "~", "[debugproc,]"},
+		{"~", "foo", ""},
+		{"~", "~~foo", "[debugproc,~foo]"},
+		{"~~", "~~foo", ""},
+		{"~~", "~foo", ""},
+		{"", "~foo", ""},
+		{"", "foo", ""},
+		{"ab", "abc", ""},
+		{"a", "abc", "[debugproc,bc]"},
+		{"A", "abc", ""},
+		{"A", "Abc", ""},
+		{"!", "!Maxme", "[debugproc,maxme]"},
+	} {
+		cmd, _ := splitCheat(tc.cheat)
+		name, ok := debugprocScriptName(cmd, tc.char)
+		if name != tc.lookup || ok != (tc.lookup != "") {
+			t.Errorf("node_debugproc_char %q, cheat %q: looked up %q (debugproc=%v), TS %q",
+				tc.char, tc.cheat, name, ok, tc.lookup)
+		}
+	}
+}
+
+// TestHandleClientCheat_DebugprocCharLongerThanOneCharacter: TS compares
+// `cmd[0]` — one character — with the whole setting (ClientCheatHandler.ts:
+// 60), so a setting of two characters matches nothing and switches
+// debugprocs off. goscape matched it as a prefix and ran the script.
+func TestHandleClientCheat_DebugprocCharLongerThanOneCharacter(t *testing.T) {
+	p, _, s := teleTestPlayer(t)
+	p.staffModLevel = 4
+	s.cfg.NodeDebugprocChar = "~~"
+	stageDebugprocSuspendScript(t, s, "ping", []byte{})
+	stageDebugprocSuspendScript(t, s, "~ping", []byte{})
+
+	// Not a debugproc: no command is called "~~ping", so TS :619 `return true`.
+	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	if p.faceSquareX != -1 {
+		t.Errorf("faceSquareX = %d: a debugproc ran for \"~~ping\" with node_debugproc_char \"~~\"", p.faceSquareX)
+	}
+
+	// With the one-character setting the same cheat is [debugproc,~ping].
+	s.cfg.NodeDebugprocChar = "~"
+	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	if p.faceSquareX == -1 {
+		t.Error("[debugproc,~ping] did not run for \"~~ping\" with node_debugproc_char \"~\"")
+	}
+}
