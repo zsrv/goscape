@@ -1376,18 +1376,31 @@ func handleSpotAnimNpc(s *ScriptState) error {
 // of TS hash64 (player UID is the goscape analog of the hash64 player
 // identity token). NAI-120 Bundle 2D.
 func handleNpcHeroPoints(s *ScriptState) error {
-	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
+	// At this pin: checkedHandler([ScriptPointer.ActivePlayer, ...ActiveNpc],
+	// ...) (NpcOps.ts:478-480 @e1dea19f). The pointer list is indexed by the
+	// operand, so the plain command tests active_player and the dotted one
+	// tests active_npc — the PRIMARY npc pointer, list entry 1 — before the
+	// handler reads the npc and the player the operand selects.
+	if s.intOperand() == 0 {
+		if s.Pointers&PtrActivePlayer == 0 {
+			return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActivePlayer)
+		}
+	} else if s.Pointers&PtrActiveNpc == 0 {
+		return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActiveNpc)
+	}
+	// `state.activeNpc.heroPoints.addHero(state.activePlayer.hash64,
+	// check(state.popInt(), NumberNotNull))`: the npc, then the player, then
+	// the pop.
+	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
+	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
 	amount := s.PopInt()
 	if err := checkNotNull(amount, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	// TS NpcOps.ts:479: addHero(state.activePlayer.hash64, ...) — keyed by
-	// hash64, not the slot-bearing session UID (see handleFindHero).
 	s.activeNpc().AddHeroPoints(s.activePlayer().Hash64(), amount)
 	return nil
 }
@@ -1508,7 +1521,18 @@ func handleNpcStatHeal(s *ScriptState) error {
 		// TS `| 0` ≡ Go int truncation
 		cur+statDelta(constant, base, percent), base)
 	s.activeNpc().SetNpcStat(stat, healed)
-	if stat == objtype.NpcStatHitpoints && healed >= base {
+	// TS NpcOps.ts:252-256 @e1dea19f reads the level back out of the array:
+	//
+	//	npc.levels[stat] = Math.min(healed, base);
+	//	if (stat === NpcStat.HITPOINTS && npc.levels[stat] >= npc.baseLevels[stat]) {
+	//	    npc.heroPoints.clear();
+	//	}
+	//
+	// Npc.levels is a Uint16Array (Npc.ts:50), so a heal that takes the level
+	// below zero stores it wrapped (-50 is 65486) — which is at or above the
+	// base, and the hero points are cleared. Comparing the value computed
+	// here instead of the one stored missed that.
+	if stat == objtype.NpcStatHitpoints && s.activeNpc().NpcStat(stat) >= base {
 		s.activeNpc().HeroPointsClear()
 	}
 	return nil

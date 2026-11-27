@@ -197,9 +197,11 @@ export function playerOps(dir: string) {
     P('P_FINDUID', 'UID1', { noalts: true, extra: ['UID2', 'UIDX', 'N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pqQ', 'pPqQ'], prep: [[], ['noaccess'], ['delayed']] });
 
     const Q = ['PROC,5,7', 'NOSCRIPT,5,7', 'N,5,7', 'PROC,0,7', 'PROC,N,7', 'PROC,5,N', 'PROC0,5,7', 'NOSCRIPT,N,N'];
-    for (const op of ['QUEUE', 'WEAKQUEUE', 'STRONGQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
+    // REVISION-SPECIFIC (e1dea19f): STRONGQUEUE takes its arguments as the VARARG commands do
+    // (popScriptArgs, then the delay, then the script; PlayerOps.ts:97-108), so it is in that group below.
+    for (const op of ['QUEUE', 'WEAKQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
     P('LONGQUEUE', 'PROC,5,7,1', { noalts: true, extra: ['NOSCRIPT,5,7,1', 'N,5,7,1', 'PROC,0,7,0', 'PROC,N,N,N', 'PROC,5,7,2'] });
-    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG']) {
+    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG', 'STRONGQUEUE']) {
         P(op, 'PROC,5,11,22', { noalts: true, extra: ['NOSCRIPT,5,11,22', 'PROC,N,11,22'], strs: ['a', 'iis'], strAlts: [['a', 'isi'], ['a', 'ii']] });
         P(op, 'PROC,5', { noalts: true, extra: ['NOSCRIPT,5'], strs: [''], strAlts: [['x', 'y', 'ss']] });
     }

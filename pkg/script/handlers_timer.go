@@ -11,12 +11,22 @@ import (
 // (mirrors EnqueueScriptArgs pattern at modules/world/player_script.go:102-118
 // for the queue family).
 func enqueueTimer(s *ScriptState, ttype PlayerTimerType, op string) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
+	// (PlayerOps.ts:817, :833 @e1dea19f): the pointer is tested before anything is
+	// popped.
 	if err := requireActivePlayer(s, op); err != nil {
 		return err
 	}
+	// then the pops and the script lookup (PlayerOps.ts:818-825, :834-841)
 	intArgs, stringArgs := popScriptArgs(s)
 	interval := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, op, "timer"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, op); err != nil {
+		return err
+	}
 	return s.activePlayer().SetTimer(scriptID, interval, intArgs, stringArgs, ttype)
 }
 
@@ -24,6 +34,7 @@ func handleSetTimer(s *ScriptState) error  { return enqueueTimer(s, TimerNormal,
 func handleSoftTimer(s *ScriptState) error { return enqueueTimer(s, TimerSoft, "SOFTTIMER") }
 
 func handleClearTimer(s *ScriptState) error {
+	// `state.activePlayer.clearTimer(state.popInt())`: the player is read before the pop.
 	if err := requireActivePlayer(s, "CLEARTIMER"); err != nil {
 		return err
 	}

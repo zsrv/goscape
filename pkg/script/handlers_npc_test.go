@@ -283,6 +283,8 @@ type mockNpc struct {
 	levels          map[int]int
 	baseLevels      map[int]int
 	setNpcStatCalls []struct{ stat, level int }
+	// levelWraps makes SetNpcStat keep the level modulo 65536.
+	levelWraps bool
 	// NAI-120 Bundle 2C: SPOTANIM_NPC capture.
 	playSpotAnimCalls []struct{ id, height, delay int }
 	// NAI-120 Bundle 2D: NPC_HEROPOINTS capture.
@@ -391,6 +393,9 @@ func (m *mockNpc) SetNpcStat(stat, level int) {
 	m.setNpcStatCalls = append(m.setNpcStatCalls, struct{ stat, level int }{stat, level})
 	if m.levels == nil {
 		m.levels = make(map[int]int)
+	}
+	if m.levelWraps { // as an element of TS Npc.levels, a Uint16Array, does
+		level = int(uint16(level))
 	}
 	m.levels[stat] = level
 }
@@ -991,6 +996,15 @@ func TestNpcMutatingOpsRequireActiveNpc_S6c(t *testing.T) {
 			}
 			state := Init(sf, nil, false, nil, nil)
 			// ActiveNpc intentionally nil.
+			if tc.op == OpNpcChangeType || tc.op == OpNpcChangeTypeKeepAll {
+				// TS validates the type and the duration before it reads
+				// the npc (NpcOps.ts NPC_CHANGETYPE @e1dea19f), so both
+				// have to be good for the npc to be missed.
+				cfg := newTestConfigs()
+				cfg.npcs[5] = objtype.NewNpcType(5)
+				state.Configs = cfg
+				sf.IntOperands[0], sf.IntOperands[1] = 5, 10
+			}
 			err := Execute(state)
 			if err == nil {
 				t.Fatalf("Execute: got nil err, want %q: no active npc", tc.name)

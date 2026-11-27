@@ -71,7 +71,10 @@ func vecUseFlags(fx *vecFixture, flags *collision.FlagMap) {
 // vecWorldPrep is the `world` prep: the bound players and npcs take their
 // places in their zones and the npcs in the npc list.
 func vecWorldPrep(fx *vecFixture, _ string) {
-	for _, p := range []*recPlayer{fx.p1, fx.p2} {
+	// PlayerLookup.ZonePlayers answers in the order TS walks a zone's list for
+	// scripts — getAllPlayersSafe(true), newest first — so the second player,
+	// who entered last, comes first.
+	for _, p := range []*recPlayer{fx.p2, fx.p1} {
 		if p != nil {
 			key := zoneKey{vecLevel, p.x >> 3 << 3, p.z >> 3 << 3}
 			fx.plrs.byZone[key] = append(fx.plrs.byZone[key], p)

@@ -1,7 +1,7 @@
 // NpcOps and LocOps: the commands that address active_npc / active_loc.
 import NpcOps from '#/engine/script/handlers/NpcOps.js';
 import LocOps from '#/engine/script/handlers/LocOps.js';
-import { Suite, DOC, PREPS, IGNORE, HOOKS, resetHeader, tok, cfg, World, W, CoordGrid, FIX, uidOf, worldStub, onWorldReset, ScriptOpcode, Npc, EntityLifeCycle } from './harness.mts';
+import { Suite, DOC, PREPS, TOK, IGNORE, HOOKS, resetHeader, tok, cfg, World, W, CoordGrid, FIX, uidOf, worldStub, onWorldReset, ScriptOpcode, Npc, EntityLifeCycle } from './harness.mts';
 import type { Spec } from './harness.mts';
 import * as C from './cfgs.mts';
 import { terrain } from './server.mts';
@@ -51,7 +51,7 @@ export function npcOps(dir: string) {
     common();
     const npcs = C.all<any>(C.NpcType);
     const npcT = npcs.find(n => n.op && n.op[0] && !n.op[1] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100)
-        // REVISION-SPECIFIC (e1dea19f): no npc of the 254 content has op1 without op2 and params; take one with both ops.
+        // REVISION-SPECIFIC (e1dea19f): no npc of the 225 content has op1 without op2 and params; take one with both ops.
         ?? npcs.find(n => n.op && n.op[0] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100);
     FIX.npcType = npcT.id;
     C.npc('FIXNPC', npcT);
@@ -92,6 +92,12 @@ export function npcOps(dir: string) {
 
     PREPS.lastmove = (fx, arg) => {
         for (const n of [fx.N1, fx.N2]) if (n) n.lastMovement = Number(arg);
+    };
+    // the bound npcs are of the named type (the two appended npcs: no name, and the empty name)
+    C.npc('NPCNONAME', npcs.find(n => n.name === null));
+    C.npc('NPCEMPTYNAME', npcs.find(n => n.name === ''));
+    PREPS.npctype = (fx, arg) => {
+        for (const n of [fx.N1, fx.N2]) if (n) n.type = TOK[arg];
     };
     // stats=<base>:<current> for every stat of every bound npc
     PREPS.stats = (fx, arg) => {
@@ -143,6 +149,7 @@ export function npcOps(dir: string) {
     N('NPC_ANIM', 'SEQ,0', { noalts: true, extra: ['SEQ,N', 'X,0', 'N,0', 'N,N', 'SEQ,5'] });
     for (const op of ['NPC_BASESTAT', 'NPC_STAT']) N(op, '3', { noalts: true, extra: ['0', '5', '6', 'N', '-2'], prep: [['stats=60:50']] });
     for (const op of ['NPC_CATEGORY', 'NPC_COORD', 'NPC_DEL', 'NPC_TYPE', 'NPC_NAME', 'NPC_UID', 'NPC_ATTACKRANGE', 'NPC_INRANGE']) N(op, '');
+    N('NPC_NAME', '', { setups: ['n', 'nm'], prep: [['npctype=NPCNONAME'], ['npctype=NPCEMPTYNAME']] });
     N('NPC_GETMODE', '', { prep: [[], ['mode=5']] });
     N('NPC_DESTINATION', '', { prep: [[], ['waypoint']] });
     N('NPC_FINDHERO', '', { setups: ['-', 'n', 'np', 'nq', 'm', 'nmpq'], prep: [[], ['world', 'hero'], ['world', 'heronobody'], ['hero']] });
