@@ -492,12 +492,6 @@ type ScriptState struct {
 	DbRow      int
 	DbRowQuery []int
 
-	// Arrays holds script-local int[] arrays defined via DEFINE_ARRAY.
-	// Index = array slot (0..4); length set at DEFINE_ARRAY, fixed
-	// thereafter. A nil slice at a slot means "undefined"; OOB reads
-	// return 0 and OOB writes are dropped.
-	Arrays [5][]int32
-
 	// SplitPages holds the per-page, per-line wrapped chat-dialog text
 	// produced by SPLIT_INIT and consumed by SPLIT_GET / SPLIT_PAGECOUNT
 	// / SPLIT_LINECOUNT. Nil before any SPLIT_INIT call. Each call to

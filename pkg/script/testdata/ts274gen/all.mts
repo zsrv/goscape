@@ -1,6 +1,7 @@
 // node --import tsx gen/all.mts <output directory> [suite,suite,...]
 import { init } from './harness.mts';
 import * as pure from './pure.mts';
+import { coreOps } from './core.mts';
 
 const dir = process.argv[2];
 const only = process.argv[3];
@@ -13,7 +14,8 @@ const suites: Record<string, (d: string) => void> = {
     enum: pure.enumOps,
     struct: pure.structOps,
     config: pure.configOps,
-    db: pure.dbOps
+    db: pure.dbOps,
+    core: coreOps
 };
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);

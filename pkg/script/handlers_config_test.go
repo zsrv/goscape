@@ -69,34 +69,35 @@ func (m *mockConfigs) ObjByName(name string) *objtype.ObjType {
 	return m.objsByName[name]
 }
 
-func (m *mockConfigs) VarpType(id int) (objtype.ScriptVarType, bool) {
+func (m *mockConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	v, ok := m.varps[id]
 	if !ok || v == nil {
-		return objtype.ScriptVarTypeInt, false
+		return objtype.ScriptVarTypeInt, false, m.varps == nil
 	}
-	return v.Type, v.Protect
+	return v.Type, v.Protect, true
 }
 
 func (m *mockConfigs) VarBitType(id int) *objtype.VarBitType { return m.varbits[id] }
 
-func (m *mockConfigs) VarnType(id int) objtype.ScriptVarType {
+// The three var lookups treat a mockConfigs that registers no vars of a kind
+// (a nil map) as one where every id is a valid int var, which is what the
+// tests that never set the map up assume.
+func (m *mockConfigs) VarnType(id int) (objtype.ScriptVarType, bool) {
 	v, ok := m.varns[id]
 	if !ok || v == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, m.varns == nil
 	}
-	return v.Type
+	return v.Type, true
 }
 
-func (m *mockConfigs) VarsType(id int) objtype.ScriptVarType {
+func (m *mockConfigs) VarsType(id int) (objtype.ScriptVarType, bool) {
 	v, ok := m.varss[id]
 	if !ok || v == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, m.varss == nil
 	}
-	return v.Type
+	return v.Type, true
 }
 
-// newTestConfigs seeds a fresh mockConfigs with the canonical fixture used
-// across handler tests.
 func newTestConfigs() *mockConfigs {
 	mc := &mockConfigs{
 		objs:       make(map[int]*objtype.ObjType),

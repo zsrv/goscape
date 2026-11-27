@@ -8,6 +8,7 @@ import (
 	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,6 +67,9 @@ type vecFile struct {
 	rows []vecRow
 	// bySetup maps key()+"|"+setup to the row.
 	bySetup map[string]*vecRow
+	// provider and scripts: see vecRegisterScripts.
+	provider *Provider
+	scripts  map[string]*ScriptFile
 }
 
 func (f *vecFile) tok(t *testing.T, s string) int {
@@ -779,6 +783,64 @@ func (fx *vecFixture) bind() {
 	if has("Q") {
 		s.Pointers |= PtrProtectedActivePlayer2
 	}
+	if has("n") {
+		fx.n1 = fx.newNpc(1)
+		s.ActiveNpc = fx.n1
+		s.Pointers |= PtrActiveNpc
+	}
+	if has("m") {
+		fx.n2 = fx.newNpc(2)
+		s.OtherActiveNpc = fx.n2
+		s.Pointers |= PtrActiveNpc2
+	}
+	if has("l") {
+		fx.l1 = fx.newLoc(1)
+		s.ActiveLoc = fx.l1
+		s.Pointers |= PtrActiveLoc
+	}
+	if has("k") {
+		fx.l2 = fx.newLoc(2)
+		s.OtherActiveLoc = fx.l2
+		s.Pointers |= PtrActiveLoc2
+	}
+	if has("o") {
+		fx.o1 = fx.newObj(1)
+		s.ActiveObj = fx.o1
+		s.Pointers |= PtrActiveObj
+	}
+	if has("j") {
+		fx.o2 = fx.newObj(2)
+		s.OtherActiveObj = fx.o2
+		s.Pointers |= PtrActiveObj2
+	}
+}
+
+// The npcs, locs and objs stand one, two and three tiles north of the first
+// player, the second of each one tile further east; their types are the
+// file's FIXNPC / FIXLOC / FIXOBJ tokens.
+func (fx *vecFixture) newNpc(i int) *recNpc {
+	typ := fx.file.toks["FIXNPC"]
+	mn := &mockNpc{
+		typeID: typ, x: vecX + i, z: vecZ + 1, level: vecLevel, nid: i, uid: typ<<16 | i, width: 1, length: 1,
+		levels: map[int]int{}, baseLevels: map[int]int{}, varns: map[int]int32{}, varnsString: map[int]string{},
+	}
+	n := &recNpc{mockNpc: mn, rec: fx.rec, label: "N" + strconv.Itoa(i)}
+	fx.label(ActiveNpc(n), n.label)
+	return n
+}
+
+func (fx *vecFixture) newLoc(i int) *recLoc {
+	ml := &mockActiveLoc{locType: fx.file.toks["FIXLOC"], x: vecX + i, z: vecZ + 2, level: vecLevel, shape: 10, angle: 0, layer: 2, active: true}
+	l := &recLoc{mockActiveLoc: ml, rec: fx.rec, label: "L" + strconv.Itoa(i)}
+	fx.label(ActiveLoc(l), l.label)
+	return l
+}
+
+func (fx *vecFixture) newObj(i int) *recObj {
+	mo := &mockActiveObj{objType: fx.file.toks["FIXOBJ"], x: vecX + i, z: vecZ + 3, level: vecLevel, count: 3, reveal: -1}
+	o := &recObj{mockActiveObj: mo, rec: fx.rec, label: "O" + strconv.Itoa(i)}
+	fx.label(ActiveObj(o), o.label)
+	return o
 }
 
 var vecExecNames = map[Execution]string{
@@ -945,7 +1007,7 @@ func vecClassify(err error) string {
 		{"findsquare type out of range", "bad:findsquare"},
 		{"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
 		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
-		{"unable to find proc", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
+		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
 		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
 		{"invalid npc uid", "baduid"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
 	} {
@@ -1018,6 +1080,14 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		}
 		for _, p := range row.prep {
 			name, arg, _ := strings.Cut(p, "=")
+			if name == "sop" { // the instruction's string operand
+				text, err := url.PathUnescape(arg)
+				if err != nil {
+					t.Fatalf("%s: %v", row, err)
+				}
+				sf.StringOperands[0] = vecToLatin1(t, text)
+				continue
+			}
 			fn := opts.preps[name]
 			if fn == nil {
 				t.Fatalf("%s: no prep %q", row, name)
@@ -1083,7 +1153,7 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 			}
 		}
 		fails++
-		if fails <= 40 {
+		if fails <= 3000 {
 			t.Errorf("%s\n   got  %s\n   want %s   (TS: %s)", row, got, want, row.raw)
 		}
 	}

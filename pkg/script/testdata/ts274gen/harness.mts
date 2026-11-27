@@ -42,8 +42,8 @@ const labels = new WeakMap<object, string>();
 
 /** method names whose call is a read, not an effect (per receiver class) */
 export const IGNORE: Record<string, Set<string>> = {
-    P: new Set(), // players
-    N: new Set(), // npcs
+    P: new Set(['getVar', 'getVarBit']), // players
+    N: new Set(['getVar']), // npcs
     L: new Set(),
     O: new Set(),
     W: new Set() // World
@@ -299,8 +299,9 @@ function snapshot(state: any) {
         fp: state.fp,
         ptr: PTR_NAMES.map((_, i) => state.pointerGet(i)),
         act: [state._activePlayer, state._activePlayer2, state._activeNpc, state._activeNpc2, state._activeLoc, state._activeLoc2, state._activeObj, state._activeObj2],
-        il: JSON.stringify(state.intLocals),
-        sl: JSON.stringify(state.stringLocals),
+        // an unset local reads as 0 / '' (pushInt(undefined), popString's `?? ''`)
+        il: JSON.stringify(Array.from(state.intLocals, (v: any) => v ?? 0)),
+        sl: JSON.stringify(Array.from(state.stringLocals, (v: any) => v ?? '')),
         script: state.script,
         splitPages: JSON.stringify(state.splitPages),
         splitMesanim: state.splitMesanim,
@@ -308,7 +309,8 @@ function snapshot(state: any) {
         lastInt: state.lastInt,
         iters: [state.playerIterator, state.npcIterator, state.locIterator, state.objIterator],
         vars: Array.from(World.vars as Int32Array),
-        varsString: [...World.varsString]
+        // PUSH_VARS reads `World.varsString[id] ?? ''`: unset and empty are one
+        varsString: Array.from(World.varsString, (v: any) => v ?? '')
     };
 }
 
@@ -468,7 +470,7 @@ export function runCase(handlers: any, c: Case): string {
         c.op,
         String(c.operand ?? 0),
         c.setup === '' ? '-' : c.setup,
-        (c.prep ?? []).join(' '),
+        [...(c.sop !== undefined ? ['sop=' + encodeURIComponent(c.sop)] : []), ...(c.prep ?? [])].join(' '),
         (c.ints ?? []).join(','),
         JSON.stringify(c.strs ?? []),
         outcome,
@@ -609,7 +611,8 @@ export const DOC = [
     '            l active_loc          k active_loc2',
     '            o active_obj          j active_obj2',
     '          "-" binds nothing.',
-    'prep      named preparations of the fixture (see the Go test)',
+    'prep      named preparations of the fixture (see the Go test);',
+    '          sop=<text> is the instruction\'s string operand, URI-encoded',
     'ints      in push order; a token stands for the number given by its',
     '          "#tok" line (N is -1, X an id no config has)',
     'outcome   ok, or throw:<class of the thrown error>; the message itself',

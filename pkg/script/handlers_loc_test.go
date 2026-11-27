@@ -54,12 +54,16 @@ func (f *fakeConfigs) DbRowType(id int) *objtype.DbRowType          { return nil
 func (f *fakeConfigs) DbRowsInTable(tableID int) []int              { return nil }
 func (f *fakeConfigs) FindDbRowsInt(query int32, packed int) []int  { return nil }
 func (f *fakeConfigs) FindDbRowsStr(query string, packed int) []int { return nil }
-func (f *fakeConfigs) VarpType(id int) (objtype.ScriptVarType, bool) {
-	return objtype.ScriptVarTypeInt, false
+func (f *fakeConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
+	return objtype.ScriptVarTypeInt, false, true
 }
-func (f *fakeConfigs) VarBitType(id int) *objtype.VarBitType   { return nil }
-func (f *fakeConfigs) VarnType(id int) objtype.ScriptVarType   { return objtype.ScriptVarTypeInt }
-func (f *fakeConfigs) VarsType(id int) objtype.ScriptVarType   { return objtype.ScriptVarTypeInt }
+func (f *fakeConfigs) VarBitType(id int) *objtype.VarBitType { return nil }
+func (f *fakeConfigs) VarnType(id int) (objtype.ScriptVarType, bool) {
+	return objtype.ScriptVarTypeInt, true
+}
+func (f *fakeConfigs) VarsType(id int) (objtype.ScriptVarType, bool) {
+	return objtype.ScriptVarTypeInt, true
+}
 func (f *fakeConfigs) ObjByName(name string) *objtype.ObjType  { return nil }
 func (f *fakeConfigs) MesanimType(id int) *objtype.MesanimType { return nil }
 func (f *fakeConfigs) MesanimByName(name string) int           { return -1 }
