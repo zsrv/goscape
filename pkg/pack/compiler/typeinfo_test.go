@@ -1,8 +1,10 @@
 package compiler
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -104,35 +106,68 @@ func TestLoad_MissingFile(t *testing.T) {
 	}
 }
 
-// TestLoad_FilterCases pins spec §7.3: blank lines, no-=, name=="null",
-// name=="null:null" are skipped; name=="" (line "1=") is RETAINED.
-func TestLoad_FilterCases(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "mixed.pack")
-	content := "0=valid_alpha\n\n1=\n2=null\n3=null:null\nnot_an_equals_line\n4=valid_beta\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	p, err := Load(path)
+// TestLoad_ReferenceLoadPack replays testdata/loadpack/expected.jsonl: TS
+// NameMap.loadPack and the two loops CompilerSymbols.ts runs over its
+// result, RUN at the pin (3c16994c, bun) by testdata/loadpack/loadpack.ts
+// over pack files with holes, out-of-order and repeated ids, ids that are
+// not canonical array indices ("007", "+5", "-1", " 2", "2 ", "1e1", "0x3",
+// "04", "1.0", "NaN", "4294967295", ""), names "null" / "null:null", an
+// empty name, a line with no '=', a name with a second '=', and CRs.
+func TestLoad_ReferenceLoadPack(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "loadpack", "expected.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	// Expected: id 0 → "valid_alpha", id 1 → "" (empty name retained per TS),
-	// ids 2 and 3 skipped (null/null:null sentinels), id 4 → "valid_beta".
-	// "not_an_equals_line" skipped (no '=').
-	wantMap := map[int]string{0: "valid_alpha", 1: "", 4: "valid_beta"}
-	if len(p.Map) != len(wantMap) {
-		t.Fatalf("Map len: got %d (%v), want %d (%v)", len(p.Map), p.Map, len(wantMap), wantMap)
-	}
-	for k, v := range wantMap {
-		if p.Map[k] != v {
-			t.Fatalf("Map[%d]: got %q, want %q", k, p.Map[k], v)
+	cases := 0
+	for line := range strings.Lines(string(data)) {
+		var c struct {
+			File, Src   string
+			Length      int
+			Every, Skip string
+		}
+		if err := json.Unmarshal([]byte(line), &c); err != nil {
+			t.Fatal(err)
+		}
+		cases++
+		dir := t.TempDir()
+		// the generator read the file as Latin-1; these are all ASCII
+		if err := os.WriteFile(filepath.Join(dir, "x.pack"), []byte(c.Src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		info, err := Load(filepath.Join(dir, "x.pack"))
+		if err != nil {
+			t.Fatalf("%s: %v", c.File, err)
+		}
+		if info.Len != c.Length {
+			t.Errorf("%s: length %d, want %d", c.File, info.Len, c.Length)
+		}
+		for name, want := range map[string]string{"every": c.Every, "skip": c.Skip} {
+			if err := writeSimpleSym(dir, name, info, name == "skip"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, name+".sym"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != want {
+				t.Errorf("%s, %s-slot loop:\n got  %q\n want %q", c.File, name, got, want)
+			}
 		}
 	}
-	if p.Max != 5 {
-		t.Fatalf("Max: got %d, want 5 (last Add(4, _, true) bumps 1→5)", p.Max)
+	if cases != 7 {
+		t.Errorf("replayed %d files, want 7", cases)
+	}
+}
+
+// TestLoad_IDOutOfRange pins DEVIATION pack-id-bound: TS would build an
+// array of that length and loop over it; Load refuses the file.
+func TestLoad_IDOutOfRange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.pack")
+	if err := os.WriteFile(path, []byte("0=a\n4000000000=far\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("an id of 4000000000 was accepted")
 	}
 }
 

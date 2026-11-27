@@ -405,53 +405,35 @@ func writeConstantSym(symbolsDir string, constants [][2]string) error {
 	return writeSym(symbolsDir, "constant", sb.String())
 }
 
-// writeSimpleSym writes a sym file with format `id\tname\n` for each entry
-// in info.Map. If skipEmpty, entries absent from info.Map (i.e. not assigned)
-// between 0 and info.Max are omitted. If !skipEmpty, every id 0..lastId is
-// written (raw-iteration semantics for struct/enum/hunt/mesanim/synth).
+// writeSimpleSym writes a sym file of `id\tname\n` lines from a pack read
+// by Load, in one of the two shapes CompilerSymbols.ts has (@3c16994c):
 //
-// Loop bound and bounds semantics:
-//   - skipEmpty=true  (seq/idk/spotanim/loc/category/runescript/dbrow):
-//     iterate 0..Max inclusive; absent ids are skipped. TypeInfo.Max may
-//     equal lastId (not lastId+1) for sequentially-packed files, so we use
-//     `<= Max` (same as all TypeInfo enrichment helpers in symbols.go).
-//   - skipEmpty=false (npc/obj/struct/enum/hunt/mesanim/synth):
-//     iterate 0..lastKey (the maximum id in Map) inclusive. TypeInfo.Max can
-//     be lastId+1 (when the update condition `Max < id` fired for the last
-//     entry), in which case iterating `<= Max` would write an extra empty-name
-//     entry at id=Max. Using the actual max key avoids the spurious extra line.
-//
-// Note: for npc and obj, TS uses a simple slice (loadPack) with no skip;
-// for those we iterate 0..len-1 writing every slot including empty string ""
-// (they are never empty in practice for valid content). skipEmpty=false
-// reproduces that.
+//   - skipEmpty (seq, idk, spotanim, loc, category, runescript, dbrow):
+//     `if (!names[i]) continue` — only ids with a non-empty name;
+//   - otherwise (npc, obj, struct, enum, hunt, mesanim, synth): every slot
+//     0 .. length-1, `${i}\t${names[i]}` — a slot without a name is written
+//     "undefined", one with an empty name is written empty.
 func writeSimpleSym(symbolsDir, name string, info *TypeInfo, skipEmpty bool) error {
-	if info.Max < 0 || len(info.Map) == 0 {
-		return writeSym(symbolsDir, name, "")
-	}
 	var sb strings.Builder
 	if skipEmpty {
-		// Use <= Max (inclusive) — some files leave Max == lastId.
+		// `if (!names[i]) continue`: an id with no line, no name or an empty
+		// name is not in Map.
 		for i := 0; i <= info.Max; i++ {
-			v, ok := info.Map[i]
-			if !ok {
-				continue
-			}
-			fmt.Fprintf(&sb, "%d\t%s\n", i, v)
-		}
-	} else {
-		// Find the actual maximum key to avoid writing a spurious empty entry
-		// at id=Max when Max == lastId+1 (sequential even-id files).
-		lastKey := 0
-		for k := range info.Map {
-			if k > lastKey {
-				lastKey = k
+			if v, ok := info.Map[i]; ok {
+				fmt.Fprintf(&sb, "%d\t%s\n", i, v)
 			}
 		}
-		for i := 0; i <= lastKey; i++ {
-			v := info.Map[i] // empty string if absent (TS: sparse array slot = undefined → "")
-			fmt.Fprintf(&sb, "%d\t%s\n", i, v)
+		return writeSym(symbolsDir, name, sb.String())
+	}
+	// Every slot of the array is written, as the template literal renders
+	// it: a slot no line names (or one named by a line with no '=') is
+	// `undefined`.
+	for i := range info.Len {
+		v, ok := info.Map[i]
+		if !ok && !info.Blank[i] {
+			v = "undefined"
 		}
+		fmt.Fprintf(&sb, "%d\t%s\n", i, v)
 	}
 	return writeSym(symbolsDir, name, sb.String())
 }
@@ -510,7 +492,7 @@ func writeInvSyms(symbolsDir string, invInfo *TypeInfo, configs *objtype.InvType
 // Additionally, overlay entries are ALSO written to interface.sym
 // ("temporary: until compiler updates", CompilerSymbols.ts:145-148).
 //
-// Skips: absent entries (empty-skip) and "null:null" (handled by Load).
+// Skips: absent entries (empty-skip) and "null:null".
 func writeInterfaceSyms(
 	symbolsDir string,
 	compInfo *TypeInfo,
@@ -519,7 +501,7 @@ func writeInterfaceSyms(
 	var comSB, ifSB, overlaySB strings.Builder
 	for i := 0; i <= compInfo.Max; i++ {
 		baseName, ok := compInfo.Map[i]
-		if !ok {
+		if !ok || baseName == "null:null" { // CompilerSymbols.ts:130-132 @3c16994c
 			continue
 		}
 		// Resolve name = com.comName || pack name.

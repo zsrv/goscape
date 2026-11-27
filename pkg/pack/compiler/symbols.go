@@ -659,7 +659,7 @@ func populateInterfaceOverlay(
 ) {
 	for id := 0; id <= componentInfo.Max; id++ {
 		baseName, present := componentInfo.Map[id]
-		if !present {
+		if !present || baseName == "null:null" { // CompilerSymbols.ts:130-132 @3c16994c
 			continue
 		}
 		var com *objtype.ComponentType
