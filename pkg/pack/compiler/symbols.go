@@ -55,7 +55,7 @@ func loadCompilerConstants(scriptsDir string) (map[string]string, error) {
 		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
 	}
 
-	err = filepath.WalkDir(scriptsDir, func(path string, d os.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(followRootLink(scriptsDir), func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -684,4 +684,23 @@ func populateInterfaceOverlay(
 			interfaceInfo.Add(id, name, true)
 		}
 	}
+}
+
+// followRootLink returns dir with a symbolic link at the root resolved, so
+// that filepath.WalkDir — which lstat()s its root and would visit nothing —
+// walks the directory the link points at.
+//
+// TS reads the constants with NameMap.loadDir → FsCache.listDir
+// (tools/pack/FsCache.ts:33-66 @3c16994c): `fs.readdirSync(path, {
+// withFileTypes: true })` lists what the root POINTS at, and recurses only
+// into entries whose Dirent is a directory. RUN on tools/pack/Build.ts: with
+// `content/scripts -> ../real` a duplicate constant under real/ is reported;
+// with a linked directory INSIDE the tree its .constant files are not read.
+// WalkDir does not follow links inside the tree either, so resolving the root
+// is the whole difference.
+func followRootLink(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
+	}
+	return dir
 }
