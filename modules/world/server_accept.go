@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"runtime/debug"
 	"time"
 
@@ -162,8 +163,42 @@ func (s *Server) serveConn(conn net.Conn) {
 	s.handleTCPConn(conn)
 }
 
+// lingerAfterClose watches a connection the read loop has just closed with a
+// login refusal for the second TS leaves such a socket open
+// (TcpClientSocket.ts:19-23 @9aadcec4: `this.state = -1; setTimeout(() =>
+// this.socket.end(), 1000)`). The read loop has returned by then, so its two
+// rules are kept here: data from the peer destroys the socket at once
+// (TcpServer.ts:24-29, `client.state === -1` -> client.terminate()), and so
+// does the peer closing first (net.createServer() is not allowHalfOpen: the
+// peer's FIN ends the socket); if neither happens the writer closes the
+// socket when the second is over.
+//
+// RUN against Engine-TS 9aadcec4 (a login with the wrong revision, answered
+// [6]): the socket ended 1004 ms after the request; 200 ms after it when one
+// more byte was sent at 200 ms; 201 ms after it when the peer half-closed at
+// 200 ms.
+func (s *Server) lingerAfterClose(c *client) {
+	if s.socketCloseDelay <= 0 {
+		return
+	}
+	// Read from the socket itself: bytes that came in with the refused login
+	// are not new data (TS gets them in the same 'data' event, before the
+	// close), and the 64 KiB read of the loop leaves none in c.bufr anyway.
+	if err := c.conn.SetReadDeadline(time.Now().Add(s.socketCloseDelay)); err == nil {
+		var one [1]byte
+		if _, err := c.conn.Read(one[:]); errors.Is(err, os.ErrDeadlineExceeded) {
+			return
+		}
+	}
+	c.abortConn()
+}
+
 func (s *Server) handleTCPConn(conn net.Conn) {
-	//c := newClient(conn, s, s.log)
+	s.serveClient(s.newConnClient(conn))
+}
+
+// newConnClient builds the client of an accepted connection.
+func (s *Server) newConnClient(conn net.Conn) *client {
 	c := newClient(conn, s.cfg.TCPServerWriteTimeout, s.logNet)
 	c.server = s
 	c.tap = s.tap
@@ -171,9 +206,21 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 	if s.onConnForTest != nil {
 		s.onConnForTest(c)
 	}
-	// peerGone: the read loop ended because the socket did. There is then
-	// nobody to keep it open for (see outboundWriter.closeDelay).
-	peerGone := false
+	return c
+}
+
+// serveClient runs the connection's read loop until the connection ends.
+func (s *Server) serveClient(c *client) {
+	conn := c.conn
+	// refused: the read loop ended by answering a login with a refusal — the
+	// one way it ends that is TS client.close(), which leaves the socket open
+	// for a second (see lingerAfterClose). Every other way it ends is the
+	// socket going away or TS client.terminate() (socket.destroy()): data on
+	// a connection already closed (TcpServer.ts:24-29 @9aadcec4), an opcode
+	// no login starts with (World.ts:2243-2245: `} else { client.terminate();
+	// }`), the input buffer full (`client.remaining <= 0`, TcpServer.ts:26).
+	// Those close at once.
+	refused := false
 
 	// Fix 1: disable Nagle's algorithm so small game packets are sent immediately.
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
@@ -221,7 +268,9 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			}
 		}
 		c.closeConn()
-		if peerGone {
+		if refused {
+			s.lingerAfterClose(c)
+		} else {
 			c.abortConn()
 		}
 		c.dropConnRef()
@@ -248,7 +297,6 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 
 		n, err := c.bufr.Read(buf)
 		if err != nil {
-			peerGone = true
 			if err != io.EOF {
 				s.logNet.Error("connection read error", "error", err)
 			}
@@ -270,7 +318,6 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		//
 		//	if (client.state === -1 || client.remaining <= 0) { client.terminate(); return; }
 		if c.disconnected.Load() {
-			peerGone = true
 			return
 		}
 
@@ -291,6 +338,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 					continue
 				}
 				if errors.Is(err, errCloseConn) {
+					refused = true
 					return
 				}
 				c.log.Error("handleData error, closing connection", "error", err)
