@@ -33,7 +33,6 @@
 //   - visitIdentifier        (L1214-1238)
 //   - resolveSymbol          (L1240-1287) — full impl replaces T17 stub
 //   - symbolToType           (L1357-1391)
-//   - allowStringConversion  (L1353-1356)
 //   - symbolKindName         (internal helper)
 package semantics
 
@@ -977,12 +976,19 @@ func isHookType(t typ.Type) bool {
 // b8c338801fbb72d294ff9576a58925a8d3f6de47. Walks every symbol named
 // `name` in the active table (using FindAll), preferring the first one
 // whose type is assignable from the hint. Falls back to the first
-// resolved-with-a-type symbol when no exact match. Special-case for
-// string-conversion: a string-hint and a string-convertible symbol
-// resolves to "node.Type = string, return nil" (no symbol reference).
+// resolved-with-a-type symbol when no exact match.
+//
+// The TypeScript compiler of the later pins turns an identifier under a
+// string hint into a string ("string conversion"). The compiler this pin
+// runs — RuneScriptCompiler.jar, Engine-TS 3c16994c — does not: RUN,
+// `mes(coins)` is "Type mismatch: 'namedobj' was given but 'string' was
+// expected." and `mes(foo)` "'foo' could not be resolved to a symbol.", in a
+// string interpolation ("<coins>") as well (testdata/vectors245.2 k-c01,
+// p-sym-obj-as-string, x-arg-02, x-join-02). So there is no such conversion
+// here.
 //
 // Retires NAI-206-D-RESOLVE-SYMBOL-STUB-T18 — real impl is here.
-func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type, allowToString bool) symbol.Symbol {
+func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type) symbol.Symbol {
 	var sym symbol.Symbol
 	var symbolType typ.Type
 	for _, tmp := range tc.table.FindAll(name) {
@@ -1004,10 +1010,6 @@ func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.
 			sym = tmp
 			symbolType = tt
 		}
-	}
-	if allowToString && hint == typ.PrimitiveString && tc.allowStringConversion(sym) {
-		setType(node, typ.PrimitiveString)
-		return nil
 	}
 	if sym == nil {
 		setType(node, typ.MetaError)
@@ -1072,21 +1074,6 @@ func (tc *TypeChecker) symbolToType(s symbol.Symbol) typ.Type {
 	return nil
 }
 
-// allowStringConversion mirrors TS allowStringConversion (L1353-1356).
-// Commands cannot be string-converted (their names are not values);
-// every other symbol kind can. Nil symbol ⇒ true (no constraint).
-func (tc *TypeChecker) allowStringConversion(s symbol.Symbol) bool {
-	if s == nil {
-		return true
-	}
-	if script, ok := s.(*symbol.ServerScriptSymbol); ok {
-		if tc.commandTrigger != nil && script.Trigger == tc.commandTrigger {
-			return false
-		}
-	}
-	return true
-}
-
 // visitIdentifier mirrors TS visitIdentifier (L1214-1238). Routes
 // through checkDynamicCommand first (dynamic-cmd registry path); then
 // resolves the symbol via resolveSymbol; emits diagnostics if the
@@ -1098,7 +1085,7 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 		return
 	}
 	hint := asType(id.TypeHint)
-	sym := tc.resolveSymbol(id, name, hint, true)
+	sym := tc.resolveSymbol(id, name, hint)
 	if sym == nil {
 		return
 	}
@@ -1180,7 +1167,7 @@ func (tc *TypeChecker) visitStringLiteral(sl *ast.StringLiteral) {
 	} else if isHookType(hint) {
 		tc.handleClientScriptExpression(sl, hint)
 	} else if !literalTypes[hint] {
-		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint, false)
+		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint)
 		// resolveSymbol (T18) always sets sl.Type; the stub returns nil
 		// without setting it, so guard with a fallback.
 		if sl.Type == nil {

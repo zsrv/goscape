@@ -1,6 +1,7 @@
 package semantics
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
 	"strings"
 	"testing"
 
@@ -43,6 +44,40 @@ func TestVisitBooleanLiteral_IsABooleanWhereAStringIsExpected(t *testing.T) {
 	tc.Visit(bl)
 	if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
 		t.Errorf("bl.Type = %v, want boolean", bl.Type)
+	}
+}
+
+// TestVisitIdentifier_IsItsSymbolWhereAStringIsExpected: an identifier under
+// a string hint is resolved like any other — it is the symbol it names, of
+// that symbol's type, or unresolved. RUN, the jar this pin runs
+// (testdata/vectors245.2 p-sym-obj-as-string, k-c01): `return(bronze_axe);`
+// from a string proc is "Type mismatch: 'namedobj' was given but 'string' was
+// expected." and `mes(foo);` "'foo' could not be resolved to a symbol.". The
+// later TypeScript compilers make both the strings "bronze_axe" / "foo";
+// goscape did too.
+func TestVisitIdentifier_IsItsSymbolWhereAStringIsExpected(t *testing.T) {
+	tc := newBasicCheckingFixture(t)
+	coins := &symbol.BasicSymbol{Name: "coins", Type: typ.ScriptVarNamedObj}
+	tc.rootTable.Insert(symbol.SymbolTypeBasic(typ.ScriptVarNamedObj), coins)
+
+	id := &ast.Identifier{Text: "coins"}
+	id.TypeHint = typ.PrimitiveString
+	tc.Visit(id)
+	if gotType, _ := id.Type.(typ.Type); gotType != typ.ScriptVarNamedObj {
+		t.Errorf("coins under a string hint: type = %v, want namedobj", id.Type)
+	}
+	if id.Reference != symbol.Symbol(coins) {
+		t.Errorf("coins under a string hint: reference = %v, want the obj symbol", id.Reference)
+	}
+
+	unknown := &ast.Identifier{Text: "foo"}
+	unknown.TypeHint = typ.PrimitiveString
+	tc.Visit(unknown)
+	if gotType, _ := unknown.Type.(typ.Type); gotType != typ.MetaError {
+		t.Errorf("foo under a string hint: type = %v, want the error type", unknown.Type)
+	}
+	if n := len(tc.diagnostics.List()); n != 1 {
+		t.Errorf("foo under a string hint: %d diagnostics, want the unresolved-symbol one", n)
 	}
 }
 
