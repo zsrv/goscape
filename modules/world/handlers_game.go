@@ -36,8 +36,36 @@ import (
 // USER_EVENT packet is charged to the user limit only when handled is true,
 // and to the client limit otherwise.
 //
-// err is a failure of the connection itself and ends it; it is not "handled
-// == false".
+// goscape-only guards with no TS counterpart (a fixture without a Server, a
+// payload shorter than the packet table says it is) report false.
+//
+// DEVIATION U08-D2 (deliberate): a variable-length packet shorter than its
+// decoder reads. TS decodes every packet out of one static buffer shared by
+// all players (NetworkPlayer.inBuf, NetworkPlayer.ts:87, filled at :134-135
+// @e1dea19f) and its decoders read their fixed fields without looking at the
+// length, so for a short packet they read on into whatever the buffer still
+// holds from the packet before it — any player's. Run under bun against this
+// pin's decoders: an empty MOVE_GAMECLICK decodes to the previous packet's
+// first five bytes as its ctrl flag and start tile; a 1-byte MESSAGE_PUBLIC
+// takes its effect from the previous packet's second byte; a 3-byte
+// MESSAGE_PRIVATE takes five bytes of its recipient from it; a CLIENT_CHEAT
+// with no terminator runs on through the old bytes to the next newline. The
+// handler then acts on that. goscape does not reproduce it — it would act on
+// another player's bytes — and each handler is given exactly its own
+// payload: the three packets with fixed fields are dropped (handled ==
+// false) when shorter than those fields, and an unterminated cheat is read
+// to the end of what was sent. Only the four variable-length packets with a
+// decoder that reads fixed fields can be short at all (MOVE_*, MESSAGE_PUBLIC,
+// MESSAGE_PRIVATE, CLIENT_CHEAT): this pin's other two variable-length
+// packets, REBUILD_GETMAPS and EVENT_TRACKING, are decoded by their length
+// alone, and a fixed-length packet always arrives with the table's length, so
+// the length guards in the other handlers are unreachable from the wire.
+//
+// err is a real failure — the connection cannot go on — and is NOT the same
+// thing as handled == false: a refused packet is ordinary play. No handler
+// returns one today; a payload that cannot be decoded panics in pkg/io/packet
+// and is recovered per player by the tick (recoverPlayer), the counterpart of
+// the try/catch around TS World.processClientsIn.
 type gameHandler func(p *Player, payload []byte) (handled bool, err error)
 
 // gameHandlers is indexed by decrypted game opcode. It has an entry for
@@ -281,6 +309,9 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		return false, nil // MoveClickHandler.ts:13
 	}
 
+	// DEVIATION U08-D2 (see gameHandler): TS MoveClickDecoder.ts:12-14 reads
+	// the ctrl flag and the start tile whatever the length, i.e. out of the
+	// previous packet's bytes when this one has fewer than five.
 	if len(payload) < 5 {
 		return false, nil
 	}
@@ -383,6 +414,9 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 // the priority bit on the receiving client (var15 > 1 in client.java:10520
 // routes to addMessage type 1 vs type 2).
 func handleMessagePublic(p *Player, payload []byte) (bool, error) {
+	// DEVIATION U08-D2 (see gameHandler): TS MessagePublicDecoder.ts:10-11
+	// reads colour and effect whatever the length, i.e. out of the previous
+	// packet's bytes when this one has fewer than two.
 	if len(payload) < 2 {
 		return false, nil
 	}
@@ -669,6 +703,12 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// length prefix consumed by the framing layer], then pjstr(substring(2)).
 	// So the payload here is purely the cheat string; reading a G1() first
 	// would eat the command's first character.
+	//
+	// DEVIATION U08-D2 (see gameHandler): Packet.gjstr (Packet.ts:267-276)
+	// stops at a newline or at the end of the BUFFER, not of the packet, so
+	// a cheat sent without its terminator runs on in TS through whatever the
+	// shared buffer still holds. Here the string ends where the payload ends
+	// (GJStr drops that last byte, as TS does at the end of its buffer).
 	raw := r.GJStrLF()
 	// TS ClientCheatHandler.ts:40-50 @e1dea19f:
 	//

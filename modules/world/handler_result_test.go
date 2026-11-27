@@ -811,3 +811,56 @@ func TestHandlerResult_ClientCheatDebugproc(t *testing.T) {
 	handlerResult(t, true, "ClientCheatHandler.ts:619 (debugproc found and run)")(handleClientCheat(p, cheatPayload(prefix+"noop")))
 	handlerResult(t, false, "ClientCheatHandler.ts:63 (no such debugproc)")(handleClientCheat(p, cheatPayload(prefix+"nope")))
 }
+
+// TestHandlerResult_ShortVariableLengthPackets pins DEVIATION U08-D2 (see
+// gameHandler): where this pin's TS decoder would read its fixed fields out
+// of the previous packet's bytes, goscape gives the handler its own payload
+// and nothing else. The TS half — what the decoders read — was established
+// by running them under bun at this pin; the goscape half is this test.
+func TestHandlerResult_ShortVariableLengthPackets(t *testing.T) {
+	for name, h := range map[string]gameHandler{
+		"MOVE_GAMECLICK":    handleMoveGameClick,
+		"MOVE_OPCLICK":      handleMoveOpClick,
+		"MOVE_MINIMAPCLICK": handleMoveMinimapClick,
+	} {
+		for size := range 5 {
+			p, _ := newTestPlayer(t)
+			p.client.server = newTestServer(t)
+			p.userPath = []int{1}
+			handlerResult(t, false, "none: "+name+" shorter than its header is dropped")(h(p, make([]byte, size)))
+			if p.waypointIndex != -1 || len(p.userPath) != 1 {
+				t.Errorf("%s of %d bytes touched the player's path", name, size)
+			}
+		}
+	}
+
+	for size := range 2 {
+		p, _ := newTestPlayer(t)
+		p.client.server = newTestServer(t)
+		handlerResult(t, false, "none: MESSAGE_PUBLIC shorter than colour + effect is dropped")(handleMessagePublic(p, make([]byte, size)))
+		if p.socialProtect {
+			t.Errorf("MESSAGE_PUBLIC of %d bytes was acted on", size)
+		}
+	}
+
+	// MESSAGE_PRIVATE had no guard: a short packet panicked in G8 and the
+	// tick recovered it as a server fault, disconnecting the player.
+	for size := range 8 {
+		p, rec := commonMessagePrivateSetup(t)
+		handlerResult(t, false, "none: MESSAGE_PRIVATE shorter than its recipient is dropped")(handleMessagePrivate(p, make([]byte, size)))
+		if len(rec.privateMsgs) != 0 || len(rec.loginMod) != 0 || p.socialProtect {
+			t.Errorf("MESSAGE_PRIVATE of %d bytes was acted on", size)
+		}
+	}
+
+	// A cheat without its newline is read to the end of the payload, less
+	// the last byte (what Packet.gjstr does at the end of its buffer).
+	p, _ := newTestPlayer(t)
+	p.client.server = newTestServer(t)
+	p.staffModLevel = 4
+	p.moveStrategy = MoveStrategySmart
+	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, []byte("fly!")))
+	if p.moveStrategy != MoveStrategyFly {
+		t.Error(`the unterminated cheat "fly!" was not read as "fly"`)
+	}
+}
