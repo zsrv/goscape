@@ -51,4 +51,12 @@ var (
 	// wrapper formats as "LAST_FOO: is not safe to use in this trigger"
 	// for parity with TS's per-opcode error.
 	ErrTriggerUnsafe = errors.New("is not safe to use in this trigger")
+
+	// ErrReferenceTypeError marks an abort that stands for a JavaScript
+	// TypeError in the reference: the TS handler, given the same input,
+	// dies reading a property of undefined (an out-of-range page of
+	// splitPages, a column a dbtable does not have, ...). ScriptRunner.execute
+	// catches that like any other throw and aborts the script, so the Go
+	// handler returns an error wrapping this one instead of answering.
+	ErrReferenceTypeError = errors.New("reference TypeError")
 )

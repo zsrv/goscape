@@ -215,9 +215,73 @@ func handleInvPow(s *ScriptState) error {
 	case 4:
 		s.PushInt(floatToInt32(math.Sqrt(math.Sqrt(float64(n1)))))
 	default:
-		s.PushInt(floatToInt32(math.Pow(float64(n1), 1.0/float64(n2))))
+		s.PushInt(invPowRoot(n1, n2))
+		return nil
 	}
 	return nil
+}
+
+// invPowRoot is INVPOW's general branch: toInt32(Math.pow(n1, 1.0 / n2)) for
+// an n2 that is neither 0 nor 1..4 (NumberOps.ts:97-99 @3c16994c).
+//
+// The truncated result is the same whichever pow computes it — the integer
+// part of the true root — except when n1 is a perfect n2-th power, k**n2.
+// Then the true value of k**(n2 * fl(1/n2)) sits within an ulp of k, above or
+// below according to how 1/n2 rounded, and what TS answers is that value
+// correctly rounded, truncated: Math.pow(64, 1/6) is 2, but
+// Math.pow(15625, 1/6) is 4.999999999999999 and the command answers 4.
+// math.Pow is not correctly rounded here (math.Pow(64, 1.0/6) is
+// 1.9999999999999998, and 15625's sixth root comes out as 5), so for a perfect
+// power the rounding is decided directly; perfectPowerRoot explains how. All
+// 194 perfect powers an int holds for n2 = 5..30, and their neighbours, are
+// in the reference vectors.
+func invPowRoot(n1, n2 int) int {
+	root := floatToInt32(math.Pow(float64(n1), 1.0/float64(n2)))
+	if n1 < 2 || n2 < 5 {
+		return root
+	}
+	for _, k := range [2]int{root, root + 1} {
+		if intPowEquals(k, n2, n1) {
+			return perfectPowerRoot(k, n2)
+		}
+	}
+	return root
+}
+
+// perfectPowerRoot is trunc(RN(k**(n2*y))) for y = fl(1/n2), where RN rounds
+// to the nearest double: k, or k-1 when the power rounds to a double below k.
+//
+// n2*y = 1 + d with d the (exactly representable) error of the division, so
+// the power is k*exp(d*ln k). For d >= 0 it is at least k. For d < 0 it is
+// below k, and rounds to k only if it is not below the midpoint of k and the
+// double before it: k*exp(d*ln k) >= k - h, i.e. -d*ln k <= -log1p(-h/k).
+func perfectPowerRoot(k, n2 int) int {
+	d := math.FMA(float64(n2), 1.0/float64(n2), -1)
+	if d >= 0 {
+		return k
+	}
+	fk := float64(k)
+	h := (fk - math.Nextafter(fk, 0)) / 2
+	if -d*math.Log(fk) <= -math.Log1p(-h/fk) {
+		return k
+	}
+	return k - 1
+}
+
+// intPowEquals reports whether base**exp == want, for base >= 2, without
+// overflowing.
+func intPowEquals(base, exp, want int) bool {
+	if base < 2 {
+		return false
+	}
+	v := 1
+	for range exp {
+		if v > want/base {
+			return false
+		}
+		v *= base
+	}
+	return v == want
 }
 
 // floatToInt32 truncates f toward zero and wraps to int32, mirroring JS's

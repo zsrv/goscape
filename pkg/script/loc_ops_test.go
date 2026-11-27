@@ -15,6 +15,9 @@ type fakeLocOps struct {
 	getLocCalls      []getLocCall
 	getLocReturn     ActiveLoc // returned from GetLoc; default nil = miss
 	allLocsSafeCalls []allLocsSafeCall
+	// zoneFn, when set, answers AllLocsInZone (safe=false) and AllLocsSafe
+	// (safe=true) per zone instead of the two fixed slices.
+	zoneFn func(level, x, z int, safe bool) []ActiveLoc
 }
 
 type changeLocCall struct {
@@ -70,6 +73,9 @@ func (f *fakeLocOps) LocsAtCoord(level, x, z int) []ActiveLoc {
 }
 
 func (f *fakeLocOps) AllLocsInZone(level, x, z int) []ActiveLoc {
+	if f.zoneFn != nil {
+		return f.zoneFn(level, x, z, false)
+	}
 	return f.inZone
 }
 
@@ -80,6 +86,9 @@ func (f *fakeLocOps) AllLocsInZone(level, x, z int) []ActiveLoc {
 // LocIterator consumer) behavior.
 func (f *fakeLocOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc {
 	f.allLocsSafeCalls = append(f.allLocsSafeCalls, allLocsSafeCall{level, x, z, reverse})
+	if f.zoneFn != nil {
+		return f.zoneFn(level, x, z, true)
+	}
 	return f.inZoneSafe
 }
 

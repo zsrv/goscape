@@ -39,6 +39,12 @@ type mockWorld struct {
 	// 244 MAP_LAST* debug ops (DebugOps.ts:20-66): per-cycle stat snapshot.
 	// Index order mirrors TS WorldStat enum (WorldStat.ts:1-14).
 	lastCycleStats [12]int
+	// Optional programmable answers; nil keeps the fixed defaults below.
+	isMapBlockedFn func(level, x, z int) bool
+	isFreeToPlayFn func(x, z int) bool
+	isMultiFn      func(level, x, z int) bool
+	isIndoorsFn    func(x, z, level int) bool
+	npcsBySlot     map[int]ActiveNpc
 }
 
 func newMockWorld() *mockWorld {
@@ -63,12 +69,18 @@ func (m *mockWorld) NodeProfile() string              { return m.nodeProfile }
 // NAI-35-T6: default no-op stubs for the WorldVars surface extension. Tests
 // that exercise MAP_FINDSQUARE override these via mapFindSquareWorld
 // (handlers_map_test.go).
-func (m *mockWorld) IsMapBlocked(level, x, z int) bool { return false }
-func (m *mockWorld) IsFreeToPlay(x, z int) bool        { return false }
+func (m *mockWorld) IsMapBlocked(level, x, z int) bool {
+	return m.isMapBlockedFn != nil && m.isMapBlockedFn(level, x, z)
+}
+func (m *mockWorld) IsFreeToPlay(x, z int) bool {
+	return m.isFreeToPlayFn != nil && m.isFreeToPlayFn(x, z)
+}
 
 // NAI-120 Bundle 2A: default no-op stub. Tests exercising MAP_MULTIWAY override
 // via a recorder type that wraps mockWorld.
-func (m *mockWorld) IsMulti(level, x, z int) bool { return false }
+func (m *mockWorld) IsMulti(level, x, z int) bool {
+	return m.isMultiFn != nil && m.isMultiFn(level, x, z)
+}
 
 // NAI-36: default no-op stub for SPOTANIM_MAP test fixture. Real recording
 // is layered on by handler-specific test types.
@@ -83,7 +95,12 @@ func (m *mockWorld) MapProjAnim(level, srcX, srcZ, dstX, dstZ, target, spotanim,
 // NAI-150: default no-op stub for PROJANIM_NPC test fixture. Returns
 // nil (slot empty). Tests exercising the lookup override via
 // projAnimWorld.
-func (m *mockWorld) LookupNpcBySlot(slot int) ActiveNpc { return nil }
+func (m *mockWorld) LookupNpcBySlot(slot int) ActiveNpc {
+	if n, ok := m.npcsBySlot[slot]; ok {
+		return n
+	}
+	return nil
+}
 
 // NAI-115 T2: default no-op stub for OBJ_DEL test fixture. Tests
 // exercising RemoveObj override via fakeWorldRemoveObj.
@@ -148,6 +165,9 @@ func (m *mockWorld) ZoneObjCursor(level, zoneX, zoneZ int) ZoneCursor[ActiveObj]
 // exercising MAP_INDOORS override via handlers_server_test.go mockWorld
 // embedding or a dedicated type.
 func (m *mockWorld) IsIndoors(x, z, level int) bool {
+	if m.isIndoorsFn != nil {
+		return m.isIndoorsFn(x, z, level)
+	}
 	return m.isIndoorsReturn
 }
 
