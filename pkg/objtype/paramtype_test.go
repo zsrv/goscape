@@ -61,3 +61,14 @@ func TestNewParamType_DefaultAutoDisableTrue(t *testing.T) {
 		t.Fatalf("AutoDisable default = false, want true (TS ParamType.ts:64)")
 	}
 }
+
+// TestNewParamType_DefaultTypeInt pins TS ParamType.ts:60 `type =
+// ScriptVarType.INT`: a param config with no type opcode — what the packer
+// writes for a pack/param.pack line no .param file defines (kept only with
+// BUILD_VERIFY off at this pin) — is an int param. Left at Go's zero it was no ScriptVarType at all ("unknown").
+func TestNewParamType_DefaultTypeInt(t *testing.T) {
+	pt := NewParamType(0)
+	if pt.Type != ScriptVarTypeInt || pt.GetType() != "int" {
+		t.Fatalf("Type default = %d (%s), want %d (int)", pt.Type, pt.GetType(), ScriptVarTypeInt)
+	}
+}
