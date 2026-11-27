@@ -523,3 +523,47 @@ func TestFirstSocketCloseIsStillNoticed(t *testing.T) {
 		t.Fatal("a never-reconnected player must read as disconnected once their socket closes")
 	}
 }
+
+// TestReconnectReattachesFriendsStream: Engine-TS posts player_login to the
+// friend thread on a reconnect too (World.ts:838-843 @2e3bcf43), and the
+// friend server answers every PLAYER_LOGIN with the player's friend list and
+// ignore list (FriendServer.ts:138-139), which reach the client as
+// UPDATE_FRIENDLIST rows, FRIENDLIST_LOADED(2) and UPDATE_IGNORELIST. In
+// goscape those snapshots are sent when the player's update stream
+// attaches, so a reconnect must attach a fresh one.
+//
+// From RUNNING both servers: after each reconnect Engine-TS sent
+// FRIENDLIST_LOADED 02 and an (empty) UPDATE_IGNORELIST; goscape sent
+// neither.
+func TestReconnectReattachesFriendsStream(t *testing.T) {
+	s := newTestServer(t)
+	fake := newFakeFriendsClient()
+	s.friendsClient = fake
+	other, _ := inWorldPlayer(t, s, "bob")
+
+	subscribes := func() int {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		return len(fake.subscribeReqs)
+	}
+	waitFor := func(want int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for subscribes() < want {
+			if time.Now().After(deadline) {
+				t.Fatalf("SubscribeUpdates calls: got %d, want %d", subscribes(), want)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	waitFor(1) // the login's own stream
+	firstCancel := other.friendsSubCancel
+
+	other.client.closeConn()
+	reconnectAs(t, s, "bob")
+	waitFor(2)
+	if other.friendsSubCancel == nil || firstCancel == nil {
+		t.Fatal("the player has no friends stream after the reconnect")
+	}
+	t.Cleanup(other.friendsSubCancel)
+}
