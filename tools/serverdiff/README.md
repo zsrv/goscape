@@ -109,9 +109,10 @@ One scenario is EXPECTED to differ on this branch:
   reconnect (the timer above), so the reconnected client is cut off whatever
   the old client does: from the second tick after the reconnect Engine-TS
   sends it nothing (694 packets against goscape's 851 in the recorded run).
-  The bystander's stream differs too (same 666 packets, 34 of them
-  PLAYER_INFO with other bytes), because the reconnected player's walks are
-  not acted on.
+  The bystander's stream differs too (the same 666 packets, 31 of them with
+  other bytes: 25 PLAYER_INFO and 6 NPC_INFO), because the reconnected
+  player's walks are not acted on — the player is somewhere else, and an npc
+  walking past it steps differently. The random draws per tick stay equal.
 
 `limits` is identical. What Engine-TS at e1dea19f does with each burst (ticks
 counted from the tick that read the burst; `n@t` = n `::getcoord` answers on
