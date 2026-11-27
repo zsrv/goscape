@@ -4,7 +4,10 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
+	"math/big"
 	"testing"
 )
 
@@ -68,5 +71,55 @@ func TestDefaultRSAKey_GlobalsAlias(t *testing.T) {
 		PublicExponent != DefaultRSAKey.PublicExponent ||
 		PrivateExponent != DefaultRSAKey.PrivateExponent {
 		t.Error("legacy package globals must alias DefaultRSAKey fields")
+	}
+}
+
+// The key Engine-TS ships as data/config/private.pem (the one the stock
+// client's LOGIN_RSAN / LOGIN_RSAE are built from) has a 256-bit public
+// exponent. forge loads it (World.ts:103 @9aadcec4); crypto/x509 does not —
+// "integer too large" — so `world.rsa_private_key_path` pointed at the
+// reference's own key file made goscape refuse to start.
+//
+// DefaultRSAKey IS that key (its numbers are what `openssl rsa -text` prints
+// for the reference file — run), so the test wraps them in the same PKCS#8
+// envelope the file uses. The CRT members are placeholders: nothing reads
+// them. Loading the real file was verified by booting goscape with
+// world.rsa_private_key_path set to it and logging a client in.
+func TestParseRSAKeyPEM_LargePublicExponent(t *testing.T) {
+	one := big.NewInt(1)
+	pkcs1, err := asn1.Marshal(struct {
+		Version      int
+		N, E, D      *big.Int
+		P, Q         *big.Int
+		Dp, Dq, Qinv *big.Int
+	}{0, DefaultRSAKey.Modulus, DefaultRSAKey.PublicExponent, DefaultRSAKey.PrivateExponent, one, one, one, one, one})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := asn1.Marshal(struct {
+		Version    int
+		Algorithm  pkix.AlgorithmIdentifier
+		PrivateKey []byte
+	}{0, pkix.AlgorithmIdentifier{Algorithm: oidRSAEncryption, Parameters: asn1.NullRawValue}, pkcs1})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, block := range map[string]*pem.Block{
+		"PKCS#8": {Type: "PRIVATE KEY", Bytes: pkcs8},
+		"PKCS#1": {Type: "RSA PRIVATE KEY", Bytes: pkcs1},
+	} {
+		got, err := ParseRSAKeyPEM(pem.EncodeToMemory(block))
+		if err != nil {
+			t.Fatalf("%s: ParseRSAKeyPEM: %v", name, err)
+		}
+		if got.Modulus.Cmp(DefaultRSAKey.Modulus) != 0 ||
+			got.PublicExponent.Cmp(DefaultRSAKey.PublicExponent) != 0 ||
+			got.PrivateExponent.Cmp(DefaultRSAKey.PrivateExponent) != 0 {
+			t.Errorf("%s: key material differs from DefaultRSAKey", name)
+		}
+		if got.PublicExponent.BitLen() != 256 {
+			t.Errorf("%s: public exponent is %d bits, want 256", name, got.PublicExponent.BitLen())
+		}
 	}
 }
