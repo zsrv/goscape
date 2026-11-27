@@ -378,6 +378,11 @@ type Player struct {
 	// Mirrors TS Player.input (Player.ts:305). Allocated in processLogins;
 	// nil before login transitions to ClientStateGame.
 	input *InputTracking
+	// trackingJitter is the input-tracking start offset drawn when the
+	// player was constructed from the login answer (client.queueLogin);
+	// hasTrackingJitter says it has not been used yet. See NewInputTracking.
+	trackingJitter    int
+	hasTrackingJitter bool
 	// submitInput is the per-player gate for detailed tracking-event
 	// submission. Set true by REPORT_ABUSE when reason ∈ {MACROING,
 	// BUG_ABUSE} (TS World.notifyPlayerReport, World.ts:2298-2304).
