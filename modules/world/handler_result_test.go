@@ -646,6 +646,16 @@ func cheatPayload(input string) []byte {
 	return append([]byte(input), 10)
 }
 
+// cheatArgs is the argument array TS builds for a cheat whose text after the
+// command is tail: `cheat.toLowerCase().split(' ')` less the command. No
+// tail at all is no arguments; an empty tail after a space would be [""].
+func cheatArgs(tail string) []string {
+	if tail == "" {
+		return nil
+	}
+	return strings.Split(tail, " ")
+}
+
 func TestHandlerResult_ClientCheat(t *testing.T) {
 	fresh := func(staffModLevel int32) *Player {
 		p, _ := newTestPlayer(t)
