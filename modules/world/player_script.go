@@ -846,17 +846,21 @@ func (p *Player) StatXP(id int) int {
 	return int(p.stats[id])
 }
 
-// SetCurLevel overrides the player's current level for skill id, clamped
-// to [0, 255]. OOB ids are dropped silently. The existing updateStats()
-// diff against lastLevels picks up the change and emits UpdateStat.
+// SetCurLevel overrides the player's current level for skill id. OOB ids
+// are dropped silently. The existing updateStats() diff against lastLevels
+// picks up the change and emits UpdateStat.
+//
+// It is the Go side of `player.levels[stat] = value` in the five stat
+// commands (PlayerOps.ts STAT_ADD .. STAT_HEAL @2e3bcf43), and
+// Player.levels is a Uint8Array (Player.ts:301): an element takes its value
+// modulo 256. Four of the commands clamp into 0..255 before they assign;
+// STAT_ADD only clamps the top (`Math.min(added, 255)`), so stat_add with a
+// negative constant larger than the current level assigns a negative number
+// and the level wraps — stat_add(hitpoints, -5, 0) at level 3 leaves 254.
+// This used to clamp at 0.
 func (p *Player) SetCurLevel(id int, level int) {
 	if !statBounds(id) {
 		return
-	}
-	if level < 0 {
-		level = 0
-	} else if level > 255 {
-		level = 255
 	}
 	p.levels[id] = uint8(level)
 }

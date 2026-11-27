@@ -193,6 +193,24 @@ export function kind(e: any): string {
     const msg: string = e?.message ?? String(e);
     if (e instanceof TypeError) return 'typeerror';
     if (e instanceof RangeError) return 'rangeerror';
+    // REVISION-SPECIFIC (2e3bcf43): most player, npc, loc and inv commands are
+    // wrapped in checkedHandler(pointer, ...) (ScriptPointer.ts:47-56), whose
+    // pointerCheck throws "Required pointer: <name>, current: <names>" before
+    // the handler runs. It is filed under the class of the pointer that is
+    // missing; a missing Protected* pointer is "protect" when the plain
+    // player pointer is there and "player" when even that is not.
+    const req = /^Required pointer: (\w+), current: (.*)$/.exec(msg);
+    if (req) {
+        const [, need, have] = req;
+        if (need.startsWith('ProtectedActivePlayer')) {
+            const plain = need.replace('Protected', '');
+            return have.split(', ').includes(plain) ? 'protect' : 'player';
+        }
+        if (need.startsWith('ActivePlayer')) return 'player';
+        if (need.startsWith('ActiveNpc')) return 'npc';
+        if (need.startsWith('ActiveLoc')) return 'loc';
+        if (need.startsWith('ActiveObj')) return 'obj';
+    }
     if (/null active_player|player is null|No (primary|secondary) active_player/.test(msg)) return 'player';
     if (/null active_npc|No (primary|secondary) active_npc/.test(msg)) return 'npc';
     if (/null active_loc/.test(msg)) return 'loc';

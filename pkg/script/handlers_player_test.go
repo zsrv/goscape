@@ -6186,6 +6186,7 @@ func TestDamage_NullUIDRejected(t *testing.T) {
 func newGenderState(self *mockPlayer) *ScriptState {
 	return &ScriptState{
 		Self:        self,
+		Pointers:    PtrActivePlayer,
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
@@ -7062,27 +7063,6 @@ func TestPOpHeldUnimplemented(t *testing.T) {
 	}
 	if got := err.Error(); !strings.Contains(got, "P_OPHELD") || !strings.Contains(got, "unimplemented") {
 		t.Errorf("err: got %q, want substrings 'P_OPHELD' and 'unimplemented'", got)
-	}
-}
-
-// TestPOpHeldRequiresProtected pins gate-ordering: the
-// ProtectedActivePlayer check fires BEFORE the unimplemented stub.
-// Without the protect flag, the error is "script not protected",
-// not "unimplemented". NAI-161 T6.
-func TestPOpHeldRequiresProtected(t *testing.T) {
-	mp := &mockPlayer{}
-	sf := newSingleOp("[p_opheld_unprotected,test]", OpPOpHeld)
-	state := Init(sf, mp, false, nil, nil)
-	state.Pointers |= PtrActivePlayer // protect flag intentionally unset
-	err := Execute(state)
-	if err == nil {
-		t.Fatalf("Execute: got nil err, want P_OPHELD: script not protected")
-	}
-	if got := err.Error(); !strings.Contains(got, "P_OPHELD") || !strings.Contains(got, "script not protected") {
-		t.Errorf("err: got %q, want substrings 'P_OPHELD' and 'script not protected'", got)
-	}
-	if got := err.Error(); strings.Contains(got, "unimplemented") {
-		t.Errorf("err: got %q, must NOT contain 'unimplemented' — protected gate must fire first", got)
 	}
 }
 

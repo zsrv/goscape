@@ -116,7 +116,12 @@ func (n *Npc) SetNpcStat(stat, level int) {
 	if stat < 0 || stat >= objtype.NpcStatCount {
 		return
 	}
-	n.levels[stat] = level
+	// `npc.levels[stat] = value` (NpcOps.ts NPC_STATHEAL / _STATADD /
+	// _STATSUB @2e3bcf43), and Npc.levels is a Uint16Array (Npc.ts:50): the
+	// element takes its value modulo 65536. NPC_STATHEAL and NPC_STATADD
+	// clamp the top only, so a negative constant larger than the current
+	// level assigns a negative number and the level wraps to 65xxx.
+	n.levels[stat] = int(uint16(level))
 }
 
 // NpcVarN reads the per-NPC var at id. Returns 0 for out-of-range ids
