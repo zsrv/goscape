@@ -42,6 +42,18 @@ func (h *harness) clientMap() *clientWorld {
 	if err := gm.Init(h.cacheDir); err != nil {
 		panic(err)
 	}
+	// GameMap.Init only parses the locs; their collision is laid by the
+	// Server when it starts (populateStaticLocsIntoZones). Without this the
+	// driver's map has no walls, every route is a straight line, and a
+	// player sent after an npc in a closed room is walked into the wall by
+	// both servers ("I can't reach that!").
+	for _, loc := range gm.StaticLocs() {
+		if id := loc.Type(); id >= 0 && id < len(locTypes.Configs) {
+			if lt := locTypes.Configs[id]; lt != nil && lt.BlockWalk {
+				gm.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange, loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
+			}
+		}
+	}
 	h.world = &clientWorld{gm: gm}
 	return h.world
 }
@@ -108,4 +120,28 @@ func (s *session) clickObj(op, x, z int, obj string) {
 		s.send("MOVE_OPCLICK", routePacket(false, r))
 	}
 	s.opObj(op, x, z, obj)
+}
+
+// reachableNpcOfType is npcOfType restricted to npcs the client's route
+// finder can bring the player next to (a route that is not an "as near as
+// possible" fallback).
+func (s *session) reachableNpcOfType(typeName string) seenNpc {
+	want := s.h.names.id("npc", typeName)
+	best, bestDist := seenNpc{nid: -1}, 1<<30
+	for _, n := range s.npcs {
+		if n.typ != want {
+			continue
+		}
+		r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(0, s.px, s.pz, n.x, n.z, 1, 1, 1)
+		if !r.Success || r.Alternative {
+			continue
+		}
+		if d := max(abs(n.x-s.px), abs(n.z-s.pz)); d < bestDist {
+			best, bestDist = n, d
+		}
+	}
+	if best.nid < 0 {
+		panic("no reachable npc of type " + typeName + " in view of " + s.name)
+	}
+	return best
 }

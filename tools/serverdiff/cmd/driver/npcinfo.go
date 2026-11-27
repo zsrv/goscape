@@ -5,8 +5,12 @@ import (
 	"strings"
 )
 
-// A minimal reader for the bit section of NPC_INFO (layout from the
-// reference's writer, src/network/rsbuf/info.ts:262-424 @1d25566c): enough to
+// A minimal reader for the bit section of NPC_INFO. REVISION-SPECIFIC: at
+// this pin (e1dea19f, revision 225) the writer is the @2004scape/rsbuf wasm,
+// not TypeScript; the layout here is the one goscape's pkg/rsbuf reproduces
+// and its tsparity fixture pins against that wasm — npc index 13 bits
+// (terminator 8191), npc type 11 bits, 5-bit signed offsets, then ONE bit
+// (has masks; there is no jump bit before 254). Enough to
 // know which npcs a connection currently has in view, so a scenario can pick
 // one by type instead of by a hard-coded nid.
 
@@ -51,7 +55,7 @@ func (s *session) trackRebuild(payload []byte) string {
 }
 
 // trackPlayerInfo follows the local player's own position (first entry of
-// the bit section, rsbuf/info.ts:51-65,135-148).
+// the bit section; see pkg/rsbuf/playerinfo.go for the layout at this pin).
 func (s *session) trackPlayerInfo(payload []byte) string {
 	br := &bitReader{data: payload}
 	if br.get(1) == 0 {
@@ -115,9 +119,9 @@ func (s *session) trackNpcInfo(payload []byte) string {
 		}
 	}
 	var added []string
-	for br.pos+14 <= len(payload)*8 {
-		nid := br.get(14)
-		if nid == 16383 {
+	for br.pos+13 <= len(payload)*8 {
+		nid := br.get(13)
+		if nid == 8191 {
 			break
 		}
 		typ := br.get(11)
@@ -129,7 +133,6 @@ func (s *session) trackNpcInfo(payload []byte) string {
 		if dz > 15 {
 			dz -= 32
 		}
-		br.get(1) // jump
 		br.get(1) // has masks
 		kept = append(kept, seenNpc{nid: nid, typ: typ, x: s.px + dx, z: s.pz + dz})
 		added = append(added, fmt.Sprintf("%d:%s@%d,%d", nid, s.h.names.name("npc", typ), dx, dz))

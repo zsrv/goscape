@@ -1,9 +1,9 @@
 // Player.openMainModal / openChatModal / openSideModal / openMainSideModal
-// (Player.ts @1d25566c), lifted verbatim out of the reference file and run on
+// (Player.ts @e1dea19f), lifted verbatim out of the reference file and run on
 // a stub player, to learn how many IF_CLOSE packets each writes — and when —
 // for every combination of modals already open.
 //
-//   cd $SERVERDIFF_WORK/ts && node --import tsx lift/modalopen.ts
+//   cd $SERVERDIFF_WORK/ts && bun run lift/modalopen.ts
 import fs from 'fs';
 
 const src = fs.readFileSync('src/engine/entity/Player.ts', 'utf8');

@@ -329,6 +329,15 @@ func scenarioFight(h *harness) {
 	if rat < 0 {
 		panic("the rat added by ::npcadd did not come into view")
 	}
+	// Step off the rat's tile before attacking it. At this pin a player
+	// standing ON its target takes one step in a random cardinal direction
+	// that Engine-TS gets from the @2004scape/rsmod-pathfinder WebAssembly
+	// module (PathingEntity.ts:464-465 @e1dea19f, findNaivePath), whose generator is
+	// seeded from the operating system and cannot be given the shared stream
+	// — attacked from the same tile, the two servers part on that step
+	// (Engine-TS north, goscape east in one run).
+	a.walk(a.px+1, a.pz, false)
+	h.idle(2)
 	a.opNpc(2, rat)
 	h.idle(60)
 	a.opObj(3, a.px, a.pz, "bones") // wherever it died; a miss is fine
@@ -424,7 +433,11 @@ func scenarioCombat(h *harness) {
 	a := h.enterReal("A", "diffcombat", 22, 22)
 	h.cheatTick(a, "setstat attack 60")
 	h.cheatTick(a, "setstat strength 60")
-	rat := a.npcOfType("rat")
+	// The nearest rat to the Lumbridge spawn lives in the gatehouse room east
+	// of the courtyard, behind a closed door: neither server lets the player
+	// reach it ("I can't reach that!"). Take the nearest rat the client's own
+	// route finder reaches, as a player would.
+	rat := a.reachableNpcOfType("rat")
 	h.logf("# target rat nid %d at %d,%d; player at %d,%d", rat.nid, rat.x, rat.z, a.px, a.pz)
 	dead := false
 	var diedAt [2]int
@@ -443,20 +456,20 @@ func scenarioCombat(h *harness) {
 	if !dead {
 		panic("the rat was not killed in 200 ticks")
 	}
-	h.logf("# rat gone from view; last seen at %d,%d", diedAt[0], diedAt[1])
+	h.logf("# target gone from view; last seen at %d,%d", diedAt[0], diedAt[1])
 	h.idle(2)
 	a.act(func() { a.clickObj(3, diedAt[0], diedAt[1], "bones") })
 	h.idle(8)
 	// respawn: the same nid comes back into view
 	for tick := 0; tick < 300; tick++ {
 		if _, ok := a.npc(rat.nid); ok {
-			h.logf("# rat nid %d back in view", rat.nid)
+			h.logf("# target nid %d back in view", rat.nid)
 			h.idle(6)
 			return
 		}
 		h.idle(1)
 	}
-	panic("the rat did not respawn in 300 ticks")
+	panic("the target did not respawn in 300 ticks")
 }
 
 // The Lumbridge general store: trade with the shopkeeper (route + OPNPC3),
@@ -544,10 +557,18 @@ func scenarioLimits(h *harness) {
 	burst("::getcoord (user event, handled)", 7, "CLIENT_CHEAT", append([]byte("getcoord"), 10), 0)
 	burst("::nosuchcheat (user event, handler refuses)", 6, "CLIENT_CHEAT", append([]byte("nosuchcheat"), 10), 3)
 	burst("IF_BUTTON on a component that is not open (refused)", 6, "IF_BUTTON", p2(h.names.id("interface", "bank_main:inv")), 3)
-	burst("EVENT_CAMERA_POSITION (client event)", 24, "EVENT_CAMERA_POSITION", cat(p2(128), p2(0)), 2)
+	// REVISION-SPECIFIC: the packet table of e1dea19f. IDLE_TIMER is its one
+	// CLIENT_EVENT packet with a decoder (the handler does nothing on a debug
+	// world), EVENT_TRACKING and REBUILD_GETMAPS its two RESTRICTED_EVENT
+	// packets (limit 2 a tick), and NO_TIMEOUT / EVENT_CAMERA_POSITION /
+	// ANTICHEAT_* have no decoder at all.
+	burst("IDLE_TIMER (client event)", 24, "IDLE_TIMER", nil, 2)
+	burst("EVENT_TRACKING (restricted event)", 5, "EVENT_TRACKING", []byte{1}, 2)
+	burst("REBUILD_GETMAPS (restricted event)", 5, "REBUILD_GETMAPS", []byte{0, 50, 50}, 2)
+	burst("EVENT_CAMERA_POSITION (no decoder)", 24, "EVENT_CAMERA_POSITION", cat(p2(128), p2(0), []byte{0, 0}), 2)
 	burst("NO_TIMEOUT", 24, "NO_TIMEOUT", nil, 2)
-	burst("ANTICHEAT_CYCLELOGIC7", 24, "ANTICHEAT_CYCLELOGIC7", nil, 2)
-	burst("MAP_BUILD_COMPLETE", 24, "MAP_BUILD_COMPLETE", nil, 2)
+	burst("ANTICHEAT_CYCLELOGIC5", 24, "ANTICHEAT_CYCLELOGIC5", nil, 2)
+	burst("ANTICHEAT_CYCLELOGIC3", 24, "ANTICHEAT_CYCLELOGIC3", []byte{0x4c, 0x2b, 0x2c}, 2)
 	burst("MOVE_GAMECLICK (user event)", 4, "MOVE_GAMECLICK", cat([]byte{0}, p2(3224), p2(3222)), 3)
 	burst("CLOSE_MODAL", 8, "CLOSE_MODAL", nil, 2)
 	// user packets the handler turns down
@@ -562,15 +583,15 @@ func scenarioLimits(h *harness) {
 	burst("IDK_SAVEDESIGN with the design interface closed", 6, "IDK_SAVEDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0}, 3)
 	burst("IF_BUTTON refused, past the client-event limit", 22, "IF_BUTTON", p2(h.names.id("interface", "bank_main:inv")), 2)
 	// a mix: 19 client events, 4 user events, 3 more client events, 2 user events
-	h.logf("# burst: 19 camera, 4 getcoord, 3 camera, 2 getcoord")
+	h.logf("# burst: 19 idle-timer, 4 getcoord, 3 idle-timer, 2 getcoord")
 	for range 19 {
-		a.send("EVENT_CAMERA_POSITION", cat(p2(128), p2(0)))
+		a.send("IDLE_TIMER", nil)
 	}
 	for range 4 {
 		a.cheat("getcoord")
 	}
 	for range 3 {
-		a.send("EVENT_CAMERA_POSITION", cat(p2(128), p2(0)))
+		a.send("IDLE_TIMER", nil)
 	}
 	for range 2 {
 		a.cheat("getcoord")

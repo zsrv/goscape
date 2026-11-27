@@ -3,16 +3,19 @@
 whose call-site class differs between the two servers."""
 import re, sys
 def norm(x):
-    if 'wanderMode' in x: return 'W'            # Npc.wanderMode 1/8 roll
-    if 'wander' in x: return 'w'                # Npc.wander dx/dz
+    # REVISION-SPECIFIC: the call sites of this pin (e1dea19f) and their Go
+    # counterparts. At this pin Npc.randomWalk IS the wander offset roll.
+    if 'wanderMode' in x: return 'W'            # Npc.wanderMode 1/8 roll (Npc.ts:701)
+    if 'Npc.ts:683' in x or 'Npc.ts:684' in x or 'wanderOffset' in x: return 'w'   # Npc.randomWalk dx/dz
     if 'NumberOps' in x or 'randTrunc' in x: return 'S'   # RANDOM / RANDOMINC
-    if 'World.ts:2151' in x or 'World.ts:2152' in x or 'handleLogin' in x or 'World.onClientData' in x: return 'L'  # login seed
-    if 'ServerOps.ts:334' in x or 'handleMapFindSquare' in x: return 'M'
-    if 'PathingEntity.randomWalk' in x or 'randomWalk' in x: return 'R'
-    if 'Npc.ts:284' in x or 'huntAll' in x or 'npc_hunt' in x or 'consumeHunt' in x or 'huntTick' in x: return 'H'
+    if 'TcpServer.ts' in x or 'handleTCPConn' in x: return 'L'  # connection seed
+    if 'ServerOps.ts' in x or 'handleMapFindSquare' in x: return 'M'
+    if 'Npc.ts:275' in x or 'huntAll' in x or 'npc_hunt' in x or 'consumeHunt' in x or 'huntTick' in x: return 'H'
     if 'PlayerOps' in x or 'handleStatRandom' in x: return 'T'
-    if 'World.ts:611' in x or 'afk' in x.lower() or 'processClientsIn' in x: return 'A'
-    if 'NaivePathFinder' in x or 'cardinalDestination' in x: return 'N'
+    if 'World.ts:608' in x or 'afk' in x.lower() or 'processClientsIn' in x: return 'A'
+    if 'InputTracking' in x or 'world.offset' in x: return 'I'   # tracking schedule jitter
+    if 'ClientCheatHandler' in x or 'handleClientCheat' in x: return 'C'   # ::givecrap
+    if 'World.ts:1638' in x or 'pmid' in x.lower(): return 'P'   # private-message id
     return x
 def load(p):
     out=[]

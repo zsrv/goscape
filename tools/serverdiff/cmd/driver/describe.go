@@ -6,6 +6,7 @@ func (s *session) describe(name string, payload []byte) string {
 	switch name {
 	case "REBUILD_NORMAL":
 		s.rc.rebuild = true
+		s.rc.mapRequest = mapRequestFor(payload)
 		return s.trackRebuild(payload)
 	case "UPDATE_PID":
 		if len(payload) >= 2 {

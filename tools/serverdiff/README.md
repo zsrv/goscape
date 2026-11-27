@@ -10,9 +10,11 @@ Both servers are
   handled on the same tick on both sides (`world.Config.TickClock` in goscape;
   `World.start(false, false)` and one `World.cycle()` per step in Engine-TS);
 - **fed the same random numbers**: one seeded mulberry32 stream replaces
-  `Math.random` and `JavaRandom.nextDouble` in Engine-TS and is installed
-  through `pkg/util/random.SetSource` in goscape. A run only stays in step if
-  both servers make the same draws in the same order, so the per-tick draw
+  `Math.random` in Engine-TS and is installed through
+  `pkg/util/random.SetSource` in goscape. At this pin (e1dea19f, revision
+  225) the RANDOM / RANDOMINC script commands scale `JavaRandom.nextDouble`,
+  which `diffapp.ts` routes through the same stream. A run only stays in step
+  if both servers make the same draws in the same order, so the per-tick draw
   count in a transcript is itself a check on the game logic.
 
 Engine-TS runs unmodified from a private directory of symlinks; the seams are
@@ -23,8 +25,9 @@ checkout, and nothing in `go test ./...` needs it.
 
 You need: the Engine-TS checkout at the pin this branch ports, with
 `node_modules` installed and its content packed (`data/pack`,
-`data/config/*.pem`); the content checkout it was packed from; node ≥ 24;
-python3; Go.
+`data/config/*.pem`); the content checkout it was packed from; bun (the
+engine's runtime at this pin) and node ≥ 24 (only for `ts/mkdb.mjs`, which
+uses `node:sqlite`); python3; Go.
 
 ```bash
 export SERVERDIFF_REF=<path to the Engine-TS checkout>
@@ -76,11 +79,19 @@ connection A: TICKS identical
   draws) left in. A difference only here is a packet on a different tick, or
   the two servers drawing a different number of random numbers in a tick.
 
-Four packets are left out of the TICKS pass (they are in the STREAM pass):
-`FRIENDLIST_LOADED`, `UPDATE_FRIENDLIST`, `UPDATE_IGNORELIST`,
-`MESSAGE_PRIVATE`. Engine-TS writes every packet to the socket the moment it
-is generated, and these are generated between ticks, when its friend server
-answers; goscape applies friend-server answers at the start of the next tick.
+Left out of the TICKS pass (they are in the STREAM pass):
+
+- `UPDATE_FRIENDLIST`, `UPDATE_IGNORELIST`, `MESSAGE_PRIVATE`. Engine-TS
+  writes every packet to the socket the moment it is generated, and these are
+  generated between ticks, when its friend server answers; goscape applies
+  friend-server answers at the start of the next tick.
+
+`CLOSED`, the end of a connection, IS compared: at this pin
+`TcpClientSocket.close()` ends the socket from a one-second timer
+(`setTimeout(() => this.socket.end(), 1000)`), goscape keeps a connection it
+has closed open for the same second (`outboundWriter.closeDelay`), and the
+driver sees both end in the same place.
+
 The order on the wire is the same; the driver cannot tell "end of tick N" from
 "between N and N+1".
 
@@ -90,32 +101,35 @@ NPC_INFO / PLAYER_INFO is the driver's reading of the bit section (npcs
 entering and leaving view, own position). `#` lines are notes and are ignored
 by the comparison.
 
-Two scenarios are EXPECTED to differ on this branch:
+One scenario is EXPECTED to differ on this branch:
 
 - `linger-overlap` — DEVIATION C01-D2: Engine-TS stops serving a reconnected
-  client once its superseded socket closes; goscape keeps serving it.
-- `limits` — until the per-tick packet accounting fix (audit finding U08) is
-  merged. Engine-TS counts a user packet whose handler refuses it as a CLIENT
-  event (limit 20 a tick), goscape here still counts it as a user event (limit
-  5), so the `::getcoord` answers that follow a burst of refused packets come
-  one or more ticks later on goscape. With the fix merged the scenario should
-  be identical; the per-burst result on Engine-TS is listed below.
+  client once its superseded socket closes; goscape keeps serving it. At this
+  pin the engine itself closes the superseded socket one second after the
+  reconnect (the timer above), so the reconnected client is cut off whatever
+  the old client does: from the second tick after the reconnect Engine-TS
+  sends it nothing (694 packets against goscape's 851 in the recorded run).
+  The bystander's stream differs too (same 666 packets, 34 of them
+  PLAYER_INFO with other bytes), because the reconnected player's walks are
+  not acted on.
 
-What Engine-TS at 1d25566c does with each burst of `limits` (ticks counted
-from the tick after the burst was sent; `n@t` = n `::getcoord` answers on that
-tick):
+`limits` is identical. What Engine-TS at e1dea19f does with each burst (ticks
+counted from the tick that read the burst; `n@t` = n `::getcoord` answers on
+that tick), and goscape with it:
 
-| burst, sent in one tick | Engine-TS |
+| burst, sent in one tick | Engine-TS and goscape |
 |---|---|
 | 7 × `::getcoord` | 5@0, 2@1 — user events, 5 a tick |
 | 6 × `::nosuchcheat`, 3 × `::getcoord` | 3@1 — an unknown cheat still counts as a user event |
 | 6 × refused IF_BUTTON / OPNPC2 / OPPLAYER4 / OPOBJ3 / OPHELD5 / INV_BUTTON1 / OPLOC1 / RESUME_PAUSEBUTTON / IDK_SAVEDESIGN, 3 × `::getcoord` | 3@0 — refused packets are client events |
 | 22 × refused IF_BUTTON, 2 × `::getcoord` | 2@1 — 20 client events end the tick's decoding |
-| 24 × EVENT_CAMERA_POSITION, 2 × `::getcoord` | 2@1 |
-| 24 × NO_TIMEOUT / ANTICHEAT_CYCLELOGIC7 / MAP_BUILD_COMPLETE, 2 × `::getcoord` | 2@0 — no decoder is bound, nothing is counted |
+| 24 × IDLE_TIMER, 2 × `::getcoord` | 2@1 — the one CLIENT_EVENT packet with a decoder |
+| 5 × EVENT_TRACKING, 2 × `::getcoord` | 2@2 — RESTRICTED_EVENT, 2 a tick |
+| 5 × REBUILD_GETMAPS, 2 × `::getcoord` | 2@2 — RESTRICTED_EVENT, 2 a tick |
+| 24 × NO_TIMEOUT / EVENT_CAMERA_POSITION / ANTICHEAT_CYCLELOGIC5 / ANTICHEAT_CYCLELOGIC3, 2 × `::getcoord` | 2@0 — no decoder is bound, nothing is counted |
 | 4 × MOVE_GAMECLICK, 3 × `::getcoord` | 1@0, 2@1 |
 | 8 × CLOSE_MODAL, 2 × `::getcoord` | 2@1 — CLOSE_MODAL is a user event |
-| 19 camera, 4 `::getcoord`, 3 camera, 2 `::getcoord` | 4@0, 2@1 |
+| 19 IDLE_TIMER, 4 `::getcoord`, 3 IDLE_TIMER, 2 `::getcoord` | 4@0, 2@1 |
 
 ## When the servers disagree
 
@@ -136,7 +150,7 @@ tick):
    Engine-TS process with `World` in scope and records the answer (goscape
    answers `n/a`).
 4. Reference logic can be lifted and run on its own, next to the reference's
-   modules: `cd $SERVERDIFF_WORK/ts && node --import tsx lift/worldqueue.ts`
+   modules: `cd $SERVERDIFF_WORK/ts && bun run lift/worldqueue.ts`
    is the world-queue loop on the reference's `LinkList`; its output is the
    expected values of `TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor`.
 
@@ -145,9 +159,9 @@ tick):
 | path | |
 |---|---|
 | `env.sh` | settings, all from the environment |
-| `setup.sh` | builds `$SERVERDIFF_WORK`: `ts/` (symlinks into the reference + copies of what it writes), `gocache/` (the reference's packed files plus `server/maps/` in goscape's layout, checked byte for byte against the reference's map streams), `go/goscape.yaml`, `prot.json`, `bin/` |
+| `setup.sh` | builds `$SERVERDIFF_WORK`: `ts/` (symlinks into the reference + copies of what it writes), `content/` (a private view of the content checkout: symlinks, `pack/` copied), `gocache/` (links to the reference's `data/pack/client` and `data/pack/server`, which goscape reads as they are at this pin), `go/goscape.yaml`, `prot.json`, `bin/` |
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
-| `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
+| `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, routes JavaRandom through it, fixes the map load order, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network) |
 | `ts/lift/` | pieces of reference logic lifted to run alone |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
@@ -171,33 +185,56 @@ tick):
 | `linger` | socket closed mid-walk; plain login refused; reconnect; close again; reconnect 62 ticks later; close; the 100-tick forced logout; reconnect with the player gone; plain login |
 | `linger-overlap` | reconnect while the old socket is still open (expected to differ) |
 | `interface` | bank: open, deposits, a withdrawal, close; then a conversation with Hans |
-| `fight` | a rat spawned on the player's tile is fought to its death |
+| `fight` | a rat is spawned on the player's tile; the player steps off it and fights it to its death |
 | `chat` | public chat, walking around each other, friend adds, private messages, an ignore |
-| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2), killed, its drop taken; the respawn |
+| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2), killed, its bones taken; the rat respawns |
 | `shop` | the Lumbridge general store: open, value, buy 1, buy 5, sell, close; stock regeneration |
-| `client` | a session shaped like a real client: routed clicks, camera keys, mouse tracking, keep-alives |
-| `limits` | bursts above the per-tick packet limits (expected to differ, see above) |
+| `client` | a session shaped like a real client: the map request, routed clicks, camera reports, the periodic ANTICHEAT_CYCLELOGIC packets, keep-alives |
+| `limits` | bursts above the per-tick packet limits (table above) |
 | `trade` | two players trade (offer, take back, accept, confirm); a second trade is declined |
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
 
 Scenarios from `combat` down run their sessions as "real clients"
-(`realclient.go`): every click is preceded by the mouse packets a click
-produces and, for a click in the world, by the client's route; between clicks
-the session sends what the client's game loop sends by itself.
+(`realclient.go`): a click in the world is preceded by the client's route, and
+between clicks the session sends what the revision-225 client's game loop
+sends by itself, including the REBUILD_GETMAPS of a client with an empty cache
+after every REBUILD_NORMAL — so these scenarios also compare the DATA_LAND /
+DATA_LOC streams the server answers with (70 packets after a login at
+Lumbridge). This revision has no mouse or focus packets.
 
 ## Limits
 
 - The driver is not the client. The route it sends comes from goscape's
   pathfinder package run over the packed collision map, not from the client's
-  own breadth-first search; both servers get the same bytes either way. The
-  random-length `ANTICHEAT_*` packets the client attaches to some clicks are
-  not sent (only `ANTICHEAT_CYCLELOGIC7`, which is periodic).
+  own breadth-first search; both servers get the same bytes either way. Of
+  the client's background packets REBUILD_GETMAPS, EVENT_CAMERA_POSITION,
+  ANTICHEAT_CYCLELOGIC1/3/4/5, IDLE_TIMER and NO_TIMEOUT are modelled: not
+  EVENT_TRACKING (the report the client sends while the server has tracking
+  enabled), not ANTICHEAT_CYCLELOGIC2/6 nor the ANTICHEAT_OPLOGIC* attached
+  to some clicks.
+- The driver's map needs the locs' collision laid on it (`route.go`
+  `clientMap`): `GameMap.Init` only parses locs, the Server lays their
+  collision when it starts. Without it every route is a straight line and a
+  player sent after an npc behind a wall is walked into the wall by both
+  servers ("I can't reach that!") — which is how `combat` first ran here.
+- One random choice cannot be shared at this pin: the direction a player or
+  npc steps in when it stands ON its target. Engine-TS gets it from the
+  `@2004scape/rsmod-pathfinder` WebAssembly module, whose generator is seeded
+  from the operating system. A scenario must not attack from the target's own
+  tile (`fight` steps off first; attacked from the same tile the two servers
+  part on that step — Engine-TS north, goscape east in one run).
+- The order mapsquares are loaded in — and with it every static npc's id — is
+  the order `fs.readdirSync` lists `data/pack/server/maps`, which under bun is
+  the file system's. goscape loads them in name order; `diffapp.ts` sorts the
+  listing so the reference does the same. Nothing is compared about the
+  reference's own order.
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
   tick's output is complete. Rerun before believing a TICKS-only difference.
-- Random draws made off the tick would break the lockstep. The only ones in
-  either server are the two login-seed words, drawn on the connection path
-  while no tick runs.
+- Random draws made off the tick would break the lockstep. At this pin there
+  are three per login, all on the connection path while no tick runs: the two
+  login-seed words, and the input-tracking jitter drawn when the login is
+  answered (Player construction).
 - Engine-TS answers logins from a worker thread. `-settle` is what guarantees
   the answer is queued before the tick that should admit the player; raise it
   on a slow machine.
@@ -210,53 +247,59 @@ and `world.Config.TickClock`.
 
 Revision-specific, in the order you will meet them:
 
-1. **`setup.sh`, the block marked `REVISION-SPECIFIC: how the pin is
-   configured`.** At 1d25566c Engine-TS reads `data/config/world.json`
-   (`src/util/WorldConfig.ts`). Earlier pins read a `.env`
-   (`src/util/Environment.ts`): write the same settings there — login and
-   friend servers in-process (`EASY_STARTUP`), login/friend enabled with the
-   ports from `env.sh`, auto-registration (no website registration), no live
-   reload / build on startup, the absolute content directory, the game port.
-   The second marked block checks the map streams: 1d25566c keeps them in
-   `data/pack/.cache/maps-server.zip`, earlier pins in `data/pack/server/maps/`
-   (handled; goscape then loads them in file-name order, and those pins load
-   them in `readdir` order — static npc ids are only comparable if the two
-   orders agree on your file system).
-2. **`ts/diffapp.ts`.** It relies on: `World.start(skipMaps, startCycle)` and a
-   `World.cycle()` that re-arms itself with one `setTimeout` (swallowed);
-   `src/login.ts`, `src/friend.ts`, `src/logger.ts` as worker entry points (what
-   `app.ts` starts under easy startup — copy whatever that pin's `app.ts`
-   does); `JavaRandom` being the generator behind the RANDOM script commands;
+1. **`setup.sh`, the blocks marked `REVISION-SPECIFIC`.** At e1dea19f
+   Engine-TS reads a `.env` (`src/util/Environment.ts`); 254 and later read
+   `data/config/world.json`. The settings: login and friend servers
+   in-process (`EASY_STARTUP`) and used (`LOGIN_SERVER`, `FRIEND_SERVER`),
+   auto-registration (`WEBSITE_REGISTRATION=false`), no build on startup
+   (`BUILD_STARTUP`, `BUILD_STARTUP_UPDATE`), the content directory
+   (`BUILD_SRC_DIR`), the game port (`NODE_PORT`). The content directory is a
+   private view with its own `pack/`, because the engine's dev thread — which
+   `diffapp.ts` does not start — writes `pack/*.pack` there. The reference
+   keeps its packed cache as plain files (`data/pack/client`,
+   `data/pack/server`, maps in `data/pack/server/maps/`), which is goscape's
+   layout too, so `gocache/` is two links; later pins keep the maps in
+   `data/pack/.cache/maps-server.zip`.
+2. **`ts/diffapp.ts`.** It relies on: bun as the runtime; `World.start(skipMaps,
+   startCycle)` and a `World.cycle()` that re-arms itself with one `setTimeout`
+   (swallowed); `src/login.ts`, `src/friend.ts`, `src/logger.ts` as worker
+   entry points (what `app.ts` starts under easy startup); `JavaRandom.nextDouble`
+   being the generator behind the RANDOM script commands (routed through the
+   stream); `fs.readdirSync` deciding the map load order (sorted here; later
+   pins read a zip in pack order); `World.createDevThread` (stubbed);
    `ServerGameProt`, `ServerGameZoneProt`, `ClientGameProt` each exporting
-   static members with `id` and `length`; `CrcTable`. Check each against the
-   pin's `src/app.ts` and `src/engine/World.ts`. Engine modules must be
-   imported after `World` (circular imports).
+   static members with `id` and `length`; `CrcTable` (the eight archive CRCs
+   `makeCrcs()` computes; the login block carries nine, the first zero).
+   Engine modules must be imported after `World`.
 3. **`ts/mkdb.mjs`.** Applies `prisma/singleworld/migrations/*/migration.sql`.
    A pin with a different schema directory needs the path changed.
 4. **`prot.json`** is regenerated by `setup.sh` from the running reference:
    nothing to edit, but the driver assumes opcode + `length` (-1 / -2 for
    byte / short length prefixes) framing and ISAAC-masked opcodes.
 5. **`cmd/driver/session.go` `login` and `javaSignedRSA`.** The login block:
-   the revision byte (escaped to `0xff` + short above 254), the number of
-   archive CRCs (nine here), the reply bytes (`2, staff, mouse-tracking` here;
-   two bytes at pins before mouse tracking). It uses the branch's own
+   the 8 seed bytes the server sends on connect (read before the login block;
+   there is no separate handshake request at this revision), the revision
+   byte, the number of archive CRCs (nine here), the reply (ONE byte here: 2,
+   or 18 for a staff account; three bytes from 254 on). It uses the branch's own
    `pkg/io/protocol/login/req`.
 6. **`cmd/driver/packets.go`.** One function per client packet, each citing
    the decoder it mirrors (`src/network/game/client/codec/*Decoder.ts`). Pins
    whose decoders use the alternate byte orders (`g2_alt1`, `ig2`, …) need the
    matching writers here. Check every decoder a scenario uses.
-7. **`cmd/driver/npcinfo.go`.** Bit widths of the info packets: npc index 14
-   bits, npc type 11 bits, player index 11 bits, 5-bit signed offsets, 7-bit
-   local coordinates here (`src/network/rsbuf/info.ts`; at pins where rsbuf is
-   an external package, read the client's `getNpcPos` / `getPlayer*`). The
-   terminator is the all-ones index.
+7. **`cmd/driver/npcinfo.go`.** Bit widths of the info packets: npc index 13
+   bits, npc type 11 bits, 5-bit signed offsets and ONE trailing bit per added
+   npc, 7-bit local coordinates here. rsbuf is an external package at this
+   pin; the layout is the one goscape's `pkg/rsbuf` port is held to by its
+   parity fixture. The terminator is the all-ones index (8191).
 8. **`cmd/driver/describe.go`** inventory packets (`UpdateInvFullEncoder`),
    `UPDATE_PID`, `REBUILD_NORMAL` layouts.
 9. **`cmd/driver/realclient.go`.** The cadence comes from that revision's
-   client game loop (goscape-client `pkg/jagex2/client/client.go` `GameLoop`).
-   Mouse tracking, `EVENT_CAMERA_POSITION`, `EVENT_APPLET_FOCUS` and
-   `MAP_BUILD_COMPLETE` are new in 254; `ANTICHEAT_CYCLELOGIC7` likewise.
-   Remove what the pin's `ClientGameProt` does not have.
+   client game loop (the reference Java client's `updateGame`). Here:
+   REBUILD_GETMAPS after a REBUILD_NORMAL, EVENT_CAMERA_POSITION while an
+   arrow key is held (six bytes, no decoder on the server), the
+   ANTICHEAT_CYCLELOGIC1/3/4/5 counters, IDLE_TIMER, NO_TIMEOUT. Mouse
+   tracking packets, `EVENT_APPLET_FOCUS`, `MAP_BUILD_COMPLETE` and
+   `ANTICHEAT_CYCLELOGIC7` are new in 254.
 10. **`cmd/driver/scenarios.go`.** Content names (`logout:try_logout`,
     `inventory:inv`, `bank_side:inv`, `shop_template:inv`, `trademain:accept`,
     npc and obj names) are resolved from the content's `pack/*.pack`; the
@@ -264,6 +307,8 @@ Revision-specific, in the order you will meet them:
     `::npcadd`, `::getcoord`, `~bank`, `~killme`) must exist at the pin.
     Coordinates are Lumbridge's.
 11. **`cmd/driver/compare.go` `floating`**: the friend-server packets.
+12. **`cmd/driver/route.go` `clientMap`** lays loc collision the way the
+    Server does at startup; follow the Server if that moves.
 
 Known differences that are deliberate are listed in `docs/PORTING.md`; a
 scenario that exercises one is marked "expected to differ" above.

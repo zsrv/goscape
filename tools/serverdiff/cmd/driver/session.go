@@ -133,7 +133,18 @@ func (h *harness) connect(name string) *session {
 	h.sessions = append(h.sessions, s)
 	go s.readLoop(conn)
 	h.logf("%s> CONNECT", name)
+	s.handshake()
 	return s
+}
+
+// handshake reads the 8 seed bytes the server greets every connection with.
+// REVISION-SPECIFIC: at this pin they are sent on accept (TcpServer.ts:24-27
+// @e1dea19f), before the client has said anything; there is no login op 14.
+// They are two draws of the shared random stream, so they are part of the
+// comparison.
+func (s *session) handshake() {
+	hs := s.readExactly(8, 5*time.Second)
+	s.h.logf("%s< HANDSHAKE %s", s.name, hex.EncodeToString(hs))
 }
 
 func (s *session) readLoop(conn net.Conn) {
@@ -186,13 +197,10 @@ func (s *session) raw(b []byte) {
 	}
 }
 
-// login performs the op-14 handshake and sends the op-16 (or op-18 when
-// reconnect) login block. The reply arrives on a later tick.
+// login sends the op-16 (or op-18 when reconnect) login block. The seed bytes
+// were read when the socket was opened (handshake). The reply arrives on a
+// later tick.
 func (s *session) login(user, pass string, reconnect bool) {
-	s.raw([]byte{14, 0})
-	hs := s.readExactly(17, 5*time.Second)
-	s.h.logf("%s< HANDSHAKE %s", s.name, hex.EncodeToString(hs))
-
 	s.seedCounter++
 	seed := [4]uint32{0x11111111 * s.seedCounter, 0x22222222, 0x33333333, 0x44444444 + uint32(len(s.name))}
 	req := loginreq.GameLogin{
@@ -200,7 +208,7 @@ func (s *session) login(user, pass string, reconnect bool) {
 		Password:  pass,
 		ISAACSeed: seed,
 		UID:       1337,
-		Revision:  uint16(s.h.prot.Revision),
+		Revision:  uint8(s.h.prot.Revision),
 		LowMemory: false,
 	}
 	copy(req.ArchiveChecksums[:], s.h.prot.Crcs)
@@ -251,6 +259,7 @@ func (s *session) reopen() {
 	s.mu.Unlock()
 	go s.readLoop(conn)
 	s.h.logf("%s> CONNECT", s.name)
+	s.handshake()
 }
 
 // reopenKeepingOld is reopen without closing the old socket: the caller gets
@@ -275,6 +284,7 @@ func (s *session) reopenKeepingOld() net.Conn {
 	s.mu.Unlock()
 	go s.readLoop(conn)
 	s.h.logf("%s> CONNECT (old socket left open)", s.name)
+	s.handshake()
 	return old
 }
 
@@ -363,13 +373,13 @@ func (s *session) drain() {
 			if len(s.buf) == 0 {
 				break
 			}
+			// REVISION-SPECIFIC: the reply to a login is ONE byte at this
+			// pin — 2, or 18 for a staff account (World.ts:911-915
+			// @e1dea19f) — and 15 for a reconnect.
 			switch s.buf[0] {
-			case 2:
-				if len(s.buf) < 3 {
-					return
-				}
-				s.h.logf("%s< LOGIN_REPLY %s", s.name, hex.EncodeToString(s.buf[:3]))
-				s.buf = s.buf[3:]
+			case 2, 18:
+				s.h.logf("%s< LOGIN_REPLY %s", s.name, hex.EncodeToString(s.buf[:1]))
+				s.buf = s.buf[1:]
 				s.stage = 1
 			case 15:
 				s.h.logf("%s< LOGIN_REPLY 0f", s.name)
@@ -462,7 +472,7 @@ func (h *harness) quit() {
 // back with a signed BigInteger (Packet.ts:474) — takes for a negative number
 // and answers with login reply 6. goscape's own RSADec accepts both forms.
 func javaSignedRSA(b []byte, _ int) []byte {
-	// layout: opcode, size, revision (1 or 3 bytes), info, 9 crcs, rsaLen, rsa…
+	// layout: opcode, size, revision (1 byte at this pin), info, 9 crcs, rsaLen, rsa…
 	hdr := 2 + 1 + 1 + 36
 	if b[2] == 0xff {
 		hdr += 2

@@ -15,9 +15,11 @@
 //   tick        -> "ok <tick just run> <total random draws so far>"
 //   draws       -> "ok <total random draws so far>"
 //   quit        -> process exits
+//
+// At this pin (e1dea19f, revision 225) the engine runs under bun: `bun run
+// diffapp.ts`. Settings come from the .env setup.sh writes next to this file.
 import fs from 'fs';
 import net from 'net';
-import { Worker } from 'worker_threads';
 
 const seed = parseInt(process.env.DIFF_SEED ?? '12345', 10) >>> 0;
 const ctrlPort = parseInt(process.env.DIFF_CTRL_PORT ?? '43700', 10);
@@ -61,6 +63,22 @@ function mulberry32(): number {
 }
 Math.random = mulberry32;
 
+// GameMap.init lists data/pack/server/maps/ with fs.readdirSync and loads the
+// mapsquares — and with them the static npcs, whose nids follow — in whatever
+// order the file system returns (GameMap.ts:63-64). goscape loads them in
+// file-name order. The reference has no order of its own to match, so the
+// harness gives it goscape's: without this the two servers number their npcs
+// differently and nothing about npcs can be compared.
+const realReaddirSync = fs.readdirSync;
+(fs as any).readdirSync = (path: any, ...rest: any[]) => {
+    const out = (realReaddirSync as any)(path, ...rest);
+    if (typeof path === 'string' && path.replace(/\/+$/, '').endsWith('data/pack/server/maps') && Array.isArray(out)) {
+        // byte order of the names, as Go's filepath.Glob returns them
+        return [...out].sort((a: any, b: any) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
+    }
+    return out;
+};
+
 const { default: JavaRandom } = await import('#/util/JavaRandom.js');
 (JavaRandom as any).nextDouble = () => Math.random();
 
@@ -86,12 +104,21 @@ if (traceFile) {
 
 // the draws made while loading (JavaRandom's constructor seed) are not part of
 // the game; restart the stream so both servers begin the run at draw 0.
-if (Environment.easyStartup) {
-    // app.ts:31-35 — the login, friend and logger servers as worker threads.
-    new Worker(new URL('./src/login.ts', import.meta.url));
-    new Worker(new URL('./src/friend.ts', import.meta.url));
-    new Worker(new URL('./src/logger.ts', import.meta.url));
+if (Environment.EASY_STARTUP) {
+    // app.ts:30-34 — the login, friend and logger servers as (bun) workers.
+    new Worker('./src/login.ts');
+    new Worker('./src/friend.ts');
+    new Worker('./src/logger.ts');
 }
+
+// The dev thread (World.createDevThread -> cache/DevThread.ts, started by
+// World.start whenever NODE_PRODUCTION is off) is not started. It only serves
+// live content reload, and it is the one part of the engine that WRITES
+// outside its run directory: loading tools/pack/PackFile.ts saves the
+// server-only pack indexes into <content>/pack, and a change it notices
+// repacks into data/pack — which here is a symlink into the reference tree.
+// It also keeps a file watcher alive that stops bun from exiting.
+(World as any).createDevThread = () => {};
 
 await World.start(false, false);
 state = seed | 0;
@@ -99,6 +126,8 @@ draws = 0;
 
 if (protOut) {
     // CrcTable is a live binding that makeCrcs() reassigns; re-import to read it.
+    // REVISION-SPECIFIC: the login block carries nine words — a zero, then the
+    // eight archive CRCs makeCrcs() computes (CrcTable.ts:20-35).
     const { CrcTable } = await import('#/cache/CrcTable.js');
     const { default: ServerGameProt } = await import('#/network/game/server/ServerGameProt.js');
     const { default: ServerGameZoneProt } = await import('#/network/game/server/ServerGameZoneProt.js');
@@ -109,7 +138,7 @@ if (protOut) {
             .map(([name, v]: [string, any]) => ({ name, id: v.id, length: v.length }));
     fs.writeFileSync(
         protOut,
-        JSON.stringify({ revision: Environment.engine.revision, server: dump(ServerGameProt), zone: dump(ServerGameZoneProt), client: dump(ClientGameProt), crcs: [...CrcTable].map(x => x >>> 0) }, null, 1)
+        JSON.stringify({ revision: Environment.ENGINE_REVISION, server: dump(ServerGameProt), zone: dump(ServerGameZoneProt), client: dump(ClientGameProt), crcs: [0, ...CrcTable].map(x => x >>> 0) }, null, 1)
     );
 }
 
@@ -119,7 +148,7 @@ const realSetTimeout = globalThis.setTimeout;
 let swallow = false;
 (globalThis as any).setTimeout = (fn: any, ms?: number, ...args: any[]) => {
     if (swallow) {
-        // World.cycle() re-arming itself (World.ts:508): the driver owns the clock.
+        // World.cycle() re-arming itself (World.ts:505): the driver owns the clock.
         return 0 as any;
     }
     return realSetTimeout(fn, ms, ...args);
@@ -166,7 +195,9 @@ const ctrl = net.createServer(sock => {
                 sock.write(`ok ${draws}\n`);
             } else if (line === 'quit') {
                 sock.write('ok\n');
-                realSetTimeout(() => process.exit(0), 20);
+                // the login / friend / logger workers do not let bun exit on
+                // its own
+                realSetTimeout(() => process.kill(process.pid, 'SIGKILL'), 20);
             } else {
                 sock.write('err unknown command\n');
             }
@@ -175,5 +206,5 @@ const ctrl = net.createServer(sock => {
     sock.on('error', () => {});
 });
 ctrl.listen(ctrlPort, '127.0.0.1', () => {
-    console.log(`DIFF ready ctrl=${ctrlPort} game=${Environment.node.port} seed=${seed}`);
+    console.log(`DIFF ready ctrl=${ctrlPort} game=${Environment.NODE_PORT} seed=${seed}`);
 });

@@ -19,7 +19,7 @@ func testHarness(t *testing.T) *harness {
 	if err := os.MkdirAll(filepath.Join(dir, "pack"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	npcs := "945=newbie_basics_instructor\n943=newbie_survival_instructor\n153=butterfly\n"
+	npcs := "945=newbie_basics_instructor\n943=newbie_survival_instructor\n952=0_48_48_newbiefishing\n"
 	if err := os.WriteFile(filepath.Join(dir, "pack", "npc.pack"), []byte(npcs), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -27,32 +27,32 @@ func testHarness(t *testing.T) *harness {
 }
 
 // The NPC_INFO a new account receives on its login tick (Engine-TS and
-// goscape, scenario login-new): five npcs enter view.
+// goscape at this pin, scenario login-new, seed 12345): four npcs enter view.
 func TestTrackNpcInfoReadsAdds(t *testing.T) {
 	h := testHarness(t)
 	s := &session{h: h, name: "A", px: 3094, pz: 3106}
-	payload, err := hex.DecodeString("004281d8802a146ee0f250a4770992852baf4d542984cbe4fffe80182d184580183b182780183f182780183f182d801849182b")
+	payload, err := hex.DecodeString("0089fbb1007142770796286ee132c511d7aa9fff8080182d184580183b182780183f1827801843182b")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := s.trackNpcInfo(payload)
-	if len(s.npcs) != 5 {
-		t.Fatalf("%d npcs tracked, want 5 (%s)", len(s.npcs), got)
+	if len(s.npcs) != 4 {
+		t.Fatalf("%d npcs tracked, want 4 (%s)", len(s.npcs), got)
 	}
 	first := s.npcs[0]
-	if first.nid != 4256 || first.typ != 945 || first.x != 3094 || first.z != 3107 {
-		t.Errorf("first npc = %+v, want nid 4256 one tile north of the viewer", first)
+	if first.nid != 4415 || first.typ != 945 || first.x != 3094 || first.z != 3107 {
+		t.Errorf("first npc = %+v, want nid 4415 one tile north of the viewer", first)
 	}
-	if !strings.Contains(got, "+4256:newbie_basics_instructor@0,1") {
+	if !strings.Contains(got, "+4415:newbie_basics_instructor@0,1") {
 		t.Errorf("description %q does not name the first add", got)
 	}
 
-	// next tick: nobody moves (count 5, five zero bits)
-	if got := s.trackNpcInfo([]byte{0x05, 0x00}); got != "" || len(s.npcs) != 5 {
+	// next tick: nobody moves (count 4, four zero bits)
+	if got := s.trackNpcInfo([]byte{0x04, 0x00}); got != "" || len(s.npcs) != 4 {
 		t.Errorf("idle NPC_INFO changed the list: %q, %d npcs", got, len(s.npcs))
 	}
 	// a shorter count drops the tail, as the client does
-	if got := s.trackNpcInfo([]byte{0x00}); len(s.npcs) != 0 || !strings.Contains(got, "-4256") {
+	if got := s.trackNpcInfo([]byte{0x00}); len(s.npcs) != 0 || !strings.Contains(got, "-4415") {
 		t.Errorf("count 0 left %d npcs (%q)", len(s.npcs), got)
 	}
 }
@@ -128,8 +128,8 @@ func TestCompareSeparatesStreamFromTickPlacement(t *testing.T) {
 	late := writeTranscript(t, "== tick 0 draws +1", "== tick 1 draws +1", "A< X 01", "A< Y 02")
 	other := writeTranscript(t, "== tick 0 draws +1", "A< X 01", "== tick 1 draws +1", "A< Y 03")
 	// a friend-server packet may sit on either side of a tick header
-	floatA := writeTranscript(t, "== tick 0 draws +1", "A< X 01", "A< FRIENDLIST_LOADED 02", "== tick 1 draws +1", "A< Y 02")
-	floatB := writeTranscript(t, "== tick 0 draws +1", "A< X 01", "== tick 1 draws +1", "A< FRIENDLIST_LOADED 02", "A< Y 02")
+	floatA := writeTranscript(t, "== tick 0 draws +1", "A< X 01", "A< UPDATE_IGNORELIST 02", "== tick 1 draws +1", "A< Y 02")
+	floatB := writeTranscript(t, "== tick 0 draws +1", "A< X 01", "== tick 1 draws +1", "A< UPDATE_IGNORELIST 02", "A< Y 02")
 
 	// compareTranscripts reports on stdout; keep the test output quiet
 	stdout := os.Stdout
@@ -151,5 +151,21 @@ func TestCompareSeparatesStreamFromTickPlacement(t *testing.T) {
 	}
 	if got := compareTranscripts(floatA, floatB, 0); got != 0 {
 		t.Errorf("floating friend packet across a tick header: compare = %d, want 0", got)
+	}
+}
+
+// The REBUILD_GETMAPS of a client with an empty cache: a land entry (type 0)
+// and a loc entry (type 1) per mapsquare of the REBUILD_NORMAL, in its order,
+// skipping a file whose crc is zero (client.java, packet 237).
+func TestMapRequestFor(t *testing.T) {
+	rebuild := []byte{
+		0x01, 0x92, 0x01, 0x92, // zone x, zone z
+		49, 49, 0, 0, 0, 1, 0, 0, 0, 2, // land and loc
+		49, 50, 0, 0, 0, 0, 0, 0, 0, 3, // no land
+		50, 49, 0, 0, 0, 4, 0, 0, 0, 0, // no loc
+	}
+	want := []byte{0, 49, 49, 1, 49, 49, 1, 49, 50, 0, 50, 49}
+	if got := mapRequestFor(rebuild); !bytes.Equal(got, want) {
+		t.Fatalf("mapRequestFor = %v, want %v", got, want)
 	}
 }

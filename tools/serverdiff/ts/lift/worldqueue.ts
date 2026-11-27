@@ -1,4 +1,4 @@
-// The world-queue loop of World.processWorld (World.ts:535-560 @1d25566c),
+// The world-queue loop of World.processWorld (World.ts:534-560 @e1dea19f),
 // lifted onto the reference's own LinkList and EntityQueueState, to learn on
 // which passes a self-requeueing world script fires.
 import LinkList from '#/datastruct/LinkList.js';
@@ -11,7 +11,7 @@ type Fake = { name: string; rounds: number; delayArg: number; fired: number[] };
 
 function run(label: string, setup: (enqueue: (s: Fake, delay: number) => void) => Fake[], passes: number) {
     const queue = new LinkList<EntityQueueState>();
-    // World.enqueueScript (World.ts:1249-1251)
+    // World.enqueueScript (World.ts:1238-1240)
     const enqueue = (s: Fake, delay: number = 0) => queue.addTail(new EntityQueueState(s as any, delay + 1));
     const scripts = setup(enqueue);
     for (let pass = 1; pass <= passes; pass++) {
