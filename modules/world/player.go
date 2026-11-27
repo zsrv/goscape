@@ -1375,7 +1375,7 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 		c.waiting = op.PayloadSize
 	}
 
-	// Deliberate difference from TS, kept because the TS behaviour corrupts
+	// DEVIATION U08-D3 (deliberate): kept because the TS behaviour corrupts
 	// the packet stream. When the opcode of a variable-length packet has
 	// arrived and its length byte(s) have not, TS read() does not wait: its
 	// `this.client.read(inBuf.data, 0, 1)` fails without reading
