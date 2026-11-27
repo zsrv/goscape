@@ -258,7 +258,9 @@ func handleMoveOpClick(p *Player, payload []byte) (bool, error) {
 //	bytes 5+:  up to 24 waypoints, each 2 bytes (dx:G1B, dz:G1B)
 //	[trailer]: trailingBytes content-irrelevant bytes (14 for minimap
 //	           click only — the camera/compass trailer; 0 otherwise).
-//	           Mirrors TS MoveClickDecoder.ts:16 offset.
+//	           Mirrors TS MoveClickDecoder.ts:16 offset. The trailer is
+//	           not required to be there: it is only subtracted from the
+//	           length when the waypoints are counted.
 //
 // Flow per the pinned handler:
 //  1. p.delayed → write UnsetMapFlag (no waypoint clear), no-op (TS L13-16).
@@ -290,7 +292,7 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		return false, nil
 	}
 
-	if len(payload) < 5+trailingBytes {
+	if len(payload) < 5 {
 		return false, nil
 	}
 
@@ -307,7 +309,17 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		return false, nil
 	}
 
-	waypointCount := min((len(payload)-5-trailingBytes)/2, 24)
+	// TS MoveClickDecoder.ts:16-27 @1d25566c:
+	//
+	//	const offset = this.prot === ClientGameProt.MOVE_MINIMAPCLICK ? 14 : 0;
+	//	const waypoints = (length - buf.pos - offset) / 2;
+	//	for (let index = 1; index <= waypoints && index < 25; index++) { ... }
+	//
+	// The trailer only shortens the waypoint count; it is not a minimum
+	// length. A MOVE_MINIMAPCLICK of 5..18 bytes has a count below zero, so
+	// the loop does not run and the click is one on its start tile. (goscape
+	// required 5 + 14 bytes and dropped anything shorter.)
+	waypointCount := max(0, min((len(payload)-5-trailingBytes)/2, 24))
 	packed := make([]int, 0, waypointCount+1)
 	packed = append(packed, coordgrid.PackCoord(p.level, startX, startZ))
 	for range waypointCount {
