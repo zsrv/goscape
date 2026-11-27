@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"encoding/binary"
 	"fmt"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -109,12 +111,24 @@ func (c *BinaryScriptWriterContext) InstructionString(op *writer.ServerScriptOpc
 	c.ensureInstruction(2 + len(operand) + 1)
 	binary.BigEndian.PutUint16(c.instructionBuffer[c.instructionOffset:], op.ID)
 	c.instructionOffset += 2
+	// one byte per UTF-16 unit (see appendNULString); len(operand) bytes of
+	// UTF-8 are never fewer than that
 	for _, r := range operand {
-		c.instructionBuffer[c.instructionOffset] = byte(r & 0xff)
-		c.instructionOffset++
+		for _, unit := range utf16Units(r) {
+			c.instructionBuffer[c.instructionOffset] = byte(unit)
+			c.instructionOffset++
+		}
 	}
 	c.instructionBuffer[c.instructionOffset] = 0
 	c.instructionOffset++
+}
+
+// utf16Units is the one or two UTF-16 code units JavaScript holds r as.
+func utf16Units(r rune) []uint16 {
+	if r1, r2 := utf16.EncodeRune(r); r1 != unicode.ReplacementChar {
+		return []uint16{uint16(r1), uint16(r2)}
+	}
+	return []uint16{uint16(r)}
 }
 
 // Switch emits OpSwitch (with the switch table ID as operand) into the
@@ -215,12 +229,22 @@ func paramCodes(script *codegen.RuneScript) []int {
 	return out
 }
 
-// appendNULString appends each byte of s (low 8 bits, per TS L207-213) plus
-// a trailing 0x00. Iterates by rune to match TS charCodeAt(i) & 0xff for
-// BMP characters above U+00FF; see InstructionString for rationale.
+// appendNULString appends the low 8 bits of each UTF-16 code unit of s plus
+// a trailing 0x00, as the reference's writeString does
+// (BinaryScriptWriterContext.ts:207-213 at runescript 0.9.4:
+// `buf.writeUInt8(text.charCodeAt(i) & 0xff, offset++)` for i below
+// text.length). A character above U+00FF loses its high byte ('€' U+20AC is
+// 0xAC), and one outside the BMP is two units, so two bytes: "😀" (U+1F600,
+// the surrogates D83D DE00) is 0x3D 0x00 — a '=' and a terminator in the
+// middle of the string, which leaves the rest of the script unreadable. The
+// reference writes exactly that (RUN: `mes("😀");` decodes as the string "="
+// followed by garbage), and so does goscape now; it used to write the one
+// byte 0x00 for the pair.
 func appendNULString(buf []byte, s string) []byte {
 	for _, r := range s {
-		buf = append(buf, byte(r&0xff))
+		for _, unit := range utf16Units(r) {
+			buf = append(buf, byte(unit))
+		}
 	}
 	return append(buf, 0)
 }
