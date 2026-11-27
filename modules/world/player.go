@@ -1329,6 +1329,16 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 		c.waiting = op.PayloadSize
 	}
 
+	// Deliberate difference from TS, kept because the TS behaviour corrupts
+	// the packet stream. When the opcode of a variable-length packet has
+	// arrived and its length byte(s) have not, TS read() does not wait: its
+	// `this.client.read(inBuf.data, 0, 1)` fails without reading
+	// (ClientSocket.ts:43-46), the result is not checked, and `waiting`
+	// becomes `inBuf.g1()` / `g2()` of whatever inBuf last held — the raw
+	// opcode byte just read (NetworkPlayer.ts:113-127 @e1dea19f). Run under
+	// bun at this pin, a MOVE_GAMECLICK (181) split after its opcode leaves
+	// the connection waiting for a 181-byte payload and never in step
+	// again. goscape waits for the length.
 	if c.waiting == -1 {
 		if c.in.Len() < 1 {
 			return -1, false, false, nil
