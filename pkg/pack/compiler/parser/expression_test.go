@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -49,14 +50,81 @@ func TestParseExpression_IntegerHex(t *testing.T) {
 	}
 }
 
-func TestParseExpression_IntegerBin(t *testing.T) {
-	e := parseSingleExprStmt(t, "0b1010")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
+// TestIntegerLiteral_PinnedJarVectors: what the RuneScriptCompiler.jar of
+// this pin makes of an integer or coord literal — the value it pushes, the
+// NumberFormatException it dies with, or (no binary literals in its grammar)
+// an identifier. Every row was RUN through the jar (testdata/vectors244
+// x-int-ret-*, y-big-*-int, p-int-hex-17, n-norm-25..32, z-hex-*).
+func TestIntegerLiteral_PinnedJarVectors(t *testing.T) {
+	const nfe = "java.lang.NumberFormatException: For input string: "
+	for _, tc := range []struct {
+		text   string
+		value  int32
+		throws string
+	}{
+		{text: "00", value: 0},
+		{text: "-0", value: 0},
+		{text: "007", value: 7},
+		{text: "-007", value: -7},
+		{text: "01", value: 1},
+		{text: "-2147483648", value: -2147483648},
+		{text: "0x0", value: 0},
+		{text: "0XaB", value: 171},
+		{text: "0x7FFFFFFF", value: 2147483647},
+		{text: "0xffffffff", value: -1},
+		{text: "0x00000000ffffffff", value: -1},
+		{text: "0x100000000", value: 0},
+		{text: "0x100000001", value: 1},
+		{text: "0xfffffffff", value: -1},
+		{text: "0x7fffffffffffffff", value: -1},
+		{text: "0x123456789abcdef0", value: -1698898192},
+		{text: "2147483648", throws: nfe + `"2147483648"`},
+		{text: "4294967296", throws: nfe + `"4294967296"`},
+		{text: "-4294967295", throws: nfe + `"-4294967295"`},
+		{text: "-99999999999", throws: nfe + `"-99999999999"`},
+		{text: "9007199254740993", throws: nfe + `"9007199254740993"`},
+		{text: "99999999999999999999", throws: nfe + `"99999999999999999999"`},
+		{text: "1234567890123456789012345678901234567890", throws: nfe + `"1234567890123456789012345678901234567890"`},
+		{text: "0x8000000000000000", throws: nfe + `"8000000000000000" under radix 16`},
+		{text: "0xffffffffffffffff", throws: nfe + `"ffffffffffffffff" under radix 16`},
+		{text: "0x1ffffffffffffffff", throws: nfe + `"1ffffffffffffffff" under radix 16`},
+		{text: "0_50_50_0_0", value: 52432000},
+		{text: "0_50_50_0_64", value: 52432064},
+		{text: "4_50_50_0_0", value: 52432000},
+		{text: "0_256_256_63_63", value: 1032255},
+		{text: "9_999_999_99_99", value: 511244771},
+		{text: "99999999999_50_50_0_0", throws: nfe + `"99999999999"`},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			var thrown string
+			var got int32
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						thrown = fmt.Sprint(r)
+					}
+				}()
+				switch e := parseSingleExprStmt(t, tc.text).(type) {
+				case *ast.IntegerLiteral:
+					got = e.Value
+				case *ast.CoordLiteral:
+					got = e.Value
+				default:
+					t.Fatalf("expr = %T, want a literal", e)
+				}
+			}()
+			if thrown != tc.throws {
+				t.Fatalf("thrown %q, want %q", thrown, tc.throws)
+			}
+			if got != tc.value {
+				t.Errorf("value = %d, want %d", got, tc.value)
+			}
+		})
 	}
-	if il.Value != 10 {
-		t.Errorf("Value = %d, want 10", il.Value)
+	for _, text := range []string{"0b101", "0B11", "0b1", "0b11111111111111111111111111111111", "0b100000000000000000000000000000001", "1e5", "5L", "0x", "0xg"} {
+		if e, ok := parseSingleExprStmt(t, text).(*ast.Identifier); !ok || e.Text != text {
+			t.Errorf("%s: parsed as %T, want the identifier", text, parseSingleExprStmt(t, text))
+		}
 	}
 }
 
