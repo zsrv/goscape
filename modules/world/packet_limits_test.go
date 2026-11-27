@@ -244,13 +244,6 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 				if got := !p.client.connected(); got != want.Closed {
 					t.Errorf("tick %d: connection closed = %v, TS %v", tick, got, want.Closed)
 				}
-				if want.Closed {
-					// On the tick a protocol error closes the connection
-					// goscape leaves processIn at once: the bytes read so far
-					// are not accounted and the offending opcode byte is left
-					// in the buffer. Covered separately.
-					continue
-				}
 				if got := int(s.cycleStats[statBandwidthIn]); got != want.Read {
 					t.Errorf("tick %d: bytes read = %d, TS %d", tick, got, want.Read)
 				}
@@ -265,5 +258,55 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 				t.Errorf("%d scripted handler results were never consumed", len(script))
 			}
 		})
+	}
+}
+
+// TestProcessIn_ProtocolErrorStillFinishesTheTick: an op accepted earlier in
+// the tick is acted on even though a later packet of the same tick closes the
+// connection.
+//
+// TS read() answers an unknown opcode with `this.client.close(); return
+// false;` (NetworkPlayer.ts:100-104 @1d25566c). That false ends decodeIn's
+// while loop and nothing more: decodeIn goes on to refresh lastResponse from
+// the bytes read (:72-77) and returns true, and World.processClientsIn then
+// runs its `userPath.length > 0 || opcalled` block (World.ts:617-629), which
+// for an op from a player who is not busy clears moveClickRequest. goscape
+// returned from processIn at the protocol error and skipped all of it.
+//
+// The bytes-read and lastResponse half is covered against the run reference
+// by the two closing scenarios of TestProcessIn_PacketLimitsMatchTS; the
+// moveClickRequest half is read off World.ts.
+func TestProcessIn_ProtocolErrorStillFinishesTheTick(t *testing.T) {
+	_, p, npc := makeOpNpcFixture(t)
+	enc, dec := isaacPair([4]uint32{3, 1, 4, 1})
+	p.client.decryptor = dec
+	p.moveClickRequest = true
+	p.lastResponse = -1
+
+	var stream []byte
+	stream = append(stream, encryptOpcode(enc, gameclient.OpcOpNpc1))
+	stream = append(stream, p2Payload(npc.nid)...)
+	stream = append(stream, encryptOpcode(enc, 3)) // not in the 274 table
+	p.client.in.Write(stream)
+
+	p.processIn(9)
+
+	if p.client.connected() {
+		t.Fatal("preflight: the unknown opcode did not close the connection")
+	}
+	if p.target != npc || !p.opcalled {
+		t.Fatalf("preflight: the OPNPC1 before it was not accepted (target=%v opcalled=%v)", p.target, p.opcalled)
+	}
+	if p.userLimit != 1 {
+		t.Errorf("userLimit: got %d, want 1", p.userLimit)
+	}
+	if p.moveClickRequest {
+		t.Error("moveClickRequest: still true; TS World.ts:624-628 clears it for an op from a player who is not busy, protocol error later in the tick or not")
+	}
+	if p.lastResponse != 9 {
+		t.Errorf("lastResponse: got %d, want 9 (bytes were read this tick)", p.lastResponse)
+	}
+	if got := p.client.in.Len(); got != 0 {
+		t.Errorf("bytes still buffered: %d, want 0 (TS has taken the opcode byte it rejects)", got)
 	}
 }
