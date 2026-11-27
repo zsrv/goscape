@@ -365,6 +365,7 @@ func (c *vecConfigs) add(kind string, js []byte) error {
 		n := objtype.NewNpcType(v.ID)
 		n.ConfigType = base
 		n.Name, n.Desc, n.Category, n.Size, n.VisLevel = deref(v.Name), deref(v.Desc), v.Category, uint8(v.Size), v.VisLevel
+		n.NameSet = v.Name != nil
 		n.Op, n.AttackRange, n.RespawnRate, n.Params = vecOps(v.Op), uint16(v.AttackRange), uint16(v.RespawnRate), vecParams(v.Params)
 		if b, ok := v.BlockWalk.(float64); ok {
 			n.BlockWalk = int(b)

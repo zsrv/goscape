@@ -132,7 +132,14 @@ const (
 
 type NpcType struct {
 	ConfigType
-	Name        string
+	Name string
+	// NameSet records that the config carried a name at all. TS keeps
+	// `name: string | null = null` (NpcType.ts:71 @9aadcec4) and reads it
+	// with `??`, which tells a name that was never given (null: fall back)
+	// from one given as the empty string (kept). No npc of the 244
+	// content has either (rev-274's has one with the empty string), so the
+	// difference shows only on other content.
+	NameSet     bool
 	Desc        string
 	Size        uint8
 	Models      []uint16
@@ -191,6 +198,7 @@ func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
 		}
 	case 2:
 		t.Name = dat.GJStrLF()
+		t.NameSet = true
 	case 3:
 		t.Desc = dat.GJStrLF()
 	case 12:
