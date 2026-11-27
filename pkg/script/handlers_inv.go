@@ -496,34 +496,26 @@ func handleInvAdd(s *ScriptState) error {
 	count := s.PopInt()
 	obj := s.PopInt()
 	typeID := s.PopInt()
-	// TS InvOps.ts:73 passes assureFullInsertion=false explicitly.
-	return performInvAdd(s, typeID, obj, count, false, "INV_ADD")
+	return performInvAdd(s, typeID, obj, count, "INV_ADD")
 }
 
-// performInvAdd is the shared body of the INV_ADD opcode. Mirrors TS
-// InvOps.ts:57-83: validates invType + objType + count, enforces
-// protect/scope + dummyitem gates, resolves the inv, routes via
-// Inventory.Add, and drops overflow at the player's tile.
+// performInvAdd is the body of the INV_ADD opcode, TS InvOps.ts:57-83
+// @e1dea19f: validates invType + objType + count, enforces the protect/scope
+// and dummyitem gates, adds through Inventory.Add and drops what did not fit
+// at the player's tile (DESPAWN, owned by the player, 200 ticks).
 //
-// Note: TS Player.invAdd (Player.ts:1496-1504) is bare — getInventory +
-// container.add only — with `assureFullInsertion` defaulting to `true`
-// at the entity layer. The INV_ADD opcode gates (Protect/Scope,
-// dummyitem) live in TS's InvOps.ts:57-83 and call invAdd(..., false)
-// explicitly. OBJ_TAKEITEM (ObjOps.ts:147) calls invAdd without the
-// 4th arg, picking up the `true` default — a tight-destination Add
-// either fully inserts or rolls back to nothing. goscape lacks a
-// separate bare-invAdd entity path; both opcodes route through this
-// helper and the caller picks the assureFullInsertion bit via the
-// `assureFull` parameter. The InvType.Protect / DummyInv gates are
-// no-ops for OBJ_TAKEITEM's realistic call shape (mindrune-style:
-// non-protected inv 93, non-dummyitem obj), so routing through here
-// doesn't change OBJ_TAKEITEM's hot path.
+// TS Player.invAdd (Player.ts:1496-1504) is bare — getInventory +
+// container.add(obj, count, -1, assureFullInsertion) — and returns the
+// completed count. INV_ADD passes assureFullInsertion=false (InvOps.ts:73):
+// a near-full destination partial-fills and the command drops overflow =
+// count - completed. OBJ_TAKEITEM calls that bare invAdd itself, with the
+// default assureFullInsertion=true (handleObjTakeItem), and does not come
+// through here.
 //
-// Pre-conditions: caller has invoked requireActivePlayer (s.Self must
-// be non-nil with PtrActivePlayer set; it is dereferenced for the
-// overflow drop). Inputs are raw script ints; performInvAdd does its
-// own check chain so each call site stays minimal.
-func performInvAdd(s *ScriptState, typeID, obj, count int, assureFull bool, op string) error {
+// Pre-conditions: caller has invoked requireActivePlayer (s.Self must be
+// non-nil with PtrActivePlayer set; it is dereferenced for the overflow drop).
+// Inputs are raw script ints; performInvAdd does its own check chain.
+func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 	// TS InvOps.ts:60-62 — InvTypeValid, ObjTypeValid, ObjStackValid.
 	if err := checkInvType(s, typeID, op); err != nil {
 		return err
@@ -539,9 +531,7 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, assureFull bool, op s
 	objType := s.Configs.ObjType(obj)
 
 	// TS InvOps.ts:64-66 — protect/scope gate, slot-routed by intOperand
-	// (NAI-133 sibling). OBJ_TAKEITEM also routes here; its invType has
-	// Protect=false in realistic call shapes so the gate is a no-op
-	// regardless of operand.
+	// (NAI-133 sibling).
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared {
 		protectFlag, err := selectProtectedActivePlayerSlot(s, op)
 		if err != nil {
@@ -566,21 +556,12 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, assureFull bool, op s
 
 	tx := inv.Add(obj, count, inventory.AddOpts{
 		BeginSlot:           -1,
-		AssureFullInsertion: assureFull,
+		AssureFullInsertion: false, // InvOps.ts:73
 		Stackable:           stackable,
 	})
 
-	// The overflow drop belongs to INV_ADD (TS InvOps.ts:72-82 @e1dea19f),
-	// which calls invAdd with assureFullInsertion=false and puts what did
-	// not fit on the floor. OBJ_TAKEITEM (ObjOps.ts:147) calls
-	// Player.invAdd(inv, obj, count) and nothing else: the add is
-	// all-or-nothing (Player.ts:1496-1504) and when it fails nothing is
-	// dropped — the handler then removes the obj from the world all the
-	// same. goscape used to run the drop for both, so a pile that did not
-	// fit was taken off the floor and put straight back as a fresh private
-	// drop under the player.
 	overflow := count - tx.Completed
-	if !assureFull && overflow > 0 && s.World != nil {
+	if overflow > 0 && s.World != nil {
 		level := (s.activePlayer().CoordPacked() >> 28) & 0x3
 		x := s.activePlayer().X()
 		z := s.activePlayer().Z()
