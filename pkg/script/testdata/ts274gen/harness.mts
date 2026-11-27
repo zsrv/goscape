@@ -42,19 +42,27 @@ const labels = new WeakMap<object, string>();
 
 /** method names whose call is a read, not an effect (per receiver class) */
 export const IGNORE: Record<string, Set<string>> = {
-    P: new Set(['getVar', 'getVarBit']), // players
-    N: new Set(['getVar']), // npcs
+    P: new Set(['getVar', 'getVarBit', 'isValid']), // players
+    N: new Set(['getVar', 'isValid']), // npcs
     L: new Set(),
     O: new Set(),
     W: new Set() // World
 };
 
+/**
+ * The members of an entity a handler works on directly (player.levels[stat] = ..,
+ * player.heroPoints.clear(), ...): what is done to these is logged too. Any other
+ * object-valued property is handed out as it is.
+ */
+export const MEMBERS = new Set(['levels', 'baseLevels', 'stats', 'heroPoints', 'cameraPackets', 'resumeButtons', 'body', 'colors']);
+
 export function label(o: object, name: string) {
     labels.set(o, name);
 }
 
-export function render(v: any): string {
+export function render(v: any, depth = 0): string {
     if (v === null || v === undefined) return 'null';
+    if (depth > 3) return '...';
     switch (typeof v) {
         case 'number':
             return Number.isInteger(v) ? String(v) : JSON.stringify(v);
@@ -69,14 +77,14 @@ export function render(v: any): string {
     }
     const l = labels.get(v);
     if (l) return l;
-    if (Array.isArray(v) || ArrayBuffer.isView(v)) return '[' + Array.from(v as any).map(render).join(',') + ']';
+    if (Array.isArray(v) || ArrayBuffer.isView(v)) return '[' + Array.from(v as any, (e: any) => render(e, depth + 1)).join(',') + ']';
     if (v instanceof ScriptFile) return 'S' + v.id;
     if (v instanceof Npc) return `Npc(${v.type},${v.x},${v.z},${v.level})`;
     if (v instanceof Loc) return `Loc(${v.type},${v.x},${v.z},${v.level},${v.shape},${v.angle})`;
     if (v instanceof Obj) return `Obj(${v.type},${v.count},${v.x},${v.z},${v.level})`;
     if (v instanceof Player) return `Player(${v.uid})`;
     const name = v.constructor && v.constructor !== Object ? v.constructor.name : '';
-    const fields = Object.keys(v).filter(k => typeof v[k] !== 'function').map(k => `${k}:${render(v[k])}`);
+    const fields = Object.keys(v).filter(k => typeof v[k] !== 'function').map(k => `${k}:${render(v[k], depth + 1)}`);
     return `${name}{${fields.join(',')}}`;
 }
 
@@ -91,7 +99,7 @@ function wrapMember(target: any, name: string, owner: string): any {
             if (typeof v === 'function' && typeof prop === 'string') {
                 return function (...args: any[]) {
                     if (depth === 0 && !IGNORE[kindOf(owner)]?.has(`${name}.${prop}`)) {
-                        log.push(`${owner} ${name}.${prop}(${args.map(render).join(',')})`);
+                        log.push(`${owner} ${name}.${prop}(${args.map(a => render(a)).join(',')})`);
                     }
                     depth++;
                     try {
@@ -121,7 +129,7 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             if (typeof v === 'function') {
                 return function (...args: any[]) {
                     if (depth === 0 && !IGNORE[kindOf(name)]?.has(prop)) {
-                        log.push(`${name} ${prop}(${args.map(render).join(',')})`);
+                        log.push(`${name} ${prop}(${args.map(a => render(a)).join(',')})`);
                     }
                     depth++;
                     try {
@@ -131,7 +139,7 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
                     }
                 };
             }
-            if (depth === 0 && v !== null && typeof v === 'object' && !labels.has(v) && !(v instanceof Player) && !(v instanceof Npc) && !(v instanceof Loc) && !(v instanceof Obj)) {
+            if (depth === 0 && v !== null && typeof v === 'object' && MEMBERS.has(prop)) {
                 let m = members.get(prop);
                 if (!m || m.raw !== v) {
                     m = { raw: v, proxy: wrapMember(v, prop, name) };
@@ -161,7 +169,7 @@ function wrapWorld() {
         worldOrig[name] = d.value;
         W[name] = function (...args: any[]) {
             if (depth === 0 && !IGNORE.W.has(name)) {
-                log.push(`W ${name}(${args.map(render).join(',')})`);
+                log.push(`W ${name}(${args.map(a => render(a)).join(',')})`);
             }
             depth++;
             try {
@@ -279,13 +287,18 @@ export const FIX = {
 const PTR_NAMES = ['ActivePlayer', 'ActivePlayer2', 'ProtectedActivePlayer', 'ProtectedActivePlayer2', 'ActiveNpc', 'ActiveNpc2', 'ActiveLoc', 'ActiveLoc2', 'ActiveObj', 'ActiveObj2'];
 const EXEC_NAMES: Record<number, string> = { [-1]: 'ABORTED', 0: 'RUNNING', 1: 'FINISHED', 2: 'SUSPENDED', 3: 'PAUSEBUTTON', 4: 'COUNTDIALOG', 5: 'NPC_SUSPENDED', 6: 'WORLD_SUSPENDED' };
 
+/** the uid of fixture player n: its slot under the low 21 bits of its name hash (World.getPlayerByUid) */
+export function uidOf(n: number): number {
+    return ((n & 0x1fffff) << 11) | n;
+}
+
 function mkPlayer(n: number): any {
     const p: any = new Player('p' + n, BigInt(n), BigInt(n));
     p.x = FIX.x + (n - 1);
     p.z = FIX.z;
     p.level = FIX.level;
     p.slot = n;
-    p.uid = n;
+    p.uid = uidOf(n);
     p.isActive = true;
     p.displayName = 'P' + n;
     p.addWealthEvent = function () {};
@@ -451,7 +464,7 @@ export function runCase(handlers: any, c: Case): string {
     const realLog = console.log;
     // only the CONSOLE command prints on its own account; anything else is the engine's logger
     console.log = (...a: any[]) => {
-        if (c.op === 'CONSOLE') log.push('console ' + a.map(render).join(','));
+        if (c.op === 'CONSOLE') log.push('console ' + a.map(x => render(x)).join(','));
     };
     try {
         handlers[(ScriptOpcode as any)[c.op]](state);
@@ -629,6 +642,16 @@ export const DOC = [
 
 export function init() {
     World.reload();
+    // every call starts from an empty world at tick 100 on a members, non-production node
+    onWorldReset(() => {
+        W.players.fill(undefined);
+        W.npcs.reset();
+        W.gameMap.zonemap.zones.clear();
+        W.gameMap.zonemap.grids.clear();
+        World.currentTick = 100;
+        (Environment.node as any).members = true;
+        (Environment.node as any).production = false;
+    });
     FontType.load('data/pack');
     Midi.load();
     wrapWorld();

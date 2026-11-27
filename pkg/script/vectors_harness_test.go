@@ -157,6 +157,9 @@ type vecConfigs struct {
 	dbTables map[int]*objtype.DbTableType
 	dbRows   map[int]*objtype.DbRowType
 	dbRowIDs []int // in file order, which is id order
+	// extra holds the "#cfg" lines of kinds that are not config types
+	// (fixture descriptions a single test reads), by kind.
+	extra map[string][]json.RawMessage
 }
 
 func newVecConfigs() *vecConfigs {
@@ -172,6 +175,7 @@ func newVecConfigs() *vecConfigs {
 		},
 		dbTables: map[int]*objtype.DbTableType{},
 		dbRows:   map[int]*objtype.DbRowType{},
+		extra:    map[string][]json.RawMessage{},
 	}
 }
 
@@ -281,7 +285,16 @@ func deref(s *string) string {
 	return *s
 }
 
+var vecConfigKinds = []string{
+	"obj", "npc", "loc", "param", "enum", "struct", "dbtable", "dbrow", "seq", "spotanim", "idk", "hunt", "inv",
+	"category", "mesanim", "font", "varp", "varbit", "varn", "vars",
+}
+
 func (c *vecConfigs) add(kind string, js []byte) error {
+	if !slices.Contains(vecConfigKinds, kind) {
+		c.extra[kind] = append(c.extra[kind], slices.Clone(js))
+		return nil
+	}
 	var v struct {
 		ID            int
 		Name          *string
@@ -500,7 +513,7 @@ func (c *vecConfigs) add(kind string, js []byte) error {
 		s.Type = objtype.ScriptVarType(v.Type)
 		c.varss[v.ID] = s
 	default:
-		return fmt.Errorf("unknown config kind %q", kind)
+		return fmt.Errorf("config kind %q is listed but not built", kind)
 	}
 	return nil
 }
@@ -752,7 +765,7 @@ func (fx *vecFixture) label(v any, name string) { fx.rec.labels[v] = name }
 func (fx *vecFixture) newPlayer(n int) *recPlayer {
 	mp := &mockPlayer{
 		username: "p" + strconv.Itoa(n), displayName: "P" + strconv.Itoa(n),
-		x: vecX + n - 1, z: vecZ, slot: n, uidValue: n, hash64Value: n,
+		x: vecX + n - 1, z: vecZ, slot: n, uidValue: vecUID(n), hash64Value: n,
 		coordPacked: coordgrid.PackCoord(vecLevel, vecX+n-1, vecZ),
 		varps:       map[int]int32{}, varpsString: map[int]string{}, varbits: map[int]int32{},
 		lastSetRun: -1,
@@ -761,6 +774,10 @@ func (fx *vecFixture) newPlayer(n int) *recPlayer {
 	fx.label(ActivePlayer(p), p.label)
 	return p
 }
+
+// vecUID is the uid of fixture player n: its slot under the low 21 bits of
+// its name hash, which is n too (harness.mts uidOf).
+func vecUID(n int) int { return n<<11 | n }
 
 func (fx *vecFixture) bind() {
 	s := fx.s
@@ -779,6 +796,14 @@ func (fx *vecFixture) bind() {
 		fx.p2 = fx.newPlayer(2)
 		s.Self2 = fx.p2
 		s.Pointers |= PtrActivePlayer2
+	}
+	// a bound player holds its slot in the world, as in the generator
+	fx.world.playersByUID = map[int]ActivePlayer{}
+	for _, p := range []*recPlayer{fx.p1, fx.p2} {
+		if p != nil {
+			fx.world.playersByUID[p.uidValue] = p
+			fx.world.players++
+		}
 	}
 	if has("Q") {
 		s.Pointers |= PtrProtectedActivePlayer2
@@ -1004,7 +1029,7 @@ func vecClassify(err error) string {
 		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
 		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"},
 		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
-		{"findsquare type out of range", "bad:findsquare"},
+		{"invalid find-square type", "bad:findsquare"},
 		{"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
 		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
 		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
@@ -1073,7 +1098,15 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		fx.s.Log = slog.New(vecLogHandler{fx.rec})
 		fx.world = &recWorld{mockWorld: newMockWorld(), rec: fx.rec, label: "W"}
 		fx.world.mapMembers = 1
+		fx.world.tick = 100
+		fx.world.npcsBySlot = map[int]ActiveNpc{}
 		fx.s.World = fx.world
+		fx.plrs = &recPlayerLookup{mockPlayerLookup: &mockPlayerLookup{byUID: map[int]ActivePlayer{}, byZone: map[zoneKey][]ActivePlayer{}}, rec: fx.rec, label: "W"}
+		fx.s.PlayerLookup = fx.plrs
+		fx.locops = &recLocOps{fakeLocOps: &fakeLocOps{}, rec: fx.rec, label: "W"}
+		fx.s.LocOps = fx.locops
+		fx.npcs = &recNpcLookup{mockNpcLookup: &mockNpcLookup{}, rec: fx.rec, label: "W"}
+		fx.s.Npcs = fx.npcs
 		fx.bind()
 		if opts.setup != nil {
 			opts.setup(fx)
