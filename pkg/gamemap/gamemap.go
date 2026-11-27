@@ -1,12 +1,16 @@
 package gamemap
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
@@ -207,6 +211,8 @@ func (gm *GameMap) Init(cacheDir string) error {
 		return fmt.Errorf("glob mapsquare files: %w", err)
 	}
 
+	gm.sortByPackOrder(cacheDir, mMatches)
+
 	loaded := 0
 	for _, mPath := range mMatches {
 		base := filepath.Base(mPath)
@@ -247,6 +253,53 @@ func (gm *GameMap) Init(cacheDir string) error {
 
 	gm.log.Info("game map loaded", "mapsquares", loaded)
 	return nil
+}
+
+// sortByPackOrder puts the mapsquare files into the order Engine-TS loads
+// them in.
+//
+// GameMap.init (GameMap.ts:66-80 @1d25566c) walks the entries of
+// data/pack/.cache/maps-server.zip whose name starts with 'm', in the order
+// the zip holds them. The packer fills that zip by walking the map pack in
+// id order (tools/pack/map/Pack.js:227-234, 258: `for id in 0..MapPack.max`,
+// names starting with 'm'), so the load order is ascending map-pack id of the
+// land file — m40_55 (id 0) first, then m45_73, m45_74, m36_52, … for the
+// pinned content. That order is observable: static npcs are added as each
+// mapsquare loads, so it decides every static npc's nid — which the client is
+// sent in NPC_INFO and sends back in OPNPC — and with it the order npcs are
+// processed in each tick.
+//
+// goscape's packer writes one file per stream rather than a zip, so the
+// order is recovered from the packed versionlist's map_index, which records
+// each mapsquare's land-file id (tools/pack/versionlist/pack.ts:175-189).
+// A cache without a versionlist, or a mapsquare missing from its map_index,
+// keeps the file-name order the glob returned (unlisted mapsquares last).
+func (gm *GameMap) sortByPackOrder(cacheDir string, mPaths []string) {
+	versionlist, err := jagfile.LoadJagfile(filepath.Join(cacheDir, "client", "versionlist"))
+	if err != nil {
+		gm.log.Warn("no versionlist: loading mapsquares in file-name order, not map-pack order", "err", err)
+		return
+	}
+	mapIndex, err := versionlist.Read("map_index")
+	if err != nil || mapIndex == nil {
+		gm.log.Warn("versionlist has no map_index: loading mapsquares in file-name order, not map-pack order", "err", err)
+		return
+	}
+	landID := make(map[string]int, mapIndex.Length()/7)
+	for range mapIndex.Length() / 7 {
+		region := int(mapIndex.G2())
+		land := int(mapIndex.G2())
+		_ = mapIndex.G2() // loc file id
+		_ = mapIndex.G1() // prefetch flag
+		landID[fmt.Sprintf("m%d_%d", region>>8, region&0xff)] = land
+	}
+	rank := func(path string) int {
+		if id, ok := landID[filepath.Base(path)]; ok {
+			return id
+		}
+		return math.MaxInt
+	}
+	slices.SortStableFunc(mPaths, func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
 }
 
 // NpcSpawns returns the list of NPC spawn records collected during Init.
