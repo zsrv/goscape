@@ -368,6 +368,11 @@ type Player struct {
 	// Mirrors TS Player.input (Player.ts:305). Allocated in processLogins;
 	// nil before login transitions to ClientStateGame.
 	input *InputTracking
+	// inputJitter is the jitter of the first input-tracking schedule, drawn
+	// by newPlayer when the login is accepted and consumed by
+	// NewInputTracking on the login tick (see there). Nil for a Player built
+	// any other way.
+	inputJitter *int
 	// submitInput is the per-player gate for detailed tracking-event
 	// submission. Set true by REPORT_ABUSE when reason ∈ {MACROING,
 	// BUG_ABUSE} (TS World.notifyPlayerReport, World.ts:2298-2304).
@@ -730,6 +735,9 @@ func newPlayer(c *client) *Player {
 	// at the just-allocated *Player. Mirrors TS Player.ts:320
 	// `buildArea: BuildArea = new BuildArea(this);`.
 	p.buildArea = newBuildArea(p)
+	// TS draws the input-tracking jitter in the Player constructor
+	// (InputTracking.ts:27, :44-46); see NewInputTracking.
+	p.inputJitter = new(offset(inputTrackingJitterRange))
 	if c.server != nil {
 		// newPlayer is called from queueLogin on a per-connection
 		// goroutine; read seqTypes from the atomic snapshot to avoid a

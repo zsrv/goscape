@@ -78,9 +78,24 @@ type InputTracking struct {
 // (uniform [-15, +15]); endTrackingAt is startTrackingAt +
 // inputTrackingTime. Mirrors TS InputTracking constructor (line 37-39
 // + initial-value expressions on lines 27, 30).
+//
+// The jitter of that first schedule is the one random number a login costs.
+// In TS it is drawn when the Player object is constructed — InputTracking is
+// a field initialiser of Player (Player.ts:422, InputTracking.ts:27), and the
+// Player is built by PlayerLoading.load when the login server's answer
+// arrives (World.ts:1891 @e1dea19f), between ticks — not when processLogins
+// adds the player to the world. newPlayer, which runs at that same point
+// here, draws it (Player.inputJitter) and this constructor uses it; drawn
+// here instead it would come out of the random stream in the middle of the
+// login tick, after that tick's npc rolls instead of before them.
 func NewInputTracking(player *Player, currentTick int) *InputTracking {
 	t := &InputTracking{player: player}
-	t.startTrackingAt = t.nextScheduledTrackingStart(currentTick)
+	if player != nil && player.inputJitter != nil {
+		t.startTrackingAt = currentTick + inputTrackingRate + *player.inputJitter
+		player.inputJitter = nil
+	} else {
+		t.startTrackingAt = t.nextScheduledTrackingStart(currentTick)
+	}
 	t.endTrackingAt = t.startTrackingAt + inputTrackingTime
 	return t
 }

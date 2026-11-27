@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // inputTrackingTestSetup wires a Player against a Server with
@@ -379,5 +380,44 @@ func TestInputTrackingOnCycleDispatch(t *testing.T) {
 				t.Errorf("recordedBlobs cleared: got %v, want %v", cleared, tc.wantClearedBlobs)
 			}
 		})
+	}
+}
+
+// TestNewInputTracking_UsesTheJitterDrawnAtLogin: the jitter of a player's
+// first tracking schedule is drawn when the Player is built from the login
+// server's answer (newPlayer; TS draws it in the Player constructor,
+// Player.ts:422 / InputTracking.ts:27,44-46 @e1dea19f, which
+// PlayerLoading.load runs between ticks), not when the tick admits the
+// player. Found by running both whole servers with one random stream: on the
+// login tick Engine-TS had taken the number before the tick's npc rolls,
+// goscape after them, and every npc that wandered that tick went a different
+// way.
+func TestNewInputTracking_UsesTheJitterDrawnAtLogin(t *testing.T) {
+	t.Cleanup(func() { random.SetSource(nil) })
+	next := 0.0
+	random.SetSource(func() float64 { return next })
+
+	next = 0.999 // offset(15) = floor(0.999 * 31) - 15 = 15
+	p, _ := newTestPlayer(t) // newPlayer, as queueLogin calls it
+	if got := random.Draws(); got != 1 || p.inputJitter == nil || *p.inputJitter != 15 {
+		t.Fatalf("at login: %d draws, jitter %v; want 1 draw and 15", got, p.inputJitter)
+	}
+
+	next = 0.0 // a draw made now would give -15
+	tr := NewInputTracking(p, 100)
+	if got := random.Draws(); got != 1 {
+		t.Errorf("draws after NewInputTracking: %d, want still 1", got)
+	}
+	if want := 100 + inputTrackingRate + 15; tr.startTrackingAt != want {
+		t.Errorf("startTrackingAt = %d, want %d (the jitter drawn at login)", tr.startTrackingAt, want)
+	}
+	if p.inputJitter != nil {
+		t.Error("the login jitter must be used once")
+	}
+
+	// A Player built any other way still draws in the constructor.
+	q := &Player{}
+	if tr := NewInputTracking(q, 100); tr.startTrackingAt != 100+inputTrackingRate-15 || random.Draws() != 2 {
+		t.Errorf("no login jitter: startTrackingAt %d, draws %d; want %d and 2", tr.startTrackingAt, random.Draws(), 100+inputTrackingRate-15)
 	}
 }
