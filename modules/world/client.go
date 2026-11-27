@@ -187,6 +187,11 @@ type client struct {
 	// until the ordinary logout rules let them go, or until a reconnect hands
 	// their session a new client (Server.processLogins).
 	disconnected atomic.Bool
+	// adopted is set when a reconnect hands this connection to a player who
+	// was already in the world (Server.reconnectPlayer). From then on the
+	// connection always counts as connected, even after its socket has
+	// closed — see connected().
+	adopted atomic.Bool
 	// out is the asynchronous socket writer that bufw drains into
 	// (SEC1 M-2). Nothing but out's own goroutine calls conn.Write, so a
 	// stalled peer can no longer hold the tick goroutine inside a socket
@@ -431,8 +436,22 @@ func (c *client) shouldFlushOnTeardown() bool {
 // connected reports whether this connection is still open — TS
 // isClientConnected (NetworkPlayer.ts:398-400 @1d25566c). Safe from any
 // goroutine.
+//
+// A connection that was handed to an in-world player by a reconnect stays
+// "connected" for good. In Engine-TS a socket's close event detaches the
+// socket from `client.player` (TcpServer.ts:47-50), and `client.player` is
+// the NetworkPlayer that was CONSTRUCTED with that socket
+// (NetworkPlayer.ts:47-53). For a reconnect that is the provisional player
+// processLogins throws away after `other.client = player.client`
+// (World.ts:839-843): nothing ever points the new socket back at `other`. So
+// when a reconnected player's socket closes, the player in the world keeps
+// the dead TcpClientSocket, isClientConnected stays true, decodeIn goes on
+// refreshing lastConnected every tick, and the 50-tick no-connection logout
+// never starts. The player is only let go by the 100-tick no-RESPONSE
+// timeout (a forced logout, World.ts:744-747) — or by another reconnect.
+// Reproduced; see TestReconnectedPlayerSocketCloseGoesUnnoticed.
 func (c *client) connected() bool {
-	return c != nil && !c.disconnected.Load()
+	return c != nil && (c.adopted.Load() || !c.disconnected.Load())
 }
 
 // queueLogin hands a session the login server accepted to the tick and
