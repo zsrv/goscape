@@ -953,6 +953,46 @@ func TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	}
 }
 
+// TestHandleOpHeldU_SlotOutOfRange_LeavesPendingActionAlone: TS has TWO
+// refusals per inventory and only the second cleans up (OpHeldUHandler.ts:
+// 51-59 and 68-76 @2e3bcf43):
+//
+//	if (!inv.validSlot(slot)) {
+//	    return false;
+//	} else if (!inv.hasAt(slot, obj)) {
+//	    player.moveClickRequest = false; // removed early osrs
+//	    player.clearPendingAction();
+//	    return false;
+//	}
+//
+// goscape tested hasAt alone, which is false for a slot outside the
+// inventory too, and so cancelled the player's pending action (and
+// moveClickRequest) for a packet TS drops without touching anything. The
+// in-range-but-empty slot of the two tests above still cleans up.
+func TestHandleOpHeldU_SlotOutOfRange_LeavesPendingActionAlone(t *testing.T) {
+	for name, payload := range map[string][]byte{
+		// The fixture inventory has 28 slots.
+		"slot":                  opHeldUPayload(555, 28, 149, 777, 5, 149),
+		"useSlot":               opHeldUPayload(555, 3, 149, 777, 28, 149),
+		"slot far out of range": opHeldUPayload(555, 65535, 149, 777, 5, 149),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, p := setupOpHeldUServer(t)
+			p.moveClickRequest = true
+			p.target = p // ClearPendingAction sets target=nil
+
+			handlerResult(t, false, "OpHeldUHandler.ts:53 / :70 (validSlot)")(handleOpHeldU(p, payload))
+
+			if !p.moveClickRequest {
+				t.Error("moveClickRequest: cleared; TS leaves it alone on the validSlot refusal")
+			}
+			if p.target == nil {
+				t.Error("pending action cleared; TS does not clearPendingAction on the validSlot refusal")
+			}
+		})
+	}
+}
+
 // Happy path arm (a): [opheldu,objType.id] hits — no swap.
 // TS OpHeldUHandler.ts:96-97 ("[opheldu,b]" in TS labelling but lookup
 // is on objType.id which is the dragged item).
