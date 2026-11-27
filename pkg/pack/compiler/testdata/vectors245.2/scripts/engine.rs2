@@ -1,0 +1,18 @@
+// the commands the literal fixture's sources name, as the 245.2 content declares them
+[command,map_clock]()(int)
+[command,weakqueue](queue $queue, int $delay, int $arg)
+[command,coord]()(coord)
+[command,mes](string $text)
+[command,name]()(string)
+[command,stat](stat $stat)(int)
+[command,softtimer]/*(softtimer $timer, int $interval, ...)*/
+[command,queue](queue $queue, int $delay, int $arg)
+[command,longqueue](queue $queue, int $delay, int $arg, int $logout_action)
+[command,walktrigger](walktrigger $trigger)
+[command,npc_stat](npc_stat $stat)(int)
+[command,npc_uid]()(npc_uid)
+[command,inv_add](inv $inv, namedobj $obj, int $count)
+[command,enum] // (type $input, type $output, enum $enum, dynamic $key)(dynamic)
+[command,tostring](int $int0)(string)
+[command,compare](string $text1, string $text2)(int)
+[command,error](string $text)
