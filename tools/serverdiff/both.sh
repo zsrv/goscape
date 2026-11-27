@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# both.sh <scenario> — the scenario on Engine-TS, then on goscape, then the comparison.
+# MAXLINES=<n> prints more of a difference.
+. "$(dirname "$0")/env.sh"
+"$SD/run.sh" ts "$1" || echo "ts run failed"
+"$SD/run.sh" go "$1" || echo "go run failed"
+"$WORK/bin/driver" ${MAXLINES:+-max-lines $MAXLINES} -compare "$WORK/out/$1.ts.txt" "$WORK/out/$1.go.txt"
+echo "compare exit: $?"
