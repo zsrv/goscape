@@ -1240,6 +1240,10 @@ type ActiveObj interface {
 	// to gate the respawn-duration arg passed to WorldVars.RemoveObj
 	// per TS ObjOps.ts:156-160. NAI-178.
 	IsRespawnLifecycle() bool
+	// IsDespawnLifecycle reports whether the obj is DESPAWN-lifecycle (a
+	// drop). OBJ_TAKEITEM removes an obj only when it is one or the other
+	// (ObjOps.ts:156-160).
+	IsDespawnLifecycle() bool
 
 	// DropperAccountID returns the persistent account_id of the human
 	// dropper, or 0 if the obj was NPC-spawned, world-spawned, or

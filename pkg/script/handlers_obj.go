@@ -229,29 +229,33 @@ func handleObjCount(s *ScriptState) error {
 	return nil
 }
 
-// handleObjTakeItem (OBJ_TAKEITEM, opcode 3507) pops invType, validates,
-// guards on isValid, adds the obj to the player's inv via performInvAdd,
-// emits a PICKUP wealth event, and removes the obj from the world.
-// Mirrors TS ObjOps.ts:137-161.
-// NAI-115-D1 retired at NAI-162 B2; wealth event now emitted inline
-// between invAdd and removeObj per TS ObjOps.ts:149-154.
+// handleObjTakeItem (OBJ_TAKEITEM, opcode 3507) is TS ObjOps.ts:137-161
+// @1d25566c:
 //
-// NAI-153-D3: TS OBJ_TAKEITEM (ObjOps.ts:147) calls Player.invAdd
-// directly — the bare entity method (Player.ts:1496-1504), bypassing
-// the InvOps INV_ADD opcode gates (InvTypeValid + ObjTypeValid +
-// ObjStackValid + protect/scope + dummyitem). goscape routes through
-// performInvAdd, which DOES apply the gates; for realistic call
-// shapes (mindrune-style: non-protected inv 93, non-dummyitem obj)
-// the gates are no-ops.
+//	const invType = check(state.popInt(), InvTypeValid);
+//	const obj = state.activeObj;
+//	const objType = ObjType.get(obj.type);
+//	if (!obj.isValid(state.activePlayer.hash64)) return false;
+//	state.activePlayer.invAdd(invType.id, obj.type, obj.count);
+//	... addWealthEvent(PICKUP) ...
+//	if (obj.lifecycle === RESPAWN)      World.removeObj(obj, objType.respawnrate);
+//	else if (obj.lifecycle === DESPAWN) World.removeObj(obj, 0);
 //
-// h-obj-2 (rev-274): the all-or-nothing assureFullInsertion contract was
-// DELETED upstream — at 274 Player.invAdd is the bare partial-fill
-// container.add (Player.ts) and OBJ_TAKEITEM (ObjOps.ts:147) calls it with
-// no overflow handling, silently losing whatever doesn't fit as the obj is
-// unconditionally removed below. performInvAdd's dropOverflow param selects
-// the overflow policy: OBJ_TAKEITEM passes false (no floor-drop), INV_ADD
-// passes true. See the inline note at the call site.
+// It calls the BARE Player.invAdd (Player.ts:1548-1555: getInventory +
+// container.add(obj, count, -1)), not the INV_ADD command. So none of
+// INV_ADD's gates (InvOps.ts:60-70) apply here: an inv that needs protected
+// access is written without it (OBJ_TAKEITEM requires only active_obj and
+// active_player, ScriptOpcodePointers.ts:855-858), a dummyitem goes into an
+// inv that is not a dummyinv, and what does not fit is neither dropped nor
+// kept — the obj is removed regardless.
+//
+// The order of the throws is TS's too: the inv check, then active_obj, then
+// active_player.
 func handleObjTakeItem(s *ScriptState) error {
+	invID := s.PopInt()
+	if err := checkInvType(s, invID, "OBJ_TAKEITEM"); err != nil {
+		return err
+	}
 	if err := requireActiveObj(s, "OBJ_TAKEITEM"); err != nil {
 		return err
 	}
@@ -262,27 +266,21 @@ func handleObjTakeItem(s *ScriptState) error {
 		return fmt.Errorf("OBJ_TAKEITEM: no world surface")
 	}
 
-	invID := s.PopInt()
-	// TS validates invType first (ObjOps.ts:138, hard-error) THEN checks
-	// obj.isValid (ObjOps.ts:143, soft no-op). Pre-check here preserves
-	// that order so a bad invType paired with an invalid obj hard-errors
-	// like TS, instead of silently no-op'ing through performInvAdd's
-	// own checkInvType (which fires after IsValidFor's early return).
-	if err := checkInvType(s, invID, "OBJ_TAKEITEM"); err != nil {
-		return err
-	}
-
 	if !s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
-		return nil // TS returns false; goscape no-op (matches OBJ_DEL idiom)
+		return nil // TS returns false; the handler's return value is unused
 	}
 
-	// 274: TS OBJ_TAKEITEM (ObjOps.ts:147) calls the bare partial-fill invAdd
-	// with NO overflow handling — whatever doesn't fit is silently lost as the
-	// obj is unconditionally removed from the world below. dropOverflow=false
-	// (the all-or-nothing assureFullInsertion contract was deleted at rev-274).
-	if err := performInvAdd(s, invID, s.activeObj().ObjType(), s.activeObj().ObjCount(), false, "OBJ_TAKEITEM"); err != nil {
+	// Player.invAdd. An obj whose type has no config makes container.add
+	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts);
+	// here that is the checkObjType error.
+	if err := checkObjType(s, s.activeObj().ObjType(), "OBJ_TAKEITEM"); err != nil {
 		return err
 	}
+	inv, err := resolveInvOrErr(s, invID, "OBJ_TAKEITEM")
+	if err != nil {
+		return err
+	}
+	inv.Add(s.activeObj().ObjType(), s.activeObj().ObjCount(), -1, lookupStackable(s, s.activeObj().ObjType()))
 
 	// TS-faithful per ObjOps.ts:149-154: emit PICKUP wealth event between
 	// invAdd and removeObj. NAI-115-D1 retired at NAI-162 B2.
@@ -333,13 +331,18 @@ func handleObjTakeItem(s *ScriptState) error {
 		},
 	})
 
-	duration := 0
-	if s.activeObj().IsRespawnLifecycle() {
+	// ObjOps.ts:156-160. An obj that is neither RESPAWN nor DESPAWN is left
+	// where it is (no obj is created FOREVER, in TS or here).
+	switch {
+	case s.activeObj().IsRespawnLifecycle():
+		duration := 0
 		if objCfg := s.Configs.ObjType(s.activeObj().ObjType()); objCfg != nil {
 			duration = objCfg.RespawnRate
 		}
+		s.World.RemoveObj(s.activeObj(), duration)
+	case s.activeObj().IsDespawnLifecycle():
+		s.World.RemoveObj(s.activeObj(), 0)
 	}
-	s.World.RemoveObj(s.activeObj(), duration)
 	return nil
 }
 

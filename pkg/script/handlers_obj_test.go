@@ -524,9 +524,9 @@ func TestHandleObjCount_NoActivePlayer(t *testing.T) {
 // --- NAI-153 T4: OBJ_TAKEITEM handler -----------------------------------
 
 // fakeWorldTakeItem combines RemoveObj recording (for OBJ_TAKEITEM
-// removal) and AddObj recording (for performInvAdd overflow drop —
-// expected zero in the happy path). Embeds *mockWorld for the rest of
-// the WorldVars surface.
+// removal) and AddObj recording (OBJ_TAKEITEM never drops what does not
+// fit, so expected zero). Embeds *mockWorld for the rest of the WorldVars
+// surface.
 type fakeWorldTakeItem struct {
 	*mockWorld
 	removed    []removeObjCall
@@ -558,7 +558,7 @@ func newTakeItemFixture(t *testing.T) (*ScriptState, *fakeWorldTakeItem, *invent
 	mc := newTestInvConfigs()
 	invType := objtype.NewInvType(93)
 	invType.Size = 28
-	invType.Protect = false // NewInvType defaults true; clear so performInvAdd's protect/scope gate doesn't fire.
+	invType.Protect = false // content's `inv`; NewInvType defaults true
 	mc.invs[93] = invType
 	mindrune := objtype.NewObjType(558)
 	mindrune.Stackable = false
@@ -569,6 +569,145 @@ func newTakeItemFixture(t *testing.T) (*ScriptState, *fakeWorldTakeItem, *invent
 	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{93: inv}}
 
 	return s, w, inv
+}
+
+// TestHandleObjTakeItem_BareInvAdd: OBJ_TAKEITEM calls the bare
+// Player.invAdd (ObjOps.ts:147 @1d25566c), so none of the INV_ADD command's
+// gates apply. Every expectation is what the lifted TS handler did when run
+// (ObjOps[OBJ_TAKEITEM] over a state with no protected access, the real
+// Player.invAdd / Inventory / Obj, World.removeObj recorded):
+//
+//	protect=yes inv, no protected access -> items [[0,id,1]], removeObj(.., 0)
+//	dummyitem obj -> non-dummyinv        -> items [[0,id,1]], removeObj(.., 0)
+//	FOREVER-lifecycle obj                -> items [[0,id,1]], no removeObj
+//	stack 2147483644 + obj of 10         -> items [[0,id,2147483647]], removeObj(.., 0)
+func TestHandleObjTakeItem_BareInvAdd(t *testing.T) {
+	const protInv, plainObj, dummyObj, stackObj = 94, 558, 79, 2
+
+	newFixture := func(t *testing.T) (*ScriptState, *fakeWorldTakeItem, *inventory.Inventory) {
+		s, w, _ := newTakeItemFixture(t)
+		mc := s.Configs.(*mockConfigs)
+		prot := objtype.NewInvType(protInv) // Protect defaults true, scope not shared
+		prot.Size = 28
+		mc.invs[protInv] = prot
+		dummy := objtype.NewObjType(dummyObj)
+		dummy.DummyItem = 2
+		mc.objs[dummyObj] = dummy
+		stack := objtype.NewObjType(stackObj)
+		stack.Stackable = true
+		mc.objs[stackObj] = stack
+		inv := inventory.New(protInv, 28, inventory.StackNormal)
+		s.Inv.(*mockInvLookup).invs[protInv] = inv
+		return s, w, inv
+	}
+
+	t.Run("protected inv without protected access", func(t *testing.T) {
+		s, w, inv := newFixture(t)
+		if s.Pointers&PtrProtectedActivePlayer != 0 {
+			t.Fatal("fixture has protected access")
+		}
+		active := &mockActiveObj{objType: plainObj, count: 1, reveal: -1}
+		s.ActiveObj = active
+		s.PushInt(protInv)
+		if err := handleObjTakeItem(s); err != nil {
+			t.Fatalf("OBJ_TAKEITEM: %v (TS adds: no protect gate on the bare invAdd)", err)
+		}
+		if got := inv.Get(0); got == nil || got.Id != plainObj || got.Count != 1 {
+			t.Errorf("slot 0: got %+v, want {%d 1}", got, plainObj)
+		}
+		if len(w.removed) != 1 || w.removed[0].obj != active || w.removed[0].duration != 0 {
+			t.Errorf("removeObj: got %v, want one call with duration 0", w.removed)
+		}
+	})
+
+	t.Run("dummyitem into a non-dummyinv", func(t *testing.T) {
+		s, w, _ := newFixture(t)
+		active := &mockActiveObj{objType: dummyObj, count: 1, reveal: -1}
+		s.ActiveObj = active
+		s.PushInt(93)
+		if err := handleObjTakeItem(s); err != nil {
+			t.Fatalf("OBJ_TAKEITEM: %v (TS adds: no dummyitem gate on the bare invAdd)", err)
+		}
+		inv := s.Inv.(*mockInvLookup).invs[93]
+		if got := inv.Get(0); got == nil || got.Id != dummyObj || got.Count != 1 {
+			t.Errorf("slot 0: got %+v, want {%d 1}", got, dummyObj)
+		}
+		if len(w.removed) != 1 || w.removed[0].obj != active {
+			t.Errorf("removeObj: got %v, want one call", w.removed)
+		}
+	})
+
+	t.Run("an obj that is neither RESPAWN nor DESPAWN stays", func(t *testing.T) {
+		s, w, _ := newFixture(t)
+		s.ActiveObj = &mockActiveObj{objType: plainObj, count: 1, reveal: -1, foreverLifecycle: true}
+		s.PushInt(93)
+		if err := handleObjTakeItem(s); err != nil {
+			t.Fatalf("OBJ_TAKEITEM: %v", err)
+		}
+		inv := s.Inv.(*mockInvLookup).invs[93]
+		if got := inv.Get(0); got == nil || got.Id != plainObj || got.Count != 1 {
+			t.Errorf("slot 0: got %+v, want {%d 1}", got, plainObj)
+		}
+		if len(w.removed) != 0 {
+			t.Errorf("removeObj: got %v, want none", w.removed)
+		}
+	})
+
+	t.Run("a full stack clamps and the obj still goes", func(t *testing.T) {
+		s, w, _ := newFixture(t)
+		inv := s.Inv.(*mockInvLookup).invs[93]
+		inv.Set(0, &inventory.Item{Id: stackObj, Count: inventory.StackLimit - 3})
+		s.ActiveObj = &mockActiveObj{objType: stackObj, count: 10, reveal: -1}
+		s.PushInt(93)
+		if err := handleObjTakeItem(s); err != nil {
+			t.Fatalf("OBJ_TAKEITEM: %v", err)
+		}
+		if got := inv.Get(0); got == nil || got.Count != 2147483647 {
+			t.Errorf("slot 0: got %+v, want count 2147483647", got)
+		}
+		if len(w.removed) != 1 || len(w.addedCalls) != 0 {
+			t.Errorf("removeObj %v / addObj %v, want one removal and no drop", w.removed, w.addedCalls)
+		}
+	})
+}
+
+// TestHandleObjTakeItem_ThrowOrder: TS checks the inv, then reads active_obj,
+// then active_player (ObjOps.ts:138-143). Run against the lifted handler:
+//
+//	bad inv + null obj       -> "An input for a Inv type was not valid to use."
+//	good inv + null obj + no player -> "Attempt to access null active_obj"
+//	good inv + obj + no player      -> "Attempt to access null active_player"
+//	obj type with no config  -> throws inside container.add, nothing removed
+func TestHandleObjTakeItem_ThrowOrder(t *testing.T) {
+	t.Run("bad inv before null obj", func(t *testing.T) {
+		s, _, _ := newTakeItemFixture(t)
+		s.PushInt(99999)
+		err := handleObjTakeItem(s)
+		if err == nil || !strings.Contains(err.Error(), "InvType") {
+			t.Errorf("got %v, want the InvType error", err)
+		}
+	})
+	t.Run("null obj before null player", func(t *testing.T) {
+		s, _, _ := newTakeItemFixture(t)
+		s.Self = nil
+		s.Pointers = 0
+		s.PushInt(93)
+		err := handleObjTakeItem(s)
+		if err == nil || !strings.Contains(err.Error(), "no active obj") {
+			t.Errorf("got %v, want the active obj error", err)
+		}
+	})
+	t.Run("obj type with no config", func(t *testing.T) {
+		s, w, inv := newTakeItemFixture(t)
+		s.ActiveObj = &mockActiveObj{objType: 60000, count: 1, reveal: -1}
+		s.PushInt(93)
+		if err := handleObjTakeItem(s); err == nil {
+			t.Error("got nil, want an error")
+		}
+		if inv.Get(0) != nil || len(w.removed) != 0 {
+			t.Errorf("inv %+v removed %v, want nothing touched", inv.Get(0), w.removed)
+		}
+	})
 }
 
 func TestHandleObjTakeItem_HappyPath(t *testing.T) {

@@ -496,34 +496,24 @@ func handleInvAdd(s *ScriptState) error {
 	count := s.PopInt()
 	obj := s.PopInt()
 	typeID := s.PopInt()
-	// TS InvOps.ts:72-83 — INV_ADD drops the overflow at the player's tile.
-	return performInvAdd(s, typeID, obj, count, true, "INV_ADD")
+	return performInvAdd(s, typeID, obj, count, "INV_ADD")
 }
 
-// performInvAdd is the shared body of the INV_ADD opcode. Mirrors TS
-// InvOps.ts:57-83: validates invType + objType + count, enforces
-// protect/scope + dummyitem gates, resolves the inv, routes via
-// Inventory.Add (a 274 partial-fill add — no all-or-nothing), and
-// optionally drops overflow at the player's tile.
+// performInvAdd is the body of the INV_ADD opcode, TS InvOps.ts:57-83:
+// validates invType + objType + count, enforces the protect/scope and
+// dummyitem gates, adds through Inventory.Add and drops what did not fit at
+// the player's tile (DESPAWN, owned by the player, 200 ticks).
 //
-// 274 NOTE (transaction model deleted): TS Player.invAdd (Player.ts:1543-1550)
-// is bare — getInventory + container.add(obj, count, -1) — with NO
-// assureFullInsertion parameter; the all-or-nothing transaction model was
-// removed at rev-274 (Inventory.ts @dee467c8). A near-full destination now
-// partial-fills and returns the completed count; the caller computes overflow =
-// count - completed. The two opcodes sharing this helper differ ONLY in what
-// happens to that overflow:
-//   - INV_ADD (InvOps.ts:72-83): drops overflow to the player's tile (DESPAWN,
-//     owned by the player, 200t) — dropOverflow=true.
-//   - OBJ_TAKEITEM (ObjOps.ts:147): bare invAdd with NO overflow handling — the
-//     leftover is silently lost as the obj is unconditionally removed from the
-//     world. dropOverflow=false.
+// TS Player.invAdd (Player.ts:1548-1555) is bare — getInventory +
+// container.add(obj, count, -1) — and returns the completed count; a
+// near-full destination partial-fills and the caller computes overflow =
+// count - completed. OBJ_TAKEITEM calls that bare invAdd itself
+// (handleObjTakeItem) and does not come through here.
 //
 // Pre-conditions: caller has invoked requireActivePlayer (s.Self must be
 // non-nil with PtrActivePlayer set; it is dereferenced for the overflow drop).
-// Inputs are raw script ints; performInvAdd does its own check chain so each
-// call site stays minimal.
-func performInvAdd(s *ScriptState, typeID, obj, count int, dropOverflow bool, op string) error {
+// Inputs are raw script ints; performInvAdd does its own check chain.
+func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 	// TS InvOps.ts:60-62 — InvTypeValid, ObjTypeValid, ObjStackValid.
 	if err := checkInvType(s, typeID, op); err != nil {
 		return err
@@ -539,9 +529,7 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, dropOverflow bool, op
 	objType := s.Configs.ObjType(obj)
 
 	// TS InvOps.ts:64-66 — protect/scope gate, slot-routed by intOperand
-	// (NAI-133 sibling). OBJ_TAKEITEM also routes here; its invType has
-	// Protect=false in realistic call shapes so the gate is a no-op
-	// regardless of operand.
+	// (NAI-133 sibling).
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared {
 		protectFlag, err := selectProtectedActivePlayerSlot(s, op)
 		if err != nil {
@@ -567,7 +555,7 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, dropOverflow bool, op
 	completed := inv.Add(obj, count, -1, stackable)
 
 	overflow := count - completed
-	if dropOverflow && overflow > 0 && s.World != nil {
+	if overflow > 0 && s.World != nil {
 		level := (s.activePlayer().CoordPacked() >> 28) & 0x3
 		x := s.activePlayer().X()
 		z := s.activePlayer().Z()
