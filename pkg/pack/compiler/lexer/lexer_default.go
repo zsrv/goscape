@@ -381,7 +381,6 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 	}
 
 	hexLen := matchHex(lx.input, lx.pos)
-	binLen := matchBin(lx.input, lx.pos)
 	coordLen := matchCoord(lx.input, lx.pos)
 	mapzoneLen := matchMapzone(lx.input, lx.pos)
 	integerLen := matchInteger(lx.input, lx.pos)
@@ -392,10 +391,15 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 	}
 	// Listed in .g4 declaration order; tie-breaking prefers the first
 	// entry with the winning length (lower TokenType value = earlier decl).
+	//
+	// No BIN_LITERAL: the grammar of the compiler this pin runs
+	// (RuneScriptCompiler.jar) has INTEGER_LITERAL and HEX_LITERAL only — the
+	// binary literal came with the TypeScript compiler of the later pins. RUN:
+	// the jar lexes `0b101` as an IDENTIFIER and reports "'0b101' could not
+	// be resolved to a symbol." (testdata/vectors245.2 x-int-ret-00).
 	candidates := []cand{
 		{INTEGER_LITERAL, integerLen},
 		{HEX_LITERAL, hexLen},
-		{BIN_LITERAL, binLen},
 		{COORD_LITERAL, coordLen},
 		{MAPZONE_LITERAL, mapzoneLen},
 		{IDENTIFIER, identLen},
@@ -430,26 +434,6 @@ func matchHex(input string, pos int) int {
 	}
 	if end == pos+2 {
 		// No hex digits after the prefix — not a valid HEX_LITERAL.
-		return 0
-	}
-	return end - pos
-}
-
-// matchBin returns the byte-length of a BIN_LITERAL starting at pos, or
-// 0 if none. Pattern: 0[bB][01]+.
-func matchBin(input string, pos int) int {
-	if pos+1 >= len(input) || input[pos] != '0' {
-		return 0
-	}
-	if input[pos+1] != 'b' && input[pos+1] != 'B' {
-		return 0
-	}
-	end := pos + 2
-	for end < len(input) && (input[end] == '0' || input[end] == '1') {
-		end++
-	}
-	if end == pos+2 {
-		// No binary digits after the prefix — not a valid BIN_LITERAL.
 		return 0
 	}
 	return end - pos

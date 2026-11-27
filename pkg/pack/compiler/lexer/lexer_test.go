@@ -550,13 +550,16 @@ func TestLex_HexLiteral_NoHexDigit(t *testing.T) {
 	}
 }
 
-func TestLex_BinLiteral(t *testing.T) {
+// TestLex_NoBinLiteral: the grammar of the jar this pin runs has no binary
+// literal; `0b101` is an IDENTIFIER (RUN: the jar reports "'0b101' could not
+// be resolved to a symbol.", testdata/vectors245.2 x-int-ret-00, -01).
+func TestLex_NoBinLiteral(t *testing.T) {
 	cases := []string{"0b101", "0B0", "0b11111111"}
 	for _, src := range cases {
 		l := NewLexer(src, "bin.rs2")
 		tok := l.NextToken()
-		if tok.Type != BIN_LITERAL {
-			t.Errorf("input %q: type = %s, want BIN_LITERAL", src, tok.Type)
+		if tok.Type != IDENTIFIER {
+			t.Errorf("input %q: type = %s, want IDENTIFIER", src, tok.Type)
 		}
 		if tok.Text != src {
 			t.Errorf("input %q: text = %q", src, tok.Text)

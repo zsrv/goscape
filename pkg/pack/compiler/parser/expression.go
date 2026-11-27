@@ -2,6 +2,7 @@ package parser
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -14,7 +15,7 @@ import (
 func (p *Parser) parseExpression() ast.Expression {
 	switch p.ts.LA(1) {
 	// Literals
-	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
+	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
 	case lexer.COORD_LITERAL:
 		return exprOrNil(p.parseCoordLiteral())
@@ -227,81 +228,113 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
-// Mirrors TS AstBuilder.visitIntegerLiteral lines 296-303.
+// NumberFormatException is the java.lang.NumberFormatException the compiler
+// this pin runs dies with on a number it cannot read. The jar's AstBuilder
+// converts a literal with Kotlin's String.toInt / toLong(16) and catches
+// nothing (RuneScriptKt AstBuilder.visitIntegerLiteral / visitCoordLiteral;
+// RUN: `return(2147483648);` ends the jar with
+//
+//	Exception in thread "main" java.lang.NumberFormatException: For input string: "2147483648"
+//	    at ...AstBuilder.visitIntegerLiteral(AstBuilder.kt:309)
+//
+// and exit status 1, no diagnostic printed — not even the ones other sources
+// would have had). The parser panics with it; ServerScriptCompiler.Run
+// returns the panic as an *InternalError, so the compile fails the same way:
+// with this text and without a source position.
+type NumberFormatException struct {
+	Input string // the text handed to Integer.parseInt / Long.parseLong
+	Radix int
+}
+
+// Error is the JVM's line for the exception: class name, then the message
+// NumberFormatException.forInputString builds (the radix is named unless it
+// is 10).
+func (e *NumberFormatException) Error() string {
+	msg := `java.lang.NumberFormatException: For input string: "` + e.Input + `"`
+	if e.Radix != 10 {
+		msg += " under radix " + strconv.Itoa(e.Radix)
+	}
+	return msg
+}
+
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	v, err := decodeIntegerLiteralText(tok.Type, tok.Text)
+	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: decodeIntegerLiteralText(tok.Type, tok.Text)}
+}
+
+// decodeIntegerLiteralText converts a lexer integer-literal token's text into
+// an int32 the way the jar's AstBuilder.visitIntegerLiteral does:
+//
+//	if (text.length > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
+//	    return IntegerLiteral(ctx.location, text.substring(2).toLong(16).toInt())
+//	return IntegerLiteral(ctx.location, text.toInt())
+//
+// A decimal literal is Integer.parseInt of the whole text: outside the int
+// range it throws. A hex literal is Long.parseLong of the digits, cut to its
+// low 32 bits: `0xffffffff` is -1, `0x100000000` is 0 and only a value past
+// 0x7fffffffffffffff throws. All RUN (testdata/vectors245.2 p-int-*, y-big-*).
+// It panics with a *NumberFormatException where the jar throws one.
+func decodeIntegerLiteralText(tt lexer.TokenType, text string) int32 {
+	if tt == lexer.HEX_LITERAL {
+		n, err := strconv.ParseInt(text[2:], 16, 64)
+		if err != nil {
+			panic(&NumberFormatException{Input: text[2:], Radix: 16})
+		}
+		return int32(n)
+	}
+	return javaParseInt(text)
+}
+
+// javaParseInt is Integer.parseInt(text) for a run of digits with an optional
+// leading '-': the value, or the jar's NumberFormatException as a panic.
+func javaParseInt(text string) int32 {
+	n, err := strconv.ParseInt(text, 10, 32)
 	if err != nil {
-		p.reportError(&tok, "invalid integer literal %q: %v", tok.Text, err)
-		return nil
+		panic(&NumberFormatException{Input: text, Radix: 10})
 	}
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: v}
+	return int32(n)
 }
 
-// decodeIntegerLiteralText converts a lexer integer-literal token's
-// text into an int32. INTEGER_LITERAL is decimal (with optional leading
-// '-'). HEX_LITERAL is 0x/0X-prefixed hex. BIN_LITERAL is 0b/0B-prefixed
-// binary.
-func decodeIntegerLiteralText(tt lexer.TokenType, text string) (int32, error) {
-	switch tt {
-	case lexer.HEX_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 16, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
-	case lexer.BIN_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 2, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
-	default: // INTEGER_LITERAL
-		n, err := strconv.ParseInt(text, 10, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(n), nil
-	}
-}
-
-// parseCoordLiteral handles COORD_LITERAL. Bit-packs per TS
-// AstBuilder.visitCoordLiteral lines 306-316.
+// parseCoordLiteral handles COORD_LITERAL as the jar's
+// AstBuilder.visitCoordLiteral does:
+//
+//	val parts = text.split('_').map { it.toInt() }
+//	val x = parts[1] shl 6 or parts[3] and 0x3FFF
+//	val z = parts[2] shl 6 or parts[4] and 0x3FFF
+//	val y = parts[0] and 0x3
+//	val packed = z or (x shl 14) or (y shl 28)
+//
+// `shl`, `or` and `and` are Kotlin infix functions: one precedence, applied
+// left to right, so the mask covers the whole of x and z —
+// ((parts[1] shl 6) or parts[3]) and 0x3FFF — and a map square past 255 loses
+// its high bits. The TypeScript compiler of the later pins wrote the same
+// line with `<<`, `|` and `&`, where `&` binds first and only the local part
+// is masked; goscape had that form. RUN: `0_256_256_63_63` is 1032255 in the
+// jar (goscape wrote 269467711) and `9_999_999_99_99` 511244771
+// (testdata/vectors245.2 n-norm-28, -29). A part outside the int range is the
+// NumberFormatException of its own text (n-norm-32).
 func (p *Parser) parseCoordLiteral() *ast.CoordLiteral {
 	tok := p.consume()
-	parts, err := splitCoordParts(tok.Text)
-	if err != nil {
-		p.reportError(&tok, "invalid coord literal %q: %v", tok.Text, err)
-		return nil
-	}
+	parts := splitCoordParts(tok.Text)
 	if len(parts) != 5 {
 		p.reportError(&tok, "coord literal %q must have 5 underscore-separated parts", tok.Text)
 		return nil
 	}
-	x := (parts[1] << 6) | (parts[3] & 0x3fff)
-	z := (parts[2] << 6) | (parts[4] & 0x3fff)
+	x := ((parts[1] << 6) | parts[3]) & 0x3fff
+	z := ((parts[2] << 6) | parts[4]) & 0x3fff
 	y := parts[0] & 0x3
-	packed := int32(z | (x << 14) | (y << 28))
+	packed := z | (x << 14) | (y << 28)
 	return &ast.CoordLiteral{SrcLoc: tok.Source, Value: packed}
 }
 
 // splitCoordParts splits "A_B_C_D_E" into [A, B, C, D, E] as ints.
-func splitCoordParts(text string) ([]int32, error) {
-	out := []int32{}
-	start := 0
-	for i := 0; i <= len(text); i++ {
-		if i == len(text) || text[i] == '_' {
-			seg := text[start:i]
-			n, err := strconv.ParseInt(seg, 10, 32)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, int32(n))
-			start = i + 1
-		}
+func splitCoordParts(text string) []int32 {
+	var out []int32
+	for seg := range strings.SplitSeq(text, "_") {
+		out = append(out, javaParseInt(seg))
 	}
-	return out, nil
+	return out
 }
 
 // parseBooleanLiteral handles BOOLEAN_LITERAL.
