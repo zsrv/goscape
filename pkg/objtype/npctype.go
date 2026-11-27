@@ -134,10 +134,11 @@ type NpcType struct {
 	ConfigType
 	Name string
 	// NameSet records that the config carried a name at all. TS keeps
-	// `name: string | null = null` (NpcType.ts:72) and reads it with `??`,
-	// which tells a name that was never given (null: fall back) from one
-	// given as the empty string (kept). One npc in the 274 content has
-	// the latter — regicide_willothewisp1 — so the difference is real.
+	// `name: string | null = null` (NpcType.ts:71 @3c16994c) and reads it
+	// with `??`, which tells a name that was never given (null: fall back)
+	// from one given as the empty string (kept). No npc of the 245.2
+	// content has either (rev-274's has one with the empty string), so the
+	// difference shows only on other content.
 	NameSet     bool
 	Desc        string
 	Size        uint8

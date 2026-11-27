@@ -193,6 +193,15 @@ export function configOps(dir: string) {
     tok('NPCCOUNT', C.NpcType.count);
     nids.push('X', 'N', 'NPCCOUNT');
     for (const op of ['NC_NAME', 'NC_CATEGORY', 'NC_DESC', 'NC_DEBUGNAME', 'NC_SIZE', 'NC_VISLEVEL']) s.add(op, 'NPCP', { setups: ANY, noalts: true, extra: nids });
+    // no npc of this content has a name that is absent or empty: the first npc is given each in turn
+    const npName = np.name;
+    onWorldReset(() => {
+        np.name = npName;
+    });
+    PREPS.npcname = (_fx, arg) => {
+        np.name = arg === 'empty' ? '' : null;
+    };
+    s.add('NC_NAME', 'NPCP', { setups: ANY, noalts: true, prep: [['npcname=empty'], ['npcname=null']] });
     P = paramTokens(np.params, 'N');
     extra = [];
     for (const a of nids) for (const p of P) extra.push(`${a},${p}`);
@@ -200,7 +209,7 @@ export function configOps(dir: string) {
     extra = [];
     for (const a of nids) for (const o of ['1', '2', '3', '4', '5', '0', 'N', '6', '-2', '100']) extra.push(`${a},${o}`);
     s.add('NC_OP', 'NPCP,1', { setups: ANY, noalts: true, extra });
-    s.write(dir, 'ts245_npcconfigops_vectors.txt', [...DOC, '', 'NpcConfigOps.ts.']);
+    s.write(dir, 'ts245_npcconfigops_vectors.txt', [...DOC, '', 'NpcConfigOps.ts. prep npcname=empty: the first npc type has the empty string', 'for a name; npcname=null: it has none.']);
 
     // ObjConfigOps
     resetHeader();
