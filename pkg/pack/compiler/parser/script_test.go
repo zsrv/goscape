@@ -140,3 +140,39 @@ func TestParseScriptFile_HeaderMissingRBrackReportsError(t *testing.T) {
 		t.Fatal("expected at least one error")
 	}
 }
+
+// TestParseScriptFile_SecondParenthesisIsATypeListOnlyBeforeAType: after the
+// parameter list a `(` opens the return types only when `)` or an IDENTIFIER
+// follows; otherwise it opens the first statement. The positions are the
+// first syntax error of the jar this pin runs, RUN (testdata/vectors244
+// t-intarray-ret, t-null-ret, t-intarray-def, t-intarray-switch): the jar says
+// "missing ';' at 'return'" at 2:1 for the first two — `(intarray)` and
+// `(null)` were expression statements — and "missing ';' at '$'" / "... at
+// '{'" for a TYPE_ARRAY token where a statement keyword was meant.
+func TestParseScriptFile_SecondParenthesisIsATypeListOnlyBeforeAType(t *testing.T) {
+	for _, tc := range []struct {
+		src       string
+		line, col int
+	}{
+		{"[proc,t]()(intarray)\nreturn(null);\n", 2, 1},
+		{"[proc,t]()(null)\nreturn(null);\n", 2, 1},
+		{"[proc,t]\ndef_intarray $v = null;\n", 2, 14},
+		{"[proc,t](int $v)\nswitch_intarray ($v) {\n    case default : return;\n}\n", 2, 22},
+	} {
+		p, cl := newTestParserCollecting(t, tc.src)
+		p.ParseScriptFile()
+		if len(cl.Errors) == 0 {
+			t.Errorf("%q: no syntax error", tc.src)
+			continue
+		}
+		if e := cl.Errors[0]; e.Line != tc.line || e.Column != tc.col {
+			t.Errorf("%q: first syntax error at %d:%d (%s), want %d:%d", tc.src, e.Line, e.Column, e.Msg, tc.line, tc.col)
+		}
+	}
+	// and a real type list still is one
+	p, cl := newTestParserCollecting(t, "[proc,t]()(int, string)\nreturn(1, \"a\");\n")
+	sf := p.ParseScriptFile()
+	if len(cl.Errors) != 0 || sf == nil || len(sf.Scripts[0].ReturnTokens) != 2 {
+		t.Errorf("`()(int, string)`: errors %+v", cl.Errors)
+	}
+}

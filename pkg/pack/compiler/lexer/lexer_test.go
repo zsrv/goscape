@@ -410,6 +410,17 @@ func TestLex_TypeArray(t *testing.T) {
 		{"_array", TYPE_ARRAY},
 		{"array", IDENTIFIER},
 		{"arrayfoo", IDENTIFIER},
+		// TYPE_ARRAY is declared before DEF_TYPE and SWITCH_TYPE and the three
+		// match the same characters: the first wins. RUN, the pinned jar:
+		// `def_intarray $v = null;` is "missing ';' at '$'" and
+		// `switch_intarray ($v) {` "missing ';' at '{'" (testdata/vectors244
+		// t-intarray-def, -switch) — an identifier-like token, not a
+		// declaration or a switch.
+		{"def_intarray", TYPE_ARRAY},
+		{"switch_intarray", TYPE_ARRAY},
+		{"def_array", TYPE_ARRAY},
+		{"def_int", DEF_TYPE},
+		{"switch_int", SWITCH_TYPE},
 	}
 	for _, c := range cases {
 		l := NewLexer(c.src, "ta.rs2")
