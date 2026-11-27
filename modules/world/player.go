@@ -3,6 +3,7 @@ package world
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -1250,7 +1251,20 @@ func (p *Player) processIn(currentTick int) {
 		p.restrictedLimit < restrictedEventLimit {
 
 		_, ok, _, err := p.readPacket()
+		if errors.Is(err, errCloseConn) {
+			// A protocol error — an opcode that is not in the table, a
+			// 2-byte length over 1600. TS read() closes the socket and
+			// returns false (NetworkPlayer.ts:105-110, :124-127 @2e3bcf43): that ends
+			// the while loop like any other false, and the rest of decodeIn
+			// and of World.processClientsIn's block still runs — the bytes
+			// read this tick are counted, lastResponse is refreshed, and a
+			// walk or op accepted earlier in the same tick still sets
+			// moveClickRequest.
+			break
+		}
 		if err != nil {
+			// A handler failed. The TS counterpart is a throw, which leaves
+			// decodeIn without running any of that.
 			return
 		}
 		if !ok {
@@ -1342,6 +1356,10 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 			// down. The opcode byte is still at the head of c.in (Peek does
 			// not consume), so the payload is everything behind it.
 			c.tapRejectedInbound(p.accountID, decrypted, c.in.Bytes()[1:])
+			// TS has already taken the opcode byte off the socket when it
+			// finds no packet type for it (NetworkPlayer.ts:97-110), so the
+			// byte is part of the tick's bytesRead.
+			c.in.Next(1)
 			c.setCloseReason(closeReasonCodeProtocol)
 			c.closeConn()
 			return -1, false, false, errCloseConn
