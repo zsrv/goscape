@@ -277,6 +277,13 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
 		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "PushConstantLong not supported"},
 		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "unsupported local variable type"},
+		// A switch case key the writer cannot encode: an integer literal
+		// outside the int range (the reference's range-checked
+		// switchBuffer.writeInt32BE; an operand would be wrapped). RUN, same
+		// compiler, same texts — testdata/literals254 p-int-switch-big,
+		// x-switch-12.
+		"switch key out of range":     {"[proc,t](int $i)\nswitch_int ($i) {\n  case 4294967297 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297`},
+		"switch key hex out of range": {"[proc,t](int $i)\nswitch_int ($i) {\n  case 0x80000000 : return;\n}\n\n[proc,u]\nreturn;\n", `It must be >= -2147483648 and <= 2147483647. Received 2147483648`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()

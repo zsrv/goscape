@@ -1,16 +1,55 @@
 package ast
 
-import "github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+import (
+	"strconv"
+
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+)
 
 // IntegerLiteral covers TS IntegerLiteral, HEX_LITERAL, BIN_LITERAL
 // (lexer disambiguates the source-text shape, but AstBuilder collapses
 // them into one IntegerLiteral with a parsed numeric Value — parity
 // with AstBuilder.visitIntegerLiteral lines 296-303).
 type IntegerLiteral struct {
-	SrcLoc    lexer.NodeSourceLocation
-	Value     int32
+	SrcLoc lexer.NodeSourceLocation
+	Value  int32
+	// Number is the literal as the reference holds it: the JavaScript
+	// number parseInt gave, never range-checked (@lostcityrs/runescript
+	// 0.9.6, AstBuilder.visitIntegerLiteral). Value is ToInt32 of it, which
+	// is what an instruction operand becomes when it is written. The two
+	// differ for a literal outside the int range, and the reference uses
+	// the number itself in three places: `value.toString()` for a literal
+	// under a string or a symbol hint, `value == 0 || value == 1` under a
+	// boolean hint, and the switch-table writer, which refuses a key
+	// outside the int range. Zero in a hand-built literal means "Value".
+	Number    float64
 	Reference SymbolRef // NAI-206-owned (TS Literal.reference)
 	ExpressionBase
+}
+
+// JSNumber is the literal's value as the reference's JavaScript number.
+func (l *IntegerLiteral) JSNumber() float64 {
+	if l.Number == 0 {
+		return float64(l.Value)
+	}
+	return l.Number
+}
+
+// JSString is Number.prototype.toString() of the literal's value, the text
+// the reference pushes for a literal typed string and looks up for one
+// under a symbol hint: the shortest digits that read back as the same
+// double, without an exponent below 1e21 and as d.ddde+N from there
+// (4294967295 for 0xffffffff, 100000000000000000000 for twenty nines,
+// 1.2345678901234568e+39 for a forty-digit literal).
+func (l *IntegerLiteral) JSString() string { return JSNumberString(l.JSNumber()) }
+
+// JSNumberString is JavaScript's Number-to-string conversion for the
+// integral values an integer literal can hold.
+func JSNumberString(n float64) string {
+	if n >= 1e21 || n <= -1e21 {
+		return strconv.FormatFloat(n, 'e', -1, 64)
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
 func (l *IntegerLiteral) Source() lexer.NodeSourceLocation { return l.SrcLoc }

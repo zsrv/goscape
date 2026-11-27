@@ -60,6 +60,79 @@ func TestParseExpression_IntegerBin(t *testing.T) {
 	}
 }
 
+// TestIntegerLiteral_ReferenceCompilerVectors: what an integer literal is
+// worth in the compiler this pin bundles (@lostcityrs/runescript 0.9.6). Each
+// row was RUN through it (Engine-TS 2e3bcf43's tools/pack/Compiler.ts under
+// bun): value is the operand of the PUSH_CONSTANT_INT that `return(<literal>)`
+// or `def_int $i = <literal>` compiled to, text the string `mes(<literal>)`
+// pushed ("" where that was not run). The literal is parseInt of its digits
+// in the radix its 0x / 0b prefix names — a JavaScript number, wrapped to 32
+// bits as an operand and printed as it is under a string hint. goscape
+// reported every literal outside the int range as a syntax error, and pushed
+// "-1" for mes(0xffffffff).
+func TestIntegerLiteral_ReferenceCompilerVectors(t *testing.T) {
+	for _, tc := range []struct {
+		literal string
+		value   int32
+		text    string
+	}{
+		{"5", 5, ""},
+		{"-5", -5, ""},
+		{"2147483647", 2147483647, ""},
+		{"2147483648", -2147483648, "2147483648"},
+		{"-2147483648", -2147483648, "-2147483648"},
+		{"-2147483649", 2147483647, ""},
+		{"99999999999", 1215752191, ""},
+		{"0x7fffffff", 2147483647, ""},
+		{"0xffffffff", -1, "4294967295"},
+		{"0X1F", 31, ""},
+		{"0x100000000", 0, "4294967296"},
+		{"007", 7, "7"},
+		{"1", 1, ""},
+		{"0b101", 5, "5"},
+		{"12345678901234567890", -350287872, ""},
+		{"9007199254740993", 0, "9007199254740992"},
+		{"1234567890123456789012345678901234567890", 0, "1.2345678901234568e+39"},
+		{"0x1ffffffffffffffff", 0, ""},
+		{"-99999999999", -1215752191, "-99999999999"},
+		{"0x80000000", -2147483648, ""},
+		{"0b1", 1, "1"},
+		{"0B11", 3, "3"},
+		{"00", 0, "0"},
+		{"-0", 0, "0"},
+		{"0b11111111111111111111111111111111", -1, "4294967295"},
+		{"0b111111111111111111111111111111111", -1, "8589934591"},
+		{"0x00000000ffffffff", -1, "4294967295"},
+		{"0x7FFFFFFF", 2147483647, "2147483647"},
+		{"0XaB", 171, "171"},
+		{"-007", -7, "-7"},
+		{"99999999999999999999", 1661992960, "100000000000000000000"},
+		{"4294967296", 0, "4294967296"},
+		{"4294967297", 1, "4294967297"},
+		{"0x100000001", 1, "4294967297"},
+		{"-4294967296", 0, "-4294967296"},
+		{"-4294967295", 1, "-4294967295"},
+		{"0b100000000000000000000000000000000", 0, "4294967296"},
+		{"0b100000000000000000000000000000001", 1, "4294967297"},
+		{"1000000000000000000000", -559939584, "1e+21"},
+		{"999999999999999999999", -559939584, "1e+21"},
+		{"0x0", 0, "0"},
+		{"01", 1, "1"},
+	} {
+		il, ok := parseSingleExprStmt(t, tc.literal).(*ast.IntegerLiteral)
+		if !ok {
+			t.Errorf("%s: not an IntegerLiteral", tc.literal)
+			continue
+		}
+		if il.Value != tc.value {
+			t.Errorf("%s: Value = %d, want %d", tc.literal, il.Value, tc.value)
+		}
+		if tc.text != "" && il.JSString() != tc.text {
+			t.Errorf("%s: JSString() = %q, want %q", tc.literal, il.JSString(), tc.text)
+		}
+	}
+}
+
 func TestParseExpression_Boolean(t *testing.T) {
 	e := parseSingleExprStmt(t, "true")
 	bl, ok := e.(*ast.BooleanLiteral)

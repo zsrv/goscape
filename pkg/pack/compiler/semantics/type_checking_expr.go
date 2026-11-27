@@ -38,7 +38,6 @@
 package semantics
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -1116,12 +1115,6 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 	id.Reference = sym
 }
 
-// intToString formats an int32 as a decimal string, used by
-// visitIntegerLiteral to pass the integer value as a name to resolveSymbol.
-func intToString(n int32) string {
-	return fmt.Sprintf("%d", n)
-}
-
 // visitIntegerLiteral mirrors TS visitIntegerLiteral (L1083-1098).
 // Branch order is preserved exactly from TS:
 //  1. No hint / Unit hint / int-assignable hint → int.
@@ -1129,18 +1122,23 @@ func intToString(n int32) string {
 //  3. Boolean hint with value 0 or 1 → boolean.
 //  4. String hint → string.
 //  5. Any other literal hint → int.
+//
+// The value the reference tests and names here is its JavaScript number,
+// not the 32 bits it is written as: `value.toString()` is the symbol name
+// looked up, and `value == 0 || value == 1` decides the boolean — so
+// 4294967296, which is written as 0, is not a boolean (RUN).
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
 	hint := asType(il.TypeHint)
 	if hint == nil || hint == typ.MetaUnit || tc.typeManager.Check(hint, typ.PrimitiveInt) {
 		il.Type = typ.PrimitiveInt
 	} else if !literalTypes[hint] {
-		il.Reference = tc.resolveSymbol(il, intToString(il.Value), hint, false)
+		il.Reference = tc.resolveSymbol(il, il.JSString(), hint, false)
 		// resolveSymbol (T18) always sets il.Type; the stub (T17) returns nil
 		// without setting it, so guard with a fallback.
 		if il.Type == nil {
 			il.Type = typ.PrimitiveInt
 		}
-	} else if hint == typ.PrimitiveBoolean && (il.Value == 0 || il.Value == 1) {
+	} else if n := il.JSNumber(); hint == typ.PrimitiveBoolean && (n == 0 || n == 1) {
 		il.Type = typ.PrimitiveBoolean
 	} else if hint == typ.PrimitiveString {
 		il.Type = typ.PrimitiveString

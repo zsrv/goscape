@@ -217,7 +217,7 @@ func dumpExprText(expr ast.Expression) string {
 		return `"` + e.Value + `"`
 	case *ast.IntegerLiteral:
 		// TS: visitLiteral — `String(value)`
-		return fmt.Sprintf("%d", e.Value)
+		return e.JSString()
 	case *ast.CoordLiteral:
 		// TS: visitLiteral — `String(value)`
 		return fmt.Sprintf("%d", e.Value)

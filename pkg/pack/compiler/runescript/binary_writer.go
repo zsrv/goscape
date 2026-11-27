@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
 	"github.com/zsrv/goscape/pkg/pack/compiler/trigger"
@@ -239,6 +240,24 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
+// SwitchKeyOutOfRangeError is what the compiler this pin runs,
+// @lostcityrs/runescript 0.9.6, throws for a switch case key outside the int
+// range (`case 4294967297 :`, `case 0xffffffff :`). An integer literal is a
+// JavaScript number there and is never range-checked; as an instruction
+// operand it is wrapped to 32 bits, but the switch table is written with a
+// range-checked write (`switchBuffer.writeInt32BE(key, ...)`), which throws
+// out of CompileServerScript's write loop. RUN under bun over a one-script
+// tree:
+//
+//	The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297
+//
+// (`Received 1e+21` for a key that large: the number as JavaScript prints it.)
+type SwitchKeyOutOfRangeError struct{ Key float64 }
+
+func (e *SwitchKeyOutOfRangeError) Error() string {
+	return `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received ` + ast.JSNumberString(e.Key)
+}
+
 // resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
 // Numeric keys flow through; symbol keys are mapped via IdProvider.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
@@ -247,6 +266,10 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return int32(v)
 	case int32:
 		return v
+	case float64:
+		// an integer literal outside the int range (codegen
+		// resolveConstantValue); recovered by ServerScriptCompiler.Run
+		panic(&SwitchKeyOutOfRangeError{Key: v})
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
 	}

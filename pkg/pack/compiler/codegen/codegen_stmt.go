@@ -4,6 +4,7 @@ package codegen
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -346,6 +347,13 @@ func resolveConstantValue(expr ast.Expression) any {
 	case *ast.IntegerLiteral:
 		if e.Reference != nil {
 			return e.Reference
+		}
+		// The reference's key is the JavaScript number itself. One outside
+		// the int range is handed on as that number: the binary writer
+		// refuses it (see BinaryScriptWriter.resolveSwitchKey) where an
+		// instruction operand would have been wrapped.
+		if n := e.JSNumber(); n < math.MinInt32 || n > math.MaxInt32 {
+			return n
 		}
 		return e.Value
 	case *ast.StringLiteral:

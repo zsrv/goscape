@@ -5,7 +5,6 @@ package codegen
 
 import (
 	"fmt"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -111,7 +110,10 @@ func (g *CodeGenerator) visitIntegerLiteral(il *ast.IntegerLiteral) {
 	}
 	t := getExpressionType(il)
 	if t == typ.PrimitiveString {
-		g.Instruction(PushConstantString, strconv.Itoa(int(il.Value)), il.Source())
+		// TS `this.value.toString()` of the JavaScript number, not of the
+		// 32 bits it would be written as: mes(0xffffffff) pushes
+		// "4294967295" (RUN).
+		g.Instruction(PushConstantString, il.JSString(), il.Source())
 		return
 	}
 	g.Instruction(PushConstantInt, int(il.Value), il.Source())
