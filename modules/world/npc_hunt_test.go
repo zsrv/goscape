@@ -1,6 +1,8 @@
 package world
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
@@ -838,9 +840,17 @@ func TestHuntPlayersCheckNotCombatSelfOutsideGuard(t *testing.T) {
 	}
 }
 
+// Inv types of newHuntPlayersCheckInvFixture.
+const (
+	huntInvPlain   = 0 // per-player, 28 slots, no stock
+	huntInvStocked = 1 // per-player (perm), stock: 5 x obj 100
+	huntInvShared  = 2 // shared, stock: 7 x obj 100
+)
+
 // newHuntPlayersCheckInvFixture wires the minimum a CheckInv test needs:
-// Server with empty objTypes/paramTypes registries and one in-range Player
-// at the standard NPC coords. The HuntType is left to each test to build.
+// Server with empty objTypes/paramTypes registries, three inv types and one
+// in-range Player at the standard NPC coords. The HuntType is left to each
+// test to build.
 //
 // Mirrors the in-package test idiom from npc_hunt_entities_test.go's
 // addObjToZone (registry sized to 100; tests grow on demand).
@@ -849,6 +859,16 @@ func newHuntPlayersCheckInvFixture(t *testing.T) (*Server, *Npc, *Player) {
 	s := newServerForScriptTest(t)
 	s.objTypes = &objtype.ObjTypeConfigs{Configs: make([]*objtype.ObjType, 200)}
 	s.paramTypes = &objtype.ParamTypeConfigs{Configs: make([]*objtype.ParamType, 300)}
+	plain := objtype.NewInvType(huntInvPlain)
+	plain.Size = 28
+	stocked := objtype.NewInvType(huntInvStocked)
+	stocked.Size, stocked.Scope = 4, objtype.InvTypeScopePerm
+	stocked.StockObj, stocked.StockCount = []uint16{100}, []uint16{5}
+	shared := objtype.NewInvType(huntInvShared)
+	shared.Size, shared.Scope = 4, objtype.InvTypeScopeShared
+	shared.StockObj, shared.StockCount = []uint16{100}, []uint16{7}
+	s.invTypes = &objtype.InvTypeConfigs{Configs: []*objtype.InvType{plain, stocked, shared}}
+	s.invs = map[int]*inventory.Inventory{}
 	n := newNpcForLifecycleTest(t)
 	n.server = s
 	n.x, n.z, n.level = 3094, 3106, 0
@@ -1015,30 +1035,122 @@ func TestHuntPlayersCheckInvObjParamFails(t *testing.T) {
 	}
 }
 
-// TestHuntPlayersCheckInvMissingInvDefensive pins NAI-22 Bundle 2:
-// when p.invs[CheckInv] is nil, quantity defaults to 0 and
-// CheckHuntCondition decides. This is the goscape-vs-TS divergence
-// (TS throws here; goscape iterates with quantity=0). Documented in
-// code comment, no deviation tag — TS path is dead in practice.
-func TestHuntPlayersCheckInvMissingInvDefensive(t *testing.T) {
-	_, n, p := newHuntPlayersCheckInvFixture(t)
-	const invID, objID = 0, 100
-	p.invs = map[int]*inventory.Inventory{} // EMPTY — no inv at invID
+// huntInvCase is one check_inv scenario: a hunt, what the player carries in
+// the plain inv, and how many players TS's Npc.huntPlayers returned.
+type huntInvCase struct {
+	name            string
+	inv, obj, param int
+	cond            string
+	val             int
+	carry           []inventory.Item // into huntInvPlain, slot = index
+	wantHunted      int
+	wantInvs        []int // keys of player.invs afterwards
+}
 
-	hunt := &objtype.HuntType{
-		CheckNotCombat:     -1,
-		CheckNotCombatSelf: -1,
-		CheckInv:           invID,
-		CheckObj:           objID,
-		CheckObjParam:      -1,
-		CheckInvCondition:  "=",
-		CheckInvVal:        0,
+func runHuntInvCase(t *testing.T, tc huntInvCase) {
+	t.Helper()
+	const paramInt, paramStr = 200, 201
+	s, n, p := newHuntPlayersCheckInvFixture(t)
+	s.paramTypes.Configs[paramInt] = &objtype.ParamType{ID: paramInt, DefaultInt: 0}
+	s.paramTypes.Configs[paramStr] = &objtype.ParamType{ID: paramStr, DefaultInt: -1}
+	// obj 100: int param 1, category 7.  obj 101: no param, category 8.
+	// obj 102: a STRING value under paramStr.
+	s.objTypes.Configs[100] = &objtype.ObjType{ID: 100, Category: 7, Params: objtype.ParamMap{paramInt: uint32(1)}}
+	s.objTypes.Configs[101] = &objtype.ObjType{ID: 101, Category: 8}
+	s.objTypes.Configs[102] = &objtype.ObjType{ID: 102, Category: -1, Params: objtype.ParamMap{paramStr: "x"}}
+	if len(tc.carry) > 0 {
+		inv := (invLookupView{s: s}).Get(p, huntInvPlain)
+		for slot, it := range tc.carry {
+			if it.Count > 0 {
+				inv.Items[slot] = &inventory.Item{Id: it.Id, Count: it.Count}
+			}
+		}
 	}
+	hunt := &objtype.HuntType{
+		CheckNotCombat: -1, CheckNotCombatSelf: -1,
+		CheckInv: tc.inv, CheckObj: tc.obj, CheckObjParam: tc.param,
+		CheckInvCondition: tc.cond, CheckInvVal: tc.val,
+	}
+	if got := len(n.huntPlayers(s, hunt)); got != tc.wantHunted {
+		t.Errorf("hunted: got %d, want %d", got, tc.wantHunted)
+	}
+	gotInvs := slices.Sorted(maps.Keys(p.invs))
+	if !slices.Equal(gotInvs, tc.wantInvs) {
+		t.Errorf("player.invs keys: got %v, want %v", gotInvs, tc.wantInvs)
+	}
+}
 
-	hunted := n.huntPlayers(n.server, hunt)
+// TestHuntPlayersCheckInvIsGetInventory: the hunt's check_inv reads the
+// inventory through Player.getInventory (Npc.ts:965-975 -> Player.invTotal /
+// invTotalParam -> getInventory, Player.ts:1463-1487 @2e3bcf43). So a shared
+// inv is the world's, an inv the player never touched is created with its
+// stock and kept in player.invs, and with neither obj nor param set the
+// inventory is not looked up at all.
+//
+// wantHunted and wantInvs are what the TS Npc.huntPlayers returned, and what
+// player.invs held afterwards, when it was RUN at the pin over the same
+// scenarios (bun over the 254 reference tree; real Npc, Player, HuntType,
+// InvType, Inventory and zone; synthetic inv types "plain" / "stocked perm" /
+// "shared" as here).
+func TestHuntPlayersCheckInvIsGetInventory(t *testing.T) {
+	const paramInt, paramStr = 200, 201
+	carry := func(items ...inventory.Item) []inventory.Item { return items }
+	for _, tc := range []huntInvCase{
+		{name: "untouched inv, obj > 0", inv: huntInvPlain, obj: 100, param: -1, cond: ">", val: 0,
+			wantHunted: 0, wantInvs: []int{huntInvPlain}},
+		{name: "untouched inv, obj = 0", inv: huntInvPlain, obj: 100, param: -1, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "untouched stocked inv, obj = 5", inv: huntInvStocked, obj: 100, param: -1, cond: "=", val: 5,
+			wantHunted: 1, wantInvs: []int{huntInvStocked}},
+		{name: "untouched stocked inv, param = 1", inv: huntInvStocked, obj: -1, param: paramInt, cond: "=", val: 1,
+			wantHunted: 1, wantInvs: []int{huntInvStocked}},
+		{name: "shared inv, obj = 7", inv: huntInvShared, obj: 100, param: -1, cond: "=", val: 7,
+			wantHunted: 1, wantInvs: []int{}},
+		{name: "shared inv, obj = 0", inv: huntInvShared, obj: 100, param: -1, cond: "=", val: 0,
+			wantHunted: 0, wantInvs: []int{}},
+		{name: "unknown inv, nothing to check", inv: 9999, obj: -1, param: -1, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{}},
+		{name: "known inv, nothing to check", inv: huntInvPlain, obj: -1, param: -1, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{}},
+		{name: "unknown param, empty inv", inv: huntInvPlain, obj: -1, param: 9999, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "unknown param, only an item with no obj type", inv: huntInvPlain, obj: -1, param: 9999, cond: "=", val: 0,
+			carry: carry(inventory.Item{Id: 60000, Count: 1}), wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "param ignores stack size, default for an obj without it", inv: huntInvPlain, obj: -1, param: paramInt, cond: "=", val: 2,
+			carry:      carry(inventory.Item{Id: 100, Count: 4}, inventory.Item{Id: 100, Count: 4}, inventory.Item{}, inventory.Item{Id: 101, Count: 1}),
+			wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "param skips an item with no obj type", inv: huntInvPlain, obj: -1, param: paramInt, cond: "=", val: 1,
+			carry:      carry(inventory.Item{Id: 100, Count: 1}, inventory.Item{Id: 60000, Count: 1}),
+			wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "a string param value counts as the default int", inv: huntInvPlain, obj: -1, param: paramStr, cond: "=", val: -1,
+			carry: carry(inventory.Item{Id: 102, Count: 1}), wantHunted: 1, wantInvs: []int{huntInvPlain}},
+		{name: "obj wins over param", inv: huntInvPlain, obj: 100, param: 9999, cond: "=", val: 2,
+			carry: carry(inventory.Item{Id: 100, Count: 2}), wantHunted: 1, wantInvs: []int{huntInvPlain}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { runHuntInvCase(t, tc) })
+	}
+}
 
-	if len(hunted) != 1 {
-		t.Errorf("huntPlayers: got %d, want 1 (missing inv → quantity=0; 0 == 0 must pass)", len(hunted))
+// TestHuntPlayersCheckInvWhereTSExits pins the deliberate difference
+// (PORTING-EXCEPTION hunt-inv-throw). In each of these TS throws inside
+// Npc.huntPlayers — RUN at the pin: "invTotal: Invalid inventory type: 9999"
+// (and the invTotalParam twin), "undefined is not an object (evaluating
+// 'paramType.id')" — and, the player hunt being called from
+// World.processWorld with no try around it, World.cycle's catch logs "eep eep
+// cabbage!", removes every player and calls process.exit(1) (RUN: World.cycle()
+// with one such hunt). goscape keeps the tick: the quantity is 0 and the
+// condition decides.
+func TestHuntPlayersCheckInvWhereTSExits(t *testing.T) {
+	carry := func(items ...inventory.Item) []inventory.Item { return items }
+	for _, tc := range []huntInvCase{
+		{name: "unknown inv, obj", inv: 9999, obj: 100, param: -1, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{}},
+		{name: "unknown inv, param", inv: 9999, obj: -1, param: 200, cond: "=", val: 0,
+			wantHunted: 1, wantInvs: []int{}},
+		{name: "unknown param, one countable item", inv: huntInvPlain, obj: -1, param: 9999, cond: "=", val: 0,
+			carry: carry(inventory.Item{Id: 100, Count: 1}), wantHunted: 1, wantInvs: []int{huntInvPlain}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { runHuntInvCase(t, tc) })
 	}
 }
 
