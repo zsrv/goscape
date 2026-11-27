@@ -1094,3 +1094,26 @@ func TestEnrich_SkipsIdsAbsentFromMap(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildSymbolsCore_PlaceholderComponentsAreSkipped: interface.pack marks
+// a retired component with the name "null:null", and the reference content
+// has several. TS loadPack keeps the name and the generator's component loop
+// skips it (CompilerSymbols.ts:130-132 @3c16994c), so no symbol file names
+// it. Kept in the component symbols it is a duplicate name, and the compile
+// stops ("unable to add basic ... name=null:null").
+func TestBuildSymbolsCore_PlaceholderComponentsAreSkipped(t *testing.T) {
+	dir := t.TempDir()
+	writePackFile(t, dir, "interface.pack", "0=bank\n1=bank:com_1\n2=null:null\n3=null:null\n")
+	symbols, err := buildSymbolsCore(dir, emptyConfigLoaders())
+	if err != nil {
+		t.Fatalf("buildSymbolsCore: %v", err)
+	}
+	for id, name := range symbols["component"].Map {
+		if name == "null:null" {
+			t.Errorf("component %d is the placeholder name", id)
+		}
+	}
+	if got := symbols["component"].Map[1]; got != "bank:com_1" {
+		t.Errorf("component 1 = %q, want bank:com_1", got)
+	}
+}

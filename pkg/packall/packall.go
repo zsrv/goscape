@@ -111,6 +111,13 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) err
 
 	// TS PackAll.ts:38-40: modelFlags zeroed to ModelPack.max before cache open.
 	reg := pack.NewPackRegistry(srcDir, verify)
+	// TS packAll: clearFsCache(); revalidatePack(); — before the model flags
+	// are sized and before `new FileStream('data/pack', true)` creates the
+	// cache files (PackAll.ts:35-43 @3c16994c). A verification that fails
+	// leaves the output directory untouched.
+	if err := pack.RevalidatePack(srcDir, reg); err != nil {
+		return fmt.Errorf("PackAll: PackConfigs: %w", err)
+	}
 	if _, err := reg.EnsureModel(); err != nil {
 		return fmt.Errorf("PackAll: EnsureModel: %w", err)
 	}

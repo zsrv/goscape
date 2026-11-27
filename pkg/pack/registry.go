@@ -14,6 +14,9 @@ package pack
 //
 // TS source: tools/pack/PackFile.ts:191-206 @ 9aadcec4 (rev-244 B6).
 type Registry struct {
+	// revalidated is set once RevalidatePack has run for this registry.
+	revalidated bool
+
 	SrcDir string
 
 	// ValidateSources attaches the TS source-file validators to the file-

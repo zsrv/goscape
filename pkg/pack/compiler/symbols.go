@@ -517,6 +517,17 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	spotanimInfo := loadOrFail("spotanim")
 	locInfo := loadOrFail("loc")
 	componentInfo := loadOrFail("interface")
+	// The generator's component loop skips the placeholder name
+	// (`if (!coms[i] || coms[i] === 'null:null') continue`,
+	// CompilerSymbols.ts:130-132 @3c16994c), so it is in none of the three
+	// symbol files; Load keeps it, as loadPack does.
+	if componentInfo != nil {
+		for id, name := range componentInfo.Map {
+			if name == "null:null" {
+				delete(componentInfo.Map, id)
+			}
+		}
+	}
 	interfaceInfo := newTypeInfo() // synthesized below
 	overlayInfo := newTypeInfo()   // synthesized below
 	varpInfo := loadOrFail("varp")
