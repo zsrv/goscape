@@ -429,6 +429,17 @@ func (c *client) connected() bool {
 func (c *client) queueLogin() error {
 	if c.server != nil {
 		p := newPlayer(c)
+		// TS draws the input-tracking jitter HERE, not on the tick: the
+		// Player is constructed when the login thread's answer arrives
+		// (World.ts:1930 PlayerLoading.load → Player.ts:427 `new
+		// InputTracking(this)`), and InputTracking's field initialiser
+		// `startTrackingAt = this.nextScheduledTrackingStart()` calls
+		// Math.random() there and then (InputTracking.ts:30,48,164
+		// @3c16994c) — for a reconnect's provisional player and for a login
+		// that is then refused, too. processLogins uses the number drawn
+		// here (NewInputTracking), so a seeded stream is consumed in the
+		// order Engine-TS consumes it.
+		p.trackingJitter, p.hasTrackingJitter = offset(inputTrackingJitterRange), true
 		// appearanceInv is left at -1, as in TS (Player.ts:397 @3c16994c):
 		// the [login] script binds it with buildappearance(worn). goscape
 		// used to pre-bind the worn inventory here.

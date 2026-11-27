@@ -109,9 +109,18 @@ type InputTracking struct {
 // (uniform [-15, +15]); endTrackingAt is startTrackingAt +
 // inputTrackingTime. Mirrors TS InputTracking constructor (line 37-39
 // + initial-value expressions on lines 27, 30).
+//
+// The jitter is the one drawn when the player was constructed
+// (client.queueLogin), which is where TS draws it; a player that did not
+// come through a login (tests, the headless path) draws it here.
 func NewInputTracking(player *Player, currentTick int) *InputTracking {
 	t := &InputTracking{player: player}
-	t.startTrackingAt = t.nextScheduledTrackingStart(currentTick)
+	if player != nil && player.hasTrackingJitter {
+		player.hasTrackingJitter = false
+		t.startTrackingAt = currentTick + inputTrackingRate + player.trackingJitter
+	} else {
+		t.startTrackingAt = t.nextScheduledTrackingStart(currentTick)
+	}
 	t.endTrackingAt = t.startTrackingAt + inputTrackingTime
 	return t
 }
