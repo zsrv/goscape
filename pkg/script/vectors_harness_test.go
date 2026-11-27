@@ -1208,11 +1208,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 			}
 		}
 		fails++
-		if fails <= 20000 {
+		if fails <= 40 {
 			t.Errorf("%s\n   got  %s\n   want %s   (TS: %s)", row, got, want, row.raw)
 		}
 	}
-	if fails > 20000 {
+	if fails > 40 {
 		t.Errorf("... and %d more", fails-40)
 	}
 	t.Logf("%d calls replayed, %d differ", len(file.rows), fails)
