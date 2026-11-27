@@ -106,8 +106,9 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	// in-world player, who by then holds the NEW socket. The new connection
 	// is thereby cut off: Engine-TS neither reads from it nor writes to it
 	// again, and the client that has just been told "reconnected" (15)
-	// hangs until it reconnects a second time. Read at this pin; the
-	// whole-server comparison's "linger-overlap" scenario shows it.
+	// hangs until it reconnects a second time. Confirmed by running both
+	// servers at this pin (tools/serverdiff, scenario "linger-overlap": the
+	// reconnected client receives nothing once the old socket has closed).
 	// goscape deliberately does not reproduce it: oc's closing only ever
 	// marks oc.
 	if oc != nil && oc != nc {
