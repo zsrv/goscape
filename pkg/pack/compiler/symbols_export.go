@@ -127,6 +127,7 @@ func WriteCompilerSymbols(srcDir, outDir, symbolsDir string) error {
 	if err != nil {
 		return fmt.Errorf("WriteCompilerSymbols: interface.pack: %w", err)
 	}
+	compInfo.dropName("null:null") // CompilerSymbols.ts:129
 	if err := writeInterfaceSyms(symbolsDir, compInfo, loaders.comp); err != nil {
 		return err
 	}
@@ -510,7 +511,7 @@ func writeInvSyms(symbolsDir string, invInfo *TypeInfo, configs *objtype.InvType
 // Additionally, overlay entries are ALSO written to interface.sym
 // ("temporary: until compiler updates", CompilerSymbols.ts:145-148).
 //
-// Skips: absent entries (empty-skip) and "null:null" (handled by Load).
+// Skips: absent entries (empty-skip) and "null:null" (dropped by the caller).
 func writeInterfaceSyms(
 	symbolsDir string,
 	compInfo *TypeInfo,

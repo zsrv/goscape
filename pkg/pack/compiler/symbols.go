@@ -517,8 +517,9 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	spotanimInfo := loadOrFail("spotanim")
 	locInfo := loadOrFail("loc")
 	componentInfo := loadOrFail("interface")
-	interfaceInfo := newTypeInfo() // synthesized below
-	overlayInfo := newTypeInfo()   // synthesized below
+	componentInfo.dropName("null:null") // CompilerSymbols.ts:129
+	interfaceInfo := newTypeInfo()      // synthesized below
+	overlayInfo := newTypeInfo()        // synthesized below
 	varpInfo := loadOrFail("varp")
 	varnInfo := loadOrFail("varn")
 	varsInfo := loadOrFail("vars")

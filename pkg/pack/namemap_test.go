@@ -26,6 +26,21 @@ func TestLoadOrderMissing(t *testing.T) {
 	}
 }
 
+// TestLoadPack_NameEndsAtSecondEquals: TS loadPack destructures
+// `const [id, name] = x.split('=')` (NameMap.ts:30 @9aadcec4), so "1=b=c" is
+// "b". By reading. At this pin TS calls loadPack from CompilerSymbols.ts (the
+// .sym files the compiler jar reads); goscape's symbol writer reads the pack
+// files through compiler.Load instead, and nothing here calls LoadPack.
+func TestLoadPack_NameEndsAtSecondEquals(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pack")
+	if err := os.WriteFile(p, []byte("0=a\n1=b=c\n2=d="), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := LoadPack(p), []string{"a", "b", "d"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestLoadPackSparseArray(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "x.pack")

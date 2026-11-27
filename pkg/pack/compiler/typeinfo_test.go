@@ -104,8 +104,11 @@ func TestLoad_MissingFile(t *testing.T) {
 	}
 }
 
-// TestLoad_FilterCases pins spec §7.3: blank lines, no-=, name=="null",
-// name=="null:null" are skipped; name=="" (line "1=") is RETAINED.
+// TestLoad_FilterCases: blank lines and lines without '=' are skipped; every
+// name is kept — "" (line "1="), "null" and "null:null" included, as TS
+// NameMap.loadPack keeps them (NameMap.ts:19-34 @9aadcec4; RUN: `300=null` in
+// inv.pack reaches inv.sym). This test used to pin a null / null:null skip
+// that this pin's TS does not have.
 func TestLoad_FilterCases(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mixed.pack")
@@ -119,10 +122,13 @@ func TestLoad_FilterCases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Expected: id 0 → "valid_alpha", id 1 → "" (empty name retained per TS),
-	// ids 2 and 3 skipped (null/null:null sentinels), id 4 → "valid_beta".
 	// "not_an_equals_line" skipped (no '=').
-	wantMap := map[int]string{0: "valid_alpha", 1: "", 4: "valid_beta"}
+	wantMap := map[int]string{0: "valid_alpha", 1: "", 2: "null", 3: "null:null", 4: "valid_beta"}
+	comp, _ := Load(path)
+	comp.dropName("null:null")
+	if _, ok := comp.Map[3]; ok || comp.Map[2] != "null" || comp.Max != 5 {
+		t.Fatalf("dropName(null:null): Map %v Max %d, want id 3 gone, id 2 kept, Max 5", comp.Map, comp.Max)
+	}
 	if len(p.Map) != len(wantMap) {
 		t.Fatalf("Map len: got %d (%v), want %d (%v)", len(p.Map), p.Map, len(wantMap), wantMap)
 	}
