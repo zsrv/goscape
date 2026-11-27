@@ -1,6 +1,7 @@
 package world
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -145,40 +146,64 @@ func TestHandleMoveMinimapClick_WaypointsPreservedAcrossTrailer(t *testing.T) {
 	}
 }
 
-// TestHandleMoveMinimapClick_ShortPayloadIsNoop pins the 14-trailing-byte
-// invariant: any payload shorter than 5 + 14 = 19 bytes is silently
-// dropped. The handler does NOT panic on short payload (unlike
-// handleResumeCountDialog's G4-EOF contract) — it returns nil and leaves
-// waypointIndex at its sentinel -1 from newPlayer.
-func TestHandleMoveMinimapClick_ShortPayloadIsNoop(t *testing.T) {
-	cases := []struct {
-		name string
+// TestHandleMoveMinimapClick_ShorterThanItsTrailer: the 14-byte trailer is
+// not a minimum length. TS MoveClickDecoder.ts:16-26 @3c16994c only subtracts
+// it when counting waypoints —
+//
+//	const waypoints = (length - buf.pos - offset) / 2;
+//	for (let index = 1; index <= waypoints && index < 25; index++) { ... }
+//
+// — so a packet of 5..20 bytes decodes to a path of its start tile alone and
+// is handled like any other click, and from 21 bytes on the pairs after the
+// header are waypoints. The expected paths were produced by RUNNING the
+// pinned MoveClickDecoder under bun on these payloads (header 0, 3328, 3329
+// followed by bytes 1, 2, 3, ...).
+//
+// This replaces TestHandleMoveMinimapClick_ShortPayloadIsNoop, which pinned
+// "anything shorter than 5 + 14 bytes is dropped" (and could not tell: its
+// all-zero payloads fail the 104-tile validation in either engine).
+func TestHandleMoveMinimapClick_ShorterThanItsTrailer(t *testing.T) {
+	start := [2]int{3328, 3329}
+	second := [2]int{3329, 3331}
+	for _, tc := range []struct {
 		size int
+		path [][2]int
 	}{
-		{"empty", 0},
-		{"header_only_no_trailer", 5}, // 5 header bytes, no trailer
-		{"one_byte_short", 18},        // one byte shy of minimum
-		{"header_plus_partial_trailer", 5 + 13},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTestPlayer(t)
-			p.x, p.z, p.level = 3094, 3106, 0
-			p.client.server = newTestServer(t)
-			// Sentinel: newPlayer leaves waypointIndex at -1.
-			if p.waypointIndex != -1 {
-				t.Fatalf("setup: waypointIndex pre-call: got %d, want -1", p.waypointIndex)
-			}
+		{5, [][2]int{start}},
+		{6, [][2]int{start}},
+		{7, [][2]int{start}},
+		{18, [][2]int{start}},
+		{19, [][2]int{start}},
+		{20, [][2]int{start}},
+		{21, [][2]int{start, second}},
+		{22, [][2]int{start, second}},
+	} {
+		p, _ := newTestPlayer(t)
+		// One tile west of the start tile: at this pin a one-tile path ON
+		// the player's own tile empties userPath (MoveClickHandler.ts:24-26
+		// @3c16994c), which would hide what the decoder made of the packet.
+		p.x, p.z, p.level = 3327, 3329, 0
+		p.client.server = newTestServer(t)
+		p.client.server.cfg.NodeClientRoutefinder = true
 
-			payload := make([]byte, tc.size)
-			if _, err := handleMoveMinimapClick(p, payload); err != nil {
-				t.Fatalf("handler returned error: %v", err)
-			}
-
-			if p.waypointIndex != -1 {
-				t.Errorf("waypointIndex post short-payload: got %d, want -1 (handler must early-return on len(payload) < 19)", p.waypointIndex)
-			}
-		})
+		payload := []byte{0, 0x0d, 0x00, 0x0d, 0x01}
+		for i := range tc.size - 5 {
+			payload = append(payload, byte(i+1))
+		}
+		handled, err := handleMoveMinimapClick(p, payload)
+		if err != nil {
+			t.Fatalf("%d bytes: handler returned error: %v", tc.size, err)
+		}
+		if !handled {
+			t.Errorf("%d bytes: handled = false, want true (TS MoveClickHandler.ts:57)", tc.size)
+		}
+		var want []int
+		for _, c := range tc.path {
+			want = append(want, coordgrid.PackCoord(0, c[0], c[1]))
+		}
+		if !slices.Equal(p.userPath, want) {
+			t.Errorf("%d bytes: userPath = %v, TS path %v", tc.size, p.userPath, want)
+		}
 	}
 }
 
