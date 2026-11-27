@@ -87,11 +87,11 @@ func handleLastInt(s *ScriptState) error {
 
 // handleLastItem mirrors TS PlayerOps.ts:259-279.
 func handleLastItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastItem, s.Trigger) {
 		return fmt.Errorf("LAST_ITEM: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastItem())
 	return nil
@@ -99,11 +99,11 @@ func handleLastItem(s *ScriptState) error {
 
 // handleLastSlot mirrors TS PlayerOps.ts:281-302.
 func handleLastSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
 		return fmt.Errorf("LAST_SLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastSlot())
 	return nil
@@ -111,11 +111,11 @@ func handleLastSlot(s *ScriptState) error {
 
 // handleLastUseItem mirrors TS PlayerOps.ts:304-321.
 func handleLastUseItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
 		return fmt.Errorf("LAST_USEITEM: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastUseItem())
 	return nil
@@ -123,11 +123,11 @@ func handleLastUseItem(s *ScriptState) error {
 
 // handleLastUseSlot mirrors TS PlayerOps.ts:323-340.
 func handleLastUseSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
 		return fmt.Errorf("LAST_USESLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastUseSlot())
 	return nil
@@ -135,11 +135,11 @@ func handleLastUseSlot(s *ScriptState) error {
 
 // handleLastTargetSlot mirrors TS PlayerOps.ts:1026-1033.
 func handleLastTargetSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
 		return fmt.Errorf("LAST_TARGETSLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastTargetSlot())
 	return nil

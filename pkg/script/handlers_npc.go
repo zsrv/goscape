@@ -1428,10 +1428,25 @@ func handleSpotAnimNpc(s *ScriptState) error {
 // of TS hash64 (player UID is the goscape analog of the hash64 player
 // identity token). NAI-120 Bundle 2D.
 func handleNpcHeroPoints(s *ScriptState) error {
-	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
+	// At this pin: checkedHandler([ScriptPointer.ActivePlayer, ...ActiveNpc],
+	// ...) (NpcOps.ts:427-429 @9aadcec4). The pointer list is indexed by the
+	// operand, so the plain command tests active_player and the dotted one
+	// tests active_npc — the PRIMARY npc pointer, list entry 1 — before the
+	// handler reads the npc and the player the operand selects.
+	if s.intOperand() == 0 {
+		if s.Pointers&PtrActivePlayer == 0 {
+			return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActivePlayer)
+		}
+	} else if s.Pointers&PtrActiveNpc == 0 {
+		return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActiveNpc)
+	}
+	// `state.activeNpc.heroPoints.addHero(state.activePlayer.hash64,
+	// check(state.popInt(), NumberNotNull))`: the npc, then the player, then
+	// the pop.
+	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
+	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
 	amount := s.PopInt()

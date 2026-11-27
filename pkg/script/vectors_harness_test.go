@@ -800,11 +800,15 @@ func (fx *vecFixture) bind() {
 		s.Self2 = fx.p2
 		s.Pointers |= PtrActivePlayer2
 	}
-	// a bound player holds its slot in the world, as in the generator
+	// a bound player holds its slot in the world, as in the generator — at
+	// this pin World.players is the PlayerList the fixture puts it in, which
+	// getPlayerByHash64 walks (World.ts:1721-1728 @9aadcec4), so it is found
+	// by its hash64 too without the `world` prep
 	fx.world.playersByUID = map[int]ActivePlayer{}
 	for _, p := range []*recPlayer{fx.p1, fx.p2} {
 		if p != nil {
 			fx.world.playersByUID[p.uidValue] = p
+			fx.world.playersByUID[p.hash64Value] = p
 			fx.plrs.byUID[p.uidValue] = p
 			fx.world.players++
 		}
@@ -1033,6 +1037,7 @@ func vecClassify(err error) string {
 		{"LocAngle out of range", "bad:locangle"}, {"invalid count", "bad:objstack"}, {"queue id out of range", "bad:aiqueue"},
 		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
 		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"},
+		{"skin colour out of range", "bad:skincolour"}, {"Invalid xp parameter", "badxp"},
 		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
 		{"invalid find-square type", "bad:findsquare"},
 		{"number must be > 0", "rangeerror"}, {"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},

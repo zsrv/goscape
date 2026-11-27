@@ -198,9 +198,15 @@ export function kind(e: any): string {
     const msg: string = e?.message ?? String(e);
     if (e instanceof TypeError) return 'typeerror';
     if (e instanceof RangeError) return 'rangeerror';
-    // checkedHandler (ScriptPointer.ts:47-56): the pointer test that runs before the handler
-    let ptr = /^Required pointer: (Protected)?Active(Player|Npc|Loc|Obj)2?, current:/.exec(msg);
-    if (ptr) return ptr[1] ? 'protect' : ptr[2].toLowerCase();
+    // checkedHandler (ScriptPointer.ts:47-56): the pointer test that runs before the handler.
+    // Its throw, "Required pointer: <name>, current: <names>", is filed under the class of
+    // the pointer that is missing: a missing Protected* pointer is "protect" when the plain
+    // player pointer is there and "player" when even that is not.
+    const ptr = /^Required pointer: (Protected)?Active(Player|Npc|Loc|Obj)(2?), current: (.*)$/.exec(msg);
+    if (ptr) {
+        if (!ptr[1]) return ptr[2].toLowerCase();
+        return ptr[4].split(', ').includes('ActivePlayer' + ptr[3]) ? 'protect' : 'player';
+    }
     if (/null active_player|player is null|No (primary|secondary) active_player/.test(msg)) return 'player';
     if (/null active_npc|No (primary|secondary) active_npc/.test(msg)) return 'npc';
     if (/null active_loc/.test(msg)) return 'loc';
@@ -630,6 +636,10 @@ function usedTokens(lines: string[]): Set<string> {
 export function resetHeader() {
     header.length = 0;
     dumped.clear();
+    // every suite starts from the default fixture types, whichever suites ran before it
+    FIX.npcType = 0;
+    FIX.locType = 0;
+    FIX.objType = 0;
 }
 
 export const DOC = [

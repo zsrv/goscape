@@ -4750,14 +4750,35 @@ func TestHintCoord_PopOrderDistinctValues(t *testing.T) {
 //   - TestHintPl_NoActivePlayer2_Errors (requireActivePlayer2 gate is gone)
 //   - TestHintPl_Success_RecordsSlot (pinned Self2.Slot(), not uid lookup)
 
-func TestHintPl_NoActivePlayer_Errors(t *testing.T) {
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-	} // no Self
-	s.PushInt(7)
-	if err := handleHintPlayer(s); err == nil {
-		t.Fatal("expected error for no active player")
+// TestHintPlayer_NoActivePlayer pins where HINT_PLAYER reads the player: it is
+// not wrapped in checkedHandler, and `state.activePlayer` is read only once
+// the uid has been found (PlayerOps.ts:967-974 @9aadcec4). RUN at the pin
+// (testdata/ts244_playerops_vectors.txt, HINT_PLAYER with no player bound):
+// a uid somebody has throws for the missing player, a uid nobody has ends
+// the command quietly, and the uid is popped either way.
+func TestHintPlayer_NoActivePlayer(t *testing.T) {
+	target := &mockPlayer{slot: 3}
+	lookup := &mockPlayerLookup{byUID: map[int]ActivePlayer{7: target}}
+	for _, tc := range []struct {
+		uid     int
+		wantErr bool
+	}{{7, true}, {9999, false}} {
+		s := &ScriptState{
+			IntStack:     make([]int, StackCapacity),
+			StringStack:  make([]string, StackCapacity),
+			PlayerLookup: lookup,
+		} // no Self
+		s.PushInt(tc.uid)
+		err := handleHintPlayer(s)
+		if tc.wantErr != (err != nil) {
+			t.Errorf("uid %d: err = %v, want an error: %v", tc.uid, err, tc.wantErr)
+		}
+		if tc.wantErr && !errors.Is(err, ErrNoActivePlayer) {
+			t.Errorf("uid %d: err = %v, want ErrNoActivePlayer", tc.uid, err)
+		}
+		if s.ISP != 0 {
+			t.Errorf("uid %d: %d ints left on the stack, want 0", tc.uid, s.ISP)
+		}
 	}
 }
 
@@ -6244,12 +6265,15 @@ func TestDamage_NullUIDRejected(t *testing.T) {
 
 // --- NAI-127 Bundle 2: GENDER (opcode 2020) ---
 
-// newGenderState builds a state with Self set; deliberately does NOT
-// set PtrActivePlayer to pin TS quirk (no checkedHandler at
-// PlayerOps.ts:968-970) per ts_asymmetry_dual_pin.
+// newGenderState builds a state with a bound player. GENDER is not wrapped
+// in checkedHandler (PlayerOps.ts:959-961 @9aadcec4), but its
+// `state.activePlayer` getter throws without a player; the handler reports
+// that (it used to dereference nil), so the player is bound as the runtime
+// binds one — object and pointer bit together.
 func newGenderState(self *mockPlayer) *ScriptState {
 	return &ScriptState{
 		Self:        self,
+		Pointers:    PtrActivePlayer,
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
