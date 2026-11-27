@@ -493,8 +493,11 @@ func parseDebugprocCoord(rawCheat string) int {
 // landing in T7).
 //
 // NAI-189.
-func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args string, rawCheat string) ([]int, []string) {
-	tokens := strings.Fields(args)
+func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawCheat string) ([]int, []string) {
+	// TS takes each parameter with `args.shift()` off the cheat's own
+	// argument array — split on every single space, so an empty argument
+	// (two spaces in a row) is taken like any other and reads as '' / 0 / -1.
+	tokens := args
 	take := func() string {
 		if len(tokens) == 0 {
 			return ""
@@ -593,19 +596,20 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args string, rawChe
 // Mirrors TS ClientCheatHandler.ts:59-148.
 //
 // cmd is the lowered first token of the cheat (already verified to start
-// with s.cfg.NodeDebugprocChar). args is the post-first-space tail.
+// with s.cfg.NodeDebugprocChar). args is the cheat's argument array (the
+// lowered input split on every space, less cmd).
 // rawCheat is the full lowered cheat string (needed by the COORD arm).
 //
 // TS-fidelity:
 //   - Unknown script name → silent return (TS L62-64 `return false`).
+//   - ByName misses → -1 in slot; dispatch continues (TS L74-139 swallow misses).
 //
 // It reports whether a script was found and run: TS returns false from the
 // handler when there is none (ClientCheatHandler.ts:62-64 @e1dea19f) and
 // otherwise runs on to the handler's final `return true` (:619).
-//   - ByName misses → -1 in slot; dispatch continues (TS L74-139 swallow misses).
 //
 // NAI-189.
-func (s *Server) dispatchDebugproc(p *Player, cmd string, args string, rawCheat string) bool {
+func (s *Server) dispatchDebugproc(p *Player, cmd string, args []string, rawCheat string) bool {
 	prefix := s.cfg.NodeDebugprocChar
 	if prefix == "" || len(cmd) <= len(prefix) || !strings.HasPrefix(cmd, prefix) {
 		return false
@@ -623,6 +627,29 @@ func (s *Server) dispatchDebugproc(p *Player, cmd string, args string, rawCheat 
 	return true
 }
 
+// splitCheat is the head of TS ClientCheatHandler.handle
+// (ClientCheatHandler.ts:46-47 @e1dea19f):
+//
+//	const args: string[] = cheat.toLowerCase().split(' ');
+//	const cmd: string | undefined = args.shift();
+//
+// The input is lowercased and split on every single space; cmd is the first
+// piece (empty when the input is empty or begins with a space) and args the
+// rest, empty pieces included.
+func splitCheat(input string) (cmd string, args []string) {
+	args = strings.Split(strings.ToLower(input), " ")
+	return args[0], args[1:]
+}
+
+// cheatArgInt is TS tryParseInt(args[i], def) (util/TryParse.ts:11-26): a
+// missing argument (undefined) or one parseInt cannot read gives def.
+func cheatArgInt(args []string, i, def int) int {
+	if i >= len(args) {
+		return def
+	}
+	return parseIntOr(args[i], def)
+}
+
 func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	r := packet.NewPacket(payload)
 	// TS ClientCheatDecoder.decode reads ONLY gjstr() — there is no leading
@@ -631,26 +658,36 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// So the payload here is purely the cheat string; reading a G1() first
 	// would eat the command's first character.
 	raw := r.GJStrLF()
-	// Mirrors TS ClientCheatHandler.ts:40-50:
-	//   - Reject if input.length > 80
-	//   - Lowercase the entire string
-	//   - Split on space; first token is cmd, rest is args
-	//   - Reject if cmd is empty
+	// TS ClientCheatHandler.ts:40-50 @e1dea19f:
+	//
+	//	if (message.input.length > 80) { return false; }
+	//	const { input: cheat } = message;
+	//	const args: string[] = cheat.toLowerCase().split(' ');
+	//	const cmd: string | undefined = args.shift();
+	//	if (cmd === undefined || cmd.length <= 0) { return false; }
+	//
 	// The Java client strips the `::` prefix before sending the CLIENT_CHEAT
-	// packet, so `raw` never includes it. Routing to opcode 4 IS the prefix
-	// check.
+	// packet, so `raw` never includes it.
+	//
+	// args is TS's array, element for element: the lowercased input split on
+	// EVERY single space, less the command. Two spaces in a row therefore
+	// make an empty argument, and a trailing space makes a last argument of
+	// "" — both count towards args.length, which is what every command's
+	// usage check tests. (goscape used to keep "everything after the first
+	// space" as one string and re-split it per command, each a little
+	// differently; `::speed ` with a trailing space was a usage error here
+	// and sets the speed to 20ms in TS, `::getvar foo bar` looked up the
+	// variable "foo bar", and `::locadd` followed by two spaces indexed an
+	// empty slice.)
 	if len(raw) > 80 {
 		return false, nil
 	}
 	cheat := strings.ToLower(raw)
-	parts := strings.SplitN(cheat, " ", 2)
-	if parts[0] == "" {
+	cmd, args := splitCheat(raw)
+	if cmd == "" {
 		return false, nil
 	}
-	args := ""
-	if len(parts) == 2 {
-		args = parts[1]
-	}
+	argInt := func(i, def int) int { return cheatArgInt(args, i, def) }
 	// NAI-189-D1 / NAI-REBUILD-ASYNC: the ::rebuild cheat dispatches
 	// asynchronously via rebuildWorker; see rebuild_worker.go and the
 	// case "rebuild": arm below. Spec
@@ -699,15 +736,15 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 		// TS ClientCheatHandler.ts:59 — debugproc prefix dispatch BEFORE
 		// the fixed-cmd ladder. Cmd-form is `<NodeDebugprocChar><scriptname>`
 		// (default "~scriptname"). NAI-189.
-		if prefix := p.client.server.cfg.NodeDebugprocChar; prefix != "" && strings.HasPrefix(parts[0], prefix) {
+		if prefix := p.client.server.cfg.NodeDebugprocChar; prefix != "" && strings.HasPrefix(cmd, prefix) {
 			// A debugproc that was found and run: TS falls out of the
 			// developer block, matches nothing in the ones below (the
 			// command begins with the debugproc character) and reaches
 			// `return true` (ClientCheatHandler.ts:619). One that was not
 			// found is `return false` (:63).
-			return p.client.server.dispatchDebugproc(p, parts[0], args, cheat), nil
+			return p.client.server.dispatchDebugproc(p, cmd, args, cheat), nil
 		}
-		switch parts[0] {
+		switch cmd {
 		case "fly":
 			// TS L168-175 — toggles between Fly and Smart strategies and
 			// emits a MessageGame describing the current state.
@@ -738,25 +775,18 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			p.afkEventReady = true
 		case "speed":
 			// TS ClientCheatHandler.ts:154-167. NAI-188.
-			// Args layout: single positional integer (ms). Branches:
-			//   empty args  → "Usage: ::speed <ms>"; no state change.
-			//   parsed < 20 → "::speed input was too low."; no state change.
-			//   else        → "World speed was changed to {ms}ms"; mutate s.tickRate.
-			// Non-numeric arg: parseIntOr defaults to 20 → success at 20ms
-			// (mirrors TS tryParseInt fallback). Per spec §6, no lock — this
-			// runs on the tick goroutine, same as the loop that reads s.tickRate.
-			if args == "" {
+			//   args.length < 1 → "Usage: ::speed <ms>"; return false.
+			//   tryParseInt(args.shift(), 20) < 20 → "::speed input was too
+			//                     low."; return false.
+			//   else            → "World speed was changed to {ms}ms".
+			// An argument parseInt cannot read — including the empty one a
+			// trailing space leaves — is 20. Per spec §6, no lock: this runs
+			// on the tick goroutine, same as the loop that reads s.tickRate.
+			if len(args) < 1 {
 				p.MessageGame("Usage: ::speed <ms>")
 				return false, nil
 			}
-			// args.shift() in TS takes the first whitespace-delimited token;
-			// goscape's `args` is the post-first-space tail. Slice the first
-			// whitespace token to match.
-			first := args
-			if i := strings.IndexAny(args, " \t"); i >= 0 {
-				first = args[:i]
-			}
-			speed := parseIntOr(first, 20)
+			speed := argInt(0, 20)
 			if speed < 20 {
 				p.MessageGame("::speed input was too low.")
 				return false, nil
@@ -794,7 +824,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// relocated reboot/slowreboot/serverdrop here from the dev block
 	// (NAI-183 misclassified them — see spec §2.1).
 	if p.staffModLevel >= 3 {
-		switch parts[0] {
+		switch cmd {
 		case "reboot":
 			// TS L360-364. Production-only via inner && NodeProduction;
 			// under default NodeProduction=false, this arm is dead.
@@ -802,16 +832,16 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				p.client.server.rebootTimer(0)
 			}
 		case "slowreboot":
-			// TS L365-373. Production-only via the outer `&& NodeProduction`
+			// TS L417-425. Production-only via the outer `&& NodeProduction`
 			// arm selector; goscape mirrors with an inner `if NodeProduction`.
-			// TS L367-371 rejects with `return false` when args is empty —
-			// mirrored here as `args == "" → return nil` (no default 30s).
-			// Formula: ticks = ceil(seconds * 1000/600).
+			// `args.length < 1` → return false; otherwise
+			// rebootTimer(ceil(tryParseInt(args[0], 30) * 1000 / 600)) — an
+			// argument parseInt cannot read is 30 seconds.
 			if p.client.server.cfg.NodeProduction {
-				if args == "" {
+				if len(args) < 1 {
 					return false, nil
 				}
-				seconds := parseIntOr(args, 30)
+				seconds := argInt(0, 30)
 				ticks := int(math.Ceil(float64(seconds) * 1000.0 / 600.0))
 				p.client.server.rebootTimer(ticks)
 			}
@@ -824,37 +854,28 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				p.client.closeConn()
 			}
 		case "setstat":
-			// TS L401-414 — setstat <skill> <level> via PlayerStatMap.
-			if args == "" {
+			// TS L453-466 — setstat <skill> <level> via PlayerStatMap.
+			if len(args) < 2 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			if len(sub) < 2 {
-				return false, nil
-			}
-			stat, ok := objtype.PlayerStatMap[strings.ToUpper(sub[0])]
+			stat, ok := objtype.PlayerStatMap[strings.ToUpper(args[0])]
 			if !ok {
 				return false, nil
 			}
-			level := parseIntOr(sub[1], 0)
+			level := argInt(1, 0)
 			p.SetStat(stat, level)
 		case "advancestat":
 			// TS L415-431 — zero stats/baseLevels/levels then AddXP to
 			// reach `level`. AddXP fires [changestat,X] and [advancestat,X]
 			// triggers on level-up.
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			stat, ok := objtype.PlayerStatMap[strings.ToUpper(sub[0])]
+			stat, ok := objtype.PlayerStatMap[strings.ToUpper(args[0])]
 			if !ok {
 				return false, nil
 			}
-			levelStr := ""
-			if len(sub) > 1 {
-				levelStr = sub[1]
-			}
-			level := parseIntOr(levelStr, 0)
+			level := argInt(1, 0)
 			p.stats[stat] = 0
 			p.baseLevels[stat] = 1
 			p.levels[stat] = 1
@@ -866,23 +887,21 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// TS L288-302 — give <obj> [count]. Count clamps to
 			// [1, 0x7fffffff] (default 1). Routes through Player.InvAdd
 			// (the bare entity helper) with assureFullInsertion=false.
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			objType := p.client.server.objTypes.ByName(sub[0])
+			objType := p.client.server.objTypes.ByName(args[0])
 			if objType == nil {
 				return false, nil
 			}
-			count := clampCount(sub, 1)
+			count := clampCount(args, 1)
 			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
 		case "givemany":
 			// TS L339-352 — givemany <obj>. Fixed count = 1000.
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			objType := p.client.server.objTypes.ByName(sub[0])
+			objType := p.client.server.objTypes.ByName(args[0])
 			if objType == nil {
 				return false, nil
 			}
@@ -909,10 +928,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			//                        EntityLifeCycle.DESPAWN, type.id,
 			//                        LocShape.CENTREPIECE_STRAIGHT,
 			//                        LocAngle.WEST), 500);
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			name := strings.Fields(args)[0]
+			name := args[0]
 			lt := p.client.server.locTypes.ByName(name)
 			if lt == nil {
 				return false, nil
@@ -938,10 +957,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			//                        EntityLifeCycle.DESPAWN,
 			//                        World.getNextNid(), type.id,
 			//                        type.moverestrict, type.blockwalk), 500);
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			name := strings.Fields(args)[0]
+			name := args[0]
 			nt := p.client.server.npcTypes.ByName(name)
 			if nt == nil {
 				return false, nil
@@ -956,10 +975,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// p.OpenMain (which closes chat + side modals and sets
 			// refreshModal per TS Player.openMainModal modal-mutex).
 			// TS L476: player.openMainModal(type.id).
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			name := strings.Fields(args)[0]
+			name := args[0]
 			ct := p.client.server.componentTypes.ByName(name)
 			if ct == nil || ct.RootLayer != ct.ID {
 				return false, nil
@@ -971,16 +990,16 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			other := lookupOrReport(p, args)
+			other := lookupOrReport(p, args[0])
 			if other == nil {
 				return false, nil
 			}
 			other.CloseModal(true)
 			if !other.CanAccess() {
-				p.MessageGame(fmt.Sprintf("%s is busy right now.", args))
+				p.MessageGame(fmt.Sprintf("%s is busy right now.", args[0]))
 				return false, nil
 			}
 			other.ClearInteraction()
@@ -1004,14 +1023,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// lookup, optional protect-path modal close + canAccess gate
 			// + clearInteraction + unsetMapFlag, then SetVarp with
 			// int32-clamped value. Caller gets `set <debugname>: to <value>`.
-			if args == "" {
+			if len(args) < 2 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			if len(sub) < 2 {
-				return false, nil
-			}
-			cfg := p.client.server.varpTypes.ByName(sub[0])
+			cfg := p.client.server.varpTypes.ByName(args[0])
 			if cfg == nil {
 				return false, nil
 			}
@@ -1024,7 +1039,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				p.ClearInteraction()
 				p.unsetMapFlag()
 			}
-			value := clampInt32(sub, 1)
+			value := clampInt32(args, 1)
 			p.SetVarp(cfg.ID, int32(value))
 			p.MessageGame(fmt.Sprintf("set %s: to %d", cfg.DebugName, value))
 		case "setvarother":
@@ -1035,41 +1050,38 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			if args == "" {
+			if len(args) < 3 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 3)
-			if len(sub) < 3 {
-				return false, nil
-			}
-			other := lookupOrReport(p, sub[0])
+			other := lookupOrReport(p, args[0])
 			if other == nil {
 				return false, nil
 			}
-			cfg := p.client.server.varpTypes.ByName(sub[1])
+			cfg := p.client.server.varpTypes.ByName(args[1])
 			if cfg == nil {
 				return false, nil
 			}
 			if cfg.Protect {
 				other.CloseModal(true)
 				if !other.CanAccess() {
-					p.MessageGame(fmt.Sprintf("%s is busy right now.", sub[0]))
+					p.MessageGame(fmt.Sprintf("%s is busy right now.", args[0]))
 					return false, nil
 				}
 				other.ClearInteraction()
 				other.unsetMapFlag()
 			}
-			value := clampInt32(sub, 2)
+			value := clampInt32(args, 2)
 			other.SetVarp(cfg.ID, int32(value))
-			p.MessageGame(fmt.Sprintf("set %s: to %d on %s", cfg.DebugName, value, other.username))
+			// TS L278 echoes the name as typed (args[1]), not the config's.
+			p.MessageGame(fmt.Sprintf("set %s: to %d on %s", args[1], value, other.username))
 		case "getvar":
 			// TS L253-267. Not NP-gated. getvar <name> → caller gets
 			// `get <debugname>: <value>` where value is p.Varp(id) (0
 			// for unset).
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			cfg := p.client.server.varpTypes.ByName(args)
+			cfg := p.client.server.varpTypes.ByName(args[0])
 			if cfg == nil {
 				return false, nil
 			}
@@ -1081,18 +1093,14 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			if args == "" {
+			if len(args) < 2 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			if len(sub) < 2 {
-				return false, nil
-			}
-			other := lookupOrReport(p, sub[0])
+			other := lookupOrReport(p, args[0])
 			if other == nil {
 				return false, nil
 			}
-			cfg := p.client.server.varpTypes.ByName(sub[1])
+			cfg := p.client.server.varpTypes.ByName(args[1])
 			if cfg == nil {
 				return false, nil
 			}
@@ -1104,22 +1112,18 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			if args == "" {
+			if len(args) < 2 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 3)
-			if len(sub) < 2 {
-				return false, nil
-			}
-			other := lookupOrReport(p, sub[0])
+			other := lookupOrReport(p, args[0])
 			if other == nil {
 				return false, nil
 			}
-			objType := p.client.server.objTypes.ByName(sub[1])
+			objType := p.client.server.objTypes.ByName(args[1])
 			if objType == nil {
 				return false, nil
 			}
-			count := clampCount(sub, 2)
+			count := clampCount(args, 2)
 			other.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
 		case "givecrap":
 			// TS L323-338. Not NP-gated. Fills inventory with 28
@@ -1157,7 +1161,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				break
 			}
 			message := ""
-			if n := len(parts[0]) + 1; n <= len(raw) {
+			if n := len(cmd) + 1; n <= len(raw) {
 				message = raw[n:]
 			}
 			p.client.server.BroadcastMes(message)
@@ -1167,7 +1171,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// TS ClientCheatHandler.ts:483 — super-mod block. Gated on
 	// staffModLevel >= 2. NAI-183.
 	if p.staffModLevel >= 2 {
-		switch parts[0] {
+		switch cmd {
 		case "getcoord":
 			// Mirrors TS L489 — `::getcoord` displays the player's
 			// current coord as level,mapX,mapZ,localX,localZ.
@@ -1182,10 +1186,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// + waypointIndex reset, per TS Player.unsetMapFlag at
 			// Player.ts:2169-2172) are now wired. ClearInteraction
 			// preserved.
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			coord := strings.Split(args, ",")
+			coord := strings.Split(args[0], ",")
 			if len(coord) < 3 {
 				return false, nil
 			}
@@ -1220,10 +1224,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !p.client.server.cfg.NodeProduction {
 				break
 			}
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			other := lookupOrReport(p, args)
+			other := lookupOrReport(p, args[0])
 			if other == nil {
 				return false, nil
 			}
@@ -1244,11 +1248,10 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				// does not match: TS runs on to `return true`.
 				break
 			}
-			if args == "" {
+			if len(args) < 1 {
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			switch sub[0] {
+			switch args[0] {
 			case "0":
 				p.SetVisibility(rsbuf.VisibilityDefault)
 			case "1":
@@ -1269,13 +1272,14 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				// does not match: TS runs on to `return true`.
 				break
 			}
-			sub := strings.SplitN(args, " ", 2)
-			if len(sub) < 2 || sub[0] == "" {
+			// `args.length < 2` is the whole check: an EMPTY username (two
+			// spaces after the command) is passed on as it is.
+			if len(args) < 2 {
 				p.MessageGame("Usage: ::ban <username> <minutes>")
 				return false, nil
 			}
-			username := sub[0]
-			minutes := max(parseIntOr(sub[1], 60), 0)
+			username := args[0]
+			minutes := max(argInt(1, 60), 0)
 			p.client.server.notifyPlayerBan(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
 			p.MessageGame(fmt.Sprintf("Player '%s' has been banned for %d minutes.", username, minutes))
 		case "mute":
@@ -1287,13 +1291,12 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				// does not match: TS runs on to `return true`.
 				break
 			}
-			sub := strings.SplitN(args, " ", 2)
-			if len(sub) < 2 || sub[0] == "" {
+			if len(args) < 2 {
 				p.MessageGame("Usage: ::mute <username> <minutes>")
 				return false, nil
 			}
-			username := sub[0]
-			minutes := max(parseIntOr(sub[1], 60), 0)
+			username := args[0]
+			minutes := max(argInt(1, 60), 0)
 			p.client.server.notifyPlayerMute(p.username, username, time.Now().Add(time.Duration(minutes)*time.Minute))
 			p.MessageGame(fmt.Sprintf("Player '%s' has been muted for %d minutes.", username, minutes))
 
@@ -1316,12 +1319,11 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				// does not match: TS runs on to `return true`.
 				break
 			}
-			if args == "" {
+			if len(args) < 1 {
 				p.MessageGame("Usage: ::kick <username>")
 				return false, nil
 			}
-			sub := strings.SplitN(args, " ", 2)
-			username := sub[0]
+			username := args[0]
 			if other := p.client.server.LookupPlayerByUsername(username); other != nil {
 				other.loggingOut = true
 				other.setCloseReason(closeReasonCodeKick)
@@ -1342,15 +1344,15 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	return true, nil // ClientCheatHandler.ts:619
 }
 
-// clampCount parses sub[idx] as an item count for the give/giveother cheat
-// handlers, clamping to [1, 0x7fffffff]. Missing arg (len(sub) <= idx)
+// clampCount parses args[idx] as an item count for the give/giveother cheat
+// handlers, clamping to [1, 0x7fffffff]. Missing arg (len(args) <= idx)
 // defaults to 1, matching TS L288-302 (give) / L303-322 (giveother). The
-// arg index differs between the two callers (give reads sub[1], giveother
-// reads sub[2]), hence idx is a parameter rather than hardcoded.
-func clampCount(sub []string, idx int) int {
+// arg index differs between the two callers (give reads args[1], giveother
+// reads args[2]), hence idx is a parameter rather than hardcoded.
+func clampCount(args []string, idx int) int {
 	count := 1
-	if len(sub) > idx {
-		count = max(parseIntOr(sub[idx], 1), 1)
+	if len(args) > idx {
+		count = max(parseIntOr(args[idx], 1), 1)
 		if count > 0x7fffffff {
 			count = 0x7fffffff
 		}
@@ -1358,16 +1360,16 @@ func clampCount(sub []string, idx int) int {
 	return count
 }
 
-// clampInt32 parses sub[idx] as an integer for the setvar/setvarother cheat
+// clampInt32 parses args[idx] as an integer for the setvar/setvarother cheat
 // handlers, clamping to the int32 range [-0x80000000, 0x7fffffff].
 // Non-numeric input defaults to 0 via parseIntOr. Callers must guarantee
-// len(sub) > idx: unlike clampCount, this helper does not length-guard and
+// len(args) > idx: unlike clampCount, this helper does not length-guard and
 // panics on a missing arg. Both callers satisfy this (setvar rejects
-// len(sub) < 2, setvarother rejects len(sub) < 3 before calling). The arg
-// index differs between the two callers (setvar reads sub[1], setvarother
-// reads sub[2]), hence idx is a parameter rather than hardcoded.
-func clampInt32(sub []string, idx int) int {
-	value := min(parseIntOr(sub[idx], 0), 0x7fffffff)
+// len(args) < 2, setvarother rejects len(args) < 3 before calling). The arg
+// index differs between the two callers (setvar reads args[1], setvarother
+// reads args[2]), hence idx is a parameter rather than hardcoded.
+func clampInt32(args []string, idx int) int {
+	value := min(parseIntOr(args[idx], 0), 0x7fffffff)
 	if value < -0x80000000 {
 		value = -0x80000000
 	}
