@@ -54,7 +54,15 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		s.tickBodyFn = s.tickOnce
 	}
 	nextTick := time.Now()
+	clock := s.cfg.TickClock
 	for {
+		// A TickClock owns the pace: no tick — not even its top-of-body
+		// drains — runs until the clock lets it. See Config.TickClock.
+		if clock != nil && !clock.Wait(s.quit) {
+			s.saveAllOnShutdown()
+			return
+		}
+
 		// NAI-REBUILD-ASYNC — drain at top-of-body so Reload runs before
 		// any per-tick work observes mid-swap state. Mirrors
 		// processShutdown's top-of-body placement.
@@ -123,6 +131,13 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		currentRate := s.tickRate
 		nextTick = nextTick.Add(currentRate)
 		delay := max(currentRate-time.Since(start)-drift, 0)
+
+		if clock != nil {
+			// The tick that just ran was currentTick-1; the clock's Wait
+			// is the sleep.
+			clock.Ran(s.currentTick - 1)
+			continue
+		}
 
 		select {
 		case <-s.quit:
