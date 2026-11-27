@@ -36,10 +36,13 @@ func (s *Server) addPlayer(p *Player) error {
 	p.uid = composeUID(p.username37, p.pid) // NAI-113: TS World.ts:956
 	s.players.set(pid, p)
 	p.active = true
-	// Seed the default-south orientation now that p.x/p.z are set, so
-	// the always-forced FACE_COORD low-def orients a freshly-logged-in
-	// player south rather than the client's north-east default.
-	p.unfocus()
+	// No unfocus() here. Engine-TS only ever calls resetEntity(true) — the
+	// one caller of unfocus() — for npcs (World.ts:1318 @3c16994c); a
+	// player's faceAngleX/Z stay -1 from login until the first focus()
+	// (a step, an interaction, p_facesquare). While they are -1 the
+	// low-definition add block falls through to the player's own tile
+	// (the rsbuf 244.1.0 crate, RUN): an observer is sent FACE_COORD (2x+1, 2z+1),
+	// which the client ignores, rather than a tile to the south.
 	if s.zoneMap != nil {
 		z := s.zoneMap.Get(p.level, p.x, p.z)
 		p.zoneListElement = z.EnterPlayer(p, s.zoneMap.Grid(p.level))

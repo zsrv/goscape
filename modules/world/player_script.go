@@ -704,20 +704,23 @@ func (p *Player) focus(fx, fz int, instant bool) {
 }
 
 // unfocus restores the default-south face-angle. Mirrors TS
-// PathingEntity.unfocus (Engine-TS/src/engine/entity/PathingEntity.ts:338-341);
-// players are 1x1. Called on login (addPlayer) so a freshly-observed player
-// faces south instead of the client's north-east default. Closes the
-// NAI-67-D-PLAYER-UNFOCUS-DEFERRED gap for the spawn-orientation case.
+// PathingEntity.unfocus (PathingEntity.ts:341-344 @3c16994c); players are
+// 1x1. Engine-TS never reaches it for a player — its only caller is
+// resetEntity(true), which World calls for npcs alone (World.ts:1318) — so
+// nothing in goscape calls it for one either: a player's faceAngle is -1
+// until the first focus(). (goscape used to call it from addPlayer, which
+// put a different FACE_COORD on the wire than Engine-TS for every player
+// seen before their first step.)
 func (p *Player) unfocus() {
 	p.faceAngleX = coordgrid.Fine(p.x, 1)
 	p.faceAngleZ = coordgrid.Fine(p.z-1, 1)
 }
 
 // effectiveFaceCoord returns the fine coord the player should be shown facing:
-// the active faceSquare when set, else the resting faceAngle (south on login).
-// The rsbuf FACE_COORD low-def is always forced, so a player whose faceSquare
-// is unset (-1) must fall back to faceAngle or the client orients them to its
-// own default (north-east). Twin of (*Npc).effectiveFaceCoord.
+// the active faceSquare when set, else the resting faceAngle — which is -1
+// from login until the player's first focus(), in which case rsbuf's forced
+// low-def FACE_COORD falls back to the player's own tile, as in Engine-TS
+// (the rsbuf 244.1.0 crate, RUN). Twin of (*Npc).effectiveFaceCoord.
 func (p *Player) effectiveFaceCoord() (x, z int) {
 	if p.faceSquareX == -1 && p.faceSquareZ == -1 {
 		return p.faceAngleX, p.faceAngleZ
