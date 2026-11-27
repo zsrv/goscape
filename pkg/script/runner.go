@@ -24,6 +24,10 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 		PC:        0,
 		Execution: Running,
 
+		// A fresh TS ScriptState has no db row (`dbRow: number = -1`,
+		// ScriptState.ts:116 @3c16994c).
+		DbRow: -1,
+
 		IntStack:    b.intStack,
 		StringStack: b.stringStack,
 

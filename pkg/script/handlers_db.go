@@ -64,6 +64,12 @@ func handleDbGetFieldCount(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
+	// `rowType.columnValues[column].length / tableType.types[column].length`
+	// (DbOps.ts:137 @3c16994c): a column the table does not have is `undefined`, and
+	// reading its length throws. goscape indexed past the slice and panicked.
+	if column >= len(rowType.IntValues) || column >= len(tableType.Types) {
+		return fmt.Errorf("DB_GETFIELDCOUNT: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
+	}
 	s.PushInt(len(rowType.IntValues[column]) / len(tableType.Types[column]))
 	return nil
 }
@@ -101,6 +107,14 @@ func handleDbGetField(s *ScriptState) error {
 
 	rowType := s.Configs.DbRowType(row)
 	tableType := s.Configs.DbTableType(table)
+	// A column the table does not have is `undefined` in TS, and both ways
+	// to the values read a property of it and throw: the row's own table
+	// through `this.columnValues[column].slice` (DbRowType.ts:96 @3c16994c),
+	// another table's default through `this.types[column].length`
+	// (DbTableType.ts:116). goscape indexed past the slice and panicked.
+	if column >= len(tableType.Types) {
+		return fmt.Errorf("DB_GETFIELD: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
+	}
 	valueTypes := tableType.Types[column]
 
 	var ints []int32
@@ -112,10 +126,18 @@ func handleDbGetField(s *ScriptState) error {
 	}
 
 	for i := range valueTypes {
+		// A value the row does not hold (a list cut short of a whole
+		// tuple) is `undefined`: pushed as '' / 0.
 		if valueTypes[i] == objtype.ScriptVarTypeString {
-			s.PushString(strs[i])
-		} else {
+			if i < len(strs) {
+				s.PushString(strs[i])
+			} else {
+				s.PushString("")
+			}
+		} else if i < len(ints) {
 			s.PushInt(int(ints[i]))
+		} else {
+			s.PushInt(0)
 		}
 	}
 	return nil
@@ -165,6 +187,13 @@ func handleDbListAllWithCount(s *ScriptState) error { return dbListAll(s, true) 
 // is past the end. Errors when PtrFindDb is not set (i.e., no prior
 // DB_LISTALL* / DB_FIND has populated the cursor). Mirrors TS DbOps.ts:82.
 func handleDbFindNext(s *ScriptState) error {
+	// `if (!state.dbTable) throw new Error('No table selected')` (DbOps.ts:83-85 @3c16994c).
+	if s.DbTable == nil {
+		return fmt.Errorf("DB_FINDNEXT: no table selected")
+	}
+	// SYNC289-D5: goscape also keeps the compiler's find_db requirement at
+	// run time; TS has no such test (a table selected by DB_FIND_WITH_COUNT,
+	// which does not set find_db, satisfies it).
 	if s.Pointers&PtrFindDb == 0 {
 		return fmt.Errorf("DB_FINDNEXT: find_db pointer not set")
 	}
@@ -273,13 +302,29 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) er
 
 	isString := s.PopInt() == 2
 	var found []int
+	// Unlike DB_FIND, the refine does not validate the table of its packed
+	// column (DbOps.ts:42-47 @3c16994c). DbTableIndex.find then finds no lookup for a
+	// table that does not exist and dies composing its "is not INDEXED"
+	// warning: `table.debugname` of undefined (DbTableIndex.ts:79-85 @3c16994c).
+	noTable := func(packed int) error {
+		if id := (packed >> 12) & 0xffff; s.Configs.DbTableType(id) == nil {
+			return fmt.Errorf("%s: no dbtable %d: %w", op, id, ErrReferenceTypeError)
+		}
+		return nil
+	}
 	if isString {
 		q := s.PopString()
 		packed := s.PopInt()
+		if err := noTable(packed); err != nil {
+			return err
+		}
 		found = s.Configs.FindDbRowsStr(q, packed)
 	} else {
 		q := s.PopInt()
 		packed := s.PopInt()
+		if err := noTable(packed); err != nil {
+			return err
+		}
 		found = s.Configs.FindDbRowsInt(int32(q), packed)
 	}
 

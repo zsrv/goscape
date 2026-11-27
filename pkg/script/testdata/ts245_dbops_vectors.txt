@@ -1,0 +1,854 @@
+# One line per call of a real command handler of Engine-TS 3c16994c (the
+# rev-245.2 pin), RUN under bun on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# DbOps.ts. prep db=three: a db_find already made on the first table, three
+# rows found, none taken yet; db=mid: the same, one row taken; db=empty: no
+# rows found; db=badrow: one found row id that no dbrow has.
+# The ints of DB_FIND* / DB_FIND_REFINE* are: packed table+column+tuple, the
+# query (absent when it is a string), 1 = int query / 2 = string query.
+#tok DBROWCOUNT 1072
+#tok DBTABLECOUNT 27
+#tok N -1
+#tok PACKX 245760000
+#tok ROW5 5
+#tok ROW864 864
+#tok TINT 2
+#tok TINT_C0 8192
+#tok TINT_F0_0 8192
+#tok TINT_F0_1 8193
+#tok TINT_F0_2 8194
+#tok TINT_F10_0 8352
+#tok TINT_F10_1 8353
+#tok TINT_F10_2 8354
+#tok TINT_F1_0 8208
+#tok TINT_F1_1 8209
+#tok TINT_F1_2 8210
+#tok TINT_F2_0 8224
+#tok TINT_F2_1 8225
+#tok TINT_F2_2 8226
+#tok TINT_F3_0 8240
+#tok TINT_F3_1 8241
+#tok TINT_F3_2 8242
+#tok TINT_F4_0 8256
+#tok TINT_F4_1 8257
+#tok TINT_F4_2 8258
+#tok TINT_F5_0 8272
+#tok TINT_F5_1 8273
+#tok TINT_F5_2 8274
+#tok TINT_F6_0 8288
+#tok TINT_F6_1 8289
+#tok TINT_F6_2 8290
+#tok TINT_F7_0 8304
+#tok TINT_F7_1 8305
+#tok TINT_F7_2 8306
+#tok TINT_F8_0 8320
+#tok TINT_F8_1 8321
+#tok TINT_F8_2 8322
+#tok TINT_F9_0 8336
+#tok TINT_F9_1 8337
+#tok TINT_F9_2 8338
+#tok TINT_FBADCOL 8416
+#tok TNOIDX 0
+#tok TNOIDX_C0 0
+#tok TNOIDX_F0_0 0
+#tok TNOIDX_F0_1 1
+#tok TNOIDX_F0_2 2
+#tok TNOIDX_F1_0 16
+#tok TNOIDX_F1_1 17
+#tok TNOIDX_F1_2 18
+#tok TNOIDX_F1_3 19
+#tok TNOIDX_F1_4 20
+#tok TNOIDX_FBADCOL 80
+#tok X 99999
+#cfg dbtable {"id":2,"debugname":"levelup","types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"defaultValues":[],"columnNames":["stat","interface","title","body","message","level_prefix","levelup_jingle","levelup_jingle_millis","unlocks_jingle","unlocks_jingle_millis","unlocks_levels"],"props":[3,0,0,0,0,0,0,0,0,0,0]}
+#cfg dbrow {"id":5,"debugname":"levelup_attack","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[0],[6247],[6248],[6249],["Congratulations, you just advanced an attack level."],["Your attack level is now"],["advance attack"],[4800],["advance attack2"],[10910],[16]]}
+#cfg dbrow {"id":6,"debugname":"levelup_strength","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[2],[6206],[6207],[6208],["Congratulations, you just advanced a strength level."],["Your strength level is now"],["advance strength"],[7200],["advance strength2"],[6000],[17]]}
+#cfg dbrow {"id":7,"debugname":"levelup_ranged","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[4],[4443],[5453],[6114],["Congratulations, you just advanced a ranged level."],["Your ranging level is now"],["advance ranged"],[7680],["advance ranged2"],[7680],[18]]}
+#cfg dbrow {"id":8,"debugname":"levelup_magic","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[6],[6211],[6212],[6213],["Congratulations, you just advanced a magic level."],["Your magic level is now"],["advance magic"],[7200],["advance magic2"],[7200],[19]]}
+#cfg dbrow {"id":9,"debugname":"levelup_defence","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[1],[6253],[6254],[6255],["Congratulations, you just advanced a defence level."],["Your defence level is now"],["advance defense"],[6000],["advance defense2"],[8000],[20]]}
+#cfg dbrow {"id":10,"debugname":"levelup_hitpoints","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[3],[6216],[6217],[6218],["Congratulations, you just advanced a hitpoints level."],["Your hitpoints are now"],["advance hitpoints"],[4800],["advance hitpoints2"],[4800],[21]]}
+#cfg dbrow {"id":11,"debugname":"levelup_prayer","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[5],[6242],[6243],[6244],["Congratulations, you just advanced a prayer level."],["Your prayer level is now"],["advance prayer"],[9600],["advance prayer2"],[7200],[22]]}
+#cfg dbrow {"id":12,"debugname":"levelup_agility","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[16],[4277],[4278],[4279],["Congratulations, you just advanced an agility level."],["Your agility level is now"],["advance agility"],[7200],["advance agility"],[7200],[23]]}
+#cfg dbrow {"id":13,"debugname":"levelup_herblore","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[15],[6237],[6238],[6239],["Congratulations, you just advanced a herblore level."],["Your herblore level is now"],["advance herblaw"],[4800],["advance herblaw2"],[6550],[24]]}
+#cfg dbrow {"id":14,"debugname":"levelup_thieving","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[17],[4261],[4263],[4264],["Congratulations, you just advanced a thieving level."],["Your thieving level is now"],["advance thieving"],[8000],["advance thieving2"],[5340],[25]]}
+#cfg dbrow {"id":15,"debugname":"levelup_crafting","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[12],[6263],[6264],[6265],["Congratulations, you just advanced a crafting level."],["Your crafting level is now"],["advance crafting"],[7200],["advance crafting2"],[4800],[26]]}
+#cfg dbrow {"id":16,"debugname":"levelup_runecraft","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[20],[4267],[4268],[4269],["Congratulations, you just advanced a runecraft level."],["Your runecraft level is now"],["advance runecraft"],[8000],["advance runecraft2"],[8000],[27]]}
+#cfg dbrow {"id":17,"debugname":"levelup_mining","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[14],[4416],[4417],[4438],["Congratulations, you just advanced a mining level."],["Your mining level is now"],["advance mining"],[7200],["advance mining2"],[6000],[28]]}
+#cfg dbrow {"id":18,"debugname":"levelup_smithing","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[13],[6221],[6222],[6223],["Congratulations, you just advanced a smithing level."],["Your smithing level is now"],["advance smithing"],[7200],["advance smithing2"],[5340],[29]]}
+#cfg dbrow {"id":19,"debugname":"levelup_fishing","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[10],[6258],[6259],[6260],["Congratulations, you just advanced a fishing level."],["Your fishing level is now"],["advance fishing"],[9600],["advance fishing2"],[6000],[30]]}
+#cfg dbrow {"id":20,"debugname":"levelup_cooking","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[7],[6226],[6227],[6228],["Congratulations, you just advanced a cooking level."],["Your cooking level is now"],["advance cooking"],[5340],["advance cooking2"],[4000],[31]]}
+#cfg dbrow {"id":21,"debugname":"levelup_firemaking","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[11],[4282],[4283],[4284],["Congratulations, you just advanced a fire making level."],["Your fire making level is now"],["advance firemarking"],[6550],["advance firemarking2"],[8800],[32]]}
+#cfg dbrow {"id":22,"debugname":"levelup_woodcutting","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[8],[4272],[4273],[4274],["Congratulations, you just advanced a woodcutting level."],["Your woodcutting level is now"],["advance woodcutting"],[4800],["advance woodcutting2"],[6000],[33]]}
+#cfg dbrow {"id":23,"debugname":"levelup_fletching","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[115],[105],[115],[105],[103]],"columnValues":[[9],[6231],[6232],[6233],["Congratulations, you just advanced an fletching level."],["Your fletching level is now"],["advance fletching"],[7200],["advance fletching2"],[7200],[34]]}
+#cfg dbtable {"id":0,"debugname":"drop_table","types":[[105],[79,105,105]],"defaultValues":[],"columnNames":["total","drop"],"props":[0,4]}
+#cfg dbrow {"id":864,"debugname":"gem_rock_table","tableId":0,"types":[[105],[79,105,105]],"columnValues":[[128],[1625,1,60,1627,1,30,1629,1,15,1623,1,9,1621,1,5,1619,1,5,1617,1,4]]}
+DB_FIND	0	-		TINT_C0,0,1	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-		TINT_C0,7777,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND	0	-		TINT_C0,0,0	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-		TINT_C0,0,3	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-		TNOIDX_C0,128,1	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-		TNOIDX_C0,7905,1	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-		TNOIDX_C0,128,0	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-		TNOIDX_C0,128,3	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-		PACKX,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_FIND	0	-		N,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_FIND	0	-	db=three	TINT_C0,0,1	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-	db=three	TINT_C0,7777,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND	0	-	db=three	TINT_C0,0,0	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-	db=three	TINT_C0,0,3	[]	ok		[]	db=2/-1/[5]	
+DB_FIND	0	-	db=three	TNOIDX_C0,128,1	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-	db=three	TNOIDX_C0,7905,1	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-	db=three	TNOIDX_C0,128,0	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-	db=three	TNOIDX_C0,128,3	[]	ok		[]	db=0/-1/[]	
+DB_FIND	0	-	db=three	PACKX,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_FIND	0	-	db=three	N,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_FIND	0	-		TINT_C0,0,2	["x"]	ok	8192	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-		TINT_C0,0,1	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-		TINT_C0,7777,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_WITH_COUNT	0	-		TINT_C0,0,0	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-		TINT_C0,0,3	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-		TNOIDX_C0,128,1	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-		TNOIDX_C0,7905,1	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-		TNOIDX_C0,128,0	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-		TNOIDX_C0,128,3	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-		PACKX,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_FIND_WITH_COUNT	0	-		N,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_FIND_WITH_COUNT	0	-	db=three	TINT_C0,0,1	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-	db=three	TINT_C0,7777,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_WITH_COUNT	0	-	db=three	TINT_C0,0,0	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-	db=three	TINT_C0,0,3	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,1	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-	db=three	TNOIDX_C0,7905,1	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,0	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,3	[]	ok	0	[]	db=0/-1/[]	
+DB_FIND_WITH_COUNT	0	-	db=three	PACKX,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_FIND_WITH_COUNT	0	-	db=three	N,1,1	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_FIND_WITH_COUNT	0	-		TINT_C0,0,2	["x"]	ok	8192 0	[]	db=0/-1/[]	
+DB_FIND_REFINE	0	-		TINT_C0,0,1	[]	ok		[]		
+DB_FIND_REFINE	0	-		TINT_C0,7777,1	[]	ok		[]		
+DB_FIND_REFINE	0	-		TINT_C0,0,0	[]	ok		[]		
+DB_FIND_REFINE	0	-		TINT_C0,0,3	[]	ok		[]		
+DB_FIND_REFINE	0	-		TNOIDX_C0,128,1	[]	ok		[]		
+DB_FIND_REFINE	0	-		TNOIDX_C0,7905,1	[]	ok		[]		
+DB_FIND_REFINE	0	-		TNOIDX_C0,128,0	[]	ok		[]		
+DB_FIND_REFINE	0	-		TNOIDX_C0,128,3	[]	ok		[]		
+DB_FIND_REFINE	0	-		PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-		N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=three	TINT_C0,0,1	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=three	TINT_C0,7777,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=three	TINT_C0,0,0	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=three	TINT_C0,0,3	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=three	TNOIDX_C0,128,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=three	TNOIDX_C0,7905,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=three	TNOIDX_C0,128,0	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=three	TNOIDX_C0,128,3	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=three	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=three	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=mid	TINT_C0,0,1	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=mid	TINT_C0,7777,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=mid	TINT_C0,0,0	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=mid	TINT_C0,0,3	[]	ok		[]	db=2/-1/[5]	
+DB_FIND_REFINE	0	-	db=mid	TNOIDX_C0,128,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=mid	TNOIDX_C0,7905,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=mid	TNOIDX_C0,128,0	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=mid	TNOIDX_C0,128,3	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=mid	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=mid	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=empty	TINT_C0,0,1	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TINT_C0,7777,1	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TINT_C0,0,0	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TINT_C0,0,3	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TNOIDX_C0,128,1	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TNOIDX_C0,7905,1	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TNOIDX_C0,128,0	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	TNOIDX_C0,128,3	[]	ok		[]		
+DB_FIND_REFINE	0	-	db=empty	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=empty	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=badrow	TINT_C0,0,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TINT_C0,7777,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TINT_C0,0,0	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TINT_C0,0,3	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TNOIDX_C0,128,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TNOIDX_C0,7905,1	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TNOIDX_C0,128,0	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	TNOIDX_C0,128,3	[]	ok		[]	db=2/-1/[]	
+DB_FIND_REFINE	0	-	db=badrow	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE	0	-	db=badrow	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-		TINT_C0,0,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TINT_C0,7777,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TINT_C0,0,0	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TINT_C0,0,3	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TNOIDX_C0,128,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TNOIDX_C0,7905,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TNOIDX_C0,128,0	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		TNOIDX_C0,128,3	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-		PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-		N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TINT_C0,0,1	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TINT_C0,7777,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TINT_C0,0,0	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TINT_C0,0,3	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TNOIDX_C0,7905,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,0	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	TNOIDX_C0,128,3	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=three	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TINT_C0,0,1	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TINT_C0,7777,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TINT_C0,0,0	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TINT_C0,0,3	[]	ok	1	[]	db=2/-1/[5]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TNOIDX_C0,128,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TNOIDX_C0,7905,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TNOIDX_C0,128,0	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	TNOIDX_C0,128,3	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=mid	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TINT_C0,0,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TINT_C0,7777,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TINT_C0,0,0	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TINT_C0,0,3	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TNOIDX_C0,128,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TNOIDX_C0,7905,1	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TNOIDX_C0,128,0	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	TNOIDX_C0,128,3	[]	ok	0	[]		
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=empty	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TINT_C0,0,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TINT_C0,7777,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TINT_C0,0,0	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TINT_C0,0,3	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TNOIDX_C0,128,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TNOIDX_C0,7905,1	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TNOIDX_C0,128,0	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	TNOIDX_C0,128,3	[]	ok	0	[]	db=2/-1/[]	
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	PACKX,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_FIND_REFINE_WITH_COUNT	0	-	db=badrow	N,1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'table.debugname')
+DB_LISTALL	0	-		TINT	[]	ok		[]	db=2/-1/[5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]	
+DB_LISTALL	0	-		TNOIDX	[]	ok		[]	db=0/-1/[864]	
+DB_LISTALL	0	-		X	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 99999.
+DB_LISTALL	0	-		N	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was -1.
+DB_LISTALL	0	-		DBTABLECOUNT	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 27.
+DB_LISTALL	0	-	db=three	TINT	[]	ok		[]	db=2/-1/[5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]	
+DB_LISTALL	0	-	db=three	TNOIDX	[]	ok		[]	db=0/-1/[864]	
+DB_LISTALL	0	-	db=three	X	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 99999.
+DB_LISTALL	0	-	db=three	N	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was -1.
+DB_LISTALL	0	-	db=three	DBTABLECOUNT	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 27.
+DB_LISTALL_WITH_COUNT	0	-		TINT	[]	ok	19	[]	db=2/-1/[5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]	
+DB_LISTALL_WITH_COUNT	0	-		TNOIDX	[]	ok	1	[]	db=0/-1/[864]	
+DB_LISTALL_WITH_COUNT	0	-		X	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 99999.
+DB_LISTALL_WITH_COUNT	0	-		N	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was -1.
+DB_LISTALL_WITH_COUNT	0	-		DBTABLECOUNT	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 27.
+DB_LISTALL_WITH_COUNT	0	-	db=three	TINT	[]	ok	19	[]	db=2/-1/[5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]	
+DB_LISTALL_WITH_COUNT	0	-	db=three	TNOIDX	[]	ok	1	[]	db=0/-1/[864]	
+DB_LISTALL_WITH_COUNT	0	-	db=three	X	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 99999.
+DB_LISTALL_WITH_COUNT	0	-	db=three	N	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was -1.
+DB_LISTALL_WITH_COUNT	0	-	db=three	DBTABLECOUNT	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 27.
+DB_FINDNEXT	0	-			[]	throw:notable		[]		No table selected
+DB_FINDNEXT	0	-	db=three		[]	ok	5	[]	db=2/0/[5,6,7]	
+DB_FINDNEXT	0	-	db=mid		[]	ok	6	[]	db=2/1/[5,6,7]	
+DB_FINDNEXT	0	-	db=empty		[]	ok	-1	[]		
+DB_FINDNEXT	0	-	db=badrow		[]	throw:bad:dbrow		[]	db=2/0/[1077]	An input for a Dbrow type was not valid to use. Input was 1077.
+DB_FINDBYINDEX	0	-		0	[]	throw:notable	0	[]		No table selected
+DB_FINDBYINDEX	0	-		1	[]	throw:notable	1	[]		No table selected
+DB_FINDBYINDEX	0	-		2	[]	throw:notable	2	[]		No table selected
+DB_FINDBYINDEX	0	-		3	[]	throw:notable	3	[]		No table selected
+DB_FINDBYINDEX	0	-		N	[]	throw:notable	-1	[]		No table selected
+DB_FINDBYINDEX	0	-		99	[]	throw:notable	99	[]		No table selected
+DB_FINDBYINDEX	0	-	db=three	0	[]	ok	5	[]		
+DB_FINDBYINDEX	0	-	db=three	1	[]	ok	6	[]		
+DB_FINDBYINDEX	0	-	db=three	2	[]	ok	7	[]		
+DB_FINDBYINDEX	0	-	db=three	3	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=three	N	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=three	99	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=mid	0	[]	ok	5	[]		
+DB_FINDBYINDEX	0	-	db=mid	1	[]	ok	6	[]		
+DB_FINDBYINDEX	0	-	db=mid	2	[]	ok	7	[]		
+DB_FINDBYINDEX	0	-	db=mid	3	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=mid	N	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=mid	99	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	0	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	1	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	2	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	3	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	N	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=empty	99	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=badrow	0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 1077.
+DB_FINDBYINDEX	0	-	db=badrow	1	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=badrow	2	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=badrow	3	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=badrow	N	[]	ok	-1	[]		
+DB_FINDBYINDEX	0	-	db=badrow	99	[]	ok	-1	[]		
+DB_GETROWTABLE	0	-		ROW5	[]	ok	2	[]		
+DB_GETROWTABLE	0	-		ROW864	[]	ok	0	[]		
+DB_GETROWTABLE	0	-		X	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETROWTABLE	0	-		N	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was -1.
+DB_GETROWTABLE	0	-		DBROWCOUNT	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 1072.
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,0	[]	ok	0	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,0	[]	ok	0	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,0	[]	ok	0	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F0_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F0_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,0	[]	ok	6247	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,0	[]	ok	6247	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,0	[]	ok	6247	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F1_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F1_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,0	[]	ok	6248	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,0	[]	ok	6248	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,0	[]	ok	6248	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F2_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F2_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,0	[]	ok	6249	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,0	[]	ok	6249	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,0	[]	ok	6249	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F3_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F3_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,0	[]	ok		["Congratulations, you just advanced an attack level."]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,0	[]	ok		["Congratulations, you just advanced an attack level."]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,0	[]	ok		["Congratulations, you just advanced an attack level."]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F4_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F4_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,0	[]	ok		["Your attack level is now"]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,0	[]	ok		["Your attack level is now"]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,0	[]	ok		["Your attack level is now"]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F5_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F5_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,0	[]	ok		["advance attack"]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,0	[]	ok		["advance attack"]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,0	[]	ok		["advance attack"]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F6_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F6_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,0	[]	ok	4800	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,0	[]	ok	4800	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,0	[]	ok	4800	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F7_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F7_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,0	[]	ok		["advance attack2"]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_0,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,0	[]	ok		["advance attack2"]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_1,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,0	[]	ok		["advance attack2"]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F8_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,0	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,1	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,99	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,N	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,-2	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW864,TINT_F8_2,-3	[]	ok		[""]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,0	[]	ok	10910	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,0	[]	ok	10910	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,0	[]	ok	10910	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F9_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F9_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,0	[]	ok	16	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,0	[]	ok	16	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,0	[]	ok	16	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_F10_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TINT_F10_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TINT_FBADCOL,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'this.columnValues[column].slice')
+DB_GETFIELD	0	-		ROW864,TINT_FBADCOL,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'this.types[column].length')
+DB_GETFIELD	0	-		X,TINT_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETFIELD	0	-		N,TINT_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was -1.
+DB_GETFIELD	0	-		DBROWCOUNT,TINT_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 1072.
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,0	[]	ok	128	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_0,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,0	[]	ok	128	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_1,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,0	[]	ok	128	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F0_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,0	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,1	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,99	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,N	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,-2	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F0_2,-3	[]	ok	-1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,0	[]	ok	1625 1 60	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,1	[]	ok	1627 1 30	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,-2	[]	ok	1619 1 5	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_0,-3	[]	ok	1621 1 5	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,0	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,1	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,-2	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_0,-3	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,0	[]	ok	1625 1 60	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,1	[]	ok	1627 1 30	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,-2	[]	ok	1619 1 5	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_1,-3	[]	ok	1621 1 5	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,0	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,1	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,-2	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_1,-3	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,0	[]	ok	1625 1 60	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,1	[]	ok	1627 1 30	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,-2	[]	ok	1619 1 5	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_2,-3	[]	ok	1621 1 5	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,0	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,1	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,-2	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_2,-3	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,0	[]	ok	1625 1 60	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,1	[]	ok	1627 1 30	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,-2	[]	ok	1619 1 5	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_3,-3	[]	ok	1621 1 5	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,0	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,1	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,-2	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_3,-3	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,0	[]	ok	1625 1 60	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,1	[]	ok	1627 1 30	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,-2	[]	ok	1619 1 5	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_F1_4,-3	[]	ok	1621 1 5	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,0	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,1	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,99	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,N	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,-2	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW5,TNOIDX_F1_4,-3	[]	ok	-1 -1 -1	[]		
+DB_GETFIELD	0	-		ROW864,TNOIDX_FBADCOL,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'this.columnValues[column].slice')
+DB_GETFIELD	0	-		ROW5,TNOIDX_FBADCOL,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'this.types[column].length')
+DB_GETFIELD	0	-		X,TNOIDX_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETFIELD	0	-		N,TNOIDX_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was -1.
+DB_GETFIELD	0	-		DBROWCOUNT,TNOIDX_F0_0,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 1072.
+DB_GETFIELD	0	-		ROW5,PACKX,0	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_GETFIELD	0	-		ROW5,N,0	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_GETFIELD	0	-		X,PACKX,0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F0_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F0_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F1_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F1_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F2_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F2_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F3_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F3_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F4_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F4_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F5_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F5_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F6_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F6_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F7_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F7_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F8_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F8_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F9_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F9_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_F10_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_F10_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TINT_FBADCOL	[]	throw:typeerror		[]		undefined is not an object (evaluating 'rowType.columnValues[column].length')
+DB_GETFIELDCOUNT	0	-		ROW864,TINT_FBADCOL	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		X,TINT_F0_0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETFIELDCOUNT	0	-		N,TINT_F0_0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was -1.
+DB_GETFIELDCOUNT	0	-		ROW864,TNOIDX_F0_0	[]	ok	1	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TNOIDX_F0_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TNOIDX_F1_0	[]	ok	7	[]		
+DB_GETFIELDCOUNT	0	-		ROW5,TNOIDX_F1_0	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		ROW864,TNOIDX_FBADCOL	[]	throw:typeerror		[]		undefined is not an object (evaluating 'rowType.columnValues[column].length')
+DB_GETFIELDCOUNT	0	-		ROW5,TNOIDX_FBADCOL	[]	ok	0	[]		
+DB_GETFIELDCOUNT	0	-		X,TNOIDX_F0_0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
+DB_GETFIELDCOUNT	0	-		N,TNOIDX_F0_0	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was -1.
+DB_GETFIELDCOUNT	0	-		ROW5,PACKX	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 60000.
+DB_GETFIELDCOUNT	0	-		ROW5,N	[]	throw:bad:dbtable		[]		An input for a Dbtable type was not valid to use. Input was 65535.
+DB_GETFIELDCOUNT	0	-		X,PACKX	[]	throw:bad:dbrow		[]		An input for a Dbrow type was not valid to use. Input was 99999.
