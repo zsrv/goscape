@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,8 +105,13 @@ func TestLoad_MissingFile(t *testing.T) {
 	}
 }
 
-// TestLoad_FilterCases pins spec §7.3: blank lines, no-=, name=="null",
-// name=="null:null" are skipped; name=="" (line "1=") is RETAINED.
+// TestLoad_FilterCases: blank lines, lines with no '=' and the names "null"
+// and "null:null" are skipped; an empty name (line "1=") is kept
+// (tools/pack/Compiler.ts:38-58 @e1dea19f). RUN at this pin through
+// tools/pack/Compiler.ts: with `5=null:null` and `6=foo:bar` in
+// interface.pack, `if_settext(foo:bar, ...)` compiles to PUSH_CONSTANT_INT 6
+// and `if_settext(null:null, ...)` is "'null:null' could not be resolved to a
+// symbol."
 func TestLoad_FilterCases(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mixed.pack")
@@ -133,6 +139,52 @@ func TestLoad_FilterCases(t *testing.T) {
 	}
 	if p.Max != 5 {
 		t.Fatalf("Max: got %d, want 5 (last Add(4, _, true) bumps 1→5)", p.Max)
+	}
+}
+
+// TestLoad_IDsGoThroughParseInt: `const [id, name] = line.split('=');
+// pack.add(parseInt(id), name)` (tools/pack/Compiler.ts:49-54 @e1dea19f). The
+// name stops at a second '='; the id is whatever parseInt makes of the text
+// before the first; and with no number in it the entry lands under the key
+// "NaN" without touching max.
+//
+// RUN at this pin (bun), an obj.pack holding these lines and a script naming
+// each obj compiled through tools/pack/Compiler.ts:
+//
+//	30010=cand_a=b    oc_name(cand_a)    -> PUSH_CONSTANT_INT 30010
+//	 30012=cand_lead  oc_name(cand_lead) -> PUSH_CONSTANT_INT 30012
+//	30013x=cand_junk  oc_name(cand_junk) -> PUSH_CONSTANT_INT 30013
+//	0x10=cand_hex     oc_name(cand_hex)  -> PUSH_CONSTANT_INT 16
+//	abc=cand_nan      oc_name(cand_nan)  -> PUSH_CONSTANT_INT 0
+//
+// goscape parsed the id strictly and dropped the last four lines, so the
+// script did not compile ("could not be resolved to a symbol").
+func TestLoad_IDsGoThroughParseInt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "obj.pack")
+	content := "0=first\n30010=cand_a=b\n 30012=cand_lead\n30013x=cand_junk\n0x10=cand_hex\nabc=cand_nan\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMap := map[int]string{0: "first", 30010: "cand_a", 30012: "cand_lead", 30013: "cand_junk", 16: "cand_hex"}
+	if !maps.Equal(p.Map, wantMap) {
+		t.Errorf("Map: got %v, want %v", p.Map, wantMap)
+	}
+	if want := map[string]string{"NaN": "cand_nan"}; !maps.Equal(p.NameMap, want) {
+		t.Errorf("NameMap: got %v, want %v", p.NameMap, want)
+	}
+	// add(): -1<0 → 1; 1<30010 → 30011; 30011<30012 → 30013; 30013<30013 no;
+	// 16 no; NaN no.
+	if p.Max != 30013 {
+		t.Errorf("Max: got %d, want 30013", p.Max)
+	}
+	// The bridge carries the NaN entry to the compiler under that key.
+	if got := ToCompilerTypeInfo(p).Map["NaN"]; got != "cand_nan" {
+		t.Errorf("bridged Map[NaN]: got %q, want cand_nan", got)
 	}
 }
 

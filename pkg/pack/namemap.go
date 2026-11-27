@@ -61,18 +61,20 @@ func LoadPack(path string) []string {
 		if line == "" {
 			continue
 		}
-		before, after, ok := strings.Cut(line, "=")
-		if !ok {
+		// `const [id, name] = x.split('=')`: the name ends at a second '='.
+		parts := strings.Split(line, "=")
+		if len(parts) < 2 {
 			continue
 		}
-		id, err := strconv.Atoi(before)
+		idStr, name := parts[0], parts[1]
+		id, err := strconv.Atoi(idStr)
 		if err != nil {
 			continue
 		}
 		for len(out) <= id {
 			out = append(out, "")
 		}
-		out[id] = after
+		out[id] = name
 	}
 	return out
 }
