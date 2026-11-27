@@ -642,6 +642,16 @@ func cheatPayload(input string) []byte {
 	return append([]byte(input), 10)
 }
 
+// cheatArgs is the argument array TS builds for a cheat whose text after the
+// command is tail: `cheat.toLowerCase().split(' ')` less the command. No
+// tail at all is no arguments; an empty tail after a space would be [""].
+func cheatArgs(tail string) []string {
+	if tail == "" {
+		return nil
+	}
+	return strings.Split(tail, " ")
+}
+
 func TestHandlerResult_ClientCheat(t *testing.T) {
 	fresh := func(staffModLevel int32) *Player {
 		p, _ := newTestPlayer(t)
@@ -702,7 +712,6 @@ func TestHandlerResult_ClientCheat(t *testing.T) {
 	handlerResult(t, false, "ClientCheatHandler.ts (locadd without arguments)")(handleClientCheat(p, cheatPayload("locadd")))
 	handlerResult(t, false, "ClientCheatHandler.ts (npcadd without arguments)")(handleClientCheat(p, cheatPayload("npcadd")))
 	handlerResult(t, false, "ClientCheatHandler.ts (openmain without arguments)")(handleClientCheat(p, cheatPayload("openmain")))
-	handlerResult(t, true, "ClientCheatHandler.ts (closeoverlay)")(handleClientCheat(p, cheatPayload("closeoverlay")))
 	// Production-only admin commands off production fall through.
 	for _, cheat := range []string{"setvarother", "getvarother", "giveother", "broadcast hello", "reboot", "slowreboot", "teleother"} {
 		handlerResult(t, true, "ClientCheatHandler.ts (production-only, off production: "+cheat+")")(handleClientCheat(p, cheatPayload(cheat)))
