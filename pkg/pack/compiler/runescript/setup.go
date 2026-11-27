@@ -31,8 +31,11 @@ func (c *ServerScriptCompiler) Setup() {
 	for _, p := range typ.PrimitiveAll {
 		_ = c.TypeManager.RegisterByRepresentation(p)
 	}
-	_ = c.TypeManager.Register("any", typ.MetaAny)
-	_ = c.TypeManager.Register("type", typ.MetaAny)
+	// No `any` and no `type` type name: the TypeScript compiler of the later
+	// pins registers both for its command signatures; the jar this pin runs has
+	// neither (RUN: `[proc,t](any $v)` and `[proc,t]()(type)` are "'any' is not
+	// a valid type." / "'type' is not a valid type.", testdata/vectors245.2
+	// t-any-*, t-type-*).
 	registerDefaultTypeCheckers(c.TypeManager)
 	_ = c.Triggers.RegisterTrigger(trigger.CommandTrigger)
 
@@ -62,6 +65,10 @@ func (c *ServerScriptCompiler) Setup() {
 
 	// TS L88-93: walktrigger, queue, timer MetaScript.
 	_ = c.TypeManager.Register("walktrigger", typ.NewMetaScript("walktrigger", typ.MetaAny, typ.MetaNothing))
+	// ai_walktrigger: registered by the jar's setup beside walktrigger (READ:
+	// javap of ServerScriptCompiler.setup; RUN: `[proc,t](ai_walktrigger $v)`
+	// compiles, testdata/vectors245.2 t-ai_walktrigger-*).
+	_ = c.TypeManager.Register("ai_walktrigger", typ.NewMetaScript("ai_walktrigger", typ.MetaAny, typ.MetaNothing))
 	_ = c.TypeManager.Register("queue", typ.NewMetaScript("queue", typ.MetaAny, typ.MetaNothing))
 	_ = c.TypeManager.Register("timer", typ.NewMetaScript("timer", typ.MetaAny, typ.MetaNothing))
 
@@ -80,8 +87,10 @@ func (c *ServerScriptCompiler) Setup() {
 	c.addSymLoader("mesanim", typ.ScriptVarMesAnim)
 
 	// param + intparam — TS L138-140 ParamType wrappers.
-	_ = c.TypeManager.Register("param", typ.NewParamType(typ.MetaAny))
-	_ = c.TypeManager.Register("intparam", typ.NewParamType(typ.PrimitiveInt))
+	// The jar registers no `param` (or `intparam`) type name — a param symbol's
+	// type exists only on the symbols the loader makes (READ: its setup has no
+	// TypeManager.register for it; RUN: `[proc,t](param $v)` is "'param' is not
+	// a valid type.", testdata/vectors245.2 t-param-*, t-intparam-*).
 	c.addSymLoaderWithSupplier("param", func(sub typ.Type) typ.Type {
 		return typ.NewParamType(sub)
 	})
