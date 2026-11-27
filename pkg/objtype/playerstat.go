@@ -126,8 +126,24 @@ func GetExpByLevel(level int) int {
 	return levelExperience[level-2]
 }
 
+// ExpByLevelJS is TS getExpByLevel (Player.ts:99-101 @2e3bcf43) as JavaScript evaluates
+// it for any number: `levelExperience[level - 2]` on the 99-element
+// Int32Array, with no bounds of its own. That is the table entry for an
+// integer level from 2 to 100 — 100 included: index 98 is in the array — and
+// `undefined` (ok == false) for everything else: 1 and below, 101 and above,
+// NaN. GetExpByLevel's clamps (0 for level <= 1, level 99's entry above 99)
+// are goscape's; a caller that has to do what TS does with the value a
+// player typed uses this instead.
+func ExpByLevelJS(level float64) (xp int, ok bool) {
+	i := level - 2
+	if math.IsNaN(i) || i != math.Trunc(i) || i < 0 || i >= float64(len(levelExperience)) {
+		return 0, false
+	}
+	return levelExperience[int(i)], true
+}
+
 // MaxSkillXP is the XP threshold to reach level 99 (the game's max level).
-// Equal to levelExperience[98] = GetExpByLevel(99) = 130344310. XP is
+// Equal to levelExperience[97] = GetExpByLevel(99) = 130344310. XP is
 // stored as fixed-point tenths (×10), so this represents 13,034,431 "real"
 // XP — the canonical RS2 level-99 XP value.
 //

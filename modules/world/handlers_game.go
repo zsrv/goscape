@@ -914,8 +914,11 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !ok {
 				return false, nil
 			}
-			level := argInt(1, 0)
-			p.SetStat(stat, level)
+			// TS :467: `player.setLevel(stat, parseInt(args[1]))` — a bare
+			// parseInt, not tryParseInt: an argument it cannot read is NaN,
+			// and setLevel makes NaN a base and current level of 0 (see
+			// setLevelJS), not the level 1 a default of 0 would clamp to.
+			p.setLevelJS(stat, jsnum.ParseInt(args[1]))
 		case "advancestat":
 			// TS L415-431 — zero stats/baseLevels/levels then AddXP to
 			// reach `level`. AddXP fires [changestat,X] and [advancestat,X]
@@ -927,14 +930,37 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !ok {
 				return false, nil
 			}
-			level := argInt(1, 0)
+			// TS :481-484:
+			//
+			//	player.stats[stat] = 0;
+			//	player.baseLevels[stat] = 1;
+			//	player.levels[stat] = 1;
+			//	player.addXp(stat, getExpByLevel(parseInt(args[1])), false);
+			//
+			// parseInt(args[1]) is NaN when the level is missing or
+			// unreadable, and getExpByLevel is a bare array read: it has a
+			// value for levels 2..100 and is undefined for everything else
+			// (objtype.ExpByLevelJS).
+			level := math.NaN()
+			if len(args) > 1 {
+				level = jsnum.ParseInt(args[1])
+			}
 			p.stats[stat] = 0
 			p.baseLevels[stat] = 1
 			p.levels[stat] = 1
-			// allowMulti=false — TS ClientCheatHandler.ts:431 grants the exact
-			// XP for the target level (getExpByLevel), so node_xp_rate must NOT
-			// scale it (M7).
-			p.AddXP(stat, objtype.GetExpByLevel(level), false)
+			if xp, ok := objtype.ExpByLevelJS(level); ok {
+				// allowMulti=false: the exact xp of the level, whatever
+				// node_xp_rate is (M7).
+				p.AddXP(stat, xp, false)
+			} else {
+				// addXp(stat, undefined, false) (Player.ts:1817-1891).
+				// Neither `xp < 0` nor `xp == 0` holds for undefined, so
+				// neither early exit is taken; `stats[stat] += undefined *
+				// 1` stores NaN in the Int32Array as 0; the level stays 1;
+				// and the combat-level check that ends addXp runs — on a
+				// base level this arm has just set to 1.
+				p.recomputeCombatLevel(true)
+			}
 		case "give":
 			// TS L288-302 — give <obj> [count]. Count clamps to
 			// [1, 0x7fffffff] (default 1). Routes through Player.InvAdd
