@@ -273,20 +273,36 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 				continue
 			}
 
-			// checkInv (TS Npc.ts:959-969): if CheckInv is set, compute quantity
-			// per CheckObj or CheckObjParam branch, then evaluate CheckHuntCondition.
-			// Defensive: missing inv → quantity=0 (TS Player._invTotalParam throws
-			// 'Invalid inventory type' here, but goscape huntPlayers must continue
-			// iteration on one bad player; live players have all standard invs in
-			// practice, so this divergence is dead-path. No deviation tag tracked.
+			// checkInv (TS Npc.ts:959-969 @e1dea19f): if CheckInv is set,
+			// compute quantity per the CheckObj or CheckObjParam branch — in
+			// that order, first one set wins — then evaluate
+			// CheckHuntCondition. With neither set the quantity is 0 and the
+			// inventory is never looked up. (There is no category branch at
+			// this pin.)
+			//
+			// The inventory is Player.getInventory's (Player.ts:1415-1439),
+			// which invLookupView.Get ports: a shared inv is the world's, and
+			// one the player has not touched yet is created on the spot —
+			// stock included — and stays in player.invs (so it reaches the
+			// save when its scope is perm).
+			//
+			// PORTING-EXCEPTION (hunt-inv-throw): for an inv id with no
+			// InvType getInventory returns null and invTotal / invTotalParam
+			// throw. Nothing between here and World.cycle catches it (the
+			// player hunt runs in processWorld, World.ts:574-587), so cycle's
+			// catch removes every player and calls process.exit(1). goscape
+			// does not take the server down for a bad hunt config: the
+			// quantity stays 0 and the condition decides.
 			if hunt.CheckInv != -1 {
 				quantity := 0
-				if pInv := p.invs[hunt.CheckInv]; pInv != nil {
-					if hunt.CheckObj != -1 {
-						quantity = pInv.GetItemCount(hunt.CheckObj)
-					} else if hunt.CheckObjParam != -1 {
-						quantity = invTotalParam(pInv, hunt.CheckObjParam,
-							s.objTypes, s.paramTypes)
+				if hunt.CheckObj != -1 || hunt.CheckObjParam != -1 {
+					if pInv := (invLookupView{s: s}).Get(p, hunt.CheckInv); pInv != nil {
+						if hunt.CheckObj != -1 {
+							quantity = pInv.GetItemCount(hunt.CheckObj)
+						} else {
+							quantity = invTotalParam(pInv, hunt.CheckObjParam,
+								s.objTypes, s.paramTypes)
+						}
 					}
 				}
 				if !hunt.CheckHuntCondition(quantity,
@@ -302,13 +318,17 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 	return hunted
 }
 
-// invTotalParam mirrors handleInvTotalParam (pkg/script/handlers_inv.go:224)
-// for non-ScriptState callers. Sums per-slot ObjType.Params[param] across
-// every non-empty slot of inv, falling back to ParamType.DefaultInt for
-// missing params. Returns 0 if any required config is nil — defensive,
-// huntPlayers cannot abort iteration on a single param-resolution failure.
+// invTotalParam is TS Player._invTotalParam with stack=false
+// (Player.ts:1668-1694 @e1dea19f) for the hunt, which has no ScriptState: the sum of
+// ObjType.Params[param] over every slot holding an item with a known obj id,
+// the param's DefaultInt standing in where the obj has no int value for it
+// (ParamHelper.getIntParam: a string value counts as absent).
 //
-// TS source: Player._invTotalParam at Player.ts:1668-1697 (stack=false branch).
+// PORTING-EXCEPTION (hunt-inv-throw): TS reads `paramType.id` inside the slot
+// loop, so a param id with no ParamType is a TypeError as soon as one slot
+// holds a known obj — and from the hunt that ends the process (see
+// huntPlayers). Here an unknown param totals 0, as it does in TS over an
+// inventory with nothing countable in it.
 func invTotalParam(inv *inventory.Inventory, param int,
 	objs *objtype.ObjTypeConfigs, params *objtype.ParamTypeConfigs) int {
 	if inv == nil || objs == nil || params == nil {
