@@ -1,6 +1,7 @@
 package world
 
 import (
+	"slices"
 	"testing"
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
@@ -455,5 +456,97 @@ func TestWorldDelay_FullRoundTrip(t *testing.T) {
 	}
 	if state.Execution != script.Finished {
 		t.Errorf("after T5: state.Execution got %v, want Finished", state.Execution)
+	}
+}
+
+// --- LinkList cursor semantics of the world queue --------------------------
+
+// newWorldRoundsScript builds a script that runs `rounds` times: every round
+// but the last ends in world_delay(delayArg).
+func newWorldRoundsScript(name string, rounds, delayArg int) *script.ScriptState {
+	sf := &script.ScriptFile{Name: name}
+	for range rounds - 1 {
+		sf.Opcodes = append(sf.Opcodes, script.OpPushConstantInt, script.OpWorldDelay)
+		sf.IntOperands = append(sf.IntOperands, int32(delayArg), 0)
+		sf.StringOperands = append(sf.StringOperands, "", "")
+	}
+	sf.Opcodes = append(sf.Opcodes, script.OpReturn)
+	sf.IntOperands = append(sf.IntOperands, 0)
+	sf.StringOperands = append(sf.StringOperands, "")
+	sf.InstructionCount = uint32(len(sf.Opcodes))
+	return script.Init(sf, nil, false, nil, nil)
+}
+
+// TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor pins the passes on
+// which self-requeueing world scripts fire.
+//
+// The expected pass numbers were produced by RUNNING the world-queue loop of
+// World.processWorld (World.ts:562-588 @3c16994c) on the reference's own
+// LinkList and EntityQueueState (a lifted harness; see the whole-server diff
+// README). The loop reads an entry's successor before running its script, so
+// a script re-queued by the LAST entry waits a pass longer than one re-queued
+// while another entry still follows.
+//
+// Before the fix goscape walked the live slice by index and gave
+// alone=[2,3,4,5,6], behind-a-sleeper A=[2,3,4,5,6], delay1-alone=[3,5,7,9].
+func TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor(t *testing.T) {
+	type spec struct {
+		name          string
+		rounds        int
+		delayArg      int
+		enqueuedDelay int
+		want          []int
+	}
+	cases := []struct {
+		name    string
+		passes  int
+		scripts []spec
+	}{
+		{"alone", 12, []spec{{"A", 5, 0, 0, []int{2, 4, 6, 8, 10}}}},
+		{"two", 14, []spec{
+			{"A", 5, 0, 0, []int{2, 3, 4, 5, 6}},
+			{"B", 5, 0, 0, []int{2, 3, 4, 5, 6}},
+		}},
+		{"first-short", 14, []spec{
+			{"A", 6, 0, 0, []int{2, 3, 4, 6, 8, 10}},
+			{"B", 2, 0, 0, []int{2, 3}},
+		}},
+		{"behind-a-sleeper", 14, []spec{
+			{"A", 5, 0, 0, []int{2, 3, 5, 7, 9}},
+			{"Z", 1, 0, 6, []int{8}},
+		}},
+		{"delay1-alone", 14, []spec{{"A", 4, 1, 1, []int{3, 6, 9, 12}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.scriptProvider = script.NewProvider()
+			states := make([]*script.ScriptState, len(tc.scripts))
+			for i, sp := range tc.scripts {
+				states[i] = newWorldRoundsScript(sp.name, sp.rounds, sp.delayArg)
+				s.EnqueueWorldScript(states[i], sp.enqueuedDelay)
+			}
+			fired := make([][]int, len(states))
+			for pass := 1; pass <= tc.passes; pass++ {
+				before := make([]int, len(states))
+				for i, st := range states {
+					before[i] = st.PC
+				}
+				s.processWorldQueue()
+				for i, st := range states {
+					if st.PC != before[i] {
+						fired[i] = append(fired[i], pass)
+					}
+				}
+			}
+			for i, sp := range tc.scripts {
+				if !slices.Equal(fired[i], sp.want) {
+					t.Errorf("script %s fired on passes %v, want %v (TS, run)", sp.name, fired[i], sp.want)
+				}
+			}
+			if n := len(s.worldScriptQueue); n != 0 {
+				t.Errorf("%d entries left in the world queue", n)
+			}
+		})
 	}
 }
