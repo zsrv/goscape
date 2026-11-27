@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -1039,5 +1040,38 @@ func TestShouldSpawnNpc_MembersGate(t *testing.T) {
 				t.Errorf("shouldSpawnNpc: got %v, want %v — TS GameMap.ts:131 (npcType.members && this.members) || !npcType.members (gamemap-1)", got, c.want)
 			}
 		})
+	}
+}
+
+// A player has no orientation from login until their first focus():
+// Engine-TS's only unfocus() caller is resetEntity(true), which World calls
+// for npcs alone (World.ts:1281 @e1dea19f; players get resetEntity(false),
+// World.ts:1138), so faceAngleX/Z are still -1 (PathingEntity.ts:77-78) when
+// the player is first shown to an observer, and the rsbuf build of this pin
+// (@2004scape/rsbuf 225.1.7) then puts the player's own tile in the forced
+// low-def FACE_COORD — what its wasm returned, RUN, for the
+// player-face-entity-on-add case of pkg/rsbuf/testdata/tsparity (a player at
+// 3200,3200 with orientation -1 is added with FACE_COORD 1901 1901).
+//
+// goscape unfocused on login and so sent the tile to the south: for a player
+// at (3223,3222), 192f 192b where Engine-TS sends 192f 192d.
+func TestAddPlayerLeavesOrientationUnset(t *testing.T) {
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	p := newPlayer(c)
+	p.x, p.z = 3223, 3222
+
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	if p.faceAngleX != -1 || p.faceAngleZ != -1 {
+		t.Errorf("faceAngle after login = (%d,%d), want (-1,-1)", p.faceAngleX, p.faceAngleZ)
+	}
+	if x, z := p.effectiveFaceCoord(); x != -1 || z != -1 {
+		t.Errorf("effectiveFaceCoord after login = (%d,%d), want (-1,-1) so rsbuf falls back to the own tile", x, z)
+	}
+	// What that fallback puts on the wire for this tile.
+	if x, z := coordgrid.Fine(p.x, 1), coordgrid.Fine(p.z, 1); x != 0x192f || z != 0x192d {
+		t.Errorf("own-tile fine coord = (%#x,%#x), want (0x192f,0x192d)", x, z)
 	}
 }
