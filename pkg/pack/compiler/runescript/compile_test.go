@@ -319,3 +319,44 @@ func TestCompile_BooleanSwitchKey_FailsTheBuild(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
+// throws. RuneScriptKt, the compiler this pin runs (RuneScriptCompiler.jar),
+// accepts a proc that returns a long up to its writer and dies there —
+// RUN: `[proc,t]()(long)` ends in "java.lang.IllegalStateException: Not
+// supported." (BinaryScriptWriter.writePushConstantLong), exit status 1.
+//
+// Here the same thing arrives as an *InternalError from Compile. It used to be
+// a Go panic, which exits goscape-cli with a stack trace (exit 2) and, in the
+// in-process rebuild, would take the game server with it. As with the boolean
+// switch key above, nothing is written (the jar leaves an empty script.dat).
+func TestCompile_WriterThrowIsAnError(t *testing.T) {
+	tmp := t.TempDir()
+	scriptsDir := filepath.Join(tmp, "scripts")
+	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scriptsDir, "t.rs2"), []byte("[proc,t]()(long)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(tmp, "pack")
+	err := Compile(Config{
+		SourcePaths: []string{scriptsDir},
+		Symbols: map[string]*CompilerTypeInfo{
+			"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+			"runescript": {Map: map[string]string{"0": "[proc,t]"}},
+		},
+		Features: semantics.StrictFeatureLevel{},
+		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+	})
+	var internal *InternalError
+	if !errors.As(err, &internal) || !strings.Contains(err.Error(), "PushConstantLong not supported") {
+		t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, "PushConstantLong not supported")
+	}
+	if len(internal.Stack) == 0 {
+		t.Error("InternalError carries no stack")
+	}
+	if _, statErr := os.Stat(filepath.Join(packDir, "script.dat")); statErr == nil {
+		t.Error("script.dat was written by a compile that failed")
+	}
+}

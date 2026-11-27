@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -59,6 +60,15 @@ func (c *ServerScriptCompiler) Types() *typ.TypeManager {
 	return c.TypeManager
 }
 
+// InternalError is a panic raised inside the compile pipeline, returned by
+// Run as an error. Value is what was thrown; Stack is where.
+type InternalError struct {
+	Value any
+	Stack []byte
+}
+
+func (e *InternalError) Error() string { return fmt.Sprintf("compiler: %v", e.Value) }
+
 // Compile-time assertion that *ServerScriptCompiler satisfies the loader
 // callback contract.
 var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
@@ -72,7 +82,22 @@ var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
 // false when commandPointers is empty, which halts the pipeline before
 // write(). This is TS-faithful but produces no output when CommandPointers
 // is empty.
-func (c *ServerScriptCompiler) Run(ext string) error {
+//
+// A panic anywhere in the pipeline comes back as an *InternalError. The
+// panics in this compiler stand for the pinned compiler's throws — the server
+// writer's "Not supported." for a long constant, a missing script id. At this
+// pin the compiler is RuneScriptCompiler.jar, run as a child process
+// (tools/pack/PackAll.ts:47-55 @9aadcec4): a throw there ends that process
+// with status 1 and never the packer or the server. A Go panic would instead
+// take down this process, which for the in-process rebuild is the game
+// server.
+func (c *ServerScriptCompiler) Run(ext string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = &InternalError{Value: r, Stack: debug.Stack()}
+		}
+	}()
+
 	if c.Handler == nil {
 		c.Handler = diagnostics.NopHandler{}
 	}
