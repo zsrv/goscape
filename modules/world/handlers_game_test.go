@@ -2559,51 +2559,36 @@ func TestMarshalDebugprocArgs_EmptyParamTypes(t *testing.T) {
 	}
 }
 
+// The two COORD tests below pinned PackCoord(-1, 50, 3232) — level 3 after
+// masking — under the note DEVIATION-NAI-189-D1-MIRROR-TS-COORD-FRAGILE
+// ("level coerces to -1 (Go) / NaN (TS)"). Run under bun, TS packs level 0
+// for both cheats: `NaN & 0x3` is 0. The expected value is the one
+// testdata/debugproc/expected.json holds for the same two cheats;
+// TestMarshalDebugprocArgsMatchTS covers the rest of the arm.
 func TestMarshalDebugprocArgs_Coord_OneToken(t *testing.T) {
-	// DEVIATION-NAI-189-D1-MIRROR-TS-COORD-FRAGILE: TS's slice(6) on
-	// args2[0] produces an empty/non-digit string for all reasonable
-	// debugproc names, making level coerce to -1 (Go) / NaN (TS). The
-	// (mx<<6)+lx components parse correctly. Pin the result verbatim.
-	//
-	// rawCheat "~coord_0_50_50_32_32" splits on '_' as:
-	//   parts[0]="~coord" (len=6, slice(6)="" → level=-1)
-	//   parts[1]="0"  → mx=0
-	//   parts[2]="50" → mz=50
-	//   parts[3]="50" → lx=50
-	//   parts[4]="32" → lz=32
-	// x=(0<<6)+50=50, z=(50<<6)+32=3232 → PackCoord(-1,50,3232).
+	// "~coord_0_50_50_32_32" splits on '_' as "~coord", "0", "50", "50",
+	// "32", "32": level = parseInt("~coord".slice(6)) = parseInt("") = NaN,
+	// mx=0, mz=50, lx=50, lz=32 → packCoord(NaN, 50, 3232) = 822432.
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "coord_0_50_50_32_32", []byte{byte(objtype.ScriptVarTypeCoord)})
 	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs(""), "~coord_0_50_50_32_32")
-	wantLevel := -1
-	wantX, wantZ := 50, (50<<6)+32
-	want := coordgrid.PackCoord(wantLevel, wantX, wantZ)
+	const want = 822432
+	if want != coordgrid.PackCoord(0, 50, 3232) {
+		t.Fatal("822432 is not level 0, x 50, z 3232")
+	}
 	if len(intArgs) != 1 || intArgs[0] != want {
-		t.Errorf("OneToken intArgs = %+v, want [%d] (PackCoord(%d,%d,%d))",
-			intArgs, want, wantLevel, wantX, wantZ)
+		t.Errorf("OneToken intArgs = %+v, TS [%d]", intArgs, want)
 	}
 }
 
 func TestMarshalDebugprocArgs_Coord_TwoToken(t *testing.T) {
-	// Same DEVIATION as OneToken; args2[0] is now "~setpos coord" (13 chars).
-	// slice(6) = "s coord"; parseInt → NaN (TS) / Atoi → err → -1 (goscape).
-	//
-	// rawCheat "~setpos coord_0_50_50_32_32" splits on '_' as:
-	//   parts[0]="~setpos coord" (slice(6)="s coord" → level=-1)
-	//   parts[1]="0"  → mx=0
-	//   parts[2]="50" → mz=50
-	//   parts[3]="50" → lx=50
-	//   parts[4]="32" → lz=32
-	// x=(0<<6)+50=50, z=(50<<6)+32=3232 → PackCoord(-1,50,3232).
+	// args2[0] is "~setpos coord"; slice(6) = "s coord" → NaN → level 0.
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "setpos", []byte{byte(objtype.ScriptVarTypeCoord)})
 	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("coord_0_50_50_32_32"), "~setpos coord_0_50_50_32_32")
-	wantLevel := -1
-	wantX, wantZ := 50, (50<<6)+32
-	want := coordgrid.PackCoord(wantLevel, wantX, wantZ)
+	const want = 822432
 	if len(intArgs) != 1 || intArgs[0] != want {
-		t.Errorf("TwoToken intArgs = %+v, want [%d] (PackCoord(%d,%d,%d))",
-			intArgs, want, wantLevel, wantX, wantZ)
+		t.Errorf("TwoToken intArgs = %+v, TS [%d]", intArgs, want)
 	}
 }
 
