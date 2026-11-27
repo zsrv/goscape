@@ -24,9 +24,13 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 		PC:        0,
 		Execution: Running,
 
-		// A fresh TS ScriptState has no db row (`dbRow: number = -1`,
-		// ScriptState.ts:116 @3c16994c).
-		DbRow: -1,
+		// A fresh TS ScriptState has no split mesanim and no db row
+		// (`splitMesanim: number = -1`, `dbRow: number = -1`,
+		// ScriptState.ts:109,116 @3c16994c). Left at Go's zero, a
+		// SPLIT_GETANIM before any SPLIT_INIT answered mesanim 0's
+		// length instead of -1.
+		SplitMesanim: -1,
+		DbRow:        -1,
 
 		IntStack:    b.intStack,
 		StringStack: b.stringStack,

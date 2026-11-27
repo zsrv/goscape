@@ -8,9 +8,6 @@ import (
 )
 
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).
-// Defined for completeness — current call site (handleSplitGetAnim,
-// handlers_string.go:232) is a labeled goscape-defensive gate per
-// defensive_gate_doc_comment_label.md and does not wire this validator.
 func checkMesanimType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.MesanimType(id) == nil {
 		return fmt.Errorf("%s: no MesanimType with value (%d) found", op, id)
@@ -19,9 +16,6 @@ func checkMesanimType(s *ScriptState, id int, op string) error {
 }
 
 // checkFontType mirrors TS FontTypeValid (ScriptValidators.ts:131).
-// Defined for completeness — current call site (handleSplitInit,
-// handlers_string.go:168) is a labeled goscape-defensive gate per
-// defensive_gate_doc_comment_label.md and does not wire this validator.
 func checkFontType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.FontType(id) == nil {
 		return fmt.Errorf("%s: no FontType with value (%d) found", op, id)
@@ -235,24 +229,48 @@ func handleTextSwitch(s *ScriptState) error {
 // -- SPLIT_* dialog pagination handlers (NAI-75 light-fidelity port;
 // NAI-179 wired font.Split + MesanimType resolution).
 
-// handleSplitInit ports TS SPLIT_INIT (ServerOps.ts:206-226 at pin
-// 9aadcec4 — 244 moved the SPLIT_* family from StringOps to ServerOps).
-// Pops
-// (text, maxWidth, linesPerPage, fontId), parses any leading <p,name>
-// mesanim prefix (resolving NAME to a MesanimType id via
-// Configs.MesanimByName), splits the prefix-stripped text into lines
-// via FontType.Split (width-aware word-wrap), and chunks the lines
-// into pages of linesPerPage each.
+// handleSplitInit ports TS SPLIT_INIT (ServerOps.ts:206-226 @3c16994c):
 //
-// On invalid fontId (Configs.FontType returns nil — TS FontTypeValid
-// would throw) the handler logs a warning via s.Log and falls back to the
-// NAI-75 light-fidelity '|'-only split. Goscape defensive per
-// defensive_gate_doc_comment_label.md.
+//	const [maxWidth, linesPerPage, fontId] = state.popInts(3);
+//	let text = state.popString();
+//	const font = check(fontId, FontTypeValid);
+//	if (text.startsWith('<p,') && text.indexOf('>') !== -1) {
+//	    const mesanim = text.substring(3, text.indexOf('>'));
+//	    state.splitMesanim = MesanimType.getId(mesanim);
+//	    text = text.substring(text.indexOf('>') + 1);
+//	} else {
+//	    state.splitMesanim = -1;
+//	}
+//	state.splitPages = [];
+//	const lines = font.split(text, maxWidth);
+//	while (lines.length > 0) {
+//	    state.splitPages.push(lines.splice(0, linesPerPage));
+//	}
+//
+// The font is validated after the pops and before anything is assigned, so a
+// bad font id aborts the script with splitMesanim and splitPages untouched.
+// goscape used to log a warning and fall back to a '|'-only split, and reset
+// SplitMesanim first.
+//
+// DELIBERATE DIFFERENCE (split-linesperpage): with linesPerPage <= 0 the TS
+// loop never ends — splice(0, n) removes nothing for n <= 0, so `lines` never
+// empties and splitPages grows until the process dies out of memory. No catch
+// gets a say in that, so goscape does not reproduce it: it puts every line
+// on one page.
 func handleSplitInit(s *ScriptState) error {
 	fontId := s.PopInt()
 	linesPerPage := s.PopInt()
 	maxWidth := s.PopInt()
 	text := s.PopString()
+
+	// goscape-only guard: a fixture without Configs.
+	if err := requireConfigs(s, "SPLIT_INIT"); err != nil {
+		return err
+	}
+	if err := checkFontType(s, fontId, "SPLIT_INIT"); err != nil {
+		return err
+	}
+	font := s.Configs.FontType(fontId)
 
 	s.SplitMesanim = -1
 	if strings.HasPrefix(text, "<p,") {
@@ -263,20 +281,8 @@ func handleSplitInit(s *ScriptState) error {
 		}
 	}
 
-	var lines []string
-	if font := s.Configs.FontType(fontId); font != nil {
-		lines = font.Split(text, maxWidth)
-	} else {
-		if s.Log != nil {
-			s.Log.Warn("SPLIT_INIT: invalid fontId; falling back to '|' split",
-				"script", s.Script.Name, "fontId", fontId)
-		}
-		lines = strings.Split(text, "|")
-	}
-
+	lines := font.Split(text, maxWidth)
 	if linesPerPage < 1 {
-		// Defensive: TS would divide-by-zero on splice(0, 0). Goscape
-		// defensive (TS throws).
 		s.SplitPages = [][]string{lines}
 		return nil
 	}
@@ -293,79 +299,88 @@ func handleSplitInit(s *ScriptState) error {
 	return nil
 }
 
-// handleSplitGet ports TS SPLIT_GET (ServerOps.ts:228-232). Pops
-// (page, line); pushes s.SplitPages[page][line]. Out-of-bounds pushes
-// empty string (goscape defensive; TS throws — labelled per
-// defensive_gate_doc_comment_label.md).
+// splitPage returns splitPages[page], or the error that stands for the
+// TypeError TS dies of when it reads a property of `state.splitPages[page]`
+// and there is no such page (a negative index is as absent as one past the
+// end). ScriptRunner.execute catches it and aborts the script.
+func splitPage(s *ScriptState, page int, op string) ([]string, error) {
+	if page < 0 || page >= len(s.SplitPages) {
+		return nil, fmt.Errorf("%s: no split page %d (of %d): %w", op, page, len(s.SplitPages), ErrReferenceTypeError)
+	}
+	return s.SplitPages[page], nil
+}
+
+// handleSplitGet ports TS SPLIT_GET (ServerOps.ts:228-232 @3c16994c):
+//
+//	const [page, line] = state.popInts(2);
+//	state.pushString(state.splitPages[page][line]);
+//
+// A page that does not exist throws (see splitPage). A line that does not
+// exist on an existing page is `undefined`, which pushString stores and
+// popString reads back as ” — so that one pushes the empty string.
+// goscape used to push "" for a missing page too and carry on.
 func handleSplitGet(s *ScriptState) error {
 	line := s.PopInt()
 	page := s.PopInt()
-	if page < 0 || page >= len(s.SplitPages) {
-		s.PushString("")
-		if s.Log != nil {
-			s.Log.Debug("SPLIT_GET out of page range",
-				"script", s.Script.Name, "page", page, "pages", len(s.SplitPages))
-		}
-		return nil
+	pg, err := splitPage(s, page, "SPLIT_GET")
+	if err != nil {
+		return err
 	}
-	pg := s.SplitPages[page]
 	if line < 0 || line >= len(pg) {
 		s.PushString("")
-		if s.Log != nil {
-			s.Log.Debug("SPLIT_GET out of line range",
-				"script", s.Script.Name, "page", page, "line", line, "lines", len(pg))
-		}
 		return nil
 	}
 	s.PushString(pg[line])
 	return nil
 }
 
-// handleSplitGetAnim ports TS SPLIT_GETANIM (ServerOps.ts:244-252).
-// Pops page; pushes MesanimType.Len[lineCount-1] where lineCount =
-// len(SplitPages[page]). When SplitMesanim is negative (no prefix),
-// MesanimType lookup is nil, or any index is out-of-range, pushes -1
-// (TS MesanimValid would throw; goscape defensive per
-// defensive_gate_doc_comment_label.md).
+// handleSplitGetAnim ports TS SPLIT_GETANIM (ServerOps.ts:244-252 @3c16994c):
+//
+//	const page = state.popInt();
+//	if (state.splitMesanim === -1) {
+//	    state.pushInt(-1);
+//	    return;
+//	}
+//	state.pushInt(check(state.splitMesanim, MesanimValid).len[state.splitPages[page].length - 1]);
+//
+// In evaluation order: the mesanim is validated (an id no mesanim has
+// throws), then the page is read (a missing page throws, see splitPage),
+// then `len[lines - 1]` — which is `undefined` for a page of no lines or of
+// more than four, and pushInt(undefined) pushes 0. goscape answered -1 in
+// all three cases.
 func handleSplitGetAnim(s *ScriptState) error {
 	page := s.PopInt()
-	if s.SplitMesanim < 0 {
+	if s.SplitMesanim == -1 {
 		s.PushInt(-1)
 		return nil
+	}
+	if err := checkMesanimType(s, int(s.SplitMesanim), "SPLIT_GETANIM"); err != nil {
+		return err
 	}
 	typ := s.Configs.MesanimType(int(s.SplitMesanim))
-	if typ == nil {
-		s.PushInt(-1)
-		return nil
+	pg, err := splitPage(s, page, "SPLIT_GETANIM")
+	if err != nil {
+		return err
 	}
-	if page < 0 || page >= len(s.SplitPages) {
-		s.PushInt(-1)
-		return nil
-	}
-	idx := len(s.SplitPages[page]) - 1
+	idx := len(pg) - 1
 	if idx < 0 || idx >= len(typ.Len) {
-		s.PushInt(-1)
+		s.PushInt(0)
 		return nil
 	}
 	s.PushInt(typ.Len[idx])
 	return nil
 }
 
-// handleSplitLineCount ports TS SPLIT_LINECOUNT (ServerOps.ts:238-242).
-// Pops page; pushes len(s.SplitPages[page]). Out-of-bounds pushes 0
-// (goscape defensive; TS throws — labelled per
-// defensive_gate_doc_comment_label.md).
+// handleSplitLineCount ports TS SPLIT_LINECOUNT (ServerOps.ts:238-242
+// @3c16994c): `state.pushInt(state.splitPages[page].length)`. A missing page
+// throws (see splitPage); goscape used to push 0.
 func handleSplitLineCount(s *ScriptState) error {
 	page := s.PopInt()
-	if page < 0 || page >= len(s.SplitPages) {
-		s.PushInt(0)
-		if s.Log != nil {
-			s.Log.Debug("SPLIT_LINECOUNT out of page range",
-				"script", s.Script.Name, "page", page, "pages", len(s.SplitPages))
-		}
-		return nil
+	pg, err := splitPage(s, page, "SPLIT_LINECOUNT")
+	if err != nil {
+		return err
 	}
-	s.PushInt(len(s.SplitPages[page]))
+	s.PushInt(len(pg))
 	return nil
 }
 

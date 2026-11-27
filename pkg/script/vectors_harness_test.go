@@ -890,7 +890,7 @@ type vecSnapshot struct {
 	splitAni int32
 	db       string
 	lastInt  int
-	iters    [4]bool
+	iters    [4]any
 	vars     map[int]int32
 	varsStr  map[int]string
 }
@@ -925,7 +925,8 @@ func (fx *vecFixture) snapshot() vecSnapshot {
 		script: s.Script, split: vecJSON(pages), splitAni: s.SplitMesanim,
 		db:      fmt.Sprintf("%d/%d/%s", table, s.DbRow, vecJSON(query)),
 		lastInt: s.LastInt,
-		iters:   [4]bool{s.huntIterator != nil, s.npcIterator != nil, s.locIterator != nil, s.objIterator != nil},
+		// by identity: a command that replaces an iterator changes the state
+		iters: [4]any{s.huntIterator, s.npcIterator, s.locIterator, s.objIterator},
 	}
 	if fx.world != nil {
 		snap.vars = maps.Clone(fx.world.ints)
@@ -981,8 +982,8 @@ func (fx *vecFixture) stateDiff(a, b vecSnapshot) []string {
 	if a.lastInt != b.lastInt {
 		out = append(out, "lastint="+strconv.Itoa(b.lastInt))
 	}
-	for i, key := range []string{"player", "npc", "loc", "obj"} {
-		if b.iters[i] && !a.iters[i] {
+	for i, key := range []string{"hunt", "npc", "loc", "obj"} {
+		if b.iters[i] != a.iters[i] {
 			out = append(out, "iter="+key)
 		}
 	}
@@ -1038,7 +1039,7 @@ func vecClassify(err error) string {
 		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
 		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
 		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
-		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
+		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"command must result instance of", "huntkind"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
 	} {
 		if has(m[0]) {
 			return m[1]
