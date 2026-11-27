@@ -174,6 +174,13 @@ func handleStringIndexOfChar(s *ScriptState) error {
 	// hunts for that rune's multi-byte UTF-8 encoding, which never appears in the
 	// raw-byte string, so a present Latin-1 char reported -1. (Same byte-vs-unit
 	// family as APPEND_CHAR/STRING_LENGTH.)
+	// String.fromCharCode takes its argument modulo 2^16; a unit above 255
+	// cannot be in a one-byte-per-char string, so the search fails (-1 as an
+	// argument is U+FFFF, not 0xFF).
+	if unit := uint16(ch); unit > 0xff {
+		s.PushInt(-1)
+		return nil
+	}
 	s.PushInt(strings.IndexByte(src, byte(ch)))
 	return nil
 }
