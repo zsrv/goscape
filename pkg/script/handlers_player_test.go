@@ -4750,14 +4750,28 @@ func TestHintCoord_PopOrderDistinctValues(t *testing.T) {
 //   - TestHintPl_NoActivePlayer2_Errors (requireActivePlayer2 gate is gone)
 //   - TestHintPl_Success_RecordsSlot (pinned Self2.Slot(), not uid lookup)
 
-func TestHintPl_NoActivePlayer_Errors(t *testing.T) {
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-	} // no Self
+// TestHintPl_NoActivePlayer pins the order of HINT_PLAYER, which is not
+// wrapped in checkedHandler at this pin (PlayerOps.ts:976-983 @3c16994c): the
+// uid is looked up first, so with no player bound a uid that names nobody
+// returns quietly and only one that names somebody reaches
+// `state.activePlayer` and throws.
+func TestHintPl_NoActivePlayer(t *testing.T) {
+	newState := func() *ScriptState {
+		return &ScriptState{
+			IntStack:     make([]int, StackCapacity),
+			StringStack:  make([]string, StackCapacity),
+			PlayerLookup: &mockPlayerLookup{byUID: map[int]ActivePlayer{7: &mockPlayer{slot: 3}}},
+		} // no Self
+	}
+	s := newState()
 	s.PushInt(7)
 	if err := handleHintPlayer(s); err == nil {
-		t.Fatal("expected error for no active player")
+		t.Fatal("uid of a player, no active player: expected an error")
+	}
+	s = newState()
+	s.PushInt(8)
+	if err := handleHintPlayer(s); err != nil {
+		t.Fatalf("uid of nobody, no active player: %v, want a quiet return", err)
 	}
 }
 
@@ -6250,6 +6264,7 @@ func TestDamage_NullUIDRejected(t *testing.T) {
 func newGenderState(self *mockPlayer) *ScriptState {
 	return &ScriptState{
 		Self:        self,
+		Pointers:    PtrActivePlayer,
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}

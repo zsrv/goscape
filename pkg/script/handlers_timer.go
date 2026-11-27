@@ -17,6 +17,9 @@ func enqueueTimer(s *ScriptState, ttype PlayerTimerType, op string) error {
 	intArgs, stringArgs := popScriptArgs(s)
 	interval := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, op, "timer"); err != nil {
+		return err
+	}
 	return s.activePlayer().SetTimer(scriptID, interval, intArgs, stringArgs, ttype)
 }
 

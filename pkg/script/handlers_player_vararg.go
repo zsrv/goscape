@@ -30,6 +30,9 @@ func handleStrongQueueVarArg(s *ScriptState) error {
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "STRONGQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
 }
 
@@ -43,6 +46,9 @@ func handleWeakQueueVarArg(s *ScriptState) error {
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "WEAKQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueWeak)
 }
 
@@ -57,6 +63,9 @@ func handleQueueVarArg(s *ScriptState) error {
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "QUEUEVARARG", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueNormal)
 }
 
@@ -78,5 +87,8 @@ func handleLongQueueVarArg(s *ScriptState) error {
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
 	prepended := append([]int{logoutAction}, intArgs...)
+	if err := requireScript(s, scriptID, "LONGQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, prepended, stringArgs, QueueLong)
 }

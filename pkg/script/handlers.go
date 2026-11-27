@@ -966,7 +966,28 @@ func handleQueue(s *ScriptState) error {
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "QUEUE", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueNormal)
+}
+
+// requireScript is the lookup the queue and timer commands make after their
+// pops and before they hand the request to the player:
+//
+//	const script = ScriptProvider.get(scriptId);
+//	if (!script) {
+//	    throw new Error(`Unable to find queue script: ${scriptId}`);
+//	}
+//
+// (PlayerOps.ts:98-102 @3c16994c and the like; "timer script" for the
+// timers). A state without a provider — a unit fixture; TS always has one —
+// leaves the lookup to the player's EnqueueScriptArgs / SetTimer, as before.
+func requireScript(s *ScriptState, scriptID uint32, op, what string) error {
+	if s.Provider != nil && s.Provider.GetByID(scriptID) == nil {
+		return fmt.Errorf("%s: unable to find %s script: %d", op, what, int32(scriptID))
+	}
+	return nil
 }
 
 // handleWeakQueue implements WEAKQUEUE (opcode 2111): pop scriptID,
@@ -984,6 +1005,9 @@ func handleWeakQueue(s *ScriptState) error {
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "WEAKQUEUE", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueWeak)
 }
 
@@ -1008,6 +1032,9 @@ func handleStrongQueue(s *ScriptState) error {
 		return err
 	}
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "STRONGQUEUE", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
 }
 
@@ -1029,5 +1056,8 @@ func handleLongQueue(s *ScriptState) error {
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "LONGQUEUE", "queue"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{logoutAction, arg}, nil, QueueLong)
 }

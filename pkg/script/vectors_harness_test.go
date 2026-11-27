@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -1032,7 +1033,7 @@ func vecClassify(err error) string {
 		{"coord out of range", "bad:coord"}, {"duration out of range", "bad:duration"}, {"LocShape out of range", "bad:locshape"},
 		{"LocAngle out of range", "bad:locangle"}, {"invalid count", "bad:objstack"}, {"queue id out of range", "bad:aiqueue"},
 		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
-		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"},
+		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"}, {"skin colour out of range", "bad:skincolour"}, {"Invalid xp parameter", "badxp"},
 		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
 		{"invalid find-square type", "bad:findsquare"},
 		{"number must be > 0", "rangeerror"}, {"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
@@ -1169,6 +1170,21 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 				outcome = "ok"
 			}
 		}()
+		// A command wrapped in checkedHandler(ProtectedActivePlayer, ...) makes
+		// ONE test on entry, of the protected-access bit (ScriptPointer.ts:47-56
+		// @3c16994c), and so reports the same thing whether the player is
+		// missing or merely not protected. goscape tells the two apart in its
+		// message. Where the instruction's player is not bound at all, the two
+		// are the same refusal; everything else about the row is still compared.
+		if outcome == "throw:player" && row.outcome == "throw:protect" {
+			bound := "p"
+			if row.operand == 1 {
+				bound = "q"
+			}
+			if !strings.Contains(row.setup, bound) {
+				outcome = "throw:protect"
+			}
+		}
 		fx.rec.off = true
 		after := fx.snapshot()
 
@@ -1199,6 +1215,9 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		if opts.deviation != nil {
 			if tag := opts.deviation(fx, got, want); tag != "" {
 				used[tag]++
+				if os.Getenv("VEC_SHOW_DEVIATIONS") != "" { // to review what a tag excuses
+					t.Logf("%s: %s\n   got  %s\n   want %s", tag, row, got, want)
+				}
 				continue
 			}
 		}

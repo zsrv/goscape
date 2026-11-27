@@ -261,27 +261,44 @@ func handleBuildAppearance(s *ScriptState) error {
 // colors[colorSlot] (slot adjusted for gender). Script must call
 // BUILDAPPEARANCE separately to trigger the appearance rebuild.
 // Mirrors TS PlayerOps.ts:1066-1106.
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:1069-1105 @3c16994c), after
+// what comes before it.
+//
+// A kit of the other gender gives a body slot of 7..13 (a female kit on a
+// male) or -7..-1 (a male kit on a female). TS assigns `body[slot]` past the
+// end of the array, which JavaScript allows and nothing reads back; goscape's
+// body is a fixed array, where the same write PANICKED in Player.SetBodyPart.
+// The write is dropped (DEVIATION idk-past-array: no property past the array
+// is kept).
 func handleSetIdKit(s *ScriptState) error {
-	if err := requireActivePlayer(s, "SETIDKIT"); err != nil {
-		return err
-	}
 	color := s.PopInt()
 	idkit := s.PopInt()
 	if err := checkIdkType(s, idkit, "SETIDKIT"); err != nil {
 		return err
 	}
 	idk := s.Configs.IdkType(idkit)
+	if err := requireActivePlayer(s, "SETIDKIT"); err != nil {
+		return err
+	}
 	gender := s.activePlayer().Gender()
 	slot := idk.Type
 	if gender == 1 {
 		slot -= 7
 	}
-	s.activePlayer().SetBodyPart(slot, idkit)
+	if slot >= 0 && slot < playerBodyLength {
+		s.activePlayer().SetBodyPart(slot, idkit)
+	}
 	if cs := idkColorSlot(slot); cs >= 0 {
 		s.activePlayer().SetColorPart(cs, color)
 	}
 	return nil
 }
+
+// playerBodyLength is the length of TS Player.body (`new Array(7)`): the
+// seven identity-kit slots.
+const playerBodyLength = 7
 
 // idkColorSlot maps the gender-adjusted body-part type (0-6) to the
 // colors array index. Returns -1 when no color write is needed (type=4,
@@ -602,17 +619,26 @@ func handleStatHeal(s *ScriptState) error {
 // continues). goscape mirrors this exactly: AddXP bounds-guards internally
 // (player_script.go statBounds → return), so we drop the prior checkStatID
 // guard that aborted the script where TS does not.
+//
+// Order (PlayerOps.ts:759-766 @3c16994c): the wrapper's pointer test, both pops,
+// then `check(stat, NumberNotNull)`, then `check(xp, NumberNotNull)`. A
+// negative xp other than -1 gets past both and Player.addXp throws on it
+// ("Invalid xp parameter for addXp call"), aborting the script; goscape
+// passed it on to the player.
 func handleStatAdvance(s *ScriptState) error {
 	if err := requireActivePlayer(s, "STAT_ADVANCE"); err != nil {
 		return err
 	}
 	xp := s.PopInt()
-	if err := checkNotNull(xp, "STAT_ADVANCE"); err != nil {
-		return err
-	}
 	id := s.PopInt()
 	if err := checkNotNull(id, "STAT_ADVANCE"); err != nil {
 		return err
+	}
+	if err := checkNotNull(xp, "STAT_ADVANCE"); err != nil {
+		return err
+	}
+	if xp < 0 {
+		return fmt.Errorf("STAT_ADVANCE: Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
 	}
 	s.activePlayer().AddXP(id, xp, true)
 	return nil
@@ -1005,11 +1031,16 @@ func handleBasWalkR(s *ScriptState) error {
 // handleBasRunning implements BAS_RUNNING (renamed from RUNANIM in 244).
 // Mirrors TS PlayerOps.ts:959-966 — -1 is a clear-sentinel that bypasses
 // SeqTypeValid; any other id is validated against SeqTypeValid before storing.
+//
+// Order (PlayerOps.ts:959-966 @3c16994c): the pop, then the player — the target
+// of `state.activePlayer.runanim = check(seq, SeqTypeValid).id` is evaluated
+// before its right-hand side — then the validator. The command is not wrapped
+// in checkedHandler.
 func handleBasRunning(s *ScriptState) error {
+	seq := s.PopInt()
 	if err := requireActivePlayer(s, "BAS_RUNNING"); err != nil {
 		return err
 	}
-	seq := s.PopInt()
 	if seq == -1 {
 		s.activePlayer().SetRunAnim(-1)
 		return nil
@@ -1127,12 +1158,13 @@ func handlePApRange(s *ScriptState) error {
 // P_OPLOC gates on geometry because a loc's shape/angle/force-approach
 // can already satisfy operable distance even when the player has not
 // stepped adjacent.
+//
+// Order (PlayerOps.ts:390-404 @3c16994c): the wrapper tests the protected
+// player only; then the op is popped and validated; the loc is first read
+// after that (`state.activeLoc.type`).
 func handleP_OpLoc(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPLOC"); err != nil {
 		return err
-	}
-	if s.activeLoc() == nil {
-		return errors.New("P_OPLOC: no active loc")
 	}
 	op := s.PopInt()
 	if err := checkNotNull(op, "P_OPLOC"); err != nil {
@@ -1141,14 +1173,9 @@ func handleP_OpLoc(s *ScriptState) error {
 	if op < 1 || op > 5 {
 		return fmt.Errorf("P_OPLOC: invalid op %d (must be 1..5)", op)
 	}
-	// TS PlayerOps.ts:391-394: `if (!locType.op || !locType.op[type]) { return; }`.
-	// Silent skip when the LocType is unregistered or the chosen Op slot is
-	// empty (or out of bounds), mirroring handleP_OpNpc/handleP_OpObj. A nil
-	// Configs registry falls through and fires — the registry is the source of
-	// truth only when present (matches TS where LocType.get always returns a
-	// populated default, but in goscape pre-Configs paths must remain wired for
-	// back-compat with tests that exercise the interaction surface without a
-	// configs fixture).
+	if s.activeLoc() == nil {
+		return errors.New("P_OPLOC: no active loc")
+	}
 	if s.Configs != nil {
 		locType := s.Configs.LocType(s.activeLoc().LocType())
 		if locType == nil || op-1 >= len(locType.Op) || locType.Op[op-1] == "" {
@@ -1169,12 +1196,14 @@ func handleP_OpLoc(s *ScriptState) error {
 //
 // S6v-D1 closed in S6w: gates on PtrProtectedActivePlayer via
 // requireProtectedActivePlayer, matching TS checkedHandler(ProtectedActivePlayer).
+//
+// Order (PlayerOps.ts:407-418 @3c16994c): the wrapper tests the protected
+// player only; then the op is popped and validated; the npc is first read
+// after that. The npc is the OPERAND's (`state.activeNpc`): `.p_opnpc`
+// targets active_npc2, where goscape always took the primary one.
 func handleP_OpNpc(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPNPC"); err != nil {
 		return err
-	}
-	if s.ActiveNpc == nil {
-		return fmt.Errorf("P_OPNPC: %w", ErrNoActiveNpc)
 	}
 	op := s.PopInt()
 	if err := checkNotNull(op, "P_OPNPC"); err != nil {
@@ -1183,22 +1212,17 @@ func handleP_OpNpc(s *ScriptState) error {
 	if op < 1 || op > 5 {
 		return fmt.Errorf("P_OPNPC: invalid op %d (must be 1..5)", op)
 	}
-	// TS PlayerOps.ts:408-411: `if (!npcType.op || !npcType.op[type]) { return; }`.
-	// Silent skip when the NpcType is unregistered or the chosen Op slot is
-	// empty (or out of bounds), mirroring handleP_OpObj. A nil Configs
-	// registry falls through and fires — the registry is the source of truth
-	// only when present (matches TS where NpcType.get always returns a
-	// populated default, but in goscape pre-Configs paths must remain wired
-	// for back-compat with tests that exercise the interaction surface
-	// without a configs fixture).
+	if s.activeNpc() == nil {
+		return fmt.Errorf("P_OPNPC: %w", ErrNoActiveNpc)
+	}
 	if s.Configs != nil {
-		nt := s.Configs.NpcType(s.ActiveNpc.NpcType())
+		nt := s.Configs.NpcType(s.activeNpc().NpcType())
 		if nt == nil || int(op-1) >= len(nt.Op) || nt.Op[op-1] == "" {
 			return nil
 		}
 	}
 	s.activePlayer().StopAction()
-	s.activePlayer().SetInteractionScriptNpc(s.ActiveNpc, op)
+	s.activePlayer().SetInteractionScriptNpc(s.activeNpc(), op)
 	return nil
 }
 
@@ -1354,13 +1378,16 @@ func handleMidiJingle(s *ScriptState) error {
 // slice from index amount-1 down to 0, so the destructured
 // `[synth, loops, delay]` gets `synth = bottom-most pop`,
 // `delay = first pop`. No check() validation — TS has none.
+//
+// Wrapped in checkedHandler(ActivePlayer, ...) at this pin (PlayerOps.ts:470-478
+// @3c16994c): the pointer is tested before the three pops.
 func handleSoundSynth(s *ScriptState) error {
-	delay := s.PopInt()
-	loops := s.PopInt()
-	synth := s.PopInt()
 	if err := requireActivePlayer(s, "SOUND_SYNTH"); err != nil {
 		return err
 	}
+	delay := s.PopInt()
+	loops := s.PopInt()
+	synth := s.PopInt()
 	if s.activePlayer().LowMemory() {
 		return nil
 	}
@@ -1498,15 +1525,19 @@ func handleHintNpc(s *ScriptState) error {
 // order: [offset, coord, height] (per TS popInts(3) destructuring at
 // PlayerOps.ts:867); goscape's PopInt order is height, coord, offset.
 // Mirrors TS PlayerOps.ts:866-871. NAI-39.
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:866-871 @3c16994c), after
+// what comes before it.
 func handleHintCoord(s *ScriptState) error {
-	if err := requireActivePlayer(s, "HINT_COORD"); err != nil {
-		return err
-	}
 	height := s.PopInt()
 	coord := s.PopInt()
 	offset := s.PopInt()
 	_, x, z, err := checkCoord(coord, "HINT_COORD")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "HINT_COORD"); err != nil {
 		return err
 	}
 	s.activePlayer().HintCoord(offset, x, z, height)
@@ -1526,10 +1557,11 @@ func handleHintCoord(s *ScriptState) error {
 // 244 change: uid is popped from the int stack and resolved via
 // PlayerLookup; the old activePlayer2 gate is gone. A uid miss is a silent
 // no-op (matching sibling FINDUID nil-PlayerLookup convention). NAI-39.
+//
+// Not wrapped in checkedHandler at this pin (PlayerOps.ts:976-983 @3c16994c):
+// the uid is popped, validated and looked up first, and a uid that names
+// nobody returns quietly whether or not a player is bound.
 func handleHintPlayer(s *ScriptState) error {
-	if err := requireActivePlayer(s, "HINT_PLAYER"); err != nil {
-		return err
-	}
 	uid := s.PopInt()
 	if err := checkNotNull(uid, "HINT_PLAYER"); err != nil {
 		return err
@@ -1539,7 +1571,10 @@ func handleHintPlayer(s *ScriptState) error {
 	}
 	p := s.PlayerLookup.LookupPlayerByUID(uid)
 	if p == nil {
-		return nil // silent miss — TS PlayerOps.ts:970-972
+		return nil // silent miss — TS PlayerOps.ts:979-981
+	}
+	if err := requireActivePlayer(s, "HINT_PLAYER"); err != nil {
+		return err
 	}
 	s.activePlayer().HintPlayer(p.Slot())
 	return nil
@@ -1586,11 +1621,12 @@ func handleTextGender(s *ScriptState) error {
 // op→type and type→objType; Go keeps its own names. Guard semantics
 // identical: !objType.op || !objType.op[type] ≡ nil-slice or out-of-bounds
 // or empty-string. NO-OP: guard already aligned with 244.
+//
+// Order (PlayerOps.ts:995-1010 @3c16994c): the wrapper tests the protected
+// player only; then the op is popped and validated; the obj is first read
+// after that.
 func handleP_OpObj(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPOBJ"); err != nil {
-		return err
-	}
-	if err := requireActiveObj(s, "P_OPOBJ"); err != nil {
 		return err
 	}
 	op := s.PopInt()
@@ -1600,10 +1636,9 @@ func handleP_OpObj(s *ScriptState) error {
 	if op < 1 || op > 5 {
 		return fmt.Errorf("P_OPOBJ: invalid op %d (must be 1..5)", op)
 	}
-	// L17: TS ObjType.get never returns null — it yields a default type (all
-	// ops null) for an unregistered id, so an unknown obj falls through to the
-	// `type.op[op] === null → return` silent skip, never an error. Match that:
-	// a missing registry or unregistered type is treated as an empty-op type.
+	if err := requireActiveObj(s, "P_OPOBJ"); err != nil {
+		return err
+	}
 	var objType *objtype.ObjType
 	if s.Configs != nil {
 		objType = s.Configs.ObjType(s.activeObj().ObjType())
@@ -1687,19 +1722,25 @@ func handleBusy2(s *ScriptState) error {
 // Gate: ProtectedActivePlayer + ActiveNpc (goscape defensive; TS skips this
 // check — TS checkedHandler(ProtectedActivePlayer) does not gate ActiveNpc).
 // NAI-120 Bundle 2B.
+//
+// Order (PlayerOps.ts:421-425 @3c16994c): the wrapper tests the protected
+// player only; the spell is popped and validated; the player's action is
+// stopped; and only then is the npc read — the OPERAND's npc
+// (`state.activeNpc`), where goscape took the primary one and tested it on
+// entry.
 func handlePOpNpcT(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPNPCT"); err != nil {
 		return err
-	}
-	if s.ActiveNpc == nil {
-		return fmt.Errorf("P_OPNPCT: %w", ErrNoActiveNpc)
 	}
 	spellCom := s.PopInt()
 	if err := checkNotNull(spellCom, "P_OPNPCT"); err != nil {
 		return err
 	}
 	s.activePlayer().StopAction()
-	s.activePlayer().SetInteractionScriptNpcT(s.ActiveNpc, spellCom)
+	if s.activeNpc() == nil {
+		return fmt.Errorf("P_OPNPCT: %w", ErrNoActiveNpc)
+	}
+	s.activePlayer().SetInteractionScriptNpcT(s.activeNpc(), spellCom)
 	return nil
 }
 
@@ -1863,7 +1904,14 @@ func handleDamage(s *ScriptState) error {
 // nil-unsafe. Goscape preserves this quirk per ts_asymmetry_dual_pin.
 // Pinned by TestGender_Male/Female (no PtrActivePlayer in fixture).
 // Retire only if upstream TS adds a checkedHandler wrapping.
+//
+// `state.pushInt(state.activePlayer.gender)` (PlayerOps.ts:968-970 @3c16994c):
+// the getter throws on a null player. There was no test here at all — a nil
+// dereference with no player bound.
 func handleGender(s *ScriptState) error {
+	if err := requireActivePlayer(s, "GENDER"); err != nil {
+		return err
+	}
 	s.PushInt(s.activePlayer().Gender())
 	return nil
 }
@@ -1960,12 +2008,16 @@ func handleWeight(s *ScriptState) error {
 //
 // The active-player guard is goscape defensive (TS skips this check;
 // see defensive_gate_doc_comment_label).
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:1053-1058 @3c16994c), after
+// what comes before it.
 func handleHealEnergy(s *ScriptState) error {
-	if err := requireActivePlayer(s, "HEAL_ENERGY"); err != nil {
-		return err
-	}
 	amount := s.PopInt()
 	if err := checkNotNull(amount, "HEAL_ENERGY"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "HEAL_ENERGY"); err != nil {
 		return err
 	}
 	next := s.activePlayer().RunEnergy() + amount
@@ -1988,12 +2040,16 @@ func handleHealEnergy(s *ScriptState) error {
 // Validated via checkSkinColour (TS SkinColourValid, inclusive [0, 7]).
 // The active-player guard is goscape defensive (TS skips this check;
 // see defensive_gate_doc_comment_label).
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:1124-1127 @3c16994c), after
+// what comes before it.
 func handleSetSkinColour(s *ScriptState) error {
-	if err := requireActivePlayer(s, "SETSKINCOLOUR"); err != nil {
-		return err
-	}
 	skin := s.PopInt()
 	if err := checkSkinColour(skin, "SETSKINCOLOUR"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "SETSKINCOLOUR"); err != nil {
 		return err
 	}
 	s.activePlayer().SetColorPart(4, skin)
@@ -2021,12 +2077,16 @@ func handleSetSkinColour(s *ScriptState) error {
 //
 // The active-player guard is goscape defensive (TS skips this check;
 // see defensive_gate_doc_comment_label).
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:1107-1122 @3c16994c), after
+// what comes before it.
 func handleSetGender(s *ScriptState) error {
-	if err := requireActivePlayer(s, "SETGENDER"); err != nil {
-		return err
-	}
 	gender := s.PopInt()
 	if err := checkGender(gender, "SETGENDER"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "SETGENDER"); err != nil {
 		return err
 	}
 	s.activePlayer().SetGender(gender)
@@ -2083,11 +2143,16 @@ func handleHeadIconsSet(s *ScriptState) error {
 // ActivePlayer.UnlinkQueuedScript — which (per NAI-161 T1) walks the
 // player's p.queue and drops every entry whose Script resolves to that
 // scriptID. NAI-161 T4.
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:1048-1051 @3c16994c), after
+// what comes before it.
 func handleClearQueue(s *ScriptState) error {
+	scriptID := s.PopInt()
 	if err := requireActivePlayer(s, "CLEARQUEUE"); err != nil {
 		return err
 	}
-	s.activePlayer().UnlinkQueuedScript(s.PopInt())
+	s.activePlayer().UnlinkQueuedScript(scriptID)
 	return nil
 }
 
@@ -2097,11 +2162,16 @@ func handleClearQueue(s *ScriptState) error {
 // Script matches. TS 244 walks BOTH queue and weakQueue (PlayerOps.ts:
 // 919-928); goscape's unified p.queue holds both, so the single loop in
 // QueueCount covers them per NAI-161 T2. NAI-161 T5.
+//
+// Not wrapped in checkedHandler at this pin: the player is read where the TS
+// statement evaluates `state.activePlayer` (PlayerOps.ts:903-918 @3c16994c), after
+// what comes before it.
 func handleGetQueue(s *ScriptState) error {
+	scriptID := s.PopInt()
 	if err := requireActivePlayer(s, "GETQUEUE"); err != nil {
 		return err
 	}
-	s.PushInt(s.activePlayer().QueueCount(s.PopInt()))
+	s.PushInt(s.activePlayer().QueueCount(scriptID))
 	return nil
 }
 
@@ -2161,12 +2231,12 @@ func handlePOpPlayerT(s *ScriptState) error {
 // PlayerOps.ts:921 has a "// TODO: check active loc too" comment, meaning TS
 // skips this check for now. The requireActiveLoc call here is a goscape-only
 // safety guard (NAI-162 B2.6.fixup review).
+//
+// Order (PlayerOps.ts:922-929 @3c16994c): the wrapper tests the protected
+// player only; the four ints are popped and the two coords validated; the
+// loc is first read in the World.mergeLoc call.
 func handlePLocMerge(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_LOCMERGE"); err != nil {
-		return err
-	}
-	// (goscape defensive; TS skips this check per PlayerOps.ts:921 TODO)
-	if err := requireActiveLoc(s, "P_LOCMERGE"); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -2186,11 +2256,9 @@ func handlePLocMerge(s *ScriptState) error {
 		return err
 	}
 
-	// TS: World.mergeLoc(activeLoc, activePlayer, startCycle, endCycle, se.z, se.x, nw.z, nw.x)
-	// se.z = south, se.x = east, nw.z = north, nw.x = west.
-	// L15: the merge-owner is operand-aware (TS state.activePlayer) like every
-	// other protected op (P_TELEPORT/P_WALK use s.activePlayer()), not raw
-	// s.Self — operand 1 must own the merge as Self2.
+	if err := requireActiveLoc(s, "P_LOCMERGE"); err != nil {
+		return err
+	}
 	s.World.MergeLoc(s.activeLoc(), s.activePlayer(), startCycle, endCycle, seZ, seX, nwZ, nwX)
 	return nil
 }

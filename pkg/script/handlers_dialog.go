@@ -86,60 +86,75 @@ func handleLastInt(s *ScriptState) error {
 // fire* helpers in interaction_trigger.go / player_interaction_trigger.go).
 
 // handleLastItem mirrors TS PlayerOps.ts:259-279.
+//
+// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
+// the command is not wrapped in checkedHandler).
 func handleLastItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastItem, s.Trigger) {
 		return fmt.Errorf("LAST_ITEM: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastItem())
 	return nil
 }
 
 // handleLastSlot mirrors TS PlayerOps.ts:281-302.
+//
+// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
+// the command is not wrapped in checkedHandler).
 func handleLastSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
 		return fmt.Errorf("LAST_SLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastSlot())
 	return nil
 }
 
 // handleLastUseItem mirrors TS PlayerOps.ts:304-321.
+//
+// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
+// the command is not wrapped in checkedHandler).
 func handleLastUseItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
 		return fmt.Errorf("LAST_USEITEM: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastUseItem())
 	return nil
 }
 
 // handleLastUseSlot mirrors TS PlayerOps.ts:323-340.
+//
+// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
+// the command is not wrapped in checkedHandler).
 func handleLastUseSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
 		return fmt.Errorf("LAST_USESLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastUseSlot())
 	return nil
 }
 
 // handleLastTargetSlot mirrors TS PlayerOps.ts:1026-1033.
+//
+// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
+// the command is not wrapped in checkedHandler).
 func handleLastTargetSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
-		return err
-	}
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
 		return fmt.Errorf("LAST_TARGETSLOT: %w", ErrTriggerUnsafe)
+	}
+	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().LastTargetSlot())
 	return nil
