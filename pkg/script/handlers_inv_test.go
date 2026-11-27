@@ -702,8 +702,10 @@ func TestInvTotalCat_OOBCategoryRejects(t *testing.T) {
 
 func TestInvLookupNilReturnsError(t *testing.T) {
 	mc := newTestInvConfigs()
-	// No lookup: every INV_* mutation / read that needs inv must error.
-	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "no inv for type")
+	// No lookup — and, as runInvOpExpectErr sets things up, no player: every
+	// INV_* mutation / read stops where TS reads state.activePlayer. INV_TOTAL
+	// used to get past that point and report the missing lookup.
+	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "no active player")
 	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "no active player")
 	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "no active player")
 }
@@ -747,11 +749,15 @@ func TestInvTransmitRegistersListener(t *testing.T) {
 }
 
 // TestInvTransmitNoActivePlayerErrors verifies INV_TRANSMIT returns
-// an error when PtrActivePlayer is not set.
+// an error when PtrActivePlayer is not set. The inv is a registered one: TS
+// validates the inv and the com before it reads the player (InvOps.ts:
+// 644-647), so with an unknown inv that is the error (this test used to push
+// an unregistered 93 and rely on the player being asked for first).
 func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("inv_transmit_no_player", OpInvTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(93)
+	state.Configs = newTestInvConfigs()
+	state.PushInt(testInvMain)
 	state.PushInt(149)
 
 	err := Execute(state)
@@ -872,13 +878,16 @@ func TestInvOtherTransmitRegistersListenerWithUid(t *testing.T) {
 	}
 }
 
-// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate.
+// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate,
+// which comes after the three validators (InvOps.ts:654-658) — hence a
+// registered inv.
 func TestInvOtherTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("invother_transmit_no_player", OpInvOtherTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(42)  // uid
-	state.PushInt(93)  // inv
-	state.PushInt(149) // com
+	state.Configs = newTestInvConfigs()
+	state.PushInt(42)          // uid
+	state.PushInt(testInvMain) // inv
+	state.PushInt(149)         // com
 
 	err := Execute(state)
 	if err == nil || err.Error() != "INVOTHER_TRANSMIT: no active player" {
@@ -3794,7 +3803,10 @@ func TestHandleBothDropSlot_ProtectedGate_SecondaryMissing(t *testing.T) {
 	}
 }
 
-// TestHandleBothDropSlot_NoActivePlayer: Self absent → error.
+// TestHandleBothDropSlot_NoActivePlayer: Self absent → TS's own null check
+// on the two players, `throw new Error('player is null')` (InvOps.ts:682-687),
+// which sits after the validators. At the 274 pin there is no
+// checkedHandler(ActivePlayer) in front of the handler any more.
 func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -3806,6 +3818,7 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(0)
@@ -3815,8 +3828,8 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected no-active-player error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no active player") {
-		t.Errorf("expected 'no active player', got: %v", err)
+	if !strings.Contains(err.Error(), "player is null") {
+		t.Errorf("expected 'player is null', got: %v", err)
 	}
 }
 
@@ -4033,7 +4046,8 @@ func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	}
 }
 
-// TestHandleInvDropAll_NoActivePlayer: no Self → error.
+// TestHandleInvDropAll_NoActivePlayer: no Self → error, once the validators
+// and the protect gate have passed (InvOps.ts:727-735).
 func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -4045,6 +4059,7 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(50)

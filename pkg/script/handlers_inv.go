@@ -113,6 +113,11 @@ func handleInvTotal(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_TOTAL"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		// Defensive: unreachable post-checkInvType for valid configs;
@@ -131,6 +136,11 @@ func handleInvGetObj(s *ScriptState) error {
 	slot := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_GETOBJ"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_GETOBJ"); err != nil {
 		return err
 	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_GETOBJ")
@@ -156,6 +166,11 @@ func handleInvGetNum(s *ScriptState) error {
 	slot := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_GETNUM"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_GETNUM"); err != nil {
 		return err
 	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_GETNUM")
@@ -196,6 +211,11 @@ func handleInvSize(s *ScriptState) error {
 func handleInvFreeSpace(s *ScriptState) error {
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_FREESPACE"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_FREESPACE"); err != nil {
 		return err
 	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_FREESPACE")
@@ -290,12 +310,19 @@ func handleInvItemSpace(s *ScriptState) error {
 	if err := checkObjStack(count, "INV_ITEMSPACE"); err != nil {
 		return err
 	}
+	// TS InvOps.ts:298-300 tests the size against the inv TYPE, before the
+	// player is read.
+	if size < 0 || size > s.Configs.InvType(typeID).Size {
+		return fmt.Errorf("INV_ITEMSPACE: size %d out of range for inv %d", size, typeID)
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_ITEMSPACE"); err != nil {
+		return err
+	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_ITEMSPACE")
 	if err != nil {
 		return err
-	}
-	if size < 0 || size > inv.Capacity {
-		return fmt.Errorf("INV_ITEMSPACE: size %d out of range for inv %d", size, typeID)
 	}
 	if invItemSpaceRemaining(s, inv, obj, count, size) == 0 {
 		s.PushInt(1)
@@ -324,6 +351,11 @@ func handleInvItemSpace2(s *ScriptState) error {
 		return err
 	}
 	if err := checkObjStack(count, "INV_ITEMSPACE2"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_ITEMSPACE2"); err != nil {
 		return err
 	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_ITEMSPACE2")
@@ -438,6 +470,11 @@ func handleInvTotalCat(s *ScriptState) error {
 	if err := checkCategoryType(s, category, "INV_TOTALCAT"); err != nil {
 		return err
 	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_TOTALCAT"); err != nil {
+		return err
+	}
 	inv, err := resolveInvOrErr(s, typeID, "INV_TOTALCAT")
 	if err != nil {
 		return err
@@ -490,9 +527,6 @@ func handleInvTotalCat(s *ScriptState) error {
 // runs, making the fallback unreachable on this path. The defensive
 // fallback stays for the sibling Move handlers (NAI-131 T4).
 func handleInvAdd(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_ADD"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	typeID := s.PopInt()
@@ -510,9 +544,8 @@ func handleInvAdd(s *ScriptState) error {
 // count - completed. OBJ_TAKEITEM calls that bare invAdd itself
 // (handleObjTakeItem) and does not come through here.
 //
-// Pre-conditions: caller has invoked requireActivePlayer (s.Self must be
-// non-nil with PtrActivePlayer set; it is dereferenced for the overflow drop).
-// Inputs are raw script ints; performInvAdd does its own check chain.
+// Inputs are raw script ints; performInvAdd does its own check chain, the
+// active player last (TS reads it at InvOps.ts:72, after both gates).
 func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 	// TS InvOps.ts:60-62 — InvTypeValid, ObjTypeValid, ObjStackValid.
 	if err := checkInvType(s, typeID, op); err != nil {
@@ -545,6 +578,11 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 		return fmt.Errorf("%s: dummyitem in non-dummyinv: %s -> %s", op, objType.DebugName, invType.DebugName)
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, op); err != nil {
+		return err
+	}
 	inv, err := resolveInvOrErr(s, typeID, op)
 	if err != nil {
 		return err
@@ -596,9 +634,6 @@ func lookupStackable(s *ScriptState, objID int) (stackable bool) {
 // Validator chain (NAI-131): InvTypeValid → ObjTypeValid → ObjStackValid
 // → protect/scope.
 func handleInvDel(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_DEL"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	typeID := s.PopInt()
@@ -624,6 +659,11 @@ func handleInvDel(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_DEL"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_DEL: no inv for type %d", typeID)
@@ -643,9 +683,6 @@ func handleInvDel(s *ScriptState) error {
 //
 // Validator chain (NAI-131): InvTypeValid → protect/scope.
 func handleInvDelSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_DELSLOT"); err != nil {
-		return err
-	}
 	slot := s.PopInt()
 	typeID := s.PopInt()
 
@@ -664,6 +701,11 @@ func handleInvDelSlot(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_DELSLOT"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_DELSLOT: no inv for type %d", typeID)
@@ -690,9 +732,6 @@ func handleInvDelSlot(s *ScriptState) error {
 // Validator chain (NAI-131): InvTypeValid → ObjTypeValid → ObjStackValid
 // → protect/scope → dummyitem.
 func handleInvSetSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_SETSLOT"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	slot := s.PopInt()
@@ -725,6 +764,11 @@ func handleInvSetSlot(s *ScriptState) error {
 		return fmt.Errorf("INV_SETSLOT: dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_SETSLOT"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_SETSLOT: no inv for type %d", typeID)
@@ -741,9 +785,6 @@ func handleInvSetSlot(s *ScriptState) error {
 //
 // Validator chain (NAI-131): InvTypeValid → protect/scope.
 func handleInvClear(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_CLEAR"); err != nil {
-		return err
-	}
 	typeID := s.PopInt()
 
 	if err := checkInvType(s, typeID, "INV_CLEAR"); err != nil {
@@ -761,6 +802,11 @@ func handleInvClear(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_CLEAR"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_CLEAR: no inv for type %d", typeID)
@@ -784,9 +830,6 @@ func handleInvClear(s *ScriptState) error {
 // consulted). Pinned per ts_asymmetry_dual_pin.md (positive presence
 // + absence-pin in tests). Escalates if upstream TS fixes.
 func handleInvMoveItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_MOVEITEM"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	toTypeID := s.PopInt()
@@ -830,6 +873,11 @@ func handleInvMoveItem(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_MOVEITEM"); err != nil {
+		return err
+	}
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVEITEM: no inv for from-type %d", fromTypeID)
@@ -883,9 +931,6 @@ func dropOverflowToFloor(s *ScriptState, obj, overflow int, stackable bool) {
 //
 // DEVIATION-NAI-131-D1 applies (see handleInvMoveItem above).
 func handleInvMoveFromSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_MOVEFROMSLOT"); err != nil {
-		return err
-	}
 	fromSlot := s.PopInt()
 	toTypeID := s.PopInt()
 	fromTypeID := s.PopInt()
@@ -919,6 +964,11 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_MOVEFROMSLOT"); err != nil {
+		return err
+	}
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVEFROMSLOT: no inv for from-type %d", fromTypeID)
@@ -972,15 +1022,17 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 // inverted. Existing TestInvTransmitRegistersListener was hand-tuned
 // to the buggy order and is migrated here.
 func handleInvTransmit(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_TRANSMIT"); err != nil {
-		return err
-	}
 	com := s.PopInt()
 	invType := s.PopInt()
 	if err := checkInvType(s, invType, "INV_TRANSMIT"); err != nil {
 		return err
 	}
 	if err := checkNotNull(com, "INV_TRANSMIT"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_TRANSMIT"); err != nil {
 		return err
 	}
 	s.activePlayer().InvListenOnCom(invType, com, s.activePlayer().UID())
@@ -994,11 +1046,13 @@ func handleInvTransmit(s *ScriptState) error {
 // activePlayer.invStopListenOnCom(com). com is wrapped with NumberNotNull
 // (NAI-23 Bundle 4b).
 func handleInvStopTransmit(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_STOPTRANSMIT"); err != nil {
-		return err
-	}
 	com := s.PopInt()
 	if err := checkNotNull(com, "INV_STOPTRANSMIT"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_STOPTRANSMIT"); err != nil {
 		return err
 	}
 	s.activePlayer().InvStopListenOnCom(com)
@@ -1017,9 +1071,6 @@ func handleInvStopTransmit(s *ScriptState) error {
 // Validation order mirrors TS (InvOps.ts:657-659): uid → inv → com.
 // Closes S6u-SB1.
 func handleInvOtherTransmit(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INVOTHER_TRANSMIT"); err != nil {
-		return err
-	}
 	com := s.PopInt()
 	invType := s.PopInt()
 	uid := s.PopInt()
@@ -1030,6 +1081,11 @@ func handleInvOtherTransmit(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(com, "INVOTHER_TRANSMIT"); err != nil {
+		return err
+	}
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INVOTHER_TRANSMIT"); err != nil {
 		return err
 	}
 	s.activePlayer().InvListenOnCom(invType, com, uid)
@@ -1082,15 +1138,8 @@ func handleInvDropSlot(s *ScriptState) error {
 	}
 
 	// Protect gate: conditional on InvType protect + scope, slot-routed by
-	// intOperand (NAI-133 sibling). The active-player gate always uses
-	// slot-0 (TS InvOps.ts:213-260 references `state.activePlayer`
-	// throughout, never `_activePlayer2`); only the protect-flag check
-	// swaps between PtrProtectedActivePlayer (operand=0) and
-	// PtrProtectedActivePlayer2 (operand=1). Inline shape matches the
-	// other 12 INV-write opcodes (NAI-133 unification).
-	if err := requireActivePlayer(s, "INV_DROPSLOT"); err != nil {
-		return err
-	}
+	// intOperand (NAI-133 sibling). Inline shape matches the other 12
+	// INV-write opcodes (NAI-133 unification).
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared {
 		protectFlag, err := selectProtectedActivePlayerSlot(s, "INV_DROPSLOT")
 		if err != nil {
@@ -1099,6 +1148,10 @@ func handleInvDropSlot(s *ScriptState) error {
 		if s.Pointers&protectFlag == 0 {
 			return fmt.Errorf("INV_DROPSLOT: $inv requires protected access: %s", invType.DebugName)
 		}
+	}
+	// TS reads state.activePlayer next (InvOps.ts:224), after the gate.
+	if err := requireActivePlayer(s, "INV_DROPSLOT"); err != nil {
+		return err
 	}
 
 	if s.World == nil {
@@ -1201,9 +1254,6 @@ func handleInvDropSlot(s *ScriptState) error {
 // DEVIATION-NAI-131-D1: TS asymmetry — both protect/scope gates check
 // fromInvType.Scope, never toInvType.Scope. Pinned per ts_asymmetry_dual_pin.md.
 func handleInvMoveToSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_MOVETOSLOT"); err != nil {
-		return err
-	}
 	toSlot := s.PopInt()
 	fromSlot := s.PopInt()
 	toTypeID := s.PopInt()
@@ -1242,6 +1292,11 @@ func handleInvMoveToSlot(s *ScriptState) error {
 	}
 
 	// Order as in TS: from inventory, from slot, to inventory, to slot.
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_MOVETOSLOT"); err != nil {
+		return err
+	}
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVETOSLOT: no inv for from-type %d", fromTypeID)
@@ -1289,9 +1344,6 @@ func handleInvMoveToSlot(s *ScriptState) error {
 // Goscape preserves this — pop-without-validate is intentional;
 // absence-pinned via TestInvChangeSlot_ReplaceCountZeroAbsencePin.
 func handleInvChangeSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_CHANGESLOT"); err != nil {
-		return err
-	}
 	replaceCount := s.PopInt()
 	replace := s.PopInt()
 	find := s.PopInt()
@@ -1319,6 +1371,11 @@ func handleInvChangeSlot(s *ScriptState) error {
 		return err
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_CHANGESLOT"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, typeID)
 	if inv == nil {
 		return fmt.Errorf("INV_CHANGESLOT: no inv for type %d", typeID)
@@ -1352,9 +1409,6 @@ func handleInvChangeSlot(s *ScriptState) error {
 // DEVIATION-NAI-130-D2: defensive nil-World guard skips overflow drop
 // when s.World is unset (goscape defensive; TS uses static World import).
 func handleInvMoveItemCert(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_MOVEITEM_CERT"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	toTypeID := s.PopInt()
@@ -1396,6 +1450,11 @@ func handleInvMoveItemCert(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_MOVEITEM_CERT"); err != nil {
+		return err
+	}
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVEITEM_CERT: no inv for from-type %d", fromTypeID)
@@ -1440,9 +1499,6 @@ func handleInvMoveItemCert(s *ScriptState) error {
 // ObjTypeValid → ObjStackValid → from-protect/scope → to-protect/scope
 // (DEVIATION-NAI-131-D1: both gates evaluate fromInvType.Scope).
 func handleInvMoveItemUncert(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_MOVEITEM_UNCERT"); err != nil {
-		return err
-	}
 	count := s.PopInt()
 	obj := s.PopInt()
 	toTypeID := s.PopInt()
@@ -1484,6 +1540,11 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_MOVEITEM_UNCERT"); err != nil {
+		return err
+	}
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
 		return fmt.Errorf("INV_MOVEITEM_UNCERT: no inv for from-type %d", fromTypeID)
@@ -1526,9 +1587,6 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 //
 // DEVIATION-NAI-130-D2: defensive nil-World guard returns clean error.
 func handleInvDropItem(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_DROPITEM"); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	count := s.PopInt()
 	obj := s.PopInt()
@@ -1563,6 +1621,11 @@ func handleInvDropItem(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_DROPITEM"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, invID)
 	if inv == nil {
 		return fmt.Errorf("INV_DROPITEM: inv unresolved (id=%d)", invID)
@@ -1666,14 +1729,9 @@ func handleBothMoveInv(s *ScriptState) error {
 	}
 	secondary := operand == 1
 
-	// TS InvOps.ts:373 wraps in checkedHandler(ActivePlayer) unconditionally
-	// regardless of operand; the secondary player is validated by a runtime
-	// null-check (line 389) after slot selection, not by a wrapper that
-	// asserts the secondary binding.
-	if err := requireActivePlayer(s, "BOTH_MOVEINV"); err != nil {
-		return err
-	}
-
+	// At the 274 pin nothing checks a player before the pops (the
+	// checkedHandler(ActivePlayer) wrapper of earlier pins is gone): both
+	// players are null-checked after the inv types, InvOps.ts:386-391.
 	to := s.PopInt()
 	from := s.PopInt()
 
@@ -1926,9 +1984,6 @@ func wealthItemsToStacks(items []WealthItem) []*eventspb.ItemStack {
 // DEVIATION-NAI-130-D2 sibling: defensive nil-World guard returns clean
 // error rather than nil-deref, matching handleInvDropItem.
 func handleInvDropItemDelayed(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_DROPITEM_DELAYED"); err != nil {
-		return err
-	}
 	delay := s.PopInt()
 	duration := s.PopInt()
 	count := s.PopInt()
@@ -1967,6 +2022,11 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 		return fmt.Errorf("INV_DROPITEM_DELAYED: $inv requires protected access: %s", invType.DebugName)
 	}
 
+	// TS reads state.activePlayer here; its getter is what throws on a null
+	// player, so every check above comes first.
+	if err := requireActivePlayer(s, "INV_DROPITEM_DELAYED"); err != nil {
+		return err
+	}
 	inv := resolveInv(s, invID)
 	if inv == nil {
 		return fmt.Errorf("INV_DROPITEM_DELAYED: inv unresolved (id=%d)", invID)
@@ -2075,9 +2135,6 @@ func handleInvDebugName(s *ScriptState) error {
 // tradeables go to toPlayer (244 dropped untradeables entirely).
 // Mirrors TS InvOps.ts:672-722 @2e3bcf43.
 func handleBothDropSlot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BOTH_DROPSLOT"); err != nil {
-		return err
-	}
 	if s.Configs == nil {
 		return fmt.Errorf("BOTH_DROPSLOT: no configs")
 	}
@@ -2237,9 +2294,6 @@ func handleBothDropSlot(s *ScriptState) error {
 // Wealth log accumulates ALL items (including untradeables) before the
 // tradeable fork — matches TS InvOps.ts:752-765.
 func handleInvDropAll(s *ScriptState) error {
-	if err := requireActivePlayer(s, "INV_DROPALL"); err != nil {
-		return err
-	}
 	if s.Configs == nil {
 		return fmt.Errorf("INV_DROPALL: no configs")
 	}
@@ -2279,6 +2333,10 @@ func handleInvDropAll(s *ScriptState) error {
 		}
 	}
 
+	// TS reads state.activePlayer here (InvOps.ts:735), after the gate.
+	if err := requireActivePlayer(s, "INV_DROPALL"); err != nil {
+		return err
+	}
 	if s.Inv == nil {
 		return nil
 	}
