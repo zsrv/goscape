@@ -1152,23 +1152,28 @@ func (tc *TypeChecker) visitCoordLiteral(cl *ast.CoordLiteral) {
 	cl.Type = typ.PrimitiveCoord
 }
 
-// visitBooleanLiteral mirrors TS visitBooleanLiteral (L1104-1118).
-// TS reads hint from booleanLiteral.type (not .typeHint) — this is a TS
-// quirk where the type field is populated before the visitor runs. In
-// goscape the hint is always in .TypeHint; .Type is only set by visitors.
+// visitBooleanLiteral mirrors TS visitBooleanLiteral (L1104-1118):
 //
-// NAI-206-D-BOOL-HINT-FIELD: TS L1111 reads `booleanLiteral.type` (the
-// type field) as the hint; goscape reads TypeHint (the intended hint
-// field). Semantics are identical: the AstBuilder sets neither field, so
-// both are nil in normal use; the only difference surfaces in tests that
-// manually set one field or the other.
+//	const hint = booleanLiteral.type;
+//	if (hint == PrimitiveType.STRING) booleanLiteral.type = PrimitiveType.STRING;
+//	else booleanLiteral.type = PrimitiveType.BOOLEAN;
+//
+// It reads the literal's own type, not its type hint, and nothing gives a
+// boolean literal a type before its visit: `true` and `false` are booleans
+// whatever is wanted. Under a string hint that is a type mismatch — RUN
+// against @lostcityrs/runescript 0.9.6: `mes(true)`, `def_string $s = true`,
+// `$s = true`, `return(true)` from a string proc, `~u(true)` for a string
+// parameter and `"<true>"` are all "Type mismatch: 'boolean' was given but
+// 'string' was expected." goscape read the hint instead (the retired
+// NAI-206-D-BOOL-HINT-FIELD called the two "identical") and compiled each of
+// them to the string "true".
 func (tc *TypeChecker) visitBooleanLiteral(bl *ast.BooleanLiteral) {
 	if tc.features.DisableBooleans {
 		diagnostics.ReportErrorAt(tc.diagnostics, bl, diagnostics.MessageFeatureDisabledBoolean)
 		bl.Type = typ.MetaError
 		return
 	}
-	if asType(bl.TypeHint) == typ.PrimitiveString {
+	if asType(bl.Type) == typ.PrimitiveString {
 		bl.Type = typ.PrimitiveString
 		return
 	}
