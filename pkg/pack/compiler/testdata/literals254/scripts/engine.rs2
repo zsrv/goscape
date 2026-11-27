@@ -1,0 +1,9 @@
+// the commands the literal fixture's sources name, as the 254 content declares them
+[command,map_clock]()(int)
+[command,coord]()(coord)
+[command,mes](string $text)
+[command,stat](stat $stat)(int)
+[command,inv_add](inv $inv, namedobj $obj, int $count)
+[command,enum] // (type $input, type $output, enum $enum, dynamic $key)(dynamic)
+[command,tostring](int $int0)(string)
+[command,compare](string $text1, string $text2)(int)
