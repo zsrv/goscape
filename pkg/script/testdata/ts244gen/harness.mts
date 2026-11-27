@@ -601,12 +601,15 @@ export class Suite {
     write(dir: string, file: string, doc: string[]) {
         const miss = this.missing();
         if (miss.length) throw new Error(`${this.title}: no cases for ${miss.join(', ')}`);
+        // the types of the bound npc / loc / obj are always declared (0 when not)
+        const fixed: Record<string, number> = { FIXNPC: FIX.npcType, FIXLOC: FIX.locType, FIXOBJ: FIX.objType };
+        const used = usedTokens(this.lines);
         const out = [
             ...doc.map(d => '# ' + d),
-            ...Object.keys(TOK)
+            ...Object.keys({ ...TOK, ...fixed })
                 .sort()
-                .filter(k => usedTokens(this.lines).has(k))
-                .map(k => `#tok ${k} ${TOK[k]}`),
+                .filter(k => used.has(k) || fixed[k])
+                .map(k => `#tok ${k} ${fixed[k] ?? TOK[k]}`),
             ...header,
             ...this.lines
         ];
@@ -664,8 +667,11 @@ export function init() {
     World.reload();
     // every call starts from an empty world at tick 100 on a members, non-production node
     onWorldReset(() => {
-        W.players.reset();
-        W.npcs.reset();
+        // not EntityList.reset(): that sets the array's length to 0, after which `count`
+        // (length - free.size, EntityList.ts:50-52) answers 0 for good
+        for (const list of [W.players, W.npcs]) {
+            for (let id = 0; id < list.ids.length; id++) if (list.ids[id] !== -1) list.remove(id);
+        }
         W.gameMap.zonemap.zones.clear();
         W.gameMap.zonemap.grids.clear();
         World.currentTick = 100;

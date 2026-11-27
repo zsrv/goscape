@@ -2,6 +2,7 @@
 import { init } from './harness.mts';
 import * as pure from './pure.mts';
 import { coreOps } from './core.mts';
+import { serverOps } from './server.mts';
 
 const dir = process.argv[2];
 const only = process.argv[3];
@@ -14,7 +15,8 @@ const suites: Record<string, (d: string) => void> = {
     enum: pure.enumOps,
     config: pure.configOps,
     db: pure.dbOps,
-    core: coreOps
+    core: coreOps,
+    server: serverOps
 };
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);
