@@ -1,0 +1,2073 @@
+# One line per call of a real command handler of Engine-TS e1dea19f (the
+# rev-225 pin), RUN under bun on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# ServerOps.ts. World.currentTick is 100 unless prep tick=N says otherwise;
+# members=0 runs the call on a free world, production=1 on a live one.
+# prep terrain allocates the nine zones around the first player on levels 0
+# and 1 as open ground, then: blocked floor at x+3, z-2..z+2; a loc blocking
+# walk and projectiles at (x-2, z+3); roof over (x+1, z+1) and (x+2, z+1);
+# the zones west of x+8 free-to-play; the zone of (x, z) multiway. Without
+# it no zone is allocated at all. prep world puts the bound players and npcs
+# into their zones and the npcs into the npc list. prep locs puts the
+# "#cfg fixloc" locs into their zones. Math.random() is fixed at 0.5
+# (MAP_FINDSQUARE).
+#tok C 52432000
+#tok C1 320867456
+#tok C3 857738368
+#tok CBEHIND 52513920
+#tok CE 52595845
+#tok CFAR 54070500
+#tok CLOC 52399235
+#tok CMAX 2147483647
+#tok CNE 52464770
+#tok CROOF 52448385
+#tok CW 52268155
+#tok CWALL 52481152
+#tok L_0_0_0 52432000
+#tok L_1_m4_0 52448380
+#tok L_4_4_0 52497540
+#tok L_4_4_1 320932996
+#tok L_5_6_0 52513926
+#tok L_5_7_0 52513927
+#tok L_6_4_0 52530308
+#tok L_6_m1_0 52530303
+#tok L_m3_1_0 52382849
+#tok L_m3_m6_0 52382842
+#tok L_m4_m5_0 52366459
+#tok L_m6_m4_0 52333692
+#tok L_m6_m6_0 52333690
+#tok N -1
+#tok NUID1 1
+#tok NUID2 2
+#tok NUIDTYPE 5046273
+#tok NUIDX 99
+#tok SEQ 0
+#tok SEQCOUNT 1027
+#tok SPOT 3
+#tok SPOTCOUNT 244
+#tok UID1 2049
+#tok UID2 4098
+#tok UIDHASH 10241
+#tok UIDX 18441
+#tok X 99999
+#cfg seq {"id":0,"debugname":"swarm_walk","duration":14}
+#cfg spotanim {"id":3,"debugname":"acidbreath_attack"}
+#cfg npc {"id":0,"name":"Hans","debugname":"hans","desc":"Servant of the Duke of Lumbridge.","category":-1,"size":1,"vislevel":0,"op":["Talk-to",null,null,null,null],"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}
+#cfg loc {"id":54,"name":"Stairs","debugname":"tunnelstairs","desc":"It's a flight of stairs.","category":-1,"width":2,"length":3,"op":["Climb-up",null,null,null,null],"active":1,"params":[]}
+#cfg loc {"id":0,"name":"Crate","debugname":"mcannoncrate","desc":"I wonder what's inside.","category":-1,"width":1,"length":1,"op":["Search",null,null,null,null],"active":1,"params":[]}
+#cfg loc {"id":83,"name":null,"debugname":"inviswall","desc":null,"category":-1,"width":1,"length":1,"op":null,"active":0,"params":[]}
+#cfg fixloc {"name":"big","x":3204,"z":3204,"level":0,"type":54,"shape":10,"angle":0,"width":2,"length":3,"active":true}
+#cfg fixloc {"name":"bigturned","x":3194,"z":3194,"level":0,"type":54,"shape":10,"angle":1,"width":2,"length":3,"active":true}
+#cfg fixloc {"name":"removed","x":3201,"z":3196,"level":0,"type":0,"shape":10,"angle":0,"width":1,"length":1,"active":false}
+#cfg fixloc {"name":"removedwall","x":3197,"z":3201,"level":0,"type":0,"shape":0,"angle":0,"width":1,"length":1,"active":false}
+#cfg fixloc {"name":"passive","x":3206,"z":3199,"level":0,"type":83,"shape":10,"angle":0,"width":1,"length":1,"active":true}
+MAP_CLOCK	0	-			[]	ok	100	[]		
+MAP_CLOCK	0	-	tick=0		[]	ok	0	[]		
+MAP_CLOCK	0	-	tick=123456		[]	ok	123456	[]		
+MAP_MEMBERS	0	-			[]	ok	1	[]		
+MAP_MEMBERS	0	-	members=0		[]	ok	0	[]		
+MAP_LIVE	0	-			[]	ok	0	[]		
+MAP_LIVE	0	-	production=1		[]	ok	1	[]		
+PLAYERCOUNT	0	-			[]	ok	0	[]		
+PLAYERCOUNT	0	p			[]	ok	1	[]		
+PLAYERCOUNT	0	pq			[]	ok	2	[]		
+DISTANCE	0	-		C,CE	[]	ok	10	[]		
+DISTANCE	0	-		C,C	[]	ok	0	[]		
+DISTANCE	0	-		C,C1	[]	ok	0	[]		
+DISTANCE	0	-		C,CNE	[]	ok	2	[]		
+DISTANCE	0	-		C,CW	[]	ok	10	[]		
+DISTANCE	0	-		C,CROOF	[]	ok	1	[]		
+DISTANCE	0	-		C,CWALL	[]	ok	3	[]		
+DISTANCE	0	-		C,CBEHIND	[]	ok	5	[]		
+DISTANCE	0	-		C,CLOC	[]	ok	3	[]		
+DISTANCE	0	-		C,CFAR	[]	ok	100	[]		
+DISTANCE	0	-		C,CMAX	[]	ok	13183	[]		
+DISTANCE	0	-		C,C3	[]	ok	0	[]		
+DISTANCE	0	-		C,0	[]	ok	3200	[]		
+DISTANCE	0	-		C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		C,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		C1,C	[]	ok	0	[]		
+DISTANCE	0	-		C1,C1	[]	ok	0	[]		
+DISTANCE	0	-		C1,CE	[]	ok	10	[]		
+DISTANCE	0	-		C1,CNE	[]	ok	2	[]		
+DISTANCE	0	-		C1,CW	[]	ok	10	[]		
+DISTANCE	0	-		C1,CROOF	[]	ok	1	[]		
+DISTANCE	0	-		C1,CWALL	[]	ok	3	[]		
+DISTANCE	0	-		C1,CBEHIND	[]	ok	5	[]		
+DISTANCE	0	-		C1,CLOC	[]	ok	3	[]		
+DISTANCE	0	-		C1,CFAR	[]	ok	100	[]		
+DISTANCE	0	-		C1,CMAX	[]	ok	13183	[]		
+DISTANCE	0	-		C1,C3	[]	ok	0	[]		
+DISTANCE	0	-		C1,0	[]	ok	3200	[]		
+DISTANCE	0	-		C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		C1,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CE,C	[]	ok	10	[]		
+DISTANCE	0	-		CE,C1	[]	ok	10	[]		
+DISTANCE	0	-		CE,CE	[]	ok	0	[]		
+DISTANCE	0	-		CE,CNE	[]	ok	8	[]		
+DISTANCE	0	-		CE,CW	[]	ok	20	[]		
+DISTANCE	0	-		CE,CROOF	[]	ok	9	[]		
+DISTANCE	0	-		CE,CWALL	[]	ok	7	[]		
+DISTANCE	0	-		CE,CBEHIND	[]	ok	5	[]		
+DISTANCE	0	-		CE,CLOC	[]	ok	12	[]		
+DISTANCE	0	-		CE,CFAR	[]	ok	95	[]		
+DISTANCE	0	-		CE,CMAX	[]	ok	13178	[]		
+DISTANCE	0	-		CE,C3	[]	ok	10	[]		
+DISTANCE	0	-		CE,0	[]	ok	3210	[]		
+DISTANCE	0	-		CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CE,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CNE,C	[]	ok	2	[]		
+DISTANCE	0	-		CNE,C1	[]	ok	2	[]		
+DISTANCE	0	-		CNE,CE	[]	ok	8	[]		
+DISTANCE	0	-		CNE,CNE	[]	ok	0	[]		
+DISTANCE	0	-		CNE,CW	[]	ok	12	[]		
+DISTANCE	0	-		CNE,CROOF	[]	ok	1	[]		
+DISTANCE	0	-		CNE,CWALL	[]	ok	2	[]		
+DISTANCE	0	-		CNE,CBEHIND	[]	ok	3	[]		
+DISTANCE	0	-		CNE,CLOC	[]	ok	4	[]		
+DISTANCE	0	-		CNE,CFAR	[]	ok	98	[]		
+DISTANCE	0	-		CNE,CMAX	[]	ok	13181	[]		
+DISTANCE	0	-		CNE,C3	[]	ok	2	[]		
+DISTANCE	0	-		CNE,0	[]	ok	3202	[]		
+DISTANCE	0	-		CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CNE,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CW,C	[]	ok	10	[]		
+DISTANCE	0	-		CW,C1	[]	ok	10	[]		
+DISTANCE	0	-		CW,CE	[]	ok	20	[]		
+DISTANCE	0	-		CW,CNE	[]	ok	12	[]		
+DISTANCE	0	-		CW,CW	[]	ok	0	[]		
+DISTANCE	0	-		CW,CROOF	[]	ok	11	[]		
+DISTANCE	0	-		CW,CWALL	[]	ok	13	[]		
+DISTANCE	0	-		CW,CBEHIND	[]	ok	15	[]		
+DISTANCE	0	-		CW,CLOC	[]	ok	8	[]		
+DISTANCE	0	-		CW,CFAR	[]	ok	110	[]		
+DISTANCE	0	-		CW,CMAX	[]	ok	13193	[]		
+DISTANCE	0	-		CW,C3	[]	ok	10	[]		
+DISTANCE	0	-		CW,0	[]	ok	3195	[]		
+DISTANCE	0	-		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CW,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CROOF,C	[]	ok	1	[]		
+DISTANCE	0	-		CROOF,C1	[]	ok	1	[]		
+DISTANCE	0	-		CROOF,CE	[]	ok	9	[]		
+DISTANCE	0	-		CROOF,CNE	[]	ok	1	[]		
+DISTANCE	0	-		CROOF,CW	[]	ok	11	[]		
+DISTANCE	0	-		CROOF,CROOF	[]	ok	0	[]		
+DISTANCE	0	-		CROOF,CWALL	[]	ok	2	[]		
+DISTANCE	0	-		CROOF,CBEHIND	[]	ok	4	[]		
+DISTANCE	0	-		CROOF,CLOC	[]	ok	3	[]		
+DISTANCE	0	-		CROOF,CFAR	[]	ok	99	[]		
+DISTANCE	0	-		CROOF,CMAX	[]	ok	13182	[]		
+DISTANCE	0	-		CROOF,C3	[]	ok	1	[]		
+DISTANCE	0	-		CROOF,0	[]	ok	3201	[]		
+DISTANCE	0	-		CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CROOF,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CWALL,C	[]	ok	3	[]		
+DISTANCE	0	-		CWALL,C1	[]	ok	3	[]		
+DISTANCE	0	-		CWALL,CE	[]	ok	7	[]		
+DISTANCE	0	-		CWALL,CNE	[]	ok	2	[]		
+DISTANCE	0	-		CWALL,CW	[]	ok	13	[]		
+DISTANCE	0	-		CWALL,CROOF	[]	ok	2	[]		
+DISTANCE	0	-		CWALL,CWALL	[]	ok	0	[]		
+DISTANCE	0	-		CWALL,CBEHIND	[]	ok	2	[]		
+DISTANCE	0	-		CWALL,CLOC	[]	ok	5	[]		
+DISTANCE	0	-		CWALL,CFAR	[]	ok	100	[]		
+DISTANCE	0	-		CWALL,CMAX	[]	ok	13183	[]		
+DISTANCE	0	-		CWALL,C3	[]	ok	3	[]		
+DISTANCE	0	-		CWALL,0	[]	ok	3203	[]		
+DISTANCE	0	-		CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CWALL,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CBEHIND,C	[]	ok	5	[]		
+DISTANCE	0	-		CBEHIND,C1	[]	ok	5	[]		
+DISTANCE	0	-		CBEHIND,CE	[]	ok	5	[]		
+DISTANCE	0	-		CBEHIND,CNE	[]	ok	3	[]		
+DISTANCE	0	-		CBEHIND,CW	[]	ok	15	[]		
+DISTANCE	0	-		CBEHIND,CROOF	[]	ok	4	[]		
+DISTANCE	0	-		CBEHIND,CWALL	[]	ok	2	[]		
+DISTANCE	0	-		CBEHIND,CBEHIND	[]	ok	0	[]		
+DISTANCE	0	-		CBEHIND,CLOC	[]	ok	7	[]		
+DISTANCE	0	-		CBEHIND,CFAR	[]	ok	100	[]		
+DISTANCE	0	-		CBEHIND,CMAX	[]	ok	13183	[]		
+DISTANCE	0	-		CBEHIND,C3	[]	ok	5	[]		
+DISTANCE	0	-		CBEHIND,0	[]	ok	3205	[]		
+DISTANCE	0	-		CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CBEHIND,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CLOC,C	[]	ok	3	[]		
+DISTANCE	0	-		CLOC,C1	[]	ok	3	[]		
+DISTANCE	0	-		CLOC,CE	[]	ok	12	[]		
+DISTANCE	0	-		CLOC,CNE	[]	ok	4	[]		
+DISTANCE	0	-		CLOC,CW	[]	ok	8	[]		
+DISTANCE	0	-		CLOC,CROOF	[]	ok	3	[]		
+DISTANCE	0	-		CLOC,CWALL	[]	ok	5	[]		
+DISTANCE	0	-		CLOC,CBEHIND	[]	ok	7	[]		
+DISTANCE	0	-		CLOC,CLOC	[]	ok	0	[]		
+DISTANCE	0	-		CLOC,CFAR	[]	ok	102	[]		
+DISTANCE	0	-		CLOC,CMAX	[]	ok	13185	[]		
+DISTANCE	0	-		CLOC,C3	[]	ok	3	[]		
+DISTANCE	0	-		CLOC,0	[]	ok	3203	[]		
+DISTANCE	0	-		CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CLOC,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CFAR,C	[]	ok	100	[]		
+DISTANCE	0	-		CFAR,C1	[]	ok	100	[]		
+DISTANCE	0	-		CFAR,CE	[]	ok	95	[]		
+DISTANCE	0	-		CFAR,CNE	[]	ok	98	[]		
+DISTANCE	0	-		CFAR,CW	[]	ok	110	[]		
+DISTANCE	0	-		CFAR,CROOF	[]	ok	99	[]		
+DISTANCE	0	-		CFAR,CWALL	[]	ok	100	[]		
+DISTANCE	0	-		CFAR,CBEHIND	[]	ok	100	[]		
+DISTANCE	0	-		CFAR,CLOC	[]	ok	102	[]		
+DISTANCE	0	-		CFAR,CFAR	[]	ok	0	[]		
+DISTANCE	0	-		CFAR,CMAX	[]	ok	13083	[]		
+DISTANCE	0	-		CFAR,C3	[]	ok	100	[]		
+DISTANCE	0	-		CFAR,0	[]	ok	3300	[]		
+DISTANCE	0	-		CFAR,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CFAR,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		CMAX,C	[]	ok	13183	[]		
+DISTANCE	0	-		CMAX,C1	[]	ok	13183	[]		
+DISTANCE	0	-		CMAX,CE	[]	ok	13178	[]		
+DISTANCE	0	-		CMAX,CNE	[]	ok	13181	[]		
+DISTANCE	0	-		CMAX,CW	[]	ok	13193	[]		
+DISTANCE	0	-		CMAX,CROOF	[]	ok	13182	[]		
+DISTANCE	0	-		CMAX,CWALL	[]	ok	13183	[]		
+DISTANCE	0	-		CMAX,CBEHIND	[]	ok	13183	[]		
+DISTANCE	0	-		CMAX,CLOC	[]	ok	13185	[]		
+DISTANCE	0	-		CMAX,CFAR	[]	ok	13083	[]		
+DISTANCE	0	-		CMAX,CMAX	[]	ok	0	[]		
+DISTANCE	0	-		CMAX,C3	[]	ok	13183	[]		
+DISTANCE	0	-		CMAX,0	[]	ok	16383	[]		
+DISTANCE	0	-		CMAX,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		CMAX,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		C3,C	[]	ok	0	[]		
+DISTANCE	0	-		C3,C1	[]	ok	0	[]		
+DISTANCE	0	-		C3,CE	[]	ok	10	[]		
+DISTANCE	0	-		C3,CNE	[]	ok	2	[]		
+DISTANCE	0	-		C3,CW	[]	ok	10	[]		
+DISTANCE	0	-		C3,CROOF	[]	ok	1	[]		
+DISTANCE	0	-		C3,CWALL	[]	ok	3	[]		
+DISTANCE	0	-		C3,CBEHIND	[]	ok	5	[]		
+DISTANCE	0	-		C3,CLOC	[]	ok	3	[]		
+DISTANCE	0	-		C3,CFAR	[]	ok	100	[]		
+DISTANCE	0	-		C3,CMAX	[]	ok	13183	[]		
+DISTANCE	0	-		C3,C3	[]	ok	0	[]		
+DISTANCE	0	-		C3,0	[]	ok	3200	[]		
+DISTANCE	0	-		C3,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		C3,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		0,C	[]	ok	3200	[]		
+DISTANCE	0	-		0,C1	[]	ok	3200	[]		
+DISTANCE	0	-		0,CE	[]	ok	3210	[]		
+DISTANCE	0	-		0,CNE	[]	ok	3202	[]		
+DISTANCE	0	-		0,CW	[]	ok	3195	[]		
+DISTANCE	0	-		0,CROOF	[]	ok	3201	[]		
+DISTANCE	0	-		0,CWALL	[]	ok	3203	[]		
+DISTANCE	0	-		0,CBEHIND	[]	ok	3205	[]		
+DISTANCE	0	-		0,CLOC	[]	ok	3203	[]		
+DISTANCE	0	-		0,CFAR	[]	ok	3300	[]		
+DISTANCE	0	-		0,CMAX	[]	ok	16383	[]		
+DISTANCE	0	-		0,C3	[]	ok	3200	[]		
+DISTANCE	0	-		0,0	[]	ok	0	[]		
+DISTANCE	0	-		0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		0,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CFAR	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,CMAX	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,C3	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		N,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+DISTANCE	0	-		-2147483648,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CFAR	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,CMAX	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,C3	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+DISTANCE	0	-		-2147483648,-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+LINEOFWALK	0	-		C,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		C,C	[]	ok	1	[]		
+LINEOFWALK	0	-		C,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		C,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		C,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		C,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		C,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		C,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		C,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		C,0	[]	ok	1	[]		
+LINEOFWALK	0	-		C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		C1,C	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,C1	[]	ok	1	[]		
+LINEOFWALK	0	-		C1,CE	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CW	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,0	[]	ok	0	[]		
+LINEOFWALK	0	-		C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CE,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CE,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CNE,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CNE,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CW,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CW,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CROOF,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CROOF,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CWALL,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CWALL,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CBEHIND,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CBEHIND,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		CLOC,C	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		CLOC,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,0	[]	ok	1	[]		
+LINEOFWALK	0	-		CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		0,C	[]	ok	1	[]		
+LINEOFWALK	0	-		0,C1	[]	ok	0	[]		
+LINEOFWALK	0	-		0,CE	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CW	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-		0,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-		0,0	[]	ok	1	[]		
+LINEOFWALK	0	-		0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-		N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	C,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	C1,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,C1	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	C1,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CE,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,CE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CE,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CNE,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CNE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CNE,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CNE,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CNE,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CNE,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CNE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CNE,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CNE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CNE,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CW,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CW,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CW,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CW,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CW,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CW,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CW,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CW,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CW,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CW,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CROOF,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CROOF,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CROOF,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CROOF,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CROOF,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CROOF,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CROOF,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CROOF,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CROOF,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CROOF,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CWALL,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CWALL,CE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CWALL,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CWALL,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CBEHIND,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	CLOC,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CLOC,CE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	CLOC,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	0,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	0,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	0,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	0,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	0,CW	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	0,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	0,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	0,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	0,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain	0,0	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	C,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	C,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	C,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	C,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	C1,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,C1	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CE,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CNE,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CW,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CW,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CROOF,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CWALL,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CWALL	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CBEHIND,C	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	CLOC,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,CLOC	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	0,C	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	0,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,CNE	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	0,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,CROOF	[]	ok	1	[]		
+LINEOFWALK	0	-	terrain members=0	0,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,0	[]	ok	0	[]		
+LINEOFWALK	0	-	terrain members=0	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	terrain members=0	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	C,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	C1,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CE,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CNE,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CW,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CROOF,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CWALL,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CBEHIND,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	CLOC,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	0,C	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,C1	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CNE	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CW	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CROOF	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CWALL	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CBEHIND	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,CLOC	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,0	[]	ok	0	[]		
+LINEOFWALK	0	-	members=0	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFWALK	0	-	members=0	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		C,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		C1,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,C1	[]	ok	1	[]		
+LINEOFSIGHT	0	-		C1,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-		C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CE,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CNE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CNE,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CW,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CW,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CROOF,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CROOF,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CWALL,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CWALL,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CBEHIND,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CBEHIND,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		CLOC,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		CLOC,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		0,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-		0,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-		0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-		N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	C,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	C1,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,C1	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	C1,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CE,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CNE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CW,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CW,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CROOF,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CWALL,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CBEHIND,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	CLOC,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	0,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain	0,CE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CW	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,0	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	C,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	C1,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,C1	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CNE,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CW,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CROOF,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CWALL,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	CLOC,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	0,C	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CNE	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CROOF	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CWALL	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CBEHIND	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,CLOC	[]	ok	1	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	terrain members=0	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	terrain members=0	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	C,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	C1,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	C1,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CE,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CNE,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CNE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CW,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CROOF,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CROOF,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CWALL,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CWALL,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CBEHIND,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CBEHIND,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	CLOC,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	CLOC,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	0,C	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,C1	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CNE	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CW	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CROOF	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CWALL	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CBEHIND	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,CLOC	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,0	[]	ok	0	[]		
+LINEOFSIGHT	0	-	members=0	0,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,C1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CNE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CW	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CROOF	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CWALL	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CBEHIND	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,CLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LINEOFSIGHT	0	-	members=0	N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INZONE	0	-		C,CE,CNE	[]	ok	1	[]		
+INZONE	0	-		CW,CE,C	[]	ok	1	[]		
+INZONE	0	-		CW,CE,C1	[]	ok	0	[]		
+INZONE	0	-		C,CE,CW	[]	ok	0	[]		
+INZONE	0	-		C,C,C	[]	ok	1	[]		
+INZONE	0	-		C,C1,C	[]	ok	1	[]		
+INZONE	0	-		C1,C,C	[]	ok	0	[]		
+INZONE	0	-		C,C3,C1	[]	ok	1	[]		
+INZONE	0	-		CE,C,C	[]	ok	0	[]		
+INZONE	0	-		CW,CE,CFAR	[]	ok	0	[]		
+INZONE	0	-		N,CE,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INZONE	0	-		C,N,C	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INZONE	0	-		C,CE,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INZONE	0	-		N,N,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INZONE	0	-		0,CMAX,C	[]	ok	1	[]		
+INZONE	0	-		0,0,0	[]	ok	1	[]		
+INZONE	0	-		CW,CE,CE	[]	ok	1	[]		
+INZONE	0	-		CW,CE,CW	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	-		CW,CE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		C,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		C,CNE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	-		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	-		C,CFAR	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-		0,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		CW,CE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		C,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		C,CNE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	p		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	p		C,CFAR	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p		0,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		CW,CE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		C,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		C,CNE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	pq		CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	pq		C,CFAR	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq		0,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	CW,CE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	C,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	C,CNE	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	-	world	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	-	world	C,CFAR	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	-	world	0,C	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p	world	CW,CE	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	p	world	C,C	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	p	world	CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p	world	C,CNE	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	p	world	C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	p	world	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	p	world	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	p	world	C,CFAR	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	p	world	0,C	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	pq	world	CW,CE	[]	ok	2	[]		
+MAP_PLAYERCOUNT	0	pq	world	C,C	[]	ok	1	[]		
+MAP_PLAYERCOUNT	0	pq	world	CE,CW	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq	world	C,CNE	[]	ok	2	[]		
+MAP_PLAYERCOUNT	0	pq	world	C1,C1	[]	ok	0	[]		
+MAP_PLAYERCOUNT	0	pq	world	N,CE	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	pq	world	CW,N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_PLAYERCOUNT	0	pq	world	C,CFAR	[]	ok	2	[]		
+MAP_PLAYERCOUNT	0	pq	world	0,C	[]	ok	1	[]		
+COORDX	0	-		C	[]	ok	3200	[]		
+COORDX	0	-		C1	[]	ok	3200	[]		
+COORDX	0	-		CE	[]	ok	3210	[]		
+COORDX	0	-		CNE	[]	ok	3202	[]		
+COORDX	0	-		CW	[]	ok	3190	[]		
+COORDX	0	-		CROOF	[]	ok	3201	[]		
+COORDX	0	-		CWALL	[]	ok	3203	[]		
+COORDX	0	-		CBEHIND	[]	ok	3205	[]		
+COORDX	0	-		CLOC	[]	ok	3198	[]		
+COORDX	0	-		CFAR	[]	ok	3300	[]		
+COORDX	0	-		CMAX	[]	ok	16383	[]		
+COORDX	0	-		C3	[]	ok	3200	[]		
+COORDX	0	-		0	[]	ok	0	[]		
+COORDX	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+COORDX	0	-		-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+COORDY	0	-		C	[]	ok	0	[]		
+COORDY	0	-		C1	[]	ok	1	[]		
+COORDY	0	-		CE	[]	ok	0	[]		
+COORDY	0	-		CNE	[]	ok	0	[]		
+COORDY	0	-		CW	[]	ok	0	[]		
+COORDY	0	-		CROOF	[]	ok	0	[]		
+COORDY	0	-		CWALL	[]	ok	0	[]		
+COORDY	0	-		CBEHIND	[]	ok	0	[]		
+COORDY	0	-		CLOC	[]	ok	0	[]		
+COORDY	0	-		CFAR	[]	ok	0	[]		
+COORDY	0	-		CMAX	[]	ok	3	[]		
+COORDY	0	-		C3	[]	ok	3	[]		
+COORDY	0	-		0	[]	ok	0	[]		
+COORDY	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+COORDY	0	-		-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+COORDZ	0	-		C	[]	ok	3200	[]		
+COORDZ	0	-		C1	[]	ok	3200	[]		
+COORDZ	0	-		CE	[]	ok	3205	[]		
+COORDZ	0	-		CNE	[]	ok	3202	[]		
+COORDZ	0	-		CW	[]	ok	3195	[]		
+COORDZ	0	-		CROOF	[]	ok	3201	[]		
+COORDZ	0	-		CWALL	[]	ok	3200	[]		
+COORDZ	0	-		CBEHIND	[]	ok	3200	[]		
+COORDZ	0	-		CLOC	[]	ok	3203	[]		
+COORDZ	0	-		CFAR	[]	ok	3300	[]		
+COORDZ	0	-		CMAX	[]	ok	16383	[]		
+COORDZ	0	-		C3	[]	ok	3200	[]		
+COORDZ	0	-		0	[]	ok	0	[]		
+COORDZ	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+COORDZ	0	-		-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MOVECOORD	0	-		C,1,0,0	[]	ok	52448384	[]		
+MOVECOORD	0	-		C,0,0,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C,0,1,0	[]	ok	320867456	[]		
+MOVECOORD	0	-		C,0,0,1	[]	ok	52432001	[]		
+MOVECOORD	0	-		C,-1,-1,-1	[]	ok	857721983	[]		
+MOVECOORD	0	-		C,20000,0,0	[]	ok	111676544	[]		
+MOVECOORD	0	-		C,0,0,20000	[]	ok	52435616	[]		
+MOVECOORD	0	-		C,0,4,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C,0,-1,0	[]	ok	857738368	[]		
+MOVECOORD	0	-		C,-5000,0,-5000	[]	ok	238958840	[]		
+MOVECOORD	0	-		C,16384,0,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C,0,3,0	[]	ok	857738368	[]		
+MOVECOORD	0	-		C1,0,0,0	[]	ok	320867456	[]		
+MOVECOORD	0	-		C1,1,0,0	[]	ok	320883840	[]		
+MOVECOORD	0	-		C1,0,1,0	[]	ok	589302912	[]		
+MOVECOORD	0	-		C1,0,0,1	[]	ok	320867457	[]		
+MOVECOORD	0	-		C1,-1,-1,-1	[]	ok	52415615	[]		
+MOVECOORD	0	-		C1,20000,0,0	[]	ok	380112000	[]		
+MOVECOORD	0	-		C1,0,0,20000	[]	ok	320871072	[]		
+MOVECOORD	0	-		C1,0,4,0	[]	ok	320867456	[]		
+MOVECOORD	0	-		C1,0,-1,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C1,-5000,0,-5000	[]	ok	507394296	[]		
+MOVECOORD	0	-		C1,16384,0,0	[]	ok	320867456	[]		
+MOVECOORD	0	-		C1,0,3,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C3,0,0,0	[]	ok	857738368	[]		
+MOVECOORD	0	-		C3,1,0,0	[]	ok	857754752	[]		
+MOVECOORD	0	-		C3,0,1,0	[]	ok	52432000	[]		
+MOVECOORD	0	-		C3,0,0,1	[]	ok	857738369	[]		
+MOVECOORD	0	-		C3,-1,-1,-1	[]	ok	589286527	[]		
+MOVECOORD	0	-		C3,20000,0,0	[]	ok	916982912	[]		
+MOVECOORD	0	-		C3,0,0,20000	[]	ok	857741984	[]		
+MOVECOORD	0	-		C3,0,4,0	[]	ok	857738368	[]		
+MOVECOORD	0	-		C3,0,-1,0	[]	ok	589302912	[]		
+MOVECOORD	0	-		C3,-5000,0,-5000	[]	ok	1044265208	[]		
+MOVECOORD	0	-		C3,16384,0,0	[]	ok	857738368	[]		
+MOVECOORD	0	-		C3,0,3,0	[]	ok	589302912	[]		
+MOVECOORD	0	-		CMAX,0,0,0	[]	ok	1073741823	[]		
+MOVECOORD	0	-		CMAX,1,0,0	[]	ok	805322751	[]		
+MOVECOORD	0	-		CMAX,0,1,0	[]	ok	268435455	[]		
+MOVECOORD	0	-		CMAX,0,0,1	[]	ok	1073725440	[]		
+MOVECOORD	0	-		CMAX,-1,-1,-1	[]	ok	805289982	[]		
+MOVECOORD	0	-		CMAX,20000,0,0	[]	ok	864550911	[]		
+MOVECOORD	0	-		CMAX,0,0,20000	[]	ok	1073729055	[]		
+MOVECOORD	0	-		CMAX,0,4,0	[]	ok	1073741823	[]		
+MOVECOORD	0	-		CMAX,0,-1,0	[]	ok	805306367	[]		
+MOVECOORD	0	-		CMAX,-5000,0,-5000	[]	ok	991816823	[]		
+MOVECOORD	0	-		CMAX,16384,0,0	[]	ok	1073741823	[]		
+MOVECOORD	0	-		CMAX,0,3,0	[]	ok	805306367	[]		
+MOVECOORD	0	-		0,0,0,0	[]	ok	0	[]		
+MOVECOORD	0	-		0,1,0,0	[]	ok	16384	[]		
+MOVECOORD	0	-		0,0,1,0	[]	ok	268435456	[]		
+MOVECOORD	0	-		0,0,0,1	[]	ok	1	[]		
+MOVECOORD	0	-		0,-1,-1,-1	[]	ok	1073741823	[]		
+MOVECOORD	0	-		0,20000,0,0	[]	ok	59244544	[]		
+MOVECOORD	0	-		0,0,0,20000	[]	ok	3616	[]		
+MOVECOORD	0	-		0,0,4,0	[]	ok	0	[]		
+MOVECOORD	0	-		0,0,-1,0	[]	ok	805306368	[]		
+MOVECOORD	0	-		0,-5000,0,-5000	[]	ok	186526840	[]		
+MOVECOORD	0	-		0,16384,0,0	[]	ok	0	[]		
+MOVECOORD	0	-		0,0,3,0	[]	ok	805306368	[]		
+MOVECOORD	0	-		N,0,0,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,1,0,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,1,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,0,1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,-1,-1,-1	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,20000,0,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,0,20000	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,4,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,-1,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,-5000,0,-5000	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,16384,0,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MOVECOORD	0	-		N,0,3,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+SEQLENGTH	0	-		SEQ	[]	ok	14	[]		
+SEQLENGTH	0	-		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+SEQLENGTH	0	-		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+SEQLENGTH	0	-		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1027.
+MAP_BLOCKED	0	-		C	[]	ok	0	[]		
+MAP_BLOCKED	0	-		C1	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CE	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CNE	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CW	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CROOF	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CWALL	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CBEHIND	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CLOC	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CFAR	[]	ok	0	[]		
+MAP_BLOCKED	0	-		CMAX	[]	ok	0	[]		
+MAP_BLOCKED	0	-		C3	[]	ok	0	[]		
+MAP_BLOCKED	0	-		0	[]	ok	0	[]		
+MAP_BLOCKED	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_BLOCKED	0	-		-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_BLOCKED	0	-	terrain	C	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	C1	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CE	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CNE	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CW	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CROOF	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CWALL	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain	CBEHIND	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CLOC	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain	CFAR	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	CMAX	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	C3	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	0	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_BLOCKED	0	-	terrain	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_BLOCKED	0	-	terrain members=0	C	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	C1	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	CE	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	CNE	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	CW	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	CROOF	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	CWALL	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	CBEHIND	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	CLOC	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	CFAR	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	CMAX	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	C3	[]	ok	0	[]		
+MAP_BLOCKED	0	-	terrain members=0	0	[]	ok	1	[]		
+MAP_BLOCKED	0	-	terrain members=0	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_BLOCKED	0	-	terrain members=0	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_BLOCKED	0	-	members=0	C	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	C1	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CE	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CNE	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CW	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CROOF	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CWALL	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CBEHIND	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CLOC	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CFAR	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	CMAX	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	C3	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	0	[]	ok	1	[]		
+MAP_BLOCKED	0	-	members=0	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_BLOCKED	0	-	members=0	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_INDOORS	0	-		C	[]	ok	0	[]		
+MAP_INDOORS	0	-		C1	[]	ok	0	[]		
+MAP_INDOORS	0	-		CE	[]	ok	0	[]		
+MAP_INDOORS	0	-		CNE	[]	ok	0	[]		
+MAP_INDOORS	0	-		CW	[]	ok	0	[]		
+MAP_INDOORS	0	-		CROOF	[]	ok	0	[]		
+MAP_INDOORS	0	-		CWALL	[]	ok	0	[]		
+MAP_INDOORS	0	-		CBEHIND	[]	ok	0	[]		
+MAP_INDOORS	0	-		CLOC	[]	ok	0	[]		
+MAP_INDOORS	0	-		CFAR	[]	ok	0	[]		
+MAP_INDOORS	0	-		CMAX	[]	ok	0	[]		
+MAP_INDOORS	0	-		C3	[]	ok	0	[]		
+MAP_INDOORS	0	-		0	[]	ok	0	[]		
+MAP_INDOORS	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_INDOORS	0	-		-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_INDOORS	0	-	terrain	C	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	C1	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CE	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CNE	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CW	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CROOF	[]	ok	1	[]		
+MAP_INDOORS	0	-	terrain	CWALL	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CBEHIND	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CLOC	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CFAR	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	CMAX	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	C3	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	0	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_INDOORS	0	-	terrain	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_INDOORS	0	-	terrain members=0	C	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	C1	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CE	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CNE	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CW	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CROOF	[]	ok	1	[]		
+MAP_INDOORS	0	-	terrain members=0	CWALL	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CBEHIND	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CLOC	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CFAR	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	CMAX	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	C3	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	0	[]	ok	0	[]		
+MAP_INDOORS	0	-	terrain members=0	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_INDOORS	0	-	terrain members=0	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_INDOORS	0	-	members=0	C	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	C1	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CE	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CNE	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CW	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CROOF	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CWALL	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CBEHIND	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CLOC	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CFAR	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	CMAX	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	C3	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	0	[]	ok	0	[]		
+MAP_INDOORS	0	-	members=0	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_INDOORS	0	-	members=0	-2147483648	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -2147483648.
+MAP_MULTIWAY	0	-		C	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		C1	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CE	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CNE	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CW	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CROOF	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CWALL	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CBEHIND	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CLOC	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CFAR	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		CMAX	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		C3	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		0	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		N	[]	ok	0	[]		
+MAP_MULTIWAY	0	-		-2147483648	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	C	[]	ok	1	[]		
+MAP_MULTIWAY	0	-	terrain	C1	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	CE	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	CNE	[]	ok	1	[]		
+MAP_MULTIWAY	0	-	terrain	CW	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	CROOF	[]	ok	1	[]		
+MAP_MULTIWAY	0	-	terrain	CWALL	[]	ok	1	[]		
+MAP_MULTIWAY	0	-	terrain	CBEHIND	[]	ok	1	[]		
+MAP_MULTIWAY	0	-	terrain	CLOC	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	CFAR	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	CMAX	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	C3	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	0	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	N	[]	ok	0	[]		
+MAP_MULTIWAY	0	-	terrain	-2147483648	[]	ok	0	[]		
+SPOTANIM_MAP	0	-		SPOT,C,50,10	[]	ok		[]	W animMap(0,3200,3200,3,50,10)	
+SPOTANIM_MAP	0	-		SPOT,C1,0,0	[]	ok		[]	W animMap(1,3200,3200,3,0,0)	
+SPOTANIM_MAP	0	-		SPOT,N,50,10	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+SPOTANIM_MAP	0	-		X,C,50,10	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+SPOTANIM_MAP	0	-		N,C,50,10	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was -1.
+SPOTANIM_MAP	0	-		SPOTCOUNT,C,50,10	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 244.
+SPOTANIM_MAP	0	-		X,N,50,10	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+SPOTANIM_MAP	0	-		SPOT,C,N,N	[]	ok		[]	W animMap(0,3200,3200,3,-1,-1)	
+SPOTANIM_MAP	0	-		SPOT,CMAX,50,10	[]	ok		[]	W animMap(3,16383,16383,3,50,10)	
+PROJANIM_PL	0	-		C,UID1,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 2049
+PROJANIM_PL	0	-		C,UID2,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 4098
+PROJANIM_PL	0	-		C,UIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 18441
+PROJANIM_PL	0	-		C,UIDHASH,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 10241
+PROJANIM_PL	0	-		C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: -1
+PROJANIM_PL	0	-		C,0,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 0
+PROJANIM_PL	0	-		N,UID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	-		C,UID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	-		N,UIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	-		C,UIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	-		C1,UID1,SPOT,N,N,N,N,N,N	[]	throw:baduid		[]		attempted to use invalid player uid: 2049
+PROJANIM_PL	0	p		C,UID1,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3200,3200,-2,3,160,144,41,51,16,64)	
+PROJANIM_PL	0	p		C,UID2,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 4098
+PROJANIM_PL	0	p		C,UIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 18441
+PROJANIM_PL	0	p		C,UIDHASH,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 10241
+PROJANIM_PL	0	p		C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: -1
+PROJANIM_PL	0	p		C,0,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 0
+PROJANIM_PL	0	p		N,UID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	p		C,UID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	p		N,UIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	p		C,UIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	p		C1,UID1,SPOT,N,N,N,N,N,N	[]	ok		[]	W mapProjAnim(1,3200,3200,3200,3200,-2,3,-4,-4,-1,-1,-1,-1)	
+PROJANIM_PL	0	pq		C,UID1,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3200,3200,-2,3,160,144,41,51,16,64)	
+PROJANIM_PL	0	pq		C,UID2,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3201,3200,-3,3,160,144,41,51,16,64)	
+PROJANIM_PL	0	pq		C,UIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 18441
+PROJANIM_PL	0	pq		C,UIDHASH,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 10241
+PROJANIM_PL	0	pq		C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: -1
+PROJANIM_PL	0	pq		C,0,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid player uid: 0
+PROJANIM_PL	0	pq		N,UID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	pq		C,UID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	pq		N,UIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_PL	0	pq		C,UIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_PL	0	pq		C1,UID1,SPOT,N,N,N,N,N,N	[]	ok		[]	W mapProjAnim(1,3200,3200,3200,3200,-2,3,-4,-4,-1,-1,-1,-1)	
+PROJANIM_NPC	0	-	world	C,NUID1,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 1
+PROJANIM_NPC	0	-	world	C,NUID2,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 2
+PROJANIM_NPC	0	-	world	C,NUIDTYPE,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 5046273
+PROJANIM_NPC	0	-	world	C,NUIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 99
+PROJANIM_NPC	0	-	world	C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: -1
+PROJANIM_NPC	0	-	world	N,NUID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	-	world	C,NUID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_NPC	0	-	world	N,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	-	world	C,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_NPC	0	n	world	C,NUID1,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3201,3201,2,3,160,144,41,51,16,64)	
+PROJANIM_NPC	0	n	world	C,NUID2,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 2
+PROJANIM_NPC	0	n	world	C,NUIDTYPE,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3201,3201,2,3,160,144,41,51,16,64)	
+PROJANIM_NPC	0	n	world	C,NUIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 99
+PROJANIM_NPC	0	n	world	C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: -1
+PROJANIM_NPC	0	n	world	N,NUID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	n	world	C,NUID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_NPC	0	n	world	N,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	n	world	C,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_NPC	0	nm	world	C,NUID1,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3201,3201,2,3,160,144,41,51,16,64)	
+PROJANIM_NPC	0	nm	world	C,NUID2,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3202,3201,3,3,160,144,41,51,16,64)	
+PROJANIM_NPC	0	nm	world	C,NUIDTYPE,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3201,3201,2,3,160,144,41,51,16,64)	
+PROJANIM_NPC	0	nm	world	C,NUIDX,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: 99
+PROJANIM_NPC	0	nm	world	C,N,SPOT,40,36,41,51,16,64	[]	throw:baduid		[]		attempted to use invalid npc uid: -1
+PROJANIM_NPC	0	nm	world	N,NUID1,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	nm	world	C,NUID1,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_NPC	0	nm	world	N,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_NPC	0	nm	world	C,NUIDX,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_MAP	0	-		C,CE,SPOT,40,36,41,51,16,64	[]	ok		[]	W mapProjAnim(0,3200,3200,3210,3205,0,3,160,144,41,51,16,64)	
+PROJANIM_MAP	0	-		N,CE,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_MAP	0	-		C,N,SPOT,40,36,41,51,16,64	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+PROJANIM_MAP	0	-		C,CE,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_MAP	0	-		N,N,X,40,36,41,51,16,64	[]	throw:bad:spotanim		[]		An input for a Spotanim type was not valid to use. Input was 99999.
+PROJANIM_MAP	0	-		C1,C,SPOT,0,0,0,0,0,0	[]	ok		[]	W mapProjAnim(1,3200,3200,3200,3200,0,3,0,0,0,0,0,0)	
+PROJANIM_MAP	0	-		C,C1,SPOT,N,N,N,N,N,N	[]	ok		[]	W mapProjAnim(0,3200,3200,3200,3200,0,3,-4,-4,-1,-1,-1,-1)	
+WORLD_DELAY	0	-			[]	ok		[]	exec=WORLD_SUSPENDED	
+WORLD_DELAY	0	-		5	[]	ok	5	[]	exec=WORLD_SUSPENDED	
+WORLD_DELAY	0	-		0	[]	ok	0	[]	exec=WORLD_SUSPENDED	
+WORLD_DELAY	0	-		N	[]	ok	-1	[]	exec=WORLD_SUSPENDED	
+MAP_LOCADDUNSAFE	0	-	locs	L_4_4_0	[]	ok	1	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_5_6_0	[]	ok	1	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_6_4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_5_7_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_m6_m6_0	[]	ok	1	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_m4_m5_0	[]	ok	1	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_m3_m6_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_m6_m4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_1_m4_0	[]	ok	1	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_m3_1_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_6_m1_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_0_0_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	L_4_4_1	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-	locs	N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_LOCADDUNSAFE	0	-	locs	CFAR	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_4_4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_5_6_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_6_4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_5_7_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_m6_m6_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_m4_m5_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_m3_m6_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_m6_m4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_1_m4_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_m3_1_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_6_m1_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_0_0_0	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		L_4_4_1	[]	ok	0	[]		
+MAP_LOCADDUNSAFE	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_LOCADDUNSAFE	0	-		CFAR	[]	ok	0	[]		
+MAP_FINDSQUARE	0	-		C,0,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,0,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,0,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,0,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,2,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,2,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,1,2,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,4,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,4,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,4,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,6,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,6,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,0,6,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,3,3,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,3,3,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,3,3,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		C,2,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-		CE,0,0,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,0,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,0,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,2,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,2,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,1,2,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,4,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,4,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,4,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,6,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,6,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,0,6,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,3,3,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,3,3,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,3,3,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		CE,2,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-		C1,0,0,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,0,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,0,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,2,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,2,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,1,2,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,4,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,4,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,4,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,6,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,6,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,0,6,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,3,3,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,3,3,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,3,3,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C1,2,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-		C,N,1,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-		C,0,N,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-		C,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-		C,0,1,N	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was -1.
+MAP_FINDSQUARE	0	-		N,0,1,2	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_FINDSQUARE	0	-		N,N,N,N	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-		N,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-		C,N,N,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-		C,0,-2,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-		CMAX,0,1,2	[]	ok	1073741823	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,0,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,0,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,0,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,2,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,2,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,1,2,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,4,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,4,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,4,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,6,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,6,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,0,6,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,3,3,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,3,3,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,3,3,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	C,2,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,0,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,0,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,0,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,2,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,2,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,1,2,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,4,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,4,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,4,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,6,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,6,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,0,6,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,3,3,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,3,3,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,3,3,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	CE,2,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,0,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,0,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,0,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,2,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,2,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,1,2,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,4,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,4,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,4,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,6,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,6,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,0,6,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,3,3,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,3,3,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,3,3,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C1,2,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain	C,N,1,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain	C,0,N,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain	C,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	terrain	C,0,1,N	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was -1.
+MAP_FINDSQUARE	0	-	terrain	N,0,1,2	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_FINDSQUARE	0	-	terrain	N,N,N,N	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain	N,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	terrain	C,N,N,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain	C,0,-2,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain	CMAX,0,1,2	[]	ok	1073741823	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,0,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,0,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,0,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,2,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,2,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,1,2,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,4,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,4,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,4,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,6,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,6,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,6,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,3,3,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,3,3,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,3,3,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,2,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,0,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,0,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,0,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,2,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,2,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,1,2,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,4,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,4,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,4,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,6,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,6,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,0,6,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,3,3,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,3,3,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,3,3,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	CE,2,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,0,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,0,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,0,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,2,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,2,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,1,2,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,4,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,4,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,4,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,6,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,6,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,0,6,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,3,3,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,3,3,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,3,3,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C1,2,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	terrain members=0	C,N,1,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,N,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,1,N	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was -1.
+MAP_FINDSQUARE	0	-	terrain members=0	N,0,1,2	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_FINDSQUARE	0	-	terrain members=0	N,N,N,N	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain members=0	N,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	terrain members=0	C,N,N,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain members=0	C,0,-2,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	terrain members=0	CMAX,0,1,2	[]	ok	2147483647	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,0,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,0,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,0,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,2,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,2,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,1,2,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,4,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,4,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,4,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,6,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,6,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,0,6,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,3,3,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,3,3,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,3,3,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,1,0	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,1,1	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	C,2,1,2	[]	ok	52432000	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,0,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,0,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,0,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,2,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,2,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,1,2,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,4,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,4,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,4,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,6,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,6,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,0,6,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,3,3,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,3,3,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,3,3,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,1,0	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,1,1	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	CE,2,1,2	[]	ok	52595845	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,0,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,0,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,0,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,2,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,2,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,1,2,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,4,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,4,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,4,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,6,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,6,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,0,6,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,3,3,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,3,3,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,3,3,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,1,0	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,1,1	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C1,2,1,2	[]	ok	320867456	[]		
+MAP_FINDSQUARE	0	-	members=0	C,N,1,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	members=0	C,0,N,2	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	members=0	C,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	members=0	C,0,1,N	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was -1.
+MAP_FINDSQUARE	0	-	members=0	N,0,1,2	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+MAP_FINDSQUARE	0	-	members=0	N,N,N,N	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	members=0	N,0,1,3	[]	throw:bad:findsquare		[]		An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 3.
+MAP_FINDSQUARE	0	-	members=0	C,N,N,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	members=0	C,0,-2,9	[]	throw:negative		[]		An input number was negative.
+MAP_FINDSQUARE	0	-	members=0	CMAX,0,1,2	[]	ok	2147483647	[]		

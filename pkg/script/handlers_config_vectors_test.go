@@ -1,0 +1,27 @@
+package script
+
+import (
+	_ "embed"
+	"testing"
+)
+
+var (
+	//go:embed testdata/ts225_locconfigops_vectors.txt
+	locConfigOpsVectors string
+	//go:embed testdata/ts225_npcconfigops_vectors.txt
+	npcConfigOpsVectors string
+	//go:embed testdata/ts225_objconfigops_vectors.txt
+	objConfigOpsVectors string
+)
+
+func TestLocConfigOps_ReferenceVectors(t *testing.T) {
+	replayVectors(t, locConfigOpsVectors, &vecOptions{rows: 91})
+}
+
+func TestNpcConfigOps_ReferenceVectors(t *testing.T) {
+	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 207})
+}
+
+func TestObjConfigOps_ReferenceVectors(t *testing.T) {
+	replayVectors(t, objConfigOpsVectors, &vecOptions{rows: 252})
+}
