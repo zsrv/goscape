@@ -1,11 +1,10 @@
 package world
 
 import (
-	"math/rand/v2"
-
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/pathfinder/routefinder"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // queueWaypoint clears any existing path and sets a single destination.
@@ -300,14 +299,14 @@ func (p *Player) defaultMoveSpeed() MoveSpeed {
 // Consumed by pathToPathingTarget's NAIVE under-target arm.
 func (p *Player) randomWalk() {
 	x, z := p.x, p.z
-	if rand.IntN(2) == 0 {
-		if rand.IntN(2) == 0 {
+	if random.IntN(2) == 0 {
+		if random.IntN(2) == 0 {
 			x--
 		} else {
 			x++
 		}
 	} else {
-		if rand.IntN(2) == 0 {
+		if random.IntN(2) == 0 {
 			z--
 		} else {
 			z++

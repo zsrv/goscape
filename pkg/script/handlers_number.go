@@ -3,8 +3,9 @@ package script
 import (
 	"math"
 	"math/bits"
-	"math/rand/v2"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because
@@ -391,14 +392,7 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 // randTruncDouble mirrors TS `toInt32(nextDouble() * bound)` for any sign
 // of bound (see the block comment above).
 func randTruncDouble(bound int) int {
-	switch {
-	case bound > 0:
-		return rand.IntN(bound)
-	case bound < 0:
-		return -rand.IntN(-bound)
-	default:
-		return 0
-	}
+	return random.TruncN(bound)
 }
 
 func handleRandom(s *ScriptState) error {

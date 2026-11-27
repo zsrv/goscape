@@ -2,7 +2,6 @@ package world
 
 import (
 	"math"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
@@ -11,6 +10,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/reach"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // checkOpTrigger reports whether targetOp falls in any OP-trigger band
@@ -121,7 +121,7 @@ func (n *Npc) wanderMode(s *Server) {
 	// (Npc.ts:703-709) does `NpcType.get(this.type)` on every tick, so a
 	// ChangeType to a different-moverestrict type takes effect immediately
 	// on the next wander roll (2787f1fb removed the frozen field entirely).
-	if n.liveMoveRestrict() != MoveRestrictNoMove && rand.IntN(8) == 0 {
+	if n.liveMoveRestrict() != MoveRestrictNoMove && random.IntN(8) == 0 {
 		// TS Npc.wander (Npc.ts:705-707 @1d25566c):
 		//
 		//	const dx = Math.round(Math.random() * (range * 2) - range);
@@ -658,14 +658,14 @@ func (n *Npc) pathToTarget() {
 // roll in wanderMode).
 func (n *Npc) randomWalk() {
 	x, z := n.x, n.z
-	if rand.IntN(2) == 0 {
-		if rand.IntN(2) == 0 {
+	if random.IntN(2) == 0 {
+		if random.IntN(2) == 0 {
 			x--
 		} else {
 			x++
 		}
 	} else {
-		if rand.IntN(2) == 0 {
+		if random.IntN(2) == 0 {
 			z--
 		} else {
 			z++
@@ -1060,7 +1060,7 @@ func (n *Npc) inOperableDistance(target entity) bool {
 
 // wanderOffset is TS `Math.round(Math.random() * (range * 2) - range)`.
 func wanderOffset(rng int) int {
-	return int(math.Floor(rand.Float64()*float64(rng*2) - float64(rng) + 0.5))
+	return int(math.Floor(random.Float64()*float64(rng*2) - float64(rng) + 0.5))
 }
 
 // approachEntitySize returns target (width, length) for the NPC-side

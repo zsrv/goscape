@@ -1,11 +1,10 @@
 package world
 
 import (
-	"math/rand/v2"
-
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // processNpcHunt runs the per-tick hunt pass. Matches TS
@@ -148,7 +147,7 @@ func (n *Npc) huntAll(s *Server, hunt *objtype.HuntType) {
 		hunted = n.huntLocs(s, hunt)
 	}
 	if len(hunted) > 0 {
-		n.huntTarget = hunted[rand.IntN(len(hunted))]
+		n.huntTarget = hunted[random.IntN(len(hunted))]
 	}
 	// hunted aliases s.huntScratch (PERF-2): nil the entries now that the
 	// pick is made so the scratch's spare capacity doesn't pin despawned

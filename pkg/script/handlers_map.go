@@ -5,11 +5,11 @@ package script
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // handleMapPlayerCount (MAP_PLAYERCOUNT, opcode 1014) pops two coords
@@ -167,7 +167,7 @@ outer:
 	}
 
 	// Uniform roll among the collected candidates.
-	s.PushInt(eligible[rand.IntN(len(eligible))])
+	s.PushInt(eligible[random.IntN(len(eligible))])
 	return nil
 }
 
