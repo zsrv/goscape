@@ -93,7 +93,9 @@ func (h *LongQueueVarArgCommandHandler) GenerateCode(ctx semantics.CodeGenContex
 		var sb strings.Builder
 		for _, arg := range args2 {
 			if t := semantics.ExprType(arg); t != nil {
-				if code, ok := t.Code(); ok {
+				// `arg.type.code`, kept unless null: a meta or array
+				// type's getter throws (typ.JSCode)
+				if code, ok := typ.JSCode(t); ok {
 					sb.WriteString(code)
 				}
 			}
