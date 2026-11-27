@@ -29,13 +29,35 @@ import (
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 
-// gameHandlers is indexed by decrypted game opcode. Nil means no handler
-// registered for that opcode; readPacket() silently discards such packets
-// (they still must be in Ops[] to be accepted at all).
-var gameHandlers [256]func(*Player, []byte) error
+// gameHandler handles one decoded client packet. It is the Go form of TS
+// ClientGameMessageHandler.handle(message, player): boolean
+// (network/game/client/ClientGameMessageHandler.ts:5 @2e3bcf43).
+//
+// handled is that boolean, path for path: false where the TS handler returns
+// false — the packet was refused (a delayed player, a component that is not
+// visible, an item that is not in the slot, ...) — and true where it returns
+// true. Its one consumer is the per-tick packet accounting in readPacket,
+// exactly as in TS, where NetworkPlayer.read() is the only caller of handle().
+// goscape-only guards with no TS counterpart (a fixture without a Server, a
+// payload shorter than the packet table says it is) report false.
+//
+// err is a real failure — the connection cannot go on — and is NOT the same
+// thing as handled == false: a refused packet is ordinary play. No handler
+// returns one today; a payload that cannot be decoded panics in pkg/io/packet
+// and is recovered per player by the tick (recoverPlayer), the counterpart of
+// the try/catch around TS World.processClientsIn.
+type gameHandler func(p *Player, payload []byte) (handled bool, err error)
+
+// gameHandlers is indexed by decrypted game opcode. An entry is set for
+// exactly the packets TS ClientGameProtRepository binds a decoder for (every
+// bind there has a handler too, at every pin). Nil means the packet is in the
+// table (gameclient.Ops) but TS has no decoder for it — NO_TIMEOUT,
+// MAP_BUILD_COMPLETE and the ANTICHEAT_* family at this pin: readPacket reads
+// and drops it and it counts against no per-tick limit
+// (TestGameHandlersMatchTSDecoders pins the set).
+var gameHandlers [256]gameHandler
 
 func init() {
-	gameHandlers[gameclient.OpcNoTimeout] = handleNoTimeout // NO_TIMEOUT
 	gameHandlers[gameclient.OpcIdleTimer] = handleIdleTimer // IDLE_TIMER
 
 	gameHandlers[gameclient.OpcMoveGameClick] = handleMoveGameClick       // MOVE_GAMECLICK (opClick=false)
@@ -124,16 +146,16 @@ func init() {
 // []byte-payload gameHandlers dispatch into the Server method of the
 // same name (see resume_dialog.go). Looks up the Server via
 // p.client.server, matching existing handlers in this file.
-func handleResumePauseButton(p *Player, payload []byte) error {
+func handleResumePauseButton(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleResumePauseButton(p, packet.NewPacket(payload))
 }
 
-func handleResumeCountDialog(p *Player, payload []byte) error {
+func handleResumeCountDialog(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleResumeCountDialog(p, packet.NewPacket(payload))
 }
@@ -142,14 +164,14 @@ func handleResumeCountDialog(p *Player, payload []byte) error {
 // payload. Sets requestModalClose so processPlayerQueue closes the modal
 // before queue scripts run this tick.
 // Mirrors TS CloseModalHandler.ts — the modal is NOT closed directly here.
-func handleCloseModal(p *Player, _ []byte) error {
+func handleCloseModal(p *Player, _ []byte) (bool, error) {
 	p.requestModalClose = true
-	return nil
+	return true, nil
 }
 
-func handleTutorialClickSide(p *Player, payload []byte) error {
+func handleTutorialClickSide(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleTutorialClickSide(p, payload)
 }
@@ -157,9 +179,9 @@ func handleTutorialClickSide(p *Player, payload []byte) error {
 // handleIfButton is the package-level adapter that wires the []byte-payload
 // gameHandlers dispatch into the Server method of the same name
 // (see handler_interface.go). Looks up the Server via p.client.server.
-func handleIfButton(p *Player, payload []byte) error {
+func handleIfButton(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleIfButton(p, payload)
 }
@@ -169,31 +191,27 @@ func handleIfButton(p *Player, payload []byte) error {
 // and the other Server-method adapters in this file. Replaces five
 // byte-identical handleInvButton1..5 adapters that differed only by the
 // trailing int literal passed to (*Server).handleInvButton.
-func invButtonHandler(n int) func(*Player, []byte) error {
-	return func(p *Player, payload []byte) error {
+func invButtonHandler(n int) gameHandler {
+	return func(p *Player, payload []byte) (bool, error) {
 		if p.client == nil || p.client.server == nil {
-			return nil
+			return false, nil
 		}
 		return p.client.server.handleInvButton(p, payload, n)
 	}
 }
 
-func handleInvButtonD(p *Player, payload []byte) error {
+func handleInvButtonD(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleInvButtonD(p, payload)
 }
 
-func handleIfPlayerDesignGame(p *Player, payload []byte) error {
+func handleIfPlayerDesignGame(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	return p.client.server.handleIfPlayerDesign(p, payload)
-}
-
-func handleNoTimeout(_ *Player, _ []byte) error {
-	return nil
 }
 
 // handleIdleTimer is IDLE_TIMER (opcode 146). The Java client sends it after
@@ -201,22 +219,22 @@ func handleNoTimeout(_ *Player, _ []byte) error {
 // the next processLogouts pass tears the player down (unless NODE_DEBUG, which
 // keeps developers logged in). Mirrors Engine-TS IdleTimerHandler.ts:8-12.
 //
-// M23: previously routed to handleNoTimeout, so idle clients were never logged
+// M23: previously routed to a no-op, so idle clients were never logged
 // out via their explicit idle signal. requestIdleLogout is consumed by
 // processLogouts (tick.go) exactly as the InputTracking kick branch sets it.
-func handleIdleTimer(p *Player, _ []byte) error {
+func handleIdleTimer(p *Player, _ []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	if !p.client.server.cfg.NodeDebug {
 		p.requestIdleLogout = true
 		p.setCloseReason(closeReasonCodeTimeout)
 	}
-	return nil
+	return true, nil
 }
 
 // handleMoveGameClick is the dispatch entry for MOVE_GAMECLICK (opcode 63).
-func handleMoveGameClick(p *Player, payload []byte) error {
+func handleMoveGameClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, false, 0)
 }
 
@@ -224,7 +242,7 @@ func handleMoveGameClick(p *Player, payload []byte) error {
 // f0ccbe8a: the handler body no longer branches on opClick — clearPendingAction
 // + tempRun + queueWaypoints + walktrigger run for op clicks too (TS decodes
 // message.opClick but the pinned MoveClickHandler never reads it).
-func handleMoveOpClick(p *Player, payload []byte) error {
+func handleMoveOpClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, true, 0)
 }
 
@@ -262,19 +280,19 @@ func handleMoveOpClick(p *Player, payload []byte) error {
 //     userPath is NOT touched on this branch (TS-faithful).
 //
 // opClick is retained for the debug log only.
-func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) error {
+func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 5+trailingBytes {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -287,7 +305,7 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		sendUnsetMapFlag(p)
 		p.waypointIndex = -1 // TS Player.unsetMapFlag → clearWaypoints
 		p.userPath = nil
-		return nil
+		return false, nil
 	}
 
 	waypointCount := min((len(payload)-5-trailingBytes)/2, 24)
@@ -334,13 +352,13 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		if pf == nil {
 			// (goscape defensive; TS skips this check)
 			p.queueWaypoint(dest.X, dest.Z)
-			return nil
+			return true, nil
 		}
 		route := pf.FindPathPlain(p.level, p.x, p.z, dest.X, dest.Z)
 		p.queueWaypoints(routeToPacked(route))
 	}
 
-	return nil
+	return true, nil
 }
 
 // handleMessagePublic decodes a MESSAGE_PUBLIC packet (opcode 171) and sets
@@ -357,9 +375,9 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 // Rights: passed through from p.staffModLevel so staff/admin chat gets
 // the priority bit on the receiving client (var15 > 1 in client.java:10520
 // routes to addMessage type 1 vs type 2).
-func handleMessagePublic(p *Player, payload []byte) error {
+func handleMessagePublic(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 2 {
-		return nil
+		return false, nil
 	}
 	color := int(payload[0])
 	effect := int(payload[1])
@@ -368,12 +386,12 @@ func handleMessagePublic(p *Player, payload []byte) error {
 	// TS MessagePublicHandler.ts:14 — gate on socialProtect, color (0..11),
 	// effect (0..2), and packed-input length (≤100). Reject silently on any.
 	if p.socialProtect || color < 0 || color > 11 || effect < 0 || effect > 2 || len(rawPacked) > 100 {
-		return nil
+		return false, nil
 	}
 
 	// TS MessagePublicHandler.ts:18-21 — drop chat while muted.
 	if !p.mutedUntil.IsZero() && p.mutedUntil.After(time.Now()) {
-		return nil
+		return false, nil
 	}
 
 	// Unpack raw word-packed text first — needed for both wordenc filtering
@@ -428,7 +446,7 @@ func handleMessagePublic(p *Player, payload []byte) error {
 	// TS MessagePublicHandler.ts:42 — set socialProtect after a successful
 	// emit so further chat in the same tick is gated. Reset in processCleanup.
 	p.socialProtect = true
-	return nil
+	return true, nil
 }
 
 // parseDebugprocCoord mirrors TS ClientCheatHandler.ts:113-124. Returns
@@ -582,24 +600,25 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args string, rawChe
 //   - ByName misses → -1 in slot; dispatch continues (TS L74-139 swallow misses).
 //
 // NAI-189.
-func (s *Server) dispatchDebugproc(p *Player, cmd string, args string, rawCheat string) {
+func (s *Server) dispatchDebugproc(p *Player, cmd string, args string, rawCheat string) bool {
 	prefix := s.cfg.NodeDebugprocChar
 	if prefix == "" || len(cmd) <= len(prefix) || !strings.HasPrefix(cmd, prefix) {
-		return
+		return false
 	}
 	if s.scriptProvider == nil {
-		return
+		return false
 	}
 	name := cmd[len(prefix):]
 	sf := s.scriptProvider.GetByName("[debugproc," + name + "]")
 	if sf == nil {
-		return
+		return false
 	}
 	intArgs, stringArgs := s.marshalDebugprocArgs(sf, args, rawCheat)
 	s.runScript(sf, p, nil, script.TriggerDebugProc, false, intArgs, stringArgs)
+	return true
 }
 
-func handleClientCheat(p *Player, payload []byte) error {
+func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	r := packet.NewPacket(payload)
 	// TS ClientCheatDecoder.decode reads ONLY gjstr() — there is no leading
 	// control byte. The Java client sends p1isaac(4), p1(len) [the var-size
@@ -616,12 +635,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 	// packet, so `raw` never includes it. Routing to opcode 4 IS the prefix
 	// check.
 	if len(raw) > 80 {
-		return nil
+		return false, nil
 	}
 	cheat := strings.ToLower(raw)
 	parts := strings.SplitN(cheat, " ", 2)
 	if parts[0] == "" {
-		return nil
+		return false, nil
 	}
 	args := ""
 	if len(parts) == 2 {
@@ -676,8 +695,9 @@ func handleClientCheat(p *Player, payload []byte) error {
 		// the fixed-cmd ladder. Cmd-form is `<NodeDebugprocChar><scriptname>`
 		// (default "~scriptname"). NAI-189.
 		if prefix := p.client.server.cfg.NodeDebugprocChar; prefix != "" && strings.HasPrefix(parts[0], prefix) {
-			p.client.server.dispatchDebugproc(p, parts[0], args, cheat)
-			return nil
+			// TS L62-64: `if (!script) { return false; }`; a script that is
+			// found runs and the handler falls through to `return true`.
+			return p.client.server.dispatchDebugproc(p, parts[0], args, cheat), nil
 		}
 		switch parts[0] {
 		case "fly":
@@ -719,7 +739,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// runs on the tick goroutine, same as the loop that reads s.tickRate.
 			if args == "" {
 				p.MessageGame("Usage: ::speed <ms>")
-				return nil
+				return false, nil
 			}
 			// args.shift() in TS takes the first whitespace-delimited token;
 			// goscape's `args` is the post-first-space tail. Slice the first
@@ -731,7 +751,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			speed := parseIntOr(first, 20)
 			if speed < 20 {
 				p.MessageGame("::speed input was too low.")
-				return nil
+				return false, nil
 			}
 			p.MessageGame(fmt.Sprintf("World speed was changed to %dms", speed))
 			p.client.server.tickRate = time.Duration(speed) * time.Millisecond
@@ -745,7 +765,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 				p.client.server.log.Error("reload cheat failed", "err", err)
 				p.MessageGame("Reload failed: see server log.")
 			}
-			return nil
+			return true, nil
 		case "rebuild":
 			// TS ClientCheatHandler.ts:152-154 @2e3bcf43:
 			//
@@ -757,7 +777,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// on rebuildWorker; what it broadcasts is in rebuild_worker.go.
 			p.MessageGame("Rebuilding scripts...")
 			p.client.server.rebuild()
-			return nil
+			return true, nil
 		}
 	}
 
@@ -781,7 +801,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// Formula: ticks = ceil(seconds * 1000/600).
 			if p.client.server.cfg.NodeProduction {
 				if args == "" {
-					return nil
+					return false, nil
 				}
 				seconds := parseIntOr(args, 30)
 				ticks := int(math.Ceil(float64(seconds) * 1000.0 / 600.0))
@@ -798,15 +818,15 @@ func handleClientCheat(p *Player, payload []byte) error {
 		case "setstat":
 			// TS L401-414 — setstat <skill> <level> via PlayerStatMap.
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			if len(sub) < 2 {
-				return nil
+				return false, nil
 			}
 			stat, ok := objtype.PlayerStatMap[strings.ToUpper(sub[0])]
 			if !ok {
-				return nil
+				return false, nil
 			}
 			level := parseIntOr(sub[1], 0)
 			p.SetStat(stat, level)
@@ -815,12 +835,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// reach `level`. AddXP fires [changestat,X] and [advancestat,X]
 			// triggers on level-up.
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			stat, ok := objtype.PlayerStatMap[strings.ToUpper(sub[0])]
 			if !ok {
-				return nil
+				return false, nil
 			}
 			levelStr := ""
 			if len(sub) > 1 {
@@ -839,24 +859,24 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// [1, 0x7fffffff] (default 1). Routes through Player.InvAdd
 			// (the bare entity helper) with assureFullInsertion=false.
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			objType := p.client.server.objTypes.ByName(sub[0])
 			if objType == nil {
-				return nil
+				return false, nil
 			}
 			count := clampCount(sub, 1)
 			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
 		case "givemany":
 			// TS L339-352 — givemany <obj>. Fixed count = 1000.
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			objType := p.client.server.objTypes.ByName(sub[0])
 			if objType == nil {
-				return nil
+				return false, nil
 			}
 			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, 1000, false)
 		case "minme":
@@ -882,12 +902,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			//                        LocShape.CENTREPIECE_STRAIGHT,
 			//                        LocAngle.WEST), 500);
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			name := strings.Fields(args)[0]
 			lt := p.client.server.locTypes.ByName(name)
 			if lt == nil {
-				return nil
+				return false, nil
 			}
 			l := entitypkg.NewLoc(
 				p.level, p.x, p.z,
@@ -911,12 +931,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			//                        World.getNextNid(), type.id,
 			//                        type.moverestrict, type.blockwalk), 500);
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			name := strings.Fields(args)[0]
 			nt := p.client.server.npcTypes.ByName(name)
 			if nt == nil {
-				return nil
+				return false, nil
 			}
 			n := NewNpc(0 /* placeholder; allocated inside addNpc */, nt.ID, p.x, p.z, p.level, nt)
 			n.lifecycle = NpcLifecycleDespawn
@@ -929,12 +949,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// refreshModal per TS Player.openMainModal modal-mutex).
 			// TS L476: player.openMainModal(type.id).
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			name := strings.Fields(args)[0]
 			ct := p.client.server.componentTypes.ByName(name)
 			if ct == nil || ct.RootLayer != ct.ID {
-				return nil
+				return false, nil
 			}
 			p.OpenMain(ct.ID)
 		case "openoverlay":
@@ -944,12 +964,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// (sets p.overlay; IF_OPENOVERLAY flush deferred to
 			// encodeOut on overlay != lastOverlay).
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			name := strings.Fields(args)[0]
 			ct := p.client.server.componentTypes.ByName(name)
 			if ct == nil || ct.RootLayer != ct.ID {
-				return nil
+				return false, nil
 			}
 			p.OpenOverlay(ct.ID)
 		case "closeoverlay":
@@ -963,16 +983,16 @@ func handleClientCheat(p *Player, payload []byte) error {
 				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			other := lookupOrReport(p, args)
 			if other == nil {
-				return nil
+				return false, nil
 			}
 			other.CloseModal(true)
 			if !other.CanAccess() {
 				p.MessageGame(fmt.Sprintf("%s is busy right now.", args))
-				return nil
+				return false, nil
 			}
 			other.ClearInteraction()
 			sendUnsetMapFlag(other)
@@ -1004,11 +1024,11 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// the VARBIT's debugname in the reply (L240-242), SetVarp +
 			// varp debugname otherwise (L244-245).
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			if len(sub) < 2 {
-				return nil
+				return false, nil
 			}
 			// TS L202: rev-254 moved the int32 clamp ABOVE the lookup.
 			value := clampInt32(sub, 1)
@@ -1023,7 +1043,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 					p.CloseModal(true)
 					if !p.CanAccess() {
 						p.MessageGame("Please finish what you are doing first.")
-						return nil
+						return false, nil
 					}
 					p.ClearInteraction()
 					p.unsetMapFlag()
@@ -1032,13 +1052,13 @@ func handleClientCheat(p *Player, payload []byte) error {
 				cfg = p.client.server.varpTypes.ByName(sub[0])
 			}
 			if cfg == nil {
-				return nil
+				return false, nil
 			}
 			if cfg.Protect {
 				p.CloseModal(true)
 				if !p.CanAccess() {
 					p.MessageGame("Please finish what you are doing first.")
-					return nil
+					return false, nil
 				}
 				p.ClearInteraction()
 				p.unsetMapFlag()
@@ -1060,25 +1080,25 @@ func handleClientCheat(p *Player, payload []byte) error {
 				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 3)
 			if len(sub) < 3 {
-				return nil
+				return false, nil
 			}
 			other := lookupOrReport(p, sub[0])
 			if other == nil {
-				return nil
+				return false, nil
 			}
 			cfg := p.client.server.varpTypes.ByName(sub[1])
 			if cfg == nil {
-				return nil
+				return false, nil
 			}
 			if cfg.Protect {
 				other.CloseModal(true)
 				if !other.CanAccess() {
 					p.MessageGame(fmt.Sprintf("%s is busy right now.", sub[0]))
-					return nil
+					return false, nil
 				}
 				other.ClearInteraction()
 				other.unsetMapFlag()
@@ -1097,7 +1117,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// `get <debugname>: <value>` where value is p.Varp(id) (0
 			// for unset).
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			var cfg *objtype.VarPlayerType
 			varbit := p.client.server.varbitTypes.ByName(args)
@@ -1108,7 +1128,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 					p.CloseModal(true)
 					if !p.CanAccess() {
 						p.MessageGame("Please finish what you are doing first.")
-						return nil
+						return false, nil
 					}
 					p.ClearInteraction()
 					p.unsetMapFlag()
@@ -1117,7 +1137,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 				cfg = p.client.server.varpTypes.ByName(args)
 			}
 			if cfg == nil {
-				return nil
+				return false, nil
 			}
 			if varbit != nil {
 				p.MessageGame(fmt.Sprintf("get %s: %d", varbit.DebugName, p.GetVarBit(varbit.ID)))
@@ -1132,19 +1152,19 @@ func handleClientCheat(p *Player, payload []byte) error {
 				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			if len(sub) < 2 {
-				return nil
+				return false, nil
 			}
 			other := lookupOrReport(p, sub[0])
 			if other == nil {
-				return nil
+				return false, nil
 			}
 			cfg := p.client.server.varpTypes.ByName(sub[1])
 			if cfg == nil {
-				return nil
+				return false, nil
 			}
 			p.MessageGame(fmt.Sprintf("get %s: %d on %s", cfg.DebugName, other.Varp(cfg.ID), other.username))
 		case "giveother":
@@ -1155,19 +1175,19 @@ func handleClientCheat(p *Player, payload []byte) error {
 				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 3)
 			if len(sub) < 2 {
-				return nil
+				return false, nil
 			}
 			other := lookupOrReport(p, sub[0])
 			if other == nil {
-				return nil
+				return false, nil
 			}
 			objType := p.client.server.objTypes.ByName(sub[1])
 			if objType == nil {
-				return nil
+				return false, nil
 			}
 			count := clampCount(sub, 2)
 			other.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
@@ -1233,18 +1253,18 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// Player.ts:2169-2172) are now wired. ClearInteraction
 			// preserved.
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			coord := strings.Split(args, ",")
 			if len(coord) < 3 {
-				return nil
+				return false, nil
 			}
 
 			// Pre-tele cleanup chain — order per TS lines 504-512.
 			p.CloseModal(true) // TS closeModal() default-arg.
 			if !p.CanAccess() {
 				p.MessageGame("Please finish what you are doing first.")
-				return nil
+				return false, nil
 			}
 			p.ClearInteraction()
 			sendUnsetMapFlag(p)
@@ -1262,7 +1282,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 				lz = parseIntOr(coord[4], 32)
 			}
 			if level < 0 || level > 3 || mx < 0 || mx > 255 || mz < 0 || mz > 255 || lx < 0 || lx > 63 || lz < 0 || lz > 63 {
-				return nil
+				return false, nil
 			}
 			p.TeleJump((mx<<6)+lx, (mz<<6)+lz, level)
 		case "teleto":
@@ -1271,16 +1291,16 @@ func handleClientCheat(p *Player, payload []byte) error {
 				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			other := lookupOrReport(p, args)
 			if other == nil {
-				return nil
+				return false, nil
 			}
 			p.CloseModal(true)
 			if !p.CanAccess() {
 				p.MessageGame("Please finish what you are doing first.")
-				return nil
+				return false, nil
 			}
 			p.ClearInteraction()
 			sendUnsetMapFlag(p)
@@ -1290,10 +1310,10 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// TS ClientCheatHandler.ts:549-568 — ::setvis <level>.
 			// NodeProduction-gated. NAI-186.
 			if !p.client.server.cfg.NodeProduction {
-				return nil
+				break
 			}
 			if args == "" {
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			switch sub[0] {
@@ -1304,7 +1324,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 			case "2":
 				p.SetVisibility(rsbuf.VisibilityHard)
 			default:
-				return nil
+				return false, nil
 			}
 		case "ban":
 			// TS ClientCheatHandler.ts:569-581 — ::ban <username> <minutes>.
@@ -1313,12 +1333,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// "automated" callers at handler_reportabuse.go:50 and
 			// handler_message_private.go:42). NAI-186.
 			if !p.client.server.cfg.NodeProduction {
-				return nil
+				break
 			}
 			sub := strings.SplitN(args, " ", 2)
 			if len(sub) < 2 || sub[0] == "" {
 				p.MessageGame("Usage: ::ban <username> <minutes>")
-				return nil
+				return false, nil
 			}
 			username := sub[0]
 			minutes := max(parseIntOr(sub[1], 60), 0)
@@ -1329,12 +1349,12 @@ func handleClientCheat(p *Player, payload []byte) error {
 			// NodeProduction-gated. Calls World.notifyPlayerMute with
 			// staff=p.username. NAI-186.
 			if !p.client.server.cfg.NodeProduction {
-				return nil
+				break
 			}
 			sub := strings.SplitN(args, " ", 2)
 			if len(sub) < 2 || sub[0] == "" {
 				p.MessageGame("Usage: ::mute <username> <minutes>")
-				return nil
+				return false, nil
 			}
 			username := sub[0]
 			minutes := max(parseIntOr(sub[1], 60), 0)
@@ -1356,11 +1376,11 @@ func handleClientCheat(p *Player, payload []byte) error {
 			//
 			// NAI-186.
 			if !p.client.server.cfg.NodeProduction {
-				return nil
+				break
 			}
 			if args == "" {
 				p.MessageGame("Usage: ::kick <username>")
-				return nil
+				return false, nil
 			}
 			sub := strings.SplitN(args, " ", 2)
 			username := sub[0]
@@ -1381,7 +1401,7 @@ func handleClientCheat(p *Player, payload []byte) error {
 	// premise that TS handles it in a separate chat handler; no TS pin has
 	// such a command or handler, and it let any player put text over their
 	// head without the mute check, the word filter or chat logging.
-	return nil
+	return true, nil
 }
 
 // clampCount parses sub[idx] as an item count for the give/giveother cheat
@@ -1493,6 +1513,6 @@ func isHexDigit(b byte) bool {
 // 14-byte trailer offset for the camera/compass bytes the client appends
 // to this opcode only (TS MoveClickDecoder.ts:16). TS binds all three
 // move opcodes to one MoveClickHandler; this mirrors that.
-func handleMoveMinimapClick(p *Player, payload []byte) error {
+func handleMoveMinimapClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, false, 14)
 }

@@ -36,7 +36,7 @@ func TestHandleMessagePublic_SetsMaskChat(t *testing.T) {
 	// Wire format: [color=2, effect=1, text=0x12 0x34 0x56]
 	payload := []byte{2, 1, 0x12, 0x34, 0x56}
 
-	if err := handleMessagePublic(p, payload); err != nil {
+	if _, err := handleMessagePublic(p, payload); err != nil {
 		t.Fatalf("handleMessagePublic returned error: %v", err)
 	}
 
@@ -69,7 +69,7 @@ func TestHandleMessagePublic_RightsFromStaffModLevel(t *testing.T) {
 	p.client.server = newTestServer(t)
 	p.staffModLevel = 2
 	payload := []byte{0, 0, 0xaa}
-	if err := handleMessagePublic(p, payload); err != nil {
+	if _, err := handleMessagePublic(p, payload); err != nil {
 		t.Fatalf("handleMessagePublic error: %v", err)
 	}
 	if p.chatRights != 2 {
@@ -82,7 +82,7 @@ func TestHandleMessagePublic_RightsFromStaffModLevel(t *testing.T) {
 func TestHandleMessagePublic_ShortPayloadIsNoop(t *testing.T) {
 	p := &Player{}
 	payload := []byte{0} // missing effect byte
-	if err := handleMessagePublic(p, payload); err != nil {
+	if _, err := handleMessagePublic(p, payload); err != nil {
 		t.Fatalf("handleMessagePublic error: %v", err)
 	}
 	if p.masks&rsbuf.MaskChat != 0 {
@@ -115,7 +115,7 @@ func TestHandleMoveGameClickClosesChatModal(t *testing.T) {
 	p.modalState |= modalStateChat
 
 	payload := buildMovePayload(0, p.x, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -144,7 +144,7 @@ func TestHandleMoveOpClickClosesChatModal(t *testing.T) {
 	p.modalState |= modalStateChat
 
 	payload := buildMovePayload(0, p.x, p.z)
-	if err := handleMoveOpClick(p, payload); err != nil {
+	if _, err := handleMoveOpClick(p, payload); err != nil {
 		t.Fatalf("handleMoveOpClick: %v", err)
 	}
 
@@ -175,7 +175,7 @@ func TestHandleMoveClickDelayedSendsUnsetMapFlag(t *testing.T) {
 
 	payload := buildMovePayload(0, p.x, p.z)
 	received := drainConn(t, cc)
-	_ = handleMoveGameClick(p, payload)
+	_, _ = handleMoveGameClick(p, payload)
 	p.client.flushWrite()
 	got := <-received
 
@@ -202,7 +202,7 @@ func TestHandleMoveClickInvalidCtrlHeldRejects(t *testing.T) {
 	// ctrlHeld=5 is out of [0,1].
 	payload := buildMovePayload(5, p.x, p.z)
 	received := drainConn(t, cc)
-	_ = handleMoveGameClick(p, payload)
+	_, _ = handleMoveGameClick(p, payload)
 	p.client.flushWrite()
 	got := <-received
 
@@ -229,7 +229,7 @@ func TestHandleMoveClickStartTooFarRejects(t *testing.T) {
 	// startX = p.x + 200 is 200 tiles away — exceeds 104.
 	payload := buildMovePayload(0, p.x+200, p.z)
 	received := drainConn(t, cc)
-	_ = handleMoveGameClick(p, payload)
+	_, _ = handleMoveGameClick(p, payload)
 	p.client.flushWrite()
 	got := <-received
 
@@ -252,7 +252,7 @@ func TestHandleMoveGameClickSetsTempRunFromCtrlHeld(t *testing.T) {
 
 	// Default runenergy=10000 (>=100), so tempRun should follow ctrlHeld.
 	payload := buildMovePayload(1, p.x, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -273,7 +273,7 @@ func TestHandleMoveGameClickRunenergyLowSuppressesTempRun(t *testing.T) {
 	p.runenergy = 50 // below 100 threshold
 
 	payload := buildMovePayload(1, p.x, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -300,7 +300,7 @@ func TestHandleMoveGameClickFiresWalktriggerWhenRoutefinder(t *testing.T) {
 	p.walktrigger = 42
 
 	payload := buildMovePayload(0, p.x+1, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -326,7 +326,7 @@ func TestHandleMoveGameClickSkipsWalktriggerWhenNonRoutefinder(t *testing.T) {
 	p.walktrigger = 42
 
 	payload := buildMovePayload(0, p.x+1, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -354,7 +354,7 @@ func TestHandleMoveClickGate2ClearsWaypoints(t *testing.T) {
 
 	// Trip gate-2 via ctrlHeld=5 (out of [0,1]).
 	payload := buildMovePayload(5, p.x, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
@@ -406,7 +406,7 @@ func dispatchTeleCheat(t *testing.T, p *Player, cheat string) {
 	t.Helper()
 	pkt := packet.NewPacket(nil)
 	pkt.PJStrLF(cheat) // payload is the cheat string only; no leading byte
-	if err := handleClientCheat(p, pkt.Data); err != nil {
+	if _, err := handleClientCheat(p, pkt.Data); err != nil {
 		t.Fatalf("handleClientCheat: %v", err)
 	}
 }
@@ -2964,7 +2964,7 @@ func TestHandleIdleTimer_RequestsLogoutUnlessNodeDebug(t *testing.T) {
 			p.client.server.cfg.NodeDebug = tc.nodeDebug
 			p.requestIdleLogout = false
 
-			if err := handleIdleTimer(p, nil); err != nil {
+			if _, err := handleIdleTimer(p, nil); err != nil {
 				t.Fatalf("handleIdleTimer: %v", err)
 			}
 			if got := p.requestIdleLogout; got != tc.wantKick {
@@ -2998,7 +2998,7 @@ func TestMoveClickNonRoutefinderPathsToDestNotStart(t *testing.T) {
 		byte(p.z >> 8), byte(p.z),
 		3, 3, // ddx, ddz (signed G1B) → dest
 	}
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 

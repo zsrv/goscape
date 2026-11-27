@@ -251,9 +251,10 @@ func TestProcessInClientEventRateLimit(t *testing.T) {
 // TestProcessInEventTrackingDiscarded pins the 254 EVENT_TRACKING
 // posture: the opcode stays in Ops[] (RESTRICTED_EVENT, -2 size) but
 // has NO registered handler — readPacket consumes and discards the
-// payload (same path as the ANTICHEAT_* rows), and per player-net-7
-// an unhandled packet does not burn a rate-limit slot. Mirrors TS 254
-// (43e02957), which keeps the prot row with no decoder/handler.
+// payload (same path as the ANTICHEAT_* rows), and a packet with no
+// decoder counts against none of the per-tick limits (NetworkPlayer.ts:
+// 139-155 @2e3bcf43). Mirrors TS 254, which keeps the prot row with no
+// decoder/handler.
 func TestProcessInEventTrackingDiscarded(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{55, 44, 33, 22})
 	p, _ := newTestPlayer(t)
@@ -270,7 +271,7 @@ func TestProcessInEventTrackingDiscarded(t *testing.T) {
 	p.processIn(0)
 
 	if p.restrictedLimit != 0 {
-		t.Errorf("restrictedLimit: got %d, want 0 (unhandled packets don't count)", p.restrictedLimit)
+		t.Errorf("restrictedLimit: got %d, want 0 (a packet with no decoder is not counted)", p.restrictedLimit)
 	}
 	// All 3 packets consumed and discarded.
 	if p.client.in.Len() != 0 {
@@ -278,26 +279,21 @@ func TestProcessInEventTrackingDiscarded(t *testing.T) {
 	}
 }
 
-// TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit pins player-net-7
-// (also gap-client-models-1 / gap-configs-snapshot-netbase-1): TS
-// NetworkPlayer.decodeIn (NetworkPlayer.ts:143-152) increments the per-tick
-// userLimit / clientLimit / restrictedLimit counters only when the dispatched
-// handler.handle(...) returns true. goscape's pre-fix processIn loop counted
-// every consumed packet, including opcodes whose Go handler is not wired
-// (gameHandlers[opcode] == nil) — inflating the per-tick budget so the next
-// REAL user-event packet that arrived in the same tick was throttled or
-// dropped based on bookkeeping it should have been billing.
+// TestProcessIn_PacketWithoutDecoderIsNotCounted: TS NetworkPlayer.read
+// (NetworkPlayer.ts:139-155 @2e3bcf43) moves the per-tick counters only
+// inside `if (decoder) { ... }`. A packet that is in the table but has no
+// decoder — ANTICHEAT_OPLOGIC1 here (CLIENT_EVENT by its model file, fixed
+// 4-byte payload, never bound in ClientGameProtRepository) — is read off the
+// socket and counts against nothing.
 //
-// ANTICHEAT_OPLOGIC1 (opcode 47, CategoryClientEvent, fixed 4-byte payload)
-// is registered in gameclient.Ops but has no entry in gameHandlers, so it
-// exercises the handler-nil branch of readPacket.
-// Five consecutive opcode-47 packets should leave clientLimit at 0 post-fix;
-// the other two limit counters likewise stay at 0 as a cross-category guard.
-//
-// Toggle-revert RED proof: drop the `if !handled { continue }` guard in
-// processIn (restore the unconditional switch). The test then reads
-// clientLimit=5 and fails with the cited assertion message.
-func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
+// This test used to be called ..._UnhandledOpcodeDoesNotConsumeClientLimit
+// and carried the claim (ledger row player-net-7) that TS counts a packet
+// "only when the dispatched handler.handle(...) returns true". That is not
+// what read() does: what decides whether a packet is counted is the DECODER,
+// and a packet whose handler returned false is still counted — against the
+// client limit if it is a user packet (TestProcessIn_PacketLimitsMatchTS).
+// The assertions were right and are unchanged; the reason was not.
+func TestProcessIn_PacketWithoutDecoderIsNotCounted(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{77, 88, 99, 100})
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
@@ -314,7 +310,7 @@ func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
 	p.processIn(0)
 
 	if p.clientLimit != 0 {
-		t.Errorf("clientLimit: got %d, want 0; TS NetworkPlayer.ts:143-152 gates the per-tick limit on handler.handle()==true — ANTICHEAT_OPLOGIC1 has no Go handler so it must NOT burn a clientLimit slot (player-net-7)", p.clientLimit)
+		t.Errorf("clientLimit: got %d, want 0; ANTICHEAT_OPLOGIC1 has no TS decoder, so it counts against no limit (NetworkPlayer.ts:139-155)", p.clientLimit)
 	}
 	if p.userLimit != 0 {
 		t.Errorf("userLimit: got %d, want 0 (cross-category leak guard)", p.userLimit)

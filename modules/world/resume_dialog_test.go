@@ -57,7 +57,7 @@ func TestResumeCountDialogSetsLastIntAndResumes(t *testing.T) {
 	// Send RESUME_P_COUNTDIALOG with count=42 as big-endian i32.
 	received2 := drainConn(t, cc)
 	buf := packet.NewPacket([]byte{0x00, 0x00, 0x00, 0x2A}) // 42
-	if err := s.handleResumeCountDialog(p, buf); err != nil {
+	if _, err := s.handleResumeCountDialog(p, buf); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
 	p.client.flushWrite()
@@ -118,7 +118,7 @@ func TestResumeCountDialogSignExtendsNegative(t *testing.T) {
 	state := p.activeScript
 
 	buf := packet.NewPacket([]byte{0xFF, 0xFF, 0xFF, 0xFF}) // -1 as int32
-	if err := s.handleResumeCountDialog(p, buf); err != nil {
+	if _, err := s.handleResumeCountDialog(p, buf); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestResumeCountDialogNilActiveScriptNoop(t *testing.T) {
 	p.activeScript = nil
 
 	buf := packet.NewPacket([]byte{0x00, 0x00, 0x00, 0x0A}) // count=10
-	if err := s.handleResumeCountDialog(p, buf); err != nil {
+	if _, err := s.handleResumeCountDialog(p, buf); err != nil {
 		t.Fatalf("handler returned err: %v", err)
 	}
 	if p.activeScript != nil {
@@ -164,7 +164,7 @@ func TestResumeCountDialogWrongExecutionStateNoop(t *testing.T) {
 	}
 
 	buf := packet.NewPacket([]byte{0x00, 0x00, 0x00, 0x0A}) // count=10
-	if err := s.handleResumeCountDialog(p, buf); err != nil {
+	if _, err := s.handleResumeCountDialog(p, buf); err != nil {
 		t.Fatalf("handler returned err: %v", err)
 	}
 	if p.activeScript == nil {
@@ -203,5 +203,5 @@ func TestResumeCountDialogShortPayloadPanicsEOF(t *testing.T) {
 
 	// Only 3 bytes — G4 needs 4.
 	buf := packet.NewPacket([]byte{0x00, 0x00, 0x00})
-	_ = s.handleResumeCountDialog(p, buf)
+	_, _ = s.handleResumeCountDialog(p, buf)
 }

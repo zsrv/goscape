@@ -31,7 +31,7 @@ func TestHandleFriendListAddCallsBridgeAndSetsProtect(t *testing.T) {
 	p, rec := commonSocialListSetup(t)
 	target := util.ToBase37("bob")
 
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleFriendListAdd: %v", err)
 	}
 	if len(rec.friends) != 1 {
@@ -49,7 +49,7 @@ func TestHandleFriendListAddCallsBridgeAndSetsProtect(t *testing.T) {
 func TestHandleFriendListDelCallsRemoveFriend(t *testing.T) {
 	p, rec := commonSocialListSetup(t)
 	target := util.ToBase37("bob")
-	if err := handleFriendListDel(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListDel(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleFriendListDel: %v", err)
 	}
 	if len(rec.friends) != 1 || rec.friends[0].method != "RemoveFriend" {
@@ -63,7 +63,7 @@ func TestHandleFriendListDelCallsRemoveFriend(t *testing.T) {
 func TestHandleIgnoreListAddCallsAddIgnore(t *testing.T) {
 	p, rec := commonSocialListSetup(t)
 	target := util.ToBase37("bob")
-	if err := handleIgnoreListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleIgnoreListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleIgnoreListAdd: %v", err)
 	}
 	if len(rec.friends) != 1 || rec.friends[0].method != "AddIgnore" {
@@ -77,7 +77,7 @@ func TestHandleIgnoreListAddCallsAddIgnore(t *testing.T) {
 func TestHandleIgnoreListDelCallsRemoveIgnore(t *testing.T) {
 	p, rec := commonSocialListSetup(t)
 	target := util.ToBase37("bob")
-	if err := handleIgnoreListDel(p, payloadG8(target)); err != nil {
+	if _, err := handleIgnoreListDel(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleIgnoreListDel: %v", err)
 	}
 	if len(rec.friends) != 1 || rec.friends[0].method != "RemoveIgnore" {
@@ -96,11 +96,11 @@ func TestHandleSocialListSocialProtectGate(t *testing.T) {
 	p.socialProtect = true
 	target := util.ToBase37("bob")
 
-	for _, fn := range []func(*Player, []byte) error{
+	for _, fn := range []gameHandler{
 		handleFriendListAdd, handleFriendListDel,
 		handleIgnoreListAdd, handleIgnoreListDel,
 	} {
-		if err := fn(p, payloadG8(target)); err != nil {
+		if _, err := fn(p, payloadG8(target)); err != nil {
 			t.Fatalf("handler error: %v", err)
 		}
 	}
@@ -119,7 +119,7 @@ func TestHandleSocialListInvalidNameGate(t *testing.T) {
 		t.Fatalf("test premise broken: FromBase37(%d) = %q, want invalid_name", target, got)
 	}
 
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleFriendListAdd: %v", err)
 	}
 	if len(rec.friends) != 0 {
@@ -136,7 +136,7 @@ func TestHandleSocialListInvalidNameUpperBoundGate(t *testing.T) {
 	p, rec := commonSocialListSetup(t)
 	target := uint64(6582952005840035281) // == 37**12
 
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("handleFriendListAdd: %v", err)
 	}
 	if len(rec.friends) != 0 {
@@ -150,7 +150,7 @@ func TestHandleSocialListNilServerNoOp(t *testing.T) {
 	p.client.server = nil
 	target := util.ToBase37("bob")
 
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Errorf("handleFriendListAdd nil-server: got err %v", err)
 	}
 	if p.socialProtect {

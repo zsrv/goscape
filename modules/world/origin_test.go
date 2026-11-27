@@ -61,7 +61,7 @@ func TestPublicChatEnvelopeCarriesOrigin(t *testing.T) {
 	p.session = "uuid-sess-1"
 	p.level, p.x, p.z = 0, 3210, 3210
 
-	if err := handleMessagePublic(p, packPublicChatPayload(0, 0, "hi")); err != nil {
+	if _, err := handleMessagePublic(p, packPublicChatPayload(0, 0, "hi")); err != nil {
 		t.Fatalf("handleMessagePublic: %v", err)
 	}
 	envs := cap.publicChats()
@@ -134,7 +134,7 @@ func TestMouseMoveEnvelopeCarriesOrigin(t *testing.T) {
 	p.input = NewInputTracking(p)
 	p.input.Active = true
 
-	if err := handleEventMouseMove(p, []byte{0x01, 0x02}); err != nil {
+	if _, err := handleEventMouseMove(p, []byte{0x01, 0x02}); err != nil {
 		t.Fatalf("handleEventMouseMove: %v", err)
 	}
 	envs := cap.snapshotPlayerInput()

@@ -26,21 +26,21 @@ import (
 //
 // On success: clearPendingAction → SetInteraction(Engine, obj, op, -1)
 // → opcalled=true → targetSubject snapshot. TS:43-47.
-func handleOpObj(p *Player, payload []byte, op int) error {
+func handleOpObj(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpObjHandler.ts:14-18 @2e3bcf43.
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 6 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -59,7 +59,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	}
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: obj missing → UnsetMapFlag. TS OpObjHandler.ts:30-35
@@ -67,18 +67,18 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: goscape-only ObjType registration check (TS skips this).
 	if s.objTypes == nil || objId < 0 || objId >= len(s.objTypes.Configs) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	objType := s.objTypes.Configs[objId]
 	if objType == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 6: full op validation. TS OpObjHandler.ts:37-41 @2e3bcf43:
@@ -87,7 +87,7 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	// type.op is always non-null at the pin (Take/Drop class defaults).
 	if len(objType.Op) < op || objType.Op[op-1] == "" || objType.Op[op-1] == "hidden" {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -97,14 +97,14 @@ func handleOpObj(p *Player, payload []byte, op int) error {
 	p.targetSubject.x = obj.X
 	p.targetSubject.z = obj.Z
 	p.targetSubject.level = obj.Level
-	return nil
+	return true, nil
 }
 
-func handleOpObj1(p *Player, payload []byte) error { return handleOpObj(p, payload, 1) }
-func handleOpObj2(p *Player, payload []byte) error { return handleOpObj(p, payload, 2) }
-func handleOpObj3(p *Player, payload []byte) error { return handleOpObj(p, payload, 3) }
-func handleOpObj4(p *Player, payload []byte) error { return handleOpObj(p, payload, 4) }
-func handleOpObj5(p *Player, payload []byte) error { return handleOpObj(p, payload, 5) }
+func handleOpObj1(p *Player, payload []byte) (bool, error) { return handleOpObj(p, payload, 1) }
+func handleOpObj2(p *Player, payload []byte) (bool, error) { return handleOpObj(p, payload, 2) }
+func handleOpObj3(p *Player, payload []byte) (bool, error) { return handleOpObj(p, payload, 3) }
+func handleOpObj4(p *Player, payload []byte) (bool, error) { return handleOpObj(p, payload, 4) }
+func handleOpObj5(p *Player, payload []byte) (bool, error) { return handleOpObj(p, payload, 5) }
 
 // handleOpObjT is the handler for OPOBJT (8-byte payload).
 // Spell-on-obj: player casts a spell onto a ground item.
@@ -124,21 +124,21 @@ func handleOpObj5(p *Player, payload []byte) error { return handleOpObj(p, paylo
 // On success: clearPendingAction → SetInteraction(Engine, obj,
 // targetOpObjT, spellCom) → opcalled=true → targetSubject snapshot.
 // TS:48-51.
-func handleOpObjT(p *Player, payload []byte) error {
+func handleOpObjT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpObjTHandler.ts:14-18 @2e3bcf43.
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -151,7 +151,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	com := s.lookupComponent(spellCom)
 	if com == nil || !p.IsComponentVisible(com) || (com.ActionTarget&objtype.ComActionTargetObj) == 0 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: viewport. TS OpObjTHandler.ts:31-39 @2e3bcf43.
@@ -165,20 +165,20 @@ func handleOpObjT(p *Player, payload []byte) error {
 	}
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: obj missing. TS OpObjTHandler.ts:41-46 @2e3bcf43.
 	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 6: goscape-only ObjType registration check (TS skips this).
 	if s.objTypes == nil || objId < 0 || objId >= len(s.objTypes.Configs) || s.objTypes.Configs[objId] == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -188,7 +188,7 @@ func handleOpObjT(p *Player, payload []byte) error {
 	p.targetSubject.x = obj.X
 	p.targetSubject.z = obj.Z
 	p.targetSubject.level = obj.Level
-	return nil
+	return true, nil
 }
 
 // handleOpObjU is the handler for OPOBJU (12-byte payload).
@@ -212,21 +212,21 @@ func handleOpObjT(p *Player, payload []byte) error {
 // On success: clearPendingAction (before gate 8) → (gate 8 members
 // check) → lastUseItem/lastUseSlot → SetInteraction(Engine, obj,
 // targetOpObjU, -1) → opcalled=true → targetSubject snapshot. TS:69-82.
-func handleOpObjU(p *Player, payload []byte) error {
+func handleOpObjU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player. TS OpObjUHandler.ts:17-21 @2e3bcf43.
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 12 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -249,7 +249,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	}
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: obj missing — moved before the component check at the pin.
@@ -257,7 +257,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	obj := s.GetObj(p.level, x, z, objId, p.Hash64())
 	if obj == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: component check — 254 reverts to com.usable (TS
@@ -266,7 +266,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 	com := s.lookupComponent(useCom)
 	if com == nil || !p.IsComponentVisible(com) || !com.Usable {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// Gates 6+7: listener → inv → slot → item. TS OpObjUHandler.ts:51-67
@@ -275,12 +275,12 @@ func handleOpObjU(p *Player, payload []byte) error {
 	listener, ok := p.invListeners[useCom]
 	if !ok {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil || !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -290,7 +290,7 @@ func handleOpObjU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -303,5 +303,5 @@ func handleOpObjU(p *Player, payload []byte) error {
 	p.targetSubject.x = obj.X
 	p.targetSubject.z = obj.Z
 	p.targetSubject.level = obj.Level
-	return nil
+	return true, nil
 }

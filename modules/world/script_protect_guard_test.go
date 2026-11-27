@@ -63,7 +63,7 @@ func TestRunScript_Blocked_WhenProtectedScriptSuspended(t *testing.T) {
 
 	s.scriptProvider.Register(suspendingScript("[opheld5,555]", script.TriggerOpHeld5, 555))
 
-	if err := handleOpHeld5(p, opHeldPayload(555, 3, 149)); err != nil {
+	if _, err := handleOpHeld5(p, opHeldPayload(555, 3, 149)); err != nil {
 		t.Fatalf("handleOpHeld5: %v", err)
 	}
 
@@ -100,7 +100,7 @@ func TestRunScript_Runs_WhenUnprotectedAndNotDelayed(t *testing.T) {
 
 	s.scriptProvider.Register(suspendingScript("[opheld5,555]", script.TriggerOpHeld5, 555))
 
-	if err := handleOpHeld5(p, opHeldPayload(555, 3, 149)); err != nil {
+	if _, err := handleOpHeld5(p, opHeldPayload(555, 3, 149)); err != nil {
 		t.Fatalf("handleOpHeld5: %v", err)
 	}
 

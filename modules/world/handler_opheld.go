@@ -31,19 +31,19 @@ import (
 // fire [opheld<op>,<objId>] via GetByTrigger keyed on
 // (objType.id, objType.Category) and runScript with protect=true.
 // TS:51-72.
-func handleOpHeld(p *Player, payload []byte, op int) error {
+func handleOpHeld(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed — FIRST at the 254 pin. TS OpHeldHandler.ts:16-19.
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 6 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -55,7 +55,7 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	// (`!com.operable` — goscape's Interactable field is the TS operable).
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Interactable || !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	// Gates 4+5: listener → inv → slot → item. TS OpHeldHandler.ts:30-43
@@ -63,11 +63,11 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	// find result; HasAt covers validSlot via OOB-slot false).
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil || !inv.HasAt(slot, item) {
-		return nil
+		return false, nil
 	}
 
 	// Gate 6: iop validation for ALL ops (254 moves it after the inv
@@ -79,7 +79,7 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 		objType = s.objTypes.Configs[item]
 	}
 	if objType == nil || len(objType.IOp) < op || objType.IOp[op-1] == "" {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = item
@@ -120,17 +120,17 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	if sf == nil {
 		// TS OpHeldHandler.ts:69-71.
 		s.debugNoTrigger(p, trigger, objType.DebugName)
-		return nil
+		return true, nil
 	}
 	s.runScript(sf, p, nil, trigger, true, nil, nil)
-	return nil
+	return true, nil
 }
 
-func handleOpHeld1(p *Player, payload []byte) error { return handleOpHeld(p, payload, 1) }
-func handleOpHeld2(p *Player, payload []byte) error { return handleOpHeld(p, payload, 2) }
-func handleOpHeld3(p *Player, payload []byte) error { return handleOpHeld(p, payload, 3) }
-func handleOpHeld4(p *Player, payload []byte) error { return handleOpHeld(p, payload, 4) }
-func handleOpHeld5(p *Player, payload []byte) error { return handleOpHeld(p, payload, 5) }
+func handleOpHeld1(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 1) }
+func handleOpHeld2(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 2) }
+func handleOpHeld3(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 3) }
+func handleOpHeld4(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 4) }
+func handleOpHeld5(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 5) }
 
 // handleOpHeldT is the handler for OPHELDT (8-byte payload).
 // Spell-on-held-item: player drags a spell from the magic-book interface
@@ -153,19 +153,19 @@ func handleOpHeld5(p *Player, payload []byte) error { return handleOpHeld(p, pay
 // "Cast <comName> on <debugname>" → fire [opheldt,<spellComId>] via
 // GetByTrigger(typeID=spellComId, cat=-1). On no-script: emit
 // "Nothing interesting happens.". TS:55-73.
-func handleOpHeldT(p *Player, payload []byte) error {
+func handleOpHeldT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed — FIRST at the 254 pin. TS OpHeldTHandler.ts:17-20.
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -178,7 +178,7 @@ func handleOpHeldT(p *Player, payload []byte) error {
 	// TS OpHeldTHandler.ts:22-29 @2e3bcf43.
 	spellCom := s.lookupComponent(spellComId)
 	if spellCom == nil || !p.IsComponentVisible(spellCom) || (spellCom.ActionTarget&objtype.ComActionTargetHeld) == 0 {
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: com check — 254 reverts to com.usable (TS
@@ -186,17 +186,17 @@ func handleOpHeldT(p *Player, payload []byte) error {
 	// interactable here).
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Usable || !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	// Gates 5+6: listener → inv → slot → item. TS OpHeldTHandler.ts:40-53.
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil || !inv.HasAt(slot, item) {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = item
@@ -222,10 +222,10 @@ func handleOpHeldT(p *Player, payload []byte) error {
 		// TS OpHeldTHandler.ts:64-70: the debug line, then the default.
 		s.debugNoTrigger(p, script.TriggerOpHeldT, spellCom.ComName)
 		p.MessageGame("Nothing interesting happens.")
-		return nil
+		return true, nil
 	}
 	s.runScript(sf, p, nil, script.TriggerOpHeldT, true, nil, nil)
-	return nil
+	return true, nil
 }
 
 // handleOpHeldU is the handler for OPHELDU (12-byte payload).
@@ -280,9 +280,9 @@ func handleOpHeldT(p *Player, payload []byte) error {
 // where 'b' = the inventory-listed (dragged-from) item and 'a' = the
 // dragged-onto target. The (a)/(b)/(c)/(d) labelling here is plan-local
 // for clarity.
-func handleOpHeldU(p *Player, payload []byte) error {
+func handleOpHeldU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
@@ -291,7 +291,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	// decoder/handler split; a short payload is unreachable from the
 	// framed read loop and drops the same way in both engines).
 	if len(payload) < 12 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -305,37 +305,37 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	// Gate 1: delayed FIRST among the handler gates.
 	// TS OpHeldUHandler.ts:16-19 @2e3bcf43.
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 
 	// Gate 3: 254 RESTORES the comId == useComId gate that 244 dropped.
 	// TS OpHeldUHandler.ts:21-24 @2e3bcf43: "bad client: opheldu cannot
 	// target different components".
 	if comId != useComId {
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: com check — 254 reverts to com.usable. TS OpHeldUHandler.ts:26-33.
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Usable || !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: useCom check. TS OpHeldUHandler.ts:35-42.
 	useCom := s.lookupComponent(useComId)
 	if useCom == nil || !useCom.Usable || !p.IsComponentVisible(useCom) {
-		return nil
+		return false, nil
 	}
 
 	// Gates 6+7: comId listener + inv validation. TS OpHeldUHandler.ts:44-59.
 	{
 		listener, ok := p.invListeners[comId]
 		if !ok {
-			return nil
+			return false, nil
 		}
 		inv := resolveListenerInv(s, listener)
 		if inv == nil {
-			return nil
+			return false, nil
 		}
 		if !inv.HasAt(slot, item) {
 			// TS OpHeldUHandler.ts:55-59 — extra cleanup on the hasAt
@@ -345,7 +345,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 			// the cleanup pair on a byte-corrupt slot index, harmless.
 			p.moveClickRequest = false
 			p.ClearPendingAction()
-			return nil
+			return false, nil
 		}
 	}
 
@@ -353,17 +353,17 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	{
 		useListener, ok := p.invListeners[useComId]
 		if !ok {
-			return nil
+			return false, nil
 		}
 		useInv := resolveListenerInv(s, useListener)
 		if useInv == nil {
-			return nil
+			return false, nil
 		}
 		if !useInv.HasAt(useSlot, useItem) {
 			// TS OpHeldUHandler.ts:72-76.
 			p.moveClickRequest = false
 			p.ClearPendingAction()
-			return nil
+			return false, nil
 		}
 	}
 
@@ -375,10 +375,10 @@ func handleOpHeldU(p *Player, payload []byte) error {
 
 	// ObjType resolution for both objects (goscape defensive; TS throws here).
 	if s.objTypes == nil || item < 0 || item >= len(s.objTypes.Configs) || s.objTypes.Configs[item] == nil {
-		return nil
+		return false, nil
 	}
 	if useItem < 0 || useItem >= len(s.objTypes.Configs) || s.objTypes.Configs[useItem] == nil {
-		return nil
+		return false, nil
 	}
 	objType := s.objTypes.Configs[item]
 	useObjType := s.objTypes.Configs[useItem]
@@ -389,7 +389,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	// Members-only gate (TS OpHeldUHandler.ts:88-91).
 	if (objType.Members || useObjType.Members) && !s.cfg.NodeMembers {
 		p.MessageGame("To use this item please login to a members' server.")
-		return nil
+		return false, nil
 	}
 
 	// 4-arm trigger fallback (TS OpHeldUHandler.ts:93-117); first hit wins.
@@ -420,9 +420,9 @@ func handleOpHeldU(p *Player, payload []byte) error {
 		// was used ON (`objType`), whichever lookup arm came last.
 		s.debugNoTrigger(p, script.TriggerOpHeldU, objType.DebugName)
 		p.MessageGame("Nothing interesting happens.")
-		return nil
+		return true, nil
 	}
 
 	s.runScript(sf, p, nil, script.TriggerOpHeldU, true, nil, nil)
-	return nil
+	return true, nil
 }
