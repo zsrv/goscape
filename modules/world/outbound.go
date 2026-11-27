@@ -86,8 +86,22 @@ type outboundWriter struct {
 	writeTimeout time.Duration
 	log          *slog.Logger
 
+	// closeDelay is how long the socket stays open after Close has drained
+	// it: TS TcpClientSocket.close (TcpClientSocket.ts:19-23 @3c16994c) is
+	//
+	//	this.state = -1;
+	//	setTimeout(() => this.socket.end(), 1000); // give time to acknowledge and receive packets
+	//
+	// so a client that was logged out, or refused at login, sees the
+	// connection end a second after the last byte, not with it. Zero (a
+	// writer built without a Server) closes at once. Abort cuts it short.
+	closeDelay time.Duration
+
 	queue chan []byte
 	done  chan struct{}
+	abort chan struct{}
+	// abortOnce guards abort; Abort is safe from any goroutine.
+	abortOnce sync.Once
 
 	mu     sync.Mutex // guards queued, state, failed
 	queued int
@@ -106,6 +120,7 @@ func newOutboundWriter(conn net.Conn, writeTimeout time.Duration, log *slog.Logg
 		log:          log,
 		queue:        make(chan []byte, maxOutboundQueueSlots),
 		done:         make(chan struct{}),
+		abort:        make(chan struct{}),
 	}
 }
 
@@ -195,11 +210,41 @@ func (o *outboundWriter) Close() {
 	if !started {
 		// Nothing was ever written, so there is nothing to drain and no
 		// goroutine that will ever close the socket.
+		if o.closeDelay > 0 {
+			go func() {
+				o.linger()
+				_ = o.conn.Close()
+			}()
+			return
+		}
 		_ = o.conn.Close()
 		return
 	}
 	if o.writeTimeout <= 0 {
 		_ = o.conn.SetWriteDeadline(time.Now().Add(fallbackDrainTimeout))
+	}
+}
+
+// Abort closes the socket now, whatever Close is still waiting for. It is TS
+// TcpClientSocket.terminate (socket.destroy()), which is what the server does
+// when data arrives on a connection it has already closed (TcpServer.ts:26-29
+// @3c16994c), and what there is left to do when the peer has gone first.
+// Idempotent and safe from any goroutine.
+func (o *outboundWriter) Abort() {
+	o.abortOnce.Do(func() { close(o.abort) })
+	_ = o.conn.Close()
+}
+
+// linger waits out closeDelay, or returns early on Abort.
+func (o *outboundWriter) linger() {
+	if o.closeDelay <= 0 {
+		return
+	}
+	t := time.NewTimer(o.closeDelay)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-o.abort:
 	}
 }
 
@@ -216,7 +261,9 @@ func (o *outboundWriter) run() {
 		// of the single budget drain() applies.
 		select {
 		case <-o.done:
-			o.drain()
+			if o.drain() {
+				o.linger()
+			}
 			return
 		default:
 		}
@@ -227,7 +274,9 @@ func (o *outboundWriter) run() {
 				return
 			}
 		case <-o.done:
-			o.drain()
+			if o.drain() {
+				o.linger()
+			}
 			return
 		}
 	}
@@ -237,7 +286,10 @@ func (o *outboundWriter) run() {
 // deadline, so a logout byte or login rejection flushed immediately
 // before closeConn still reaches the peer without letting a dead peer
 // hold the goroutine for one writeTimeout per frame.
-func (o *outboundWriter) drain() {
+//
+// It reports whether everything was written: only then is there a peer to
+// keep the socket open for (see closeDelay).
+func (o *outboundWriter) drain() bool {
 	// With deadlines disabled the socket already carries the
 	// fallbackDrainTimeout that Close stamped on it; leave it in force
 	// rather than clearing the only bound teardown has.
@@ -249,10 +301,10 @@ func (o *outboundWriter) drain() {
 		case buf := <-o.queue:
 			if _, err := o.conn.Write(buf); err != nil {
 				o.discardAll()
-				return
+				return false
 			}
 		default:
-			return
+			return true
 		}
 	}
 }
