@@ -719,17 +719,20 @@ func TestListAllWithCountSetsFindDbPointer(t *testing.T) {
 	}
 }
 
-// TestFindNextRequiresFindDbPointer pins that DB_FINDNEXT errors when
-// PtrFindDb is unset — the S7g gate replacing S7d's DbTable-nil proxy.
-func TestFindNextRequiresFindDbPointer(t *testing.T) {
+// TestFindNextRequiresTable: with no table selected DB_FINDNEXT throws
+// 'No table selected' (DbOps.ts:83-85 @9aadcec4); with a table but without
+// the find_db pointer goscape's own run-time test (SYNC289-D5) stops it.
+func TestFindNextRequiresTable(t *testing.T) {
 	s := newDbState(&fakeDbConfigs{})
 	// Pointers zero; DbTable nil.
 	err := handleDbFindNext(s)
-	if err == nil {
-		t.Fatal("DB_FINDNEXT without PtrFindDb: want error, got nil")
+	if err == nil || !strings.Contains(err.Error(), "no table selected") {
+		t.Fatalf("DB_FINDNEXT without a table: got %v, want 'no table selected'", err)
 	}
-	if !strings.Contains(err.Error(), "find_db pointer not set") {
-		t.Errorf("error message %q: want mention of find_db pointer", err.Error())
+	s.DbTable = objtype.NewDbTableType(1)
+	err = handleDbFindNext(s)
+	if err == nil || !strings.Contains(err.Error(), "find_db pointer not set") {
+		t.Fatalf("DB_FINDNEXT with a table but no find_db: got %v, want mention of find_db pointer", err)
 	}
 }
 
