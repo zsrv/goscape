@@ -45,21 +45,21 @@ func resolveListenerInv(s *Server, listener InventoryListener) *inventory.Invent
 //     non-empty string, so it is truthy and passes — matching 244 TS semantics.
 //
 // On success: clearPendingAction → setInteraction(ENGINE, npc, op, -1) → opcalled=true.
-func handleOpNpc(p *Player, payload []byte, op int) error {
+func handleOpNpc(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpNpcHandler.ts:16-19 (244).
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 2 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -68,7 +68,7 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	if nid < 0 || nid >= len(s.npcs) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 3: merged !npc || npc.dead || npc.delayed — clearPendingAction on any branch.
 	// TS OpNpcHandler.ts:21-26 (244).
@@ -78,13 +78,13 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 4: rsbuf visibility — clearPendingAction. TS OpNpcHandler.ts:28-32 (244).
 	if !s.rsbuf.HasNpc(int32(p.pid), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: op check — only empty string (falsy) rejects; "hidden" is truthy.
@@ -92,20 +92,20 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	if npc.typ == nil || len(npc.typ.Op) < op || npc.typ.Op[op-1] == "" {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, npc, op, -1)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
-func handleOpNpc1(p *Player, payload []byte) error { return handleOpNpc(p, payload, 1) }
-func handleOpNpc2(p *Player, payload []byte) error { return handleOpNpc(p, payload, 2) }
-func handleOpNpc3(p *Player, payload []byte) error { return handleOpNpc(p, payload, 3) }
-func handleOpNpc4(p *Player, payload []byte) error { return handleOpNpc(p, payload, 4) }
-func handleOpNpc5(p *Player, payload []byte) error { return handleOpNpc(p, payload, 5) }
+func handleOpNpc1(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 1) }
+func handleOpNpc2(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 2) }
+func handleOpNpc3(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 3) }
+func handleOpNpc4(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 4) }
+func handleOpNpc5(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 5) }
 
 // handleOpNpcT is the handler for OPNPCT (opcode 101, 4-byte payload).
 // Spell-on-NPC: player drags a spell icon onto an NPC.
@@ -121,21 +121,21 @@ func handleOpNpc5(p *Player, payload []byte) error { return handleOpNpc(p, paylo
 //
 // On success: clearPendingAction → setInteraction(ENGINE, npc,
 // targetOpNpcT, spellCom) → opcalled=true. TS:41-44.
-func handleOpNpcT(p *Player, payload []byte) error {
+func handleOpNpcT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpNpcTHandler.ts:16-19 (244).
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 4 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -148,13 +148,13 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	if com == nil || !p.IsComponentVisible(com) || (com.ActionTarget&objtype.ComActionTargetNpc) == 0 {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	if nid < 0 || nid >= len(s.npcs) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 4: merged !npc || npc.dead || npc.delayed — clearPendingAction on any branch.
 	// TS OpNpcTHandler.ts:28-33 (244).
@@ -164,19 +164,19 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 5: rsbuf visibility — clearPendingAction. TS OpNpcTHandler.ts:35-39 (244).
 	if !s.rsbuf.HasNpc(int32(p.pid), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, npc, targetOpNpcT, spellCom)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
 // handleOpNpcU is the handler for OPNPCU (opcode 52, 8-byte payload).
@@ -197,21 +197,21 @@ func handleOpNpcT(p *Player, payload []byte) error {
 //
 // On success: clearPendingAction → (gate 8 members check) → lastUseItem/lastUseSlot →
 // setInteraction(ENGINE, npc, targetOpNpcU, -1) → opcalled=true. TS:57-69.
-func handleOpNpcU(p *Player, payload []byte) error {
+func handleOpNpcU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed player — no clearPendingAction. TS OpNpcUHandler.ts:18-21 (244).
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -227,7 +227,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	if com == nil || !p.IsComponentVisible(com) || !com.Interactable {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: listener check — clearPendingAction. TS OpNpcUHandler.ts:30-35 (244).
@@ -235,20 +235,20 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	if !ok {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 5: inv + slot + item check — clearPendingAction. TS OpNpcUHandler.ts:37-42 (244).
 	inv := resolveListenerInv(s, listener)
 	if inv == nil || !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	if nid < 0 || nid >= len(s.npcs) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 6: merged !npc || npc.dead || npc.delayed — clearPendingAction on any branch.
 	// TS OpNpcUHandler.ts:44-49 (244).
@@ -258,13 +258,13 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	if npc == nil || npc.dead || npc.delayed {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 	// Gate 7: rsbuf visibility — clearPendingAction. TS OpNpcUHandler.ts:51-55 (244).
 	if !s.rsbuf.HasNpc(int32(p.pid), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -274,7 +274,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -283,5 +283,5 @@ func handleOpNpcU(p *Player, payload []byte) error {
 
 	p.SetInteraction(InteractionEngine, npc, targetOpNpcU, -1)
 	p.opcalled = true
-	return nil
+	return true, nil
 }

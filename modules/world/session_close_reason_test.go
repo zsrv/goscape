@@ -104,7 +104,7 @@ func TestSessionCloseReason_IdleTimerOpcode(t *testing.T) {
 	p := registerActivePlayer(t, s, "bob", 1)
 	tp := attachTap(p.client)
 
-	if err := handleIdleTimer(p, nil); err != nil {
+	if _, err := handleIdleTimer(p, nil); err != nil {
 		t.Fatalf("handleIdleTimer: %v", err)
 	}
 	if !p.requestIdleLogout {

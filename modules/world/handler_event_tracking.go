@@ -24,27 +24,27 @@ import (
 //
 // All gates that "fail" return nil (TS returns false from the handler;
 // goscape signature is `error` — nil means "handled, drop").
-func handleEventTracking(p *Player, payload []byte) error {
+func handleEventTracking(p *Player, payload []byte) (bool, error) {
 	if p.input == nil {
-		return nil
+		return false, nil
 	}
 	n := len(payload)
 	if n == 0 || n > inputTrackingMaxBlobBytes {
-		return nil
+		return false, nil
 	}
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	currentTick := p.client.server.currentTick
 	if !p.input.IsActive(currentTick) {
-		return nil
+		return false, nil
 	}
 	p.input.hasSeenReport = true
 	if !p.input.ShouldSubmitTrackingDetails() {
-		return nil
+		return true, nil // EventTrackingHandler.ts: `return true` (not profiled)
 	}
 	if p.input.recordedBlobsSizeTotal > p.client.server.cfg.NodeLimitBytesPerTrackingSession {
-		return nil
+		return false, nil
 	}
 	// Defensive copy: payload may alias the read buffer.
 	cp := make([]byte, n)
@@ -71,5 +71,5 @@ func handleEventTracking(p *Player, payload []byte) error {
 			MouseMove: &eventspb.MouseMoveEvent{X: 0, Y: 0},
 		},
 	})
-	return nil
+	return true, nil
 }

@@ -84,7 +84,7 @@ func p2x6ObjPayload(x, z, objId, useObj, useSlot, useCom int) []byte {
 func TestHandleOpObj1SetsInteraction(t *testing.T) {
 	_, p, obj, _ := makeOpObjFixture(t)
 
-	if err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+	if _, err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpObj1: %v", err)
 	}
 
@@ -131,7 +131,7 @@ func TestHandleOpObj_DropperCanTakeOwnPrivateObj(t *testing.T) {
 	obj.ReceiverID = p.Hash64()
 	obj.Reveal = entitypkg.ObjReveal
 
-	if err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+	if _, err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpObj1: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestHandleOpObjTU_OwnPrivateObjIsFoundByHash64(t *testing.T) {
 			7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
 		})
 		p.tabs[0] = 7777
-		if err := handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777)); err != nil {
+		if _, err := handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777)); err != nil {
 			t.Fatalf("handleOpObjT: %v", err)
 		}
 		if p.target != obj || !p.opcalled {
@@ -186,7 +186,7 @@ func TestHandleOpObjTU_OwnPrivateObjIsFoundByHash64(t *testing.T) {
 		inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
 		s.invs[93] = inv
 		p.invListenOnCom(93, 149, -1)
-		if err := handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)); err != nil {
+		if _, err := handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)); err != nil {
 			t.Fatalf("handleOpObjU: %v", err)
 		}
 		if p.target != obj || !p.opcalled {
@@ -198,7 +198,7 @@ func TestHandleOpObjTU_OwnPrivateObjIsFoundByHash64(t *testing.T) {
 func TestHandleOpObjAllFiveOpsRouteIndependently(t *testing.T) {
 	type opCase struct {
 		op int
-		fn func(*Player, []byte) error
+		fn gameHandler
 	}
 	cases := []opCase{
 		{1, handleOpObj1}, {2, handleOpObj2}, {3, handleOpObj3},
@@ -207,7 +207,7 @@ func TestHandleOpObjAllFiveOpsRouteIndependently(t *testing.T) {
 	for _, c := range cases {
 		t.Run("op"+string(rune('0'+c.op)), func(t *testing.T) {
 			_, p, _, _ := makeOpObjFixture(t)
-			if err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+			if _, err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
 				t.Fatalf("op%d: %v", c.op, err)
 			}
 			if p.targetOp != c.op {
@@ -224,7 +224,7 @@ func TestHandleOpObjDelayedPlayerRejected(t *testing.T) {
 	s.currentTick = 0
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(100, 100, 42))
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 
@@ -240,7 +240,7 @@ func TestHandleOpObjShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, []byte{0x00, 0x64, 0x00}) // 3 bytes
+	_, _ = handleOpObj1(p, []byte{0x00, 0x64, 0x00}) // 3 bytes
 	p.client.flushWrite()
 	got := <-received
 
@@ -256,7 +256,7 @@ func TestHandleOpObjOutOfViewportRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(250, 100, 42)) // dx = 150 > 52
+	_, _ = handleOpObj1(p, p2x3ObjPayload(250, 100, 42)) // dx = 150 > 52
 	p.client.flushWrite()
 	got := <-received
 
@@ -275,7 +275,7 @@ func TestHandleOpObjOutOfViewportRejected(t *testing.T) {
 func TestHandleOpObjMissingObjRejected(t *testing.T) {
 	_, p, _, _ := makeOpObjFixture(t)
 
-	_ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // wrong objId — missing
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // wrong objId — missing
 
 	if p.target != nil {
 		t.Error("target should remain nil for missing obj")
@@ -293,7 +293,7 @@ func TestHandleOpObjMissingObjTypeRejected(t *testing.T) {
 	s.zoneMap.Get(0, 100, 100).Objs = append(s.zoneMap.Get(0, 100, 100).Objs, extra)
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(100, 100, 77)) // ObjType 77 not registered
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 77)) // ObjType 77 not registered
 	p.client.flushWrite()
 	got := <-received
 
@@ -310,7 +310,7 @@ func TestHandleOpObjRejectsEmptyOpSlot(t *testing.T) {
 	s.objTypes.Configs[42].Op[0] = "" // op=1 slot cleared
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(100, 100, 42))
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 
@@ -335,7 +335,7 @@ func TestHandleOpObjRejectsHiddenOpSlot(t *testing.T) {
 	s, p, obj, _ := makeOpObjFixture(t)
 	s.objTypes.Configs[42].Op[0] = "hidden" // op=1 slot is "hidden" — passes at 244
 
-	if err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+	if _, err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpObj1: %v", err)
 	}
 	// At 244 "hidden" is truthy: gate passes, interaction is set.
@@ -357,7 +357,7 @@ func TestHandleOpObjOutOfViewportClearsPendingAction(t *testing.T) {
 	p.targetOp = 5
 
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(250, 100, 42)) // dx=150 > 52
+	_, _ = handleOpObj1(p, p2x3ObjPayload(250, 100, 42)) // dx=150 > 52
 	p.client.flushWrite()
 	<-received // drain UnsetMapFlag
 
@@ -382,7 +382,7 @@ func TestHandleOpObjMissingObjNoUnsetMapFlag(t *testing.T) {
 
 	// Drain loop — if anything is written we capture it below.
 	received := drainConn(t, cc)
-	_ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // objId 999 → not found
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // objId 999 → not found
 	p.client.flushWrite()
 
 	// Nothing should be sent (no UnsetMapFlag).
@@ -411,7 +411,7 @@ func TestHandleOpObjGateOnlyOp1Op4(t *testing.T) {
 	// op2, op3, op5 with empty Op slots must PASS (no gate on them at 244).
 	opsUnderTest := []struct {
 		op  int
-		fn  func(*Player, []byte) error
+		fn  gameHandler
 		idx int // Op slot index
 	}{
 		{2, handleOpObj2, 1},
@@ -422,7 +422,7 @@ func TestHandleOpObjGateOnlyOp1Op4(t *testing.T) {
 		t.Run("op"+string(rune('0'+c.op)), func(t *testing.T) {
 			s, p, obj, _ := makeOpObjFixture(t)
 			s.objTypes.Configs[42].Op[c.idx] = "" // empty slot for this op
-			if err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+			if _, err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
 				t.Fatalf("op%d: %v", c.op, err)
 			}
 			if p.target != obj {
@@ -446,7 +446,7 @@ func TestHandleOpObjTSetsInteraction(t *testing.T) {
 	})
 	p.tabs[0] = 7777
 
-	if err := handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777)); err != nil {
+	if _, err := handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777)); err != nil {
 		t.Fatalf("handleOpObjT: %v", err)
 	}
 
@@ -475,7 +475,7 @@ func TestHandleOpObjTDelayedPlayerRejected(t *testing.T) {
 	s.currentTick = 0
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777))
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777))
 	p.client.flushWrite()
 	got := <-received
 
@@ -491,7 +491,7 @@ func TestHandleOpObjTShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, []byte{0x00, 0x64, 0x00, 0x64}) // 4 bytes, need 8
+	_, _ = handleOpObjT(p, []byte{0x00, 0x64, 0x00, 0x64}) // 4 bytes, need 8
 	p.client.flushWrite()
 	got := <-received
 
@@ -511,7 +511,7 @@ func TestHandleOpObjTOutOfViewportRejected(t *testing.T) {
 	p.tabs[0] = 7777
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx = 150
+	_, _ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx = 150
 	p.client.flushWrite()
 	got := <-received
 
@@ -531,7 +531,7 @@ func TestHandleOpObjTMissingObjRejected(t *testing.T) {
 	p.tabs[0] = 7777
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777))
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777))
 	p.client.flushWrite()
 	got := <-received
 
@@ -558,7 +558,7 @@ func TestHandleOpObjTComponentCheckClearsPendingAction(t *testing.T) {
 	p.targetOp = 5
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777))
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777))
 	p.client.flushWrite()
 	<-received // drain UnsetMapFlag
 
@@ -582,7 +582,7 @@ func TestHandleOpObjTOutOfViewportClearsPendingAction(t *testing.T) {
 	p.targetOp = 5
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx=150 > 52
+	_, _ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx=150 > 52
 	p.client.flushWrite()
 	<-received
 
@@ -606,7 +606,7 @@ func TestHandleOpObjTMissingObjClearsPendingAction(t *testing.T) {
 	p.targetOp = 5
 
 	received := drainConn(t, cc)
-	_ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777)) // objId 999 → not found
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777)) // objId 999 → not found
 	p.client.flushWrite()
 	<-received
 
@@ -638,7 +638,7 @@ func TestHandleOpObjUSetsInteraction(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	if err := handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)); err != nil {
+	if _, err := handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpObjU: %v", err)
 	}
 
@@ -670,7 +670,7 @@ func TestHandleOpObjUDelayedPlayerRejected(t *testing.T) {
 	p.lastUseItem = 42 // sentinel: must stay unchanged
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -689,7 +689,7 @@ func TestHandleOpObjUShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, []byte{0x00, 0x64, 0x00, 0x64, 0x00, 0x2a, 0x05, 0xe7}) // 8 bytes
+	_, _ = handleOpObjU(p, []byte{0x00, 0x64, 0x00, 0x64, 0x00, 0x2a, 0x05, 0xe7}) // 8 bytes
 	p.client.flushWrite()
 	got := <-received
 
@@ -705,7 +705,7 @@ func TestHandleOpObjUOutOfViewportRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(250, 100, 42, 1511, 3, 149)) // dx=150
+	_, _ = handleOpObjU(p, p2x6ObjPayload(250, 100, 42, 1511, 3, 149)) // dx=150
 	p.client.flushWrite()
 	got := <-received
 
@@ -721,7 +721,7 @@ func TestHandleOpObjUMissingObjRejected(t *testing.T) {
 	_, p, _, cc := makeOpObjFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 149))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -748,7 +748,7 @@ func TestHandleOpObjUMissingListenerRejected(t *testing.T) {
 	p.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -780,7 +780,7 @@ func TestHandleOpObjUItemMismatchRejected(t *testing.T) {
 	p.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)) // claims 1511
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149)) // claims 1511
 	p.client.flushWrite()
 	got := <-received
 
@@ -833,7 +833,7 @@ func TestHandleOpObjUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	p.target = obj
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -862,7 +862,7 @@ func TestHandleOpObjUUsesInteractableNotUsable(t *testing.T) {
 	p.tabs[0] = 149
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -884,7 +884,7 @@ func TestHandleOpObjUComponentCheckClearsPendingAction(t *testing.T) {
 	p.targetOp = 9
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 9999)) // comId 9999 not registered
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 9999)) // comId 9999 not registered
 	p.client.flushWrite()
 	<-received
 
@@ -909,7 +909,7 @@ func TestHandleOpObjUOutOfViewportClearsPendingAction(t *testing.T) {
 	p.targetOp = 9
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(250, 100, 42, 1511, 3, 149)) // dx=150 > 52
+	_, _ = handleOpObjU(p, p2x6ObjPayload(250, 100, 42, 1511, 3, 149)) // dx=150 > 52
 	p.client.flushWrite()
 	<-received
 
@@ -942,7 +942,7 @@ func TestHandleOpObjUMissingObjClearsPendingAction(t *testing.T) {
 	p.targetOp = 9
 
 	received := drainConn(t, cc)
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 149)) // objId 999 → not found
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 149)) // objId 999 → not found
 	p.client.flushWrite()
 	<-received
 
@@ -972,7 +972,7 @@ func TestHandleOpObjUComponentCheckBeforeObj(t *testing.T) {
 
 	received := drainConn(t, cc)
 	// objId=999 doesn't exist AND comId=9999 not registered — component fires first
-	_ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 9999))
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 9999))
 	p.client.flushWrite()
 	<-received // should get UnsetMapFlag from component gate
 
@@ -1189,7 +1189,7 @@ func TestHandleOpObjReachesInteractionWithExplicitTakeOp(t *testing.T) {
 	p.x, p.z, p.level = 99, 100, 0
 	p.originX, p.originZ = 100, 100
 
-	if err := handleOpObj3(p, p2x3ObjPayload(100, 100, 558)); err != nil {
+	if _, err := handleOpObj3(p, p2x3ObjPayload(100, 100, 558)); err != nil {
 		t.Fatalf("handleOpObj3: %v", err)
 	}
 
@@ -1240,7 +1240,7 @@ func TestHandleOpObjRejectsWhenOpNil(t *testing.T) {
 	p.x, p.z, p.level = 99, 100, 0
 	p.originX, p.originZ = 100, 100
 
-	if err := handleOpObj3(p, p2x3ObjPayload(100, 100, 558)); err != nil {
+	if _, err := handleOpObj3(p, p2x3ObjPayload(100, 100, 558)); err != nil {
 		t.Fatalf("handleOpObj3: %v", err)
 	}
 
