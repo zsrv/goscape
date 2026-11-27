@@ -158,16 +158,17 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 	d := &diagnostics.Diagnostics{}
 	var files []*ast.ScriptFile
 	for _, sourcePath := range c.SourcePaths {
-		err := filepath.Walk(sourcePath, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-			if info.IsDir() || !strings.HasSuffix(path, "."+ext) {
-				return nil
+		paths, err := walkTopDown(sourcePath)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, d, err
+		}
+		for _, path := range paths {
+			if !strings.HasSuffix(path, "."+ext) {
+				continue
 			}
 			content, rerr := os.ReadFile(path)
 			if rerr != nil {
-				return rerr
+				return nil, d, rerr
 			}
 			p := parser.NewScriptFileParser(string(content), path)
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, d))
@@ -175,13 +176,52 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			if node != nil {
 				files = append(files, node)
 			}
-			return nil
-		})
-		if err != nil && !os.IsNotExist(err) {
-			return nil, d, err
 		}
 	}
 	return files, d, nil
+}
+
+// walkTopDown lists every non-directory under root, depth first — the
+// runescript compiler's own walk (@lostcityrs/runescript 0.9.6,
+// ScriptCompiler.walkTopDown):
+//
+//	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+//	    const p = path.join(dir, entry.name);
+//	    if (entry.isDirectory()) files = files.concat(this.walkTopDown(p));
+//	    else files.push(p);
+//	}
+//
+// readdirSync lists what root POINTS at, so a source root that is a symbolic
+// link to a directory is walked like the directory itself. A symbolic link
+// found INSIDE the tree is a Dirent that is not a directory: it is listed as a
+// file and its target is not entered (the caller then keeps it only if its
+// name carries the script extension).
+//
+// goscape used filepath.Walk, which lstat()s the root: given a symlinked
+// scripts directory it visited nothing, and the pack "succeeded" with an
+// empty script.dat.
+//
+// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did;
+// readdirSync's order is the file system's.
+func walkTopDown(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		path := filepath.Join(root, entry.Name())
+		if entry.IsDir() {
+			sub, err := walkTopDown(path)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, sub...)
+			continue
+		}
+		files = append(files, path)
+	}
+	return files, nil
 }
 
 // analyzePhase drives ScriptRegistration then registerSecondaryCommands then
