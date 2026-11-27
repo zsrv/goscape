@@ -2,49 +2,21 @@ package script
 
 import "errors"
 
-// ArrayCap is the maximum number of arrays per script (matches TS's
-// compile-time limit).
-const ArrayCap = 5
+// The three array opcodes are not implemented by the reference at this pin
+// (CoreOps.ts:232-242 @3c16994c):
+//
+//	[ScriptOpcode.DEFINE_ARRAY]: () => { throw new Error('unimplemented'); },
+//	[ScriptOpcode.PUSH_ARRAY_INT]: () => { throw new Error('unimplemented'); },
+//	[ScriptOpcode.POP_ARRAY_INT]: () => { throw new Error('unimplemented'); },
+//
+// A script that declares an array aborts on its first array instruction,
+// with nothing popped. goscape used to run them (five int arrays per script,
+// out-of-range reads answering 0), which no revision of the engine does.
+var errUnimplemented = errors.New("unimplemented")
 
-// handleDefineArray allocates a fresh []int32 of popped length at the
-// operand-indexed slot. Re-defining the same slot overwrites.
-func handleDefineArray(s *ScriptState) error {
-	length := s.PopInt()
-	slot := int(s.Script.IntOperands[s.PC])
-	if slot < 0 || slot >= ArrayCap {
-		return errors.New("DEFINE_ARRAY: slot out of range")
-	}
-	if length < 0 {
-		length = 0
-	}
-	s.Arrays[slot] = make([]int32, length)
-	return nil
-}
-
-// handlePushArrayInt reads Arrays[slot][idx]. Pushes 0 on OOB.
-func handlePushArrayInt(s *ScriptState) error {
-	idx := s.PopInt()
-	slot := int(s.Script.IntOperands[s.PC])
-	if slot < 0 || slot >= ArrayCap || idx < 0 || idx >= len(s.Arrays[slot]) {
-		s.PushInt(0)
-		return nil
-	}
-	s.PushInt(int(s.Arrays[slot][idx]))
-	return nil
-}
-
-// handlePopArrayInt writes Arrays[slot][idx] = value. Silently drops on
-// OOB.
-func handlePopArrayInt(s *ScriptState) error {
-	val := s.PopInt()
-	idx := s.PopInt()
-	slot := int(s.Script.IntOperands[s.PC])
-	if slot < 0 || slot >= ArrayCap || idx < 0 || idx >= len(s.Arrays[slot]) {
-		return nil
-	}
-	s.Arrays[slot][idx] = int32(val)
-	return nil
-}
+func handleDefineArray(*ScriptState) error  { return errUnimplemented }
+func handlePushArrayInt(*ScriptState) error { return errUnimplemented }
+func handlePopArrayInt(*ScriptState) error  { return errUnimplemented }
 
 // handleSwitch looks up the popped key in the per-instruction switch
 // table and advances PC by the table's offset when that offset is
