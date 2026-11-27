@@ -30,6 +30,14 @@ func handleMessagePrivate(p *Player, payload []byte) (bool, error) {
 		// goscape defensive; TS reaches via static accessor.
 		return false, nil
 	}
+	// DEVIATION U08-D2 (see gameHandler): TS MessagePrivateDecoder.ts:10
+	// reads the 8-byte recipient whatever the length, i.e. partly out of the
+	// previous packet's bytes when this one has fewer than eight. (Before
+	// this guard a short packet reached G8 and panicked: the tick recovered
+	// it as a server fault and disconnected the player.)
+	if len(payload) < 8 {
+		return false, nil
+	}
 	pk := packet.NewPacket(payload)
 	target := pk.G8()
 	inputLen := len(payload) - 8
