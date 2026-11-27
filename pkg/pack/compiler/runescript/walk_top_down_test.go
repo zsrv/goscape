@@ -1,0 +1,68 @@
+package runescript
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+// The tree and the expected listing are those of RUNNING the runescript
+// compiler's walkTopDown (lifted verbatim from @lostcityrs/runescript 0.9.4)
+// under bun at this pin:
+//
+//	real/sub/a.rs2
+//	real/nested -> ../real2      (real2/b.rs2)
+//	rootlink -> real
+//
+//	walkTopDown('rootlink') == ['rootlink/nested', 'rootlink/sub/a.rs2']
+//
+// The symlinked ROOT is entered; the symlinked directory inside it is listed
+// as if it were a file and b.rs2 is never seen.
+func TestWalkTopDownFollowsASymlinkedRootOnly(t *testing.T) {
+	tmp := t.TempDir()
+	mustMkdir := func(p string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(tmp, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite := func(p string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(tmp, p), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustMkdir("real/sub")
+	mustMkdir("real2")
+	mustWrite("real/sub/a.rs2")
+	mustWrite("real2/b.rs2")
+	if err := os.Symlink(filepath.Join(tmp, "real"), filepath.Join(tmp, "rootlink")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(tmp, "real2"), filepath.Join(tmp, "real", "nested")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := walkTopDown(filepath.Join(tmp, "rootlink"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range got {
+		rel, err := filepath.Rel(tmp, got[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[i] = filepath.ToSlash(rel)
+	}
+	want := []string{"rootlink/nested", "rootlink/sub/a.rs2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("walkTopDown(rootlink) = %v, want %v", got, want)
+	}
+}
+
+func TestWalkTopDownMissingRoot(t *testing.T) {
+	if _, err := walkTopDown(filepath.Join(t.TempDir(), "absent")); !os.IsNotExist(err) {
+		t.Fatalf("err = %v, want a not-exist error (parsePhase skips such a source path)", err)
+	}
+}
