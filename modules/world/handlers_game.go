@@ -30,16 +30,44 @@ import (
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 
-// gameHandlers is indexed by decrypted game opcode. Nil means no handler
-// registered for that opcode; readPacket() silently discards such packets
-// (they still must be in Ops[] to be accepted at all).
-// gameHandler handles one incoming game packet. handled is the boolean the
-// Engine-TS handler returns (ClientGameMessageHandler.ts:5 @9aadcec4,
-// `handle(message, player): boolean`): true on the one path that reaches the
-// handler's final `return true`, false wherever TS has `return false`.
-// NetworkPlayer.read() charges the packet to a per-tick limit by it
-// (NetworkPlayer.ts:143-150). err is a failure of the connection and is not
-// "handled == false".
+// gameHandler handles one decoded client packet. It is the Go form of TS
+// ClientGameMessageHandler.handle(message, player): boolean
+// (network/game/client/ClientGameMessageHandler.ts:5 @9aadcec4).
+//
+// handled is that boolean, path for path: false where the TS handler returns
+// false — the packet was refused (a delayed player, a component that is not
+// visible, an item that is not in the slot, ...) — and true where it returns
+// true. Its one consumer is the per-tick packet accounting in readPacket,
+// exactly as in TS, where NetworkPlayer.read() is the only caller of handle().
+// goscape-only guards with no TS counterpart (a fixture without a Server, a
+// payload shorter than the packet table says it is) report false.
+//
+// DEVIATION U08-D2 (deliberate): a variable-length packet shorter than its
+// decoder reads. TS decodes every packet out of one static buffer shared by
+// all players (NetworkPlayer.inBuf, NetworkPlayer.ts:89, filled at :136-137)
+// and its decoders read their fixed fields without looking at the length, so
+// for a short packet they read on into whatever the buffer still holds from
+// the packet before it — any player's. Run under bun against the pinned
+// decoders: an empty MOVE_GAMECLICK decodes to the previous packet's first
+// five bytes as its ctrl flag and start tile; a 1-byte MESSAGE_PUBLIC takes
+// its effect from the previous packet's second byte; a 3-byte
+// MESSAGE_PRIVATE takes five bytes of its recipient from it; a CLIENT_CHEAT
+// with no terminator runs on through the old bytes to the next newline. The
+// handler then acts on that. goscape does not reproduce it — it would act on
+// another player's bytes — and each handler is given exactly its own
+// payload: the three packets with fixed fields are dropped (handled ==
+// false) when shorter than those fields, and an unterminated cheat is read
+// to the end of what was sent. Only the four variable-length packets with a
+// decoder that reads fixed fields can be short at all (MOVE_*, MESSAGE_PUBLIC,
+// MESSAGE_PRIVATE, CLIENT_CHEAT); a fixed-length packet always arrives with
+// the table's length, so the length guards in the other handlers are
+// unreachable from the wire.
+//
+// err is a real failure — the connection cannot go on — and is NOT the same
+// thing as handled == false: a refused packet is ordinary play. No handler
+// returns one today; a payload that cannot be decoded panics in pkg/io/packet
+// and is recovered per player by the tick (recoverPlayer), the counterpart of
+// the try/catch around TS World.processClientsIn.
 type gameHandler func(p *Player, payload []byte) (handled bool, err error)
 
 var gameHandlers [256]gameHandler
@@ -276,6 +304,9 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		return false, nil
 	}
 
+	// DEVIATION U08-D2 (see gameHandler): TS MoveClickDecoder.ts:12-14 reads
+	// the ctrl flag and the start tile whatever the length, i.e. out of the
+	// previous packet's bytes when this one has fewer than five.
 	if len(payload) < 5 {
 		return false, nil
 	}
@@ -378,6 +409,9 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 // the priority bit on the receiving client (var15 > 1 in client.java:10520
 // routes to addMessage type 1 vs type 2).
 func handleMessagePublic(p *Player, payload []byte) (bool, error) {
+	// DEVIATION U08-D2 (see gameHandler): TS MessagePublicDecoder.ts:10-11
+	// reads colour and effect whatever the length, i.e. out of the previous
+	// packet's bytes when this one has fewer than two.
 	if len(payload) < 2 {
 		return false, nil
 	}
@@ -665,6 +699,12 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// length prefix consumed by the framing layer], then pjstr(substring(2)).
 	// So the payload here is purely the cheat string; reading a G1() first
 	// would eat the command's first character.
+	//
+	// DEVIATION U08-D2 (see gameHandler): Packet.gjstr (Packet.ts:267-276)
+	// stops at a newline or at the end of the BUFFER, not of the packet, so
+	// a cheat sent without its terminator runs on in TS through whatever the
+	// shared buffer still holds. Here the string ends where the payload ends
+	// (GJStr drops that last byte, as TS does at the end of its buffer).
 	raw := r.GJStrLF()
 	// TS ClientCheatHandler.ts:40-50 @9aadcec4:
 	//
