@@ -902,7 +902,7 @@ func TestPauseButtonResumesAfterClick(t *testing.T) {
 	// Simulate RESUME_PAUSEBUTTON with com=7.
 	received2 := drainConn(t, cc)
 	buf := packet.NewPacket([]byte{0, 7})
-	if err := s.handleResumePauseButton(p, buf); err != nil {
+	if _, err := s.handleResumePauseButton(p, buf); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
 	p.client.flushWrite()
@@ -967,7 +967,7 @@ func TestResumePauseButtonResumesEvenWithEmptyResumeButtons(t *testing.T) {
 	// ignores the payload and resumes anyway.
 	received2 := drainConn(t, cc)
 	buf := packet.NewPacket([]byte{0x27, 0x0F}) // 9999 = 0x270F
-	if err := s.handleResumePauseButton(p, buf); err != nil {
+	if _, err := s.handleResumePauseButton(p, buf); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
 	p.client.flushWrite()
@@ -1427,7 +1427,7 @@ func TestOpNpc1FiresScriptAndEmitsSay(t *testing.T) {
 
 	// Build the OPNPC1 payload (p2(slot=0)) and fire it through the handler.
 	payload := []byte{0x00, 0x00}
-	if err := handleOpNpc1(p, payload); err != nil {
+	if _, err := handleOpNpc1(p, payload); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
 	if p.target != npc {
@@ -1495,7 +1495,7 @@ func TestOpNpc1FiresScriptAndEmitsAnimPlusSay(t *testing.T) {
 
 	// Fire OPNPC1 click.
 	payload := []byte{0x00, 0x00}
-	if err := handleOpNpc1(p, payload); err != nil {
+	if _, err := handleOpNpc1(p, payload); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
 
@@ -1814,7 +1814,7 @@ func TestOpPlayer1_E2E_HintPlOnClicker(t *testing.T) {
 	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1, targetUID))
 
 	// Drive the OPPLAYER1 wire packet through the handler.
-	if err := handleOpPlayer1(clicker, p2Payload(target.pid)); err != nil {
+	if _, err := handleOpPlayer1(clicker, p2Payload(target.pid)); err != nil {
 		t.Fatalf("handleOpPlayer1: %v", err)
 	}
 	if clicker.target != target {

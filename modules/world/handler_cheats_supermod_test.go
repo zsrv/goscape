@@ -43,7 +43,7 @@ func dispatchCheat(t *testing.T, p *Player, cheat string) {
 	t.Helper()
 	pkt := packet.NewPacket(nil)
 	pkt.PJStrLF(cheat) // payload is the cheat string only; no leading byte (TS gjstr-only)
-	if err := handleClientCheat(p, pkt.Data); err != nil {
+	if _, err := handleClientCheat(p, pkt.Data); err != nil {
 		t.Fatalf("handleClientCheat: %v", err)
 	}
 }

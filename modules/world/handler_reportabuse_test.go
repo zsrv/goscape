@@ -55,7 +55,7 @@ func TestHandleReportAbuseInRangeReasonFiresLoggerAndMessageAndProtect(t *testin
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseItemScamming, false)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.logger) != 1 {
@@ -83,7 +83,7 @@ func TestHandleReportAbuseOutOfRangeReasonFiresBan(t *testing.T) {
 	// reason=12 is out-of-range (> ReportAbuseRealWorldTrading=11).
 	payload := reportAbusePayload(offender, ReportAbuseReason(12), false)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 1 {
@@ -123,7 +123,7 @@ func TestHandleReportAbuseProtectGate(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseItemScamming, false)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 0 {
@@ -145,7 +145,7 @@ func TestHandleReportAbuseModeratorMuteAllConditionsTrue(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, true)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 1 {
@@ -179,7 +179,7 @@ func TestHandleReportAbuseModeratorMuteFlagFalseDoesNotFire(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, false)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 0 {
@@ -199,7 +199,7 @@ func TestHandleReportAbuseModeratorMuteStaffZeroDoesNotFire(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, true)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 0 {
@@ -220,7 +220,7 @@ func TestHandleReportAbuseModeratorMuteNonProductionDoesNotFire(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, true)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if len(rec.loginMod) != 0 {
@@ -247,7 +247,7 @@ func TestHandleReportAbuseMessageGameAck(t *testing.T) {
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, false)
 
 	received := drainConn(t, clientConn)
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	p.client.flushWrite()
@@ -271,7 +271,7 @@ func TestHandleReportAbuseNilServerNoOp(t *testing.T) {
 	offender := util.ToBase37("bob")
 	payload := reportAbusePayload(offender, ReportAbuseOffensiveLanguage, false)
 
-	if err := handleReportAbuse(p, payload); err != nil {
+	if _, err := handleReportAbuse(p, payload); err != nil {
 		t.Errorf("handleReportAbuse nil-server: got err %v", err)
 	}
 	if p.reportAbuseProtect {
@@ -293,7 +293,7 @@ func TestHandleReportAbuseRangeBoundaryEdges(t *testing.T) {
 			p, rec := reportAbuseSetup(t)
 			payload := reportAbusePayload(offender, reason, false)
 
-			if err := handleReportAbuse(p, payload); err != nil {
+			if _, err := handleReportAbuse(p, payload); err != nil {
 				t.Fatalf("handleReportAbuse: %v", err)
 			}
 			if len(rec.loginMod) != 0 {
@@ -339,7 +339,7 @@ func TestHandleReportAbuseMacroingFlipsSubmitInput(t *testing.T) {
 	}
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseMacroing, false)
 
-	if err := handleReportAbuse(reporter, payload); err != nil {
+	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if !offender.submitInput {
@@ -352,7 +352,7 @@ func TestHandleReportAbuseBugAbuseFlipsSubmitInput(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseBugAbuse, false)
 
-	if err := handleReportAbuse(reporter, payload); err != nil {
+	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if !offender.submitInput {
@@ -366,7 +366,7 @@ func TestHandleReportAbuseNonMacroingDoesNotFlipSubmitInput(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseOffensiveLanguage, false)
 
-	if err := handleReportAbuse(reporter, payload); err != nil {
+	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	if offender.submitInput {
@@ -382,7 +382,7 @@ func TestHandleReportAbuseMacroingOfflineOffenderNoOp(t *testing.T) {
 	reporter, _ := reportAbuseSetup(t) // no offender added
 	payload := reportAbusePayload(util.ToBase37("ghost"), ReportAbuseMacroing, false)
 
-	if err := handleReportAbuse(reporter, payload); err != nil {
+	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
 	// No panic — done.

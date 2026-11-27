@@ -81,7 +81,7 @@ func TestHandleOpPlayer_HappyPath_AllOps(t *testing.T) {
 			s, clicker, other, _ := makeOpPlayerFixture(t)
 			rsbufSeesPlayer(t, s, clicker.pid, other.pid)
 
-			if err := handleOpPlayer(clicker, p2Payload(other.pid), op); err != nil {
+			if _, err := handleOpPlayer(clicker, p2Payload(other.pid), op); err != nil {
 				t.Fatalf("handleOpPlayer: %v", err)
 			}
 
@@ -113,7 +113,7 @@ func TestHandleOpPlayer_DelayedSendsUnsetMapFlag(t *testing.T) {
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
+	_, _ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -136,7 +136,7 @@ func TestHandleOpPlayer_TargetNotLoggedIn(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayer(clicker, p2Payload(missingSlot), 1)
+	_, _ = handleOpPlayer(clicker, p2Payload(missingSlot), 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -162,7 +162,7 @@ func TestHandleOpPlayer_NotVisibleViaRsbuf(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
+	_, _ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -183,7 +183,7 @@ func TestHandleOpPlayer_TruncatedPayload(t *testing.T) {
 	_, clicker, _, cc := makeOpPlayerFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayer(clicker, []byte{0x01}, 1)
+	_, _ = handleOpPlayer(clicker, []byte{0x01}, 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -218,7 +218,7 @@ func TestHandleOpPlayerT_HappyPath(t *testing.T) {
 	})
 	clicker.tabs[0] = spellCom
 
-	if err := handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom)); err != nil {
+	if _, err := handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom)); err != nil {
 		t.Fatalf("handleOpPlayerT: %v", err)
 	}
 
@@ -248,7 +248,7 @@ func TestHandleOpPlayerT_DelayedSendsUnsetMapFlag(t *testing.T) {
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 7777))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 7777))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -281,7 +281,7 @@ func TestHandleOpPlayerT_TargetNotLoggedIn(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerT(clicker, opPlayerTPayload(missingSlot, spellCom))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(missingSlot, spellCom))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -314,7 +314,7 @@ func TestHandleOpPlayerT_TargetNotVisible(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -335,7 +335,7 @@ func TestHandleOpPlayerT_TruncatedPayload(t *testing.T) {
 	_, clicker, _, cc := makeOpPlayerFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerT(clicker, []byte{0x00, 0x02, 0x01})
+	_, _ = handleOpPlayerT(clicker, []byte{0x00, 0x02, 0x01})
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -356,7 +356,7 @@ func TestHandleOpPlayerT_ComponentGate_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 8888))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 8888))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -422,7 +422,7 @@ func TestHandleOpPlayerU_HappyPath(t *testing.T) {
 
 	seedOpPlayerUInv(t, s, clicker, invType, useCom, useObj, useSlot)
 
-	if err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
+	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
 		t.Fatalf("handleOpPlayerU: %v", err)
 	}
 
@@ -468,7 +468,7 @@ func TestHandleOpPlayerU_UseObjZeroCanonicalisation(t *testing.T) {
 
 	seedOpPlayerUInv(t, s, clicker, invType, useCom, useObj, useSlot)
 
-	if err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
+	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
 		t.Fatalf("handleOpPlayerU: %v", err)
 	}
 
@@ -497,7 +497,7 @@ func TestHandleOpPlayerU_DelayedSendsUnsetMapFlag(t *testing.T) {
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -527,7 +527,7 @@ func TestHandleOpPlayerU_TargetNotLoggedIn(t *testing.T) {
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(missingSlot, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(missingSlot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -552,7 +552,7 @@ func TestHandleOpPlayerU_TargetNotVisible(t *testing.T) {
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -569,7 +569,7 @@ func TestHandleOpPlayerU_TruncatedPayload(t *testing.T) {
 	_, clicker, _, cc := makeOpPlayerFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, []byte{0x00, 0x02, 0x05, 0xE7}) // only 4 bytes
+	_, _ = handleOpPlayerU(clicker, []byte{0x00, 0x02, 0x05, 0xE7}) // only 4 bytes
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -599,7 +599,7 @@ func TestHandleOpPlayerU_InvListenerMissing(t *testing.T) {
 	clicker.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -635,7 +635,7 @@ func TestHandleOpPlayerU_ItemNotInSlot(t *testing.T) {
 	clicker.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -660,7 +660,7 @@ func TestHandleOpPlayerU_ComponentGate_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 9876))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 9876))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -690,7 +690,7 @@ func TestHandleOpPlayerU_InvListenerMissing_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -728,7 +728,7 @@ func TestHandleOpPlayerU_ItemNotInSlot_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -759,7 +759,7 @@ func TestHandleOpPlayerU_TargetNotLoggedIn_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(missingSlot, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(missingSlot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -789,7 +789,7 @@ func TestHandleOpPlayerU_TargetNotVisible_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -810,7 +810,7 @@ func TestHandleOpPlayer1SetsOpcalled(t *testing.T) {
 	s, clicker, other, _ := makeOpPlayerFixture(t)
 	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
 
-	if err := handleOpPlayer1(clicker, p2Payload(other.pid)); err != nil {
+	if _, err := handleOpPlayer1(clicker, p2Payload(other.pid)); err != nil {
 		t.Fatalf("handleOpPlayer1: %v", err)
 	}
 
@@ -841,7 +841,7 @@ func TestHandleOpPlayerU_MembersOnNonMembersServer(t *testing.T) {
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -880,7 +880,7 @@ func TestHandleOpPlayerU_MembersOnNonMembersServerClearsPendingAction(t *testing
 	clicker.target = other
 
 	received := drainConn(t, cc)
-	_ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 

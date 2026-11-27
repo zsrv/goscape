@@ -23,9 +23,9 @@ import (
 //
 // On success: clearPendingAction → SetInteraction(Engine, loc, op, -1) →
 // opcalled=true → targetSubject snapshot.
-func handleOpLoc(p *Player, payload []byte, op int) error {
+func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
@@ -33,13 +33,13 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 	if p.delayed {
 		emitOpLocGate(s, p, "delayed", op, -1, -1, -1)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 6 {
 		emitOpLocGate(s, p, "payload_short", op, -1, -1, -1)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -61,7 +61,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 		emitOpLocGate(s, p, "viewport", op, x, z, locId)
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: loc missing — clearPendingAction. TS OpLocHandler.ts:29-33 (244).
@@ -70,7 +70,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 		emitOpLocGate(s, p, "getloc_nil", op, x, z, locId)
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: goscape-only LocType registration check (TS skips this).
@@ -84,7 +84,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 		emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 6: op slot check. TS OpLocHandler.ts:37-40 (244).
@@ -96,7 +96,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 		emitOpLocGate(s, p, "op_slot_empty", op, x, z, locId)
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -124,14 +124,14 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 			"op_slot", locType.Op[op-1],
 		)
 	}
-	return nil
+	return true, nil
 }
 
-func handleOpLoc1(p *Player, payload []byte) error { return handleOpLoc(p, payload, 1) }
-func handleOpLoc2(p *Player, payload []byte) error { return handleOpLoc(p, payload, 2) }
-func handleOpLoc3(p *Player, payload []byte) error { return handleOpLoc(p, payload, 3) }
-func handleOpLoc4(p *Player, payload []byte) error { return handleOpLoc(p, payload, 4) }
-func handleOpLoc5(p *Player, payload []byte) error { return handleOpLoc(p, payload, 5) }
+func handleOpLoc1(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 1) }
+func handleOpLoc2(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 2) }
+func handleOpLoc3(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 3) }
+func handleOpLoc4(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 4) }
+func handleOpLoc5(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 5) }
 
 // handleOpLocT is the handler for OPLOCT (wire opcode 182 at 244, 8-byte payload).
 // Spell-on-loc: player drags a spell icon from the magic-book interface
@@ -150,21 +150,21 @@ func handleOpLoc5(p *Player, payload []byte) error { return handleOpLoc(p, paylo
 //
 // On success: clearPendingAction → SetInteraction(Engine, loc,
 // targetOpLocT, spellCom) → opcalled=true → targetSubject snapshot.
-func handleOpLocT(p *Player, payload []byte) error {
+func handleOpLocT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed — no clearPendingAction. TS OpLocTHandler.ts:14-17 (244).
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -179,7 +179,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	if com == nil || !p.IsComponentVisible(com) || (com.ActionTarget&objtype.ComActionTargetLoc) == 0 {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: viewport — clearPendingAction. TS OpLocTHandler.ts:29-34 (244).
@@ -194,7 +194,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: loc missing — moveClickRequest=false + clearPendingAction (no UnsetMapFlag).
@@ -205,7 +205,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	if loc == nil {
 		p.moveClickRequest = false
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -215,7 +215,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	p.targetSubject.x = loc.X
 	p.targetSubject.z = loc.Z
 	p.targetSubject.level = loc.Level
-	return nil
+	return true, nil
 }
 
 // handleOpLocU is the handler for OPLOCU (wire opcode 106 at 244, 12-byte payload).
@@ -242,21 +242,21 @@ func handleOpLocT(p *Player, payload []byte) error {
 // On success: clearPendingAction (before gate 8) → (gate 8 members check) →
 // lastUseItem/lastUseSlot → SetInteraction(Engine, loc, targetOpLocU, -1) →
 // opcalled=true → targetSubject snapshot.
-func handleOpLocU(p *Player, payload []byte) error {
+func handleOpLocU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	// Gate 1: delayed — no clearPendingAction. TS OpLocUHandler.ts:16-19 (244).
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 12 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -274,7 +274,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	if com == nil || !p.IsComponentVisible(com) || !com.Interactable {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 4: viewport — clearPendingAction. TS OpLocUHandler.ts:31-36 (244).
@@ -289,7 +289,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 5: listener check — clearPendingAction. TS OpLocUHandler.ts:38-43 (244).
@@ -297,7 +297,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	if !ok {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 6: inv + item check — clearPendingAction. TS OpLocUHandler.ts:45-50 (244).
@@ -306,7 +306,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	if inv == nil || !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// Gate 7: loc missing — clearPendingAction. TS OpLocUHandler.ts:52-57 (244).
@@ -315,7 +315,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 	if loc == nil {
 		sendUnsetMapFlag(p)
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -325,7 +325,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -338,5 +338,5 @@ func handleOpLocU(p *Player, payload []byte) error {
 	p.targetSubject.x = loc.X
 	p.targetSubject.z = loc.Z
 	p.targetSubject.level = loc.Level
-	return nil
+	return true, nil
 }

@@ -30,16 +30,16 @@ const (
 // Friends-server propagation: grpcFriendsBridge (bridges.go) fans the
 // call out as a friendspb RPC; wired by NewServer at server.go:277 via
 // defaultFriendsBridge.
-func handleSocialList(p *Player, payload []byte, action socialListAction) error {
+func handleSocialList(p *Player, payload []byte, action socialListAction) (bool, error) {
 	if p.client == nil || p.client.server == nil {
 		// goscape defensive; TS reaches via static accessor.
-		return nil
+		return false, nil
 	}
 	pk := packet.NewPacket(payload)
 	username := pk.G8()
 
 	if p.socialProtect || util.FromBase37(username) == "invalid_name" {
-		return nil
+		return false, nil
 	}
 
 	fb := p.client.server.friendsBridge
@@ -54,18 +54,18 @@ func handleSocialList(p *Player, payload []byte, action socialListAction) error 
 		fb.RemoveIgnore(p.username, username)
 	}
 	p.socialProtect = true
-	return nil
+	return true, nil
 }
 
-func handleFriendListAdd(p *Player, payload []byte) error {
+func handleFriendListAdd(p *Player, payload []byte) (bool, error) {
 	return handleSocialList(p, payload, socialAddFriend)
 }
-func handleFriendListDel(p *Player, payload []byte) error {
+func handleFriendListDel(p *Player, payload []byte) (bool, error) {
 	return handleSocialList(p, payload, socialRemoveFriend)
 }
-func handleIgnoreListAdd(p *Player, payload []byte) error {
+func handleIgnoreListAdd(p *Player, payload []byte) (bool, error) {
 	return handleSocialList(p, payload, socialAddIgnore)
 }
-func handleIgnoreListDel(p *Player, payload []byte) error {
+func handleIgnoreListDel(p *Player, payload []byte) (bool, error) {
 	return handleSocialList(p, payload, socialRemoveIgnore)
 }

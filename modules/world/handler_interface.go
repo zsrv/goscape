@@ -34,15 +34,15 @@ func (s *Server) lookupComponent(id int) *objtype.ComponentType {
 // On pass, sets lastCom and either resumes a PauseButton-suspended script
 // or fires [if_button,<comId>]. The trigger fires with protect = !root.Overlay
 // (root = rootLayer's component).
-func (s *Server) handleIfButton(p *Player, payload []byte) error {
+func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 2 {
-		return nil
+		return false, nil
 	}
 	comId := int(uint16(payload[0])<<8 | uint16(payload[1]))
 
 	com := s.lookupComponent(comId)
 	if com == nil || !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	p.lastCom = comId
@@ -53,23 +53,23 @@ func (s *Server) handleIfButton(p *Player, payload []byte) error {
 				p.activeScript.Execution = script.Running
 				s.resumeOrFinish(p.activeScript, p)
 			}
-			return nil
+			return true, nil
 		}
 	}
 
 	if s.scriptProvider == nil {
-		return nil
+		return true, nil
 	}
 	sf := s.scriptProvider.GetByTriggerSpecific(script.TriggerIfButton, comId, -1)
 	if sf == nil {
 		// TS IfButtonHandler.ts:32-34.
 		s.debugNoTrigger(p, script.TriggerIfButton, com.ComName)
-		return nil
+		return true, nil
 	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, script.TriggerIfButton, protect, nil, nil)
-	return nil
+	return true, nil
 }
 
 // debugNoTrigger is the arm six TS packet handlers share for an input that no
@@ -100,17 +100,17 @@ func (s *Server) debugNoTrigger(p *Player, trigger script.ServerTriggerType, sub
 // and color ranges. On pass: updates p.gender/body/colors and calls
 // SetAppearanceInv with the Worn inv id to flag MaskAppearance.
 // Mirrors TS IfPlayerDesignHandler.ts:8-57 (9aadcec4).
-func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) error {
+func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 13 {
-		return nil
+		return false, nil
 	}
 	if !p.allowDesign {
-		return nil
+		return false, nil
 	}
 
 	gender := int(payload[0])
 	if gender > 1 {
-		return nil
+		return false, nil
 	}
 
 	var idkit [7]int
@@ -141,11 +141,11 @@ func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) error {
 			continue
 		}
 		if idkit[i] < 0 || idkit[i] >= len(configs) {
-			return nil
+			return false, nil
 		}
 		idk := configs[idkit[i]]
 		if idk.Disable || idk.Type != typ {
-			return nil
+			return false, nil
 		}
 	}
 
@@ -156,7 +156,7 @@ func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) error {
 
 	for i, c := range color {
 		if c >= designBodyColorCount[i] {
-			return nil
+			return false, nil
 		}
 	}
 
@@ -171,21 +171,21 @@ func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) error {
 		wornId = s.invTypes.Worn
 	}
 	p.SetAppearanceInv(wornId)
-	return nil
+	return true, nil
 }
 
 // handleTutorialClickSide handles client opcode 233 (TUTORIAL_CLICKSIDE).
 // Body: u8 sidebar tab index. Fires [tutorial] if tab is in [0,13].
 // Mirrors TS TutorialClickSideHandler.ts (9aadcec4).
-func (s *Server) handleTutorialClickSide(p *Player, payload []byte) error {
+func (s *Server) handleTutorialClickSide(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 1 {
-		return nil
+		return false, nil
 	}
 	tab := int(payload[0])
 	if tab < 0 || tab > 13 { // tab < 0 unreachable (byte→int ≥ 0); preserved from TS source
-		return nil
+		return false, nil
 	}
 	sf := s.scriptProvider.GetByTriggerSpecific(script.TriggerTutorial, -1, -1)
 	s.runScript(sf, p, nil, script.TriggerTutorial, true, nil, nil)
-	return nil
+	return true, nil
 }

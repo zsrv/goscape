@@ -39,7 +39,7 @@ func TestHandleMessagePrivateHappyPath(t *testing.T) {
 	p, rec := commonMessagePrivateSetup(t)
 	target := util.ToBase37("bob")
 
-	if err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
+	if _, err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
 		t.Fatalf("handleMessagePrivate: %v", err)
 	}
 	if len(rec.privateMsgs) != 1 {
@@ -81,7 +81,7 @@ func TestHandleMessagePrivateGatedBySocialProtect(t *testing.T) {
 	p.socialProtect = true
 	target := util.ToBase37("bob")
 
-	if err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
+	if _, err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
 		t.Fatalf("handleMessagePrivate: %v", err)
 	}
 	if len(rec.privateMsgs) != 0 {
@@ -107,7 +107,7 @@ func TestHandleMessagePrivateGatedByLengthCap(t *testing.T) {
 	tail := make([]byte, 101)
 	payload = append(payload, tail...)
 
-	if err := handleMessagePrivate(p, payload); err != nil {
+	if _, err := handleMessagePrivate(p, payload); err != nil {
 		t.Fatalf("handleMessagePrivate: %v", err)
 	}
 	if len(rec.privateMsgs) != 0 {
@@ -127,7 +127,7 @@ func TestHandleMessagePrivateGatedByMutedUntil(t *testing.T) {
 	p.mutedUntil = time.Now().Add(time.Hour)
 	target := util.ToBase37("bob")
 
-	if err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
+	if _, err := handleMessagePrivate(p, packMessagePayload(target, "hi")); err != nil {
 		t.Fatalf("handleMessagePrivate: %v", err)
 	}
 	if len(rec.privateMsgs) != 0 {
@@ -149,7 +149,7 @@ func TestHandleMessagePrivateInvalidNameTriggersBan(t *testing.T) {
 	const invalidNameSentinel uint64 = 6582952005840035281
 
 	before := time.Now()
-	if err := handleMessagePrivate(p, packMessagePayload(invalidNameSentinel, "hi")); err != nil {
+	if _, err := handleMessagePrivate(p, packMessagePayload(invalidNameSentinel, "hi")); err != nil {
 		t.Fatalf("handleMessagePrivate: %v", err)
 	}
 	after := time.Now()

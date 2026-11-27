@@ -402,7 +402,7 @@ func TestInteractionFrameA_EmittedWhenNodeDebugTrue(t *testing.T) {
 	s.currentTick = 42
 	p.uid = 99
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -442,7 +442,7 @@ func TestInteractionFrameA_SuppressedWhenNodeDebugFalse(t *testing.T) {
 	s.log = logger
 	s.cfg.NodeDebug = false
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -461,7 +461,7 @@ func TestInteractionFrameA_NotEmittedOnFailedHandler(t *testing.T) {
 	// handler returns early at the viewport gate without setting
 	// interaction. Frame A should not emit because we only emit on
 	// the success path.
-	if err := handleOpLoc1(p, p2x3Payload(200, 200, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(200, 200, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -566,7 +566,7 @@ func TestOpLocGateInstrumentation(t *testing.T) {
 			p.uid = 555
 			tc.setup(s, p)
 
-			_ = handleOpLoc1(p, tc.payload)
+			_, _ = handleOpLoc1(p, tc.payload)
 
 			rec := findRecord(h.snapshot(), "oploc gate")
 			if rec == nil {
@@ -603,7 +603,7 @@ func TestOpLocGateInstrumentation_SuppressedWhenNodeDebugFalse(t *testing.T) {
 	s.cfg.NodeDebug = false
 
 	// Drive the viewport gate (a representative early-return).
-	_ = handleOpLoc1(p, p2x3Payload(250, 100, 42))
+	_, _ = handleOpLoc1(p, p2x3Payload(250, 100, 42))
 
 	if rec := findRecord(h.snapshot(), "oploc gate"); rec != nil {
 		t.Errorf("unexpected 'oploc gate' record under NodeDebug=false: %v", rec)

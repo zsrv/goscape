@@ -39,7 +39,7 @@ func TestHandleMoveMinimapClick_ClosesModal(t *testing.T) {
 	// content-irrelevant trailer bytes.
 	payload := append(buildMovePayload(0, 3100, 3110), make([]byte, 14)...)
 
-	if err := handleMoveMinimapClick(p, payload); err != nil {
+	if _, err := handleMoveMinimapClick(p, payload); err != nil {
 		t.Fatalf("handleMoveMinimapClick: %v", err)
 	}
 
@@ -73,7 +73,7 @@ func TestHandleMoveMinimapClick_MinimumPayloadQueuesDest(t *testing.T) {
 	// Append 14 zero trailer bytes.
 	payload = append(payload, make([]byte, 14)...)
 
-	if err := handleMoveMinimapClick(p, payload); err != nil {
+	if _, err := handleMoveMinimapClick(p, payload); err != nil {
 		t.Fatalf("handleMoveMinimapClick returned error: %v", err)
 	}
 
@@ -125,7 +125,7 @@ func TestHandleMoveMinimapClick_WaypointsPreservedAcrossTrailer(t *testing.T) {
 	}
 	payload = append(payload, trailer...)
 
-	if err := handleMoveMinimapClick(p, payload); err != nil {
+	if _, err := handleMoveMinimapClick(p, payload); err != nil {
 		t.Fatalf("handleMoveMinimapClick returned error: %v", err)
 	}
 
@@ -171,7 +171,7 @@ func TestHandleMoveMinimapClick_ShortPayloadIsNoop(t *testing.T) {
 			}
 
 			payload := make([]byte, tc.size)
-			if err := handleMoveMinimapClick(p, payload); err != nil {
+			if _, err := handleMoveMinimapClick(p, payload); err != nil {
 				t.Fatalf("handler returned error: %v", err)
 			}
 
@@ -212,7 +212,7 @@ func TestHandleMoveMinimapClick_PathLengthCappedAt24(t *testing.T) {
 	payload := append(header, waypoints...)
 	payload = append(payload, trailer...)
 
-	if err := handleMoveMinimapClick(p, payload); err != nil {
+	if _, err := handleMoveMinimapClick(p, payload); err != nil {
 		t.Fatalf("handleMoveMinimapClick returned error: %v", err)
 	}
 

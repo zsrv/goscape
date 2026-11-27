@@ -20,9 +20,9 @@ import (
 // On pass: set p.lastItem=item, p.lastSlot=slot; dispatch trigger via
 // explicit op→TriggerInvButtonN switch (TS if/else chain); run with
 // protect = !rootLayer.Overlay (rootLayer nil → protect=true).
-func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
+func (s *Server) handleInvButton(p *Player, payload []byte, op int) (bool, error) {
 	if len(payload) < 6 {
-		return nil
+		return false, nil
 	}
 	r := packet.NewPacket(payload)
 	item := int(r.G2()) // TS InvButtonHandler.ts (244): obj renamed to item locally
@@ -34,32 +34,32 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	//     !com.inventoryOptions.length || !player.isComponentVisible(com))
 	com := s.lookupComponent(comId)
 	if com == nil || com.InventoryOptions == nil || len(com.InventoryOptions) == 0 {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonHandler.ts (244): if (!com.inventoryOptions[op - 1])
 	if op-1 < 0 || op-1 >= len(com.InventoryOptions) || com.InventoryOptions[op-1] == "" {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonHandler.ts (244): listener check before inv resolution
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonHandler.ts (244): !inv || !inv.validSlot(slot) || !inv.hasAt(slot, item)
 	inv := resolveListenerInv(s, listener)
 	if inv == nil || !inv.HasAt(slot, item) {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonHandler.ts (244): delayed check is AFTER all validation gates
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = item
@@ -83,12 +83,12 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	if sf == nil {
 		// TS InvButtonHandler.ts:58-60.
 		s.debugNoTrigger(p, trigger, com.ComName)
-		return nil
+		return true, nil
 	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, trigger, protect, nil, nil)
-	return nil
+	return true, nil
 }
 
 // handleInvButtonD is the handler for INV_BUTTOND (opcode 81, 7-byte payload).
@@ -106,9 +106,9 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 //
 // On pass: set p.lastSlot, p.lastTargetSlot, look up [inv_buttond,<comId>]
 // and run with protect = !rootLayer.Overlay.
-func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
+func (s *Server) handleInvButtonD(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 7 {
-		return nil
+		return false, nil
 	}
 	r := packet.NewPacket(payload)
 	comId := int(r.G2())
@@ -120,32 +120,32 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 	// if (typeof com === 'undefined' || !player.isComponentVisible(com) || !com.draggable)
 	com := s.lookupComponent(comId)
 	if com == nil || !p.IsComponentVisible(com) || !com.Draggable {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonDHandler.ts (244): listener check before inv resolution
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 
 	// TS InvButtonDHandler.ts (244): consolidated inv+slot+source checks
 	// if (!inv || !inv.validSlot(slot) || !inv.validSlot(targetSlot) || !inv.get(slot))
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if slot < 0 || slot >= inv.Capacity || targetSlot < 0 || targetSlot >= inv.Capacity {
-		return nil
+		return false, nil
 	}
 	if inv.Get(slot) == nil {
-		return nil
+		return false, nil
 	}
 
 	if p.delayed {
 		// do nothing; revert the client visual — TS InvButtonDHandler.ts (244)
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
-		return nil
+		return false, nil
 	}
 
 	p.lastSlot = slot
@@ -156,10 +156,10 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 	if dragTrigger == nil {
 		// TS InvButtonDHandler.ts:45-47.
 		s.debugNoTrigger(p, script.TriggerInvButtonD, com.ComName)
-		return nil
+		return true, nil
 	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(dragTrigger, p, nil, script.TriggerInvButtonD, protect, nil, nil)
-	return nil
+	return true, nil
 }

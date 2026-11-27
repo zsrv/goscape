@@ -25,31 +25,31 @@ import (
 // wired by NewServer at server.go:277 via defaultFriendsBridge.
 // LoginBridgeMod.NotifyPlayerBan ships loginGRPCBridgeMod as of NAI-214
 // (matches handler_reportabuse.go:50).
-func handleMessagePrivate(p *Player, payload []byte) error {
+func handleMessagePrivate(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
 		// goscape defensive; TS reaches via static accessor.
-		return nil
+		return false, nil
 	}
 	pk := packet.NewPacket(payload)
 	target := pk.G8()
 	inputLen := len(payload) - 8
 	if p.socialProtect || inputLen > 100 {
-		return nil
+		return false, nil
 	}
 	// CLK-1: snapshot time.Now() once so gate check + ban-issue timestamp
 	// stay consistent under a backward NTP jump (defense-in-depth).
 	now := time.Now()
 	if !p.mutedUntil.IsZero() && now.Before(p.mutedUntil) {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 	if util.FromBase37(target) == "invalid_name" {
 		s.notifyPlayerBan("automated", p.username, now.Add(48*time.Hour))
-		return nil
+		return false, nil
 	}
 	msg := wordpack.Unpack(pk, inputLen)
 	coord := coordgrid.PackCoord(p.level, p.x, p.z)
 	s.friendsBridge.PrivateMessage(p.username, p.staffModLevel, s.nextPmId(), target, msg, coord)
 	p.socialProtect = true
-	return nil
+	return true, nil
 }
