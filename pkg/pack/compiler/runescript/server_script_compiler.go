@@ -203,7 +203,14 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 //
 // Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did;
 // readdirSync's order is the file system's.
+//
+// A root that is a file rather than a directory is returned as the single
+// path: `goscape-cli compile <file.rs2>` hands the compiler one script. (The
+// TS tool is only ever given directories; readdirSync would throw.)
 func walkTopDown(root string) ([]string, error) {
+	if info, err := os.Stat(root); err == nil && !info.IsDir() {
+		return []string{root}, nil
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
