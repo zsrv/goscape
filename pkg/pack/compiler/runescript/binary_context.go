@@ -200,7 +200,7 @@ func paramCodes(script *codegen.RuneScript) []int {
 		if !ok || code == "" {
 			out[i] = -1
 		} else {
-			out[i] = int(code[0])
+			out[i] = int(typeCharCode(code))
 		}
 	}
 	return out
