@@ -85,15 +85,36 @@ func TestSymbolTable_ChildInsertBlocksOnParent(t *testing.T) {
 	}
 }
 
-func TestSymbolTable_BasicNameNormalisation(t *testing.T) {
-	// Per TS L18-22: Basic kind normalises name (lowercase + whitespace→_).
+// TestSymbolTable_BasicNameIsExact: a Basic symbol is found under the name
+// it was inserted with and no other spelling. The bundled runescript 0.9.4
+// keys its tables by `symbol.name` and looks `name` up as written
+// (SymbolTable.ts:37, 46, 59). RUN against it: `def_obj $v = COINS;` and
+// `def_npc_mode $v = NULL;` are "'COINS' could not be resolved to a symbol."
+// / "'NULL' ...", `def_obj $v = coins;` compiles.
+func TestSymbolTable_BasicNameIsExact(t *testing.T) {
 	st := NewSymbolTable(nil)
-	st.Insert(SymbolTypeBasic(typ.PrimitiveInt), &BasicSymbol{
-		Name: "Wooden Bowl", Type: typ.PrimitiveInt,
-	})
-	got := st.Find(SymbolTypeBasic(typ.PrimitiveInt), "wooden_bowl")
-	if got == nil {
-		t.Fatal("normalised lookup miss: 'Wooden Bowl' inserted; 'wooden_bowl' should hit")
+	bt := SymbolTypeBasic(typ.PrimitiveInt)
+	st.Insert(bt, &BasicSymbol{Name: "coins", Type: typ.PrimitiveInt})
+	st.Insert(bt, &BasicSymbol{Name: "Wooden Bowl", Type: typ.PrimitiveInt})
+	for _, miss := range []string{"COINS", "Coins", "wooden_bowl", "wooden bowl"} {
+		if st.Find(bt, miss) != nil {
+			t.Errorf("Find(%q) hit, want a miss", miss)
+		}
+		if got := st.FindAll(miss); len(got) != 0 {
+			t.Errorf("FindAll(%q) = %d symbols, want none", miss, len(got))
+		}
+	}
+	for _, hit := range []string{"coins", "Wooden Bowl"} {
+		if st.Find(bt, hit) == nil {
+			t.Errorf("Find(%q) missed", hit)
+		}
+		if got := st.FindAll(hit); len(got) != 1 {
+			t.Errorf("FindAll(%q) = %d symbols, want 1", hit, len(got))
+		}
+	}
+	// two spellings are two symbols
+	if !st.Insert(bt, &BasicSymbol{Name: "COINS", Type: typ.PrimitiveInt}) {
+		t.Error("Insert(COINS) refused beside coins")
 	}
 }
 
