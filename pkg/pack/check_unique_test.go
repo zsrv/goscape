@@ -241,3 +241,43 @@ func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
 		})
 	}
 }
+
+// TestPackConfigs_IndexIsRewrittenAsTSSavesIt: validateConfigPack ends in
+// pack.save() for every family it may register into — the server-only ones
+// always, the transmitted ones when BUILD_VERIFY is off (PackFile.ts:84-92,
+// :123-125 @ 9aadcec4) — and save() writes the file from what load() kept
+// (PackFileBase.ts:115-127): a comment or blank line, a line whose id the
+// loader skips (" 7=x") and the tail of "0=a=tail" are gone afterwards. A
+// transmitted family's file is not touched while BUILD_VERIFY is on.
+//
+// The file contents are from RUNNING tools/pack/Build.ts at this pin over
+// this tree, with BUILD_VERIFY on and off. goscape rewrote an index only
+// when it had added a name to it, so those lines stayed.
+func TestPackConfigs_IndexIsRewrittenAsTSSavesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		verify             Verify
+		wantVarn, wantVarp string
+	}{
+		{"BUILD_VERIFY on", DefaultVerify(), "0=a\n", "// keep\n0=p\n"},
+		{"BUILD_VERIFY off", Verify{SkipBuild: true}, "0=a\n", "0=p\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "scripts", "configs", "n.varn"), "[a]\ntype=int\n")
+			writeFile(t, filepath.Join(dir, "scripts", "configs", "p.varp"), "[p]\n")
+			writeFile(t, filepath.Join(dir, "pack", "varn.pack"), "// note\n\n0=a=tail\n 7=x\n")
+			writeFile(t, filepath.Join(dir, "pack", "varp.pack"), "// keep\n0=p\n")
+			ClearFsCache()
+			// The pack itself stops later (this tree cannot match the pinned
+			// checksums); the indexes are revalidated before anything packs.
+			_ = PackConfigs(dir, filepath.Join(dir, "out"), tc.verify)
+			for name, want := range map[string]string{"varn.pack": tc.wantVarn, "varp.pack": tc.wantVarp} {
+				got, err := os.ReadFile(filepath.Join(dir, "pack", name))
+				if err != nil || string(got) != want {
+					t.Errorf("pack/%s = %q (%v), want %q", name, got, err, want)
+				}
+			}
+		})
+	}
+}
