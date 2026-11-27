@@ -83,7 +83,6 @@ const (
 
 	// Local
 	MessageLocalDeclarationInvalidType = "'%s' is not allowed to be declared as a type."
-	MessageLocalParameterInvalidType   = "'%s' is not allowed to be used as a parameter."
 	MessageLocalReferenceUnresolved    = "'$%s' cannot be resolved to a local variable."
 	MessageLocalReferenceNotArray      = "Access of indexed value of non-array type variable '$%s'."
 	MessageLocalArrayInvalidType       = "'%s' is not allowed to be used as an array."

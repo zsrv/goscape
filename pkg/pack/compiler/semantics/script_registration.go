@@ -494,14 +494,14 @@ func (sr *ScriptRegistration) visitParameter(p *ast.Parameter) {
 			diagnostics.MessageFeatureDisabledType, typeText)
 		ty = typ.MetaError
 	} else {
+		// Any type name there is may type a parameter: the bundled
+		// @lostcityrs/runescript 0.9.4 only looks the name up
+		// (PreTypeChecking.visitParameter, PreTypeChecking.ts:387-395 at
+		// RuneScriptTS 497c0a3). "'%s' is not allowed to be used as a
+		// parameter." and the allowParameter option behind it came with
+		// RuneScriptTS 36e539d, after this version: `[proc,t](varp $v)`
+		// compiles here.
 		ty = sr.typeManager.FindOrNil(typeText, true)
-		if ty != nil && ty != typ.MetaError {
-			// TS L426: non-command + non-AllowParameter type → error.
-			if !enclosingIsCommand() && !ty.Options().AllowParameter {
-				diagnostics.ReportErrorAt(sr.diagnostics, p.TypeToken,
-					diagnostics.MessageLocalParameterInvalidType, ty.Representation())
-			}
-		}
 	}
 
 	if ty == nil {

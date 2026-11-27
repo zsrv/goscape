@@ -46,10 +46,9 @@ func (c *ServerScriptCompiler) Setup() {
 
 	c.registerScriptVarTypes()
 
-	// TS L70: long.AllowDeclaration=false, AllowParameter=true.
+	// ServerScriptCompiler.ts:51-53 at 0.9.4: long.allowDeclaration = false.
 	_ = c.TypeManager.ChangeOptions("long", func(o *typ.TypeOptions) {
 		o.AllowDeclaration = false
-		o.AllowParameter = true
 	})
 
 	// TS L78-80: proc gated on DisableProcs.
