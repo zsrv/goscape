@@ -175,10 +175,10 @@ Two things had to agree before that was so, both specific to this pin:
 | `interface` | bank: open, deposits, a withdrawal, close; then a conversation with Hans |
 | `fight` | a rat spawned on the player's tile is fought to its death |
 | `chat` | public chat, walking around each other, friend adds, private messages, an ignore |
-| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2), killed, its drop taken; the respawn |
+| `combat` | the nearest static rat the client's route reaches is attacked (MOVE_OPCLICK + OPNPC2) and killed; its drop — a rat's tail, the scenario starts Witch's Potion for it, a rat has no other — is taken; the respawn |
 | `shop` | the Lumbridge general store: open, value, buy 1, buy 5, sell, close; stock regeneration |
 | `client` | a session shaped like a real client: routed clicks, camera keys, mouse tracking, keep-alives |
-| `limits` | bursts above the per-tick packet limits (expected to differ, see above) |
+| `limits` | bursts above the per-tick packet limits |
 | `trade` | two players trade (offer, take back, accept, confirm); a second trade is declined |
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
@@ -193,6 +193,9 @@ the session sends what the client's game loop sends by itself.
 - The driver is not the client. The route it sends comes from goscape's
   pathfinder package run over the packed collision map, not from the client's
   own breadth-first search; both servers get the same bytes either way. The
+  driver lays the static locs' collision on that map itself (`route.go`
+  `clientMap`), as the Server does at startup — `GameMap.Init` only parses
+  the locs, and without their walls every route is a straight line. The
   random-length `ANTICHEAT_*` packets the client attaches to some clicks are
   not sent (only `ANTICHEAT_CYCLELOGIC7`, which is periodic).
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
