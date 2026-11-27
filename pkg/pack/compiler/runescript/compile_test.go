@@ -273,6 +273,10 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
 		"long constant": {"[proc,t]\n~u(5);\n\n[proc,u](long $l)\nreturn;\n", "PushConstantLong not supported"},
 		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n", "unsupported local variable type"},
+		// A switch case key that is neither a number, a boolean nor a
+		// symbol goes to idProvider.get, which throws. RUN, same compiler,
+		// same text — testdata/literals274 x-switch-31.
+		"switch key char": {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()
