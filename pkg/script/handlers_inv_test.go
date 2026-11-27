@@ -438,30 +438,32 @@ func TestInvItemSpace2_Overflow(t *testing.T) {
 // inserted after the InvTypeValid gate. The count==0 fast-path runs
 // BEFORE the validators (matches TS:289-292), so 0-count ObjStackValid
 // is unreachable; we cover negative + above-StackLimit instead.
+// They run as a player: both commands are checkedHandler(ActivePlayer, ...)
+// (InvOps.ts:286, :306 @e1dea19f) and without one stop there.
 
 func TestInvItemSpace_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	// obj id 9999 is not registered in newTestInvConfigs.
-	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE: no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE: no ObjType with value (9999) found")
 }
 
 func TestInvItemSpace_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE: invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE: invalid count (-1)")
 }
 
 func TestInvItemSpace2_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE2: no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE2: no ObjType with value (9999) found")
 }
 
 func TestInvItemSpace2_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE2: invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE2: invalid count (-1)")
 }
 
 // -- Mutations --
@@ -702,8 +704,11 @@ func TestInvTotalCat_OOBCategoryRejects(t *testing.T) {
 
 func TestInvLookupNilReturnsError(t *testing.T) {
 	mc := newTestInvConfigs()
-	// No lookup: every INV_* mutation / read that needs inv must error.
-	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "no inv for type")
+	// No lookup — and no player: every one of these is wrapped in
+	// checkedHandler(ActivePlayer, ...) at this pin, INV_TOTAL included
+	// (InvOps.ts:619 @e1dea19f), so each stops at the player. INV_TOTAL used
+	// to go on to "no inv for type".
+	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "no active player")
 	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "no active player")
 	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "no active player")
 }

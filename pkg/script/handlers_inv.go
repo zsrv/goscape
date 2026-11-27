@@ -103,6 +103,12 @@ func selectProtectedActivePlayerSlot(s *ScriptState, op string) (Pointer, error)
 // of obj across all slots of inv. Matches TS popInts(2) order — obj on
 // top, inv below.
 func handleInvTotal(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:619 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_TOTAL"); err != nil {
+		return err
+	}
 	obj := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_TOTAL"); err != nil {
@@ -128,6 +134,12 @@ func handleInvTotal(s *ScriptState) error {
 // script: TS reads through Player.invGetSlot (InvOps.ts (INV_GETOBJ)), which throws
 // 'invGetSlot: Invalid slot'.
 func handleInvGetObj(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:278 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_GETOBJ"); err != nil {
+		return err
+	}
 	slot := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_GETOBJ"); err != nil {
@@ -153,6 +165,12 @@ func handleInvGetObj(s *ScriptState) error {
 // that slot, or 0 if the slot is empty. An out-of-range slot aborts the
 // script, as for INV_GETOBJ (InvOps.ts (INV_GETNUM) → Player.invGetSlot).
 func handleInvGetNum(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:270 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_GETNUM"); err != nil {
+		return err
+	}
 	slot := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_GETNUM"); err != nil {
@@ -194,6 +212,12 @@ func handleInvSize(s *ScriptState) error {
 // handleInvFreeSpace (INV_FREESPACE) pops an inv id and pushes the
 // number of empty slots.
 func handleInvFreeSpace(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:263 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_FREESPACE"); err != nil {
+		return err
+	}
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_FREESPACE"); err != nil {
 		return err
@@ -273,6 +297,12 @@ func invItemSpaceRemaining(s *ScriptState, inv *inventory.Inventory, obj, count,
 // pushes 1 if the inv can fit `count` of `obj` (overflow == 0), else 0.
 // If count == 0, pushes 0 (matches TS).
 func handleInvItemSpace(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:286 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_ITEMSPACE"); err != nil {
+		return err
+	}
 	size := s.PopInt()
 	count := s.PopInt()
 	obj := s.PopInt()
@@ -309,6 +339,12 @@ func handleInvItemSpace(s *ScriptState) error {
 // pushes the overflow count (how many of `count` units would NOT fit).
 // If count == 0, pushes 0 (matches TS).
 func handleInvItemSpace2(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:306 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_ITEMSPACE2"); err != nil {
+		return err
+	}
 	size := s.PopInt()
 	count := s.PopInt()
 	obj := s.PopInt()
@@ -430,6 +466,12 @@ func invTotalParam(s *ScriptState, typeID, param int, stack bool, op string) (in
 // checkCategoryType validates against Configs.CategoryType — mirrors TS
 // InvOps.ts:638 check(category, CategoryTypeValid) (ScriptValidators.ts:123).
 func handleInvTotalCat(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:634 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_TOTALCAT"); err != nil {
+		return err
+	}
 	category := s.PopInt()
 	typeID := s.PopInt()
 	if err := checkInvType(s, typeID, "INV_TOTALCAT"); err != nil {
@@ -1064,6 +1106,12 @@ func handleInvOtherTransmit(s *ScriptState) error {
 // state.activeObj writeback + pointerAdd(ActiveObj) wired below, matching
 // TS InvOps.ts:248-258.
 func handleInvDropSlot(s *ScriptState) error {
+	// TS wraps this command in checkedHandler(ActivePlayer, ...)
+	// (InvOps.ts:213 @e1dea19f): the pointer is tested before anything is
+	// popped.
+	if err := requireActivePlayer(s, "INV_DROPSLOT"); err != nil {
+		return err
+	}
 	duration := s.PopInt()
 	slot := s.PopInt()
 	coord := s.PopInt()
