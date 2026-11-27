@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -1120,5 +1121,36 @@ func TestLoginResultToRS2_RateLimits(t *testing.T) {
 	}
 	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER); got != loginresp.OpHopTimer.Opcode {
 		t.Errorf("HOP_TIMER: got byte %d, want %d (rev-254 [21, secs] reply)", got, loginresp.OpHopTimer.Opcode)
+	}
+}
+
+// A player has no orientation from login until their first focus():
+// Engine-TS's only unfocus() caller is resetEntity(true), which World calls
+// for npcs alone (World.ts:1292 @1d25566c), so faceAngleX/Z are still -1
+// when the player is first shown to an observer and rsbuf's forced low-def
+// FACE_COORD falls back to the player's own tile (rsbuf/info.ts:209-216).
+//
+// From RUNNING both servers: a player standing at (3223,3222) since login is
+// added to an observer's PLAYER_INFO with FACE_COORD 192f 192d on Engine-TS —
+// (2*3223+1, 2*3222+1), the own tile. goscape, which unfocused on login,
+// sent 192f 192b: one tile south.
+func TestAddPlayerLeavesOrientationUnset(t *testing.T) {
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	p := newPlayer(c)
+	p.x, p.z = 3223, 3222
+
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	if p.faceAngleX != -1 || p.faceAngleZ != -1 {
+		t.Errorf("faceAngle after login = (%d,%d), want (-1,-1)", p.faceAngleX, p.faceAngleZ)
+	}
+	if x, z := p.effectiveFaceCoord(); x != -1 || z != -1 {
+		t.Errorf("effectiveFaceCoord after login = (%d,%d), want (-1,-1) so rsbuf falls back to the own tile", x, z)
+	}
+	// What that fallback puts on the wire for this tile.
+	if x, z := coordgrid.Fine(p.x, 1), coordgrid.Fine(p.z, 1); x != 0x192f || z != 0x192d {
+		t.Errorf("own-tile fine coord = (%#x,%#x), want (0x192f,0x192d)", x, z)
 	}
 }

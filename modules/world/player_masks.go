@@ -81,7 +81,8 @@ func (p *Player) UnsetMapFlag() {
 // claim was wrong: the rsbuf low-def force-emits FACE_COORD reading
 // effectiveFaceCoord(), so a persisted square leaked to newly-visible
 // observers after the entity walked away. effectiveFaceCoord() falls back
-// to faceAngle (kept current by unfocus-on-spawn + M2's per-step focus).
+// to faceAngle (-1 until the first focus(), then kept current by M2's
+// per-step focus).
 //
 // walkDir/runDir, lastTickX/Z + lastLevel and stepsTaken ARE reset here, as
 // in TS resetPathingEntity (PathingEntity.ts:593-602 @1d25566c). They used to
@@ -175,8 +176,8 @@ func (p *Player) ResetMasks() {
 	// effectiveFaceCoord fall back to faceAngle next tick. Without this a square
 	// set by FaceSquare/setInteraction(engine) the player then walks away from
 	// would render stale to every newly-visible observer (the rsbuf low-def
-	// force-emits FACE_COORD). faceAngle stays valid: unfocus() on spawn sets it
-	// south, and M2's per-step focus keeps it pointing where the player walks.
+	// force-emits FACE_COORD). faceAngle is -1 until the player's first focus()
+	// and M2's per-step focus then keeps it pointing where the player walks.
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.exactStartX = -1
