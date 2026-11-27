@@ -66,19 +66,18 @@ func checkObjStack(c int, op string) error {
 	return nil
 }
 
-// objAddCommon is the shared body of OBJ_ADD and OBJ_ADDALL. Differs
-// only in receiverID: OBJ_ADD passes the active player's Hash64() for a
-// caller-only private drop (TS `state.activePlayer.hash64`, ObjOps.ts:43,
-// 50); OBJ_ADDALL passes zone.PublicReceiver (-1) for broadcast.
+// objAddCommon is the shared body of OBJ_ADD and OBJ_ADDALL. They differ
+// only in the receiver: a private OBJ_ADD drop belongs to the active
+// player's Hash64() (TS `state.activePlayer.hash64`, ObjOps.ts:43, 50);
+// OBJ_ADDALL passes zone.PublicReceiver (-1) for broadcast.
 //
-// Mirrors TS ObjOps.ts:20-92 (both opcodes share the validation chain
-// + stackable branch). Pop order matches popInts(4): top-of-stack is
-// duration, then count, then objId, then coord at the bottom.
+// Pop order matches popInts(4): top-of-stack is duration, then count, then
+// objId, then coord at the bottom.
 //
 // Mirrors TS ObjOps.ts:20-92 (both opcodes share the validation chain
 // + stackable branch + state.activeObj writeback + pointerAdd(ActiveObj)).
 // (NAI-115-D3 retired in-bundle stretch: AddObj now returns ActiveObj.)
-func objAddCommon(s *ScriptState, op string, receiverID int) error {
+func objAddCommon(s *ScriptState, op string, private bool) error {
 	duration := s.PopInt()
 	count := s.PopInt()
 	objId := s.PopInt()
@@ -109,6 +108,19 @@ func objAddCommon(s *ScriptState, op string, receiverID int) error {
 		return nil
 	}
 
+	// OBJ_ADD reads the player only now, as the receiver of the obj it is
+	// about to add (`World.addObj(obj, state.activePlayer.hash64, duration)`,
+	// ObjOps.ts:43, :50). Every return and every throw above comes first: an
+	// OBJ_ADD of obj -1 or count -1, or of a members obj on a free world, is
+	// a silent no-op whether or not a player is bound.
+	receiverID := objAddAllReceiverID
+	if private {
+		if s.activePlayer() == nil {
+			return fmt.Errorf("%s: no active player", op)
+		}
+		receiverID = s.activePlayer().Hash64()
+	}
+
 	// L20: operand-aware activeObj writeback via setActiveObjSlot, mirroring
 	// TS `state.activeObj = obj; state.pointerAdd(ActiveObj[state.intOperand])`
 	// (ObjOps.ts:50-53/82-85) — IntOperand 1 (.obj2) routes to OtherActiveObj.
@@ -135,15 +147,12 @@ func objAddCommon(s *ScriptState, op string, receiverID int) error {
 // handleObjAdd (OBJ_ADD, opcode 3500) drops a private (caller-only) obj
 // at the unpacked coord. Mirrors TS ObjOps.ts:20-55.
 func handleObjAdd(s *ScriptState) error {
-	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
-	// reads state.activePlayer), so that is the slot that must be bound.
-	if s.activePlayer() == nil {
-		return fmt.Errorf("OBJ_ADD: no active player")
-	}
 	if s.World == nil {
 		return fmt.Errorf("OBJ_ADD: no world surface")
 	}
-	return objAddCommon(s, "OBJ_ADD", s.activePlayer().Hash64())
+	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
+	// reads state.activePlayer); objAddCommon asks for it where TS does.
+	return objAddCommon(s, "OBJ_ADD", true)
 }
 
 // handleObjDel (OBJ_DEL, opcode 3504) removes the active obj. Mirrors
@@ -189,7 +198,7 @@ func handleObjAddAll(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("OBJ_ADDALL: no world surface")
 	}
-	return objAddCommon(s, "OBJ_ADDALL", objAddAllReceiverID)
+	return objAddCommon(s, "OBJ_ADDALL", false)
 }
 
 // handleObjCoord (OBJ_COORD, opcode 3502) packs the active obj's tile
@@ -363,9 +372,6 @@ func handleObjTakeItem(s *ScriptState) error {
 // The receiver is the active player's Hash64() (TS
 // `state.activePlayer.hash64`, ObjOps.ts:174).
 func handleObjFind(s *ScriptState) error {
-	if err := requireActivePlayer(s, "OBJ_FIND"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "OBJ_FIND"); err != nil {
 		return err
 	}
@@ -379,6 +385,11 @@ func handleObjFind(s *ScriptState) error {
 	}
 	level, x, z, err := checkCoord(coord, "OBJ_FIND")
 	if err != nil {
+		return err
+	}
+	// TS reads state.activePlayer.hash64 as an argument of World.getObj
+	// (ObjOps.ts:174), after both validators.
+	if err := requireActivePlayer(s, "OBJ_FIND"); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -474,13 +485,18 @@ func handleObjName(s *ScriptState) error {
 // ObjOps.ts:95-104 and the existing handleOcParam at
 // handlers_config.go:449.
 func handleObjParam(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_PARAM"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "OBJ_PARAM"); err != nil {
 		return err
 	}
+	// TS ObjOps.ts:96-98: the param is popped and validated, then
+	// state.activeObj is read.
 	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "OBJ_PARAM"); err != nil {
+		return err
+	}
+	if err := requireActiveObj(s, "OBJ_PARAM"); err != nil {
+		return err
+	}
 	id := s.activeObj().ObjType()
 	if err := checkObjType(s, id, "OBJ_PARAM"); err != nil {
 		return err
