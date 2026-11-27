@@ -98,6 +98,17 @@ func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
 func (s *Server) reconnectPlayer(other, p *Player) {
 	oc, nc := other.client, p.client
 
+	// DELIBERATE DIFFERENCE (the old socket still open at this point). In
+	// Engine-TS the close() below (World.ts:823-826 @2e3bcf43) is followed,
+	// a moment later, by the old socket's close event, which swaps a
+	// NullClientSocket into `client.player` (TcpServer.ts:43-50) — and for
+	// the socket a player first logged in with, `client.player` IS this
+	// in-world player, who by then holds the NEW socket. The new connection
+	// is thereby cut off: Engine-TS neither reads from it nor writes to it
+	// again, and the client that has just been told "reconnected" (15)
+	// hangs until it reconnects a second time. Read at this pin; the
+	// whole-server comparison's "linger-overlap" scenario shows it.
+	// goscape does not reproduce it: oc's closing only ever marks oc.
 	if oc != nil && oc != nc {
 		if oc.connected() {
 			p.AddSessionLog(LoggerEventTypeModerator,
