@@ -88,7 +88,15 @@ func (p *Parser) parseScript() *ast.Script {
 			p.reportError(p.ts.LT(1), "expected RPAREN to close parameter list but found %s", p.ts.LA(1))
 			return nil
 		}
-		if p.ts.LA(1) == lexer.LPAREN {
+		// The second LPAREN starts the type list only when a type list can
+		// follow it: RPAREN (empty) or IDENTIFIER — `typeList: IDENTIFIER
+		// (COMMA IDENTIFIER)*`. Anything else and the parenthesis opens the
+		// body's first statement. RUN, the jar this pin runs:
+		// `[proc,t]()(intarray)` and `[proc,t]()(null)` followed by
+		// `return(null);` are "missing ';' at 'return'" on the next line — the
+		// `(intarray)` was read as an expression statement
+		// (testdata/vectors245.2 t-intarray-ret, t-null-ret).
+		if la2 := p.ts.LA(2); p.ts.LA(1) == lexer.LPAREN && (la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER) {
 			p.ts.Consume() // LPAREN (typeList)
 			returnTokens = p.parseTypeList()
 			if returnTokens == nil {

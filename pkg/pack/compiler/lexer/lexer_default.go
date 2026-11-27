@@ -337,14 +337,20 @@ func classifyIdentifierRun(text string) TokenType {
 		return NULL_LITERAL
 	}
 
+	// The three match the same run of characters, so the rule declared first
+	// wins: TYPE_ARRAY (IDENTIFIER 'array'), then DEF_TYPE, then SWITCH_TYPE.
+	// `def_intarray` and `switch_intarray` are TYPE_ARRAY tokens. goscape
+	// tested the prefixes first. RUN, the jar this pin runs: `def_intarray $v
+	// = null;` is the syntax error "missing ';' at '$'" (testdata/vectors245.2
+	// t-intarray-def), not "'intarray' is not a valid type."
+	if strings.HasSuffix(text, "array") && len(text) > 5 {
+		return TYPE_ARRAY
+	}
 	if strings.HasPrefix(text, "def_") && len(text) > 4 {
 		return DEF_TYPE
 	}
 	if strings.HasPrefix(text, "switch_") && len(text) > 7 {
 		return SWITCH_TYPE
-	}
-	if strings.HasSuffix(text, "array") && len(text) > 5 {
-		return TYPE_ARRAY
 	}
 
 	return IDENTIFIER
