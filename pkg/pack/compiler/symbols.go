@@ -554,7 +554,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	// 4. writeinv (InvType.Protect).
 	enrichWriteinvInfo(writeinvInfo, loaders.inv)
 
-	// 5. interface / overlayinterface (Component.ComName + Component.Overlay).
+	// 5. component / interface / overlayinterface (Component.ComName + Component.Overlay).
 	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, loaders.comp)
 
 	// 6. varp/varn/vars/param vartype + protect enrichments.
@@ -625,30 +625,29 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	return symbols, nil
 }
 
-// populateInterfaceOverlay derives the `interface` and `overlayinterface`
-// TypeInfos from componentInfo (loaded from interface.pack) enriched
-// with Component.ComName / Component.Overlay from the cache loader.
+// populateInterfaceOverlay derives the `component`, `interface` and
+// `overlayinterface` TypeInfos from componentInfo (loaded from
+// interface.pack) and Component.ComName / Component.Overlay from the cache
+// loader, as CompilerSymbols.ts:124-152 @ Engine-TS@9aadcec4 writes
+// component.sym, interface.sym and overlayinterface.sym:
 //
-// NEW semantics (CompilerSymbols.ts:124-152 @ Engine-TS@9aadcec4):
-// three-way split on name:
-//   - name contains ':' → component (NOT added to interface or overlay here;
-//     componentInfo already holds all entries from interface.pack)
-//   - com.Overlay       → overlayinterface; ALSO added to interface
-//     ("temporary: until compiler updates", CompilerSymbols.ts:145-148)
-//   - else              → interface
+//		const name = com.comName || coms[i];
+//		if (name.indexOf(':') !== -1)   comSymbols += ...
+//		else if (com.overlay)           overlaySymbols += ...
+//		else                            interfaceSymbols += ...
+//		if (com.overlay)                interfaceSymbols += ...   // "temporary: until compiler updates"
 //
-// `name` is com.ComName if non-empty, else componentInfo.Map[id]
-// (TS `com.comName || componentInfo.map[id]`).
+//	  - name contains ':' → component, and only there
+//	  - com.Overlay       → overlayinterface; ALSO added to interface
+//	  - else              → interface
 //
-// DEVIATION from OLD Compiler.ts:214-232 (Engine-TS@e1dea19f):
-// OLD fed ALL entries (including colon-names) to interfaceInfo regardless
-// of whether they were component-style (containing ':') entries. NEW splits
-// them so only pure-interface names (no ':') + overlay-duplicates resolve
-// via the `interface` symbol type in the compiler. Colon-names resolve
-// exclusively via `component`.
-//
-// rev244-b6-cs-delta1: populateInterfaceOverlay updated to NEW three-way
-// split semantics.
+// componentInfo is cut down in place to the first group: a name without a
+// ':' is not a `component` symbol. goscape used to leave every interface.pack
+// entry in it, so `inventory` — an interface — also resolved where a component
+// was wanted: `def_component $v = inventory;` compiled, and the pinned jar
+// (RUN, testdata/vectors245.2 y-if-03) says "Type mismatch: 'interface' was
+// given but 'component' was expected."; `def_int $v = inventory;` named
+// 'component' in its diagnostic where the jar names 'interface'.
 //
 // NAI-212-D-INTERFACE-FALLBACK-FROM-COMPONENTINFO: defensive fallback
 // when loaders.comp is empty or missing entries. When compile runs
@@ -684,9 +683,10 @@ func populateInterfaceOverlay(
 
 		// Three-way split mirroring CompilerSymbols.ts:137-148.
 		if strings.Contains(name, ":") {
-			// component — componentInfo already holds these; skip interface/overlay.
+			componentInfo.Map[id] = name
 			continue
 		}
+		delete(componentInfo.Map, id)
 		if com != nil && com.Overlay {
 			overlayInfo.Add(id, name, true)
 			// Temporary duplication into interface (CompilerSymbols.ts:145-148).
