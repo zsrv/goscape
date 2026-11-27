@@ -111,6 +111,10 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	// TS NetworkPlayer.addSessionLog reads `this.client.uuid` each time
 	// (NetworkPlayer.ts:252-254), so the session id follows the client.
 	other.session = nc.sessionUUID
+	// From here on nc never reads as disconnected: Engine-TS does not point
+	// the new socket's `player` at `other`, so its close event will not
+	// reach this player (client.connected).
+	nc.adopted.Store(true)
 	nc.bufw.WriteByte(loginresp.OpReconnectOK.Opcode) // [15], the whole reply
 
 	if s.rsbuf != nil {
