@@ -652,10 +652,8 @@ type mockPlayer struct {
 	queueCountByScript map[int]int // scriptID → return value; unset entries return 0
 
 	// NAI-162 B1: trivial-handler sweep recorders.
-	lastLoginInfoCalls       int
-	invTotalParamStackReturn int // configurable for tests
-	invTotalParamStackArgs   []invTotalParamStackArg
-	addWealthEventCalls      []WealthEvent
+	lastLoginInfoCalls  int
+	addWealthEventCalls []WealthEvent
 }
 
 type mockEnqueue struct {
@@ -764,16 +762,7 @@ func (m *mockPlayer) QueueCount(scriptID int) int {
 
 // NAI-162 B1: trivial-handler sweep mock methods.
 
-type invTotalParamStackArg struct {
-	InvID, ParamID int
-}
-
 func (m *mockPlayer) LastLoginInfo() { m.lastLoginInfoCalls++ }
-
-func (m *mockPlayer) InvTotalParamStack(inv, p int) int {
-	m.invTotalParamStackArgs = append(m.invTotalParamStackArgs, invTotalParamStackArg{InvID: inv, ParamID: p})
-	return m.invTotalParamStackReturn
-}
 
 func (m *mockPlayer) AddWealthEvent(evt WealthEvent) {
 	m.addWealthEventCalls = append(m.addWealthEventCalls, evt)

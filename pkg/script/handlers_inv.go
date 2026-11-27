@@ -2394,12 +2394,8 @@ func handleInvDropAll(s *ScriptState) error {
 // (LIFO; TS popInts(2) → [inv, param] means param is on top) and pushes the
 // sum of slot.count × param value. Mirrors TS InvOps.ts:796-800 →
 // Player._invTotalParam(inv, param, stack=true); see invTotalParam for where
-// that throws and where it answers 0.
-//
-// This used to delegate to ActivePlayer.InvTotalParamStack, which answers 0
-// for every bad input (unknown inv, unknown param) and for an inventory the
-// player has not touched yet. TS aborts the script on an unknown inv, aborts
-// on an unknown param once a slot holds an item, and lazily creates the
+// that throws and where it answers 0. TS aborts the script on an unknown inv,
+// aborts on an unknown param once a slot holds an item, and lazily creates the
 // inventory — stock included — through getInventory, which resolveInv does.
 func handleInvTotalParamStack(s *ScriptState) error {
 	param := s.PopInt()
