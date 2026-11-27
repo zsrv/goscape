@@ -17,15 +17,14 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// TestPlayerEffectiveFaceCoord_FallsBackToOrientation pins the player
-// spawn-facing fix (twin of the NPC case): a player with no active faceSquare
-// (-1) reports its resting orientation (faceAngle, south after unfocus) as the
-// wire face coord, so the always-forced FACE_COORD low-def orients a fresh
-// player south rather than the client's north-east default.
+// TestPlayerEffectiveFaceCoord_FallsBackToOrientation: a player with no
+// active faceSquare (-1) reports its resting orientation (faceAngle) as the
+// wire face coord. (unfocus() stands in for any earlier focus(); login itself
+// does not set an orientation — see TestAddPlayerLeavesOrientationUnset.)
 func TestPlayerEffectiveFaceCoord_FallsBackToOrientation(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.x, p.z = 3200, 3300
-	p.unfocus() // login seeds the default-south orientation
+	p.unfocus()
 	p.faceSquareX, p.faceSquareZ = -1, -1
 
 	wantX, wantZ := coordgrid.Fine(p.x, 1), coordgrid.Fine(p.z-1, 1)

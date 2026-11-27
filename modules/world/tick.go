@@ -1067,8 +1067,8 @@ func (s *Server) processInfo() {
 				sayPtr = &ss
 			}
 			// Send the active faceSquare when set, else the resting orientation
-			// (faceAngle, south on login) so the always-forced FACE_COORD
-			// low-def orients a fresh player south, not north-east.
+			// (faceAngle; -1 until the player's first focus(), when the forced
+			// low-def FACE_COORD falls back to the player's own tile).
 			pFaceX, pFaceZ := p.effectiveFaceCoord()
 			s.rsbuf.ComputePlayer(int32(p.slot),
 				p.x, p.level, p.z,
@@ -1231,9 +1231,7 @@ func (s *Server) processCleanup() {
 		//   - chat msg field → dead field deleted (player.go:196 retired).
 		//   - logMessage → TS-only, no goscape consumer (YAGNI).
 		// Note: unfocus() is NOT called per-tick (TS resetEntity(false) doesn't
-		// either). The default-south orientation is seeded once at login
-		// (addPlayer → p.unfocus()); respawn-after-death re-seeding remains
-		// part of the Player death sub-spec.
+		// either) — nor at login: Engine-TS never unfocuses a player.
 		p.socialProtect = false
 		p.reportAbuseProtect = false
 		// Clear per-player inventory update flags at end-of-tick — AFTER every
