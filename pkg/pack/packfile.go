@@ -90,10 +90,22 @@ func (pf *PackFile) Reload() error {
 	return pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack"))
 }
 
-// Load reads an "id=name" file. Missing paths are not errors (empty
-// registry). Lines that fail the `^\d+=` regex are skipped (TS parity:
-// preserves comment/blank tolerance). Lines with empty names return
-// an error.
+// Load reads an "id=name" file, as TS PackFile.load does
+// (tools/pack/PackFileBase.ts:56-77 @ 1d25566c):
+//
+//	if (line.length === 0 || !/^\d+=/g.test(line)) continue;
+//	const parts = line.split('=');
+//	if (parts[1].length === 0) throw new Error(`Pack file has an empty name ${path}:${i + 1}`);
+//	this.register(parseInt(parts[0]), parts[1]);
+//
+// A missing path is an empty registry. A line that does not start with
+// digits and '=' is skipped. The name is what lies between the first '='
+// and the second, if there is one: "1=b=c" registers "b", and "1==d" is an
+// empty name — an error, like "1=". Spaces are part of the name.
+//
+// One thing is not TS's: an id too large for an int is skipped. TS registers
+// it as a float (99999999999999999999 becomes 1e20) and sets max past it,
+// after which every `for (id = 0; id < max; id++)` over the pack never ends.
 func (pf *PackFile) Load(path string) error {
 	pf.Pack = map[int]string{}
 	if !FileExists(path) {
@@ -109,12 +121,12 @@ func (pf *PackFile) Load(path string) error {
 		if len(line) == 0 || !packLineRE.MatchString(line) {
 			continue
 		}
-		eq := strings.IndexByte(line, '=')
-		name := line[eq+1:]
+		parts := strings.Split(line, "=")
+		name := parts[1]
 		if len(name) == 0 {
 			return fmt.Errorf("pack file has an empty name %s:%d", path, i+1)
 		}
-		id, err := strconv.Atoi(line[:eq])
+		id, err := strconv.Atoi(parts[0])
 		if err != nil {
 			continue
 		}
