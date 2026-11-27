@@ -268,11 +268,14 @@ func TestPackConfigs_IndexIsRewrittenAsTSSavesIt(t *testing.T) {
 			writeFile(t, filepath.Join(dir, "scripts", "configs", "p.varp"), "[p]\n")
 			writeFile(t, filepath.Join(dir, "pack", "varn.pack"), "// note\n\n0=a=tail\n 7=x\n")
 			writeFile(t, filepath.Join(dir, "pack", "varp.pack"), "// keep\n0=p\n")
+			// The script index is saved by regenScriptPack on every pack.
+			writeFile(t, filepath.Join(dir, "scripts", "scripts", "a.rs2"), "[proc,a]\nreturn;\n")
+			writeFile(t, filepath.Join(dir, "pack", "script.pack"), "// note\n0=[proc,a]\n\n")
 			ClearFsCache()
 			// The pack itself stops later (this tree cannot match the pinned
 			// checksums); the indexes are revalidated before anything packs.
 			_ = PackConfigs(dir, filepath.Join(dir, "out"), tc.verify)
-			for name, want := range map[string]string{"varn.pack": tc.wantVarn, "varp.pack": tc.wantVarp} {
+			for name, want := range map[string]string{"varn.pack": tc.wantVarn, "varp.pack": tc.wantVarp, "script.pack": "0=[proc,a]\n"} {
 				got, err := os.ReadFile(filepath.Join(dir, "pack", name))
 				if err != nil || string(got) != want {
 					t.Errorf("pack/%s = %q (%v), want %q", name, got, err, want)

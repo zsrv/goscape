@@ -1078,10 +1078,11 @@ func registerMissingNames(srcDir string, pf *PackFile, ext string, includeBracke
 	if err != nil {
 		return err
 	}
-	if registerNames(pf, names) {
-		return pf.Save()
-	}
-	return nil
+	registerNames(pf, names)
+	// TS regenScriptPack ends in an unconditional pack.save()
+	// (PackFile.ts:178-189 @3c16994c), which rewrites the index from what
+	// load() kept; saveIfChanged leaves a file already in that form alone.
+	return pf.saveIfChanged()
 }
 
 // registerNames gives every name pf does not know the next free id, in the
