@@ -11,12 +11,17 @@ import (
 // (mirrors EnqueueScriptArgs pattern at modules/world/player_script.go:102-118
 // for the queue family).
 func enqueueTimer(s *ScriptState, ttype PlayerTimerType, op string) error {
-	if err := requireActivePlayer(s, op); err != nil {
-		return err
-	}
+	// pops, the script lookup, and only then the player
+	// (PlayerOps.ts SOFTTIMER / SETTIMER @1d25566c)
 	intArgs, stringArgs := popScriptArgs(s)
 	interval := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, op, "timer"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, op); err != nil {
+		return err
+	}
 	return s.activePlayer().SetTimer(scriptID, interval, intArgs, stringArgs, ttype)
 }
 
@@ -24,6 +29,7 @@ func handleSetTimer(s *ScriptState) error  { return enqueueTimer(s, TimerNormal,
 func handleSoftTimer(s *ScriptState) error { return enqueueTimer(s, TimerSoft, "SOFTTIMER") }
 
 func handleClearTimer(s *ScriptState) error {
+	// `state.activePlayer.clearTimer(state.popInt())`: the player is read before the pop.
 	if err := requireActivePlayer(s, "CLEARTIMER"); err != nil {
 		return err
 	}
@@ -33,6 +39,7 @@ func handleClearTimer(s *ScriptState) error {
 }
 
 func handleClearSoftTimer(s *ScriptState) error {
+	// `state.activePlayer.clearTimer(state.popInt())`: the player is read before the pop.
 	if err := requireActivePlayer(s, "CLEARSOFTTIMER"); err != nil {
 		return err
 	}
@@ -51,15 +58,15 @@ func handleClearSoftTimer(s *ScriptState) error {
 // (with -1 sentinel) — pattern parallels handleGosubWithParams at
 // pkg/script/handlers.go:541-554.
 func handleGetTimer(s *ScriptState) error {
-	if err := requireActivePlayer(s, "GETTIMER"); err != nil {
-		return err
-	}
 	scriptID := uint32(s.PopInt())
 	if s.Provider == nil {
 		return fmt.Errorf("GETTIMER: Provider not set on ScriptState")
 	}
 	if s.Provider.GetByID(scriptID) == nil {
 		return fmt.Errorf("GETTIMER: unable to find timer script: %d", scriptID)
+	}
+	if err := requireActivePlayer(s, "GETTIMER"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().GetTimer(scriptID))
 	return nil

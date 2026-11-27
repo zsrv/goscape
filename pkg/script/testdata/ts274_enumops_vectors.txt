@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -27,11 +28,11 @@
 # the reference has them; the Go test builds its fixtures from them.
 # 
 # EnumOps.ts.
+#tok ENUMCOUNT 140
+#tok ENUMINT 1
+#tok ENUMSTR 0
 #tok N -1
 #tok X 99999
-#tok ENUMSTR 0
-#tok ENUMINT 1
-#tok ENUMCOUNT 140
 #cfg enum {"id":0,"debugname":"cocktail_guide_title","inputtype":105,"outputtype":115,"defaultInt":0,"defaultString":"null","values":[[1,"Blurberry Special"],[2,"Chocolate Saturday"],[3,"Drunk Dragon"],[4,"Fruit Blast"],[5,"Pineapple Punch"],[6,"Short Green Guy (SGG)"],[7,"Wizard Blizzard"]]}
 #cfg enum {"id":1,"debugname":"cocktail_guide_model","inputtype":105,"outputtype":79,"defaultInt":0,"defaultString":"null","values":[[1,2064],[2,2074],[3,2092],[4,2084],[5,2048],[6,2080],[7,2054]]}
 ENUM	0	-		105,115,ENUMSTR,2	[]	ok		["Chocolate Saturday"]		

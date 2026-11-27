@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -31,17 +32,14 @@
 # rows found; db=badrow: one found row id that no dbrow has.
 # The ints of DB_FIND* / DB_FIND_REFINE* are: packed table+column+tuple, the
 # query (absent when it is a string), 1 = int query / 2 = string query.
-#tok N -1
-#tok X 99999
-#tok DBTABLECOUNT 29
 #tok DBROWCOUNT 1291
-#tok TINT 2
-#tok ROW5 5
-#tok TINT_C0 8192
-#tok TNOIDX 0
-#tok ROW1070 1070
-#tok TNOIDX_C0 0
+#tok DBTABLECOUNT 29
+#tok N -1
 #tok PACKX 245760000
+#tok ROW1070 1070
+#tok ROW5 5
+#tok TINT 2
+#tok TINT_C0 8192
 #tok TINT_F0_0 8192
 #tok TINT_F0_1 8193
 #tok TINT_F0_2 8194
@@ -70,6 +68,8 @@
 #tok TINT_F8_1 8321
 #tok TINT_F8_2 8322
 #tok TINT_FBADCOL 8384
+#tok TNOIDX 0
+#tok TNOIDX_C0 0
 #tok TNOIDX_F0_0 0
 #tok TNOIDX_F0_1 1
 #tok TNOIDX_F0_2 2
@@ -79,6 +79,7 @@
 #tok TNOIDX_F1_3 19
 #tok TNOIDX_F1_4 20
 #tok TNOIDX_FBADCOL 80
+#tok X 99999
 #cfg dbtable {"id":2,"debugname":"levelup","types":[[83],[97],[73],[73],[115],[115],[77],[77],[103]],"defaultValues":[],"columnNames":["stat","interface","title","body","message","level_prefix","levelup_jingle","unlocks_jingle","unlocks_levels"],"props":[3,0,0,0,0,0,0,0,0]}
 #cfg dbrow {"id":5,"debugname":"levelup_attack","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[77],[77],[103]],"columnValues":[[0],[6247],[6248],[6249],["Congratulations, you just advanced an attack level."],["Your attack level is now"],[219],[233],[17]]}
 #cfg dbrow {"id":6,"debugname":"levelup_strength","tableId":2,"types":[[83],[97],[73],[73],[115],[115],[77],[77],[103]],"columnValues":[[2],[6206],[6207],[6208],["Congratulations, you just advanced a strength level."],["Your strength level is now"],[235],[222],[18]]}

@@ -24,12 +24,15 @@ package script
 // NumberNotNull on delay — TS destructures scriptId and delay from
 // popInts(2) without a check wrapper.
 func handleStrongQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "STRONGQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
 }
 
@@ -37,12 +40,15 @@ func handleStrongQueueVarArg(s *ScriptState) error {
 // identical structure to STRONGQUEUEVARARG with QueueWeak. Mirrors TS
 // PlayerOps.ts:134-144.
 func handleWeakQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "WEAKQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueWeak)
 }
 
@@ -52,12 +58,15 @@ func handleWeakQueueVarArg(s *ScriptState) error {
 // rev-274 (TS @dee467c8) no queue op gates delay (the fixed-arg
 // STRONGQUEUE dropped its NumberNotNull check too).
 func handleQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
+	if err := requireScript(s, scriptID, "QUEUEVARARG", "queue"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueNormal)
 }
 
@@ -71,13 +80,15 @@ func handleQueueVarArg(s *ScriptState) error {
 // the extra logoutAction popInt + prepended args slice diverges from
 // the other 3 VARARG handlers; this body is intentionally not shared.
 func handleLongQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	logoutAction := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	prepended := append([]int{logoutAction}, intArgs...)
-	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, prepended, stringArgs, QueueLong)
+	if err := requireScript(s, scriptID, "LONGQUEUEVARARG", "queue"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
+		return err
+	}
+	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, append([]int{logoutAction}, intArgs...), stringArgs, QueueLong)
 }

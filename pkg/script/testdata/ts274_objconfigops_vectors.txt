@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -28,22 +29,22 @@
 # 
 # ObjConfigOps.ts.
 #tok N -1
-#tok X 99999
-#tok PARAMCOUNT 248
-#tok OBJP 35
-#tok OBJNONAME 599
-#tok OBJNODESC 79
 #tok OBJCERT 7
+#tok OBJCOUNT 3894
 #tok OBJLINK 6
+#tok OBJMEM 0
+#tok OBJNODESC 79
+#tok OBJNONAME 599
+#tok OBJP 35
+#tok OBJSTACK 114
 #tok OBJWORN 74
 #tok OBJWORN3 284
-#tok OBJMEM 0
-#tok OBJSTACK 114
-#tok OBJCOUNT 3894
 #tok OPINT 98
 #tok OPINTDEF 1
 #tok OPSTRDEF 0
 #tok OPSTRNULL 79
+#tok PARAMCOUNT 248
+#tok X 99999
 #cfg obj {"id":35,"name":"Excalibur","debugname":"excalibur","desc":"This used to belong to King Arthur.","category":171,"members":true,"weight":2267,"wearpos":3,"wearpos2":-1,"wearpos3":-1,"cost":200,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[[98,20],[99,29],[100,-2],[104,3],[105,2],[106,1],[108,25],[113,5],[117,390],[115,386],[121,388],[118,396],[116,398],[136,1]]}
 #cfg obj {"id":599,"name":null,"debugname":"obj_599","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
 #cfg obj {"id":79,"name":"Ice arrow 4","debugname":"ice_arrow_4","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":true,"certtemplate":-1,"certlink":-1,"dummyitem":2,"op":[null,null,"Take",null,null],"params":[]}

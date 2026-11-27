@@ -3,6 +3,7 @@ import { init } from './harness.mts';
 import * as pure from './pure.mts';
 import { coreOps } from './core.mts';
 import { serverOps } from './server.mts';
+import { playerOps } from './player.mts';
 
 const dir = process.argv[2];
 const only = process.argv[3];
@@ -17,7 +18,8 @@ const suites: Record<string, (d: string) => void> = {
     config: pure.configOps,
     db: pure.dbOps,
     core: coreOps,
-    server: serverOps
+    server: serverOps,
+    player: playerOps
 };
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);

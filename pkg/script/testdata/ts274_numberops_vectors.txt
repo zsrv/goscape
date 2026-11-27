@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself

@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -28,15 +29,15 @@
 # 
 # StructOps.ts.
 #tok N -1
-#tok X 99999
-#tok STRUCT 11
-#tok STRUCTCOUNT 166
+#tok PARAMCOUNT 248
 #tok SPINT 169
-#tok SPSTR 177
 #tok SPINTDEF 1
+#tok SPSTR 177
 #tok SPSTRDEF 0
 #tok SPSTRNULL 79
-#tok PARAMCOUNT 248
+#tok STRUCT 11
+#tok STRUCTCOUNT 166
+#tok X 99999
 #cfg struct {"id":11,"debugname":"uncooked_apple_pie","params":[[169,2317],[177,"cooking apple"],[178,30],[180,"an Apple Pie"]]}
 #cfg param {"id":169,"debugname":"product","type":79,"defaultInt":-1,"defaultString":null}
 #cfg param {"id":177,"debugname":"productmessage","type":115,"defaultInt":-1,"defaultString":""}

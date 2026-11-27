@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -651,8 +652,10 @@ func (r *vecRecorder) render(v any) string {
 	case ServerTriggerType:
 		return strconv.Itoa(int(x))
 	}
-	if l, ok := r.labels[v]; ok {
-		return l
+	if reflect.TypeOf(v).Comparable() {
+		if l, ok := r.labels[v]; ok {
+			return l
+		}
 	}
 	if isNilValue(v) {
 		return "null"
@@ -802,6 +805,7 @@ func (fx *vecFixture) bind() {
 	for _, p := range []*recPlayer{fx.p1, fx.p2} {
 		if p != nil {
 			fx.world.playersByUID[p.uidValue] = p
+			fx.plrs.byUID[p.uidValue] = p
 			fx.world.players++
 		}
 	}
@@ -1043,6 +1047,13 @@ func vecClassify(err error) string {
 	return "other"
 }
 
+// vecEffectsWithResult are the interface calls that return something and
+// are requests all the same.
+var vecEffectsWithResult = map[string]bool{
+	"P.EnqueueScriptArgs": true, "P.SetTimer": true, "W.AddNpcAt": true, "W.AddObj": true,
+	"W.ChangeLoc": true, "W.AddLoc": true, "W.RemoveLoc": true, "W.AnimLoc": true,
+}
+
 func (fx *vecFixture) effects(before, after vecSnapshot) []string {
 	var out []string
 	for _, c := range fx.rec.calls {
@@ -1055,7 +1066,7 @@ func (fx *vecFixture) effects(before, after vecSnapshot) []string {
 			out = append(out, tr(fx, c)...)
 			continue
 		}
-		if c.hasResult && !fx.opts.getters[key] {
+		if c.hasResult && !vecEffectsWithResult[key] && !fx.opts.getters[key] {
 			continue
 		}
 		args := make([]string, len(c.args))
@@ -1081,6 +1092,9 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 	for i := range file.rows {
 		row := &file.rows[i]
 		op, ok := ScriptOpcodeMap[row.op]
+		if !ok { // the map spells the four vararg queues as the compiler does: "QUEUE*"
+			op, ok = ScriptOpcodeMap[strings.TrimSuffix(row.op, "VARARG")+"*"]
+		}
 		if !ok {
 			t.Fatalf("%s: no such opcode", row.op)
 		}
@@ -1186,11 +1200,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 			}
 		}
 		fails++
-		if fails <= 3000 {
+		if fails <= 20000 {
 			t.Errorf("%s\n   got  %s\n   want %s   (TS: %s)", row, got, want, row.raw)
 		}
 	}
-	if fails > 40 {
+	if fails > 20000 {
 		t.Errorf("... and %d more", fails-40)
 	}
 	t.Logf("%d calls replayed, %d differ", len(file.rows), fails)

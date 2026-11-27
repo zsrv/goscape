@@ -2097,13 +2097,23 @@ func TestPOpLocSkipsQueueWaypointInRange(t *testing.T) {
 	}
 }
 
-// TestPOpLocNoActivePlayerErrors — requireActivePlayer gate fires.
+// TestPOpLocNoActivePlayerErrors — with nothing bound it is the loc that is
+// missed first: TS reads `state.activeLoc.type` before `state.activePlayer`
+// (PlayerOps.ts P_OPLOC @1d25566c). With a loc and no player, the player.
 func TestPOpLocNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("p_op_loc_no_player", OpPOpLoc)
 	state := Init(sf, nil, false, nil, nil)
 	state.PushInt(3)
 
 	err := Execute(state)
+	if err == nil || err.Error() != "P_OPLOC: no active loc" {
+		t.Errorf("expected 'P_OPLOC: no active loc', got %v", err)
+	}
+
+	state = Init(newSingleOp("p_op_loc_no_player", OpPOpLoc), nil, false, nil, nil)
+	state.ActiveLoc = &mockActiveLoc{}
+	state.PushInt(3)
+	err = Execute(state)
 	if err == nil || err.Error() != "P_OPLOC: no active player" {
 		t.Errorf("expected 'P_OPLOC: no active player', got %v", err)
 	}
@@ -5352,8 +5362,10 @@ func TestTextGenderNoActivePlayer(t *testing.T) {
 	if !strings.Contains(err.Error(), "TEXT_GENDER: no active player") {
 		t.Errorf("error: got %q, want substring %q", err.Error(), "TEXT_GENDER: no active player")
 	}
-	if s.SSP != 2 {
-		t.Errorf("SSP: got %d, want 2 (stack must be untouched on guard reject)", s.SSP)
+	// `const [male, female] = state.popStrings(2)` comes before the player
+	// is read (PlayerOps.ts TEXT_GENDER @1d25566c).
+	if s.SSP != 0 {
+		t.Errorf("SSP: got %d, want 0 (both strings are popped before the player is read)", s.SSP)
 	}
 }
 
@@ -6181,6 +6193,7 @@ func TestDamage_NullUIDRejected(t *testing.T) {
 func newGenderState(self *mockPlayer) *ScriptState {
 	return &ScriptState{
 		Self:        self,
+		Pointers:    PtrActivePlayer,
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
@@ -7214,24 +7227,17 @@ func TestPOpHeldUnimplemented(t *testing.T) {
 	}
 }
 
-// TestPOpHeldRequiresProtected pins gate-ordering: the
-// ProtectedActivePlayer check fires BEFORE the unimplemented stub.
-// Without the protect flag, the error is "script not protected",
-// not "unimplemented". NAI-161 T6.
-func TestPOpHeldRequiresProtected(t *testing.T) {
-	mp := &mockPlayer{}
-	sf := newSingleOp("[p_opheld_unprotected,test]", OpPOpHeld)
-	state := Init(sf, mp, false, nil, nil)
-	state.Pointers |= PtrActivePlayer // protect flag intentionally unset
-	err := Execute(state)
-	if err == nil {
-		t.Fatalf("Execute: got nil err, want P_OPHELD: script not protected")
-	}
-	if got := err.Error(); !strings.Contains(got, "P_OPHELD") || !strings.Contains(got, "script not protected") {
-		t.Errorf("err: got %q, want substrings 'P_OPHELD' and 'script not protected'", got)
-	}
-	if got := err.Error(); strings.Contains(got, "unimplemented") {
-		t.Errorf("err: got %q, must NOT contain 'unimplemented' — protected gate must fire first", got)
+// TestPOpHeldUnimplementedWhateverIsBound: the TS handler is
+// `() => { throw new Error('unimplemented'); }` (PlayerOps.ts P_OPHELD
+// @1d25566c) — it reads no pointer, so that is the error with or without a
+// player, protected or not.
+func TestPOpHeldUnimplementedWhateverIsBound(t *testing.T) {
+	for _, self := range []ActivePlayer{nil, &mockPlayer{}} {
+		state := Init(newSingleOp("[p_opheld_unprotected,test]", OpPOpHeld), self, false, nil, nil)
+		err := Execute(state)
+		if err == nil || !strings.Contains(err.Error(), "unimplemented") {
+			t.Errorf("self=%v: got %v, want 'unimplemented'", self, err)
+		}
 	}
 }
 
@@ -7329,6 +7335,13 @@ func TestHandlePOpPlayerT_NotProtected(t *testing.T) {
 		Self:        mp,
 		Pointers:    PtrActivePlayer, // not protected
 	}
+	s.PushInt(1234)
+	// no target bound: `if (!target) return;` comes before the acting player
+	// is read (PlayerOps.ts P_OPPLAYERT @1d25566c)
+	if err := handlePOpPlayerT(s); err != nil {
+		t.Fatalf("no target: got %v, want a quiet return", err)
+	}
+	s.Self2 = &mockPlayer{}
 	s.PushInt(1234)
 	if err := handlePOpPlayerT(s); err == nil {
 		t.Fatal("expected error when not protected")

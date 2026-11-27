@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -28,18 +29,18 @@
 # 
 # NpcConfigOps.ts.
 #tok N -1
-#tok X 99999
-#tok PARAMCOUNT 248
-#tok NPCP 1
-#tok NPCNONAME 1211
-#tok NPCNODESC 823
-#tok NPCNOOP 29
 #tok NPCBIG 81
 #tok NPCCOUNT 1359
+#tok NPCNODESC 823
+#tok NPCNONAME 1211
+#tok NPCNOOP 29
+#tok NPCP 1
 #tok NPINT 103
 #tok NPINTDEF 1
 #tok NPSTRDEF 0
 #tok NPSTRNULL 79
+#tok PARAMCOUNT 248
+#tok X 99999
 #cfg npc {"id":1,"name":"Man","debugname":"man","desc":"One of RuneScape's many citizens.","category":103,"size":1,"vislevel":2,"op":["Talk-to","Attack","Pickpocket",null,null],"attackrange":0,"respawnrate":50,"blockwalk":1,"stats":[1,1,1,7,1,1],"params":[[103,-21],[104,-21],[105,-21],[106,-21],[107,-21],[139,2]]}
 #cfg npc {"id":1211,"name":"","debugname":"regicide_willothewisp1","desc":"Mysterious swamp lights...","category":-1,"size":1,"vislevel":0,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}
 #cfg npc {"id":823,"name":"anabarrel","debugname":"anabarrel","desc":null,"category":-1,"size":1,"vislevel":0,"op":["Talk-to",null,null,null,null],"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}

@@ -128,12 +128,17 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             if (typeof prop !== 'string') return v;
             if (typeof v === 'function') {
                 return function (...args: any[]) {
-                    if (depth === 0 && !IGNORE[kindOf(name)]?.has(prop)) {
-                        log.push(`${name} ${prop}(${args.map(a => render(a)).join(',')})`);
-                    }
+                    const logged = depth === 0 && !IGNORE[kindOf(name)]?.has(prop);
+                    if (logged) log.push(`${name} ${prop}(${args.map(a => render(a)).join(',')})`);
+                    const at = log.length;
                     depth++;
                     try {
                         return v.apply(t, args);
+                    } catch (e) {
+                        // the call threw in the entity's own code: it is the throw that is
+                        // recorded, not a request that was carried out
+                        if (logged) log.splice(at - 1, 1);
+                        throw e;
                     } finally {
                         depth--;
                     }
@@ -292,7 +297,7 @@ export function uidOf(n: number): number {
     return ((n & 0x1fffff) << 11) | n;
 }
 
-function mkPlayer(n: number): any {
+export function mkPlayer(n: number): any {
     const p: any = new Player('p' + n, BigInt(n), BigInt(n));
     p.x = FIX.x + (n - 1);
     p.z = FIX.z;
@@ -585,6 +590,7 @@ export class Suite {
         const out = [
             ...doc.map(d => '# ' + d),
             ...Object.keys(TOK)
+                .sort()
                 .filter(k => usedTokens(this.lines).has(k))
                 .map(k => `#tok ${k} ${TOK[k]}`),
             ...header,
@@ -645,6 +651,7 @@ export function init() {
     // every call starts from an empty world at tick 100 on a members, non-production node
     onWorldReset(() => {
         W.players.fill(undefined);
+        for (const p of [...W.playerLoop.all()]) p.unlink();
         W.npcs.reset();
         W.gameMap.zonemap.zones.clear();
         W.gameMap.zonemap.grids.clear();

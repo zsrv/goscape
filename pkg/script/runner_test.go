@@ -362,7 +362,9 @@ type mockPlayer struct {
 	faceSquareCalls int
 
 	setCurLevelCalls []struct{ id, level int }
-	addXPCalls       []struct{ id, xp int }
+	// curLevelSticks makes SetCurLevel update levels as well as record.
+	curLevelSticks bool
+	addXPCalls     []struct{ id, xp int }
 
 	lastPlayAnim      struct{ seqID, delay int }
 	playAnimCalls     int
@@ -455,6 +457,8 @@ type mockPlayer struct {
 	lastClearTimer  uint32
 	clearTimerCalls int
 	getTimerValue   int // pre-seed for GetTimer return
+	// getTimerFn, when set, answers GetTimer per script instead.
+	getTimerFn func(scriptID uint32) int
 
 	// S5m: last-input captures (pre-seed these for the Last* queries).
 	lastItemValue       int
@@ -814,6 +818,12 @@ func (m *mockPlayer) StatXP(id int) int {
 
 func (m *mockPlayer) SetCurLevel(id int, level int) {
 	m.setCurLevelCalls = append(m.setCurLevelCalls, struct{ id, level int }{id, level})
+	// keep the level so that a handler reading it back (the hitpoints test
+	// after STAT_ADD / STAT_BOOST / STAT_HEAL) sees what it wrote
+	// (as a Uint8Array element does: a negative level wraps)
+	if m.curLevelSticks && id >= 0 && id < len(m.levels) {
+		m.levels[id] = int(uint8(level))
+	}
 }
 
 func (m *mockPlayer) AddXP(id int, xp int, allowMulti bool) {
@@ -966,7 +976,12 @@ func (m *mockPlayer) ClearTimer(scriptID uint32) {
 	m.lastClearTimer = scriptID
 	m.clearTimerCalls++
 }
-func (m *mockPlayer) GetTimer(scriptID uint32) int { return m.getTimerValue }
+func (m *mockPlayer) GetTimer(scriptID uint32) int {
+	if m.getTimerFn != nil {
+		return m.getTimerFn(scriptID)
+	}
+	return m.getTimerValue
+}
 
 // S5m: last-input query captures.
 func (m *mockPlayer) LastItem() int       { return m.lastItemValue }

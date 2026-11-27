@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -29,11 +30,11 @@
 # StringOps.ts. prep split=two: splitPages [["a","b"],["c"]] with the mesanim
 # bound; split=four: one page of four lines; split=emptypage: one page of
 # none; split=none: no pages, no mesanim; splitanim=<id> overrides the mesanim.
+#tok FONT 1
+#tok FONTCOUNT 4
+#tok FONTQ 3
 #tok N -1
 #tok X 99999
-#tok FONT 1
-#tok FONTQ 3
-#tok FONTCOUNT 4
 #cfg font {"id":1,"advance":[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,5,13,8,11,11,4,4,4,9,7,4,6,3,6,8,6,8,7,7,7,8,6,8,8,3,4,6,8,6,8,13,8,7,7,7,6,6,8,7,3,7,7,6,9,8,8,7,8,7,7,5,8,7,9,7,7,7,5,6,5,8,9,4,7,7,6,7,7,6,7,7,3,6,6,3,9,7,7,7,7,5,7,5,7,7,7,7,7,7,5,3,5,11,3,10,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,6,10,8,7,3,8,7,11,6,7,8,5,11,5,6,9,6,6,6,7,7,3,5,5,6,7,10,11,10,8,8,8,8,8,8,8,12,7,7,7,7,7,3,3,4,3,7,8,8,8,8,8,8,7,8,8,8,8,8,7,7,7,7,7,7,7,7,7,11,6,7,7,7,7,3,3,4,3,7,7,7,7,7,7,7,9,7,7,7,7,7,7,6,6]}
 #cfg font {"id":3,"advance":[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,7,4,6,8,8,14,11,3,4,4,9,7,3,5,4,7,9,6,9,9,8,9,9,7,9,9,4,4,6,6,6,7,14,9,11,10,13,12,10,11,12,7,8,12,9,15,14,12,12,12,12,9,12,11,11,16,12,11,10,4,7,4,5,8,4,7,7,7,8,7,5,8,7,3,4,7,3,12,9,7,7,7,7,6,5,9,7,10,8,9,7,5,3,5,8,3,10,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,7,10,8,13,3,8,8,11,6,7,13,6,11,7,6,6,6,6,6,7,12,4,5,5,6,7,10,10,10,7,9,9,9,9,9,9,16,10,10,10,10,10,6,6,6,6,13,14,11,11,11,11,12,7,12,10,10,10,11,10,8,7,7,7,7,7,7,7,10,6,7,7,7,7,4,4,5,3,7,7,7,7,7,7,7,7,7,7,7,7,7,8,6,9]}
 #cfg mesanim {"id":0,"debugname":"goblinchat","len":[580,581,582,583]}

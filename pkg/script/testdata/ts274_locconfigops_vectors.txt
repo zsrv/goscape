@@ -12,7 +12,8 @@
 #             l active_loc          k active_loc2
 #             o active_obj          j active_obj2
 #           "-" binds nothing.
-# prep      named preparations of the fixture (see the Go test)
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
 # outcome   ok, or throw:<class of the thrown error>; the message itself
@@ -27,18 +28,18 @@
 # the reference has them; the Go test builds its fixtures from them.
 # 
 # LocConfigOps.ts.
-#tok N -1
-#tok X 99999
-#tok PARAMCOUNT 248
-#tok LOCP 1276
-#tok LOCNONAME 83
-#tok LOCNODESC 59
 #tok LOCBIG 369
 #tok LOCCOUNT 4671
+#tok LOCNODESC 59
+#tok LOCNONAME 83
+#tok LOCP 1276
 #tok LPINT 1
 #tok LPINTDEF 3
 #tok LPSTRDEF 0
 #tok LPSTRNULL 79
+#tok N -1
+#tok PARAMCOUNT 248
+#tok X 99999
 #cfg loc {"id":1276,"name":"Tree","debugname":"tree","desc":"One of the most common trees in RuneScape.","category":99,"width":2,"length":2,"op":["Chop down",null,"hidden",null,null],"active":1,"params":[[1,1342],[21,444]]}
 #cfg loc {"id":83,"name":null,"debugname":"inviswall","desc":null,"category":-1,"width":1,"length":1,"op":null,"active":0,"params":[]}
 #cfg loc {"id":59,"name":"Door","debugname":"jewellersdoor","desc":null,"category":-1,"width":1,"length":1,"op":["Open",null,null,null,null],"active":1,"params":[]}
