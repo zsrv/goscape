@@ -113,6 +113,10 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	// @3c16994c), which is the new client's from here on. goscape keeps the
 	// uuid on the Player, so it is carried over with the client.
 	other.session = nc.sessionUUID
+	// From here on nc never reads as disconnected: Engine-TS does not point
+	// the new socket's `player` at `other`, so its close event will not
+	// reach this player (client.connected).
+	nc.adopted.Store(true)
 	nc.bufw.WriteByte(loginresp.OpReconnectOK.Opcode) // [15], the whole reply
 
 	if s.rsbuf != nil {

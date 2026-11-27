@@ -435,3 +435,95 @@ func TestProcessLogins_ReconnectWithSaveButNoPlayer_LogsInNormally(t *testing.T)
 		t.Error("player did not enter the world")
 	}
 }
+
+// reconnectAs takes over the session of the in-world player `username` with
+// a reconnect login and returns the new connection's client.
+func reconnectAs(t *testing.T, s *Server, username string) *client {
+	t.Helper()
+	nc, clientConn := queuedLogin(t, s, username, true)
+	drained := drainConn(t, clientConn)
+	s.currentTick++
+	s.processLogins()
+	_ = nc.flushWrite()
+	<-drained
+	return nc
+}
+
+// TestReconnectedPlayerSocketCloseGoesUnnoticed pins an Engine-TS bug that a
+// player can observe: once a player has been RECONNECTED, the server no
+// longer notices that player's socket closing.
+//
+// A socket's close event detaches it from `client.player`
+// (TcpServer.ts:43-50 @3c16994c), and `client.player` is the NetworkPlayer
+// that was constructed with the socket (NetworkPlayer.ts:50-55) — for a
+// reconnect, the provisional player that processLogins discards after
+// `other.client = player.client` (World.ts:875-878). The player in the world
+// keeps the dead socket, isClientConnected stays true, decodeIn refreshes
+// lastConnected every tick, and the 50-tick no-connection logout never
+// starts. Only the 100-tick no-response timeout — a forced logout that also
+// overrides preventLogoutUntil (World.ts:783-786, 803) — lets the player go.
+//
+// From RUNNING both servers (scenario "linger" of the whole-server diff): a
+// reconnected player whose socket closed after the tick-44 input was still
+// in the world 61 ticks later with lastConnected one tick behind the clock
+// and lastResponse still 44, and a reconnect then got reply 15. After the
+// next drop (last input read on tick 110) a bystander saw the player removed
+// on tick 210. goscape removed the player 50 ticks after the first of those
+// drops, on tick 94.
+func TestReconnectedPlayerSocketCloseGoesUnnoticed(t *testing.T) {
+	s := newTestServer(t)
+	other, _ := inWorldPlayer(t, s, "bob")
+	other.client.closeConn()
+	nc := reconnectAs(t, s, "bob")
+	other.preventLogoutUntil = s.currentTick + 10_000 // in combat throughout
+
+	lastInput := s.currentTick // reconnectPlayer stamps lastResponse
+	nc.closeConn()             // the reconnected socket goes away
+	if !isClientConnected(other) {
+		t.Fatal("a reconnected player's closed socket must still read as connected (TS never swaps in a NullClientSocket)")
+	}
+
+	tick := func() {
+		s.currentTick++
+		s.processClientsIn()
+		s.processLogouts()
+	}
+
+	for range timeoutNoConnection + 11 { // 61 ticks, as observed
+		tick()
+	}
+	if !s.registered(other) {
+		t.Fatalf("player removed %d ticks after the socket closed; TS keeps them (no idle logout is ever requested)", timeoutNoConnection+11)
+	}
+	if other.lastConnected != s.currentTick {
+		t.Errorf("lastConnected = %d on tick %d; TS decodeIn keeps refreshing it", other.lastConnected, s.currentTick)
+	}
+	if other.lastResponse != lastInput {
+		t.Errorf("lastResponse = %d, want %d (nothing has been read since)", other.lastResponse, lastInput)
+	}
+	if other.loggingOut {
+		t.Error("loggingOut set; TS had loggingOut=false at this point")
+	}
+
+	for s.currentTick < lastInput+timeoutNoResponse-1 {
+		tick()
+	}
+	if !s.registered(other) {
+		t.Fatalf("player removed on tick %d, before %d ticks without a response", s.currentTick, timeoutNoResponse)
+	}
+	tick() // currentTick - lastResponse == 100: forced, preventLogoutUntil or not
+	if s.registered(other) {
+		t.Fatalf("player still in the world %d ticks after their last input; TS force-logs them out", timeoutNoResponse)
+	}
+}
+
+// A player who has NOT been reconnected is still noticed: the first socket a
+// player logs in with is the one whose close event reaches them.
+func TestFirstSocketCloseIsStillNoticed(t *testing.T) {
+	s := newTestServer(t)
+	p, _ := inWorldPlayer(t, s, "bob")
+	p.client.closeConn()
+	if isClientConnected(p) {
+		t.Fatal("a never-reconnected player must read as disconnected once their socket closes")
+	}
+}
