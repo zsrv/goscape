@@ -184,15 +184,20 @@ func (c serverConfigsView) FindDbRowsStr(query string, packed int) []int {
 	return c.s.dbTableIndex.FindStr(query, packed)
 }
 
-func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool) {
+// VarpType, VarnType and VarsType implement the script.Configs var lookups.
+// ok reports whether the id names a config — the Go analog of TS's
+// VarPlayerValid / VarNpcValid / VarSharedValid — and is true for every id
+// while the registry is not loaded at all (a unit fixture; nothing to
+// validate against), in which case the var is an unprotected int as before.
+func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	if c.s == nil || c.s.varpTypes == nil {
-		return objtype.ScriptVarTypeInt, false
+		return objtype.ScriptVarTypeInt, false, true
 	}
 	if id < 0 || id >= len(c.s.varpTypes.Configs) {
-		return objtype.ScriptVarTypeInt, false
+		return objtype.ScriptVarTypeInt, false, false
 	}
 	cfg := c.s.varpTypes.Configs[id]
-	return cfg.Type, cfg.Protect
+	return cfg.Type, cfg.Protect, true
 }
 
 // VarBitType implements script.Configs.VarBitType. Surfaces the full
@@ -207,28 +212,24 @@ func (c serverConfigsView) VarBitType(id int) *objtype.VarBitType {
 	return c.s.varbitTypes.Get(id)
 }
 
-func (c serverConfigsView) VarnType(id int) objtype.ScriptVarType {
+func (c serverConfigsView) VarnType(id int) (objtype.ScriptVarType, bool) {
 	if c.s == nil || c.s.varnTypes == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, true
 	}
 	if id < 0 || id >= len(c.s.varnTypes.Configs) {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, false
 	}
-	return c.s.varnTypes.Configs[id].Type
+	return c.s.varnTypes.Configs[id].Type, true
 }
 
-// VarsType implements script.Configs.VarsType. Out-of-range / unloaded
-// id returns ScriptVarTypeInt (DEVIATION-NAI-121-D3 — silent default
-// matching VarpType/VarnType). Read by handlePushVars / handlePopVars
-// to route between WorldVars.VarsInt and WorldVars.VarsString.
-func (c serverConfigsView) VarsType(id int) objtype.ScriptVarType {
+func (c serverConfigsView) VarsType(id int) (objtype.ScriptVarType, bool) {
 	if c.s == nil || c.s.varsTypes == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, true
 	}
 	if id < 0 || id >= len(c.s.varsTypes.Configs) {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, false
 	}
-	return c.s.varsTypes.Configs[id].Type
+	return c.s.varsTypes.Configs[id].Type, true
 }
 
 // ObjByName implements script.Configs.ObjByName. Delegates to

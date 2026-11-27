@@ -14,34 +14,42 @@ func varOperandID(s *ScriptState) int {
 	return int(uint32(s.Script.IntOperands[s.PC]) & 0xffff)
 }
 
-// varnType returns the type of NPC-var id from Configs, falling back
-// to ScriptVarTypeInt when Configs is nil (test paths). Mirrors
-// DEVIATION-NAI-121-D3.
-func (s *ScriptState) varnType(id int) objtype.ScriptVarType {
+// varnType, varpType and varsType answer the type of the var the operand
+// names, or the error TS's validator throws for an id that names none
+// (`check(state.intOperand & 0xffff, VarNpcValid)` and its two siblings,
+// CoreOps.ts @2e3bcf43). A nil Configs — a unit fixture; TS has no such
+// state — is every id being a valid int var.
+func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, nil
 	}
-	return s.Configs.VarnType(id)
+	typ, ok := s.Configs.VarnType(id)
+	if !ok {
+		return typ, fmt.Errorf("%s: no VarNpcType with value (%d) found", op, id)
+	}
+	return typ, nil
 }
 
-// varpType returns (type, protect) for player-var id from Configs,
-// falling back to (ScriptVarTypeInt, false) when Configs is nil
-// (test paths). Mirrors DEVIATION-NAI-121-D3.
-func (s *ScriptState) varpType(id int) (objtype.ScriptVarType, bool) {
+func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, error) {
 	if s.Configs == nil {
-		return objtype.ScriptVarTypeInt, false
+		return objtype.ScriptVarTypeInt, false, nil
 	}
-	return s.Configs.VarpType(id)
+	typ, protect, ok := s.Configs.VarpType(id)
+	if !ok {
+		return typ, false, fmt.Errorf("%s: no VarPlayerType with value (%d) found", op, id)
+	}
+	return typ, protect, nil
 }
 
-// varsType returns the type of world-shared var id from Configs, falling
-// back to ScriptVarTypeInt when Configs is nil (test paths). Mirrors
-// DEVIATION-NAI-121-D3 — silent default rather than TS's check() throw.
-func (s *ScriptState) varsType(id int) objtype.ScriptVarType {
+func (s *ScriptState) varsType(id int, op string) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
-		return objtype.ScriptVarTypeInt
+		return objtype.ScriptVarTypeInt, nil
 	}
-	return s.Configs.VarsType(id)
+	typ, ok := s.Configs.VarsType(id)
+	if !ok {
+		return typ, fmt.Errorf("%s: no VarSharedType with value (%d) found", op, id)
+	}
+	return typ, nil
 }
 
 // varSecondary reports whether a VARP/VARN opcode targets the SECONDARY
@@ -69,7 +77,10 @@ func handlePushVarp(s *ScriptState) error {
 		return fmt.Errorf("PUSH_VARP: %w", ErrNoActivePlayer)
 	}
 	id := varOperandID(s)
-	typ, _ := s.varpType(id)
+	typ, _, err := s.varpType(id, "PUSH_VARP")
+	if err != nil {
+		return err
+	}
 	if typ == objtype.ScriptVarTypeString {
 		s.PushString(player.VarpString(id))
 	} else {
@@ -103,7 +114,10 @@ func handlePopVarp(s *ScriptState) error {
 		return fmt.Errorf("POP_VARP: %w", ErrNoActivePlayer)
 	}
 	id := varOperandID(s)
-	typ, protect := s.varpType(id)
+	typ, protect, err := s.varpType(id, "POP_VARP")
+	if err != nil {
+		return err
+	}
 	if protect && s.Pointers&protectFlag == 0 {
 		return fmt.Errorf("POP_VARP: %%%d requires protected access", id)
 	}
@@ -183,10 +197,10 @@ func handlePopVarbit(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	// TS VarPlayerType.get(varbit.basevar).protect — goscape's VarpType
-	// surfaces exactly the (type, protect) tuple; an OOB basevar degrades
-	// to protect=false (DEVIATION-NAI-121-D3 convention).
-	_, protect := s.varpType(vb.Basevar)
+	// TS VarPlayerType.get(varbit.basevar).protect, unvalidated. A varbit
+	// whose basevar names no varp cannot come out of the packer; it reads
+	// as unprotected here.
+	_, protect, _ := s.Configs.VarpType(vb.Basevar)
 	if protect && s.Pointers&protectFlag == 0 {
 		return fmt.Errorf("POP_VARBIT: %%%s requires protected access", vb.DebugName)
 	}
@@ -207,19 +221,18 @@ func handlePopVarbit(s *ScriptState) error {
 // h-config-5 is the canonical dup row for this divergence at the same
 // file/line.
 //
-// TS additionally gates with check(id, VarSharedValid) which throws on
-// an unloaded id; goscape uses the same silent-default convention as
-// VarpType/VarnType (out-of-range → ScriptVarTypeInt, underlying World
-// accessor returns 0/""), so a malformed bytecode pushes the zero value
-// rather than aborting. Tracking VarSharedValid as a separate strict-mode
-// gate is part of the broader VarpValid/VarnValid carryover; not in
-// h-core-3 scope.
+// `check(state.intOperand & 0xffff, VarSharedValid)` comes first: an id no
+// vars config has aborts the script (it used to push 0).
 func handlePushVars(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("PUSH_VARS: %w", ErrNoWorld)
 	}
 	id := varOperandID(s)
-	if s.varsType(id) == objtype.ScriptVarTypeString {
+	typ, err := s.varsType(id, "PUSH_VARS")
+	if err != nil {
+		return err
+	}
+	if typ == objtype.ScriptVarTypeString {
 		s.PushString(s.World.VarsString(id))
 	} else {
 		s.PushInt(int(s.World.VarsInt(id)))
@@ -237,7 +250,11 @@ func handlePopVars(s *ScriptState) error {
 		return fmt.Errorf("POP_VARS: %w", ErrNoWorld)
 	}
 	id := varOperandID(s)
-	if s.varsType(id) == objtype.ScriptVarTypeString {
+	typ, err := s.varsType(id, "POP_VARS")
+	if err != nil {
+		return err
+	}
+	if typ == objtype.ScriptVarTypeString {
 		s.World.SetVarsString(id, s.PopString())
 	} else {
 		s.World.SetVarsInt(id, int32(s.PopInt()))
@@ -257,7 +274,11 @@ func handlePushVarn(s *ScriptState) error {
 		return fmt.Errorf("PUSH_VARN: %w", ErrNoActiveNpc)
 	}
 	id := varOperandID(s)
-	if s.varnType(id) == objtype.ScriptVarTypeString {
+	typ, err := s.varnType(id, "PUSH_VARN")
+	if err != nil {
+		return err
+	}
+	if typ == objtype.ScriptVarTypeString {
 		s.PushString(npc.NpcVarNString(id))
 	} else {
 		s.PushInt(int(npc.NpcVarN(id)))
@@ -277,7 +298,11 @@ func handlePopVarn(s *ScriptState) error {
 		return fmt.Errorf("POP_VARN: %w", ErrNoActiveNpc)
 	}
 	id := varOperandID(s)
-	if s.varnType(id) == objtype.ScriptVarTypeString {
+	typ, err := s.varnType(id, "POP_VARN")
+	if err != nil {
+		return err
+	}
+	if typ == objtype.ScriptVarTypeString {
 		npc.SetNpcVarNString(id, s.PopString())
 	} else {
 		npc.SetNpcVarN(id, int32(s.PopInt()))

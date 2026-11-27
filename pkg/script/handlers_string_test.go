@@ -2,6 +2,7 @@ package script
 
 import (
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -417,6 +418,46 @@ func TestHandleTextSwitch(t *testing.T) {
 	}
 }
 
+// splitTestFontID is the font the split helpers pass. SPLIT_INIT validates
+// its font (TS FontTypeValid), so the helpers register one under this id
+// unless the test supplied its own: a font whose characters all have zero
+// advance, which never wraps and so breaks a text at its '|' marks only.
+const splitTestFontID = 8
+
+func splitTestFont(cfg *mockConfigs) {
+	if cfg.fonts == nil {
+		cfg.fonts = map[int]*fonttype.FontType{}
+	}
+	if cfg.fonts[splitTestFontID] == nil {
+		cfg.fonts[splitTestFontID] = &fonttype.FontType{}
+	}
+}
+
+// runSplitThenErr runs SPLIT_INIT on initText and then `follow` with
+// followInts, and returns the error the script aborts with.
+func runSplitThenErr(t *testing.T, cfg *mockConfigs, initText string, fontID int, follow Opcode, followInts []int) error {
+	t.Helper()
+	ops := []Opcode{OpSplitInit, follow, OpReturn}
+	sf := &ScriptFile{
+		Name:             "test_split_err",
+		Opcodes:          ops,
+		IntOperands:      make([]int32, len(ops)),
+		StringOperands:   make([]string, len(ops)),
+		InstructionCount: uint32(len(ops)),
+	}
+	state := Init(sf, nil, false, nil, nil)
+	splitTestFont(cfg)
+	state.Configs = cfg
+	for _, v := range followInts {
+		state.PushInt(v)
+	}
+	state.PushString(initText)
+	state.PushInt(380)
+	state.PushInt(4)
+	state.PushInt(fontID)
+	return Execute(state)
+}
+
 // runSplitInit pushes (text, maxWidth, linesPerPage, fontId) and runs
 // SPLIT_INIT against a fresh state, then returns the state for assertion.
 func runSplitInit(t *testing.T, text string, maxWidth, linesPerPage, fontId int) *ScriptState {
@@ -437,6 +478,7 @@ func runSplitInitWithConfigs(t *testing.T, cfg *mockConfigs, text string, maxWid
 		InstructionCount: 2,
 	}
 	state := Init(sf, nil, false, nil, nil)
+	splitTestFont(cfg)
 	state.Configs = cfg
 	state.PushString(text)
 	state.PushInt(maxWidth)
@@ -504,7 +546,9 @@ func TestSplitInitReplacesNotAppends(t *testing.T) {
 		InstructionCount: 3,
 	}
 	state := Init(sf, nil, false, nil, nil)
-	state.Configs = newTestConfigs()
+	splitCfg := newTestConfigs()
+	splitTestFont(splitCfg)
+	state.Configs = splitCfg
 	// Push order matters: stack is LIFO, both opcodes execute in instruction
 	// order, so the FIRST opcode pops what was pushed LAST. Push the
 	// SECOND call's args FIRST (deepest), then the FIRST call's args
@@ -570,7 +614,9 @@ func runSplitInitThen(t *testing.T, initText string, linesPerPage int, follow Op
 		InstructionCount: uint32(len(ops)),
 	}
 	state := Init(sf, nil, false, nil, nil)
-	state.Configs = newTestConfigs()
+	splitCfg := newTestConfigs()
+	splitTestFont(splitCfg)
+	state.Configs = splitCfg
 	// Push in reverse execution order: follow-up args first (deepest in
 	// stack), then SPLIT_INIT args on top (popped first by the first opcode).
 	// Follow-up opcode args (e.g. page index for SPLIT_GET).
@@ -627,11 +673,14 @@ func TestSplitLineCountAfterInit(t *testing.T) {
 	}
 }
 
+// A page that does not exist: TS reads `.length` of undefined and the script
+// aborts on the TypeError (StringOps.ts:108-112 @2e3bcf43).
 func TestSplitLineCountOutOfBounds(t *testing.T) {
-	// Defensive: TS would throw; goscape pushes 0 and logs debug.
-	s := runSplitInitThen(t, "a|b", 4, OpSplitLineCount, []int{99})
-	if got := s.PopInt(); got != 0 {
-		t.Errorf("SPLIT_LINECOUNT(99) on 1-page state: got %d, want 0 (defensive)", got)
+	for _, page := range []int{1, 99, -1} {
+		err := runSplitThenErr(t, newTestConfigs(), "a|b", splitTestFontID, OpSplitLineCount, []int{page})
+		if !errors.Is(err, ErrReferenceTypeError) {
+			t.Errorf("SPLIT_LINECOUNT(%d) on a 1-page state: got %v, want ErrReferenceTypeError", page, err)
+		}
 	}
 }
 
@@ -646,11 +695,17 @@ func TestSplitGetAfterInit(t *testing.T) {
 	}
 }
 
+// A page that does not exist aborts the script (TypeError in TS,
+// StringOps.ts:98-102 @2e3bcf43); a line that does not exist on a page that
+// does is `undefined`, which reads back as "".
 func TestSplitGetOutOfBounds(t *testing.T) {
-	// Defensive: TS would throw on undefined access; goscape pushes "".
-	s := runSplitInitThen(t, "a", 4, OpSplitGet, []int{99, 99})
+	err := runSplitThenErr(t, newTestConfigs(), "a", splitTestFontID, OpSplitGet, []int{99, 99})
+	if !errors.Is(err, ErrReferenceTypeError) {
+		t.Errorf("SPLIT_GET(99,99): got %v, want ErrReferenceTypeError", err)
+	}
+	s := runSplitInitThen(t, "a", 4, OpSplitGet, []int{0, 99})
 	if got := s.PopString(); got != "" {
-		t.Errorf("SPLIT_GET(99,99): got %q, want \"\" (defensive)", got)
+		t.Errorf("SPLIT_GET(0,99): got %q, want \"\"", got)
 	}
 }
 
@@ -678,16 +733,15 @@ func TestSplitGetAnim_NoMesanimReturnsNegOne(t *testing.T) {
 	}
 }
 
-func TestSplitGetAnim_NilConfigTypeReturnsNegOne(t *testing.T) {
-	// SplitMesanim is set to a non-negative id, but mockConfigs.MesanimType
-	// returns nil for it → defensive -1 (TS MesanimValid would throw).
+// A split mesanim id that no mesanim has: TS MesanimValid throws
+// (StringOps.ts:121 @2e3bcf43).
+func TestSplitGetAnim_UnknownMesanimAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	cfg.mesanimsByName = map[string]int{"ghost": 42}
 	// mesanims map is empty → MesanimType(42) returns nil.
-	s := runSplitInitThenWithConfigs(t, cfg, "<p,ghost>hello", 4, OpSplitGetAnim, []int{0})
-	got := s.PopInt()
-	if got != -1 {
-		t.Errorf("SPLIT_GETANIM with nil MesanimType: got %d, want -1", got)
+	err := runSplitThenErr(t, cfg, "<p,ghost>hello", splitTestFontID, OpSplitGetAnim, []int{0})
+	if err == nil || !strings.Contains(err.Error(), "no MesanimType") {
+		t.Errorf("SPLIT_GETANIM with an unknown mesanim: got %v, want a MesanimType validation error", err)
 	}
 }
 
@@ -702,6 +756,7 @@ func runSplitInitThenWithConfigs(t *testing.T, cfg *mockConfigs, initText string
 		InstructionCount: uint32(len(ops)),
 	}
 	state := Init(sf, nil, false, nil, nil)
+	splitTestFont(cfg)
 	state.Configs = cfg
 	for _, v := range followInts {
 		state.PushInt(v)
@@ -773,18 +828,12 @@ func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
 	}
 }
 
-func TestSplitInitInvalidFontFallsBackToPipeSplit(t *testing.T) {
+// A font id no font has: TS FontTypeValid throws after the pops and before
+// anything is assigned (StringOps.ts:76-80 @2e3bcf43).
+func TestSplitInitInvalidFontAborts(t *testing.T) {
 	cfg := newTestConfigs()
-	// cfg.fonts is nil → mockConfigs.FontType returns nil for any id.
-	s := runSplitInitWithConfigs(t, cfg, "a|b", 380, 1, 999)
-	// Defensive fallback splits on '|'; linesPerPage=1 → 2 pages of 1 line.
-	if len(s.SplitPages) != 2 {
-		t.Fatalf("len(SplitPages): got %d, want 2", len(s.SplitPages))
-	}
-	if got, want := s.SplitPages[0], []string{"a"}; !equalStrings(got, want) {
-		t.Errorf("SplitPages[0]: got %v, want %v", got, want)
-	}
-	if got, want := s.SplitPages[1], []string{"b"}; !equalStrings(got, want) {
-		t.Errorf("SplitPages[1]: got %v, want %v", got, want)
+	err := runSplitThenErr(t, cfg, "a|b", 999, OpReturn, nil)
+	if err == nil || !strings.Contains(err.Error(), "no FontType") {
+		t.Fatalf("SPLIT_INIT with font 999: got %v, want a FontType validation error", err)
 	}
 }

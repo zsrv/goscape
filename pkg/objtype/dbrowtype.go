@@ -59,18 +59,36 @@ func (r *DbRowType) Decode(code uint8, dat *packet2.Packet) error {
 	return nil
 }
 
-// GetValue mirrors TS DbRowType.ts:95. Returns per-tuple parallel slices
-// for the given column and listIndex. On out-of-range listIndex (resulting
-// in an empty slice), falls back to table.GetDefault(column). The caller
-// (handler) passes *DbTableType explicitly since Go has no static registry
-// (S7d-D2).
+// GetValue mirrors TS DbRowType.getValue (DbRowType.ts:95-102 @2e3bcf43):
+//
+//	const value = this.columnValues[column].slice(listIndex * this.types[column].length, (listIndex + 1) * this.types[column].length);
+//	if (!value.length) {
+//	    return DbTableType.get(this.tableId).getDefault(column);
+//	}
+//	return value;
+//
+// Returns per-tuple parallel slices for the given column and listIndex, or
+// the table's default when the slice is empty. The caller passes
+// *DbTableType explicitly since Go has no static registry (S7d-D2).
+//
+// The slice is Array.prototype.slice: a negative bound counts from the end
+// and both are clamped into the array. So listIndex -1 is slice(-n, 0) —
+// empty, hence the default — while -2 addresses the second tuple from the
+// end. The start was not clamped here, and a negative listIndex panicked.
 func (r *DbRowType) GetValue(column, listIndex int, table *DbTableType) (ints []int32, strs []string, types []ScriptVarType) {
 	types = r.Types[column]
 	tupLen := len(types)
-	start := listIndex * tupLen
-	end := start + tupLen
+	n := len(r.IntValues[column])
+	clamp := func(v int) int {
+		if v < 0 {
+			return max(n+v, 0)
+		}
+		return min(v, n)
+	}
+	start := clamp(listIndex * tupLen)
+	end := clamp((listIndex + 1) * tupLen)
 
-	if tupLen == 0 || end > len(r.IntValues[column]) {
+	if tupLen == 0 || start >= end {
 		return table.GetDefault(column)
 	}
 	return r.IntValues[column][start:end], r.StringValues[column][start:end], types

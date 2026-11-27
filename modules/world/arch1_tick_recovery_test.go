@@ -62,15 +62,16 @@ func TestNpcLifecyclePanic_InnerRecoverPreemptsEviction(t *testing.T) {
 }
 
 // newPanickingWorldScript builds a ScriptState whose script.Execute panics
-// with zero world wiring: handlePushArrayInt (OpPushArrayInt) unconditionally
-// reads s.Script.IntOperands[s.PC], so an empty IntOperands makes that index
+// with zero world wiring: handlePushConstantInt reads
+// s.Script.IntOperands[s.PC], so an empty IntOperands makes that index
 // out-of-range → a real Go panic escaping Execute (stands in for any panic
-// that escapes the script runtime).
+// that escapes the script runtime). (It used OpPushArrayInt, which now
+// returns 'unimplemented' before reading anything, as the reference does.)
 func newPanickingWorldScript(t *testing.T) *script.ScriptState {
 	t.Helper()
 	sf := &script.ScriptFile{
 		Name:             "[world,panic]",
-		Opcodes:          []script.Opcode{script.OpPushArrayInt},
+		Opcodes:          []script.Opcode{script.OpPushConstantInt},
 		IntOperands:      []int32{}, // empty → IntOperands[0] panics in the handler
 		StringOperands:   []string{""},
 		InstructionCount: 1,
