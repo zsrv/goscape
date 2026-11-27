@@ -678,28 +678,24 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 
 // populateInterfaceOverlay derives the `interface` and `overlayinterface`
 // TypeInfos from componentInfo (loaded from interface.pack) enriched
-// with Component.ComName / Component.Overlay from the cache loader.
+// with Component.ComName / Component.Overlay from the cache loader, as
+// tools/pack/Compiler.ts:213-227 @ Engine-TS@1d25566c does:
 //
-// NEW semantics (CompilerSymbols.ts:124-152 @ Engine-TS@9aadcec4):
-// three-way split on name:
-//   - name contains ':' → component (NOT added to interface or overlay here;
-//     componentInfo already holds all entries from interface.pack)
-//   - com.Overlay       → overlayinterface; ALSO added to interface
-//     ("temporary: until compiler updates", CompilerSymbols.ts:145-148)
-//   - else              → interface
+//	const com = Component.get(id);
+//	const name = com.comName || componentInfo.map[id];
+//	interfaceInfo.add(id, name);
+//	if (com.overlay) {
+//	    overlayInfo.add(id, name);
+//	}
 //
-// `name` is com.ComName if non-empty, else componentInfo.Map[id]
-// (TS `com.comName || componentInfo.map[id]`).
-//
-// DEVIATION from OLD Compiler.ts:214-232 (Engine-TS@e1dea19f):
-// OLD fed ALL entries (including colon-names) to interfaceInfo regardless
-// of whether they were component-style (containing ':') entries. NEW splits
-// them so only pure-interface names (no ':') + overlay-duplicates resolve
-// via the `interface` symbol type in the compiler. Colon-names resolve
-// exclusively via `component`.
-//
-// rev244-b6-cs-delta1: populateInterfaceOverlay updated to NEW three-way
-// split semantics.
+// EVERY entry of interface.pack is an `interface` symbol, the `a:b` names of
+// components included; the overlays are `overlayinterface` symbols as well.
+// goscape used to leave the `a:b` names out of `interface` (the three-way
+// split of a tools/pack/CompilerSymbols.ts that this pin does not have), so
+// a component name was refused where an interface is wanted —
+// `def_interface $v = inventory:inv;`, `~u(inventory:inv)` for an interface
+// parameter, `if ($interface = inventory:inv)` — which the reference
+// compiles (RUN, testdata/literals274).
 //
 // NAI-212-D-INTERFACE-FALLBACK-FROM-COMPONENTINFO: defensive fallback
 // when loaders.comp is empty or missing entries. When compile runs
@@ -709,12 +705,11 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 // `goscape-cli compile` via compiler.LoadCompilerSymbols
 // (cmd_compile.go:91) — do NOT run clientinterface.Pack first, and
 // LoadComponentTypes returns empty configs when the client/interface
-// jagfile is missing (componenttype.go:133-134). In that state the
-// fallback uses the base name's colon-presence to classify (no ComName
-// override, no overlay flag) so `interface`-typed identifier lookups
-// still resolve to a BasicSymbol for non-component entries. Permanent —
-// removing the fallback would break `goscape-cli compile` on a fresh
-// dataPackDir.
+// jagfile is missing (componenttype.go:133-134). In that state every
+// entry keeps its interface.pack name (no ComName override, no overlay
+// flag), so `interface`-typed identifier lookups still resolve.
+// Permanent — removing the fallback would break `goscape-cli compile` on
+// a fresh dataPackDir.
 func populateInterfaceOverlay(
 	componentInfo, interfaceInfo, overlayInfo *TypeInfo,
 	components *objtype.ComponentTypeConfigs,
@@ -732,18 +727,9 @@ func populateInterfaceOverlay(
 		if com != nil && com.ComName != "" {
 			name = com.ComName
 		}
-
-		// Three-way split mirroring CompilerSymbols.ts:137-148.
-		if strings.Contains(name, ":") {
-			// component — componentInfo already holds these; skip interface/overlay.
-			continue
-		}
+		interfaceInfo.Add(id, name, true)
 		if com != nil && com.Overlay {
 			overlayInfo.Add(id, name, true)
-			// Temporary duplication into interface (CompilerSymbols.ts:145-148).
-			interfaceInfo.Add(id, name, true)
-		} else {
-			interfaceInfo.Add(id, name, true)
 		}
 	}
 }
