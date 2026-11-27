@@ -2,7 +2,6 @@
 package symbol
 
 import (
-	"slices"
 	"strings"
 	"unicode"
 )
@@ -15,6 +14,15 @@ import (
 type SymbolTable struct {
 	parent  *SymbolTable
 	symbols map[string]map[string]Symbol
+	// order lists the outer keys of symbols in the order each first had a
+	// symbol inserted. The compiler this pin runs (RuneScriptCompiler.jar)
+	// keeps its symbols in a Guava HashBasedTable<SymbolType, String, Symbol>
+	// — linked hash maps, rows in insertion order — and findAll walks
+	// `symbols.column(name).values`: which of several same-named symbols
+	// comes first — and so which one an identifier resolves to when no
+	// type hint decides it — is the order the symbol types were first
+	// loaded in.
+	order []string
 }
 
 // NewSymbolTable returns a fresh SymbolTable optionally chained to parent.
@@ -89,6 +97,7 @@ func (st *SymbolTable) Insert(t SymbolType, s Symbol) bool {
 	if !ok {
 		inner = map[string]Symbol{}
 		st.symbols[outerKey] = inner
+		st.order = append(st.order, outerKey)
 	}
 	inner[key] = s
 	return true
@@ -126,19 +135,17 @@ func (st *SymbolTable) FindAll(name string) []Symbol {
 
 // findAllInto walks the parent chain accumulating into out.
 //
-// Outer-key iteration is sorted to keep the returned order deterministic
-// across runs — Go map iteration is randomised, and downstream callers
-// (visitGameVariableExpression, resolveSymbol in type_checking_expr.go)
-// `break` on the first match, so unsorted iteration would let them pick
-// different symbols on repeat runs when multiple kinds share a name.
-// That non-determinism flowed into bytecode operand bytes in script.dat.
+// The symbol types are visited in the order they were first inserted, as the
+// jar's table is (see SymbolTable.order): the symbol loaders run in a fixed
+// order (constant, loc, npc, obj, component, ...; setup.go, the same order as
+// the jar's ServerScriptCompiler.setup), so the result is deterministic.
+// Callers (visitGameVariableExpression, resolveSymbol in
+// type_checking_expr.go) `break` on the first match. goscape used to sort the
+// outer keys instead, which is deterministic too but not the jar's order:
+// `shark`, an npc and an obj in the 244 content, resolved to the obj where
+// the jar takes the npc.
 func (st *SymbolTable) findAllInto(name string, out *[]Symbol) {
-	keys := make([]string, 0, len(st.symbols))
-	for k := range st.symbols {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, outerKey := range keys {
+	for _, outerKey := range st.order {
 		inner := st.symbols[outerKey]
 		// Reverse-derive the kind from the outer key prefix to pick the right
 		// normalisation rule. Avoids constructing a SymbolType per-pair.
