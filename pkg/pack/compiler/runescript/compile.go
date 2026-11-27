@@ -17,7 +17,13 @@ import (
 // Config drives Compile. Mirrors the optional `config` argument of TS
 // CompileServerScript (ServerScriptCompilerApplication.ts L16-30).
 type Config struct {
-	SourcePaths   []string
+	SourcePaths []string
+	// SourceRoots are the directories a script's recorded source name is
+	// made relative to (see BinaryScriptWriter.SourceRoots). Empty means
+	// SourcePaths. Set it when SourcePaths is narrower or wider than the
+	// tree's scripts directory and the names must still be the ones a
+	// compile of that directory records.
+	SourceRoots   []string
 	ExcludePaths  []string
 	Symbols       map[string]*CompilerTypeInfo
 	CheckPointers *bool // nil → default true
@@ -134,6 +140,13 @@ func Compile(cfg Config) error {
 	// Record script paths relative to the roots they were found under; see
 	// BinaryScriptWriter.SourceRoots.
 	c.BinaryWriter.SourceRoots = c.SourcePaths
+	if len(cfg.SourceRoots) > 0 {
+		roots, err := absAll(cfg.SourceRoots)
+		if err != nil {
+			return err
+		}
+		c.BinaryWriter.SourceRoots = roots
+	}
 
 	return c.Run("rs2")
 }

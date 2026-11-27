@@ -9,14 +9,36 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
-// runCompile implements the `compile` verb: parses flags, loads the
-// compiler symbol set via compiler.LoadCompilerSymbols, and invokes
-// runescript.Compile on a single .rs2 source file.
+// runCompile implements the `compile` verb: the script-compile step of
+// `pack`, on its own. For the same tree and the same packed config data it
+// writes the script.dat / script.idx the pack writes:
+//
+//   - it compiles <src-dir>/scripts, as the pack does (TS runServerCompiler
+//     has no path argument at all — CompileServerScript's default source path
+//     is the scripts directory). A path may be given to compile less: one
+//     file or one sub-directory. Whatever is walked, a script's source name
+//     is recorded relative to <src-dir>/scripts, so its bytes are the ones the
+//     pack writes for it;
+//   - it first brings pack/script.pack up to date (pack.RegenScriptPack; TS
+//     regenScriptPack, run by revalidatePack before every compile). The
+//     compiler takes script ids from that file and silently leaves out a
+//     script that has none — so does TS's, RUN with a stale index: exit 0,
+//     the script missing from script.dat, a call to it compiled as
+//     GOSUB_WITH_PARAMS -1;
+//   - the symbols (compiler.LoadCompilerSymbols), the feature flags
+//     (compiler.ServerFeatures: the two pointer-checker rules newer than the
+//     runescript 0.9.4 this pin bundles are off), pointer checking (on) and
+//     the writer (script.dat + script.idx under <out-dir>/server) are the
+//     pack's, which are those of TS tools/pack/Compiler.ts;
+//   - --datapack-dir defaults to --out-dir, as for `pack`.
+//
+// With --check nothing is written, the script index included.
 //
 // stderr receives both flag-parse error output and slog logger
 // output. stdout is unused — compile has no human-readable success
@@ -27,7 +49,7 @@ import (
 //	0 — success (or `-h`/`--help` print)
 //	1 — symbol load failed, compile failed, logger init failed, or
 //	    temp-dir creation failed
-//	2 — flag parse error or missing/extra positional argument
+//	2 — flag parse error or more than one positional argument
 func runCompile(args []string, stdout, stderr io.Writer) int {
 	_ = stdout // unused
 	fs := flag.NewFlagSet("compile", flag.ContinueOnError)
@@ -36,17 +58,22 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 	srcDir := fs.String("src-dir", "data/src",
 		"Source content directory.")
 	dataPackDir := fs.String("datapack-dir", "",
-		"Entity-type cache directory (default: data/pack).")
+		"Entity-type cache directory (default: --out-dir).")
 	check := fs.Bool("check", false,
-		"Diagnostics-only mode; discard compiler output.")
+		"Diagnostics-only mode; write nothing.")
 	outDir := fs.String("out-dir", "data/pack",
-		"Output directory (ignored when --check is set).")
+		"Output directory (not written to when --check is set).")
 
 	var logLevel slog.Level = slog.LevelInfo
 	fs.TextVar(&logLevel, "log.level", logLevel,
 		"Log severity (debug|info|warn|error).")
 	logFormat := fs.String("log.format", "text",
 		"Log format (text|json).")
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: goscape-cli compile [flags] [path]")
+		fmt.Fprintln(fs.Output(), "  path: a .rs2 file or a directory to compile instead of <src-dir>/scripts.")
+		fs.PrintDefaults()
+	}
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -55,12 +82,16 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	rest := fs.Args()
-	if len(rest) != 1 {
-		fmt.Fprintln(stderr, "compile: expected exactly one source path")
+	scriptsDir := filepath.Join(*srcDir, "scripts")
+	path := scriptsDir
+	switch rest := fs.Args(); len(rest) {
+	case 0:
+	case 1:
+		path = rest[0]
+	default:
+		fmt.Fprintln(stderr, "compile: expected at most one source path")
 		return 2
 	}
-	path := rest[0]
 
 	logger, err := log.NewLogger(logLevel, *logFormat, stderr)
 	if err != nil {
@@ -70,7 +101,7 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 
 	dpd := *dataPackDir
 	if dpd == "" {
-		dpd = "data/pack"
+		dpd = *outDir
 	}
 
 	writerOut := filepath.Join(*outDir, "server")
@@ -82,6 +113,9 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 		}
 		defer os.RemoveAll(tmp)
 		writerOut = tmp
+	} else if err := pack.RegenScriptPack(*srcDir, pack.NoVerify()); err != nil {
+		logger.Error("script index update failed", "err", err)
+		return 1
 	}
 
 	logger.Info("loading compiler symbols",
@@ -101,7 +135,9 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 	)
 	cfg := runescript.Config{
 		SourcePaths: []string{path},
+		SourceRoots: []string{scriptsDir},
 		Symbols:     symbols,
+		Features:    compiler.ServerFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: writerOut},
 		},
