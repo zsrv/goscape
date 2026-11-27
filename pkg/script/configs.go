@@ -48,18 +48,21 @@ type Configs interface {
 	// Out-of-range or unloaded id returns (ScriptVarTypeInt, false) —
 	// degraded mode lets opcode dispatch fall through to int-side
 	// (DEVIATION-NAI-121-D3; goscape defensive; TS check() throws).
-	VarpType(id int) (typ objtype.ScriptVarType, protect bool)
+	// The three var lookups report with ok whether the id names a config at
+	// all: TS validates the operand's id (VarPlayerValid / VarNpcValid /
+	// VarSharedValid, `input >= 0 && input < count`) before it uses the type.
+	VarpType(id int) (typ objtype.ScriptVarType, protect bool, ok bool)
 
 	// VarnType returns the type for an NPC-var id. Out-of-range or
 	// unloaded id returns ScriptVarTypeInt (DEVIATION-NAI-121-D3).
-	VarnType(id int) objtype.ScriptVarType
+	VarnType(id int) (typ objtype.ScriptVarType, ok bool)
 
 	// VarsType returns the type for a world-shared var id. Out-of-range
 	// or unloaded id returns ScriptVarTypeInt — same degraded-mode
 	// convention as VarpType/VarnType (DEVIATION-NAI-121-D3). Consumed
 	// by handlePushVars / handlePopVars to route between WorldVars.VarsInt
 	// and WorldVars.VarsString (TS CoreOps.ts:257-275; h-core-3).
-	VarsType(id int) objtype.ScriptVarType
+	VarsType(id int) (typ objtype.ScriptVarType, ok bool)
 
 	// ObjByName resolves an ObjType by debugname. Used by WEALTH_EVENT
 	// (opcode 2128) to mirror TS ObjType.getByName. Returns nil when the

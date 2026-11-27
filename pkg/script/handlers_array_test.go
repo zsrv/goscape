@@ -1,72 +1,24 @@
 package script
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
-func TestDefineAndReadArray(t *testing.T) {
-	// Script: define slot=0 length=5, write arrays[0][2]=42, read it back.
-	sf := &ScriptFile{
-		Name: "arr",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // 0: push length 5
-			OpDefineArray,     // 1: slot 0 = new [5]int32
-			OpPushConstantInt, // 2: push idx 2
-			OpPushConstantInt, // 3: push val 42
-			OpPopArrayInt,     // 4: arrays[0][2] = 42
-			OpPushConstantInt, // 5: push idx 2
-			OpPushArrayInt,    // 6: push arrays[0][2]
-			OpReturn,
-		},
-		IntOperands:      []int32{5, 0, 2, 42, 0, 2, 0, 0},
-		StringOperands:   []string{"", "", "", "", "", "", "", ""},
-		InstructionCount: 8,
-	}
-	state := Init(sf, nil, false, nil, nil)
-	if err := Execute(state); err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	if got := state.PopInt(); got != 42 {
-		t.Errorf("arr[2]: got %d, want 42", got)
-	}
-}
-
-func TestPushArrayIntOutOfBoundsReturnsZero(t *testing.T) {
-	sf := &ScriptFile{
-		Name: "oob",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // push length 3
-			OpDefineArray,     // slot 0
-			OpPushConstantInt, // push idx 99 (OOB)
-			OpPushArrayInt,
-			OpReturn,
-		},
-		IntOperands:      []int32{3, 0, 99, 0, 0},
-		StringOperands:   []string{"", "", "", "", ""},
-		InstructionCount: 5,
-	}
-	state := Init(sf, nil, false, nil, nil)
-	if err := Execute(state); err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	if got := state.PopInt(); got != 0 {
-		t.Errorf("oob read: got %d, want 0", got)
-	}
-}
-
-func TestDefineArrayBadSlotErrors(t *testing.T) {
-	sf := &ScriptFile{
-		Name: "badslot",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // push length 3
-			OpDefineArray,     // operand = slot 99 (OOB)
-			OpReturn,
-		},
-		IntOperands:      []int32{3, 99, 0},
-		StringOperands:   []string{"", "", ""},
-		InstructionCount: 3,
-	}
-	state := Init(sf, nil, false, nil, nil)
-	if err := Execute(state); err == nil {
-		t.Fatal("Execute: want error for OOB slot")
+// The array opcodes throw 'unimplemented' in the reference at every pin
+// (CoreOps.ts:232-242 @9aadcec4), before anything is popped.
+func TestArrayOpcodesUnimplemented(t *testing.T) {
+	for _, op := range []Opcode{OpDefineArray, OpPushArrayInt, OpPopArrayInt} {
+		s := newTestState(minimalScript(op, OpReturn))
+		s.PushInt(3)
+		s.PushInt(4)
+		err := Execute(s)
+		if err == nil || !strings.Contains(err.Error(), "unimplemented") {
+			t.Errorf("%s: got %v, want 'unimplemented'", op, err)
+		}
+		if s.ISP != 2 {
+			t.Errorf("%s: %d ints left, want the 2 pushed", op, s.ISP)
+		}
 	}
 }
 
