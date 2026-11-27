@@ -12,12 +12,28 @@ import (
 
 var errNpcsFull = errors.New("npc registry full")
 
-// npcListSize is the number of NPC ids, 0..npcListSize-1. TS
-// Environment.NODE_MAX_NPCS (util/Environment.ts:59 @e1dea19f) = 8191, the
-// size of World.npcs (`new NpcList(World.NPCS)`), so the highest nid is 8190.
-// It is one less than the 13-bit id space on purpose: 8191 is the NPC_INFO
-// "no more NPCs" terminator (rsbuf.NpcTerminator) and must never be a live nid.
-const npcListSize = 8191
+// maxNpcListSize is the default and the largest number of NPC ids,
+// 0..maxNpcListSize-1: TS Environment.NODE_MAX_NPCS (util/Environment.ts:59
+// @e1dea19f) defaults to 8191, so the highest nid is 8190. It is one less
+// than the 13-bit id space on purpose: 8191 is the NPC_INFO "no more NPCs"
+// terminator (rsbuf.NpcTerminator) and must never be a live nid.
+const maxNpcListSize = 8191
+
+// npcListSize is the number of NPC ids, 0..npcListSize()-1: the configured
+// world.node_max_npcs. TS sizes World.npcs with it — `new
+// NpcList(World.NPCS)`, World.ts:118, :150 — and EntityList.next hands out
+// ids below that size only (run on the reference NpcList: a list of 3 gives
+// 1, 2, 0 and then throws "no space for new entities"). goscape used a fixed
+// 8191 and read the option nowhere.
+//
+// A Server built without the config defaults (tests) has 0 here and gets the
+// default. Config.Validate keeps a configured value inside 1..8191.
+func (s *Server) npcListSize() int {
+	if n := s.cfg.NodeMaxNPCs; n > 0 {
+		return min(n, maxNpcListSize)
+	}
+	return maxNpcListSize
+}
 
 // allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
 // TS EntityList.next (entity/EntityList.ts:21-34) for NpcList (indexPadding 0):
@@ -36,12 +52,13 @@ const npcListSize = 8191
 // after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
 	start := s.lastUsedNpcSlot + 1
-	for i := start; i < npcListSize; i++ {
+	size := s.npcListSize()
+	for i := start; i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}
 	}
-	for i := 0; i < start && i < npcListSize; i++ {
+	for i := 0; i < start && i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}

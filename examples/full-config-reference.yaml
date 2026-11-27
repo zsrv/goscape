@@ -410,8 +410,11 @@ world:
   # shown in the node_debug_profile population record, as in Engine-TS.
   # CLI: --world.node-max-players (default: 2047)
   node_max_players: 2047
-  # Engine-TS NODE_MAX_NPCS. Accepted but not read: goscape's npc list is a
-  # fixed 8191. CLI: --world.node-max-npcs (default: 8191)
+  # Engine-TS NODE_MAX_NPCS: the number of npc ids the world hands out
+  # (0..n-1). Must be 1..8191 — id 8191 is the NPC_INFO end marker; 0 means
+  # the default. Also the
+  # capacity shown in the node_debug_profile population record.
+  # CLI: --world.node-max-npcs (default: 8191)
   node_max_npcs: 8191
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
@@ -458,10 +461,6 @@ world:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
-
-  # --- Deprecated / unused (accepted but read by no live code path) ---
-  # Declared but consumed by no code path.
-  #enable_tcp_server: false
 
 
 # ----------------------------------------------------------------------------

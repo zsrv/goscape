@@ -113,7 +113,6 @@ type Config struct {
 	BuildVerifyFolder bool `yaml:"build_verify_folder"`
 	BuildVerifyPack   bool `yaml:"build_verify_pack"`
 	Enable            bool `yaml:"enable"`
-	EnableTCPServer   bool `yaml:"enable_tcp_server"`
 }
 
 // RegisterFlagsAndApplyDefaults registers flags and applies defaults.
@@ -164,7 +163,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
 	f.IntVar(&c.NodeMaxPlayers, "world.node-max-players", 2047, "")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
-	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", 8191, "")
+	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", maxNpcListSize, "Engine-TS NODE_MAX_NPCS: the number of npc ids (0..n-1) the world hands out; at most 8191.")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")
 
 	f.StringVar(&c.LoginServerAddress, "world.login-server-address", "127.0.0.1:2004", "Login server gRPC address.")
@@ -192,6 +191,14 @@ func (c *Config) Validate() error {
 		}
 		if c.CachePath == "" {
 			return fmt.Errorf("world.cache-path must be non-empty when world.enable=true")
+		}
+		// NODE_MAX_NPCS sizes the npc list (see Server.npcListSize). Engine-TS
+		// takes any number; goscape refuses one the protocol cannot carry —
+		// nid 8191 is the NPC_INFO terminator and the id field is 13 bits.
+		// 0 is "not set" (a Config built without the flag defaults) and means
+		// the default; in Engine-TS a list of 0 throws on the first npc.
+		if c.NodeMaxNPCs < 0 || c.NodeMaxNPCs > maxNpcListSize {
+			return fmt.Errorf("world.node-max-npcs must be in [1, %d], got %d", maxNpcListSize, c.NodeMaxNPCs)
 		}
 		if c.ContentWatch && c.ContentPath == "" {
 			return fmt.Errorf("world.content-path must be non-empty when world.content-watch=true")

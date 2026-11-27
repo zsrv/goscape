@@ -3,6 +3,7 @@ package world
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -902,9 +903,9 @@ func TestAddNpcAt_WritesLifecycleTick(t *testing.T) {
 func TestAddNpcAt_RegistryFull_ReturnsErrNpcsFull(t *testing.T) {
 	typ := &objtype.NpcType{ID: 1, Size: 1}
 	s := newServerForAddNpcAt(t, typ)
-	// Fill every nid, 0..npcListSize-1 (TS NpcList has indexPadding 0, so
+	// Fill every nid, 0..maxNpcListSize-1 (TS NpcList has indexPadding 0, so
 	// nid 0 is a real id).
-	for i := range npcListSize {
+	for i := range maxNpcListSize {
 		s.npcs[i] = &Npc{nid: i, typeId: 1}
 	}
 	w := worldVarsView{s: s}
@@ -972,7 +973,7 @@ func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
 
 	t.Run("8191 is never allocated; the search wraps to 0", func(t *testing.T) {
 		s := newTestServer(t)
-		reg(s, npcListSize-1) // 8190, the highest id
+		reg(s, maxNpcListSize-1) // 8190, the highest id
 		got := s.allocNpcSlot()
 		if got != 0 {
 			t.Fatalf("after the highest id: got %d, want 0 (wrap to indexPadding)", got)
@@ -981,23 +982,66 @@ func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
 		if got := s.allocNpcSlot(); got != 1 {
 			t.Errorf("after 0: got %d, want 1", got)
 		}
-		if npcListSize-1 >= rsbuf.NpcTerminator {
-			t.Errorf("highest nid %d must be below the NPC_INFO terminator %d", npcListSize-1, rsbuf.NpcTerminator)
+		if maxNpcListSize-1 >= rsbuf.NpcTerminator {
+			t.Errorf("highest nid %d must be below the NPC_INFO terminator %d", maxNpcListSize-1, rsbuf.NpcTerminator)
 		}
 	})
 
 	t.Run("full list reports -1", func(t *testing.T) {
 		s := newTestServer(t)
 		filler := NewNpc(0, 7, 100, 100, 0, typ)
-		for i := range npcListSize {
+		for i := range maxNpcListSize {
 			s.npcs[i] = filler
 		}
 		if got := s.allocNpcSlot(); got != -1 {
 			t.Errorf("full: got %d, want -1", got)
 		}
 		// The array has one spare element (index 8191); it must stay unused.
-		if s.npcs[npcListSize] != nil {
+		if s.npcs[maxNpcListSize] != nil {
 			t.Error("index 8191 was written")
 		}
 	})
+}
+
+// TestAllocNpcSlot_HonoursNodeMaxNPCs: world.node_max_npcs is the size of the
+// npc list, as NODE_MAX_NPCS is of TS World.npcs (`new NpcList(World.NPCS)`,
+// World.ts:118, :150 @e1dea19f). The id sequences are from RUNNING the
+// reference NpcList of each size under bun: 3 gives 1, 2, 0 and then throws
+// "[EntityList] no space for new entities"; 1 gives 0 and then throws.
+// goscape handed out ids up to 8190 whatever the option said.
+func TestAllocNpcSlot_HonoursNodeMaxNPCs(t *testing.T) {
+	typ := &objtype.NpcType{ID: 7}
+	for size, want := range map[int][]int{3: {1, 2, 0, -1}, 1: {0, -1}} {
+		s := newTestServer(t)
+		s.cfg.NodeMaxNPCs = size
+		var got []int
+		for range want {
+			nid := s.allocNpcSlot()
+			got = append(got, nid)
+			if nid >= 0 {
+				s.registerNpcSlot(nid, NewNpc(nid, 7, 100, 100, 0, typ))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("node_max_npcs %d: ids %v, want %v (-1 = full)", size, got, want)
+		}
+	}
+}
+
+// TestConfigValidate_NodeMaxNPCsRange: a list the protocol cannot carry (nid
+// 8191 is the NPC_INFO terminator) is refused at boot, and 0 means "not set"
+// (the default). Engine-TS accepts any number — a list of 0 throws on the
+// first npc (run) and one above 8191 hands out the terminator as an id; this
+// is the deliberate difference.
+func TestConfigValidate_NodeMaxNPCsRange(t *testing.T) {
+	for n, ok := range map[int]bool{0: true, 1: true, 8191: true, 8192: false, -1: false} {
+		cfg := Config{Enable: true, TCPListenPort: 43594, CachePath: "x", NodeMaxNPCs: n}
+		err := cfg.Validate()
+		if ok && err != nil {
+			t.Errorf("node_max_npcs %d: %v, want accepted", n, err)
+		}
+		if !ok && (err == nil || !strings.Contains(err.Error(), "node-max-npcs")) {
+			t.Errorf("node_max_npcs %d: err = %v, want the node-max-npcs range error", n, err)
+		}
+	}
 }

@@ -75,6 +75,6 @@ func (s *Server) logCycleProfile(cycleMillis int64) {
 	)
 	s.logTick.Debug("tick profile: population",
 		"players", s.getTotalPlayers(), "max_players", s.cfg.NodeMaxPlayers, // World.PLAYERS
-		"npcs", len(s.npcLoop), "max_npcs", npcListSize,
+		"npcs", len(s.npcLoop), "max_npcs", s.npcListSize(), // World.NPCS
 	)
 }
