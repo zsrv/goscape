@@ -40,6 +40,24 @@ func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
 	return runServerCompilerCore(srcDir, outDir, loaders)
 }
 
+// ServerCompileFeatures is the feature set the pack's compile step runs
+// with, for anything that has to compile exactly as the pack does
+// (`goscape-cli compile`).
+//
+// It disables the two RuneScriptTS-HEAD pointer-checker features this
+// branch's content was not authored against (overlay-aware IF_BUTTON
+// P_ACTIVE_PLAYER override + opportunistic static-label-arg propagation).
+// Direct runescript.Compile callers keep the strict (zero-value) defaults,
+// under which the reference content does not compile ("p_active_player
+// required here", RUN). See memory
+// pointer_checker_runescriptts_version_divergence.
+func ServerCompileFeatures() semantics.StrictFeatureLevel {
+	return semantics.StrictFeatureLevel{
+		DisableOverlayInterfaceProtection: true,
+		DisableStaticLabelArgPropagation:  true,
+	}
+}
+
 // runServerCompilerCore is the testable seam under RunServerCompiler,
 // mirroring buildSymbolsCore precedent. Takes pre-loaded *configLoaders
 // so unit tests can pass synthetic in-memory configs without writing
@@ -54,18 +72,7 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	cfg := runescript.Config{
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
-		// Match Engine-TS's bundled @lostcityrs/runescript@0.9.4 leniency:
-		// disable the two RuneScriptTS-HEAD pointer-checker features that
-		// post-date v0.9.4 (overlay-aware IF_BUTTON P_ACTIVE_PLAYER
-		// override + opportunistic static-label-arg propagation). Direct
-		// runescript.Compile callers keep the strict (zero-value)
-		// RuneScriptTS-HEAD defaults; the goscape compile boundary picks
-		// leniency because real Content scripts were authored against
-		// v0.9.4. See memory pointer_checker_runescriptts_version_divergence.
-		Features: semantics.StrictFeatureLevel{
-			DisableOverlayInterfaceProtection: true,
-			DisableStaticLabelArgPropagation:  true,
-		},
+		Features:    ServerCompileFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},
