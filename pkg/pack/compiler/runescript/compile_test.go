@@ -4,6 +4,7 @@ package runescript
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,5 +256,57 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Compile with nil Handler: %v", err)
+	}
+}
+
+// TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
+// throws in TS — `Not supported.` for a long constant
+// (BinaryScriptWriter.writePushConstantLong), `Unsupported local variable
+// type` for a long local — and that Error leaves CompileServerScript for
+// packAll's caller to report. RUN on the compiler this pin bundles
+// (@lostcityrs/runescript 0.9.6, through tools/pack/Compiler.ts @2e3bcf43):
+// both sources below end in exactly those two throws, with no script.dat
+// written. (At 0.9.6 an integer literal is always an int, so a literal
+// cannot reach the writer as a long; the default return of a long proc
+// does.)
+//
+// Here the same thing arrives as an *InternalError from Compile. It used to be
+// a Go panic, which exits goscape-cli with a stack trace and, in the
+// in-process rebuild, would take the game server with it.
+func TestCompile_WriterThrowIsAnError(t *testing.T) {
+	for name, tc := range map[string]struct{ src, want string }{
+		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "PushConstantLong not supported"},
+		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "unsupported local variable type"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			scriptsDir := filepath.Join(tmp, "scripts")
+			if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(scriptsDir, "t.rs2"), []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			packDir := filepath.Join(tmp, "pack")
+			err := Compile(Config{
+				SourcePaths: []string{scriptsDir},
+				Symbols: map[string]*CompilerTypeInfo{
+					"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+					"runescript": {Map: map[string]string{"0": "[proc,t]", "1": "[proc,u]"}},
+				},
+				Features: semantics.StrictFeatureLevel{},
+				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+			})
+			var internal *InternalError
+			if !errors.As(err, &internal) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, tc.want)
+			}
+			if len(internal.Stack) == 0 {
+				t.Error("InternalError carries no stack")
+			}
+			if _, statErr := os.Stat(filepath.Join(packDir, "script.dat")); statErr == nil {
+				t.Error("script.dat was written by a compile that failed")
+			}
+		})
 	}
 }
