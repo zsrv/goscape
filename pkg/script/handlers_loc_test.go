@@ -664,9 +664,12 @@ func TestHandleLocParamRequiresActiveLoc(t *testing.T) {
 	s := &ScriptState{
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
-		Configs:     &fakeConfigs{locs: map[int]*objtype.LocType{}},
+		// the param is validated before the loc is read
+		// (`check(state.popInt(), ParamTypeValid)` first, LocOps.ts LOC_PARAM
+		// @1d25566c), so it has to exist for the loc to be missed
+		Configs: &fakeConfigs{locs: map[int]*objtype.LocType{}, params: map[int]*objtype.ParamType{1: objtype.NewParamType(1)}},
 	}
-	s.PushInt(1) // paramID — present so the no-active-loc gate fires before any pop
+	s.PushInt(1) // paramID
 
 	err := handleLocParam(s)
 	if err == nil {
