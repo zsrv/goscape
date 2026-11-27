@@ -71,14 +71,28 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 	return n, nil
 }
 
-// npcListSize is the number of NPC ids, 0..npcListSize-1. TS
-// Environment.NODE_MAX_NPCS (util/Environment.ts:60 @3c16994c) = 8191, the
-// size of World.npcs (`new NpcList(World.NPCS)`, World.ts:117,149), so the
-// highest nid is 8190. It is one less than the 13-bit id space on purpose:
+// npcListSize is the default — and the largest usable — number of NPC ids,
+// 0..npcListSize-1. TS Environment.NODE_MAX_NPCS (util/Environment.ts:60
+// @3c16994c) defaults to 8191, the size of World.npcs (`new
+// NpcList(World.NPCS)`, World.ts:117,171), so the highest nid is 8190. It is one less than the 13-bit id space on purpose:
 // 8191 is the NPC_INFO "no more NPCs" terminator (rsbuf.NpcTerminator; the
 // rsbuf crate this pin uses writes `pbit(13, 8191)`) and must never be a
 // live nid.
 const npcListSize = 8191
+
+// npcSlots is the size of this world's npc list: node_max_npcs, as TS sizes
+// World.npcs from Environment.NODE_MAX_NPCS (World.ts:117,171 @3c16994c).
+// RUN on the pinned EntityList: `new NpcList(3)` hands out 1, 2, 0 and then
+// throws "no space for new entities". A value that is not positive falls
+// back to the default, and one above 8191 is capped — TS would take it as it
+// is and hand out nids the 13-bit nid fields cannot carry (goscape-only
+// guard, the same as node_max_players; see npcListSize).
+func (s *Server) npcSlots() int {
+	if n := s.cfg.NodeMaxNPCs; n > 0 && n <= npcListSize {
+		return n
+	}
+	return npcListSize
+}
 
 // allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
 // TS EntityList.next (entity/EntityList.ts:22-35) for NpcList (indexPadding 0):
@@ -96,13 +110,14 @@ const npcListSize = 8191
 // 8191, which a client reads as end-of-list, dropping that NPC and every add
 // after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
+	size := s.npcSlots()
 	start := s.lastUsedNpcSlot + 1
-	for i := start; i < npcListSize; i++ {
+	for i := start; i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}
 	}
-	for i := 0; i < start && i < npcListSize; i++ {
+	for i := 0; i < start && i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}

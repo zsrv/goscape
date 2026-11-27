@@ -466,11 +466,10 @@ world:
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
 
-  # --- Deprecated / unused (accepted but read by no live code path) ---
-  # Declared but consumed by no code path.
-  #enable_tcp_server: false
-  # TS sizes its npc list from NODE_MAX_NPCS; goscape's is a fixed 8191 and
-  # nothing reads this. CLI: --world.node-max-npcs (default: 8191)
+  # Size of the npc list (TS NODE_MAX_NPCS): the world holds at most this
+  # many npcs, with ids 0..n-1. Values that are not positive, or above 8191
+  # (the 13-bit npc id space less the end-of-list marker), fall back to 8191.
+  # CLI: --world.node-max-npcs (default: 8191)
   #node_max_npcs: 8191
 
 
