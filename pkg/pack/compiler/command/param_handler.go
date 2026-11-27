@@ -10,6 +10,7 @@ package command
 // propagates T as the expression's return type.
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -17,6 +18,9 @@ import (
 // paramAny is a param<any> sentinel used as the type hint when checking the
 // param-reference argument. Mirrors TS ParamCommandHandler.PARAM_ANY.
 var paramAny = typ.NewParamType(typ.MetaAny)
+
+// paramDiagNoReturnType is the reference's literal (ParamCommandHandler.ts:42).
+const paramDiagNoReturnType = "Param return type was not able to be found."
 
 // ParamCommandHandler implements DynamicCommandHandler for param-lookup commands.
 type ParamCommandHandler struct {
@@ -68,7 +72,11 @@ func (h *ParamCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		return
 	}
 
+	// ParamCommandHandler.ts:41-45 at 0.9.4: the argument types matched (an
+	// unresolved name is typed error, which matches anything) but no param
+	// was found to take the return type from. The diagnostic is at the call.
 	if paramReturnType == nil {
+		diagnostics.ReportErrorAt(ctx.Diagnostics, ctx.Expression(), paramDiagNoReturnType)
 		ctx.SetType(typ.MetaError)
 		return
 	}
