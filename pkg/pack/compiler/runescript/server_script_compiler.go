@@ -162,16 +162,17 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 	d := &diagnostics.Diagnostics{}
 	var files []*ast.ScriptFile
 	for _, sourcePath := range c.SourcePaths {
-		err := filepath.Walk(sourcePath, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-			if info.IsDir() || !strings.HasSuffix(path, "."+ext) {
-				return nil
+		paths, err := walkTopDown(sourcePath)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, d, err
+		}
+		for _, path := range paths {
+			if !strings.HasSuffix(path, "."+ext) {
+				continue
 			}
 			content, rerr := os.ReadFile(path)
 			if rerr != nil {
-				return rerr
+				return nil, d, rerr
 			}
 			p := parser.NewScriptFileParser(string(content), path)
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, d))
@@ -179,13 +180,59 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			if node != nil {
 				files = append(files, node)
 			}
-			return nil
-		})
-		if err != nil && !os.IsNotExist(err) {
-			return nil, d, err
 		}
 	}
 	return files, d, nil
+}
+
+// walkTopDown lists every non-directory under root, depth first. A source
+// root that is a symbolic link to a directory is walked like the directory
+// itself; a symbolic link found INSIDE the tree is listed as a file and its
+// target is not entered (the caller then keeps it only if its name carries
+// the script extension).
+//
+// At this pin the compiler is RuneScriptCompiler.jar. RUN (java -jar, a
+// private neptune.toml): it compiles a source root that is a symlink, a
+// symlinked .rs2 file, and also the scripts below a symlinked directory
+// inside the tree. goscape matches the first two. It does not enter a
+// symlinked directory inside the tree, on purpose: the packer that hands out
+// script ids does not enter one either (FsCache.listDir tests
+// Dirent.isDirectory(), tools/pack/FsCache.ts:44-53 @9aadcec4), so in
+// Engine-TS such scripts reach the jar without an id and it dies with
+// "Unable to find id for ServerScriptSymbol", leaving an empty script.dat.
+//
+// goscape used filepath.Walk, which lstat()s the root: given a symlinked
+// scripts directory it visited nothing, and the pack "succeeded" with an
+// empty script.dat.
+//
+// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did;
+// readdirSync's order is the file system's.
+//
+// A root that is a file rather than a directory is returned as the single
+// path: `goscape-cli compile <file.rs2>` hands the compiler one script. (The
+// TS tool is only ever given directories; readdirSync would throw.)
+func walkTopDown(root string) ([]string, error) {
+	if info, err := os.Stat(root); err == nil && !info.IsDir() {
+		return []string{root}, nil
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		path := filepath.Join(root, entry.Name())
+		if entry.IsDir() {
+			sub, err := walkTopDown(path)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, sub...)
+			continue
+		}
+		files = append(files, path)
+	}
+	return files, nil
 }
 
 // analyzePhase drives ScriptRegistration then registerSecondaryCommands then

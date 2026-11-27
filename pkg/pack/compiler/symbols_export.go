@@ -331,7 +331,7 @@ func loadCompilerConstantsOrdered(scriptsDir string) ([][2]string, error) {
 		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
 	}
 
-	err = filepath.WalkDir(scriptsDir, func(path string, d os.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(followRootSymlink(scriptsDir), func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}

@@ -1094,3 +1094,31 @@ func TestEnrich_SkipsIdsAbsentFromMap(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadCompilerConstants_SymlinkedScriptsRoot: TS loadDir lists the
+// scripts root with fs.readdirSync, which reads what a symlinked root points
+// at. RUN at this pin: with content/scripts a symlink the pinned packer
+// writes every constant to constant.sym. filepath.WalkDir on the link itself
+// visits nothing.
+func TestLoadCompilerConstants_SymlinkedScriptsRoot(t *testing.T) {
+	tmp := t.TempDir()
+	realDir := filepath.Join(tmp, "real")
+	if err := os.MkdirAll(filepath.Join(realDir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realDir, "sub", "a.constant"), []byte("^one = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(tmp, "scripts")
+	if err := os.Symlink(realDir, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	got, err := loadCompilerConstants(link)
+	if err != nil || got["one"] != "1" {
+		t.Errorf("loadCompilerConstants: %v, %v; want one=1", got, err)
+	}
+	ordered, err := loadCompilerConstantsOrdered(link)
+	if err != nil || len(ordered) != 1 || ordered[0] != [2]string{"one", "1"} {
+		t.Errorf("loadCompilerConstantsOrdered: %v, %v; want [[one 1]]", ordered, err)
+	}
+}

@@ -55,7 +55,7 @@ func loadCompilerConstants(scriptsDir string) (map[string]string, error) {
 		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
 	}
 
-	err = filepath.WalkDir(scriptsDir, func(path string, d os.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(followRootSymlink(scriptsDir), func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -685,4 +685,20 @@ func populateInterfaceOverlay(
 			interfaceInfo.Add(id, name, true)
 		}
 	}
+}
+
+// followRootSymlink returns what dir points at when dir is a symbolic link to
+// a directory, and dir itself otherwise. filepath.WalkDir lstat()s its root
+// and so visits nothing below a symlinked one; TS loadDir lists the root with
+// fs.readdirSync (tools/pack/NameMap.ts:36 → FsCache.listDir @9aadcec4),
+// which reads what the link points at. RUN: with content/scripts a symlink
+// the pinned packer writes all 1,419 constants to constant.sym; goscape
+// wrote none and the compile then failed on the first constant.
+func followRootSymlink(dir string) string {
+	if li, err := os.Lstat(dir); err == nil && li.Mode()&os.ModeSymlink != 0 {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return real
+		}
+	}
+	return dir
 }
