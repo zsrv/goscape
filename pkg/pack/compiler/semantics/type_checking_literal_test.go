@@ -18,14 +18,31 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	}
 }
 
-func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
+// TestVisitIntegerLiteral_IsAnIntWhateverIsExpected: the pinned compiler jar
+// types an integer literal as int under every hint (RUN; see
+// visitIntegerLiteral) — it is not turned into a boolean, a string or a
+// symbol lookup as the TypeScript compiler of the later pins does.
+func TestVisitIntegerLiteral_IsAnIntWhateverIsExpected(t *testing.T) {
+	for _, hint := range []typ.Type{typ.PrimitiveBoolean, typ.PrimitiveString, typ.PrimitiveCoord} {
+		tc := newBasicCheckingFixture(t)
+		il := &ast.IntegerLiteral{Value: 1}
+		il.TypeHint = hint
+		tc.Visit(il)
+		if gotType, _ := il.Type.(typ.Type); gotType != typ.PrimitiveInt {
+			t.Errorf("hint %s: il.Type = %v, want int", hint.Representation(), il.Type)
+		}
+	}
+}
+
+// TestVisitBooleanLiteral_IsABooleanWhereAStringIsExpected: likewise `true`
+// under a string hint stays a boolean.
+func TestVisitBooleanLiteral_IsABooleanWhereAStringIsExpected(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 1}
-	il.TypeHint = typ.PrimitiveBoolean
-	tc.Visit(il)
-	gotType, _ := il.Type.(typ.Type)
-	if gotType != typ.PrimitiveBoolean {
-		t.Errorf("il.Type = %v, want PrimitiveBoolean", il.Type)
+	bl := &ast.BooleanLiteral{Value: true}
+	bl.TypeHint = typ.PrimitiveString
+	tc.Visit(bl)
+	if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
+		t.Errorf("bl.Type = %v, want boolean", bl.Type)
 	}
 }
 

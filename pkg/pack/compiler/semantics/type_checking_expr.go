@@ -38,7 +38,6 @@
 package semantics
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -1116,37 +1115,22 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 	id.Reference = sym
 }
 
-// intToString formats an int32 as a decimal string, used by
-// visitIntegerLiteral to pass the integer value as a name to resolveSymbol.
-func intToString(n int32) string {
-	return fmt.Sprintf("%d", n)
-}
-
-// visitIntegerLiteral mirrors TS visitIntegerLiteral (L1083-1098).
-// Branch order is preserved exactly from TS:
-//  1. No hint / Unit hint / int-assignable hint → int.
-//  2. Non-literal hint → resolveSymbol (sets .Type and .Reference).
-//  3. Boolean hint with value 0 or 1 → boolean.
-//  4. String hint → string.
-//  5. Any other literal hint → int.
+// visitIntegerLiteral types an integer literal as the pinned compiler does —
+// RuneScriptCompiler.jar, the Kotlin compiler Engine-TS 3c16994c runs
+// (tools/pack/PackAll.ts:51): the literal is an `int`, whatever is expected
+// of it, and the ordinary type-mismatch check then accepts or rejects it.
+//
+// The TypeScript compiler of the later pins (and this code, until now)
+// instead coerces by hint: an int literal becomes a string where a string
+// is expected, a boolean where a boolean is and the value is 0 or 1, and is
+// looked up as a symbol where a config type is. Each case was RUN through
+// the jar and through this compiler (TestLiteralTyping_PinnedJar): the jar
+// rejects `mes(7)`, `def_string $s = 5`, `def_boolean $b = 1` ("'int' was
+// given but ... was expected") and reports `def_obj $o = 995` as a type
+// mismatch too, where this code accepted the first three and said "'995'
+// could not be resolved to a symbol" of the fourth.
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
-	hint := asType(il.TypeHint)
-	if hint == nil || hint == typ.MetaUnit || tc.typeManager.Check(hint, typ.PrimitiveInt) {
-		il.Type = typ.PrimitiveInt
-	} else if !literalTypes[hint] {
-		il.Reference = tc.resolveSymbol(il, intToString(il.Value), hint, false)
-		// resolveSymbol (T18) always sets il.Type; the stub (T17) returns nil
-		// without setting it, so guard with a fallback.
-		if il.Type == nil {
-			il.Type = typ.PrimitiveInt
-		}
-	} else if hint == typ.PrimitiveBoolean && (il.Value == 0 || il.Value == 1) {
-		il.Type = typ.PrimitiveBoolean
-	} else if hint == typ.PrimitiveString {
-		il.Type = typ.PrimitiveString
-	} else {
-		il.Type = typ.PrimitiveInt
-	}
+	il.Type = typ.PrimitiveInt
 }
 
 // visitCoordLiteral mirrors TS visitCoordLiteral (L1100-1102).
@@ -1154,24 +1138,15 @@ func (tc *TypeChecker) visitCoordLiteral(cl *ast.CoordLiteral) {
 	cl.Type = typ.PrimitiveCoord
 }
 
-// visitBooleanLiteral mirrors TS visitBooleanLiteral (L1104-1118).
-// TS reads hint from booleanLiteral.type (not .typeHint) — this is a TS
-// quirk where the type field is populated before the visitor runs. In
-// goscape the hint is always in .TypeHint; .Type is only set by visitors.
-//
-// NAI-206-D-BOOL-HINT-FIELD: TS L1111 reads `booleanLiteral.type` (the
-// type field) as the hint; goscape reads TypeHint (the intended hint
-// field). Semantics are identical: the AstBuilder sets neither field, so
-// both are nil in normal use; the only difference surfaces in tests that
-// manually set one field or the other.
+// visitBooleanLiteral types `true` / `false` as the pinned compiler jar
+// does: always `boolean` (see visitIntegerLiteral). The TypeScript compiler
+// turns one into a string where a string is expected; the jar rejects
+// `mes(true)` and `def_string $s = true` ("'boolean' was given but 'string'
+// was expected", RUN).
 func (tc *TypeChecker) visitBooleanLiteral(bl *ast.BooleanLiteral) {
 	if tc.features.DisableBooleans {
 		diagnostics.ReportErrorAt(tc.diagnostics, bl, diagnostics.MessageFeatureDisabledBoolean)
 		bl.Type = typ.MetaError
-		return
-	}
-	if asType(bl.TypeHint) == typ.PrimitiveString {
-		bl.Type = typ.PrimitiveString
 		return
 	}
 	bl.Type = typ.PrimitiveBoolean

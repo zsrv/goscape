@@ -1,0 +1,47 @@
+# What RuneScriptCompiler.jar — the compiler Engine-TS 3c16994c runs — says of each
+# source below, compiled alone with the reference content's scripts/engine.rs2
+# (the command declarations) against the reference's data/symbols. RUN, JDK 25.
+# Tab-separated: case name, the source (\n for a line break), and the jar's
+# verdict: OK, or its first error as line:column: message.
+bool0	[debugproc,e1_bool0]\ndef_boolean $b = 0;	2:18: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+bool1	[debugproc,e1_bool1]\ndef_boolean $b = 1;	2:18: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+boolint	[debugproc,e1_boolint]\ndef_int $i = 1; def_boolean $b = $i;	2:34: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+boolobj	[debugproc,e1_boolobj]\ndef_obj $o = true;	2:14: ERROR: Type mismatch: 'boolean' was given but 'obj' was expected.
+booltrue	[debugproc,e1_booltrue]\ndef_boolean $b = true; if ($b = true) { mes("y"); }	OK
+calcbool	[debugproc,e1_calcbool]\ndef_int $i = calc(true + 1);	2:24: ERROR: Operator '+' cannot be applied to 'boolean', 'int'.
+cmpintbool	[debugproc,e1_cmpintbool]\ndef_int $i = 1; if ($i = true) { mes("y"); }	2:24: ERROR: Operator '=' cannot be applied to 'int', 'boolean'.
+cmpobj	[debugproc,e1_cmpobj]\ndef_obj $o = coins; if ($o = 995) { mes("a"); }	2:28: ERROR: Operator '=' cannot be applied to 'obj', 'int'.
+compint	[debugproc,e1_compint]\ndef_component $c = 5;	2:20: ERROR: Type mismatch: 'int' was given but 'component' was expected.
+coordint	[debugproc,e1_coordint]\ndef_coord $c = 5;	2:16: ERROR: Type mismatch: 'int' was given but 'coord' was expected.
+intchar	[debugproc,e1_intchar]\ndef_int $i = 'a';	2:14: ERROR: Type mismatch: 'char' was given but 'int' was expected.
+intcoord	[debugproc,e1_intcoord]\ndef_int $i = 0_50_50_0_0;	2:14: ERROR: Type mismatch: 'coord' was given but 'int' was expected.
+intneg	[debugproc,e1_intneg]\ndef_int $i = -1; def_int $j = 0x10;	OK
+intnull	[debugproc,e1_intnull]\ndef_int $i = null;	OK
+intobj	[debugproc,e1_intobj]\ndef_int $i = coins;	2:14: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+intstat2	[debugproc,e1_intstat2]\ndef_int $i = strength;	2:14: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+intstat	[debugproc,e1_intstat]\ndef_int $i = attack;	2:14: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+intstr	[debugproc,e1_intstr]\ndef_int $i = "x";	2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+intsw	[debugproc,e1_intsw]\ndef_int $i = 1; switch_int ($i) { case true : mes("a"); case 2 : mes("b"); }	2:40: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+inttrue	[debugproc,e1_inttrue]\ndef_int $i = true;	2:14: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+mes7	[debugproc,e1_mes7]\nmes(7);	2:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+mesint	[debugproc,e1_mesint]\ndef_int $i = 3; mes($i);	2:17: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+mestrue	[debugproc,e1_mestrue]\nmes(true);	2:1: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+npc1	[debugproc,e1_npc1]\ndef_npc $n = 1;	2:14: ERROR: Type mismatch: 'int' was given but 'npc' was expected.
+obj995	[debugproc,e1_obj995]\ndef_obj $o = 995;	2:14: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+objname	[debugproc,e1_objname]\ndef_obj $o = coins;	OK
+objnull	[debugproc,e1_objnull]\ndef_obj $o = null;	OK
+objsw	[debugproc,e1_objsw]\ndef_obj $o = coins; switch_obj ($o) { case 995 : mes("a"); case coins : mes("b"); }	2:44: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+ok	[debugproc,e1_ok]\ndef_int $i = 5; mes("a");	OK
+ret2	[debugproc,e1_ret2]\ndef_string $s = ~e1r;\n[proc,e1r]()(string)\nreturn(5);	4:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+retint	[debugproc,e1_retint]\n~e1p(true);\n[proc,e1p](int $x)	2:1: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+retstr	[debugproc,e1_retstr]\n~e1q(5);\n[proc,e1q](string $x)	2:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+seq5	[debugproc,e1_seq5]\ndef_seq $s = 5;	2:14: ERROR: Type mismatch: 'int' was given but 'seq' was expected.
+stat0	[debugproc,e1_stat0]\ndef_stat $s = 0;	2:15: ERROR: Type mismatch: 'int' was given but 'stat' was expected.
+statok	[debugproc,e1_statok]\ndef_stat $s = attack; def_npc_stat $n = attack;	OK
+str5	[debugproc,e1_str5]\ndef_string $s = 5;	2:17: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+strint	[debugproc,e1_strint]\ndef_string $s = "a"; def_int $i = $s;	2:35: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+strjoin	[debugproc,e1_strjoin]\ndef_string $s = "a<tostring(5)>";	OK
+strobj	[debugproc,e1_strobj]\ndef_obj $o = "coins";	OK
+strstr	[debugproc,e1_strstr]\ndef_string $s = "x"; mes($s);	OK
+strtrue	[debugproc,e1_strtrue]\ndef_string $s = true;	2:17: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+tostr	[debugproc,e1_tostr]\nmes(tostring(true));	2:5: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
