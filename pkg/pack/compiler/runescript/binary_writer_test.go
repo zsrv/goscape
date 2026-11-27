@@ -203,11 +203,13 @@ func TestWriteCommand(t *testing.T) {
 	}
 }
 
-// TestWritePushConstantLong_Panics pins NAI-209-D-PUSHLONG-PANIC.
+// TestWritePushConstantLong_Panics pins NAI-209-D-PUSHLONG-PANIC: the panic
+// carries the text of the reference's throw, "Not supported."
+// (BinaryScriptWriter.ts:100 at runescript 0.9.4; RUN).
 func TestWritePushConstantLong_Panics(t *testing.T) {
 	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("WritePushConstantLong did not panic")
+		if r := recover(); r != "Not supported." {
+			t.Errorf("WritePushConstantLong: recovered %v, want the panic \"Not supported.\"", r)
 		}
 	}()
 	b := codegen.NewBlock(&codegen.Label{Name: "e"})

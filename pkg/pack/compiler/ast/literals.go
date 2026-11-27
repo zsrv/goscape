@@ -1,6 +1,11 @@
 package ast
 
-import "github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+import (
+	"math"
+	"strconv"
+
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+)
 
 // IntegerLiteral covers TS IntegerLiteral, HEX_LITERAL, BIN_LITERAL
 // (lexer disambiguates the source-text shape, but AstBuilder collapses
@@ -17,6 +22,24 @@ type IntegerLiteral struct {
 	Number    float64
 	Reference SymbolRef // NAI-206-owned (TS Literal.reference)
 	ExpressionBase
+}
+
+// JSNumberString is JavaScript's Number-to-string conversion for the values
+// an integer literal can hold (integral doubles and ±Infinity): the shortest
+// digits that read back as the same double, written out in full below 1e21
+// and as d.ddde+N from there — "4294967297", "123456789012345680000",
+// "1e+21", "1.2345678901234568e+39". It is how the reference's errors print
+// such a number (`Received 1e+21`).
+func JSNumberString(n float64) string {
+	switch {
+	case math.IsInf(n, 1):
+		return "Infinity"
+	case math.IsInf(n, -1):
+		return "-Infinity"
+	case n >= 1e21 || n <= -1e21:
+		return strconv.FormatFloat(n, 'e', -1, 64)
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
 func (l *IntegerLiteral) Source() lexer.NodeSourceLocation { return l.SrcLoc }

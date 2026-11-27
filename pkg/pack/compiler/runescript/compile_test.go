@@ -327,19 +327,22 @@ func TestCompile_BooleanSwitchKey_FailsTheBuild(t *testing.T) {
 // TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
 // throws in TS — `Not supported.` for a long constant
 // (BinaryScriptWriter.writePushConstantLong), `Unsupported local variable
-// type` for a long local — and that Error leaves CompileServerScript for
+// type: ...` for a long local — and that Error leaves CompileServerScript for
 // packAll's caller to report. RUN on the compiler this pin bundles
 // (@lostcityrs/runescript 0.9.4, through tools/pack/Compiler.ts under bun):
-// both sources below end in exactly those two throws.
+// the sources below end in exactly these throws, text for text (fixture
+// vectors t-long-ret, x-long-ret-var).
 //
 // Here the same thing arrives as an *InternalError from Compile. It used to be
 // a Go panic, which exits goscape-cli with a stack trace and, in the
-// in-process rebuild, would take the game server with it.
+// in-process rebuild, would take the game server with it; then an
+// *InternalError worded goscape's way.
 func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
 		// the default return of a long proc is a long constant
-		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "PushConstantLong not supported"},
-		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)(long)\nreturn($l);\n", "unsupported local variable type"},
+		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "Not supported."},
+		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)(long)\nreturn($l);\n", "Unsupported local variable type: [object Object]."},
+		"long assigned": {"[proc,t](long $l)\n$l = $l;\n", "Unsupported local variable type: [object Object]."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()
@@ -361,8 +364,8 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 			})
 			internal, ok := errors.AsType[*InternalError](err)
-			if !ok || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, tc.want)
+			if !ok || internal.Value != tc.want {
+				t.Fatalf("Compile: err = %v, want an *InternalError of %q", err, tc.want)
 			}
 			if len(internal.Stack) == 0 {
 				t.Error("InternalError carries no stack")
@@ -371,6 +374,33 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				t.Error("script.dat was written by a compile that failed")
 			}
 		})
+	}
+}
+
+// TestCompile_SwitchKeyThrows: a switch case key the reference's writer
+// cannot write ends its compile in a throw; goscape fails the build with the
+// same text. Expected messages from a RUN of @lostcityrs/runescript 0.9.4
+// (fixture vectors x-switch-31, z-switch-34, z-switch-35, z-switch-36,
+// p-sym-switch-bool): a character key was "BinaryScriptWriter: unsupported
+// switch key string" here, and a key from 1e21 up was printed without its
+// exponent.
+func TestCompile_SwitchKeyThrows(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"[proc,t](char $v)\nswitch_char ($v) {\n    case 'a' : return;\n    case default : return;\n}\n", "Unable to find id for 'a'."},
+		{"[proc,t](boolean $v)\nswitch_boolean ($v) {\n    case true : return;\n}\n", "Unable to find id for 'true'."},
+		{"[proc,t](int $v)\nswitch_int ($v) {\n    case 4294967297 : return;\n}\n",
+			`The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297`},
+		{"[proc,t](int $v)\nswitch_int ($v) {\n    case 1000000000000000000000 : return;\n}\n",
+			`The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 1e+21`},
+		{"[proc,t](int $v)\nswitch_int ($v) {\n    case 123456789012345678901234567890 : return;\n}\n",
+			`The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 1.2345678901234568e+29`},
+		{"[proc,t](int $v)\nswitch_int ($v) {\n    case -1000000000000000000000 : return;\n}\n",
+			`The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -1e+21`},
+	} {
+		_, err := compileOneSource(t, tc.src, nil, nil)
+		if want := "write: [proc,t] (t.rs2): " + tc.want; err == nil || err.Error() != want {
+			t.Errorf("%q:\n  got  %v\n  want %s", tc.src, err, want)
+		}
 	}
 }
 

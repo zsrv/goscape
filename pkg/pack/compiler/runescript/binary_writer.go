@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
 	"github.com/zsrv/goscape/pkg/pack/compiler/trigger"
@@ -139,8 +140,12 @@ func (b *BinaryScriptWriter) WritePushConstantString(value string) {
 	b.ctx.InstructionString(writer.OpPushConstantString, value)
 }
 
+// WritePushConstantLong is the reference's
+// `throw new Error('Not supported.')` (BinaryScriptWriter.ts:100 at
+// runescript 0.9.4), text included: the server writer has no long constant.
+// NAI-209-D-PUSHLONG-PANIC.
 func (b *BinaryScriptWriter) WritePushConstantLong(int64) {
-	panic("BinaryScriptWriter: PushConstantLong not supported") // NAI-209-D-PUSHLONG-PANIC
+	panic("Not supported.")
 }
 
 // WritePushConstantSymbol handles three arms (TS L103-120):
@@ -203,7 +208,11 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 		}
 		return writer.OpPopIntLocal
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported local variable type %v", s.Type))
+	// BinaryScriptWriter.ts:133 / :150 at 0.9.4:
+	// `throw new Error(`Unsupported local variable type: ${symbol.type}.`)`.
+	// Only a long local gets here, and a type object prints as
+	// "[object Object]" there; the text is the reference's as RUN.
+	panic("Unsupported local variable type: [object Object].")
 }
 
 func (b *BinaryScriptWriter) WritePushVar(s *symbol.BasicSymbol, dot bool) {
@@ -294,10 +303,14 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 // RUN under bun over a one-script tree:
 //
 //	The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297
+//
+// The key is printed as JavaScript prints a number: `Received 1e+21` for
+// `case 1000000000000000000000 :`, `Received 1.2345678901234568e+29` for a
+// thirty-digit key (both RUN).
 type SwitchKeyOutOfRangeError struct{ Key float64 }
 
 func (e *SwitchKeyOutOfRangeError) Error() string {
-	return `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received ` + strconv.FormatFloat(e.Key, 'f', -1, 64)
+	return `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received ` + ast.JSNumberString(e.Key)
 }
 
 // resolveSwitchKey ports BinaryScriptWriter.findCaseKeyValue. Numeric keys
@@ -317,7 +330,11 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return v
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
-	case bool:
+	case bool, string:
+		// a boolean literal's key is the boolean, a character literal's
+		// its one-character string: neither is a number, so both go to the
+		// id provider, which has no such symbol (RUN: `case 'a' :` in a
+		// switch_char is "Unable to find id for 'a'.")
 		if b.err == nil {
 			b.err = &UnsupportedSwitchKeyError{Key: v}
 		}
