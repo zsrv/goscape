@@ -73,3 +73,32 @@ func ToSafeName(s string) string {
 func ToDisplayName(s string) string {
 	return ToTitleCase(strings.ReplaceAll(ToSafeName(s), "_", " "))
 }
+
+// LowerLatin1 is JavaScript's String.prototype.toLowerCase for a string whose
+// bytes are Latin-1 characters, which is what every string read off the wire
+// is in Engine-TS (Packet.gjstr builds it with String.fromCharCode per byte).
+// A-Z and the accented capitals 0xC0-0xDE, except the multiplication sign
+// 0xD7, move down by 0x20; every other byte is unchanged.
+//
+// strings.ToLower is not a substitute: it treats the string as UTF-8, so a
+// lone byte of 0x80 or above becomes U+FFFD.
+func LowerLatin1(s string) string {
+	for i := range len(s) {
+		if lowerLatin1Byte(s[i]) == s[i] {
+			continue
+		}
+		b := []byte(s)
+		for j := i; j < len(b); j++ {
+			b[j] = lowerLatin1Byte(b[j])
+		}
+		return string(b)
+	}
+	return s
+}
+
+func lowerLatin1Byte(c byte) byte {
+	if ('A' <= c && c <= 'Z') || (0xc0 <= c && c <= 0xde && c != 0xd7) {
+		return c + 0x20
+	}
+	return c
+}
