@@ -1280,15 +1280,27 @@ func (p *Player) clearSuspendedDialogScript() {
 // individually (not assigned) so unrelated bits — notably TUT (0x8) — survive,
 // matching TS Player.openMainModal (Player.ts:1928-1950).
 //
-// h-interface-1: TS writes `new IfClose()` per displaced slot
-// (Player.ts:1929-1934 for CHAT, :1936-1940 for SIDE) BEFORE the
-// refreshModal-driven IF_OPEN. encodeOut's close-before-open order
-// (player.go:466-477 → IF_CLOSE then IF_OPEN) makes setting
-// refreshModalClose here equivalent to TS's inline writes. TS's two
-// IfClose writes (one per displaced slot) coalesce into goscape's
-// single IF_CLOSE — the wire packet is a close-all-modals signal on
-// the client, so 1 and 2 are functionally identical. Self-displacement
-// of main is NOT a close (TS uses |= MAIN with no prior bit check).
+// h-interface-1: TS writes `new IfClose()` per displaced slot, there and
+// then (Player.ts:1929-1941 @e1dea19f for CHAT/SIDE):
+//
+//	if ((this.modalState & ModalState.CHAT) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    ...
+//	}
+//	if ((this.modalState & ModalState.SIDE) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    ...
+//	}
+//
+// The IF_CLOSE goes out at the point of the if_open* call — ahead of
+// whatever the script sends next, and ahead of the tick's PLAYER_INFO,
+// inventory and stat updates — and once PER displaced slot. goscape used to
+// raise refreshModalClose instead, which made encodeOut send a single
+// IF_CLOSE at the end of the tick, just before the IF_OPEN*: same final
+// state on the client, different stream (seen in the whole-server diff when
+// a trade moves to its confirmation screen). refreshModalClose is now set
+// only by CloseModal, as in TS (Player.ts:793). Self-displacement of main
+// is NOT a close (TS uses |= MAIN with no prior bit check).
 //
 // Each displaced slot is cleared only inside its own `if` (TS
 // Player.ts:1929-1941 @e1dea19f); a slot whose state bit is clear is left
@@ -1296,13 +1308,13 @@ func (p *Player) clearSuspendedDialogScript() {
 func (p *Player) OpenMain(com int) {
 	if p.modalState&modalStateChat != modalStateNone {
 		// close chat modal if we're opening a new main modal
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateChat
 		p.modalChat = -1
 	}
 	if p.modalState&modalStateSide != modalStateNone {
 		// close side modal if we're opening a new main modal
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateSide
 		p.modalSide = -1
 	}
@@ -1317,8 +1329,7 @@ func (p *Player) OpenMain(com int) {
 // (TS Player.openChatModal, Player.ts:1952-1972).
 //
 // h-interface-1: TS writes `new IfClose()` per displaced slot
-// (Player.ts:1955-1960 for MAIN, :1962-1966 for SIDE). See OpenMain
-// for the close-coalescing rationale.
+// (Player.ts:1954-1966 for MAIN/SIDE), written at once — see OpenMain.
 //
 // Literal port, upstream's slip included. TS (Player.ts:1953-1964
 // @e1dea19f):
@@ -1342,12 +1353,12 @@ func (p *Player) OpenMain(com int) {
 // does.
 func (p *Player) OpenChat(com int) {
 	if p.modalState&modalStateMain != modalStateNone {
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateMain
 		p.modalChat = -1
 	}
 	if p.modalState&modalStateSide != modalStateNone {
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateSide
 		p.modalChat = -1
 	}
@@ -1362,8 +1373,7 @@ func (p *Player) OpenChat(com int) {
 // (TS Player.openSideModal, Player.ts:1975-1995).
 //
 // h-interface-1: TS writes `new IfClose()` per displaced slot
-// (Player.ts:1981-1985 for MAIN, :1987-1991 for CHAT). See OpenMain
-// for the close-coalescing rationale.
+// (Player.ts:1977-1991 for MAIN/CHAT), written at once — see OpenMain.
 //
 // Literal port, upstream's slip included (see OpenChat). TS
 // (Player.ts:1976-1990 @e1dea19f) clears modalChat when it displaces MAIN
@@ -1376,12 +1386,12 @@ func (p *Player) OpenChat(com int) {
 // its id in modalChat unless a main was displaced in the same call.
 func (p *Player) OpenSide(com int) {
 	if p.modalState&modalStateMain != modalStateNone {
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateMain
 		p.modalChat = -1
 	}
 	if p.modalState&modalStateChat != modalStateNone {
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateChat
 		p.modalSide = -1
 	}
@@ -1399,11 +1409,11 @@ func (p *Player) OpenSide(com int) {
 // h-interface-1: TS writes `new IfClose()` only when CHAT was open
 // (Player.ts:2005-2010) — MAIN and SIDE are about to be set to new
 // coms, so a per-slot close for them would be meaningless (TS uses
-// |= to OR them on without an IfClose). See OpenMain for the close-
-// coalescing rationale.
+// |= to OR them on without an IfClose). As in OpenMain, the IF_CLOSE is
+// written at once.
 func (p *Player) OpenMainSide(mainCom, sideCom int) {
 	if p.modalState&modalStateChat != modalStateNone {
-		p.refreshModalClose = true
+		p.writeOut(gameserver.OpIfClose, nil)
 		p.modalState &^= modalStateChat
 		p.modalChat = -1
 	}
