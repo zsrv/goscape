@@ -115,3 +115,128 @@ func newPackFileWithEntries(tmpDir, packType string, entries map[int]string) (*P
 	}
 	return pf, nil
 }
+
+// TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict: TS fills its Set from
+// each pack's `names`, itself a Set (config/PackShared.ts:444-469,
+// PackFileBase.ts:112-117 @ 1d25566c), so a name listed under two ids of one
+// pack is a single entry. RUN: a tree whose varn.pack reads "0=a\n1=a\n" gets
+// past the var-name check (it stops later, at the .seq checksum).
+func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
+	t.Parallel()
+	pf := &PackFile{
+		Type:     "varn",
+		Pack:     map[int]string{0: "a", 1: "a"},
+		Names:    map[string]struct{}{"a": {}},
+		NameToID: map[string]int{"a": 1},
+		Max:      2,
+	}
+	other := &PackFile{
+		Type:     "vars",
+		Pack:     map[int]string{0: "b"},
+		Names:    map[string]struct{}{"b": {}},
+		NameToID: map[string]int{"b": 0},
+		Max:      1,
+	}
+	if err := checkVarNameUniqueness(pf, other); err != nil {
+		t.Errorf("got %v, want nil", err)
+	}
+}
+
+// TestPackConfigs_VarNameConflictIsSeenInTheSamePack pins where the var-name
+// check sits: after the pack indexes have been revalidated (new names given
+// ids and saved) and after the constants have loaded. TS: packAll runs
+// revalidatePack (PackAll.ts:126), then packConfigs runs loadConstants and
+// the check (config/PackShared.ts:442-469 @ 1d25566c).
+//
+// goscape ran the check first, against the indexes as they were on disk, so
+// a name added in this pack — every varn / vars name on a fresh clone, where
+// those indexes do not exist yet — was compared one pack late: the first pack
+// went through with the same name in two var domains.
+//
+// Every expectation — which error, and what pack/varn.pack, vars.pack and
+// varp.pack hold afterwards — is from RUNNING tools/pack/Build.ts at the pin
+// over the same tiny tree (goscape's messages are TS's with the first letter
+// lower-cased; TS says "You may need to edit <src>/pack/varp.pack" for the
+// missing id).
+func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
+	const varn, vars, varp = "[dup]\ntype=int\n", "[dup]\ntype=int\n", "[dup]\n"
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string // under srcDir
+		verify  Verify
+		wantErr string
+		packs   map[string]string // pack/<name> contents afterwards; "" = absent
+	}{
+		{
+			name:    "new varn and vars names, no index yet",
+			files:   map[string]string{"scripts/configs/n.varn": varn, "scripts/configs/s.vars": vars},
+			verify:  DefaultVerify(),
+			wantErr: "non-unique var name found: dup",
+			packs:   map[string]string{"varn.pack": "0=dup\n", "vars.pack": "0=dup\n"},
+		},
+		{
+			name: "a duplicate constant is reported first, the indexes are already saved",
+			files: map[string]string{"scripts/configs/n.varn": varn, "scripts/configs/s.vars": vars,
+				"scripts/configs/c.constant": "^a = 1\n^a = 2\n"},
+			verify:  DefaultVerify(),
+			wantErr: "duplicate constant found: a",
+			packs:   map[string]string{"varn.pack": "0=dup\n", "vars.pack": "0=dup\n"},
+		},
+		{
+			name: "a transmitted config without an id is reported before either",
+			files: map[string]string{"scripts/configs/n.varn": varn, "scripts/configs/s.vars": vars,
+				"scripts/configs/c.constant": "^a = 1\n^a = 2\n", "scripts/configs/p.varp": "[newvarp]\n"},
+			verify:  DefaultVerify(),
+			wantErr: "pack/varp.pack",
+			packs:   map[string]string{"varn.pack": "", "vars.pack": ""},
+		},
+		{
+			name: "a listed varp and a new varn",
+			files: map[string]string{"scripts/configs/p.varp": varp, "pack/varp.pack": "0=dup\n",
+				"scripts/configs/n.varn": varn},
+			verify:  DefaultVerify(),
+			wantErr: "non-unique var name found: dup",
+			packs:   map[string]string{"varn.pack": "0=dup\n"},
+		},
+		{
+			name: "two conflicts: the varbit/varn one is found before the varp/vars one",
+			files: map[string]string{
+				"scripts/configs/p.varp": "[zz]\n\n[base]\n", "pack/varp.pack": "0=zz\n1=base\n",
+				"scripts/configs/b.varbit": "[aa]\nbasevar=base\nstartbit=0\nendbit=1\n", "pack/varbit.pack": "0=aa\n",
+				"scripts/configs/n.varn": "[aa]\ntype=int\n", "scripts/configs/s.vars": "[zz]\ntype=int\n"},
+			verify:  DefaultVerify(),
+			wantErr: "non-unique var name found: aa",
+		},
+		{
+			name:    "build.verify off: a new varp name is given an id, then compared",
+			files:   map[string]string{"scripts/configs/p.varp": varp, "scripts/configs/s.vars": vars},
+			verify:  Verify{SkipBuild: true},
+			wantErr: "non-unique var name found: dup",
+			packs:   map[string]string{"varp.pack": "0=dup\n", "vars.pack": "0=dup\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for rel, body := range tc.files {
+				writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), body)
+			}
+			ClearFsCache()
+			err := PackConfigs(dir, filepath.Join(dir, "out"), tc.verify)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("first pack: err = %v, want one containing %q", err, tc.wantErr)
+			}
+			for name, want := range tc.packs {
+				got, readErr := os.ReadFile(filepath.Join(dir, "pack", name))
+				if want == "" {
+					if readErr == nil {
+						t.Errorf("pack/%s was written (%q); TS stops before it", name, got)
+					}
+					continue
+				}
+				if readErr != nil || string(got) != want {
+					t.Errorf("pack/%s = %q (%v), want %q", name, got, readErr, want)
+				}
+			}
+		})
+	}
+}
