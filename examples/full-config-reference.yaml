@@ -429,7 +429,9 @@ world:
   node_members: true
   # addxp multiplier. CLI: --world.node-xp-rate (default: 1)
   node_xp_rate: 1
-  # Max live NPCs. CLI: --world.node-max-npcs (default: 16383)
+  # Size of the npc list: npc ids run from 0 to this minus one, and a spawn
+  # beyond it finds no space (TS NODE_MAX_NPCS). 16383 is also the maximum.
+  # CLI: --world.node-max-npcs (default: 16383)
   node_max_npcs: 16383
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
@@ -467,8 +469,6 @@ world:
   # --- Deprecated / unused (accepted but read by no live code path) ---
   # Unused: nothing reads this field; the player cap is hardcoded (newPlayerList(2048)).
   #node_max_players: 2047
-  # Declared but consumed by no code path.
-  #enable_tcp_server: false
 
 
 # ----------------------------------------------------------------------------

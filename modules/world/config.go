@@ -78,9 +78,14 @@ type Config struct {
 	// (same pattern as RSAPrivateKeyPath): lets an embedder that runs from a
 	// cwd other than the goscape repo root (e.g. a singleplayer binary)
 	// point at an absolute path instead.
-	WordEncPath                   string        `yaml:"wordenc_path"`
-	LoginServerAddress            string        `yaml:"login_server_address"`
-	FriendsServerAddress          string        `yaml:"friends_server_address"`
+	WordEncPath          string `yaml:"wordenc_path"`
+	LoginServerAddress   string `yaml:"login_server_address"`
+	FriendsServerAddress string `yaml:"friends_server_address"`
+	// NodeMaxNPCs is Engine-TS's NODE_MAX_NPCS (Environment.ts:52 @2e3bcf43,
+	// default 16383): the size of the world's npc list — World.NPCS,
+	// `new NpcList(World.NPCS)` (World.ts:118, :150) — so nids run from 0 to
+	// NodeMaxNPCs-1 and a spawn beyond that finds no space. See
+	// Server.maxNpcs.
 	NodeMaxNPCs                   int           `yaml:"node_max_npcs"`
 	TCPServerWriteTimeout         time.Duration `yaml:"tcp_server_write_timeout"`
 	TCPKeepAlivePeriod            time.Duration `yaml:"tcp_keepalive_period"`
@@ -104,7 +109,6 @@ type Config struct {
 	NodeProduction                bool          `yaml:"node_production"`
 	ContentWatch                  bool          `yaml:"content_watch"`
 	Enable                        bool          `yaml:"enable"`
-	EnableTCPServer               bool          `yaml:"enable_tcp_server"`
 	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
 	// BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK (all true by
 	// default, Environment.ts:96-100 @2e3bcf43). They govern the world's
@@ -158,7 +162,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.BuildVerifyFolder, "world.build-verify-folder", true, "Mirror of TS BUILD_VERIFY_FOLDER: the in-process pack fails when a script, config or interface file is not inside a scripts, configs or interfaces directory.")
 	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
-	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", 16383, "Max live NPCs. Mirrors TS Environment.ts NODE_MAX_NPCS (254 default 16383; was 8191 pre-254).")
+	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", npcListSize, "Size of the world's npc list: npc ids run from 0 to this minus one. Mirrors TS NODE_MAX_NPCS (default 16383, which is also the most the NPC_INFO packet can address).")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")
 	// rev-254 A4 login rate limits (TS Environment.ts:57-58 @2e3bcf43).
 	// Only active in production mode (NodeProduction) — TS gates both
@@ -190,6 +194,13 @@ func (c *Config) Validate() error {
 		}
 		if c.ContentWatch && c.ContentPath == "" {
 			return fmt.Errorf("world.content-path must be non-empty when world.content-watch=true")
+		}
+		// 16383 is the NPC_INFO "no more npcs" value and one past the last
+		// index rsbuf and Server.npcs have room for; Engine-TS takes any
+		// number here and would hand that id out. Zero is "not set" for a
+		// Config built in code and means the default.
+		if c.NodeMaxNPCs < 0 || c.NodeMaxNPCs > npcListSize {
+			return fmt.Errorf("world.node-max-npcs must be in [1, %d], got %d", npcListSize, c.NodeMaxNPCs)
 		}
 		if c.RSAPrivateKeyPath != "" {
 			if _, err := protocol.LoadRSAKeyPEM(c.RSAPrivateKeyPath); err != nil {
