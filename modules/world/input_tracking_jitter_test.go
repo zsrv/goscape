@@ -18,10 +18,9 @@ import (
 // did not take here.
 func TestInputTrackingJitterIsDrawnAtLogin(t *testing.T) {
 	t.Cleanup(func() { random.SetSource(nil) })
-	// The stream: 0.5 for the jitter, then zeros. (Nothing on this branch
-	// draws before it: the source is installed first, the server is built
-	// without a draw.)
-	vals := []float64{0.5}
+	// The stream after the JavaRandom seed (SetSource takes the first
+	// number for it): 0.5 for the jitter, then zeros.
+	vals := []float64{0, 0.5}
 	i := 0
 	random.SetSource(func() float64 {
 		if i < len(vals) {

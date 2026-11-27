@@ -671,7 +671,7 @@ func handleStatRandom(s *ScriptState) error {
 	id := s.PopInt()
 	level := s.activePlayer().Stat(id)
 	value := statRandomThreshold(low, high, level)
-	chance := random.IntN(256)
+	chance := random.JavaNextInt(256)
 	if value > chance {
 		s.PushInt(1)
 	} else {
