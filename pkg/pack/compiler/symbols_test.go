@@ -470,29 +470,37 @@ func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 	}
 }
 
-// TestPopulateInterfaceOverlay_ColonNameGoesToComponentOnly pins the NEW
-// three-way split (rev244-b6-cs-delta1, CompilerSymbols.ts:137-138):
-// entries whose resolved name contains ':' are NOT added to interfaceInfo
-// or overlayInfo; they remain in componentInfo (already loaded from
-// interface.pack).
-func TestPopulateInterfaceOverlay_ColonNameGoesToComponentOnly(t *testing.T) {
+// TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces: every entry of
+// interface.pack is an `interface` symbol, an `a:b` component name too, and
+// an overlay is an `overlayinterface` symbol as well — tools/pack/Compiler.ts
+// :213-227 @ Engine-TS@2e3bcf43 (`interfaceInfo.add(id, name); if (com.overlay)
+// overlayInfo.add(id, name);`). RUN: the reference compiles
+// `def_interface $v = inventory:inv;` (testdata/literals254, y-if-00);
+// goscape, which left the `a:b` names out, reported a type mismatch.
+func TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces(t *testing.T) {
 	componentInfo := newTypeInfo()
-	componentInfo.Add(1, "inv:com_0", true) // colon name — component only
+	componentInfo.Add(0, "inv", true)
+	componentInfo.Add(1, "inv:com_0", true)
+	componentInfo.Add(2, "over:com_0", true)
 
 	components := &objtype.ComponentTypeConfigs{
 		Configs: make([]*objtype.ComponentType, 10),
 	}
-	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0", Overlay: false}
+	components.Configs[0] = &objtype.ComponentType{ComName: "inv"}
+	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0"}
+	components.Configs[2] = &objtype.ComponentType{ComName: "over:com_0", Overlay: true}
 
 	interfaceInfo := newTypeInfo()
 	overlayInfo := newTypeInfo()
 	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, components)
 
-	if _, ok := interfaceInfo.Map[1]; ok {
-		t.Errorf("interface.Map[1]: present; want absent (colon-name → component only, rev244-b6-cs-delta1)")
+	for id, want := range map[int]string{0: "inv", 1: "inv:com_0", 2: "over:com_0"} {
+		if got := interfaceInfo.Map[id]; got != want {
+			t.Errorf("interface.Map[%d] = %q, want %q", id, got, want)
+		}
 	}
-	if _, ok := overlayInfo.Map[1]; ok {
-		t.Errorf("overlay.Map[1]: present; want absent (colon-name → component only)")
+	if len(overlayInfo.Map) != 1 || overlayInfo.Map[2] != "over:com_0" {
+		t.Errorf("overlay.Map = %v, want only 2:over:com_0", overlayInfo.Map)
 	}
 }
 
