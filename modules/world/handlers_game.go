@@ -500,33 +500,51 @@ func handleMessagePublic(p *Player, payload []byte) (bool, error) {
 	return true, nil
 }
 
-// parseDebugprocCoord mirrors TS ClientCheatHandler.ts:113-124. Returns
-// the packed coord; level coerces to -1 if the slice(6) substring fails
-// to parse (the common case — see DEVIATION-NAI-189-D1).
-func parseDebugprocCoord(rawCheat string) int {
-	parts := strings.Split(rawCheat, "_")
-	if len(parts) < 5 {
-		return -1
-	}
-
-	atoiOr := func(s string, def int) int {
-		v, err := strconv.Atoi(s)
-		if err != nil {
-			return def
+// parseDebugprocCoord is the COORD arm of the debugproc parameter loop, TS
+// ClientCheatHandler.ts:113-123 @3c16994c:
+//
+//	const args2 = cheat.split('_');
+//	const level = parseInt(args2[0].slice(6));
+//	const mx = parseInt(args2[1]);  const mz = parseInt(args2[2]);
+//	const lx = parseInt(args2[3]);  const lz = parseInt(args2[4]);
+//	params[i] = CoordGrid.packCoord(level, (mx << 6) + lx, (mz << 6) + lz);
+//
+// The whole cheat is split on '_' — it is not one of the space-separated
+// arguments — and the level is whatever follows the cheat's sixth character
+// in the first piece (the "0" of "~coord0_50_50_32_32"; for any other
+// spelling, usually nothing parseInt can read).
+//
+// The numbers are JavaScript's. parseInt reads a leading integer and
+// accepts 0x ("32abc" is 32, "0x10" is 16); a piece that is missing or
+// unreadable is NaN, and NaN goes through the arithmetic as it does in JS:
+// `mx << 6` is 0, but `+ lx` with lx NaN makes the whole sum NaN, and
+// packCoord's `& 0x3fff` / `& 0x3` turn a NaN into 0. So an unreadable level
+// is level 0, an unreadable local coordinate zeroes that whole axis, and a
+// cheat with fewer than five pieces still packs what it has.
+//
+// goscape parsed with strconv.Atoi and its own defaults — level -1 (which
+// PackCoord masks to level 3), 0 for each other piece separately, and -1
+// for the whole coord when there were fewer than five pieces — under a note
+// (NAI-189-D1) that this mirrored TS. Run under bun it did not: for
+// "~coord_0_50_50_32_32" TS packs level 0, goscape packed level 3.
+func parseDebugprocCoord(cheat string) int {
+	parts := strings.Split(cheat, "_")
+	piece := func(i int) float64 {
+		if i >= len(parts) {
+			return math.NaN() // parseInt(undefined)
 		}
-		return v
+		return jsnum.ParseInt(parts[i])
 	}
+	toInt32 := func(f float64) int32 { return int32(uint32(jsnum.ToInt(f))) }
 
-	levelStr := ""
-	if len(parts[0]) >= 6 {
-		levelStr = parts[0][6:]
+	head := ""
+	if len(parts[0]) > 6 {
+		head = parts[0][6:]
 	}
-	level := atoiOr(levelStr, -1)
-	mx := atoiOr(parts[1], 0)
-	mz := atoiOr(parts[2], 0)
-	lx := atoiOr(parts[3], 0)
-	lz := atoiOr(parts[4], 0)
-	return coordgrid.PackCoord(level, (mx<<6)+lx, (mz<<6)+lz)
+	level := jsnum.ParseInt(head)
+	x := float64(toInt32(piece(1))<<6) + piece(3)
+	z := float64(toInt32(piece(2))<<6) + piece(4)
+	return coordgrid.PackCoord(int(toInt32(level)), int(toInt32(x)), int(toInt32(z)))
 }
 
 // marshalDebugprocArgs walks sf.ParamTypes byte-by-byte, casts each to
@@ -538,9 +556,7 @@ func parseDebugprocCoord(rawCheat string) int {
 //   - ByName-lookup arms → -1 (TS `getId(”)` returns -1)
 //   - STAT → -1 (TS `PlayerStatMap.get(undefined)` returns undefined)
 //
-// The COORD arm re-parses rawCheat (TS L113-124); mirrored verbatim
-// in parseDebugprocCoord (see DEVIATION-NAI-189-D1-MIRROR-TS-COORD-FRAGILE,
-// landing in T7).
+// The COORD arm re-parses rawCheat (TS :113-123); see parseDebugprocCoord.
 //
 // NAI-189.
 func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawCheat string) ([]int, []string) {
@@ -609,15 +625,8 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 				intArgs = append(intArgs, -1)
 			}
 		case objtype.ScriptVarTypeCoord:
-			// DEVIATION-NAI-189-D1-MIRROR-TS-COORD-FRAGILE
-			// TS L113-124 re-parses the full lowered cheat string by
-			// underscore and computes level via args2[0].slice(6). For all
-			// reasonable debugproc names this produces a non-digit string
-			// → TS NaN / goscape -1 sentinel. Mirrored verbatim per the
-			// true-to-TS gate; the level component is effectively always -1
-			// while x/z parse correctly from (mx<<6)+lx and (mz<<6)+lz.
-			// A future upstream fix should derive the offset from cmd
-			// length; until then this matches TS observable behavior.
+			// TS :113-123 re-parses the whole cheat by underscore; see
+			// parseDebugprocCoord.
 			intArgs = append(intArgs, parseDebugprocCoord(rawCheat))
 		case objtype.ScriptVarTypeInterface:
 			if t := s.componentTypes.ByName(take()); t != nil {
@@ -653,7 +662,7 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 // cmd is the lowered first token of the cheat (already verified to start
 // with s.cfg.NodeDebugprocChar). args is the cheat's argument array (the
 // lowered input split on every space, less cmd).
-// rawCheat is the full lowered cheat string (needed by the COORD arm).
+// rawCheat is the full cheat as typed (needed by the COORD arm).
 //
 // TS-fidelity:
 //   - Unknown script name → silent return (TS L62-64 `return false`).
@@ -739,7 +748,6 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	if len(raw) > 80 {
 		return false, nil
 	}
-	cheat := strings.ToLower(raw)
 	cmd, args := splitCheat(raw)
 	if cmd == "" {
 		return false, nil
@@ -765,8 +773,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	//   D4-NO-CATEGORYTYPES — goscape has no CategoryType loader;
 	//     TS L216 has no analog.
 	// NAI-189 retired DEBUGPROC dispatch (TS L59-148). See
-	// dispatchDebugproc/marshalDebugprocArgs/parseDebugprocCoord
-	// (DEVIATION-NAI-189-D1-MIRROR-TS-COORD-FRAGILE).
+	// dispatchDebugproc/marshalDebugprocArgs/parseDebugprocCoord.
 	// NAI-188 retired ::speed (TS L154-167). The tickRate
 	// package-level const at modules/world/tick.go:15 was promoted
 	// to Server.tickRate.
@@ -796,7 +803,9 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 		if prefix := p.client.server.cfg.NodeDebugprocChar; prefix != "" && strings.HasPrefix(cmd, prefix) {
 			// TS L62-64: `if (!script) { return false; }`; a script that is
 			// found runs and the handler falls through to `return true`.
-			return p.client.server.dispatchDebugproc(p, cmd, args, cheat), nil
+			// The COORD arm splits `cheat` — the input as typed, not the
+			// lowercased copy the arguments come from (TS :44, :114).
+			return p.client.server.dispatchDebugproc(p, cmd, args, raw), nil
 		}
 		switch cmd {
 		case "fly":

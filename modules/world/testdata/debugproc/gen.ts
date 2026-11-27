@@ -52,7 +52,7 @@ const cases: [string, string[]][] = [];
 for (const v of [null, '', '42', '-5', '+3', '0x10', '12abc', 'abc', '1e3', '2147483647', '2147483648', '4294967301', '-2147483649', '99999999999999999999', '\t7', '0b11', '010'])
     cases.push([v === null ? '~p' : '~p ' + v, ['INT']]);
 cases.push(['~p  5', ['INT', 'INT']], ['~p 5 hello 6', ['INT', 'STRING', 'INT']], ['~p attack 7', ['STAT', 'INT']], ['~p nosuchstat 7', ['STAT', 'INT']], ['~p nosuchstat 7 text', ['STAT', 'INT', 'STRING']], ['~p', ['STAT']]);
-for (const c of ['~p coord_0_50_50_32_32', '~p_0_50_50_32_32', '~coord1_50_50_32_32', '~coordx3_50_50_32_32', '~abcdef2_50_50_32_32', '~abcdef7_50_50_32_32', '~abcdef-1_50_50_32_32', '~p 0_50_50_32', '~p 0_50_50', '~p', '~abcdef1_50_50_32_x', '~abcdef1_50_x_32_32', '~abcdef1_x_50_32_32', '~abcdef1_50_50_32abc_32', '~abcdef1_0x10_50_32_32', '~ABCDEF1_50_50_32_32'])
+for (const c of ['~coord_0_50_50_32_32', '~setpos coord_0_50_50_32_32', '~coord0_50_50_32_32', '~coord3_50_50_32_32', '~p coord_0_50_50_32_32', '~p_0_50_50_32_32', '~coord1_50_50_32_32', '~coordx3_50_50_32_32', '~abcdef2_50_50_32_32', '~abcdef7_50_50_32_32', '~abcdef-1_50_50_32_32', '~p 0_50_50_32', '~p 0_50_50', '~p', '~abcdef1_50_50_32_x', '~abcdef1_50_x_32_32', '~abcdef1_x_50_32_32', '~abcdef1_50_50_32abc_32', '~abcdef1_0x10_50_32_32', '~ABCDEF1_50_50_32_32'])
     cases.push([c, ['COORD']]);
 const out = [];
 for (const [cheat, types] of cases) {
