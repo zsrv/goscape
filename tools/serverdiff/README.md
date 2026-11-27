@@ -93,7 +93,13 @@ Left out of the TICKS pass (they are in the STREAM pass):
 waits the same second (`outboundWriter.closeDelay`), so with the driver
 stepping a tick every 600 ms or faster the close lands on the same tick on
 both. Before goscape had the delay, `CLOSED` came a tick early in every
-scenario with a logout.
+scenario with a logout. Only a `close()` waits: a refused login's socket is
+watched for that second (a byte from the peer, or the peer leaving, ends it
+at once), and an opcode no login starts with is `client.terminate()`
+(World.ts:2243-2245) — no second at all. `linger`'s refused plain login
+passes through the first; the second is not in any scenario (it is pinned by
+`modules/world/server_close_linger_test.go` against timings RUN on both
+servers).
 
 For the friend-server packets the order on the wire is the same; the driver cannot tell
  "end of tick N" from
