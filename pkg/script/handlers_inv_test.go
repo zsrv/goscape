@@ -3250,14 +3250,12 @@ func TestPerformInvAdd_DirectCall(t *testing.T) {
 
 // TestHandleInvTotalParamStack: INV_TOTALPARAM_STACK sums slot.count × param
 // value over the inventory the script resolves, in the handler (TS
-// InvOps.ts:789-793 → Player._invTotalParam). It no longer delegates to
-// ActivePlayer.InvTotalParamStack — that answered 0 for every bad input,
-// where TS aborts; this test used to pin the delegation and is rewritten.
-// The edge cases are in TestInvTotalParam_TSVectors.
+// InvOps.ts:789-793 → Player._invTotalParam). The edge cases are in
+// TestInvTotalParam_TSVectors.
 func TestHandleInvTotalParamStack(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	mp := &mockPlayer{invTotalParamStackReturn: 42}
+	mp := &mockPlayer{}
 	sf := &ScriptFile{
 		Name:             "test_INV_TOTALPARAM_STACK",
 		Opcodes:          []Opcode{OpInvTotalParamStack, OpReturn},
@@ -3279,9 +3277,6 @@ func TestHandleInvTotalParamStack(t *testing.T) {
 	}
 	if v := s.PopInt(); v != 50 {
 		t.Errorf("pushed: got %d, want 50", v)
-	}
-	if len(mp.invTotalParamStackArgs) != 0 {
-		t.Errorf("handler delegated to ActivePlayer.InvTotalParamStack (%d calls); it must compute the sum itself", len(mp.invTotalParamStackArgs))
 	}
 }
 
