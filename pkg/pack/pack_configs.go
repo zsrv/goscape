@@ -993,20 +993,28 @@ func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Co
 // TS source: tools/pack/PackFile.ts:78-126 (validateConfigPack), :178-189
 // (regenScriptPack) @9aadcec4.
 func generateConfigPackIndexes(srcDir string, reg *Registry) error {
+	if reg.revalidated {
+		return nil // RevalidatePack already ran for this registry
+	}
 	for _, f := range []struct {
 		ext         string
 		ensure      func() (*PackFile, error)
 		transmitted bool
 	}{
+		// ext "" = a file pack, which only has its own validator.
+		{"", reg.EnsureAnim, false},
+		{"", reg.EnsureBase, false},
 		{".dbrow", reg.EnsureDbRow, false},
 		{".dbtable", reg.EnsureDbTable, false},
 		{".enum", reg.EnsureEnum, false},
 		{".flo", reg.EnsureFlo, true},
 		{".hunt", reg.EnsureHunt, false},
 		{".idk", reg.EnsureIdk, true},
+		{"", reg.EnsureInterface, false},
 		{".inv", reg.EnsureInv, false},
 		{".loc", reg.EnsureLoc, true},
 		{".mesanim", reg.EnsureMesAnim, false},
+		{"", reg.EnsureModel, false},
 		{".npc", reg.EnsureNpc, true},
 		{".obj", reg.EnsureObj, true},
 		{".param", reg.EnsureParam, false},
@@ -1014,8 +1022,10 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 		// "runescript" symbol table, and without it nothing compiles.
 		{".rs2", reg.EnsureScript, false},
 		{".seq", reg.EnsureSeq, true},
+		{"", reg.EnsureSynth, false},
 		{".spotanim", reg.EnsureSpotAnim, true},
 		{".struct", reg.EnsureStruct, false},
+		{"", reg.EnsureTexture, false},
 		{".varp", reg.EnsureVarp, true},
 		{".varn", reg.EnsureVarn, false},
 		{".vars", reg.EnsureVars, false},
@@ -1023,6 +1033,9 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 		pf, err := f.ensure()
 		if err != nil {
 			return err
+		}
+		if f.ext == "" {
+			continue
 		}
 		if f.ext == ".rs2" {
 			err = registerMissingNames(srcDir, pf, f.ext, true)
@@ -1034,7 +1047,24 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 		}
 	}
 	ClearFsCache()
+	reg.revalidated = true
 	return nil
+}
+
+// RevalidatePack is TS revalidatePack (tools/pack/PackFile.ts:221-248
+// @9aadcec4), which packAll calls before it opens the cache or writes
+// anything (PackAll.ts:35-41): every pack index is reloaded through its
+// validator, in that function's order — the file packs (anim, base,
+// interface, model, synth, texture) in among the config families. A failed
+// verification therefore stops the pack with NOTHING written to the output
+// directory. RUN at this pin, beside goscape-cli pack, on the reference
+// content with one fault each (a config outside configs/, an interface
+// outside interfaces/, an obj without an id, an orphan obj.pack or inv.pack
+// line, a texture.pack line with no file): the pinned packer's output
+// directory stays empty; goscape had by then created the six
+// main_file_cache files and, for the texture fault, packed the configs too.
+func RevalidatePack(srcDir string, reg *Registry) error {
+	return generateConfigPackIndexes(srcDir, reg)
 }
 
 // RegenScriptPack brings pack/script.pack up to date with the scripts under

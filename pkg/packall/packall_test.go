@@ -268,3 +268,47 @@ func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
 		t.Error("format stamp written for a pack that failed verification")
 	}
 }
+
+// TestPackAll_FailedVerificationWritesNothing: TS packAll runs
+// revalidatePack before it opens the cache (PackAll.ts:35-41 @9aadcec4), so a
+// pack that fails a verification leaves data/pack as it was. RUN at this pin
+// beside goscape-cli pack (the reference content with one fault at a time):
+// the pinned packer's output directory stayed empty in every case; goscape
+// had already created main_file_cache.dat / .idx0-4 — and, when the fault
+// was a texture.pack line with no file, packed the configs as well.
+func TestPackAll_FailedVerificationWritesNothing(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"a transmitted config without an id": {"scripts/configs/a.obj": "[zz_new]\nname=Zz\n"},
+		"a texture.pack line without a file": {"pack/texture.pack": "0=zz_notex\n"},
+		"an interface outside interfaces/":   {"scripts/a.if": "[com_0]\n", "pack/interface.pack": "0=a\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			for rel, body := range files {
+				p := filepath.Join(src, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out := filepath.Join(t.TempDir(), "out")
+			pack.ClearFsCache()
+			err := PackAll(src, out, out, filepath.Join(src, "raw"), pack.DefaultVerify())
+			if !errors.Is(err, pack.ErrVerify) {
+				t.Fatalf("PackAll: err = %v, want a verification error", err)
+			}
+			var written []string
+			_ = filepath.WalkDir(out, func(p string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					written = append(written, strings.TrimPrefix(p, out))
+				}
+				return nil
+			})
+			if len(written) != 0 {
+				t.Errorf("files written by a pack that failed verification: %v", written)
+			}
+		})
+	}
+}
