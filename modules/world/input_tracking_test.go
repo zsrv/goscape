@@ -311,7 +311,7 @@ func TestInputTrackingFlushInactiveNoop(t *testing.T) {
 func TestHandleEventPackets(t *testing.T) {
 	cases := []struct {
 		name    string
-		handler func(*Player, []byte) error
+		handler gameHandler
 		payload []byte
 		want    []byte
 	}{
@@ -332,7 +332,7 @@ func TestHandleEventPackets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tt, p, _ := inputTrackingTestSetup(t)
 			tt.Active = true
-			if err := tc.handler(p, tc.payload); err != nil {
+			if _, err := tc.handler(p, tc.payload); err != nil {
 				t.Fatalf("handler: %v", err)
 			}
 			if got := tt.buf.Bytes(); !bytes.Equal(got, tc.want) {

@@ -39,7 +39,7 @@ func TestMoveOpClickPreservesPendingAction(t *testing.T) {
 	// Valid single-waypoint move click at the player's own tile (within the
 	// 104-tile distanceToSW bound).
 	payload := buildMovePayload(0, p.x, p.z)
-	if err := handleMoveOpClick(p, payload); err != nil {
+	if _, err := handleMoveOpClick(p, payload); err != nil {
 		t.Fatalf("handleMoveOpClick: %v", err)
 	}
 
@@ -62,7 +62,7 @@ func TestMoveGameClickClearsPendingAction(t *testing.T) {
 	}
 
 	payload := buildMovePayload(0, p.x, p.z)
-	if err := handleMoveGameClick(p, payload); err != nil {
+	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 

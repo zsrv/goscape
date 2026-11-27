@@ -70,7 +70,7 @@ func TestHandleInvButtonDelayed(t *testing.T) {
 	p.delayed = true
 	p.delayedUntil = 10
 
-	_ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
+	_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (not set when delayed)", p.lastItem)
@@ -84,7 +84,7 @@ func TestHandleInvButtonDelayed(t *testing.T) {
 func TestHandleInvButtonShortPayload(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 
-	_ = s.handleInvButton(p, []byte{0, 0, 0, 0}, 1)
+	_, _ = s.handleInvButton(p, []byte{0, 0, 0, 0}, 1)
 
 	if p.lastItem != -1 || p.lastSlot != -1 {
 		t.Error("state mutated on short payload")
@@ -110,7 +110,7 @@ func TestHandleInvButtonDShortPayload(t *testing.T) {
 		byte(3 >> 8), byte(3),
 		byte(5 >> 8), byte(5),
 	}
-	_ = s.handleInvButtonD(p, payload6)
+	_, _ = s.handleInvButtonD(p, payload6)
 
 	if p.lastSlot != -1 {
 		t.Error("state mutated on 6-byte payload (need 7; size gate should reject)")
@@ -137,7 +137,7 @@ func TestHandleInvButtonDModeByteParsed(t *testing.T) {
 	s.scriptProvider.Register(sf)
 
 	// mode=2 in the trailing byte; handler accepts it and runs the script
-	_ = s.handleInvButtonD(p, invButtonDPayloadWithMode(149, 3, 5, 2))
+	_, _ = s.handleInvButtonD(p, invButtonDPayloadWithMode(149, 3, 5, 2))
 
 	if p.lastSlot != 3 {
 		t.Errorf("lastSlot: got %d, want 3 (7-byte payload with mode=2 must be accepted)", p.lastSlot)
@@ -157,7 +157,7 @@ func TestHandleInvButtonNoListener(t *testing.T) {
 	p.tabs[0] = 999
 
 	// com=999 not registered as inv listener
-	_ = s.handleInvButton(p, invButtonPayload(555, 3, 999), 1)
+	_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 999), 1)
 
 	if p.lastItem != -1 {
 		t.Error("lastItem mutated despite no listener")
@@ -174,7 +174,7 @@ func TestHandleInvButtonNilInv(t *testing.T) {
 	p.tabs[0] = 149
 	delete(s.invs, 93) // break the world-inv so resolveListenerInv returns nil
 
-	_ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
+	_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
 
 	if p.lastItem != -1 {
 		t.Error("lastItem mutated despite nil inventory")
@@ -191,7 +191,7 @@ func TestHandleInvButtonItemMismatch(t *testing.T) {
 	p.tabs[0] = 149
 
 	// obj=9999 is not at slot 3 (inv has id=555)
-	_ = s.handleInvButton(p, invButtonPayload(9999, 3, 149), 1)
+	_, _ = s.handleInvButton(p, invButtonPayload(9999, 3, 149), 1)
 
 	if p.lastItem != -1 {
 		t.Error("lastItem mutated despite item mismatch")
@@ -215,7 +215,7 @@ func TestHandleInvButtonSetsStateAndRunsScript(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
+	_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 1)
 
 	if p.lastItem != 555 {
 		t.Errorf("lastItem: got %d, want 555", p.lastItem)
@@ -246,7 +246,7 @@ func TestHandleInvButtonOpVariant(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 2)
+	_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 2)
 
 	// Confirm handler reached the dispatch block (state was mutated).
 	if p.lastItem != 555 {
@@ -272,7 +272,7 @@ func TestHandleInvButtonDNoListener(t *testing.T) {
 	})
 	p.tabs[0] = 999
 
-	_ = s.handleInvButtonD(p, invButtonDPayload(999, 3, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(999, 3, 5))
 
 	if p.lastSlot != -1 {
 		t.Error("lastSlot mutated despite no listener")
@@ -288,7 +288,7 @@ func TestHandleInvButtonDNilInv(t *testing.T) {
 	p.tabs[0] = 149
 	delete(s.invs, 93)
 
-	_ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
 
 	if p.lastSlot != -1 {
 		t.Error("lastSlot mutated despite nil inventory")
@@ -306,7 +306,7 @@ func TestHandleInvButtonDSlotOOB(t *testing.T) {
 	p.tabs[0] = 149
 
 	// inv capacity=28; slot=28 is OOB
-	_ = s.handleInvButtonD(p, invButtonDPayload(149, 28, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 28, 5))
 
 	if p.lastSlot != -1 {
 		t.Error("lastSlot mutated despite OOB slot")
@@ -323,7 +323,7 @@ func TestHandleInvButtonDSourceEmpty(t *testing.T) {
 	p.tabs[0] = 149
 
 	// slot=10 has no item (only slot 3 is populated)
-	_ = s.handleInvButtonD(p, invButtonDPayload(149, 10, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 10, 5))
 
 	if p.lastSlot != -1 {
 		t.Error("lastSlot mutated despite empty source slot")
@@ -355,7 +355,7 @@ func TestHandleInvButtonDDelayedRevert(t *testing.T) {
 	p.delayedUntil = 10
 
 	received := drainConn(t, cc)
-	_ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
 	p.client.flushWrite()
 	got := <-received
 
@@ -387,7 +387,7 @@ func TestHandleInvButtonDSetsStateAndRunsScript(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
 
 	if p.lastSlot != 3 {
 		t.Errorf("lastSlot: got %d, want 3", p.lastSlot)
@@ -407,7 +407,7 @@ func TestHandleInvButtonDSetsStateAndRunsScript(t *testing.T) {
 func TestHandleInvButton_NilComponentRejects(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	// no seedComponentTypes call → registry empty for com=149
-	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 1); err != nil {
+	if _, err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 1); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
 	if p.lastItem != -1 {
@@ -428,7 +428,7 @@ func TestHandleInvButton_BlankOptionIsAccepted(t *testing.T) {
 	p.tabs[0] = 149
 
 	// op=2 → InventoryOptions[1]="" → accepted
-	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
+	if _, err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
 	if p.lastItem != 555 {
@@ -444,7 +444,7 @@ func TestHandleInvButton_NoOptionArrayRejects(t *testing.T) {
 	})
 	p.tabs[0] = 149
 
-	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
+	if _, err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
 	if p.lastItem != -1 {
@@ -460,7 +460,7 @@ func TestHandleInvButton_NotVisibleRejects(t *testing.T) {
 	})
 	// p.tabs left at default — 999 not visible
 
-	if err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 1); err != nil {
+	if _, err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 1); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
 	if p.lastItem != -1 {
@@ -486,7 +486,8 @@ func runInvButtonProtectScript(t *testing.T, op int, rootOverlay, includeRoot bo
 			p.invListenOnCom(93, comId, -1)
 		},
 		func(s *Server, p *Player) error {
-			return s.handleInvButton(p, invButtonPayload(555, 3, comId), op)
+			_, err := s.handleInvButton(p, invButtonPayload(555, 3, comId), op)
+			return err
 		},
 		&objtype.ComponentType{InventoryOptions: []string{"option1", "", "", "", ""}},
 	)
@@ -514,7 +515,7 @@ func TestHandleInvButton_NilRootSetsProtectTrue(t *testing.T) {
 
 func TestHandleInvButtonD_NilComponentRejects(t *testing.T) {
 	s, p := setupInvButtonServer(t)
-	if err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
+	if _, err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
 		t.Fatalf("handleInvButtonD: %v", err)
 	}
 	if p.lastSlot != -1 {
@@ -528,7 +529,7 @@ func TestHandleInvButtonD_NotDraggableRejects(t *testing.T) {
 		149: {RootLayer: 149, Draggable: false},
 	})
 	p.tabs[0] = 149
-	if err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
+	if _, err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
 		t.Fatalf("handleInvButtonD: %v", err)
 	}
 	if p.lastSlot != -1 {
@@ -541,7 +542,7 @@ func TestHandleInvButtonD_NotVisibleRejects(t *testing.T) {
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
 		149: {RootLayer: 999, Draggable: true},
 	})
-	if err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
+	if _, err := s.handleInvButtonD(p, invButtonDPayload(149, 3, 5)); err != nil {
 		t.Fatalf("handleInvButtonD: %v", err)
 	}
 	if p.lastSlot != -1 {
@@ -566,7 +567,8 @@ func runInvButtonDProtectScript(t *testing.T, rootOverlay, includeRoot bool) boo
 			p.invListenOnCom(93, comId, -1)
 		},
 		func(s *Server, p *Player) error {
-			return s.handleInvButtonD(p, invButtonDPayload(comId, 3, 5))
+			_, err := s.handleInvButtonD(p, invButtonDPayload(comId, 3, 5))
+			return err
 		},
 		&objtype.ComponentType{Draggable: true},
 	)

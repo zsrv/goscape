@@ -47,7 +47,7 @@ func p2Payload(slot int) []byte {
 func TestHandleOpNpc1SetsInteraction(t *testing.T) {
 	_, p, npc := makeOpNpcFixture(t)
 
-	if err := handleOpNpc1(p, p2Payload(1)); err != nil {
+	if _, err := handleOpNpc1(p, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
 
@@ -71,7 +71,7 @@ func TestHandleOpNpc1InvalidSlotSendsUnsetMapFlag(t *testing.T) {
 	p2.client.encryptor = io2.New([4]uint32{2, 3, 4, 5})
 
 	received := drainConn(t, cc2)
-	_ = handleOpNpc1(p2, p2Payload(20000)) // slot 20000 > 16383 (254 capacity)
+	_, _ = handleOpNpc1(p2, p2Payload(20000)) // slot 20000 > 16383 (254 capacity)
 	p2.client.flushWrite()
 	got := <-received
 
@@ -95,7 +95,7 @@ func TestHandleOpNpc1DeadNpcSendsUnsetMapFlag(t *testing.T) {
 	s.npcs[1].dead = true
 
 	received := drainConn(t, cc2)
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 	p2.client.flushWrite()
 	got := <-received
 
@@ -123,7 +123,7 @@ func TestHandleOpNpc1HiddenOpAccepted244(t *testing.T) {
 	p2.slot = 2
 	rsbufSeesNpc(t, s, 2, 1)
 
-	if err := handleOpNpc1(p2, p2Payload(1)); err != nil {
+	if _, err := handleOpNpc1(p2, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
 	if p2.target != nil {
@@ -145,7 +145,7 @@ func TestHandleOpNpc1EmptyOpClearsPendingAction(t *testing.T) {
 	rsbufSeesNpc(t, s, 2, 1)
 	p2.target = p2 // sentinel: clearPendingAction will nil this
 
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 
 	if p2.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -156,7 +156,7 @@ func TestHandleOpNpc1EmptyOpClearsPendingAction(t *testing.T) {
 func TestHandleOpNpc2RoutesToOp2(t *testing.T) {
 	_, p, npc := makeOpNpcFixture(t)
 
-	if err := handleOpNpc2(p, p2Payload(1)); err != nil {
+	if _, err := handleOpNpc2(p, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc2: %v", err)
 	}
 
@@ -172,7 +172,7 @@ func TestHandleOpNpc2RoutesToOp2(t *testing.T) {
 func TestHandleOpNpc3RoutesToOp3(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	if err := handleOpNpc3(p, p2Payload(1)); err != nil {
+	if _, err := handleOpNpc3(p, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc3: %v", err)
 	}
 	if p.targetOp != 3 {
@@ -189,7 +189,7 @@ func TestHandleOpNpcShortPayloadSendsUnsetMapFlag(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{5, 6, 7, 8})
 
 	received := drainConn(t, cc)
-	_ = handleOpNpc1(p, []byte{0x01}) // only 1 byte
+	_, _ = handleOpNpc1(p, []byte{0x01}) // only 1 byte
 	p.client.flushWrite()
 	got := <-received
 
@@ -217,7 +217,7 @@ func TestHandleOpNpcDelayedPlayerRejected(t *testing.T) {
 	p2.target = p2 // sentinel: if clearPendingAction is called target→nil
 
 	received := drainConn(t, cc2)
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 	p2.client.flushWrite()
 	got := <-received
 
@@ -242,7 +242,7 @@ func TestHandleOpNpc1NilNpcClearsPendingAction(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{9, 8, 7, 6})
 	p.target = p // sentinel
 
-	_ = handleOpNpc1(p, p2Payload(1))
+	_, _ = handleOpNpc1(p, p2Payload(1))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -264,7 +264,7 @@ func TestHandleOpNpc1NotVisibleClearsPendingAction(t *testing.T) {
 	s.rsbuf.AddPlayer(2) // registered but NOT subscribed to npc nid=1
 	p2.target = p2       // sentinel
 
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 
 	if p2.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -281,7 +281,7 @@ func TestHandleOpNpcNilNpcSendsUnsetMapFlag(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{9, 8, 7, 6})
 
 	received := drainConn(t, cc)
-	_ = handleOpNpc1(p, p2Payload(1))
+	_, _ = handleOpNpc1(p, p2Payload(1))
 	p.client.flushWrite()
 	got := <-received
 
@@ -311,7 +311,7 @@ func TestHandleOpNpcTSetsInteraction(t *testing.T) {
 	})
 	p.tabs[0] = 7777
 
-	if err := handleOpNpcT(p, p2x2Payload(1, 7777)); err != nil {
+	if _, err := handleOpNpcT(p, p2x2Payload(1, 7777)); err != nil {
 		t.Fatalf("handleOpNpcT: %v", err)
 	}
 
@@ -339,7 +339,7 @@ func TestHandleOpNpcTDelayedPlayerRejected(t *testing.T) {
 	s.currentTick = 0
 	p.target = p // sentinel: clearPendingAction would nil this
 
-	_ = handleOpNpcT(p, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
 	// 244: delayed player must NOT call clearPendingAction.
 	if p.target != p {
@@ -351,7 +351,7 @@ func TestHandleOpNpcTDelayedPlayerRejected(t *testing.T) {
 func TestHandleOpNpcTShortPayloadRejected(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	_ = handleOpNpcT(p, []byte{0x00, 0x01}) // only 2 bytes
+	_, _ = handleOpNpcT(p, []byte{0x00, 0x01}) // only 2 bytes
 
 	if p.target != nil {
 		t.Error("target should remain nil for short payload")
@@ -362,7 +362,7 @@ func TestHandleOpNpcTShortPayloadRejected(t *testing.T) {
 func TestHandleOpNpcTInvalidSlotRejected(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	_ = handleOpNpcT(p, p2x2Payload(20000, 7777)) // slot 20000 > len(s.npcs)
+	_, _ = handleOpNpcT(p, p2x2Payload(20000, 7777)) // slot 20000 > len(s.npcs)
 
 	if p.target != nil {
 		t.Error("target should remain nil for invalid slot")
@@ -382,7 +382,7 @@ func TestHandleOpNpcTDeadNpcRejected(t *testing.T) {
 	s.npcs[1].dead = true
 	p.target = p // sentinel
 
-	_ = handleOpNpcT(p, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -398,7 +398,7 @@ func TestHandleOpNpcTComponentClearsPendingAction(t *testing.T) {
 	// No component seeded → lookupComponent returns nil → gate rejects.
 	p.target = p // sentinel
 
-	_ = handleOpNpcT(p, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -419,7 +419,7 @@ func TestHandleOpNpcTNilNpcClearsPendingAction(t *testing.T) {
 	s.npcs[1] = nil
 	p.target = p // sentinel
 
-	_ = handleOpNpcT(p, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -464,7 +464,7 @@ func TestHandleOpNpcUSetsInteraction(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	if err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
+	if _, err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpNpcU: %v", err)
 	}
 
@@ -497,7 +497,7 @@ func TestHandleOpNpcUDelayedPlayerRejected(t *testing.T) {
 	p.lastUseItem = 42 // sentinel: must stay unchanged on rejection
 	p.target = p       // sentinel: clearPendingAction would nil this; must stay p
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	// 244: delayed player must NOT call clearPendingAction.
 	if p.target != p {
@@ -512,7 +512,7 @@ func TestHandleOpNpcUDelayedPlayerRejected(t *testing.T) {
 func TestHandleOpNpcUShortPayloadRejected(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	_ = handleOpNpcU(p, []byte{0x00, 0x01, 0x00, 0x02}) // only 4 bytes
+	_, _ = handleOpNpcU(p, []byte{0x00, 0x01, 0x00, 0x02}) // only 4 bytes
 
 	if p.target != nil {
 		t.Error("target should remain nil for short payload")
@@ -535,7 +535,7 @@ func TestHandleOpNpcUInvalidSlotRejected(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(20000, 1511, 3, 149)) // slot 20000 OOB
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(20000, 1511, 3, 149)) // slot 20000 OOB
 
 	if p.target != nil {
 		t.Error("target should remain nil for invalid slot")
@@ -561,7 +561,7 @@ func TestHandleOpNpcUDeadNpcRejected(t *testing.T) {
 	s.npcs[1].dead = true
 	p.target = p // sentinel
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -581,7 +581,7 @@ func TestHandleOpNpcUComponentInteractableClearsPendingAction(t *testing.T) {
 	p.tabs[0] = 149
 	p.target = p // sentinel
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -604,7 +604,7 @@ func TestHandleOpNpcUMissingListenerRejected(t *testing.T) {
 	// NO invListenOnCom.
 
 	p.lastUseItem = 77 // sentinel: must stay unchanged
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target != nil {
 		t.Error("target should remain nil for missing listener")
@@ -631,7 +631,7 @@ func TestHandleOpNpcUInvalidInvSlotRejected(t *testing.T) {
 
 	p.lastUseItem = 77 // sentinel: must stay unchanged
 	// useSlot=99, OOB.
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 99, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 99, 149))
 
 	if p.target != nil {
 		t.Error("target should remain nil for invalid slot")
@@ -659,7 +659,7 @@ func TestHandleOpNpcUItemMismatchRejected(t *testing.T) {
 	p.invListenOnCom(93, 149, -1)
 
 	p.lastUseItem = 77 // sentinel: must stay unchanged
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target != nil {
 		t.Error("target should remain nil for item mismatch")
@@ -693,7 +693,7 @@ func TestHandleOpNpcUHappyPathWithOtherPlayerInv(t *testing.T) {
 
 	p.invListenOnCom(93, 149, 0xDEADBEEF)
 
-	if err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
+	if _, err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpNpcU: %v", err)
 	}
 	if p.target != npc {
@@ -725,7 +725,7 @@ func TestHandleOpNpcUMembersOnFreeWorldRejected(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target != nil {
 		t.Error("target should remain nil for members-on-free rejection")
@@ -756,7 +756,7 @@ func TestHandleOpNpcUMembersOnMembersWorldAllowed(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	if err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
+	if _, err := handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpNpcU: %v", err)
 	}
 	if p.target != npc {
@@ -778,7 +778,7 @@ func TestHandleOpNpcDelayedNpcRejected(t *testing.T) {
 	s.npcs[1].delayedUntil = 999
 	s.currentTick = 0
 
-	_ = handleOpNpc1(p, p2Payload(1))
+	_, _ = handleOpNpc1(p, p2Payload(1))
 
 	if p.target != nil {
 		t.Error("target should remain nil for delayed NPC")
@@ -800,7 +800,7 @@ func TestHandleOpNpcTDelayedNpcRejected(t *testing.T) {
 	s.currentTick = 0
 	p.target = p // sentinel: clearPendingAction will nil this
 
-	_ = handleOpNpcT(p, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
 	if p.target == nil {
 		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
@@ -827,7 +827,7 @@ func TestHandleOpNpcUDelayedNpcRejected(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	_ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p.target != nil {
 		t.Error("target should remain nil for delayed NPC")
@@ -847,7 +847,7 @@ func TestHandleOpNpcNpcNotVisibleRejected(t *testing.T) {
 	s.rsbuf.AddPlayer(2) // registered but NOT subscribed to npc nid=1
 
 	received := drainConn(t, cc2)
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 	p2.client.flushWrite()
 	got := <-received
 
@@ -870,7 +870,7 @@ func TestHandleOpNpcTNpcNotVisibleRejected(t *testing.T) {
 	s.players.set(2, p2)
 	s.rsbuf.AddPlayer(2)
 
-	_ = handleOpNpcT(p2, p2x2Payload(1, 7777))
+	_, _ = handleOpNpcT(p2, p2x2Payload(1, 7777))
 
 	if p2.target != nil {
 		t.Error("target should remain nil for invisible NPC (handleOpNpcT)")
@@ -900,7 +900,7 @@ func TestHandleOpNpcUNpcNotVisibleRejected(t *testing.T) {
 	s.invs[93] = inv
 	p2.invListenOnCom(93, 149, -1)
 
-	_ = handleOpNpcU(p2, p2x4NpcUPayload(1, 1511, 3, 149))
+	_, _ = handleOpNpcU(p2, p2x4NpcUPayload(1, 1511, 3, 149))
 
 	if p2.target != nil {
 		t.Error("target should remain nil for invisible NPC (handleOpNpcU)")
@@ -911,7 +911,7 @@ func TestHandleOpNpcUNpcNotVisibleRejected(t *testing.T) {
 func TestHandleOpNpc1SetsOpcalled(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	if err := handleOpNpc1(p, p2Payload(1)); err != nil {
+	if _, err := handleOpNpc1(p, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
 
@@ -929,7 +929,7 @@ func TestHandleOpNpcRejectedDoesNotSetOpcalled(t *testing.T) {
 	p2.client.encryptor = io2.New([4]uint32{99, 98, 97, 96})
 	// p2 has no rsbuf subscription → HasNpc gate rejects
 
-	_ = handleOpNpc1(p2, p2Payload(1))
+	_, _ = handleOpNpc1(p2, p2Payload(1))
 
 	if p2.opcalled {
 		t.Error("opcalled: want false after rejection, got true")
@@ -970,7 +970,7 @@ func TestHandleOpNpcOpIndexOutOfRange(t *testing.T) {
 	rsbufSeesNpc(t, s, 1, 1)
 
 	received := drainConn(t, cc)
-	_ = handleOpNpc2(p, p2Payload(1)) // op=2 but only Op[0] exists
+	_, _ = handleOpNpc2(p, p2Payload(1)) // op=2 but only Op[0] exists
 	p.client.flushWrite()
 	got := <-received
 
@@ -996,7 +996,7 @@ func TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects(t *testing.T) {
 		p.delayedUntil = 10
 		s.currentTick = 10 // the delay ends this tick, but the flag is still set
 
-		_ = handleOpNpc1(p, p2Payload(1))
+		_, _ = handleOpNpc1(p, p2Payload(1))
 
 		if p.target != nil {
 			t.Error("click accepted on the delay-expiry tick; TS rejects while the flag is set")
@@ -1008,7 +1008,7 @@ func TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects(t *testing.T) {
 		s.npcs[1].delayedUntil = 10
 		s.currentTick = 10
 
-		_ = handleOpNpc1(p, p2Payload(1))
+		_, _ = handleOpNpc1(p, p2Payload(1))
 
 		if p.target != nil {
 			t.Error("click on a delayed npc accepted on its delay-expiry tick; TS rejects while the flag is set")
@@ -1017,7 +1017,7 @@ func TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects(t *testing.T) {
 	t.Run("not delayed", func(t *testing.T) {
 		_, p, _ := makeOpNpcFixture(t)
 
-		_ = handleOpNpc1(p, p2Payload(1))
+		_, _ = handleOpNpc1(p, p2Payload(1))
 
 		if p.target == nil {
 			t.Error("control: click on a normal npc by a normal player was rejected")

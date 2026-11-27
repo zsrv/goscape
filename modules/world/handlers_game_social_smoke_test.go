@@ -28,16 +28,16 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 
 	// Burst 1: all 4 social-list opcodes — second through fourth must be
 	// gated by socialProtect (set by the first).
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("FriendListAdd: %v", err)
 	}
-	if err := handleFriendListDel(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListDel(p, payloadG8(target)); err != nil {
 		t.Fatalf("FriendListDel: %v", err)
 	}
-	if err := handleIgnoreListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleIgnoreListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("IgnoreListAdd: %v", err)
 	}
-	if err := handleIgnoreListDel(p, payloadG8(target)); err != nil {
+	if _, err := handleIgnoreListDel(p, payloadG8(target)); err != nil {
 		t.Fatalf("IgnoreListDel: %v", err)
 	}
 	if len(rec.friends) != 1 {
@@ -45,7 +45,7 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 	}
 
 	// CHAT_SETMODE always fires (no socialProtect gate).
-	if err := handleChatSetMode(p, []byte{0, 1, 0}); err != nil {
+	if _, err := handleChatSetMode(p, []byte{0, 1, 0}); err != nil {
 		t.Fatalf("ChatSetMode: %v", err)
 	}
 	if len(rec.friends) != 2 {
@@ -53,7 +53,7 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 	}
 
 	// REPORT_ABUSE in-range fires logger and sets reportAbuseProtect.
-	if err := handleReportAbuse(p, reportAbusePayload(target, ReportAbuseOffensiveLanguage, false)); err != nil {
+	if _, err := handleReportAbuse(p, reportAbusePayload(target, ReportAbuseOffensiveLanguage, false)); err != nil {
 		t.Fatalf("ReportAbuse: %v", err)
 	}
 	if len(rec.logger) != 1 {
@@ -64,7 +64,7 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 	}
 	// Second ReportAbuse this tick is gated.
 	rec.logger = nil
-	if err := handleReportAbuse(p, reportAbusePayload(target, ReportAbuseOffensiveLanguage, false)); err != nil {
+	if _, err := handleReportAbuse(p, reportAbusePayload(target, ReportAbuseOffensiveLanguage, false)); err != nil {
 		t.Fatalf("ReportAbuse #2: %v", err)
 	}
 	if len(rec.logger) != 0 {
@@ -82,7 +82,7 @@ func TestNAI72AllSixOpcodesDispatch(t *testing.T) {
 
 	// Burst 2: post-reset, social handlers fire again.
 	rec.friends = nil
-	if err := handleFriendListAdd(p, payloadG8(target)); err != nil {
+	if _, err := handleFriendListAdd(p, payloadG8(target)); err != nil {
 		t.Fatalf("FriendListAdd post-reset: %v", err)
 	}
 	if len(rec.friends) != 1 {

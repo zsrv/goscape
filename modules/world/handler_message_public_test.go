@@ -85,7 +85,7 @@ func TestHandleMessagePublic_EmitsPublicChatEvent(t *testing.T) {
 	p.level, p.x, p.z = 0, 3210, 3210
 
 	payload := packPublicChatPayload(0, 0, "hi")
-	if err := handleMessagePublic(p, payload); err != nil {
+	if _, err := handleMessagePublic(p, payload); err != nil {
 		t.Fatalf("handleMessagePublic: %v", err)
 	}
 
@@ -122,7 +122,7 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 		p, cap := commonMessagePublicSetup(t)
 		p.level, p.x, p.z = 0, 3200, 3200
 		payload := packPublicChatPayload(0, 0, "hello")
-		if err := handleMessagePublic(p, payload); err != nil {
+		if _, err := handleMessagePublic(p, payload); err != nil {
 			t.Fatalf("handleMessagePublic: %v", err)
 		}
 		envs := cap.publicChats()
@@ -141,7 +141,7 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 		p, cap := commonMessagePublicSetup(t)
 		p.session = ""
 		payload := packPublicChatPayload(0, 0, "hi")
-		if err := handleMessagePublic(p, payload); err != nil {
+		if _, err := handleMessagePublic(p, payload); err != nil {
 			t.Fatalf("handleMessagePublic: %v", err)
 		}
 		envs := cap.publicChats()
@@ -162,7 +162,7 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 		p, cap := commonMessagePublicSetup(t)
 		p.session = "headless"
 		payload := packPublicChatPayload(0, 0, "hi")
-		if err := handleMessagePublic(p, payload); err != nil {
+		if _, err := handleMessagePublic(p, payload); err != nil {
 			t.Fatalf("handleMessagePublic: %v", err)
 		}
 		if got := len(cap.publicChats()); got != 1 {
@@ -195,7 +195,7 @@ func TestHandleMessagePublic_AppliesWordEncFilterToChatBytes(t *testing.T) {
 
 	// Wire layout: byte 0 = color (0), byte 1 = effect (0), then packed bytes.
 	payload := append([]byte{0, 0}, packed...)
-	if err := handleMessagePublic(p, payload); err != nil {
+	if _, err := handleMessagePublic(p, payload); err != nil {
 		t.Fatalf("handleMessagePublic: %v", err)
 	}
 

@@ -66,7 +66,7 @@ func p2x3Payload(x, z, locId int) []byte {
 func TestHandleOpLoc1SetsInteraction(t *testing.T) {
 	_, p, loc, _ := makeOpLocFixture(t)
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -96,7 +96,7 @@ func TestHandleOpLocDelayedPlayerRejected(t *testing.T) {
 	s.currentTick = 0
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 
@@ -113,7 +113,7 @@ func TestHandleOpLocShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, []byte{0x01, 0x02, 0x03}) // only 3 bytes
+	_, _ = handleOpLoc1(p, []byte{0x01, 0x02, 0x03}) // only 3 bytes
 	p.client.flushWrite()
 	got := <-received
 
@@ -130,7 +130,7 @@ func TestHandleOpLocOutOfViewportRejected(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t) // origin = (100, 100)
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(250, 100, 42)) // dx = 150 > 52
+	_, _ = handleOpLoc1(p, p2x3Payload(250, 100, 42)) // dx = 150 > 52
 	p.client.flushWrite()
 	got := <-received
 
@@ -153,7 +153,7 @@ func TestHandleOpLocCoordValidationBoundary(t *testing.T) {
 	zn.Locs = append(zn.Locs, boundaryLoc)
 	boundaryLoc.IsActive = true // see :44 for rationale (Server.GetLoc isActive filter).
 
-	if err := handleOpLoc1(p, p2x3Payload(152, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(152, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1 at boundary: %v", err)
 	}
 	if p.target != boundaryLoc {
@@ -163,7 +163,7 @@ func TestHandleOpLocCoordValidationBoundary(t *testing.T) {
 	// Reset and try dx = 53 → reject.
 	p.ClearInteraction()
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(153, 100, 42))
+	_, _ = handleOpLoc1(p, p2x3Payload(153, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 	if len(got) == 0 {
@@ -179,7 +179,7 @@ func TestHandleOpLocMissingLocRejected(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 999)) // wrong locId
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 999)) // wrong locId
 	p.client.flushWrite()
 	got := <-received
 
@@ -206,7 +206,7 @@ func TestHandleOpLocMissingLocTypeRejected(t *testing.T) {
 	missingTypeLoc.IsActive = true
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 77))
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 77))
 	p.client.flushWrite()
 	got := <-received
 
@@ -222,7 +222,7 @@ func TestHandleOpLocMissingLocTypeRejected(t *testing.T) {
 func TestHandleOpLocAllFiveOpsRouteIndependently(t *testing.T) {
 	type opCase struct {
 		op   int
-		fn   func(*Player, []byte) error
+		fn   gameHandler
 		name string
 	}
 	cases := []opCase{
@@ -235,7 +235,7 @@ func TestHandleOpLocAllFiveOpsRouteIndependently(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, p, _, _ := makeOpLocFixture(t)
-			if err := c.fn(p, p2x3Payload(100, 100, 42)); err != nil {
+			if _, err := c.fn(p, p2x3Payload(100, 100, 42)); err != nil {
 				t.Fatalf("%s: %v", c.name, err)
 			}
 			if p.targetOp != c.op {
@@ -254,7 +254,7 @@ func TestHandleOpLocRejectsEmptyOpSlot(t *testing.T) {
 	s.locTypes.Configs[42].Op[0] = ""
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 
@@ -275,7 +275,7 @@ func TestHandleOpLocRejectsHiddenOpSlot(t *testing.T) {
 	s, p, _, _ := makeOpLocFixture(t)
 	s.locTypes.Configs[42].Op[0] = "hidden"
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 	if p.target != nil {
@@ -293,7 +293,7 @@ func TestHandleOpLocViewportClearsPendingAction(t *testing.T) {
 	p.targetOp = 7                     // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(250, 100, 42)) // dx = 150 > 52
+	_, _ = handleOpLoc1(p, p2x3Payload(250, 100, 42)) // dx = 150 > 52
 	p.client.flushWrite()
 	got := <-received
 
@@ -312,7 +312,7 @@ func TestHandleOpLocGetLocClearsPendingAction(t *testing.T) {
 	p.targetOp = 7 // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 999)) // unknown locId
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 999)) // unknown locId
 	p.client.flushWrite()
 	got := <-received
 
@@ -332,7 +332,7 @@ func TestHandleOpLocOpGateClearsPendingAction(t *testing.T) {
 	p.targetOp = 7                    // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
 	p.client.flushWrite()
 	got := <-received
 
@@ -351,7 +351,7 @@ func TestHandleOpLocAcceptsPopulatedOpSlot(t *testing.T) {
 	s, p, loc, _ := makeOpLocFixture(t)
 	s.locTypes.Configs[42].Op[0] = "Chop"
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -386,7 +386,7 @@ func TestHandleOpLocTSetsInteraction(t *testing.T) {
 	})
 	p.tabs[0] = 7777
 
-	if err := handleOpLocT(p, p2x4Payload(100, 100, 42, 7777)); err != nil {
+	if _, err := handleOpLocT(p, p2x4Payload(100, 100, 42, 7777)); err != nil {
 		t.Fatalf("handleOpLocT: %v", err)
 	}
 
@@ -416,7 +416,7 @@ func TestHandleOpLocTDelayedPlayerRejected(t *testing.T) {
 	s.currentTick = 0
 
 	received := drainConn(t, cc)
-	_ = handleOpLocT(p, p2x4Payload(100, 100, 42, 7777))
+	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 42, 7777))
 	p.client.flushWrite()
 	got := <-received
 
@@ -433,7 +433,7 @@ func TestHandleOpLocTShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpLocT(p, []byte{0x00, 0x64, 0x00, 0x64}) // only 4 bytes
+	_, _ = handleOpLocT(p, []byte{0x00, 0x64, 0x00, 0x64}) // only 4 bytes
 	p.client.flushWrite()
 	got := <-received
 
@@ -453,7 +453,7 @@ func TestHandleOpLocTComponentClearsPendingAction(t *testing.T) {
 	p.targetOp = 7 // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLocT(p, p2x4Payload(100, 100, 42, 7777))
+	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 42, 7777))
 	p.client.flushWrite()
 	got := <-received
 
@@ -479,7 +479,7 @@ func TestHandleOpLocTOutOfViewportRejected(t *testing.T) {
 
 	// origin is (100, 100); dx = 250-100 = 150 > 52.
 	received := drainConn(t, cc)
-	_ = handleOpLocT(p, p2x4Payload(250, 100, 42, 7777))
+	_, _ = handleOpLocT(p, p2x4Payload(250, 100, 42, 7777))
 	p.client.flushWrite()
 	got := <-received
 
@@ -510,7 +510,7 @@ func TestHandleOpLocTMissingLocRejected(t *testing.T) {
 
 	received := drainConn(t, cc)
 	// locId 999 is not registered in the fixture zone.
-	_ = handleOpLocT(p, p2x4Payload(100, 100, 999, 7777))
+	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 999, 7777))
 	p.client.flushWrite()
 	// 2e3bcf43: missing loc writes UnsetMapFlag like the rest of the
 	// family (TS OpLocTHandler.ts:42-47); the 244-era
@@ -553,7 +553,7 @@ func TestHandleOpLocTMissingLocTypeRejected(t *testing.T) {
 	extraLoc.IsActive = true
 
 	// 244: no locType check — handler must set interaction normally.
-	if err := handleOpLocT(p, p2x4Payload(100, 100, 77, 7777)); err != nil {
+	if _, err := handleOpLocT(p, p2x4Payload(100, 100, 77, 7777)); err != nil {
 		t.Fatalf("handleOpLocT: %v", err)
 	}
 	if p.target != extraLoc {
@@ -601,7 +601,7 @@ func TestHandleOpLocUSetsInteraction(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	if err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
+	if _, err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpLocU: %v", err)
 	}
 
@@ -637,7 +637,7 @@ func TestHandleOpLocUDelayedPlayerRejected(t *testing.T) {
 	p.lastUseItem = 42 // sentinel: must stay unchanged
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -657,7 +657,7 @@ func TestHandleOpLocUShortPayloadRejected(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, []byte{0x00, 0x64, 0x00, 0x64, 0x00, 0x2a, 0x05, 0xe7}) // 8 bytes
+	_, _ = handleOpLocU(p, []byte{0x00, 0x64, 0x00, 0x64, 0x00, 0x2a, 0x05, 0xe7}) // 8 bytes
 	p.client.flushWrite()
 	got := <-received
 
@@ -678,7 +678,7 @@ func TestHandleOpLocUComponentClearsPendingAction(t *testing.T) {
 	p.targetOp = 7 // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -704,7 +704,7 @@ func TestHandleOpLocUOutOfViewportRejected(t *testing.T) {
 
 	// origin (100,100); dx = 250-100 = 150 > 52.
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(250, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(250, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -740,7 +740,7 @@ func TestHandleOpLocUMissingLocRejected(t *testing.T) {
 
 	received := drainConn(t, cc)
 	// locId 999 is not registered in fixture zone.
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 999, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 999, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -783,7 +783,7 @@ func TestHandleOpLocUMissingLocTypeRejected(t *testing.T) {
 	extraLoc.IsActive = true
 
 	// 244: no locType check — handler must set interaction normally.
-	if err := handleOpLocU(p, p2x6Payload(100, 100, 77, 1511, 3, 149)); err != nil {
+	if _, err := handleOpLocU(p, p2x6Payload(100, 100, 77, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpLocU: %v", err)
 	}
 	if p.target != extraLoc {
@@ -808,7 +808,7 @@ func TestHandleOpLocClearsExistingInteraction(t *testing.T) {
 		t.Fatal("setup: pre-existing target should be npc")
 	}
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -832,7 +832,7 @@ func TestHandleOpLocUListenerClearsPendingAction(t *testing.T) {
 	p.targetOp = 7 // stale pending action sentinel
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -864,7 +864,7 @@ func TestHandleOpLocUMissingListenerRejected(t *testing.T) {
 
 	p.lastUseItem = 77 // sentinel: must stay unchanged
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -898,7 +898,7 @@ func TestHandleOpLocUInvalidSlotRejected(t *testing.T) {
 	p.lastUseItem = 77 // sentinel: must stay unchanged
 	received := drainConn(t, cc)
 	// useSlot = 99, OOB for a capacity-28 inv.
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 99, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 99, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -932,7 +932,7 @@ func TestHandleOpLocUItemMismatchRejected(t *testing.T) {
 
 	p.lastUseItem = 77 // sentinel: must stay unchanged
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)) // claims 1511
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)) // claims 1511
 	p.client.flushWrite()
 	got := <-received
 
@@ -975,7 +975,7 @@ func TestHandleOpLocUHappyPathWithOtherPlayerInv(t *testing.T) {
 	// Register listener pointing at other's uid (not slot) for inv type 93.
 	p.invListenOnCom(93, 149, 0xDEADBEEF)
 
-	if err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
+	if _, err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpLocU: %v", err)
 	}
 	if p.target != loc {
@@ -1008,7 +1008,7 @@ func TestHandleOpLocUMembersOnFreeWorldRejected(t *testing.T) {
 	p.invListenOnCom(93, 149, -1)
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -1052,7 +1052,7 @@ func TestHandleOpLocUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	p.target = loc
 
 	received := drainConn(t, cc)
-	_ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
 	got := <-received
 
@@ -1073,7 +1073,7 @@ func TestHandleOpLocUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 func TestHandleOpLoc1SetsOpcalled(t *testing.T) {
 	_, p, _, _ := makeOpLocFixture(t)
 
-	if err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
 		t.Fatalf("handleOpLoc1: %v", err)
 	}
 
@@ -1106,7 +1106,7 @@ func TestHandleOpLocUMembersOnMembersWorldAllowed(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	if err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
+	if _, err := handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149)); err != nil {
 		t.Fatalf("handleOpLocU: %v", err)
 	}
 	if p.target != loc {

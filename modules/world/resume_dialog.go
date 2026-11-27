@@ -29,30 +29,30 @@ import (
 // calls if_setresumebuttons, so resumeButtons is empty when "Click here
 // to continue" fires. A resumeButtons match-gate would deadlock chat
 // dialogs — confirmed at NAI-75 smoke. Match TS exactly.
-func (s *Server) handleResumePauseButton(p *Player, buf *packet.Packet) error {
+func (s *Server) handleResumePauseButton(p *Player, buf *packet.Packet) (bool, error) {
 	_ = buf.G2() // consume the 2-byte com echo; payload value is ignored
 
 	if p.activeScript == nil || p.activeScript.Execution != script.PauseButton {
-		return nil
+		return false, nil
 	}
 	p.activeScript.Execution = script.Running
 	s.resumeOrFinish(p.activeScript, p)
-	return nil
+	return true, nil
 }
 
 // handleResumeCountDialog handles client opcode 190 (RESUME_P_COUNTDIALOG).
 // Body: i32 count (signed). The count is stored as state.LastInt so the
 // next LAST_INT opcode can read it, then execution resumes (S5m: matches
 // TS semantics where RESUME_P_COUNTDIALOG writes state.lastInt).
-func (s *Server) handleResumeCountDialog(p *Player, buf *packet.Packet) error {
+func (s *Server) handleResumeCountDialog(p *Player, buf *packet.Packet) (bool, error) {
 	count := int32(buf.G4())
 
 	if p.activeScript == nil || p.activeScript.Execution != script.CountDialog {
-		return nil
+		return false, nil
 	}
 
 	p.activeScript.LastInt = int(count)
 	p.activeScript.Execution = script.Running
 	s.resumeOrFinish(p.activeScript, p)
-	return nil
+	return true, nil
 }
