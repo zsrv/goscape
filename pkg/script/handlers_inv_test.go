@@ -3207,7 +3207,7 @@ func TestInvAllStockInvalidType(t *testing.T) {
 // can be called with already-typed args, bypassing the PopInt-driven
 // handleInvAdd wrapper. Mirrors the same validation chain + Inventory.Add
 // path that handleInvAdd takes; this test focuses on the direct-call
-// happy path so OBJ_TAKEITEM (NAI-153 T4) can rely on the shared impl.
+// happy path.
 func TestPerformInvAdd_DirectCall(t *testing.T) {
 	s := newTestState(minimalScript(OpReturn))
 	s.Self = &mockPlayer{uidValue: 54321, hash64Value: 12345}
@@ -3226,7 +3226,7 @@ func TestPerformInvAdd_DirectCall(t *testing.T) {
 	inv := inventory.New(93, 28, inventory.StackNormal)
 	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{93: inv}}
 
-	if err := performInvAdd(s, 93, 558, 1, false, "TEST"); err != nil {
+	if err := performInvAdd(s, 93, 558, 1, "TEST"); err != nil {
 		t.Fatalf("performInvAdd returned error: %v", err)
 	}
 
