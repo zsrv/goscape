@@ -97,23 +97,29 @@ func PackConfigs(srcDir, outDir string, verify Verify) error {
 }
 
 func packConfigsCore(srcDir, outDir string, reg *Registry) error {
+	// TS order (PackAll.ts:26-28, config/PackShared.ts:261-310 @e1dea19f):
+	// revalidatePack first — every config family's pack index is validated,
+	// new names are given ids and the index is saved — then, inside
+	// packConfigs, loadConstants and the var-name check. So a missing pack
+	// id is reported ahead of a duplicate constant, and a var name added in
+	// this very pack is already in its index when the names are compared.
+	//
+	// Validate every config family's pack index before anything packs — a
+	// fresh Content clone ships none of the server-only ones, the families
+	// reference each other across a fixed order, and TS reports a pack-id
+	// problem ahead of any checksum. See generateConfigPackIndexes.
+	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
+		return err
+	}
+
 	constants, err := LoadConstants(srcDir)
 	if err != nil {
 		return err
 	}
 
-	// Construct all three var-domain PackFiles up-front for the
-	// cross-domain uniqueness check across all three name maps.
-	if _, err := reg.EnsureVarp(); err != nil {
-		return err
-	}
-	if _, err := reg.EnsureVarn(); err != nil {
-		return err
-	}
-	if _, err := reg.EnsureVars(); err != nil {
-		return err
-	}
-
+	// "var domains are global, so we need to check for conflicts"
+	// (config/PackShared.ts:291-310; varp → varn → vars — there is no
+	// varbit domain at this pin).
 	if err := checkVarNameUniqueness(reg.Varp, reg.Varn, reg.Vars); err != nil {
 		return err
 	}
@@ -142,14 +148,6 @@ func packConfigsCore(srcDir, outDir string, reg *Registry) error {
 		}
 		lk = newLk
 		return nil
-	}
-
-	// Validate every config family's pack index before anything packs — a
-	// fresh Content clone ships none of the server-only ones, the families
-	// reference each other across a fixed order, and TS reports a pack-id
-	// problem ahead of any checksum. See generateConfigPackIndexes.
-	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
-		return err
 	}
 
 	// .param — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
@@ -503,15 +501,19 @@ func packConfigsCore(srcDir, outDir string, reg *Registry) error {
 	return clientJag.Save(filepath.Join(clientOut, "config"))
 }
 
-// checkVarNameUniqueness rejects when any debugname appears in more
-// than one of the supplied PackFiles. Sparse slots (empty name) are
-// ignored. Error message names the duplicated identifier and the
-// pack-type ("varp", "varn", "vars") of the first declaration.
+// checkVarNameUniqueness is the var-domain conflict check of TS packConfigs
+// (tools/pack/config/PackShared.ts:291-310 @e1dea19f): one Set of names
+// filled from VarpPack.names, VarnPack.names and VarsPack.names in that
+// order, throwing on the first name already in it.
 //
-// First introduced in NAI-193 once varp landed as the third and final
-// of the var-name trio, enabling the full cross-domain name check.
+// Each pack contributes its `names` — a Set — so a name listed under two ids
+// of the SAME pack is one entry and no conflict; only a name shared between
+// two packs is. The error is TS's text (lower-cased, as elsewhere in this
+// package), with the two domains added.
 //
-// TS source: tools/pack/config/PackShared.ts:292-310.
+// Names are visited in ascending id order. TS visits them in the order the
+// pack file lists them, which is the same for any index the packer has
+// saved (PackFile.save sorts by id).
 func checkVarNameUniqueness(pfs ...*PackFile) error {
 	seen := map[string]string{} // name → pack type that first declared it
 	for _, pf := range pfs {
@@ -521,7 +523,10 @@ func checkVarNameUniqueness(pfs ...*PackFile) error {
 				continue
 			}
 			if prior, dup := seen[name]; dup {
-				return fmt.Errorf("non-unique var name %q (declared in %s and again in %s)", name, prior, pf.Type)
+				if prior == pf.Type {
+					continue // the same pack's Set already holds it
+				}
+				return fmt.Errorf("non-unique var name found: %s (declared in %s and again in %s)", name, prior, pf.Type)
 			}
 			seen[name] = pf.Type
 		}
