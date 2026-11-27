@@ -2332,7 +2332,7 @@ func stageDebugprocSuspendScript(t *testing.T, s *Server, name string, paramType
 func TestMarshalDebugprocArgs_String_Hit(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeString)})
-	intArgs, stringArgs := s.marshalDebugprocArgs(sf, "hello", "~test hello")
+	intArgs, stringArgs := s.marshalDebugprocArgs(sf, cheatArgs("hello"), "~test hello")
 	if len(intArgs) != 0 {
 		t.Errorf("intArgs len = %d, want 0", len(intArgs))
 	}
@@ -2344,7 +2344,7 @@ func TestMarshalDebugprocArgs_String_Hit(t *testing.T) {
 func TestMarshalDebugprocArgs_String_Missing(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeString)})
-	_, stringArgs := s.marshalDebugprocArgs(sf, "", "~test")
+	_, stringArgs := s.marshalDebugprocArgs(sf, cheatArgs(""), "~test")
 	if len(stringArgs) != 1 || stringArgs[0] != "" {
 		t.Errorf("missing-arg stringArgs = %+v, want [\"\"]", stringArgs)
 	}
@@ -2353,7 +2353,7 @@ func TestMarshalDebugprocArgs_String_Missing(t *testing.T) {
 func TestMarshalDebugprocArgs_Int_Hit(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeInt)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "42", "~test 42")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("42"), "~test 42")
 	if len(intArgs) != 1 || intArgs[0] != 42 {
 		t.Errorf("intArgs = %+v, want [42]", intArgs)
 	}
@@ -2362,7 +2362,7 @@ func TestMarshalDebugprocArgs_Int_Hit(t *testing.T) {
 func TestMarshalDebugprocArgs_Int_NonNumeric(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeInt)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "banana", "~test banana")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("banana"), "~test banana")
 	if len(intArgs) != 1 || intArgs[0] != 0 {
 		t.Errorf("non-numeric intArgs = %+v, want [0]", intArgs)
 	}
@@ -2371,7 +2371,7 @@ func TestMarshalDebugprocArgs_Int_NonNumeric(t *testing.T) {
 func TestMarshalDebugprocArgs_Int_Missing(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeInt)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "", "~test")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs(""), "~test")
 	if len(intArgs) != 1 || intArgs[0] != 0 {
 		t.Errorf("missing intArgs = %+v, want [0]", intArgs)
 	}
@@ -2384,7 +2384,7 @@ func TestMarshalDebugprocArgs_Obj_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"knife": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeObj)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "knife", "~test knife")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("knife"), "~test knife")
 	if len(intArgs) != 1 || intArgs[0] != 946 {
 		t.Errorf("Obj_Hit intArgs = %+v, want [946]", intArgs)
 	}
@@ -2397,7 +2397,7 @@ func TestMarshalDebugprocArgs_Obj_Miss(t *testing.T) {
 		ConfigNames: map[string]int{},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeObj)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "unknown", "~test unknown")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("unknown"), "~test unknown")
 	if len(intArgs) != 1 || intArgs[0] != -1 {
 		t.Errorf("Obj_Miss intArgs = %+v, want [-1]", intArgs)
 	}
@@ -2410,7 +2410,7 @@ func TestMarshalDebugprocArgs_Namedobj_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"knife": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeNamedObj)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "knife", "~test knife")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("knife"), "~test knife")
 	if len(intArgs) != 1 || intArgs[0] != 7 {
 		t.Errorf("Namedobj_Hit intArgs = %+v, want [7]", intArgs)
 	}
@@ -2423,7 +2423,7 @@ func TestMarshalDebugprocArgs_Npc_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"man": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeNPC)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "man", "~test man")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("man"), "~test man")
 	if len(intArgs) != 1 || intArgs[0] != 11 {
 		t.Errorf("Npc_Hit intArgs = %+v, want [11]", intArgs)
 	}
@@ -2436,7 +2436,7 @@ func TestMarshalDebugprocArgs_Loc_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"table_basic": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeLoc)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "table_basic", "~test table_basic")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("table_basic"), "~test table_basic")
 	if len(intArgs) != 1 || intArgs[0] != 33 {
 		t.Errorf("Loc_Hit intArgs = %+v, want [33]", intArgs)
 	}
@@ -2449,7 +2449,7 @@ func TestMarshalDebugprocArgs_Seq_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"human_walk": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeSeq)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "human_walk", "~test human_walk")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("human_walk"), "~test human_walk")
 	if len(intArgs) != 1 || intArgs[0] != 13 {
 		t.Errorf("Seq_Hit intArgs = %+v, want [13]", intArgs)
 	}
@@ -2458,7 +2458,7 @@ func TestMarshalDebugprocArgs_Seq_Hit(t *testing.T) {
 func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeStat)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "attack", "~test attack")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("attack"), "~test attack")
 	if len(intArgs) != 1 || intArgs[0] != objtype.PlayerStatAttack {
 		t.Errorf("Stat_Hit intArgs = %+v, want [%d]", intArgs, objtype.PlayerStatAttack)
 	}
@@ -2467,7 +2467,7 @@ func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 func TestMarshalDebugprocArgs_Stat_Miss(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeStat)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "unknown", "~test unknown")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("unknown"), "~test unknown")
 	if len(intArgs) != 1 || intArgs[0] != -1 {
 		t.Errorf("Stat_Miss intArgs = %+v, want [-1]", intArgs)
 	}
@@ -2480,7 +2480,7 @@ func TestMarshalDebugprocArgs_Inv_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"inv": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeInv)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "inv", "~test inv")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("inv"), "~test inv")
 	if len(intArgs) != 1 || intArgs[0] != 93 {
 		t.Errorf("Inv_Hit intArgs = %+v, want [93]", intArgs)
 	}
@@ -2493,7 +2493,7 @@ func TestMarshalDebugprocArgs_Interface_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"welcome_screen": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeInterface)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "welcome_screen", "~test welcome_screen")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("welcome_screen"), "~test welcome_screen")
 	if len(intArgs) != 1 || intArgs[0] != 137 {
 		t.Errorf("Interface_Hit intArgs = %+v, want [137]", intArgs)
 	}
@@ -2506,7 +2506,7 @@ func TestMarshalDebugprocArgs_Spotanim_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"air_strike": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeSpotanim)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "air_strike", "~test air_strike")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("air_strike"), "~test air_strike")
 	if len(intArgs) != 1 || intArgs[0] != 70 {
 		t.Errorf("Spotanim_Hit intArgs = %+v, want [70]", intArgs)
 	}
@@ -2519,7 +2519,7 @@ func TestMarshalDebugprocArgs_Idkit_Hit(t *testing.T) {
 		ConfigNames: map[string]int{"arms": 0},
 	}
 	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeIdkit)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "arms", "~test arms")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("arms"), "~test arms")
 	if len(intArgs) != 1 || intArgs[0] != 256 {
 		t.Errorf("Idkit_Hit intArgs = %+v, want [256]", intArgs)
 	}
@@ -2536,7 +2536,7 @@ func TestMarshalDebugprocArgs_MultipleArgsMixed(t *testing.T) {
 		byte(objtype.ScriptVarTypeInt),
 		byte(objtype.ScriptVarTypeObj),
 	})
-	intArgs, stringArgs := s.marshalDebugprocArgs(sf, "hello 42 knife", "~mix hello 42 knife")
+	intArgs, stringArgs := s.marshalDebugprocArgs(sf, cheatArgs("hello 42 knife"), "~mix hello 42 knife")
 	if len(stringArgs) != 1 || stringArgs[0] != "hello" {
 		t.Errorf("stringArgs = %+v, want [\"hello\"]", stringArgs)
 	}
@@ -2548,7 +2548,7 @@ func TestMarshalDebugprocArgs_MultipleArgsMixed(t *testing.T) {
 func TestMarshalDebugprocArgs_EmptyParamTypes(t *testing.T) {
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "noargs", []byte{})
-	intArgs, stringArgs := s.marshalDebugprocArgs(sf, "ignored", "~noargs ignored")
+	intArgs, stringArgs := s.marshalDebugprocArgs(sf, cheatArgs("ignored"), "~noargs ignored")
 	if len(intArgs) != 0 {
 		t.Errorf("intArgs = %+v, want []", intArgs)
 	}
@@ -2572,7 +2572,7 @@ func TestMarshalDebugprocArgs_Coord_OneToken(t *testing.T) {
 	// x=(0<<6)+50=50, z=(50<<6)+32=3232 → PackCoord(-1,50,3232).
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "coord_0_50_50_32_32", []byte{byte(objtype.ScriptVarTypeCoord)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "", "~coord_0_50_50_32_32")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs(""), "~coord_0_50_50_32_32")
 	wantLevel := -1
 	wantX, wantZ := 50, (50<<6)+32
 	want := coordgrid.PackCoord(wantLevel, wantX, wantZ)
@@ -2595,7 +2595,7 @@ func TestMarshalDebugprocArgs_Coord_TwoToken(t *testing.T) {
 	// x=(0<<6)+50=50, z=(50<<6)+32=3232 → PackCoord(-1,50,3232).
 	s := newTestServer(t)
 	sf := stageDebugprocScript(t, s, "setpos", []byte{byte(objtype.ScriptVarTypeCoord)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, "coord_0_50_50_32_32", "~setpos coord_0_50_50_32_32")
+	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("coord_0_50_50_32_32"), "~setpos coord_0_50_50_32_32")
 	wantLevel := -1
 	wantX, wantZ := 50, (50<<6)+32
 	want := coordgrid.PackCoord(wantLevel, wantX, wantZ)
