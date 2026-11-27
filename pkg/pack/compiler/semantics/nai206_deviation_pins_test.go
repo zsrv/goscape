@@ -38,7 +38,6 @@ func TestNAI206_DeviationPins(t *testing.T) {
 		{"NAI-206-D-CLIENTSCRIPT-NO-PANIC", "type_checking_expr.go"},
 		{"NAI-206-D-CONST-PARSE-LOC", "type_checking_expr.go"},
 		{"NAI-206-D-ARITH-RIGHT-NODE", "type_checking_expr.go"},
-		{"NAI-206-D-BOOL-HINT-FIELD", "type_checking_expr.go"},
 		{"NAI-206-D-TUPLE-SINGLE-SCALAR", "type_checking_test.go"},
 	}
 	for _, c := range tests {
