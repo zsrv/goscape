@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -116,7 +117,7 @@ func (b *BinaryScriptWriter) WritePushConstantSymbol(sym symbol.Symbol) {
 			if !hasCode || code == "" {
 				panic(fmt.Sprintf("BinaryScriptWriter: MetaType.Type inner %v has no char code", inner))
 			}
-			id = int32(code[0])
+			id = typeCharCode(code)
 		} else {
 			id = int32(b.IdProvider.Get(sym))
 		}
@@ -217,7 +218,7 @@ func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
 	if !hasCode || code == "" {
 		panic(fmt.Sprintf("BinaryScriptWriter: ArrayType inner %v has no char code", arr.Inner()))
 	}
-	operand := int32((id << 16) | int(code[0]))
+	operand := int32(id<<16) | typeCharCode(code)
 	b.ctx.Instruction(writer.OpDefineArray, operand)
 }
 
@@ -457,4 +458,19 @@ func (b *BinaryScriptWriter) resolveSubjectId(subject symbol.Symbol) int32 {
 		}
 	}
 	return int32(b.IdProvider.Get(subject))
+}
+
+// typeCharCode is the number a type's one-character code is written as: the
+// character's code point, as the pinned compiler's `code.code` (Kotlin Char to
+// Int; `charCodeAt(0)` in the later TypeScript compilers). Eight codes are
+// outside ASCII — mapelement 'µ', hitmark '×', dbrow 'Ð', movespeed 'Ý',
+// dbtable 'Ø', stringvector '¸', mesanim 'Á', verifyobj '®' (and long 'Ï') —
+// and a Go string holds those as two UTF-8 bytes: goscape took code[0], the
+// lead byte, and wrote 194 or 195 for every one of them. RUN (the jar,
+// testdata/vectors245.2 t-<type>-arr): `def_dbrow $a(5);` defines array 0 with
+// operand 208, `def_mesanim $a(5);` 193, `def_mapelement $a(5);` 181; goscape
+// wrote 195, 195, 194.
+func typeCharCode(code string) int32 {
+	r, _ := utf8.DecodeRuneInString(code)
+	return int32(r)
 }

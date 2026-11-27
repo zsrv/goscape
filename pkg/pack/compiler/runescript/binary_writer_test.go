@@ -139,6 +139,44 @@ func TestWriteDefineArray(t *testing.T) {
 	}
 }
 
+// TestWriteDefineArray_CodeOutsideASCII: a type's one-character code is
+// written as its code point, also when the character is outside ASCII and a Go
+// string holds it as two bytes. The operands were RUN through the pinned jar:
+// `def_<type> $a(5);` in a proc with no other local (testdata/vectors245.2
+// t-<type>-arr) — define_array's operand is (local << 16) | code.
+func TestWriteDefineArray_CodeOutsideASCII(t *testing.T) {
+	for _, tc := range []struct {
+		inner typ.Type
+		want  byte
+	}{
+		{typ.ScriptVarMapElement, 181},
+		{typ.ScriptVarHitmark, 215},
+		{typ.ScriptVarDbRow, 208},
+		{typ.ScriptVarMoveSpeed, 221},
+		{typ.ScriptVarDbTable, 216},
+		{typ.ScriptVarStringVector, 184},
+		{typ.ScriptVarMesAnim, 193},
+		{typ.ScriptVarVerifyObject, 174},
+		{typ.ScriptVarNpc, 'n'},
+	} {
+		arr, _ := typ.NewArrayType(tc.inner)
+		local := &symbol.LocalVariableSymbol{Name: "$a", Type: arr}
+		b := codegen.NewBlock(&codegen.Label{Name: "e"})
+		b.Add(codegen.Instruction{Opcode: codegen.DefineArray, Operand: local})
+		s := minimalScript(t, "x", b)
+		s.Locals.All = []*symbol.LocalVariableSymbol{local}
+
+		out := &recOutput{}
+		w := runescript.NewBinaryScriptWriter(stubIdProvider{}, out)
+		w.Write(s)
+		off := len(s.FullName) + 1 + len(s.SourceName) + 1 + 4 + 1 + 2
+		want := []byte{0x00, 0x2C, 0x00, 0x00, 0x00, tc.want}
+		if !bytes.Equal(out.data[off:off+len(want)], want) {
+			t.Errorf("%s array: got %x, want %x", tc.inner.Representation(), out.data[off:off+len(want)], want)
+		}
+	}
+}
+
 // TestWriteBranch pins the `jumpLocation - curIndex - 1` arithmetic.
 func TestWriteBranch(t *testing.T) {
 	la := &codegen.Label{Name: "a"}
