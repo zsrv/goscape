@@ -26,6 +26,21 @@ func TestLoadOrderMissing(t *testing.T) {
 	}
 }
 
+// TestLoadPack_NameEndsAtSecondEquals: TS loadPack destructures
+// `const [id, name] = x.split('=')` (NameMap.ts:26), so "1=b=c" is "b".
+// By reading: at this pin one unpack tool calls loadPack
+// (tools/unpack/sound/PrintOrderDirectory.ts:34 @2e3bcf43); nothing in the
+// packer does, and nothing calls LoadPack here.
+func TestLoadPack_NameEndsAtSecondEquals(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pack")
+	if err := os.WriteFile(p, []byte("0=a\n1=b=c\n2=d="), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := LoadPack(p), []string{"a", "b", "d"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestLoadPackSparseArray(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "x.pack")
@@ -78,7 +93,7 @@ func TestNameMapLoadDirFiltersEmpties(t *testing.T) {
 	}
 }
 
-// TestLoadPack_LoneCR pins loadPack at the rev-274 pin (NameMap.ts:18-32 @
+// TestLoadPack_LoneCR pins loadPack at the rev-254 pin (NameMap.ts:18-32 @
 // 2e3bcf43): 'ascii' decoding and split(/\r?\n/), so a lone \r stays in
 // the line. "1\r2=beta" then has the id text "1\r2", which is not an array
 // index (TS sets a named property), so only id 0 is loaded. (The rev-244

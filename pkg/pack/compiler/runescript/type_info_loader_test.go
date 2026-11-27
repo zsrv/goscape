@@ -193,3 +193,40 @@ func TestCompilerTypeInfoLoader_SortedIteration_ByID(t *testing.T) {
 		}
 	}
 }
+
+// TestCompilerTypeInfoLoader_NaNKeyIsSymbolZero: a pack line whose id is not
+// a number reaches the compiler under the key "NaN" (Compiler.ts
+// `this.map[NaN] = name`). Both loaders do `parseInt(key)` and map the
+// symbol to NaN, which is written as an int32 0. RUN: `abc=cand_nan` in
+// obj.pack, `oc_name(cand_nan)` compiles to PUSH_CONSTANT_INT 0. The loaders
+// used to fail the whole compile on such a key.
+func TestCompilerTypeInfoLoader_NaNKeyIsSymbolZero(t *testing.T) {
+	info := &CompilerTypeInfo{Map: map[string]string{"7": "seven", "NaN": "cand_nan"}}
+	for name, load := range map[string]func(*SymbolMapper, *symbol.SymbolTable) error{
+		"plain": func(m *SymbolMapper, tab *symbol.SymbolTable) error {
+			l := &CompilerTypeInfoLoader{Mapper: m, Symbols: info, TypeSupplier: func(typ.Type) typ.Type { return typ.PrimitiveInt }}
+			return l.Load(tab, newStubCompilerContext(nil))
+		},
+		"protected": func(m *SymbolMapper, tab *symbol.SymbolTable) error {
+			l := &CompilerTypeInfoProtectedLoader{Mapper: m, Symbols: info, TypeSupplier: func(typ.Type) typ.Type { return typ.PrimitiveInt }}
+			return l.Load(tab, newStubCompilerContext(nil))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mapper := NewSymbolMapper(nil)
+			tab := symbol.NewSymbolTable(nil)
+			if err := load(mapper, tab); err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			for symName, wantID := range map[string]int{"seven": 7, "cand_nan": 0} {
+				syms := tab.FindAll(symName)
+				if len(syms) != 1 {
+					t.Fatalf("%s: %d symbols, want 1", symName, len(syms))
+				}
+				if got := mapper.Get(syms[0]); got != wantID {
+					t.Errorf("%s: id %d, want %d", symName, got, wantID)
+				}
+			}
+		})
+	}
+}
