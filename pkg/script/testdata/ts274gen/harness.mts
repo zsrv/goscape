@@ -44,7 +44,7 @@ const labels = new WeakMap<object, string>();
 export const IGNORE: Record<string, Set<string>> = {
     P: new Set(['getVar', 'getVarBit', 'isValid']), // players
     N: new Set(['getVar', 'isValid']), // npcs
-    L: new Set(),
+    L: new Set(['isValid']),
     O: new Set(),
     W: new Set() // World
 };
@@ -216,6 +216,7 @@ export function kind(e: any): string {
     if (/^Invalid op(loc|npc|obj|player)/.test(msg)) return 'badop';
     if (/^Invalid npc\.$/.test(msg)) return 'badnpc';
     if (/^Invalid idk slot/.test(msg)) return 'badslot';
+    if (/tried to use an old iterator/.test(msg)) return 'olditer';
     return 'other';
 }
 

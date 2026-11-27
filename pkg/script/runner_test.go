@@ -1240,6 +1240,9 @@ type mockNpcLookup struct {
 	byZone map[uint64][]ActiveNpc
 	// byUID returns the NPC keyed by uid. nil entry = miss. NAI-120 Bundle 2A.
 	byUID map[int]ActiveNpc
+	// findFn, when set, answers both FindClosest* calls (typeID or cat is
+	// -1 for the one not asked about).
+	findFn func(level, x, z, dist, typeID, cat int) ActiveNpc
 
 	byTypeCalls     int
 	byCategoryCalls int
@@ -1260,12 +1263,18 @@ func mockZoneKey(level, zoneX, zoneZ int) uint64 {
 func (m *mockNpcLookup) FindClosestNpcByType(level, x, z, dist, typeID, huntvis int) ActiveNpc {
 	m.byTypeCalls++
 	m.lastArgs = []int{level, x, z, dist, typeID, huntvis}
+	if m.findFn != nil {
+		return m.findFn(level, x, z, dist, typeID, -1)
+	}
 	return m.byType
 }
 
 func (m *mockNpcLookup) FindClosestNpcByCategory(level, x, z, dist, cat, huntvis int) ActiveNpc {
 	m.byCategoryCalls++
 	m.lastArgs = []int{level, x, z, dist, cat, huntvis}
+	if m.findFn != nil {
+		return m.findFn(level, x, z, dist, -1, cat)
+	}
 	return m.byCategory
 }
 

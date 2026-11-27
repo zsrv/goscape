@@ -392,10 +392,15 @@ func handleNpcParam(s *ScriptState) error {
 	if err := requireConfigs(s, "NPC_PARAM"); err != nil {
 		return err
 	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeNpc.type, NpcTypeValid)`.
+	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "NPC_PARAM"); err != nil {
+		return err
+	}
 	if err := requireActiveNpc(s, "NPC_PARAM"); err != nil {
 		return err
 	}
-	paramID := s.PopInt()
 	npcID := s.activeNpc().NpcType()
 	if err := checkNpcType(s, npcID, "NPC_PARAM"); err != nil {
 		return err

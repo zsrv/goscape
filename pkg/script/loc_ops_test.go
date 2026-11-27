@@ -18,6 +18,8 @@ type fakeLocOps struct {
 	// zoneFn, when set, answers AllLocsInZone (safe=false) and AllLocsSafe
 	// (safe=true) per zone instead of the two fixed slices.
 	zoneFn func(level, x, z int, safe bool) []ActiveLoc
+	// addFn, when set, makes the loc AddLoc answers with.
+	addFn func(level, x, z, typ, shape, angle int) ActiveLoc
 }
 
 type changeLocCall struct {
@@ -55,6 +57,9 @@ func (f *fakeLocOps) ChangeLoc(loc ActiveLoc, typ, shape, angle, dur int) error 
 
 func (f *fakeLocOps) AddLoc(level, x, z, typ, shape, angle, dur int) (ActiveLoc, error) {
 	f.addCalls = append(f.addCalls, addLocCall{level, x, z, typ, shape, angle, dur})
+	if f.addFn != nil {
+		return f.addFn(level, x, z, typ, shape, angle), nil
+	}
 	return f.addReturn, nil
 }
 
@@ -69,6 +74,15 @@ func (f *fakeLocOps) AnimLoc(loc ActiveLoc, seq int) error {
 }
 
 func (f *fakeLocOps) LocsAtCoord(level, x, z int) []ActiveLoc {
+	if f.zoneFn != nil {
+		var out []ActiveLoc
+		for _, l := range f.zoneFn(level, x, z, false) {
+			if lx, lz, _ := l.Coords(); lx == x && lz == z {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
 	return f.atCoord
 }
 
@@ -95,11 +109,25 @@ func (f *fakeLocOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc {
 // ZoneLocCursor walks f.inZoneSafe (already valid-only, in yield order), read
 // at the first Next.
 func (f *fakeLocOps) ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc] {
-	return lazySliceCursor(func() []ActiveLoc { return f.inZoneSafe })
+	return lazySliceCursor(func() []ActiveLoc {
+		if f.zoneFn != nil {
+			return f.zoneFn(level, x, z, true)
+		}
+		return f.inZoneSafe
+	})
 }
 
 func (f *fakeLocOps) GetLoc(level, x, z, typ int) ActiveLoc {
 	f.getLocCalls = append(f.getLocCalls, getLocCall{level, x, z, typ})
+	if f.zoneFn != nil {
+		for _, l := range f.zoneFn(level, x, z, true) {
+			lx, lz, _ := l.Coords()
+			if lx == x && lz == z && l.LocType() == typ {
+				return l
+			}
+		}
+		return nil
+	}
 	return f.getLocReturn
 }
 

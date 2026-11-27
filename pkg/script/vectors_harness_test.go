@@ -660,6 +660,14 @@ func (r *vecRecorder) render(v any) string {
 	if isNilValue(v) {
 		return "null"
 	}
+	// an entity the handler was handed back by the world, as the generator
+	// renders one that is not part of the fixture
+	switch x := v.(type) {
+	case *mockNpc:
+		return fmt.Sprintf("Npc(%d,%d,%d,%d)", x.typeID, x.x, x.z, x.level)
+	case *mockActiveLoc:
+		return fmt.Sprintf("Loc(%d,%d,%d,%d,%d,%d)", x.locType, x.x, x.z, x.level, x.shape, x.angle)
+	}
 	return fmt.Sprintf("%v", v)
 }
 
@@ -1023,7 +1031,7 @@ func vecClassify(err error) string {
 	}
 	for _, m := range [][2]string{
 		{"no ObjType", "bad:obj"}, {"no NpcType", "bad:npc"}, {"no LocType", "bad:loc"}, {"no InvType", "bad:inv"},
-		{"no ParamType", "bad:param"}, {"no EnumType", "bad:enum"}, {"no StructType", "bad:struct"}, {"no SeqType", "bad:seq"},
+		{"no ParamType", "bad:param"}, {"no EnumType", "bad:enum"}, {"no StructType", "bad:struct"}, {"no SeqType", "bad:seq"}, {"unknown seq id", "bad:seq"},
 		{"no IdkType", "bad:idk"}, {"no HuntType", "bad:hunt"}, {"no FontType", "bad:font"}, {"no MesanimType", "bad:mesanim"},
 		{"no DbTableType", "bad:dbtable"}, {"no DbRowType", "bad:dbrow"}, {"no CategoryType", "bad:cat"}, {"no VarBit", "bad:varbit"},
 		{"no VarPlayerType", "bad:varp"}, {"no VarNpcType", "bad:varn"}, {"no VarSharedType", "bad:vars"},
@@ -1038,7 +1046,7 @@ func vecClassify(err error) string {
 		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
 		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
 		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
-		{"invalid npc uid", "baduid"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
+		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
 	} {
 		if has(m[0]) {
 			return m[1]
