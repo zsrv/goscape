@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -59,6 +60,15 @@ func (c *ServerScriptCompiler) Types() *typ.TypeManager {
 	return c.TypeManager
 }
 
+// InternalError is a panic raised inside the compile pipeline, returned by
+// Run as an error. Value is what was thrown; Stack is where.
+type InternalError struct {
+	Value any
+	Stack []byte
+}
+
+func (e *InternalError) Error() string { return fmt.Sprintf("compiler: %v", e.Value) }
+
 // Compile-time assertion that *ServerScriptCompiler satisfies the loader
 // callback contract.
 var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
@@ -72,7 +82,23 @@ var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
 // false when commandPointers is empty, which halts the pipeline before
 // write(). This is TS-faithful but produces no output when CommandPointers
 // is empty.
-func (c *ServerScriptCompiler) Run(ext string) error {
+//
+// A panic anywhere in the pipeline comes back as an *InternalError. The
+// compiler Engine-TS runs at this pin is RuneScriptCompiler.jar, a child
+// process (tools/pack/PackAll.ts:50-57 @3c16994c): when it dies — the
+// writer's `IllegalStateException: Not supported.` for a long constant, a
+// missing script id — packAll's catch rethrows "Failed to compile scripts."
+// in the dev-mode worker and swallows it elsewhere, and the engine keeps
+// running. goscape compiles in-process, where the same failure is a Go panic
+// that would take down the process, which for the in-process rebuild is the
+// game server.
+func (c *ServerScriptCompiler) Run(ext string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = &InternalError{Value: r, Stack: debug.Stack()}
+		}
+	}()
+
 	if c.Handler == nil {
 		c.Handler = diagnostics.NopHandler{}
 	}

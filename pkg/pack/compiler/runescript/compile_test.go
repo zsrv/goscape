@@ -335,3 +335,76 @@ func TestCompile_BooleanCaseKey_FailsInTheWriter(t *testing.T) {
 		})
 	}
 }
+
+// TestCompile_WriterThrowIsAnError: what the server writer cannot encode ends
+// the compile with an error, not a Go panic.
+//
+// The compiler Engine-TS @3c16994c runs is RuneScriptCompiler.jar, a separate
+// process (tools/pack/PackAll.ts:50-57). RUN on `[proc,t]()(long)` it gets
+// to the writer — the default return of a long proc is a long constant — and
+// dies there with `java.lang.IllegalStateException: Not supported.`, exit
+// status 1, script.dat and script.idx left at 0 bytes. PackAll's catch then
+// rethrows "Failed to compile scripts." in the dev-mode worker and swallows
+// it elsewhere; either way the engine process is not touched.
+//
+// goscape compiles in-process and ported that throw as a panic, which
+// nothing recovered: goscape-cli died with a stack trace, and the same panic
+// on the rebuild worker would take the game server with it. It is now an
+// *InternalError from Compile. As for the boolean case key above, nothing is
+// written, so the pack on disk survives (the jar empties it).
+//
+// The two sources that reach the writer with a long at rev-274 do not get
+// that far here: the jar (RUN) and goscape both stop them in the type
+// checker — "Type mismatch: 'int' was given but 'long' was expected." and
+// "Operator '=' cannot be applied to 'long', 'int'." — which the second
+// sub-test pins.
+func TestCompile_WriterThrowIsAnError(t *testing.T) {
+	compile := func(t *testing.T, src string) (error, string) {
+		t.Helper()
+		tmp := t.TempDir()
+		scriptsDir := filepath.Join(tmp, "scripts")
+		if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(scriptsDir, "t.rs2"), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		packDir := filepath.Join(tmp, "pack")
+		return Compile(Config{
+			SourcePaths: []string{scriptsDir},
+			Symbols: map[string]*CompilerTypeInfo{
+				"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+				"runescript": {Map: map[string]string{"0": "[proc,t]", "1": "[proc,u]"}},
+			},
+			Features: semantics.StrictFeatureLevel{},
+			Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+		}), packDir
+	}
+
+	t.Run("default return of a long proc", func(t *testing.T) {
+		err, packDir := compile(t, "[proc,t]()(long)\n")
+		var internal *InternalError
+		if !errors.As(err, &internal) || !strings.Contains(err.Error(), "PushConstantLong not supported") {
+			t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, "PushConstantLong not supported")
+		}
+		if len(internal.Stack) == 0 {
+			t.Error("InternalError carries no stack")
+		}
+		if _, statErr := os.Stat(filepath.Join(packDir, "script.dat")); statErr == nil {
+			t.Error("script.dat was written by a compile that failed")
+		}
+	})
+
+	t.Run("an int literal for a long is a type error at this pin", func(t *testing.T) {
+		for _, src := range []string{
+			"[proc,t]\n~u(5);\n\n[proc,u](long $l)\nreturn;\n",
+			"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n",
+		} {
+			err, _ := compile(t, src)
+			var internal *InternalError
+			if err == nil || errors.As(err, &internal) {
+				t.Errorf("Compile(%q): err = %v, want the type checker's error", src, err)
+			}
+		}
+	})
+}
