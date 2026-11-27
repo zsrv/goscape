@@ -136,6 +136,32 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	other.lastResponse = s.currentTick
 
 	s.friendsPlayerLogin(other)
+	// Engine-TS's friend server answers every PLAYER_LOGIN — a reconnect's
+	// included — with the player's friend list and ignore list
+	// (FriendServer.ts:138-139 @e1dea19f), which the world writes to the
+	// client as UPDATE_FRIENDLIST rows and UPDATE_IGNORELIST
+	// (World.ts:1954-1980). goscape's friends module sends those snapshots
+	// when a player's update stream attaches, so the stream is re-attached:
+	// without it a reconnected client was never sent its lists again.
+	s.startFriendsSubscriber(other)
+}
+
+// startFriendsSubscriber (re)opens p's SubscribeUpdates stream; attaching it
+// is what makes the friends module send the friend-list and ignore-list
+// snapshots. A stream that is already open is cancelled first — the friends
+// module also drops the prior subscriber for the same player when a new one
+// registers. Lives until logout cancels p.friendsSubCancel.
+func (s *Server) startFriendsSubscriber(p *Player) {
+	if s.friendsClient == nil || p.username == "" {
+		return
+	}
+	if p.friendsSubCancel != nil {
+		p.friendsSubCancel()
+	}
+	subCtx, subCancel := context.WithCancel(context.Background())
+	p.friendsSubCancel = subCancel
+	p.friendsSub = newFriendsSubscriber(s.friendsClient, int32(s.cfg.NodeID), p.username37, s.friendsDispatcher, s.logFriends)
+	go p.friendsSub.run(subCtx)
 }
 
 // logoutAndClose is the TS idiom
