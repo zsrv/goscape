@@ -253,7 +253,7 @@ func (g *CodeGenerator) visitExpressionStatement(es *ast.ExpressionStatement) {
 		}
 		base, ok := t.BaseType()
 		if !ok {
-			diagnostics.ReportErrorAt(g.diagnostics, es, diagnostics.MessageTypeHasNoBaseType, t)
+			diagnostics.ReportErrorAt(g.diagnostics, es, diagnostics.MessageTypeHasNoBaseType, typ.KotlinString(t))
 			return
 		}
 		g.Instruction(Discard, base, es.Source())
@@ -285,7 +285,9 @@ func defaultValueFor(t typ.Type) any {
 		// No base type, no default value (a game-variable wrapper: `def_varp
 		// $v;`). The jar's visitDeclarationStatement ends in `else ->
 		// error("Unsupported default type: ...")` (CodeGenerator.kt:415).
-		panic("unsupported default type: " + t.Representation() + " has no default value")
+		// RUN: `def_varp $v;` ends the jar with this line — `null` is the
+		// simple class name of the absent default value.
+		panic("java.lang.IllegalStateException: Unsupported default type: null")
 	}
 	switch base {
 	case typ.BaseVarInteger:

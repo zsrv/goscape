@@ -113,7 +113,8 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	}
 	base, ok := leftType.BaseType()
 	if !ok {
-		diagnostics.ReportErrorAt(g.diagnostics, left, diagnostics.MessageTypeHasNoBaseType, leftType.Representation())
+		// the jar formats the type itself here (`%s` of its toString), not its representation
+		diagnostics.ReportErrorAt(g.diagnostics, left, diagnostics.MessageTypeHasNoBaseType, typ.KotlinString(leftType))
 		return
 	}
 	mappings := branchMappings(base)

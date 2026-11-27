@@ -311,7 +311,9 @@ func (g *CodeGenerator) generateDefaultReturns(s *ast.Script) {
 		}
 		base, ok := t.BaseType()
 		if !ok {
-			panic(fmt.Sprintf("generateDefaultReturns: type %v has no base type", t))
+			// The jar: `else -> error("Unsupported type in returns: $type")`
+			// (CodeGenerator.kt:228). RUN: `[proc,t]()(varp)`.
+			panic("java.lang.IllegalStateException: Unsupported type in returns: " + typ.KotlinString(t))
 		}
 		switch base {
 		case typ.BaseVarInteger:

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -374,7 +375,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 			SourcePaths: []string{scriptsDir},
 			Symbols: map[string]*CompilerTypeInfo{
 				"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
-				"runescript": {Map: map[string]string{"0": "[proc,t]", "1": "[proc,u]"}},
+				"runescript": {Map: map[string]string{"0": "[proc,t]", "1": "[proc,u]", "2": "[debugproc,t]"}},
 			},
 			Features: semantics.StrictFeatureLevel{},
 			Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
@@ -384,8 +385,8 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	t.Run("default return of a long proc", func(t *testing.T) {
 		err, packDir := compile(t, "[proc,t]()(long)\n")
 		var internal *InternalError
-		if !errors.As(err, &internal) || !strings.Contains(err.Error(), "PushConstantLong not supported") {
-			t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, "PushConstantLong not supported")
+		if !errors.As(err, &internal) || fmt.Sprint(internal.Value) != "java.lang.IllegalStateException: Not supported." {
+			t.Fatalf("Compile: err = %v, want an *InternalError carrying the jar's %q", err, "java.lang.IllegalStateException: Not supported.")
 		}
 		if len(internal.Stack) == 0 {
 			t.Error("InternalError carries no stack")
@@ -404,6 +405,32 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 			var internal *InternalError
 			if err == nil || errors.As(err, &internal) {
 				t.Errorf("Compile(%q): err = %v, want the type checker's error", src, err)
+			}
+		}
+	})
+
+	// What else the jar's code generator and writer throw on, each RUN through
+	// the jar (testdata/vectors245.2 x-long-ret-var, t-varp-ret, t-varp-defnone,
+	// t-varp-def, t-varp-arr, z-dbg-4); the text is the JVM's `class: message`,
+	// with `@*` for the identity hash it prints for MetaType.Any.
+	t.Run("the jar's exception text", func(t *testing.T) {
+		const any = "me.filby.neptune.runescript.compiler.type.MetaType$Any@*"
+		for _, tc := range []struct{ src, want string }{
+			{"[proc,t](long $l)(long)\nreturn($l);\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=l, type=LONG)"},
+			{"[proc,t]()(varp)\nreturn(null);\n", "java.lang.IllegalStateException: Unsupported type in returns: VarPlayerType(inner=" + any + ")"},
+			{"[proc,t]\ndef_varp $v;\n", "java.lang.IllegalStateException: Unsupported default type: null"},
+			{"[proc,t]\ndef_varp $v = null;\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=v, type=VarPlayerType(inner=" + any + "))"},
+			{"[proc,t]\ndef_varp $a(5);\n", "java.lang.IllegalStateException: Type has no char code: ArrayType{inner=VarPlayerType(inner=" + any + ")}"},
+			{"[debugproc,t](intarray $a)\nreturn;\n", "java.lang.IllegalStateException: ArrayType has no character representation."},
+		} {
+			err, _ := compile(t, tc.src)
+			var internal *InternalError
+			if !errors.As(err, &internal) {
+				t.Errorf("Compile(%q): err = %v, want an *InternalError", tc.src, err)
+				continue
+			}
+			if got := fmt.Sprint(internal.Value); got != tc.want {
+				t.Errorf("Compile(%q): thrown %q\n  the jar: %q", tc.src, got, tc.want)
 			}
 		}
 	})
