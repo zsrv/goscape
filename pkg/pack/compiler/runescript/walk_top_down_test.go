@@ -7,19 +7,20 @@ import (
 	"testing"
 )
 
-// The tree:
+// The compiler Engine-TS runs at this pin, RuneScriptCompiler.jar, follows
+// symbolic links when it walks its source root. RUN on the jar (one-file
+// trees, the reference's commands.sym): with `scripts -> real` the scripts
+// under real are compiled; with a link `scripts/linkdir -> ../elsewhere` the
+// script in elsewhere is compiled too; so is one behind a link to a single
+// .rs2 file.
 //
 //	real/sub/a.rs2
 //	real/nested -> ../real2      (real2/b.rs2)
+//	real/c.rs2 -> ../real2/b.rs2
 //	rootlink -> real
 //
-//	walkTopDown('rootlink') == ['rootlink/nested', 'rootlink/sub/a.rs2']
-//
-// The symlinked ROOT is entered; the symlinked directory inside it is listed
-// as if it were a file and b.rs2 is never seen. At this pin the reference
-// compiler is the jar: RUN, it compiles a symlinked root (as here) and would
-// also enter `nested` — see walkTopDown for why goscape does not.
-func TestWalkTopDownFollowsASymlinkedRootOnly(t *testing.T) {
+// walkTopDown(rootlink) lists all three, in name order.
+func TestWalkTopDownFollowsSymlinks(t *testing.T) {
 	tmp := t.TempDir()
 	mustMkdir := func(p string) {
 		t.Helper()
@@ -44,6 +45,9 @@ func TestWalkTopDownFollowsASymlinkedRootOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := os.Symlink(filepath.Join(tmp, "real2", "b.rs2"), filepath.Join(tmp, "real", "c.rs2")); err != nil {
+		t.Fatal(err)
+	}
 	got, err := walkTopDown(filepath.Join(tmp, "rootlink"))
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +59,7 @@ func TestWalkTopDownFollowsASymlinkedRootOnly(t *testing.T) {
 		}
 		got[i] = filepath.ToSlash(rel)
 	}
-	want := []string{"rootlink/nested", "rootlink/sub/a.rs2"}
+	want := []string{"rootlink/c.rs2", "rootlink/nested/b.rs2", "rootlink/sub/a.rs2"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("walkTopDown(rootlink) = %v, want %v", got, want)
 	}
@@ -87,5 +91,36 @@ func TestWalkTopDownSingleFileRoot(t *testing.T) {
 	got, err = walkTopDown(link)
 	if err != nil || !slices.Equal(got, []string{link}) {
 		t.Fatalf("walkTopDown(link to file) = %v, %v; want the link itself", got, err)
+	}
+}
+
+// A link that leads back into the tree. RUN on the jar: the walk goes down
+// loop/loop/loop/... until the operating system refuses the path, compiling
+// the same script at every level — "[proc,v] is already defined", exit 1.
+// Here the walk ends the same way: it is finite, and it lists the script more
+// than once, which the compiler then reports as a redefinition.
+func TestWalkTopDownLoopIsFinite(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "scripts", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "scripts", "sub", "v.rs2"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".", filepath.Join(tmp, "scripts", "sub", "loop")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	got, err := walkTopDown(filepath.Join(tmp, "scripts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts := 0
+	for _, p := range got {
+		if filepath.Base(p) == "v.rs2" {
+			scripts++
+		}
+	}
+	if scripts < 2 {
+		t.Fatalf("v.rs2 listed %d times, want it met again through the loop", scripts)
 	}
 }

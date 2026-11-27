@@ -185,32 +185,31 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 	return files, d, nil
 }
 
-// walkTopDown lists every non-directory under root, depth first. A source
-// root that is a symbolic link to a directory is walked like the directory
-// itself; a symbolic link found INSIDE the tree is listed as a file and its
-// target is not entered (the caller then keeps it only if its name carries
-// the script extension).
+// walkTopDown lists the files under a compiler source root the way the
+// script compiler Engine-TS runs at this pin does. That compiler is
+// RuneScriptCompiler.jar (tools/pack/PackAll.ts:47-55 @9aadcec4), and its
+// walk FOLLOWS symbolic links. RUN on the jar, one-file trees:
 //
-// At this pin the compiler is RuneScriptCompiler.jar. RUN (java -jar, a
-// private neptune.toml): it compiles a source root that is a symlink, a
-// symlinked .rs2 file, and also the scripts below a symlinked directory
-// inside the tree. goscape matches the first two. It does not enter a
-// symlinked directory inside the tree, on purpose: the packer that hands out
-// script ids does not enter one either (FsCache.listDir tests
-// Dirent.isDirectory(), tools/pack/FsCache.ts:44-53 @9aadcec4), so in
-// Engine-TS such scripts reach the jar without an id and it dies with
-// "Unable to find id for ServerScriptSymbol", leaving an empty script.dat.
+//   - a source root that is a symbolic link to a directory is compiled like
+//     the directory;
+//   - a symbolic link to a directory INSIDE the tree is entered too, and a
+//     symbolic link to a script file is compiled;
+//   - a link that leads back into the tree is walked level after level until
+//     the operating system refuses the path, each pass meeting the same
+//     scripts again: "[proc,v] is already defined", exit 1.
 //
-// goscape used filepath.Walk, which lstat()s the root: given a symlinked
-// scripts directory it visited nothing, and the pack "succeeded" with an
-// empty script.dat.
+// goscape used filepath.Walk, which lstat()s: given a symlinked scripts
+// directory it visited nothing, and the pack "succeeded" with an empty
+// script.dat; a linked directory inside the tree was skipped.
 //
-// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did;
-// readdirSync's order is the file system's.
+// Here every entry is os.Stat'ed, so links are followed, and a looping link
+// ends the same way as in the jar — the path grows until Stat fails, and the
+// scripts met twice are reported as redefinitions.
+//
+// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did.
 //
 // A root that is a file rather than a directory is returned as the single
-// path: `goscape-cli compile <file.rs2>` hands the compiler one script. (The
-// TS tool is only ever given directories; readdirSync would throw.)
+// path: `goscape-cli compile <file.rs2>` hands the compiler one script.
 func walkTopDown(root string) ([]string, error) {
 	if info, err := os.Stat(root); err == nil && !info.IsDir() {
 		return []string{root}, nil
@@ -222,7 +221,8 @@ func walkTopDown(root string) ([]string, error) {
 	var files []string
 	for _, entry := range entries {
 		path := filepath.Join(root, entry.Name())
-		if entry.IsDir() {
+		// os.Stat, not the Dirent: a link to a directory is a directory.
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
 			sub, err := walkTopDown(path)
 			if err != nil {
 				return nil, err
