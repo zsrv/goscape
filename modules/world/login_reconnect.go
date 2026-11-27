@@ -97,7 +97,7 @@ func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
 func (s *Server) reconnectPlayer(other, p *Player) {
 	oc, nc := other.client, p.client
 
-	// DELIBERATE DIFFERENCE (the old socket still open at this point). In
+	// DEVIATION C01-D2 (the old socket still open at this point). In
 	// Engine-TS the close() below is followed, a moment later, by the old
 	// socket's close event, which swaps a NullClientSocket into
 	// `client.player` (TcpServer.ts:43-50 @3c16994c) — and for the socket a
@@ -107,7 +107,8 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	// client that has just been told "reconnected" (15) hangs until it
 	// reconnects a second time. Confirmed by running both servers (the
 	// reconnected client receives nothing once the old socket has closed).
-	// goscape does not reproduce it: oc's closing only ever marks oc.
+	// goscape deliberately does not reproduce it: oc's closing only ever
+	// marks oc.
 	if oc != nil && oc != nc {
 		if oc.connected() {
 			p.AddSessionLog(LoggerEventTypeModerator,
