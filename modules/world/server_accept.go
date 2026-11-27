@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net"
 	"runtime/debug"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/io/protocol"
 	applog "github.com/zsrv/goscape/pkg/util/log"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // trackConn registers an accepted connection so Shutdown can close it.
@@ -215,14 +215,19 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		s.logNet.Debug("connection closed", "remote_addr", conn.RemoteAddr())
 	}()
 
-	// L48: the first seed word is masked to 24 bits, matching TS web.ts:135
-	// (Math.floor(Math.random() * 0x00ffffff)); the second is a full 32-bit
-	// word (web.ts:136). These 8 bytes are session entropy fed into the login
-	// handshake, so the high byte is functionally inert — but masking keeps the
-	// wire bytes byte-faithful to the TS upstream.
+	// The 8 seed bytes every connection is greeted with. TS
+	// TcpServer.ts:24-27 @e1dea19f (and web.ts:134-137 for a WebSocket):
+	//
+	//	seed.p4(Math.floor(Math.random() * 0x00ffffff));
+	//	seed.p4(Math.floor(Math.random() * 0xffffffff));
+	//
+	// One draw each, scaled — so the words top out at 0x00fffffe and
+	// 0xfffffffe, and a comparison run's stream loses the same two numbers
+	// here as Engine-TS's does. (goscape used rand.Uint32() & 0x00ffffff and
+	// rand.Uint32().)
 	seed := packet.NewPacket(make([]byte, 0, 8))
-	seed.P4(rand.Uint32() & 0x00ffffff)
-	seed.P4(rand.Uint32())
+	seed.P4(uint32(random.Float64() * 0x00ffffff))
+	seed.P4(uint32(random.Float64() * 0xffffffff))
 
 	c.write(seed.Bytes())
 	// Fix 2: apply write deadline when flushing.

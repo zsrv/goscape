@@ -4,7 +4,7 @@
 package world
 
 import (
-	"math/rand/v2"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // Timing constants — mirror TS InputTracking.ts:10-14.
@@ -209,10 +209,9 @@ func (t *InputTracking) OnCycle(currentTick int) {
 	}
 }
 
-// offset returns a uniform random integer in [-n, +n]. Mirrors TS
-// offset (lines 160-162) which uses Math.random; goscape uses
-// math/rand/v2 package-level rand.IntN per the existing convention
-// (npc_interaction.go:86, npc_hunt.go:82).
+// offset returns a uniform random integer in [-n, +n]: TS
+// `Math.floor(Math.random() * (n - -n + 1)) + -n` (InputTracking.ts:160-162
+// @e1dea19f), one draw through pkg/util/random.
 func offset(n int) int {
-	return rand.IntN(n*2+1) - n
+	return random.IntN(n*2+1) - n
 }

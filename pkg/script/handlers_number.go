@@ -1,9 +1,9 @@
 package script
 
 import (
+	"github.com/zsrv/goscape/pkg/util/random"
 	"math"
 	"math/bits"
-	"math/rand/v2"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because
@@ -372,8 +372,9 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 
 // -- Random --
 //
-// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape uses
-// math/rand/v2 — sequences differ but the distribution contract is the same.
+// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape draws
+// through pkg/util/random (math/rand/v2 unless a comparison run has installed
+// a stream) — sequences differ but the distribution contract is the same.
 // At this pin (TS NumberOps.ts:32-40 @e1dea19f) RANDOM and RANDOMINC go
 // through nextDouble, with no bound guard:
 //
@@ -392,14 +393,7 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 // randTruncDouble mirrors TS `toInt32(nextDouble() * bound)` for any sign
 // of bound (see the block comment above).
 func randTruncDouble(bound int) int {
-	switch {
-	case bound > 0:
-		return rand.IntN(bound)
-	case bound < 0:
-		return -rand.IntN(-bound)
-	default:
-		return 0
-	}
+	return random.TruncN(bound)
 }
 
 func handleRandom(s *ScriptState) error {

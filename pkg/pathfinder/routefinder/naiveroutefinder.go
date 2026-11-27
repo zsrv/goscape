@@ -122,6 +122,15 @@ func (rf NaiveRouteFinder) isDiagonal(srcX, srcZ, srcWidth, srcLength, destX, de
 	return srcX-1 == destX+destWidth-1 && srcZ+srcLength == destZ
 }
 
+// cardinalDestination picks one of the four neighbouring tiles at random.
+//
+// This draw stays on math/rand/v2 and does NOT go through pkg/util/random,
+// unlike every other engine draw. At this pin the naive path finder is the
+// @2004scape/rsmod-pathfinder wasm (5.0.4), whose random direction comes from
+// the Rust side — seeded through crypto.randomFillSync, not Math.random — so
+// Engine-TS takes no number from Math.random() here and a comparison run's
+// shared stream must not lose one either. (From 254 on the path finder is
+// TypeScript and this is a Math.random() call.)
 func (rf NaiveRouteFinder) cardinalDestination(level, srcX, srcZ int) RouteCoordinates {
 	direction := directions[rand.IntN(len(directions))]
 	return NewRouteCoordinates(srcX+direction[0], srcZ+direction[1], level)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +26,7 @@ import (
 	"github.com/zsrv/goscape/pkg/telemetry"
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 	applog "github.com/zsrv/goscape/pkg/util/log"
+	"github.com/zsrv/goscape/pkg/util/random"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -1149,7 +1149,7 @@ func (p *Player) processIn(currentTick int) {
 		if p.IsZonesAfk() {
 			chance = afkChance2
 		}
-		p.afkEventReady = rand.Float64() < chance
+		p.afkEventReady = random.Float64() < chance
 	}
 
 	// player-net-1: TS NetworkPlayer.decodeIn (NetworkPlayer.ts:55-57)
