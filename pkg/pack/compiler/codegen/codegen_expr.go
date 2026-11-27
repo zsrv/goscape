@@ -162,7 +162,19 @@ func (g *CodeGenerator) visitCharacterLiteral(cl *ast.CharacterLiteral) {
 // type: BaseVarString → PushConstantString("null"), BaseVarLong →
 // PushConstantLong(-1), default → PushConstantInt(-1). When the expression
 // type is a MetaType.Hook, an extra PushConstantString("") is emitted after
-// the int. Mirrors TS visitNullLiteral (CodeGenerator.ts L743-L762).
+// the int. Mirrors visitNullLiteral of the bundled @lostcityrs/runescript
+// 0.9.4 (RuneScriptTS 497c0a3 CodeGenerator.ts:696-717):
+//
+//	this.lineInstruction(nullLiteral);
+//	if (baseType == BaseVarType.STRING) { this.instruction(Opcode.PushConstantString, 'null'); return; }
+//	else if (baseType == BaseVarType.LONG) { this.instruction(Opcode.PushConstantLong, BigInt(-1)); return; }
+//	this.instruction(Opcode.PushConstantInt, -1, nullLiteral.source);
+//	if (nullLiteral.getType() instanceof MetaType.Hook) this.instruction(Opcode.PushConstantString, '');
+//
+// Only the int push is given the literal's source. An instruction without a
+// source opens no entry in the script's line table (the zero
+// NodeSourceLocation here), so `mes(null);` on a line of its own has that
+// line start at the MES, one instruction later than the push.
 func (g *CodeGenerator) visitNullLiteral(nl *ast.NullLiteral) {
 	g.LineInstruction(nl)
 	t := getExpressionType(nl)
@@ -174,19 +186,18 @@ func (g *CodeGenerator) visitNullLiteral(nl *ast.NullLiteral) {
 	if hasBase {
 		switch base {
 		case typ.BaseVarString:
-			g.Instruction(PushConstantString, "null", nl.Source())
+			g.Instruction(PushConstantString, "null", lexer.NodeSourceLocation{})
 			return
 		case typ.BaseVarLong:
-			g.Instruction(PushConstantLong, int64(-1), nl.Source())
+			g.Instruction(PushConstantLong, int64(-1), lexer.NodeSourceLocation{})
 			return
 		}
 	}
 	g.Instruction(PushConstantInt, -1, nl.Source())
 
 	// Hook special case: MetaType.Hook context emits trailing PushConstantString("").
-	// Mirrors TS L756-L760.
 	if _, isHook := typ.IsMetaHook(t); isHook {
-		g.Instruction(PushConstantString, "", nl.Source())
+		g.Instruction(PushConstantString, "", lexer.NodeSourceLocation{})
 	}
 }
 

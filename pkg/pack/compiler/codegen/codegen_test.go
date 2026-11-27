@@ -6,6 +6,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/parser"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -826,6 +827,34 @@ func TestCodeGenerator_NullLiteral_IntDefault(t *testing.T) {
 	}
 	if rs.Blocks[0].Instructions[0].Operand.(int) != -1 {
 		t.Errorf("null operand: got %v, want -1", rs.Blocks[0].Instructions[0].Operand)
+	}
+}
+
+// TestCodeGenerator_NullLiteral_StringPushHasNoSource: the "null" pushed for a
+// null where a string is wanted carries no source, so it opens no line-table
+// entry — the bundled runescript 0.9.4 calls
+// `this.instruction(Opcode.PushConstantString, 'null')` without the literal's
+// source (CodeGenerator.ts:701), and only the int push gets one (:708).
+// Expected values from a RUN of that compiler: `[proc,t]()(string)
+// return(null);` has the line table [1:2] — line 2 starts at the RETURN, pc 1 —
+// and with an int return type [0:2].
+func TestCodeGenerator_NullLiteral_StringPushHasNoSource(t *testing.T) {
+	rs := compileForTest(t, "[proc,foo]()(string)\nreturn(null);\n")
+	ins := rs.Blocks[0].Instructions
+	if ins[0].Opcode != PushConstantString || ins[0].Operand != "null" {
+		t.Fatalf("first instruction: got %s %v, want PushConstantString null", ins[0].Opcode.Name, ins[0].Operand)
+	}
+	if ins[0].Source != (lexer.NodeSourceLocation{}) {
+		t.Errorf("the string null push has the source %+v, want none", ins[0].Source)
+	}
+	if ins[1].Opcode != Return || ins[1].Source.Line != 2 {
+		t.Errorf("second instruction: got %s at line %d, want Return at line 2", ins[1].Opcode.Name, ins[1].Source.Line)
+	}
+
+	rs = compileForTest(t, "[proc,foo]()(coord)\nreturn(null);\n")
+	ins = rs.Blocks[0].Instructions
+	if ins[0].Opcode != PushConstantInt || ins[0].Source.Line != 2 {
+		t.Errorf("the int null push: got %s at line %d, want PushConstantInt at line 2", ins[0].Opcode.Name, ins[0].Source.Line)
 	}
 }
 
