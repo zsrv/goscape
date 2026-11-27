@@ -13,8 +13,32 @@ import (
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
+// TickClock replaces the tick loop's wall clock. With one set
+// (Config.TickClock) the world runs a tick only when Wait returns, and
+// reports each finished tick to Ran — so an embedder can single-step the
+// world and know that everything it sent before a step is what that tick
+// saw. It is how the whole-server comparison against Engine-TS (which is
+// stepped the same way, by calling World.cycle() once per step) keeps both
+// servers on the same tick; nothing in a normal deployment sets it.
+type TickClock interface {
+	// Wait blocks until the next tick may run and returns true, or returns
+	// false once quit is closed (the server is shutting down). It is called
+	// on the tick goroutine before each tick, including the first, and
+	// before the per-tick drains (disconnect removals, relayed friend
+	// actions, the shutdown and autosave checks) that precede the tick body.
+	Wait(quit <-chan struct{}) bool
+	// Ran is called on the tick goroutine after tick number tick has
+	// completed in full: the body, the cycle statistics and the tick
+	// counter increment. Output the tick flushed has been handed to the
+	// per-connection writers but may not have reached the sockets yet.
+	Ran(tick int)
+}
+
 type Config struct {
 	SignalHandler SignalHandler `yaml:"-"`
+	// TickClock, when non-nil, paces the tick loop instead of the 600 ms
+	// wall clock (and instead of ::speed). See TickClock.
+	TickClock TickClock `yaml:"-"`
 	// Listener, when non-nil, is adopted by Listen() instead of binding
 	// TCPListenAddress:TCPListenPort, and TCPListenPort is ignored. The
 	// accept loop, admission gate and shutdown path are unchanged — they
