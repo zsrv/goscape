@@ -167,6 +167,10 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 	c := newClient(conn, s.cfg.TCPServerWriteTimeout, s.logNet)
 	c.server = s
 	c.tap = s.tap
+	c.out.closeDelay = s.socketCloseDelay
+	// peerGone: the read loop ended because the socket did. There is then
+	// nobody to keep it open for (see outboundWriter.closeDelay).
+	peerGone := false
 
 	// Fix 1: disable Nagle's algorithm so small game packets are sent immediately.
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
@@ -214,6 +218,9 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			}
 		}
 		c.closeConn()
+		if peerGone {
+			c.abortConn()
+		}
 		c.dropConnRef()
 		s.logNet.Debug("connection closed", "remote_addr", conn.RemoteAddr())
 	}()
@@ -238,6 +245,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 
 		n, err := c.bufr.Read(buf)
 		if err != nil {
+			peerGone = true
 			if err != io.EOF {
 				s.logNet.Error("connection read error", "error", err)
 			}
@@ -250,6 +258,16 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 				msg, extra := disconnectSessionLogEvent(err)
 				c.player.AddSessionLog(LoggerEventTypeEngine, msg, extra...)
 			}
+			return
+		}
+
+		// TS TcpServer.ts:24-29 @2e3bcf43: data on a socket the server has
+		// already closed (state -1, its end() still a second away —
+		// TcpClientSocket.ts:19-23) destroys it at once:
+		//
+		//	if (client.state === -1 || client.remaining <= 0) { client.terminate(); return; }
+		if c.disconnected.Load() {
+			peerGone = true
 			return
 		}
 
