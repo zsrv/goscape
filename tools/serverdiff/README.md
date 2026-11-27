@@ -187,7 +187,7 @@ that tick), and goscape with it:
 | `interface` | bank: open, deposits, a withdrawal, close; then a conversation with Hans |
 | `fight` | a rat is spawned on the player's tile; the player steps off it and fights it to its death |
 | `chat` | public chat, walking around each other, friend adds, private messages, an ignore |
-| `combat` | a static rat is attacked as the client attacks (MOVE_OPCLICK with the route, then OPNPC2), re-clicked every 12 ticks until it dies; then its respawn is awaited |
+| `combat` | the nearest static rat the client's route reaches is attacked as the client attacks (MOVE_OPCLICK with the route, then OPNPC2), re-clicked every 12 ticks until it dies; its drop — a rat's tail, the scenario starts Witch's Potion for it, a rat has no other — is taken; then its respawn is awaited |
 | `shop` | the Lumbridge general store: open, value, buy 1, buy 5, sell, close; stock regeneration |
 | `client` | a session shaped like a real client: routed clicks, the periodic ANTICHEAT_CYCLELOGIC packets, keep-alives |
 | `limits` | bursts above the per-tick packet limits (table above) |
@@ -204,7 +204,10 @@ sends by itself (it has no mouse, camera or focus packets).
 
 - The driver is not the client. The route it sends comes from goscape's
   pathfinder package run over the packed collision map, not from the client's
-  own breadth-first search; both servers get the same bytes either way. Of
+  own breadth-first search; both servers get the same bytes either way. The
+  driver lays the static locs' collision on that map itself (`route.go`
+  `clientMap`), as the Server does at startup — `GameMap.Init` only parses
+  the locs, and without their walls every route is a straight line. Of
   the client's background packets only ANTICHEAT_CYCLELOGIC1/3/4/5,
   IDLE_TIMER and NO_TIMEOUT are modelled: not EVENT_TRACKING (the report the
   client sends while the server has tracking enabled), not
@@ -223,10 +226,9 @@ sends by itself (it has no mouse, camera or focus packets).
 - `combat` sends what the revision-244 client sends for "Attack" (Client.java:
   `tryMove(1, …, 2, false, 0, npc.x, 0, npc.z, 1, …)` — MOVE_OPCLICK, opcode
   167, with the route to a tile beside the npc — then OPNPC2, opcode 84, with
-  the npc index). At this pin the player reaches the rat, kills it
-  and sees it respawn ten ticks later, identically on both servers (65 ticks
-  in all). (At the 245.2 pin
-  the same clicks end in "I can't reach that!" on both servers.)
+  the npc index). At this pin the player reaches the rat, kills it, takes
+  the rat's tail it drops and sees it respawn, identically on both servers
+  (62 ticks in all with the default seed).
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
   tick's output is complete. Rerun before believing a TICKS-only difference.
 - Random draws made off the tick would break the lockstep. At this pin there
