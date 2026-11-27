@@ -165,23 +165,28 @@ func (s *Server) serveConn(conn net.Conn) {
 	s.handleTCPConn(conn)
 }
 
-// lingerAfterClose watches a connection the server has just closed while its
-// read loop is no longer running (a refused login, a protocol error) for the
-// second TS leaves the socket open (TcpClientSocket.ts:19-23 @e1dea19f). The
-// two rules of the read loop hold here too: data from the peer destroys the
-// socket at once (TcpServer.ts:29-34, `client.state === -1` ->
-// client.terminate()), and so does the peer closing first; if neither
-// happens the writer closes the socket when the second is over.
+// lingerAfterClose watches a connection the read loop has just closed with a
+// login refusal for the second TS leaves such a socket open
+// (TcpClientSocket.ts:19-23 @e1dea19f: `this.state = -1; setTimeout(() =>
+// this.socket.end(), 1000)`). The read loop has returned by then, so its two
+// rules are kept here: data from the peer destroys the socket at once
+// (TcpServer.ts:31-34, `client.state === -1` -> client.terminate()), and so
+// does the peer closing first (net.createServer() is not allowHalfOpen: the
+// peer's FIN ends the socket); if neither happens the writer closes the
+// socket when the second is over.
+//
+// RUN against Engine-TS e1dea19f: see TestServerClosedConnection_StaysOpenForTheDelay.
 func (s *Server) lingerAfterClose(c *client) {
 	if s.socketCloseDelay <= 0 {
 		return
 	}
-	if c.bufr.Buffered() == 0 {
-		if err := c.conn.SetReadDeadline(time.Now().Add(s.socketCloseDelay)); err == nil {
-			var one [1]byte
-			if _, err := c.conn.Read(one[:]); errors.Is(err, os.ErrDeadlineExceeded) {
-				return
-			}
+	// Read from the socket itself: bytes that came in with the refused login
+	// are not new data (TS gets them in the same 'data' event, before the
+	// close), and the 64 KiB read of the loop leaves none in c.bufr anyway.
+	if err := c.conn.SetReadDeadline(time.Now().Add(s.socketCloseDelay)); err == nil {
+		var one [1]byte
+		if _, err := c.conn.Read(one[:]); errors.Is(err, os.ErrDeadlineExceeded) {
+			return
 		}
 	}
 	c.abortConn()
@@ -204,9 +209,15 @@ func (s *Server) newConnClient(conn net.Conn) *client {
 // connection ends.
 func (s *Server) serveClient(c *client) {
 	conn := c.conn
-	// peerGone: the read loop ended because the socket did. There is then
-	// nobody to keep it open for (see outboundWriter.closeDelay).
-	peerGone := false
+	// refused: the read loop ended by answering a login with a refusal — the
+	// one way it ends that is TS client.close(), which leaves the socket open
+	// for a second (see lingerAfterClose). Every other way it ends is the
+	// socket going away or TS client.terminate() (socket.destroy()): data on
+	// a connection already closed (TcpServer.ts:31-34 @e1dea19f), an opcode
+	// no login starts with (World.ts:2215-2217: `} else { client.terminate();
+	// }`), the input buffer full (`client.remaining <= 0`, TcpServer.ts:31).
+	// Those close at once.
+	refused := false
 
 	// Fix 1: disable Nagle's algorithm so small game packets are sent immediately.
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
@@ -249,10 +260,10 @@ func (s *Server) serveClient(c *client) {
 			s.logNet.Warn("failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())
 		}
 		c.closeConn()
-		if peerGone {
-			c.abortConn()
-		} else {
+		if refused {
 			s.lingerAfterClose(c)
+		} else {
+			c.abortConn()
 		}
 		c.dropConnRef()
 		s.logNet.Debug("connection closed", "remote_addr", conn.RemoteAddr())
@@ -293,7 +304,6 @@ func (s *Server) serveClient(c *client) {
 
 		n, err := c.bufr.Read(buf)
 		if err != nil {
-			peerGone = true
 			if err != io.EOF {
 				s.logNet.Error("connection read error", "error", err)
 			}
@@ -315,7 +325,6 @@ func (s *Server) serveClient(c *client) {
 		//
 		//	if (client.state === -1 || client.remaining <= 0) { client.terminate(); return; }
 		if c.disconnected.Load() {
-			peerGone = true
 			return
 		}
 
@@ -336,6 +345,7 @@ func (s *Server) serveClient(c *client) {
 					continue
 				}
 				if errors.Is(err, errCloseConn) {
+					refused = true
 					return
 				}
 				c.log.Error("handleData error, closing connection", "error", err)
