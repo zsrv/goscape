@@ -196,6 +196,11 @@ func paramCodes(script *codegen.RuneScript) []int {
 	params := typ.TupleToList(ss.Parameters)
 	out := make([]int, len(params))
 	for i, p := range params {
+		if _, isArray := p.(*typ.ArrayType); isArray {
+			// The jar's ArrayType.code getter throws; RUN: `[debugproc,t](intarray
+			// $a)` ends it with this line. goscape wrote -1 for the parameter.
+			panic("java.lang.IllegalStateException: ArrayType has no character representation.")
+		}
 		code, ok := p.Code()
 		if !ok || code == "" {
 			out[i] = -1

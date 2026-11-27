@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -320,43 +321,62 @@ func TestCompile_BooleanSwitchKey_FailsTheBuild(t *testing.T) {
 	}
 }
 
-// TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
-// throws. RuneScriptKt, the compiler this pin runs (RuneScriptCompiler.jar),
-// accepts a proc that returns a long up to its writer and dies there —
-// RUN: `[proc,t]()(long)` ends in "java.lang.IllegalStateException: Not
-// supported." (BinaryScriptWriter.writePushConstantLong), exit status 1.
+// TestCompile_WriterThrowIsAnError: what the code generator or the server
+// writer cannot encode, the compiler this pin runs (RuneScriptCompiler.jar)
+// throws: the JVM prints the exception and exits 1, no diagnostic. Every row
+// was RUN through the jar (testdata/vectors244 t-long-ret, x-long-ret-var,
+// t-varp-ret, t-varp-defnone, t-varp-def, t-varp-arr, z-dbg-4); the text is
+// the JVM's `class: message`, with `@*` for the identity hash it prints for
+// MetaType.Any.
 //
-// Here the same thing arrives as an *InternalError from Compile. It used to be
-// a Go panic, which exits goscape-cli with a stack trace (exit 2) and, in the
-// in-process rebuild, would take the game server with it. As with the boolean
-// switch key above, nothing is written (the jar leaves an empty script.dat).
+// Here the same thing arrives as an *InternalError from Compile, carrying that
+// text. It used to be a Go panic, which exits goscape-cli with a stack trace
+// (exit 2) and, in the in-process rebuild, would take the game server with
+// it. As with the boolean switch key above, nothing is written (the jar
+// leaves an empty script.dat).
 func TestCompile_WriterThrowIsAnError(t *testing.T) {
-	tmp := t.TempDir()
-	scriptsDir := filepath.Join(tmp, "scripts")
-	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(scriptsDir, "t.rs2"), []byte("[proc,t]()(long)\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	packDir := filepath.Join(tmp, "pack")
-	err := Compile(Config{
-		SourcePaths: []string{scriptsDir},
-		Symbols: map[string]*CompilerTypeInfo{
-			"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
-			"runescript": {Map: map[string]string{"0": "[proc,t]"}},
-		},
-		Features: semantics.StrictFeatureLevel{},
-		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
-	})
-	var internal *InternalError
-	if !errors.As(err, &internal) || !strings.Contains(err.Error(), "PushConstantLong not supported") {
-		t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, "PushConstantLong not supported")
-	}
-	if len(internal.Stack) == 0 {
-		t.Error("InternalError carries no stack")
-	}
-	if _, statErr := os.Stat(filepath.Join(packDir, "script.dat")); statErr == nil {
-		t.Error("script.dat was written by a compile that failed")
+	const any = "me.filby.neptune.runescript.compiler.type.MetaType$Any@*"
+	for _, tc := range []struct{ name, src, want string }{
+		{"long return", "[proc,t]()(long)\n", "java.lang.IllegalStateException: Not supported."},
+		{"long local", "[proc,t](long $l)(long)\nreturn($l);\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=l, type=LONG)"},
+		{"varp return", "[proc,t]()(varp)\nreturn(null);\n", "java.lang.IllegalStateException: Unsupported type in returns: VarPlayerType(inner=" + any + ")"},
+		{"varp declared without a value", "[proc,t]\ndef_varp $v;\n", "java.lang.IllegalStateException: Unsupported default type: null"},
+		{"varp local", "[proc,t]\ndef_varp $v = null;\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=v, type=VarPlayerType(inner=" + any + "))"},
+		{"varp array", "[proc,t]\ndef_varp $a(5);\n", "java.lang.IllegalStateException: Type has no char code: ArrayType{inner=VarPlayerType(inner=" + any + ")}"},
+		{"debugproc array parameter", "[debugproc,t](intarray $a)\nreturn;\n", "java.lang.IllegalStateException: ArrayType has no character representation."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			scriptsDir := filepath.Join(tmp, "scripts")
+			if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(scriptsDir, "t.rs2"), []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			packDir := filepath.Join(tmp, "pack")
+			err := Compile(Config{
+				SourcePaths: []string{scriptsDir},
+				Symbols: map[string]*CompilerTypeInfo{
+					"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
+					"runescript": {Map: map[string]string{"0": strings.SplitN(tc.src, "]", 2)[0] + "]"}},
+				},
+				Features: semantics.StrictFeatureLevel{},
+				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
+			})
+			var internal *InternalError
+			if !errors.As(err, &internal) {
+				t.Fatalf("Compile: err = %v, want an *InternalError", err)
+			}
+			if got := fmt.Sprint(internal.Value); got != tc.want {
+				t.Errorf("thrown %q\n  the jar: %q", got, tc.want)
+			}
+			if len(internal.Stack) == 0 {
+				t.Error("InternalError carries no stack")
+			}
+			if _, statErr := os.Stat(filepath.Join(packDir, "script.dat")); statErr == nil {
+				t.Error("script.dat was written by a compile that failed")
+			}
+		})
 	}
 }

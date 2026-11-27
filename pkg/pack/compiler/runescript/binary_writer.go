@@ -132,7 +132,9 @@ func (b *BinaryScriptWriter) WritePushConstantString(value string) {
 }
 
 func (b *BinaryScriptWriter) WritePushConstantLong(int64) {
-	panic("BinaryScriptWriter: PushConstantLong not supported") // NAI-209-D-PUSHLONG-PANIC
+	// NAI-209-D-PUSHLONG-PANIC. The jar's server writer: `error("Not
+	// supported.")`; RUN: `[proc,t]()(long) return(null);`.
+	panic("java.lang.IllegalStateException: Not supported.")
 }
 
 // WritePushConstantSymbol handles three arms (TS L103-120):
@@ -196,7 +198,10 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 			return writer.OpPopIntLocal
 		}
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported local variable type %v", s.Type))
+	// RUN: `[proc,t](long $l)(long) return($l);` ends the jar with
+	// "java.lang.IllegalStateException: LocalVariableSymbol(name=l, type=LONG)"
+	// — error(symbol), the symbol a Kotlin data class.
+	panic(fmt.Sprintf("java.lang.IllegalStateException: LocalVariableSymbol(name=%s, type=%s)", strings.TrimPrefix(s.Name, "$"), typ.KotlinString(s.Type)))
 }
 
 func (b *BinaryScriptWriter) WritePushVar(s *symbol.BasicSymbol, dot bool) {
@@ -253,7 +258,8 @@ func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
 	}
 	code, hasCode := arr.Inner().Code()
 	if !hasCode || code == "" {
-		panic(fmt.Sprintf("BinaryScriptWriter: ArrayType inner %v has no char code", arr.Inner()))
+		// RUN: `def_varp $a(5);` — the jar's `error("Type has no char code: $type")`
+		panic("java.lang.IllegalStateException: Type has no char code: " + typ.KotlinString(arr))
 	}
 	operand := int32(id<<16) | typeCharCode(code)
 	b.ctx.Instruction(writer.OpDefineArray, operand)
@@ -294,7 +300,10 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 		return v
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
-	case bool:
+	case bool, string:
+		// a boolean literal's key is the boolean, a character literal's its
+		// one-character string: `error(key)` in the jar, the message the key's
+		// text ("true", "a")
 		if b.err == nil {
 			b.err = &UnsupportedSwitchKeyError{Key: v}
 		}
