@@ -427,13 +427,20 @@ func (h *harness) cheatTick(s *session, text string) {
 // Combat with a STATIC npc, reached the way a client reaches it: the attack
 // click sends MOVE_OPCLICK with the client's route and then OPNPC2. The rat
 // is fought to its death, its drop is picked up, and the scenario waits for
-// the rat to respawn.
+// the rat to respawn. A rat has no drop of its own (content: scripts/drop
+// tables/scripts/rat.rs2, "No default drop"); with Witch's Potion started it
+// drops a rat's tail, so the scenario starts the quest to have a drop to take.
 func scenarioCombat(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "diffcombat", 22, 22)
 	h.cheatTick(a, "setstat attack 60")
 	h.cheatTick(a, "setstat strength 60")
-	rat := a.npcOfType("rat")
+	h.cheatTick(a, "setvar hetty 1") // ^hetty_started
+	// The rat nearest to the Lumbridge spawn can be one in the gatehouse room
+	// east of the courtyard, behind a closed door: neither server lets the
+	// player reach it ("I can't reach that!"). Take the nearest rat the
+	// client's own route finder reaches, as a player would.
+	rat := a.reachableNpcOfType("rat")
 	h.logf("# target rat nid %d at %d,%d; player at %d,%d", rat.nid, rat.x, rat.z, a.px, a.pz)
 	dead := false
 	var diedAt [2]int
@@ -450,20 +457,14 @@ func scenarioCombat(h *harness) {
 		h.idle(1)
 	}
 	if !dead {
-		// REVISION-SPECIFIC. At this pin the routed attack (MOVE_OPCLICK +
-		// OPNPC2, re-sent every 12 ticks) does not bring the player to the
-		// rat on EITHER server: the player stops a tile short and is told "I
-		// can't reach that!" (the same holds for a man). The two servers
-		// agree byte for byte through all 200 ticks, which is what is
-		// compared; the kill, the loot and the respawn below are not reached
-		// here — the "fight" scenario covers a kill. See README, Limits.
-		h.logf("# the target was not killed in 200 ticks; scenario ends here at this pin")
-		return
+		panic("the rat was not killed in 200 ticks")
 	}
 	h.logf("# target gone from view; last seen at %d,%d", diedAt[0], diedAt[1])
 	h.idle(2)
-	a.act(func() { a.clickObj(3, diedAt[0], diedAt[1], "bones") })
+	a.act(func() { a.clickObj(3, diedAt[0], diedAt[1], "rats_tail") })
 	h.idle(8)
+	// slotOf panics when the tail is not there: the take is part of the scenario
+	h.logf("# rats_tail taken: inventory slot %d", a.slotOf("inventory:inv", "rats_tail"))
 	// respawn: the same nid comes back into view
 	for tick := 0; tick < 300; tick++ {
 		if _, ok := a.npc(rat.nid); ok {

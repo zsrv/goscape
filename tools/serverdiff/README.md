@@ -86,13 +86,14 @@ Left out of the TICKS pass (they are in the STREAM pass):
   writes every packet to the socket the moment it is generated, and these are
   generated between ticks, when its friend server answers; goscape applies
   friend-server answers at the start of the next tick.
-- `CLOSED`, the end of the connection. At this pin `TcpClientSocket.close()`
-  ends the socket from a one-second timer (`setTimeout(() =>
-  this.socket.end(), 1000)`), so the tick it lands on depends on how fast the
-  driver steps; goscape closes as soon as its output is flushed.
 
 The order on the wire is the same; the driver cannot tell "end of tick N" from
 "between N and N+1".
+
+`CLOSED`, the end of a connection, IS compared tick by tick: both servers keep
+a socket they have closed open for one second (`TcpClientSocket.close()`,
+`setTimeout(() => this.socket.end(), 1000)`; goscape's
+`outboundWriter.closeDelay`), and the driver sees it end in the same place.
 
 Transcript lines: `A> NAME hex` sent, `A< NAME hex` received,
 `== tick N draws +K` a tick and the random numbers it consumed. `[...]` after
@@ -182,7 +183,7 @@ that tick), and goscape with it:
 | `interface` | bank: open, deposits, a withdrawal, close; then a conversation with Hans |
 | `fight` | a rat is spawned on the player's tile; the player steps off it and fights it to its death |
 | `chat` | public chat, walking around each other, friend adds, private messages, an ignore |
-| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2) every 12 ticks for 200 ticks; at this pin neither server lets the player reach it (see Limits) |
+| `combat` | the nearest static rat the client's route reaches is attacked (MOVE_OPCLICK + OPNPC2) and killed; its drop — a rat's tail, the scenario starts Witch's Potion for it, a rat has no other — is taken; the respawn |
 | `shop` | the Lumbridge general store: open, value, buy 1, buy 5, sell, close; stock regeneration |
 | `client` | a session shaped like a real client: routed clicks, the periodic ANTICHEAT_CYCLELOGIC packets, keep-alives |
 | `limits` | bursts above the per-tick packet limits (table above) |
@@ -199,7 +200,10 @@ sends by itself (it has no mouse, camera or focus packets).
 
 - The driver is not the client. The route it sends comes from goscape's
   pathfinder package run over the packed collision map, not from the client's
-  own breadth-first search; both servers get the same bytes either way. Of
+  own breadth-first search; both servers get the same bytes either way. The
+  driver lays the static locs' collision on that map itself (`route.go`
+  `clientMap`), as the Server does at startup — `GameMap.Init` only parses
+  the locs, and without their walls every route is a straight line. Of
   the client's background packets only ANTICHEAT_CYCLELOGIC1/3/4/5,
   IDLE_TIMER and NO_TIMEOUT are modelled: not EVENT_TRACKING (the report the
   client sends while the server has tracking enabled), not
@@ -215,11 +219,6 @@ sends by itself (it has no mouse, camera or focus packets).
   the file system's. goscape loads them in name order; `diffapp.ts` sorts the
   listing so the reference does the same. Nothing is compared about the
   reference's own order.
-- `combat` does not reach its kill here: on both servers the routed attack
-  stops a tile short of the rat and is answered "I can't reach that!"
-  (identically, 974 packets over 215 ticks). Whether a 245.2 client's own
-  route would get there was not established; the kill, loot and respawn are
-  covered by `fight` only.
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
   tick's output is complete. Rerun before believing a TICKS-only difference.
 - Random draws made off the tick would break the lockstep. At this pin there

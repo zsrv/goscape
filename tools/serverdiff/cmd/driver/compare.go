@@ -110,22 +110,20 @@ func render(evs []event, conn string, withTicks, dropFloating bool) []string {
 // (World.onFriendMessage -> Player.write -> socket, World.ts:1986-2030
 // @3c16994c); goscape applies the answer at the start of the next tick.
 //
-// The end of the connection: at this pin TcpClientSocket.close() ends the
-// socket from a ONE-SECOND timer (`setTimeout(() => this.socket.end(), 1000)`,
-// server/tcp/TcpClientSocket.ts:17-21), so where the close falls among the
-// driver's ticks is a matter of how fast the driver steps; goscape closes as
-// soon as what it has written is flushed.
-//
 // The stream order is compared like any other packet's; only the tick they
 // are attributed to is left out of the TICKS pass, since the driver cannot
 // tell "end of tick N" from "between N and N+1".
+//
+// The end of a connection is NOT floating: both servers keep a socket they
+// have closed open for one second (TcpClientSocket.ts:19-23 @3c16994c;
+// outboundWriter.closeDelay), and the driver sees it end in the same place.
 func floating(line string) bool {
 	for _, name := range []string{"UPDATE_IGNORELIST", "UPDATE_FRIENDLIST", "MESSAGE_PRIVATE"} {
 		if strings.Contains(line, "< "+name+" ") {
 			return true
 		}
 	}
-	return strings.HasSuffix(line, "< CLOSED")
+	return false
 }
 
 func writeLines(path string, lines []string) error {
