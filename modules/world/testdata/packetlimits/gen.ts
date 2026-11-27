@@ -22,10 +22,14 @@
 // of the table — (packet category, handler result) -> which counter moves —
 // and the real handlers need a whole World to run.
 //
-// Two synthetic packets are added to reach arms of read() that no packet of
-// this revision reaches: a RESTRICTED_EVENT message (the category exists and
-// read() has an arm for it, but no model file uses it at this pin) on a
+// One synthetic packet is added so that two arms of read() are reached at
+// every revision: a RESTRICTED_EVENT message (the category exists and read()
+// has an arm for it at every pin, but from 254 on no model file uses it) on a
 // 2-byte-length packet (likewise: read() keeps the -2 arm and its 1600 cap).
+// It takes the lowest opcode the pin's table leaves free.
+//
+// The same file runs against every pinned revision (274, 254, 245.2, 244,
+// 225): packets that exist only at some pins are used where they exist.
 //
 // The checkout needs no node_modules and no tsconfig: the `#/` import alias
 // is resolved here, and node-forge — which Packet.ts imports for RSA and
@@ -112,11 +116,15 @@ for (const line of repoSrc.split('\n')) {
 
 // ---- synthetic packet: RESTRICTED_EVENT on a 2-byte length ----
 
-const SYNTH_ID = 1;
-if (ClientGameProt.byId[SYNTH_ID]) {
-    throw new Error(`opcode ${SYNTH_ID} is taken at this pin; pick another for the synthetic packet`);
+let SYNTH_ID = 0;
+while (ClientGameProt.byId[SYNTH_ID]) {
+    SYNTH_ID++;
 }
-const SYNTH = new ClientGameProt(SYNTH_ID, -2);
+if (SYNTH_ID > 255) {
+    throw new Error('no free opcode for the synthetic packet');
+}
+// (id, length) from 254 on; (index, id, length) before.
+const SYNTH = ClientGameProt.length === 3 ? new ClientGameProt(255, SYNTH_ID, -2) : new ClientGameProt(SYNTH_ID, -2);
 class SynthMessage extends ClientGameMessage {
     category = ClientGameProtCategory.RESTRICTED_EVENT;
 }
@@ -209,13 +217,28 @@ const user = (result: boolean): Pkt => ({ op: P.CLOSE_MODAL.id, result });
 const user6 = (result: boolean): Pkt => ({ op: P.OPLOC1.id, payload: [0x0c, 0x80, 0x0c, 0x80, 0x00, 0x07], result });
 const move = (result: boolean): Pkt => ({ op: P.MOVE_GAMECLICK.id, payload: [0, 0x0c, 0x80, 0x0c, 0x80, 1, 255], result });
 const clientEv = (result: boolean): Pkt => ({ op: P.IDLE_TIMER.id, result });
-const mouse = (result: boolean): Pkt => ({ op: P.EVENT_MOUSE_MOVE.id, payload: [1, 2, 3], result });
 const restricted = (result: boolean): Pkt => ({ op: SYNTH_ID, payload: [9, 9, 9, 9], result });
 // Packets in the table with no decoder: read and dropped.
 const noTimeout = (): Pkt => ({ op: P.NO_TIMEOUT.id });
 const anticheat = (): Pkt => ({ op: P.ANTICHEAT_OPLOGIC1.id, payload: zeros(P.ANTICHEAT_OPLOGIC1.length) });
-const anticheatVar = (): Pkt => ({ op: P.ANTICHEAT_CYCLELOGIC1.id, payload: [7, 7] });
-const mapBuilt = (): Pkt => ({ op: P.MAP_BUILD_COMPLETE.id });
+const anticheatVar = (): Pkt => ({ op: P.ANTICHEAT_CYCLELOGIC2.id, payload: [7, 7] });
+for (const prot of [P.NO_TIMEOUT, P.ANTICHEAT_OPLOGIC1, P.ANTICHEAT_CYCLELOGIC2]) {
+    if (decoders.has(prot.id) || (prot === P.ANTICHEAT_CYCLELOGIC2 && prot.length !== -1)) {
+        throw new Error(`packet ${prot.id} is not the decoder-less packet the scenarios take it for at this pin`);
+    }
+}
+// Packets only some pins have (undefined where the pin lacks them).
+const mouseMove = P.EVENT_MOUSE_MOVE; // 254+: CLIENT_EVENT, 1-byte length
+const eventTracking = P.EVENT_TRACKING && decoders.has(P.EVENT_TRACKING.id) ? P.EVENT_TRACKING : undefined; // up to 245.2: RESTRICTED_EVENT, 2-byte length
+const mapBuilt = P.MAP_BUILD_COMPLETE; // 254+: no decoder
+const rebuildGetMaps = P.REBUILD_GETMAPS; // 225: RESTRICTED_EVENT, 1-byte length
+
+// An opcode that is in nobody's table (the synthetic packet has taken the
+// lowest free one).
+let UNKNOWN_ID = SYNTH_ID + 1;
+while (ClientGameProt.byId[UNKNOWN_ID]) {
+    UNKNOWN_ID++;
+}
 
 type Scenario = {
     name: string;
@@ -239,10 +262,12 @@ const scenarios: Scenario[] = [
     { name: 'nineteen false, one true, one false, one true', packets: [...rep(19, () => user(false)), user(true), user(false), user(true)] },
     { name: 'client packets, handler true: 20 a tick', packets: rep(45, () => clientEv(true)) },
     { name: 'client packets, handler false: still the client limit', packets: rep(45, () => clientEv(false)) },
-    { name: 'client packets, variable length', packets: rep(23, i => mouse(i % 2 === 0)) },
+    ...(mouseMove ? [{ name: 'client packets, variable length', packets: rep(23, (i): Pkt => ({ op: mouseMove.id, payload: [1, 2, 3], result: i % 2 === 0 })) }] : []),
+    ...(eventTracking ? [{ name: 'EVENT_TRACKING is restricted: 2 a tick, true or false', packets: rep(5, (i): Pkt => ({ op: eventTracking.id, payload: [1, 2, 3], result: i % 2 === 0 })) }] : []),
+    ...(rebuildGetMaps ? [{ name: 'REBUILD_GETMAPS is restricted: 2 a tick, true or false', packets: rep(5, (i): Pkt => ({ op: rebuildGetMaps.id, payload: [0, 50, 50], result: i % 2 === 1 })) }] : []),
     { name: 'restricted packets, handler true: 2 a tick', packets: rep(5, () => restricted(true)) },
     { name: 'restricted packets, handler false: still the restricted limit', packets: rep(5, () => restricted(false)) },
-    { name: 'packets with no decoder count against nothing', packets: [...rep(40, () => noTimeout()), ...rep(30, () => anticheat()), ...rep(30, () => anticheatVar()), ...rep(30, () => mapBuilt())] },
+    { name: 'packets with no decoder count against nothing', packets: [...rep(40, () => noTimeout()), ...rep(30, () => anticheat()), ...rep(30, () => anticheatVar()), ...(mapBuilt && !decoders.has(mapBuilt.id) ? rep(30, (): Pkt => ({ op: mapBuilt.id })) : [])] },
     { name: 'no-decoder packets between user packets', packets: [...rep(4, () => user(true)), ...rep(40, () => noTimeout()), user(true), ...rep(10, () => noTimeout()), user(true)] },
     { name: 'the user limit stops client packets too', packets: [...rep(5, () => user(true)), ...rep(3, () => clientEv(true)), user(true)] },
     { name: 'the client limit stops user packets too', packets: [...rep(20, () => clientEv(true)), ...rep(3, () => user(true))] },
@@ -252,7 +277,7 @@ const scenarios: Scenario[] = [
     { name: 'a packet whose payload arrives a tick late', packets: [user(true), user6(true), user(false)], feed: [3] },
     { name: 'a packet whose opcode arrives alone (fixed length)', packets: [user6(false), user(true)], feed: [1] },
     { name: 'a variable-length packet split after its length byte', packets: [move(true), user(true)], feed: [2, 4] },
-    { name: 'an unknown opcode closes the connection', packets: [user(true), user(false)], tail: [3, 0, 0] },
+    { name: 'an unknown opcode closes the connection', packets: [user(true), user(false)], tail: [UNKNOWN_ID, 0, 0] },
     { name: 'an oversized 2-byte length closes the connection', packets: [user(true)], tail: [SYNTH_ID, 0x06, 0x41, 0, 0] },
     { name: 'a 2-byte length of exactly 1600 is read', packets: [{ op: SYNTH_ID, payload: zeros(1600), result: true }, user(true)] }
 ];
