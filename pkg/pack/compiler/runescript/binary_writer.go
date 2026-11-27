@@ -273,7 +273,13 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported switch key %T", key))
+	// Anything else goes to TS `this.idProvider.get(key)`, which has no
+	// entry for it and throws out of the compile (recovered by
+	// ServerScriptCompiler.Run): RUN against the bundled 0.9.6,
+	// `case true :` in a switch_boolean is "Unable to find id for 'true'."
+	// (0.9.6 has no boolean arm; 0.9.7 writes 1/0) and `case 'a' :` in a
+	// switch_char "Unable to find id for 'a'.".
+	panic(fmt.Sprintf("Unable to find id for '%v'.", key))
 }
 
 func (b *BinaryScriptWriter) WriteBranch(opcode codegen.Opcode, label *codegen.Label) {

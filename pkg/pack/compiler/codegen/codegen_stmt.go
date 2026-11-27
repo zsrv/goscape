@@ -122,19 +122,6 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 					diagnostics.MessageNullConstant, opShorthand(keyExpr))
 				continue
 			}
-			if _, isBool := k.(bool); isBool {
-				// DEVIATION (boolean case keys). runescript 0.9.7 writes a
-				// boolean key as 1/0. The 0.9.6 this pin bundles has no
-				// such arm — BinaryScriptWriter.findCaseKeyValue is
-				// `if (typeof key === 'number') return key; return
-				// this.idProvider.get(key)` — and what it does with `true`
-				// was not established. goscape's writer used to panic on
-				// one; it is a compile error instead, so a script using
-				// `case true` fails the build with a diagnostic.
-				diagnostics.ReportErrorAt(g.diagnostics, keyExpr,
-					diagnostics.MessageBooleanCaseKey, opShorthand(keyExpr))
-				continue
-			}
 			keys = append(keys, k)
 		}
 		table.AddCase(SwitchCase{Label: caseLabel, Keys: keys})
@@ -365,7 +352,8 @@ func resolveConstantValue(expr ast.Expression) any {
 		// TS returns the raw boolean (`reference ?? value`). What the
 		// writer makes of it depends on the compiler version: runescript
 		// 0.9.7 maps it to 1/0, the 0.9.6 this pin bundles has no boolean
-		// arm in findCaseKeyValue (see binary_writer.go).
+		// arm in findCaseKeyValue and throws "Unable to find id for 'true'."
+		// (see BinaryScriptWriter.resolveSwitchKey).
 		return e.Value
 	case *ast.CharacterLiteral:
 		return e.Value

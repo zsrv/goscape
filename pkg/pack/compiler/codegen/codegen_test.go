@@ -2,8 +2,6 @@
 package codegen
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -673,46 +671,22 @@ switch_int ($x) {
 	}
 }
 
-// TestCodeGenerator_Switch_BooleanKeyIsACompileError pins goscape's own
-// handling of `case true` / `case false` at this pin: a diagnostic, never a
-// panic in the writer. runescript 0.9.7 writes such a key as 1/0; the 0.9.6
-// this pin bundles has no arm for it and what it emits was not established
-// (see visitSwitchStatement), so the build is failed instead.
-func TestCodeGenerator_Switch_BooleanKeyIsACompileError(t *testing.T) {
-	tm := typ.NewTypeManager()
-	for _, p := range typ.PrimitiveAll {
-		_ = tm.RegisterByRepresentation(p)
-	}
-	tm.AddTypeChecker(func(left, right typ.Type) bool { return left == right })
-	trm := trigger.NewTriggerManager()
-	_ = trm.RegisterTrigger(makeProcTrigger())
-	root := symbol.NewSymbolTable(nil)
-	d := &diagnostics.Diagnostics{}
-
-	sf := parser.NewScriptFileParser(`[proc,foo](boolean $b)
+// TestCodeGenerator_Switch_BooleanKeyReachesTheWriter: `case true` /
+// `case false` leave the code generator as the raw booleans, as TS
+// resolveConstantValue returns them (`reference ?? value`). What happens next
+// is the writer's: the 0.9.6 this pin bundles has no boolean arm in
+// findCaseKeyValue and throws "Unable to find id for 'true'." (RUN; see
+// runescript.TestCompile_WriterThrowIsAnError). goscape used to stop here with
+// a diagnostic of its own, written when that behaviour was not known.
+func TestCodeGenerator_Switch_BooleanKeyReachesTheWriter(t *testing.T) {
+	rs := compileForTest(t, `[proc,foo](boolean $b)
 switch_boolean ($b) {
-  case true :
-  case false :
+  case true, false :
 }
-`, "test.rs2").ParseScriptFile()
-	if sf == nil {
-		t.Fatal("parse failed (nil ScriptFile)")
-	}
-	semantics.NewScriptRegistration(tm, trm, root, d, semantics.StrictFeatureLevel{}).Visit(sf)
-	semantics.NewTypeChecker(tm, trm, root, map[string]semantics.DynamicCommandHandler{}, d, semantics.StrictFeatureLevel{}).Visit(sf)
-	if d.HasErrors() {
-		t.Fatalf("diagnostics before code generation: %+v", d.List())
-	}
-	NewCodeGenerator(root, map[string]semantics.DynamicCommandHandler{}, d).Visit(sf)
-
-	var hits int
-	for _, diag := range d.List() {
-		if strings.Contains(fmt.Sprint(diag), "Boolean case keys are not supported") {
-			hits++
-		}
-	}
-	if !d.HasErrors() || hits != 2 {
-		t.Errorf("want two boolean-case-key errors (one per key), got %d in %+v", hits, d.List())
+`)
+	keys := rs.SwitchTables[0].Cases()[0].Keys
+	if len(keys) != 2 || keys[0] != any(true) || keys[1] != any(false) {
+		t.Errorf("switch_boolean keys: got %#v, want [true false]", keys)
 	}
 }
 

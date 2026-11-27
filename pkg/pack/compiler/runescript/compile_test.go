@@ -279,11 +279,14 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "unsupported local variable type"},
 		// A switch case key the writer cannot encode: an integer literal
 		// outside the int range (the reference's range-checked
-		// switchBuffer.writeInt32BE; an operand would be wrapped). RUN, same
+		// switchBuffer.writeInt32BE; an operand would be wrapped) and a key
+		// that is neither a number nor a symbol (idProvider.get). RUN, same
 		// compiler, same texts — testdata/literals254 p-int-switch-big,
-		// x-switch-12.
+		// x-switch-12, x-switch-25, x-switch-31.
 		"switch key out of range":     {"[proc,t](int $i)\nswitch_int ($i) {\n  case 4294967297 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297`},
 		"switch key hex out of range": {"[proc,t](int $i)\nswitch_int ($i) {\n  case 0x80000000 : return;\n}\n\n[proc,u]\nreturn;\n", `It must be >= -2147483648 and <= 2147483647. Received 2147483648`},
+		"switch key boolean":          {"[proc,t](boolean $b)\nswitch_boolean ($b) {\n  case true : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'true'."},
+		"switch key char":             {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()
