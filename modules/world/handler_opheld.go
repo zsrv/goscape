@@ -337,12 +337,24 @@ func handleOpHeldU(p *Player, payload []byte) (bool, error) {
 		if inv == nil {
 			return false, nil
 		}
+		// TS OpHeldUHandler.ts:51-59 @1d25566c — two refusals, and only
+		// the second cleans up:
+		//
+		//	if (!inv.validSlot(slot)) {
+		//	    return false;                       // bad client
+		//	} else if (!inv.hasAt(slot, obj)) {
+		//	    player.moveClickRequest = false;    // removed early osrs
+		//	    player.clearPendingAction();
+		//	    return false;
+		//	}
+		//
+		// A slot outside the inventory leaves the player's pending action
+		// alone. HasAt alone cannot tell the two apart (it is false for
+		// both), so the slot is checked first.
+		if !inv.ValidSlot(slot) {
+			return false, nil
+		}
 		if !inv.HasAt(slot, item) {
-			// TS OpHeldUHandler.ts:55-59 — extra cleanup on the hasAt
-			// reject only ("removed early osrs"). goscape's HasAt also
-			// covers TS's separate validSlot branch (plain drop); an OOB
-			// slot takes this cleanup path too — the only divergence is
-			// the cleanup pair on a byte-corrupt slot index, harmless.
 			p.moveClickRequest = false
 			p.ClearPendingAction()
 			return false, nil
@@ -359,8 +371,11 @@ func handleOpHeldU(p *Player, payload []byte) (bool, error) {
 		if useInv == nil {
 			return false, nil
 		}
+		// TS OpHeldUHandler.ts:68-76 — the same pair for the second item.
+		if !useInv.ValidSlot(useSlot) {
+			return false, nil
+		}
 		if !useInv.HasAt(useSlot, useItem) {
-			// TS OpHeldUHandler.ts:72-76.
 			p.moveClickRequest = false
 			p.ClearPendingAction()
 			return false, nil
