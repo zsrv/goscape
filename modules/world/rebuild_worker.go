@@ -1,7 +1,9 @@
 package world
 
 import (
+	"fmt"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -76,7 +78,7 @@ func (s *Server) runRebuildWorker() {
 		}
 
 		start := time.Now()
-		err := s.packFn(s.cfg.ContentPath, s.cfg.CachePath, s.cfg.CachePath, "data/raw")
+		err := s.runPack()
 		elapsed := time.Since(start)
 
 		// Blocking send + s.quit select: back-pressure ensures tick
@@ -101,6 +103,21 @@ func (s *Server) runRebuildWorker() {
 			}
 		}
 	}
+}
+
+// runPack calls packFn and reports a panic inside it as the pack's error.
+// TS DevThread.processChangedFiles wraps packAll in try/catch and posts
+// `dev_failure` for whatever is thrown (DevThread.ts:24-41 @1d25566c); the
+// world broadcasts it and keeps running on the old cache. Left to unwind,
+// a panic on this goroutine would end the server.
+func (s *Server) runPack() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("rebuild: pack panicked", "panic", r, "stack", string(debug.Stack()))
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	return s.packFn(s.cfg.ContentPath, s.cfg.CachePath, s.cfg.CachePath, "data/raw")
 }
 
 // drainRebuildEvents runs at the top of each tick: it delivers the pack
