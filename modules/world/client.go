@@ -367,7 +367,9 @@ func (c *client) flushWriteOrClose() {
 // closeConn is the one way to close a client's connection: it stops new
 // writes, drains already-flushed frames (bounded by writeTimeout) and
 // then closes the socket, so a logout byte flushed just before close is
-// still delivered (DEVIATION SEC1-D3, see outbound.go). Idempotent and
+// still delivered (DEVIATION SEC1-D3, see outbound.go). On a Server's
+// connection the socket is closed a second after that, as TS
+// TcpClientSocket.close does (see outboundWriter.closeDelay). Idempotent and
 // safe from any goroutine; it never blocks on the network. The reader
 // goroutine unblocks when the socket finally closes and runs the normal
 // teardown.
@@ -381,6 +383,18 @@ func (c *client) closeConn() {
 	c.disconnected.Store(true)
 	if c.out != nil {
 		c.out.Close()
+		return
+	}
+	_ = c.conn.Close()
+}
+
+// abortConn closes the socket at once, cutting short the second closeConn
+// leaves it open for — TS TcpClientSocket.terminate. Idempotent and safe from
+// any goroutine.
+func (c *client) abortConn() {
+	c.disconnected.Store(true)
+	if c.out != nil {
+		c.out.Abort()
 		return
 	}
 	_ = c.conn.Close()

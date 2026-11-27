@@ -40,6 +40,11 @@ type SignalHandler interface {
 	Stop()
 }
 
+// tsSocketCloseDelay is the 1000 of TS TcpClientSocket.close
+// (`setTimeout(() => this.socket.end(), 1000)`, TcpClientSocket.ts:22
+// @9aadcec4).
+const tsSocketCloseDelay = 1000 * time.Millisecond
+
 type Server struct {
 	handler     SignalHandler
 	tcpListener net.Listener
@@ -186,6 +191,14 @@ type Server struct {
 	// ::speed dev-block cheat (NAI-188; mirrors TS World.tickRate).
 	// Read/written exclusively on the tick goroutine.
 	tickRate time.Duration
+	// socketCloseDelay is how long a connection the server has closed stays
+	// open: TS TcpClientSocket.close ends the socket 1000 ms after the call
+	// (TcpClientSocket.ts:19-23 @9aadcec4). NewServer sets it; a Server built
+	// by hand in a test closes at once.
+	socketCloseDelay time.Duration
+	// onConnForTest, when set, is handed every connection handleTCPConn
+	// builds. Tests only.
+	onConnForTest func(*client)
 
 	// gracefulExit is closed by Server.processShutdown to unblock
 	// Server.Run()'s errChan select. Distinct from s.quit (which is
@@ -505,12 +518,13 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	}
 
 	s := &Server{
-		cfg:           cfg,
-		handler:       handler,
-		loginClient:   loginClient,
-		friendsClient: friendsClient,
-		tap:           tap,
-		quit:          make(chan struct{}),
+		cfg:              cfg,
+		socketCloseDelay: tsSocketCloseDelay,
+		handler:          handler,
+		loginClient:      loginClient,
+		friendsClient:    friendsClient,
+		tap:              tap,
+		quit:             make(chan struct{}),
 
 		log:              logger.With("component", compServer),
 		invs:             make(map[int]*inventory.Inventory),
