@@ -66,3 +66,26 @@ func TestWalkTopDownMissingRoot(t *testing.T) {
 		t.Fatalf("err = %v, want a not-exist error (parsePhase skips such a source path)", err)
 	}
 }
+
+// A single script file as the source path — the `goscape-cli compile
+// <file>` form — is compiled as itself, whether named directly or through a
+// symbolic link.
+func TestWalkTopDownSingleFileRoot(t *testing.T) {
+	tmp := t.TempDir()
+	file := filepath.Join(tmp, "helper.rs2")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := walkTopDown(file)
+	if err != nil || !slices.Equal(got, []string{file}) {
+		t.Fatalf("walkTopDown(file) = %v, %v; want the file itself", got, err)
+	}
+	link := filepath.Join(tmp, "link.rs2")
+	if err := os.Symlink(file, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	got, err = walkTopDown(link)
+	if err != nil || !slices.Equal(got, []string{link}) {
+		t.Fatalf("walkTopDown(link to file) = %v, %v; want the link itself", got, err)
+	}
+}
