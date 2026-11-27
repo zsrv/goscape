@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -467,29 +468,41 @@ func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 	}
 }
 
-// TestPopulateInterfaceOverlay_ColonNameGoesToComponentOnly pins the NEW
-// three-way split (rev244-b6-cs-delta1, CompilerSymbols.ts:137-138):
-// entries whose resolved name contains ':' are NOT added to interfaceInfo
-// or overlayInfo; they remain in componentInfo (already loaded from
-// interface.pack).
-func TestPopulateInterfaceOverlay_ColonNameGoesToComponentOnly(t *testing.T) {
+// TestPopulateInterfaceOverlay_ColonSplitsComponentFromInterface pins the
+// three-way split of CompilerSymbols.ts:135-148 @9aadcec4 on both sides: a
+// name with a ':' is a `component` symbol and nothing else — under
+// `com.comName || coms[i]`, so the cache's name when it has one — and a name
+// without one is an `interface` (and `overlayinterface`) symbol and not a
+// `component`. RUN: the reference tree's component.sym holds only `a:b`
+// names (7,863) and interface.sym none; the pinned jar refuses
+// `def_component $v = inventory;` (testdata/vectors244 y-if-03).
+func TestPopulateInterfaceOverlay_ColonSplitsComponentFromInterface(t *testing.T) {
 	componentInfo := newTypeInfo()
-	componentInfo.Add(1, "inv:com_0", true) // colon name — component only
+	componentInfo.Add(1, "inv:com_0", true)
+	componentInfo.Add(2, "inventory", true)
+	componentInfo.Add(3, "controls", true)
+	componentInfo.Add(4, "inv:com_3", true)
 
 	components := &objtype.ComponentTypeConfigs{
 		Configs: make([]*objtype.ComponentType, 10),
 	}
 	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0", Overlay: false}
+	components.Configs[2] = &objtype.ComponentType{ComName: "inventory", Overlay: false}
+	components.Configs[3] = &objtype.ComponentType{ComName: "controls", Overlay: true}
+	components.Configs[4] = &objtype.ComponentType{ComName: "inv:named", Overlay: false}
 
 	interfaceInfo := newTypeInfo()
 	overlayInfo := newTypeInfo()
 	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, components)
 
-	if _, ok := interfaceInfo.Map[1]; ok {
-		t.Errorf("interface.Map[1]: present; want absent (colon-name → component only, rev244-b6-cs-delta1)")
+	if want := map[int]string{1: "inv:com_0", 4: "inv:named"}; !maps.Equal(componentInfo.Map, want) {
+		t.Errorf("component = %v, want %v", componentInfo.Map, want)
 	}
-	if _, ok := overlayInfo.Map[1]; ok {
-		t.Errorf("overlay.Map[1]: present; want absent (colon-name → component only)")
+	if want := map[int]string{2: "inventory", 3: "controls"}; !maps.Equal(interfaceInfo.Map, want) {
+		t.Errorf("interface = %v, want %v", interfaceInfo.Map, want)
+	}
+	if want := map[int]string{3: "controls"}; !maps.Equal(overlayInfo.Map, want) {
+		t.Errorf("overlayinterface = %v, want %v", overlayInfo.Map, want)
 	}
 }
 
