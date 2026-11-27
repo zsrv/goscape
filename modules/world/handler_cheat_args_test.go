@@ -247,3 +247,15 @@ func TestClientCheat_LocaddTakesTheFirstArgument(t *testing.T) {
 		t.Errorf("missing %q; wrote %q", want, out)
 	}
 }
+
+// TestSplitCheat_LowercasesAsLatin1 pins the lowercasing half of
+// `cheat.toLowerCase().split(' ')` (ClientCheatHandler.ts:47 @1d25566c) for
+// bytes above 0x7f. The cheat is a Latin-1 string in TS; under bun
+// "GIVE \xc9t\xa7X".toLowerCase() is "give \xe9t\xa7x". strings.ToLower
+// turned each such byte into U+FFFD.
+func TestSplitCheat_LowercasesAsLatin1(t *testing.T) {
+	cmd, args := splitCheat("GIVE \xc9t\xa7X")
+	if cmd != "give" || len(args) != 1 || args[0] != "\xe9t\xa7x" {
+		t.Errorf("splitCheat = %q % x, want \"give\" [e9 74 a7 78]", cmd, args)
+	}
+}
