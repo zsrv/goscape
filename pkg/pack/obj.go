@@ -343,7 +343,26 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				{Key: "certtemplate", Value: templateForCert},
 			}
 		} else {
-			cfg = configs[debugname]
+			// TS reads the config unguarded at this pin
+			// (ObjConfig.ts:222-227 @9aadcec4):
+			//
+			//	config = configs.get(debugname)!;
+			//	...
+			//	for (let j = 0; j < config.length; j++) {
+			//
+			// so an id in obj.pack that no .obj config defines - an orphan
+			// line, or a gap in the ids (getById gives '') - throws
+			// "undefined is not an object (evaluating 'config.length')" and
+			// the pack exits 1. With build verification on, the orphan check
+			// stops the pack before this; with it off this is what stops it.
+			// goscape packed an empty entry and carried on. (Later pins guard
+			// the lookup with `if (config)`.)
+			var ok bool
+			cfg, ok = configs[debugname]
+			if !ok {
+				return nil, nil, fmt.Errorf("obj %d (%q): pack/obj.pack has this id but no .obj config defines it "+
+					"(Engine-TS: undefined is not an object (evaluating 'config.length'))", id, debugname)
+			}
 			// TS L222-240: if config has model= but no name=, synthesise
 			// a name from debugname ("first letter upper + underscores → spaces").
 			if cfg != nil {
