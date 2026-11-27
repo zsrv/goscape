@@ -54,21 +54,7 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	cfg := runescript.Config{
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
-		// Match the compiler this pin runs: the RuneScriptKt jar, version
-		// 26 (ScriptProvider.COMPILER_VERSION, ScriptProvider.ts:12
-		// @9aadcec4) — not @lostcityrs/runescript, which later pins bundle.
-		// The two RuneScriptTS-HEAD pointer-checker features below
-		// (overlay-aware IF_BUTTON P_ACTIVE_PLAYER override, opportunistic
-		// static-label-arg propagation) are switched off because that jar
-		// has neither. Checked by running it: an [if_button] on an overlay
-		// interface may call p_telejump without p_finduid, and a label
-		// passed to a proc that jumps to it is not pointer-checked at the
-		// call site, while a direct `@label` is. Direct runescript.Compile
-		// callers keep the strict (zero-value) RuneScriptTS-HEAD defaults.
-		Features: semantics.StrictFeatureLevel{
-			DisableOverlayInterfaceProtection: true,
-			DisableStaticLabelArgPropagation:  true,
-		},
+		Features:    ServerFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},
@@ -77,6 +63,26 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 		return fmt.Errorf("RunServerCompiler: %w", err)
 	}
 	return nil
+}
+
+// ServerFeatures is the feature level of the server compile step, for the
+// pack and for `goscape-cli compile` alike. It matches the compiler this pin
+// runs: the RuneScriptKt jar, version 26 (ScriptProvider.COMPILER_VERSION,
+// ScriptProvider.ts:12 @9aadcec4) — not @lostcityrs/runescript, which later
+// pins bundle. The two RuneScriptTS-HEAD pointer-checker features below
+// (overlay-aware IF_BUTTON P_ACTIVE_PLAYER override, opportunistic
+// static-label-arg propagation) are switched off because that jar has
+// neither. Checked by running it: an [if_button] on an overlay interface may
+// call p_telejump without p_finduid, and a label passed to a proc that jumps
+// to it is not pointer-checked at the call site, while a direct `@label` is;
+// and with them on, the reference content itself — which the jar compiles
+// without a diagnostic — is refused with four pointer errors. Other direct
+// runescript.Compile callers keep the strict (zero-value) defaults.
+func ServerFeatures() semantics.StrictFeatureLevel {
+	return semantics.StrictFeatureLevel{
+		DisableOverlayInterfaceProtection: true,
+		DisableStaticLabelArgPropagation:  true,
+	}
 }
 
 // pointerNameAliases maps the "_2"-suffixed names from pkg/script.Pointers

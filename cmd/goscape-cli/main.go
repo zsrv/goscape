@@ -31,7 +31,7 @@ type verb struct {
 // implement a runXxx in a sibling file and append one entry here.
 var verbs = []verb{
 	{"pack", runPack, "Build server-side packs (configs + compiled scripts)."},
-	{"compile", runCompile, "Run the runescript compiler on a single .rs2 source file."},
+	{"compile", runCompile, "Run the script-compile step of pack on its own."},
 	{"jag", runJag, "Inspect a .jag archive (list | extract | dump)."},
 	{"smoke-pack", runSmokePack, "Run all PackAll stages best-effort against a content dir and report per-stage outcomes."},
 	{"worldmap", runWorldmap, "Build mapview/worldmap.jag from packed map output and Content assets."},

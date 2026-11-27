@@ -1037,6 +1037,24 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 	return nil
 }
 
+// RegenScriptPack brings pack/script.pack up to date with the scripts under
+// srcDir: every `[trigger,name]` the sources define that the index does not
+// list is given the next id, and the index is saved if anything was added.
+// TS regenScriptPack (tools/pack/PackFile.ts:178-189 @ 9aadcec4), which
+// revalidatePack runs on every pack — the script compiler takes its ids from
+// this file (through runescript.sym), and a script without one cannot be
+// written.
+//
+// The pack does this inside generateConfigPackIndexes. It is exported for a
+// compile that runs without a pack in front of it.
+func RegenScriptPack(srcDir string, verify Verify) error {
+	pf, err := NewPackRegistry(srcDir, verify).EnsureScript()
+	if err != nil {
+		return err
+	}
+	return registerMissingNames(srcDir, pf, ".rs2", true)
+}
+
 // registerMissingNames adds any config name absent from pf's index, assigning
 // ids in crawl order, and persists the index when anything was added.
 //
