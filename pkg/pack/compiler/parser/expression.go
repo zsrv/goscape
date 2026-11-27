@@ -18,14 +18,6 @@ func (p *Parser) parseExpression() ast.Expression {
 	// Literals
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
-	case lexer.BIN_LITERAL:
-		// The compiler this pin bundles (@lostcityrs/runescript 0.9.4) has
-		// no binary literal: `0b101` lexes as an identifier there, and an
-		// expression made of it is "'0b101' could not be resolved to a
-		// symbol." (RUN). goscape's lexer knows the later token, so the
-		// expression is handed on as the identifier it is in the reference.
-		tok := p.consume()
-		return &ast.Identifier{SrcLoc: tok.Source, Text: tok.Text}
 	case lexer.COORD_LITERAL:
 		return exprOrNil(p.parseCoordLiteral())
 	case lexer.BOOLEAN_LITERAL:
@@ -237,7 +229,7 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL
 // the way the compiler this pin bundles does (@lostcityrs/runescript 0.9.4,
 // AstBuilder.visitIntegerLiteral):
 //

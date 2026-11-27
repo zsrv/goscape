@@ -140,3 +140,32 @@ func TestParseScriptFile_HeaderMissingRBrackReportsError(t *testing.T) {
 		t.Fatal("expected at least one error")
 	}
 }
+
+// TestParse_NamesOfTheBundledGrammar: what may stand after `$`, `%` and `^`
+// is advancedIdentifier as the bundled runescript 0.9.4 has it — identifier,
+// if, else, while, return, calc — without the INTEGER_LITERAL of the later
+// grammar. Verdicts from a RUN of that compiler on `[proc,t](int $i)` with
+// the statement as its body: the first list compiles, the second is a syntax
+// error (e.g. "no viable alternative at input 'def_int $5'"). goscape took
+// `$5` for a local named 5 and refused every `0b…` name.
+func TestParse_NamesOfTheBundledGrammar(t *testing.T) {
+	accept := []string{
+		"def_int $0b1 = 5;\n$0b1 = 6;", "def_int $0x5g = 1;", "def_int $1_2_3 = 1;", "def_int $0_0_0_0_0 = 1;",
+		"def_int $else = 1;", "def_int $while = 1;", "def_int $return = 1;", "def_int $default = 1;",
+		"def_int $intarray = 1;", "def_int $switch_int = 1;", "def_int $if = 5;", "def_int $true = 5;", "def_int $calc = 5;",
+	}
+	reject := []string{
+		"def_int $5 = 5;", "def_int $007 = 1;", "def_int $-5 = 1;", "$5 = 1;", "%5 = 1;", "def_int $v = ^5;",
+		"def_int $v = $5;", "def_int $case = 1;", "def_intarray $v;", "def_array $v;",
+	}
+	for _, body := range accept {
+		if nilResult, errs := parseNoPanic(t, "[proc,t](int $i)\n"+body+"\n\n[proc,0b1]\n"); nilResult || errs != 0 {
+			t.Errorf("%q: %d syntax errors (nil result %v), want it parsed", body, errs, nilResult)
+		}
+	}
+	for _, body := range reject {
+		if _, errs := parseNoPanic(t, "[proc,t](int $i)\n"+body+"\n"); errs == 0 {
+			t.Errorf("%q: parsed, want a syntax error", body)
+		}
+	}
+}

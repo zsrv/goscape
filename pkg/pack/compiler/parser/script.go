@@ -263,10 +263,14 @@ func (p *Parser) parseIdentifier() *ast.Identifier {
 //
 //	advancedIdentifier
 //	    : identifier
-//	    | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
+//	    | IF | ELSE | WHILE | RETURN | CALC
 //	    ;
 //
-// Same as parseIdentifier plus the extra keyword tokens.
+// Same as parseIdentifier plus the extra keyword tokens. That is the rule of
+// the bundled runescript 0.9.4 (RuneScriptParser.g4:225-232 at RuneScriptTS
+// 497c0a3); INTEGER_LITERAL joined it later (b507124), so `$5`, `%5` and
+// `^5` are syntax errors here (RUN: `def_int $5 = 5;` is "no viable
+// alternative at input 'def_int $5'").
 func (p *Parser) parseAdvancedIdentifier() *ast.Identifier {
 	if !isAdvancedIdentifierStart(p.ts.LA(1)) {
 		p.reportError(p.ts.LT(1), "expected (advanced) identifier but found %s", p.ts.LA(1))
@@ -302,7 +306,7 @@ func isAdvancedIdentifierStart(tt lexer.TokenType) bool {
 		return true
 	}
 	switch tt {
-	case lexer.INTEGER_LITERAL, lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
+	case lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
 		return true
 	}
 	return false

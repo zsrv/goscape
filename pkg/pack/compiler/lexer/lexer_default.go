@@ -337,17 +337,29 @@ func classifyIdentifierRun(text string) TokenType {
 		return NULL_LITERAL
 	}
 
+	// TYPE_ARRAY (`IDENTIFIER 'array'`) is declared before DEF_TYPE and
+	// SWITCH_TYPE (RuneScriptLexer.g4:44-46 at RuneScriptTS 497c0a3, the
+	// grammar of the bundled runescript 0.9.4), and of two rules matching
+	// the same text the earlier wins: `def_intarray`, `def_array` and
+	// `switch_intarray` are TYPE_ARRAY tokens, not a declaration or a switch
+	// (RUN: `def_intarray $v;` is "missing ';' at '$'").
+	if isTypeArrayText(text) {
+		return TYPE_ARRAY
+	}
 	if strings.HasPrefix(text, "def_") && len(text) > 4 {
 		return DEF_TYPE
 	}
 	if strings.HasPrefix(text, "switch_") && len(text) > 7 {
 		return SWITCH_TYPE
 	}
-	if strings.HasSuffix(text, "array") && len(text) > 5 {
-		return TYPE_ARRAY
-	}
 
 	return IDENTIFIER
+}
+
+// isTypeArrayText reports whether a whole identifier-class run matches
+// TYPE_ARRAY: at least one identifier character and then `array`.
+func isTypeArrayText(text string) bool {
+	return len(text) > 5 && strings.HasSuffix(text, "array")
 }
 
 // isIdentChar mirrors .g4 IDENTIFIER charclass: [a-zA-Z0-9_+.:].
@@ -359,9 +371,15 @@ func isIdentChar(c byte) bool {
 }
 
 // consumeNumericOrIdentifier implements §5.5.1 of the spec. Tentatively
-// matches every candidate (HEX, BIN, COORD, MAPZONE, INTEGER, IDENTIFIER)
-// at lx.pos, picks the longest, breaks ties by .g4 declaration order
-// (TokenType comparison, lower value = earlier declaration = wins).
+// matches every candidate (TYPE_ARRAY, INTEGER, HEX, COORD, MAPZONE,
+// IDENTIFIER) at lx.pos, picks the longest, breaks ties by .g4 declaration
+// order (TokenType comparison, lower value = earlier declaration = wins).
+//
+// There is no binary literal: the grammar of the bundled runescript 0.9.4
+// (RuneScriptLexer.g4:49-55 at RuneScriptTS 497c0a3) has INTEGER_LITERAL,
+// HEX_LITERAL, COORD_LITERAL and MAPZONE_LITERAL, so `0b101` is the
+// IDENTIFIER its characters make — a name like any other (`[proc,0b1]`,
+// `$0b1`, `~0b1`; RUN). BIN_LITERAL came with RuneScriptTS fb8123a.
 //
 // Precondition: lx.input[lx.pos] is [0-9] OR `-` followed by [0-9].
 func (lx *Lexer) consumeNumericOrIdentifier() Token {
@@ -380,8 +398,13 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 		identLen = idEnd - lx.pos
 	}
 
+	// a digit-led run ending in `array` is a TYPE_ARRAY too (`5array`)
+	typeArrayLen := 0
+	if isTypeArrayText(lx.input[lx.pos : lx.pos+identLen]) {
+		typeArrayLen = identLen
+	}
+
 	hexLen := matchHex(lx.input, lx.pos)
-	binLen := matchBin(lx.input, lx.pos)
 	coordLen := matchCoord(lx.input, lx.pos)
 	mapzoneLen := matchMapzone(lx.input, lx.pos)
 	integerLen := matchInteger(lx.input, lx.pos)
@@ -393,9 +416,9 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 	// Listed in .g4 declaration order; tie-breaking prefers the first
 	// entry with the winning length (lower TokenType value = earlier decl).
 	candidates := []cand{
+		{TYPE_ARRAY, typeArrayLen},
 		{INTEGER_LITERAL, integerLen},
 		{HEX_LITERAL, hexLen},
-		{BIN_LITERAL, binLen},
 		{COORD_LITERAL, coordLen},
 		{MAPZONE_LITERAL, mapzoneLen},
 		{IDENTIFIER, identLen},
@@ -430,26 +453,6 @@ func matchHex(input string, pos int) int {
 	}
 	if end == pos+2 {
 		// No hex digits after the prefix — not a valid HEX_LITERAL.
-		return 0
-	}
-	return end - pos
-}
-
-// matchBin returns the byte-length of a BIN_LITERAL starting at pos, or
-// 0 if none. Pattern: 0[bB][01]+.
-func matchBin(input string, pos int) int {
-	if pos+1 >= len(input) || input[pos] != '0' {
-		return 0
-	}
-	if input[pos+1] != 'b' && input[pos+1] != 'B' {
-		return 0
-	}
-	end := pos + 2
-	for end < len(input) && (input[end] == '0' || input[end] == '1') {
-		end++
-	}
-	if end == pos+2 {
-		// No binary digits after the prefix — not a valid BIN_LITERAL.
 		return 0
 	}
 	return end - pos

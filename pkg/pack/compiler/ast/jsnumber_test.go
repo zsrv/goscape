@@ -6,9 +6,8 @@ import (
 )
 
 // TestJSNumberString: the texts are what the bundled runescript 0.9.4 printed
-// for a switch key of that value ("... Received <text>"), RUN under bun —
-// except the two infinities, which are JavaScript's by definition and were
-// not run.
+// for a switch key of that value ("... Received <text>"), RUN under bun; the
+// infinities are a key of four hundred digits.
 func TestJSNumberString(t *testing.T) {
 	for _, tc := range []struct {
 		n    float64

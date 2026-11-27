@@ -410,6 +410,19 @@ func TestLex_TypeArray(t *testing.T) {
 		{"_array", TYPE_ARRAY},
 		{"array", IDENTIFIER},
 		{"arrayfoo", IDENTIFIER},
+		// TYPE_ARRAY is declared before DEF_TYPE and SWITCH_TYPE in the
+		// grammar of the bundled runescript 0.9.4, and the earlier of two
+		// rules matching the same text wins. RUN against it: `def_intarray
+		// $v;` and `def_array $v;` are "missing ';' at '$'", `switch_intarray
+		// ($i) {` "missing ';' at '{'" — expression statements made of one
+		// TYPE_ARRAY token — where goscape lexed a declaration and a switch.
+		{"def_intarray", TYPE_ARRAY},
+		{"def_array", TYPE_ARRAY},
+		{"switch_intarray", TYPE_ARRAY},
+		{"def_arrayarray", TYPE_ARRAY},
+		// by reading the grammar only: a digit-led run is one too
+		{"5array", TYPE_ARRAY},
+		{"0b1array", TYPE_ARRAY},
 	}
 	for _, c := range cases {
 		l := NewLexer(c.src, "ta.rs2")
@@ -550,13 +563,19 @@ func TestLex_HexLiteral_NoHexDigit(t *testing.T) {
 	}
 }
 
-func TestLex_BinLiteral(t *testing.T) {
-	cases := []string{"0b101", "0B0", "0b11111111"}
+// TestLex_BinTextIsAnIdentifier: the grammar of the bundled runescript 0.9.4
+// has no binary literal, so `0b101` is the IDENTIFIER its characters make.
+// RUN against it: `[proc,0b1]` is a script, `def_int $0b1 = 5;` declares a
+// local of that name and `~0b1;` calls the proc; `return(0b101);` is
+// "'0b101' could not be resolved to a symbol.". goscape's lexer produced the
+// BIN_LITERAL of the later grammar, which no name position accepted.
+func TestLex_BinTextIsAnIdentifier(t *testing.T) {
+	cases := []string{"0b101", "0B0", "0b11111111", "0b", "0b12"}
 	for _, src := range cases {
 		l := NewLexer(src, "bin.rs2")
 		tok := l.NextToken()
-		if tok.Type != BIN_LITERAL {
-			t.Errorf("input %q: type = %s, want BIN_LITERAL", src, tok.Type)
+		if tok.Type != IDENTIFIER {
+			t.Errorf("input %q: type = %s, want IDENTIFIER", src, tok.Type)
 		}
 		if tok.Text != src {
 			t.Errorf("input %q: text = %q", src, tok.Text)
