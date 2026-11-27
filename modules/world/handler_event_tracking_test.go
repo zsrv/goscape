@@ -23,7 +23,7 @@ func TestHandleEventTrackingLenZeroReturnsFalse(t *testing.T) {
 	p, _ := eventTrackingTestSetup(t)
 	p.input.startTrackingAt = 0
 	p.input.endTrackingAt = 1000
-	if err := handleEventTracking(p, []byte{}); err != nil {
+	if _, err := handleEventTracking(p, []byte{}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	if p.input.hasSeenReport {
@@ -41,7 +41,7 @@ func TestHandleEventTrackingLenOver500ReturnsFalse(t *testing.T) {
 	p.input.startTrackingAt = 0
 	p.input.endTrackingAt = 1000
 	payload := make([]byte, 501)
-	if err := handleEventTracking(p, payload); err != nil {
+	if _, err := handleEventTracking(p, payload); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	if p.input.hasSeenReport {
@@ -57,7 +57,7 @@ func TestHandleEventTrackingNotActiveReturnsFalse(t *testing.T) {
 	p.input.startTrackingAt = 1000
 	p.input.endTrackingAt = 2000
 	// IsActive() reads s.currentTick — which here is 0 (newTestServer default).
-	if err := handleEventTracking(p, []byte{0xAA}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0xAA}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	if p.input.hasSeenReport {
@@ -76,7 +76,7 @@ func TestHandleEventTrackingActiveButNotShouldSubmitShortCircuit(t *testing.T) {
 	p.submitInput = false
 	p.client.server.cfg.NodeSubmitInput = false
 
-	if err := handleEventTracking(p, []byte{0xAA}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0xAA}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	if !p.input.hasSeenReport {
@@ -99,7 +99,7 @@ func TestHandleEventTrackingCapExceededReturnsFalse(t *testing.T) {
 	p.client.server.cfg.NodeLimitBytesPerTrackingSession = 100
 	p.input.recordedBlobsSizeTotal = 101 // already over
 
-	if err := handleEventTracking(p, []byte{0xAA}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0xAA}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	// hasSeenReport set first (TS line 16), THEN cap check (line 21);
@@ -121,7 +121,7 @@ func TestHandleEventTrackingHappyPathRecords(t *testing.T) {
 	p.submitInput = true
 	p.client.server.cfg.NodeLimitBytesPerTrackingSession = 50000
 
-	if err := handleEventTracking(p, []byte{0xAA, 0xBB, 0xCC}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0xAA, 0xBB, 0xCC}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	if !p.input.hasSeenReport {

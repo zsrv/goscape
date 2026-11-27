@@ -18,7 +18,7 @@ import (
 // payload's component-id field to drive the gate-failure scenarios.
 type compGateCase struct {
 	name       string
-	handler    func(*Player, []byte) error
+	handler    gameHandler
 	setupOk    func(t *testing.T, s *Server, p *Player) // seeds prerequisite state for happy-path
 	payloadOK  []byte
 	rootLayer  int  // RootLayer for the test component; placed at p.tabs[0] to satisfy IsComponentVisible
@@ -43,9 +43,12 @@ func runCompGate(t *testing.T, c compGateCase) {
 		c.setupOk(t, s, p)
 		// no seedComponentTypes call → registry has no entry for comId
 
-		err := c.handler(p, c.payloadOK)
+		handled, err := c.handler(p, c.payloadOK)
 		if err != nil {
 			t.Fatalf("handler returned error: %v", err)
+		}
+		if handled {
+			t.Errorf("handled: got true, want false (TS returns false at every component gate)")
 		}
 		assertGateRejected(t, p, "nil component should reject")
 	})
@@ -65,9 +68,12 @@ func runCompGate(t *testing.T, c compGateCase) {
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		p.tabs[0] = c.rootLayer
 
-		err := c.handler(p, c.payloadOK)
+		handled, err := c.handler(p, c.payloadOK)
 		if err != nil {
 			t.Fatalf("handler returned error: %v", err)
+		}
+		if handled {
+			t.Errorf("handled: got true, want false (TS returns false at every component gate)")
 		}
 		assertGateRejected(t, p, "flag fail should reject")
 	})
@@ -87,9 +93,12 @@ func runCompGate(t *testing.T, c compGateCase) {
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		// note: do NOT set p.tabs[0] — root invisible
 
-		err := c.handler(p, c.payloadOK)
+		handled, err := c.handler(p, c.payloadOK)
 		if err != nil {
 			t.Fatalf("handler returned error: %v", err)
+		}
+		if handled {
+			t.Errorf("handled: got true, want false (TS returns false at every component gate)")
 		}
 		assertGateRejected(t, p, "not visible should reject")
 	})
@@ -109,9 +118,12 @@ func runCompGate(t *testing.T, c compGateCase) {
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		p.tabs[0] = c.rootLayer
 
-		err := c.handler(p, c.payloadOK)
+		handled, err := c.handler(p, c.payloadOK)
 		if err != nil {
 			t.Fatalf("handler returned error: %v", err)
+		}
+		if !handled {
+			t.Errorf("handled: got false, want true (TS returns true once every gate passes)")
 		}
 		if !p.opcalled {
 			t.Errorf("opcalled: got false, want true (gate should pass)")

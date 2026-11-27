@@ -66,7 +66,7 @@ func TestHandleOpHeld_Delayed(t *testing.T) {
 	p.delayed = true
 	p.delayedUntil = 10
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (delayed must reject)", p.lastItem)
@@ -77,7 +77,7 @@ func TestHandleOpHeld_Delayed(t *testing.T) {
 func TestHandleOpHeld_ShortPayload(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	_ = s // silence unused
-	if err := handleOpHeld1(p, []byte{0, 0, 0}); err != nil {
+	if _, err := handleOpHeld1(p, []byte{0, 0, 0}); err != nil {
 		t.Fatalf("handleOpHeld1: %v", err)
 	}
 	if p.lastItem != -1 {
@@ -93,7 +93,7 @@ func TestHandleOpHeld_NilComponent(t *testing.T) {
 	p.tabs[0] = 999
 	_ = s
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 999))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 999))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (nil component must reject)", p.lastItem)
@@ -108,7 +108,7 @@ func TestHandleOpHeld_NotOperable(t *testing.T) {
 		149: {RootLayer: 149, Operable: false},
 	})
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (Operable=false must reject)", p.lastItem)
@@ -125,7 +125,7 @@ func TestHandleOpHeld_NotVisible(t *testing.T) {
 	p.tabs[0] = -1
 	p.modalMain = -1
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (not visible must reject)", p.lastItem)
@@ -139,7 +139,7 @@ func TestHandleOpHeld_NoListener(t *testing.T) {
 	_ = s
 	delete(p.invListeners, 149)
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (no listener must reject)", p.lastItem)
@@ -152,7 +152,7 @@ func TestHandleOpHeld_NilInv(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	delete(s.invs, 93)
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (nil inv must reject)", p.lastItem)
@@ -166,7 +166,7 @@ func TestHandleOpHeld_HasAtFalse(t *testing.T) {
 	_ = s
 
 	// Wrong slot — slot 3 has 555, slot 4 is empty.
-	_ = handleOpHeld1(p, opHeldPayload(555, 4, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 4, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (HasAt false must reject)", p.lastItem)
@@ -179,7 +179,7 @@ func TestHandleOpHeld_ObjTypeNil(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	s.objTypes.Configs[555] = nil
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (nil ObjType must reject)", p.lastItem)
@@ -193,7 +193,7 @@ func TestHandleOpHeld_IOpEmpty(t *testing.T) {
 	_ = s
 
 	// op=2 → IOp[1] is "" in the fixture.
-	_ = handleOpHeld2(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld2(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (IOp[op-1]=='' must reject)", p.lastItem)
@@ -218,7 +218,7 @@ func TestHandleOpHeld_HappyPath(t *testing.T) {
 	p.moveClickRequest = true
 	p.masks = 0
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != 555 {
 		t.Errorf("lastItem: got %d, want 555", p.lastItem)
@@ -253,7 +253,7 @@ func TestHandleOpHeld_Op2VariantFires(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = handleOpHeld2(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld2(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != 555 {
 		t.Errorf("lastItem: got %d, want 555 (op=2 dispatch must reach state mutation)", p.lastItem)
@@ -280,7 +280,7 @@ func TestHandleOpHeld_RootLayerMatchesModal_NoClearPending(t *testing.T) {
 	p.target = p // any non-nil entity
 	p.opcalled = true
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.target == nil {
 		t.Error("ClearPendingAction was called but rootLayer matched modalMain (should be no-op)")
@@ -304,7 +304,7 @@ func TestHandleOpHeld_RootLayerMismatch_ClearsPending(t *testing.T) {
 	p.target = p
 	p.opcalled = true
 
-	_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.target != nil {
 		t.Error("ClearPendingAction was NOT called but rootLayer mismatched modalMain (should clear)")
@@ -340,7 +340,7 @@ func TestHandleOpHeldT_Delayed(t *testing.T) {
 	s.currentTick = 5
 	p.delayed = true
 	p.delayedUntil = 10
-	_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (delayed reject)", p.lastItem)
 	}
@@ -348,7 +348,7 @@ func TestHandleOpHeldT_Delayed(t *testing.T) {
 
 func TestHandleOpHeldT_ShortPayload(t *testing.T) {
 	_, p := setupOpHeldTServer(t)
-	_ = handleOpHeldT(p, []byte{0, 0, 0, 0, 0, 0, 0}) // 7 bytes
+	_, _ = handleOpHeldT(p, []byte{0, 0, 0, 0, 0, 0, 0}) // 7 bytes
 	if p.lastItem != -1 {
 		t.Error("lastItem mutated on short payload")
 	}
@@ -362,7 +362,7 @@ func TestHandleOpHeldT_SpellComMissingHeldFlag(t *testing.T) {
 		200: {RootLayer: 200, ActionTarget: 0}, // HELD flag clear
 	})
 	p.tabs[1] = 200
-	_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (spellCom missing HELD flag)", p.lastItem)
 	}
@@ -376,7 +376,7 @@ func TestHandleOpHeldT_ComNotUsable(t *testing.T) {
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld},
 	})
 	p.tabs[1] = 200
-	_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (com not Usable)", p.lastItem)
 	}
@@ -400,7 +400,7 @@ func TestHandleOpHeldT_HappyPath(t *testing.T) {
 	p.opcalled = true
 	p.masks = 0
 
-	_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 
 	if p.lastItem != 555 {
 		t.Errorf("lastItem: got %d, want 555", p.lastItem)
@@ -452,7 +452,7 @@ func TestHandleOpHeldT_NoScript_NothingInteresting(t *testing.T) {
 	p.tabs[1] = 200
 
 	received := drainConn(t, cc)
-	_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	p.client.flushWrite()
 	got := <-received
 	if !bytes.Contains(got, []byte("Nothing interesting happens.")) {
@@ -498,7 +498,7 @@ func TestHandleOpHeldU_Delayed(t *testing.T) {
 	s.currentTick = 5
 	p.delayed = true
 	p.delayedUntil = 10
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (delayed)", p.lastItem)
 	}
@@ -506,7 +506,7 @@ func TestHandleOpHeldU_Delayed(t *testing.T) {
 
 func TestHandleOpHeldU_ShortPayload(t *testing.T) {
 	_, p := setupOpHeldUServer(t)
-	_ = handleOpHeldU(p, []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}) // 11 bytes
+	_, _ = handleOpHeldU(p, []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}) // 11 bytes
 	if p.lastItem != -1 {
 		t.Error("lastItem mutated on short payload")
 	}
@@ -516,7 +516,7 @@ func TestHandleOpHeldU_ShortPayload(t *testing.T) {
 // Goscape uses != since both are int.
 func TestHandleOpHeldU_ComMismatch(t *testing.T) {
 	_, p := setupOpHeldUServer(t)
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 200))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 200))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (comId != useComId reject)", p.lastItem)
 	}
@@ -532,7 +532,7 @@ func TestHandleOpHeldU_SlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	p.target = p // ClearPendingAction sets target=nil
 
 	// slot=10 is empty in the fixture (inv has items at 3 and 5 only).
-	_ = handleOpHeldU(p, opHeldUPayload(555, 10, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 10, 149, 777, 5, 149))
 
 	if p.moveClickRequest {
 		t.Error("moveClickRequest: want false after slot-mismatch reject (gate 10)")
@@ -552,7 +552,7 @@ func TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	p.target = p // ClearPendingAction sets target=nil
 
 	// slot=3 has id=555 (HasAt true); useSlot=10 is empty (HasAt false).
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 10, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 10, 149))
 
 	if p.moveClickRequest {
 		t.Error("moveClickRequest: want false after useSlot-mismatch reject (gate 13)")
@@ -575,7 +575,7 @@ func TestHandleOpHeldU_ArmA_NoSwap(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 
 	if p.lastItem != 555 {
 		t.Errorf("lastItem (a): got %d, want 555 (no swap)", p.lastItem)
@@ -603,7 +603,7 @@ func TestHandleOpHeldU_ArmB_SwapsItemAndSlot(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 
 	// Pre-swap: lastItem=555, lastSlot=3, lastUseItem=777, lastUseSlot=5
 	// Post-swap: lastItem=777, lastSlot=5, lastUseItem=555, lastUseSlot=3
@@ -639,7 +639,7 @@ func TestHandleOpHeldU_ArmC_CategoryB_Inherits_BSwap(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 
 	// Pre-snapshot: lastItem=555, lastSlot=3, lastUseItem=777, lastUseSlot=5.
 	// After b-block swap: lastItem=777, lastSlot=5, lastUseItem=555, lastUseSlot=3.
@@ -677,7 +677,7 @@ func TestHandleOpHeldU_ArmD_CategoryA_DoubleSwap_NetIdentity(t *testing.T) {
 	}
 	s.scriptProvider.Register(sf)
 
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 
 	// Pre-snapshot: lastItem=555, lastSlot=3, lastUseItem=777, lastUseSlot=5.
 	// After b-block swap: lastItem=777, lastSlot=5, lastUseItem=555, lastUseSlot=3.
@@ -733,7 +733,7 @@ func TestHandleOpHeldU_AllMiss_NothingInteresting(t *testing.T) {
 	p.tabs[0] = 149
 
 	received := drainConn(t, cc)
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 	p.client.flushWrite()
 	got := <-received
 	if !bytes.Contains(got, []byte("Nothing interesting happens.")) {
@@ -763,7 +763,7 @@ func TestHandleOpHeldSessionLogPushOp1Through4(t *testing.T) {
 			p.session = "test-sess"
 			p.level, p.x, p.z = 0, 3200, 3200
 
-			err := handleOpHeld(p, opHeldPayload(555, 3, 149), tc.op)
+			_, err := handleOpHeld(p, opHeldPayload(555, 3, 149), tc.op)
 			if err != nil {
 				t.Fatalf("handleOpHeld op=%d: %v", tc.op, err)
 			}
@@ -792,7 +792,7 @@ func TestHandleOpHeldOp5NoSessionLog(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	s.objTypes.Configs[555].IOp = []string{"op1", "op2", "op3", "op4", "op5"}
 
-	if err := handleOpHeld(p, opHeldPayload(555, 3, 149), 5); err != nil {
+	if _, err := handleOpHeld(p, opHeldPayload(555, 3, 149), 5); err != nil {
 		t.Fatalf("handleOpHeld op=5: %v", err)
 	}
 
@@ -810,7 +810,7 @@ func TestHandleOpHeldSessionLogBeforeScript(t *testing.T) {
 	s.objTypes.Configs[555].IOp = []string{"op1", "", "", "", ""}
 	// Do NOT register any script for the OPHELD1 trigger — runScript(nil) is no-op.
 
-	if err := handleOpHeld(p, opHeldPayload(555, 3, 149), 1); err != nil {
+	if _, err := handleOpHeld(p, opHeldPayload(555, 3, 149), 1); err != nil {
 		t.Fatalf("handleOpHeld op=1: %v", err)
 	}
 
@@ -839,7 +839,7 @@ func TestHandleOpHeldTSessionLogPush(t *testing.T) {
 	})
 	p.session = "wizard-sess"
 
-	if err := handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200)); err != nil {
+	if _, err := handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200)); err != nil {
 		t.Fatalf("handleOpHeldT: %v", err)
 	}
 
@@ -881,7 +881,7 @@ func TestHandleOpHeldTSessionLogMissingObjType(t *testing.T) {
 	// setupOpHeldServer; 999 trips the bounds-guard in the new ObjType lookup).
 	s.invs[93].Items[3] = &inventory.Item{Id: 999, Count: 1}
 
-	if err := handleOpHeldT(p, opHeldTPayload(999, 3, 149, 200)); err != nil {
+	if _, err := handleOpHeldT(p, opHeldTPayload(999, 3, 149, 200)); err != nil {
 		t.Fatalf("handleOpHeldT: %v", err)
 	}
 
@@ -930,7 +930,7 @@ func TestHandleOpHeldU_MembersOnFreeWorld_Rejects(t *testing.T) {
 	p.tabs[0] = 149
 
 	received := drainConn(t, cc)
-	_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 	p.client.flushWrite()
 	got := <-received
 	if !bytes.Contains(got, []byte("To use this item please login to a members' server.")) {

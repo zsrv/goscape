@@ -150,7 +150,7 @@ func TestHandleRebuildGetMapsSingleChunk(t *testing.T) {
 	p.buildArea.mapsquares[uint16((50<<8)|51)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -173,7 +173,7 @@ func TestHandleRebuildGetMapsMultiChunk(t *testing.T) {
 	p.buildArea.mapsquares[uint16((10<<8)|20)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 10, 20)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 10, 20)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -195,7 +195,7 @@ func TestHandleRebuildGetMapsExactlyChunkBoundary(t *testing.T) {
 	p.buildArea.mapsquares[uint16((1<<8)|2)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 1, 2)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 1, 2)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -211,7 +211,7 @@ func TestHandleRebuildGetMapsRoutesToLoc(t *testing.T) {
 	p.buildArea.mapsquares[uint16((3<<8)|4)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(1, 3, 4)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(1, 3, 4)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -227,7 +227,7 @@ func TestHandleRebuildGetMapsSkipsUnknownMapsquare(t *testing.T) {
 	// buildArea does NOT include this mapsquare.
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -241,7 +241,7 @@ func TestHandleRebuildGetMapsSkipsMissingFile(t *testing.T) {
 	p.buildArea.mapsquares[uint16((99<<8)|99)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 99, 99)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 99, 99)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -258,7 +258,7 @@ func TestHandleRebuildGetMapsRateLimitedDropsEntireRequest(t *testing.T) {
 	p.buildArea.mapsquares[uint16((50<<8)|51)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(packEntry(0, 50, 51)))
 	p.client.flushWrite()
 	got := <-received
 
@@ -275,7 +275,7 @@ func TestHandleRebuildGetMapsCapsAtEighteenEntries(t *testing.T) {
 	}
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(entries...))
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(entries...))
 	p.client.flushWrite()
 	got := <-received
 
@@ -292,7 +292,7 @@ func TestHandleRebuildGetMapsMultipleEntries(t *testing.T) {
 	p.buildArea.mapsquares[uint16((2<<8)|2)] = true
 
 	received := drainConn(t, cc)
-	_ = handleRebuildGetMaps(p, buildGetMapsPayload(
+	_, _ = handleRebuildGetMaps(p, buildGetMapsPayload(
 		packEntry(0, 1, 1), // land
 		packEntry(1, 2, 2), // loc
 	))
@@ -316,7 +316,7 @@ func TestHandleRebuildGetMapsCallsRebuildZones(t *testing.T) {
 	staleIdx := coordgrid.ZoneIndex(99<<3, 99<<3, 0)
 	p.buildArea.activeZones[staleIdx] = true
 
-	if err := handleRebuildGetMaps(p, nil); err != nil {
+	if _, err := handleRebuildGetMaps(p, nil); err != nil {
 		t.Fatalf("handleRebuildGetMaps: %v", err)
 	}
 

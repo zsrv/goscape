@@ -32,17 +32,17 @@ import (
 // log "<iop> <debugname>". (op == 5 is wealth-logged in content
 // scripts, not here.) NAI-74 activates this; the prior
 // NAI-71-D-OPHELD-NO-SESSION-LOG deviation is closed.
-func handleOpHeld(p *Player, payload []byte, op int) error {
+func handleOpHeld(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 	if len(payload) < 6 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -52,33 +52,33 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Operable {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(slot, obj) {
-		return nil
+		return false, nil
 	}
 
 	if s.objTypes == nil || obj < 0 || obj >= len(s.objTypes.Configs) {
-		return nil
+		return false, nil
 	}
 	objType := s.objTypes.Configs[obj]
 	if objType == nil { // goscape defensive; TS throws here
-		return nil
+		return false, nil
 	}
 	if len(objType.IOp) < op || objType.IOp[op-1] == "" {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = obj
@@ -106,17 +106,17 @@ func handleOpHeld(p *Player, payload []byte, op int) error {
 	if sf == nil {
 		// TS OpHeldHandler.ts:71-73.
 		s.debugNoTrigger(p, trigger, objType.DebugName)
-		return nil
+		return true, nil
 	}
 	s.runScript(sf, p, nil, trigger, true, nil, nil)
-	return nil
+	return true, nil
 }
 
-func handleOpHeld1(p *Player, payload []byte) error { return handleOpHeld(p, payload, 1) }
-func handleOpHeld2(p *Player, payload []byte) error { return handleOpHeld(p, payload, 2) }
-func handleOpHeld3(p *Player, payload []byte) error { return handleOpHeld(p, payload, 3) }
-func handleOpHeld4(p *Player, payload []byte) error { return handleOpHeld(p, payload, 4) }
-func handleOpHeld5(p *Player, payload []byte) error { return handleOpHeld(p, payload, 5) }
+func handleOpHeld1(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 1) }
+func handleOpHeld2(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 2) }
+func handleOpHeld3(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 3) }
+func handleOpHeld4(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 4) }
+func handleOpHeld5(p *Player, payload []byte) (bool, error) { return handleOpHeld(p, payload, 5) }
 
 // handleOpHeldT is the handler for OPHELDT (opcode 48, 8-byte payload).
 // Spell-on-held-item: player drags a spell from the magic-book interface
@@ -144,17 +144,17 @@ func handleOpHeld5(p *Player, payload []byte) error { return handleOpHeld(p, pay
 // "Cast <comName> on <debugname>" before script dispatch. NAI-74
 // activates this; the prior NAI-71-D-OPHELD-NO-SESSION-LOG
 // deviation is closed.
-func handleOpHeldT(p *Player, payload []byte) error {
+func handleOpHeldT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 	if len(payload) < 8 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -165,30 +165,30 @@ func handleOpHeldT(p *Player, payload []byte) error {
 
 	spellCom := s.lookupComponent(spellComId)
 	if spellCom == nil || (spellCom.ActionTarget&objtype.ComActionTargetHeld) == 0 {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(spellCom) {
-		return nil
+		return false, nil
 	}
 
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Usable {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(slot, obj) {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = obj
@@ -217,10 +217,10 @@ func handleOpHeldT(p *Player, payload []byte) error {
 		// TS OpHeldTHandler.ts:66-72: the debug line, then the default.
 		s.debugNoTrigger(p, script.TriggerOpHeldT, spellCom.ComName)
 		p.MessageGame("Nothing interesting happens.")
-		return nil
+		return true, nil
 	}
 	s.runScript(sf, p, nil, script.TriggerOpHeldT, true, nil, nil)
-	return nil
+	return true, nil
 }
 
 // handleOpHeldU is the handler for OPHELDU (opcode 130, 12-byte payload).
@@ -275,17 +275,17 @@ func handleOpHeldT(p *Player, payload []byte) error {
 // where 'b' = the inventory-listed (dragged-from) item and 'a' = the
 // dragged-onto target. The (a)/(b)/(c)/(d) labelling here is plan-local
 // for clarity.
-func handleOpHeldU(p *Player, payload []byte) error {
+func handleOpHeldU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 	if len(payload) < 12 {
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -297,53 +297,53 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	useComId := int(r.G2())
 
 	if comId != useComId {
-		return nil
+		return false, nil
 	}
 
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Usable {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	useCom := s.lookupComponent(useComId)
 	if useCom == nil || !useCom.Usable {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(useCom) {
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(slot, obj) {
 		// TS OpHeldUHandler.ts:54-58 — extra cleanup on this specific reject.
 		p.moveClickRequest = false
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	useListener, ok := p.invListeners[useComId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	useInv := resolveListenerInv(s, useListener)
 	if useInv == nil {
-		return nil
+		return false, nil
 	}
 	if !useInv.HasAt(useSlot, useObj) {
 		// TS OpHeldUHandler.ts:71-75.
 		p.moveClickRequest = false
 		p.ClearPendingAction()
-		return nil
+		return false, nil
 	}
 
 	// State snapshot BEFORE members gate (matches TS OpHeldUHandler.ts:78-81 ordering).
@@ -354,10 +354,10 @@ func handleOpHeldU(p *Player, payload []byte) error {
 
 	// ObjType resolution for both objects (goscape defensive; TS throws here).
 	if s.objTypes == nil || obj < 0 || obj >= len(s.objTypes.Configs) || s.objTypes.Configs[obj] == nil {
-		return nil // goscape defensive; TS throws here
+		return false, nil // goscape defensive; TS throws here
 	}
 	if useObj < 0 || useObj >= len(s.objTypes.Configs) || s.objTypes.Configs[useObj] == nil {
-		return nil // goscape defensive; TS throws here
+		return false, nil // goscape defensive; TS throws here
 	}
 	objType := s.objTypes.Configs[obj]
 	useObjType := s.objTypes.Configs[useObj]
@@ -371,7 +371,7 @@ func handleOpHeldU(p *Player, payload []byte) error {
 	// Members-only gate (TS OpHeldUHandler.ts:90-93).
 	if (objType.Members || useObjType.Members) && !s.cfg.NodeMembers {
 		p.MessageGame("To use this item please login to a members' server.")
-		return nil
+		return false, nil
 	}
 
 	// 4-arm trigger fallback (TS OpHeldUHandler.ts:96-117); first hit wins.
@@ -402,9 +402,9 @@ func handleOpHeldU(p *Player, payload []byte) error {
 		// was used ON (`objType`), whichever lookup arm came last.
 		s.debugNoTrigger(p, script.TriggerOpHeldU, objType.DebugName)
 		p.MessageGame("Nothing interesting happens.")
-		return nil
+		return true, nil
 	}
 
 	s.runScript(sf, p, nil, script.TriggerOpHeldU, true, nil, nil)
-	return nil
+	return true, nil
 }

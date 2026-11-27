@@ -16,7 +16,7 @@ func TestCloseModalHandlerSetsRequestModalClose(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.modalMain = 42
 
-	_ = handleCloseModal(p, nil)
+	_, _ = handleCloseModal(p, nil)
 
 	if !p.requestModalClose {
 		t.Error("requestModalClose: want true, got false")
@@ -78,7 +78,7 @@ func TestHandleTutClickSideOutOfRange(t *testing.T) {
 	p.client.server = s
 
 	for _, tab := range []int{14, 255} {
-		if err := s.handleTutClickSide(p, []byte{byte(tab)}); err != nil {
+		if _, err := s.handleTutClickSide(p, []byte{byte(tab)}); err != nil {
 			t.Errorf("tab %d: unexpected error: %v", tab, err)
 		}
 		if p.activeScript != nil {
@@ -105,7 +105,7 @@ func TestHandleTutClickSideFiresTutorialScript(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 
-	if err := s.handleTutClickSide(p, []byte{7}); err != nil {
+	if _, err := s.handleTutClickSide(p, []byte{7}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// Script returns immediately; activeScript is nil after finish.
@@ -122,7 +122,7 @@ func TestHandleTutClickSideNoScriptNoOp(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 
-	if err := s.handleTutClickSide(p, []byte{0}); err != nil {
+	if _, err := s.handleTutClickSide(p, []byte{0}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -160,7 +160,7 @@ func TestHandleIfButtonSetsLastCom(t *testing.T) {
 	})
 	p.tabs[0] = comId // visible via tab slot
 
-	_ = s.handleIfButton(p, []byte{0, comId})
+	_, _ = s.handleIfButton(p, []byte{0, comId})
 
 	if p.lastCom != comId {
 		t.Errorf("lastCom: got %d, want %d", p.lastCom, comId)
@@ -199,7 +199,7 @@ func TestHandleIfButtonResumesPauseButton(t *testing.T) {
 	st.Execution = script.PauseButton
 	p.StoreActiveScript(st)
 
-	_ = s.handleIfButton(p, []byte{0, 7}) // com = 7
+	_, _ = s.handleIfButton(p, []byte{0, 7}) // com = 7
 
 	// Script finishes (RETURN) → activeScript cleared.
 	if p.activeScript != nil {
@@ -224,7 +224,7 @@ func TestHandleIfButtonPauseButtonNotInResumeButtons(t *testing.T) {
 	st := &script.ScriptState{Execution: script.PauseButton}
 	p.StoreActiveScript(st)
 
-	_ = s.handleIfButton(p, []byte{0, 7}) // com = 7
+	_, _ = s.handleIfButton(p, []byte{0, 7}) // com = 7
 
 	// activeScript unchanged (not resumed)
 	if p.activeScript == nil || p.activeScript.Execution != script.PauseButton {
@@ -254,7 +254,7 @@ func TestHandleIfButtonFiresIfButtonScript(t *testing.T) {
 	})
 	p.tabs[0] = 42
 
-	_ = s.handleIfButton(p, []byte{0, 42})
+	_, _ = s.handleIfButton(p, []byte{0, 42})
 
 	// Script returns immediately; no suspension.
 	if p.activeScript != nil {
@@ -274,7 +274,7 @@ func TestHandleIfButtonNoScriptNoOp(t *testing.T) {
 	})
 	p.tabs[0] = 7
 
-	if err := s.handleIfButton(p, []byte{0, 7}); err != nil {
+	if _, err := s.handleIfButton(p, []byte{0, 7}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -287,7 +287,7 @@ func TestHandleIfButton_NilComponentRejects(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 
-	if err := s.handleIfButton(p, []byte{0, 42}); err != nil {
+	if _, err := s.handleIfButton(p, []byte{0, 42}); err != nil {
 		t.Fatalf("handleIfButton: %v", err)
 	}
 	if p.lastCom != -1 {
@@ -307,7 +307,7 @@ func TestHandleIfButton_NoButtonTypeRejects(t *testing.T) {
 	})
 	p.tabs[0] = 100
 
-	if err := s.handleIfButton(p, []byte{0, 42}); err != nil {
+	if _, err := s.handleIfButton(p, []byte{0, 42}); err != nil {
 		t.Fatalf("handleIfButton: %v", err)
 	}
 	if p.lastCom != -1 {
@@ -327,7 +327,7 @@ func TestHandleIfButton_NotVisibleRejects(t *testing.T) {
 	})
 	// All tabs default -1; no modal open. Component not visible.
 
-	if err := s.handleIfButton(p, []byte{0, 42}); err != nil {
+	if _, err := s.handleIfButton(p, []byte{0, 42}); err != nil {
 		t.Fatalf("handleIfButton: %v", err)
 	}
 	if p.lastCom != -1 {
@@ -378,7 +378,7 @@ func runIfButtonProtectScript(t *testing.T, rootOverlay bool, includeRoot bool) 
 	seedComponentTypes(t, s, components)
 	p.tabs[0] = 100 // make rootLayer visible
 
-	if err := s.handleIfButton(p, []byte{0, 42}); err != nil {
+	if _, err := s.handleIfButton(p, []byte{0, 42}); err != nil {
 		t.Fatalf("handleIfButton: %v", err)
 	}
 	return p.activeScript != nil && p.activeScript.Execution == script.Suspended
@@ -430,7 +430,7 @@ func TestHandleIdkSaveDesignAllowDesignFalse(t *testing.T) {
 	p.client.server = s
 	p.allowDesign = false
 
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{0, 1, 2, 3, 4, 5, 6}, [5]byte{0, 0, 0, 0, 0}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{0, 1, 2, 3, 4, 5, 6}, [5]byte{0, 0, 0, 0, 0}))
 
 	if p.gender != 0 || p.body != [7]int{0, 10, 18, 26, 33, 36, 42} {
 		t.Error("player state changed despite allowDesign=false")
@@ -444,7 +444,7 @@ func TestHandleIdkSaveDesignInvalidGender(t *testing.T) {
 	p.client.server = s
 	p.allowDesign = true
 
-	_ = s.handleIdkSaveDesign(p, idkPayload(2, [7]byte{}, [5]byte{}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(2, [7]byte{}, [5]byte{}))
 
 	if p.gender != 0 {
 		t.Errorf("gender changed: got %d, want 0", p.gender)
@@ -468,7 +468,7 @@ func TestHandleIdkSaveDesignColorOutOfBounds(t *testing.T) {
 	s.idkTypes = buildIdkTypes(7)
 
 	// color[0] max is 11 (count=12); send 12 → out of bounds.
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{}, [5]byte{12, 0, 0, 0, 0}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{}, [5]byte{12, 0, 0, 0, 0}))
 
 	if p.gender != 0 {
 		t.Errorf("state changed despite invalid color: gender=%d", p.gender)
@@ -489,7 +489,7 @@ func TestHandleIdkSaveDesignRejectsWhenIdkTypesNil(t *testing.T) {
 	p.appearanceInv = 0
 	// s.idkTypes deliberately left nil.
 
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{0, 1, 2, 3, 4, 5, 6}, [5]byte{0, 0, 0, 0, 0}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, [7]byte{0, 1, 2, 3, 4, 5, 6}, [5]byte{0, 0, 0, 0, 0}))
 
 	if p.gender != 0 || p.body != [7]int{0, 10, 18, 26, 33, 36, 42} {
 		t.Errorf("TS IdkSaveDesignHandler.ts:30-34 rejects design when IdkType.get returns falsy; nil registry must reject (no state change), but got gender=%d body=%v", p.gender, p.body)
@@ -529,7 +529,7 @@ func TestHandleIdkSaveDesignSuccess(t *testing.T) {
 	// idkit values must match registry IDs whose Type == i+7.
 	body := [7]byte{7, 8, 9, 10, 11, 12, 13}
 	colors := [5]byte{0, 1, 2, 0, 0}
-	_ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
 
 	if p.gender != 1 {
 		t.Errorf("gender: got %d, want 1", p.gender)
@@ -565,7 +565,7 @@ func TestHandleIdkSaveDesignFemaleJaw255Accepted(t *testing.T) {
 	// Other slots use valid female IDs (type = i+7).
 	body := [7]byte{7, 255, 9, 10, 11, 12, 13} // slot 1 = 255 → -1
 	colors := [5]byte{0, 0, 0, 0, 0}
-	_ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
 
 	if p.body[1] != -1 {
 		t.Errorf("body[1]: got %d, want -1 (female jaw 255→-1)", p.body[1])
@@ -586,7 +586,7 @@ func TestHandleIdkSaveDesignValidMale(t *testing.T) {
 	// gender=0: types 0..6, use registry IDs 0..6.
 	body := [7]byte{0, 1, 2, 3, 4, 5, 6}
 	colors := [5]byte{0, 1, 2, 0, 0}
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, body, colors))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, body, colors))
 
 	if p.gender != 0 {
 		t.Errorf("gender: got %d, want 0", p.gender)
@@ -613,7 +613,7 @@ func TestHandleIdkSaveDesignValidFemaleWithJaw(t *testing.T) {
 	// gender=1: types 7..13, use registry IDs 7..13.
 	body := [7]byte{7, 8, 9, 10, 11, 12, 13}
 	colors := [5]byte{0, 0, 0, 0, 0}
-	_ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(1, body, colors))
 
 	if p.gender != 1 {
 		t.Errorf("gender: got %d, want 1", p.gender)
@@ -640,7 +640,7 @@ func TestHandleIdkSaveDesignDisabledIdk(t *testing.T) {
 
 	// gender=0, idkit[0]=0 → disabled → rejected.
 	body := [7]byte{0, 1, 2, 3, 4, 5, 6}
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
 
 	if p.gender != 0 || p.masks&rsbuf.MaskAppearance != 0 {
 		t.Error("state changed despite disabled idk: expected rejection")
@@ -658,7 +658,7 @@ func TestHandleIdkSaveDesignWrongType(t *testing.T) {
 	s.idkTypes.Configs[0].Type = 99 // wrong type for slot 0 (expected 0)
 
 	body := [7]byte{0, 1, 2, 3, 4, 5, 6}
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
 
 	if p.gender != 0 || p.masks&rsbuf.MaskAppearance != 0 {
 		t.Error("state changed despite wrong idk type: expected rejection")
@@ -676,7 +676,7 @@ func TestHandleIdkSaveDesignOutOfRangeIdkit(t *testing.T) {
 
 	// idkit[0] = 14 → out of range (len=14).
 	body := [7]byte{14, 1, 2, 3, 4, 5, 6}
-	_ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
+	_, _ = s.handleIdkSaveDesign(p, idkPayload(0, body, [5]byte{}))
 
 	if p.gender != 0 || p.masks&rsbuf.MaskAppearance != 0 {
 		t.Error("state changed despite out-of-range idkit: expected rejection")

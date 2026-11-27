@@ -14,7 +14,7 @@ func TestHandleChatSetModeAssignsAllThreeFields(t *testing.T) {
 
 	// publicChat=2, privateChat=1, tradeDuel=0
 	payload := []byte{2, 1, 0}
-	if err := handleChatSetMode(p, payload); err != nil {
+	if _, err := handleChatSetMode(p, payload); err != nil {
 		t.Fatalf("handleChatSetMode: %v", err)
 	}
 	if p.publicChat != 2 {
@@ -38,7 +38,7 @@ func TestHandleChatSetModeFiresFriendsBridge(t *testing.T) {
 	p.username = "alice"
 	rec := installRecordingBridges(s)
 
-	if err := handleChatSetMode(p, []byte{0, 1, 2}); err != nil {
+	if _, err := handleChatSetMode(p, []byte{0, 1, 2}); err != nil {
 		t.Fatalf("handleChatSetMode: %v", err)
 	}
 	if len(rec.friends) != 1 {
@@ -67,7 +67,7 @@ func TestHandleChatSetModeIgnoresSocialProtect(t *testing.T) {
 	rec := installRecordingBridges(s)
 	p.socialProtect = true
 
-	if err := handleChatSetMode(p, []byte{1, 0, 0}); err != nil {
+	if _, err := handleChatSetMode(p, []byte{1, 0, 0}); err != nil {
 		t.Fatalf("handleChatSetMode: %v", err)
 	}
 	if p.publicChat != 1 {
@@ -86,7 +86,7 @@ func TestHandleChatSetModeDoesNotSetSocialProtect(t *testing.T) {
 	p.client.server = s
 	installRecordingBridges(s)
 
-	if err := handleChatSetMode(p, []byte{0, 0, 0}); err != nil {
+	if _, err := handleChatSetMode(p, []byte{0, 0, 0}); err != nil {
 		t.Fatalf("handleChatSetMode: %v", err)
 	}
 	if p.socialProtect {
@@ -100,7 +100,7 @@ func TestHandleChatSetModeNilServerNoOp(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = nil
 
-	if err := handleChatSetMode(p, []byte{1, 1, 1}); err != nil {
+	if _, err := handleChatSetMode(p, []byte{1, 1, 1}); err != nil {
 		t.Errorf("handleChatSetMode with nil server: got err %v, want nil", err)
 	}
 	if p.publicChat != 0 {

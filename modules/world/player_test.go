@@ -272,26 +272,19 @@ func TestProcessInRestrictedEventRateLimit(t *testing.T) {
 	}
 }
 
-// TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit pins player-net-7
-// (also gap-client-models-1 / gap-configs-snapshot-netbase-1): TS
-// NetworkPlayer.decodeIn (NetworkPlayer.ts:143-152) increments the per-tick
-// userLimit / clientLimit / restrictedLimit counters only when the dispatched
-// handler.handle(...) returns true. goscape's pre-fix processIn loop counted
-// every consumed packet, including opcodes whose Go handler is not wired
-// (gameHandlers[opcode] == nil) — inflating the per-tick budget so the next
-// REAL user-event packet that arrived in the same tick was throttled or
-// dropped based on bookkeeping it should have been billing.
+// TestProcessIn_PacketWithoutDecoderIsNotCounted: TS NetworkPlayer.read
+// (NetworkPlayer.ts:138-155 @e1dea19f) moves the per-tick counters only
+// inside `if (decoder) { ... }`. A packet that is in the table but has no
+// decoder — EVENT_CAMERA_POSITION here (opcode 189, fixed 6-byte payload,
+// never bound in ClientGameProtRepository) — is read off the socket and
+// counts against nothing. Five of them leave all three counters at 0.
 //
-// EVENT_CAMERA_POSITION (opcode 189, CategoryClientEvent, fixed 6-byte
-// payload per prot.go:33) is registered in gameclient.Ops but has no entry
-// in gameHandlers, so it exercises the handler-nil branch of readPacket.
-// Five consecutive 189 packets should leave clientLimit at 0 post-fix; the
-// other two limit counters likewise stay at 0 as a cross-category guard.
-//
-// Toggle-revert RED proof: drop the `if !handled { continue }` guard in
-// processIn (restore the unconditional switch). The test then reads
-// clientLimit=5 and fails with the cited assertion message.
-func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
+// This test used to be TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit
+// and gave as its reason "TS counts a packet only when handler.handle()
+// returns true" (ledger row player-net-7). That is not the rule — a packet
+// whose handler refuses it is still counted, against the client limit; see
+// readPacket. The assertions stand.
+func TestProcessIn_PacketWithoutDecoderIsNotCounted(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{77, 88, 99, 100})
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
@@ -308,7 +301,7 @@ func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
 	p.processIn(0)
 
 	if p.clientLimit != 0 {
-		t.Errorf("clientLimit: got %d, want 0; TS NetworkPlayer.ts:143-152 gates the per-tick limit on handler.handle()==true — opcode 189 has no Go handler so it must NOT burn a clientLimit slot (player-net-7)", p.clientLimit)
+		t.Errorf("clientLimit: got %d, want 0; opcode 189 has no decoder in TS, so it is not counted", p.clientLimit)
 	}
 	if p.userLimit != 0 {
 		t.Errorf("userLimit: got %d, want 0 (cross-category leak guard)", p.userLimit)

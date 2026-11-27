@@ -1133,7 +1133,8 @@ func (p *Player) processOut() {
 // noTimeoutOpcode is the client's keep-alive packet, NO_TIMEOUT
 // (ClientGameProt.ts:5 @e1dea19f: `new ClientGameProt(108, 0)`). It has a
 // protocol entry but no decoder (its bind is commented out,
-// ClientGameProtRepository.ts:124), which is what processIn keys on.
+// ClientGameProtRepository.ts:124), so it has no gameHandlers entry and
+// readPacket counts it against nothing.
 const noTimeoutOpcode = 108
 
 func (p *Player) processIn(currentTick int) {
@@ -1197,11 +1198,20 @@ func (p *Player) processIn(currentTick int) {
 	// loop body resets it.
 	posBefore := c.in.Pos
 	readAny := false
+	// TS NetworkPlayer.decodeIn (NetworkPlayer.ts:68-75 @e1dea19f):
+	//
+	//	while (this.userLimit < USER_EVENT.limit && this.clientLimit < CLIENT_EVENT.limit &&
+	//	       this.restrictedLimit < RESTRICTED_EVENT.limit && this.read()) {}
+	//
+	// Reading stops for the tick as soon as ANY one counter reaches its
+	// limit; what is still buffered — packets of every category — waits for
+	// the next tick, where all three counters start again from zero. The
+	// counters themselves are moved by readPacket, as they are by TS read().
 	for p.userLimit < userEventLimit &&
 		p.clientLimit < clientEventLimit &&
 		p.restrictedLimit < restrictedEventLimit {
 
-		opcode, ok, handled, err := p.readPacket()
+		_, ok, _, err := p.readPacket()
 		if err != nil {
 			return
 		}
@@ -1209,35 +1219,6 @@ func (p *Player) processIn(currentTick int) {
 			break
 		}
 		readAny = true
-		// TS NetworkPlayer.read (NetworkPlayer.ts:142-155 @e1dea19f) counts
-		// a packet only if it has a DECODER:
-		//
-		//	if (success && message.category === USER_EVENT) this.userLimit++;
-		//	else if (message.category === RESTRICTED_EVENT) this.restrictedLimit++;
-		//	else this.clientLimit++;
-		//
-		// A packet with no decoder — NO_TIMEOUT, the client's keep-alive, is
-		// one — counts against nothing. goscape registers a no-op handler
-		// for it and so charged every keep-alive to the client limit.
-		//
-		// DEVIATION U08-D1 (documented, not fixed): `success` is the TS
-		// handler's boolean result. goscape handlers return only an error,
-		// so a user packet its handler REJECTED is still charged to the
-		// user limit here, where TS charges it to the (larger) client
-		// limit. The earlier note on this block (player-net-7) said TS
-		// counts nothing unless the handler succeeds; that is not what the
-		// code above does.
-		if !handled || opcode == noTimeoutOpcode {
-			continue
-		}
-		switch gameclient.Ops[opcode].Category {
-		case gameclient.CategoryUserEvent:
-			p.userLimit++
-		case gameclient.CategoryRestrictedEvent:
-			p.restrictedLimit++
-		default:
-			p.clientLimit++
-		}
 	}
 	if c.in.Pos-posBefore > 0 {
 		// gap-configs-snapshot-netbase-3: refresh on any bytes
@@ -1271,33 +1252,40 @@ func (p *Player) processInputTracking(currentTick int) {
 	p.input.OnCycle(currentTick)
 }
 
-// readPacket reads, ISAAC-decrypts, and dispatches one complete packet from c.in.
-// Returns (opcode, true, nil) on success, (-1, false, nil) if the buffer is empty
-// or the payload is incomplete, and (-1, false, errCloseConn) on a fatal error.
-// Must be called with c.inMu held.
-// readPacket decodes and dispatches one inbound game packet.
+// readPacket reads, ISAAC-decrypts and dispatches one complete packet from
+// c.in, and charges it to a per-tick limit. It is TS NetworkPlayer.read()
+// (NetworkPlayer.ts:89-159 @e1dea19f). Must be called with c.inMu held.
 //
 // Return contract:
 //   - opcode  : the decrypted opcode (only meaningful when ok==true).
-//   - ok      : true iff a full packet was consumed off c.in. False means
-//     either the buffer is short (try again later) or the connection is
-//     being closed (see err).
-//   - handled : true iff a registered gameHandlers entry executed without
-//     error. TS NetworkPlayer.decodeIn (NetworkPlayer.ts:143-152) gates
-//     the per-tick userLimit / clientLimit / restrictedLimit counters on
-//     `handler.handle(...) === true` — i.e. a registered handler that
-//     ran successfully. Goscape's pre-fix bool/err shape conflated
-//     "consumed" with "handled" and the caller incremented the limit on
-//     every consumed packet, including opcodes whose Go handler is not
-//     yet wired (gameHandlers[opcode] == nil). The fourth bool lets the
-//     caller mirror TS by skipping the increment for unhandled packets.
+//   - ok      : true iff a full packet was consumed off c.in — TS read()
+//     returning true. False means either the buffer is short (try again
+//     later) or the connection is being closed (see err).
+//   - handled : the boolean the packet's handler reported — TS `success`.
+//     False for a packet that has no handler.
 //   - err     : non-nil iff the connection must be torn down. (Returning
 //     err non-nil also forces ok=false and handled=false.)
 //
-// player-net-7 / gap-client-models-1 / gap-configs-snapshot-netbase-1
-// pin the limit-gating contract; readAny (which drives `lastResponse`
-// via gap-configs-snapshot-netbase-3, still open) keeps counting any
-// consumed packet by design.
+// The accounting is TS's (NetworkPlayer.ts:138-155):
+//
+//	const decoder = ClientGameProtRepository.getDecoder(packetType);
+//	if (decoder) {
+//	    const message = decoder.decode(NetworkPlayer.inBuf, this.client.waiting);
+//	    const success: boolean = ClientGameProtRepository.getHandler(packetType)?.handle(message, this) ?? false;
+//	    if (success && message.category === ClientGameProtCategory.USER_EVENT) {
+//	        this.userLimit++;
+//	    } else if (message.category === ClientGameProtCategory.RESTRICTED_EVENT) {
+//	        this.restrictedLimit++;
+//	    } else {
+//	        this.clientLimit++;
+//	    }
+//	}
+//
+// So: a packet with no decoder counts against nothing (gameHandlers[opcode]
+// == nil — see gameHandlers); a user packet counts against the user limit
+// only if its handler ACCEPTED it, and against the client limit if it was
+// refused; a restricted packet counts against the restricted limit and a
+// client packet against the client limit whatever the handler said.
 func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	c := p.client
 
@@ -1382,10 +1370,20 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	}
 
 	if handler := gameHandlers[opcode]; handler != nil {
-		if hErr := handler(p, payload); hErr != nil {
+		success, hErr := handler(p, payload)
+		if hErr != nil {
 			return -1, false, false, hErr
 		}
-		handled = true
+		handled = success
+
+		category := gameclient.Ops[opcode].Category
+		if success && category == gameclient.CategoryUserEvent {
+			p.userLimit++
+		} else if category == gameclient.CategoryRestrictedEvent {
+			p.restrictedLimit++
+		} else {
+			p.clientLimit++
+		}
 	}
 
 	return opcode, true, handled, nil

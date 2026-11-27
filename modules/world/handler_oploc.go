@@ -23,22 +23,22 @@ import (
 // On success: ClearPendingAction → SetInteraction(Engine, loc, op, -1) →
 // opcalled=true → snapshot loc identity into p.targetSubject for
 // tryFireOpTrigger's lifecycle gate.
-func handleOpLoc(p *Player, payload []byte, op int) error {
+func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		emitOpLocGate(s, p, "delayed", op, -1, -1, -1)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 6 {
 		emitOpLocGate(s, p, "payload_short", op, -1, -1, -1)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -61,26 +61,26 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 	if dx > 52 || dz > 52 {
 		emitOpLocGate(s, p, "viewport", op, x, z, locId)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	loc := s.GetLoc(p.level, x, z, locId)
 	if loc == nil {
 		emitOpLocGate(s, p, "getloc_nil", op, x, z, locId)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if s.locTypes == nil || locId < 0 || locId >= len(s.locTypes.Configs) {
 		emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	locType := s.locTypes.Configs[locId]
 	if locType == nil {
 		emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	// S6j-D1 closed in S6k: per-op validation gate. TS OpLocHandler.ts:38-42
 	// rejects clicks where locType.op is nil, too short, the slot is empty,
@@ -90,7 +90,7 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 	if len(locType.Op) < op || locType.Op[op-1] == "" || locType.Op[op-1] == "hidden" {
 		emitOpLocGate(s, p, "op_slot_empty", op, x, z, locId)
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -118,14 +118,14 @@ func handleOpLoc(p *Player, payload []byte, op int) error {
 			"op_slot", locType.Op[op-1],
 		)
 	}
-	return nil
+	return true, nil
 }
 
-func handleOpLoc1(p *Player, payload []byte) error { return handleOpLoc(p, payload, 1) }
-func handleOpLoc2(p *Player, payload []byte) error { return handleOpLoc(p, payload, 2) }
-func handleOpLoc3(p *Player, payload []byte) error { return handleOpLoc(p, payload, 3) }
-func handleOpLoc4(p *Player, payload []byte) error { return handleOpLoc(p, payload, 4) }
-func handleOpLoc5(p *Player, payload []byte) error { return handleOpLoc(p, payload, 5) }
+func handleOpLoc1(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 1) }
+func handleOpLoc2(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 2) }
+func handleOpLoc3(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 3) }
+func handleOpLoc4(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 4) }
+func handleOpLoc5(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 5) }
 
 // handleOpLocT is the handler for OPLOCT (opcode 9, 8-byte payload).
 // Spell-on-loc: player drags a spell icon from the magic-book interface
@@ -142,20 +142,20 @@ func handleOpLoc5(p *Player, payload []byte) error { return handleOpLoc(p, paylo
 //
 // On success: ClearPendingAction → SetInteraction(Engine, loc,
 // targetOpLocT, spellCom) → opcalled=true → targetSubject snapshot.
-func handleOpLocT(p *Player, payload []byte) error {
+func handleOpLocT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -167,11 +167,11 @@ func handleOpLocT(p *Player, payload []byte) error {
 	com := s.lookupComponent(spellCom)
 	if com == nil || (com.ActionTarget&objtype.ComActionTargetLoc) == 0 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	dx := x - p.originX
@@ -184,18 +184,18 @@ func handleOpLocT(p *Player, payload []byte) error {
 	}
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	loc := s.GetLoc(p.level, x, z, locId)
 	if loc == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if s.locTypes == nil || locId < 0 || locId >= len(s.locTypes.Configs) || s.locTypes.Configs[locId] == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -205,7 +205,7 @@ func handleOpLocT(p *Player, payload []byte) error {
 	p.targetSubject.x = loc.X
 	p.targetSubject.z = loc.Z
 	p.targetSubject.level = loc.Level
-	return nil
+	return true, nil
 }
 
 // handleOpLocU is the handler for OPLOCU (opcode 75, 12-byte payload).
@@ -228,20 +228,20 @@ func handleOpLocT(p *Player, payload []byte) error {
 // On success: ClearPendingAction (after HasAt reject, before members check)
 // → set p.lastUseItem = useObj, p.lastUseSlot = useSlot →
 // SetInteraction(Engine, loc, targetOpLocU, -1) → opcalled=true → targetSubject snapshot.
-func handleOpLocU(p *Player, payload []byte) error {
+func handleOpLocU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 12 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -262,43 +262,43 @@ func handleOpLocU(p *Player, payload []byte) error {
 	}
 	if dx > 52 || dz > 52 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	loc := s.GetLoc(p.level, x, z, locId)
 	if loc == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if s.locTypes == nil || locId < 0 || locId >= len(s.locTypes.Configs) || s.locTypes.Configs[locId] == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	com := s.lookupComponent(useCom)
 	if com == nil || !com.Usable {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[useCom]
 	if !ok {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -309,7 +309,7 @@ func handleOpLocU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -322,5 +322,5 @@ func handleOpLocU(p *Player, payload []byte) error {
 	p.targetSubject.x = loc.X
 	p.targetSubject.z = loc.Z
 	p.targetSubject.level = loc.Level
-	return nil
+	return true, nil
 }

@@ -109,19 +109,19 @@ func streamLoc(p *Player, mapX, mapZ int) {
 //   - Skip per-entry if cache.Preload().Data has no bytes for that file.
 //
 // No error-response opcodes are sent - clients retry on their own.
-func handleRebuildGetMaps(p *Player, payload []byte) error {
+func handleRebuildGetMaps(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.buildArea.lastBuild+rebuildGetMapsLastBuildTicks < s.currentTick {
-		return nil
+		return false, nil // RebuildGetMapsHandler.ts:19
 	}
 
 	nEntries := len(payload) / 3
 	if nEntries > rebuildGetMapsMapsLimit {
-		return nil
+		return false, nil // RebuildGetMapsHandler.ts:26
 	}
 
 	r := packet.NewPacket(payload)
@@ -145,5 +145,5 @@ func handleRebuildGetMaps(p *Player, payload []byte) error {
 	// Mirrors TS RebuildGetMapsHandler.ts:66 — refresh activeZones to
 	// the player's current 7×7 zone window now that maps are loaded.
 	p.buildArea.rebuildZones()
-	return nil
+	return true, nil // RebuildGetMapsHandler.ts:68
 }

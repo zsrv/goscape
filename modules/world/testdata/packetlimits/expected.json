@@ -1,0 +1,4032 @@
+{
+ "pin": "e1dea19f",
+ "source": "src/engine/entity/NetworkPlayer.ts decodeIn()/read(), run under bun by gen.ts",
+ "limits": {
+  "client": 20,
+  "user": 5,
+  "restricted": 2
+ },
+ "binds": 61,
+ "synthetic": {
+  "op": 0,
+  "length": -2,
+  "category": 2
+ },
+ "table": [
+  {
+   "op": 2,
+   "name": "ANTICHEAT_OPLOGIC8",
+   "length": 2,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 4,
+   "name": "CLIENT_CHEAT",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 6,
+   "name": "INV_BUTTON5",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 7,
+   "name": "ANTICHEAT_OPLOGIC1",
+   "length": 4,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 8,
+   "name": "OPNPC2",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 9,
+   "name": "OPLOCT",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 11,
+   "name": "FRIENDLIST_DEL",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 17,
+   "name": "ANTICHEAT_OPLOGIC7",
+   "length": 4,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 27,
+   "name": "OPNPC3",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 30,
+   "name": "ANTICHEAT_OPLOGIC3",
+   "length": 3,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 31,
+   "name": "INV_BUTTON1",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 38,
+   "name": "INV_BUTTON4",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 40,
+   "name": "OPOBJ2",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 48,
+   "name": "OPHELDT",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 52,
+   "name": "IDK_SAVEDESIGN",
+   "length": 13,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 53,
+   "name": "OPPLAYER2",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 59,
+   "name": "INV_BUTTON2",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 66,
+   "name": "ANTICHEAT_OPLOGIC6",
+   "length": 4,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 70,
+   "name": "IDLE_TIMER",
+   "length": 0,
+   "decoder": true,
+   "handler": true,
+   "category": 0
+  },
+  {
+   "op": 71,
+   "name": "OPHELD2",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 75,
+   "name": "OPLOCU",
+   "length": 12,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 79,
+   "name": "IGNORELIST_ADD",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 81,
+   "name": "EVENT_TRACKING",
+   "length": -2,
+   "decoder": true,
+   "handler": true,
+   "category": 2
+  },
+  {
+   "op": 85,
+   "name": "ANTICHEAT_CYCLELOGIC5",
+   "length": 0,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 88,
+   "name": "ANTICHEAT_OPLOGIC2",
+   "length": 4,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 93,
+   "name": "MOVE_OPCLICK",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 96,
+   "name": "OPLOC3",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 97,
+   "name": "OPLOC4",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 100,
+   "name": "OPNPC5",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 108,
+   "name": "NO_TIMEOUT",
+   "length": 0,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 113,
+   "name": "OPNPC4",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 116,
+   "name": "OPLOC5",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 118,
+   "name": "FRIENDLIST_ADD",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 130,
+   "name": "OPHELDU",
+   "length": 12,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 133,
+   "name": "OPHELD3",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 134,
+   "name": "OPNPCT",
+   "length": 4,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 138,
+   "name": "OPOBJT",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 140,
+   "name": "OPOBJ1",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 146,
+   "name": "ANTICHEAT_CYCLELOGIC2",
+   "length": -1,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 148,
+   "name": "MESSAGE_PRIVATE",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 150,
+   "name": "REBUILD_GETMAPS",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 2
+  },
+  {
+   "op": 155,
+   "name": "IF_BUTTON",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 157,
+   "name": "OPHELD4",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 158,
+   "name": "MESSAGE_PUBLIC",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 159,
+   "name": "INV_BUTTOND",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 164,
+   "name": "OPPLAYER1",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 165,
+   "name": "MOVE_MINIMAPCLICK",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 171,
+   "name": "IGNORELIST_DEL",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 172,
+   "name": "OPLOC2",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 175,
+   "name": "TUT_CLICKSIDE",
+   "length": 1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 176,
+   "name": "ANTICHEAT_OPLOGIC4",
+   "length": 2,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 177,
+   "name": "OPPLAYERT",
+   "length": 4,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 178,
+   "name": "OPOBJ4",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 181,
+   "name": "MOVE_GAMECLICK",
+   "length": -1,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 185,
+   "name": "OPPLAYER3",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 189,
+   "name": "EVENT_CAMERA_POSITION",
+   "length": 6,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 190,
+   "name": "REPORT_ABUSE",
+   "length": 10,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 194,
+   "name": "OPNPC1",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 195,
+   "name": "OPHELD1",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 200,
+   "name": "OPOBJ3",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 202,
+   "name": "OPNPCU",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 206,
+   "name": "OPPLAYER4",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 211,
+   "name": "OPHELD5",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 212,
+   "name": "INV_BUTTON3",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 215,
+   "name": "ANTICHEAT_CYCLELOGIC3",
+   "length": 3,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 219,
+   "name": "ANTICHEAT_CYCLELOGIC6",
+   "length": -1,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 220,
+   "name": "ANTICHEAT_OPLOGIC5",
+   "length": 0,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 231,
+   "name": "CLOSE_MODAL",
+   "length": 0,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 233,
+   "name": "ANTICHEAT_CYCLELOGIC1",
+   "length": 1,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 235,
+   "name": "RESUME_PAUSEBUTTON",
+   "length": 2,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 236,
+   "name": "ANTICHEAT_CYCLELOGIC4",
+   "length": 4,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 237,
+   "name": "RESUME_P_COUNTDIALOG",
+   "length": 4,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 238,
+   "name": "ANTICHEAT_OPLOGIC9",
+   "length": 1,
+   "decoder": false,
+   "handler": false
+  },
+  {
+   "op": 239,
+   "name": "OPOBJU",
+   "length": 12,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 244,
+   "name": "CHAT_SETMODE",
+   "length": 3,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 245,
+   "name": "OPLOC1",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 247,
+   "name": "OPOBJ5",
+   "length": 6,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  },
+  {
+   "op": 248,
+   "name": "OPPLAYERU",
+   "length": 8,
+   "decoder": true,
+   "handler": true,
+   "category": 1
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "user packets, handler true: 5 a tick",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 12,
+     "user": 5,
+     "client": 0,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 7,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 5,
+     "client": 0,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 2,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 2,
+     "client": 0,
+     "restricted": 0,
+     "handled": 2,
+     "read": 2,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "user packets, handler false: charged to the client limit, 20 a tick",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 45,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 25,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 5,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 5,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "user packets, alternating true/false",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 14,
+     "user": 5,
+     "client": 4,
+     "restricted": 0,
+     "handled": 9,
+     "read": 9,
+     "responded": true,
+     "remaining": 5,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 2,
+     "client": 3,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "user packets, alternating false/true",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 14,
+     "user": 5,
+     "client": 5,
+     "restricted": 0,
+     "handled": 10,
+     "read": 10,
+     "responded": true,
+     "remaining": 4,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 2,
+     "client": 2,
+     "restricted": 0,
+     "handled": 4,
+     "read": 4,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "user packets with a payload, false then true",
+   "packets": [
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 182,
+     "user": 5,
+     "client": 19,
+     "restricted": 0,
+     "handled": 24,
+     "read": 168,
+     "responded": true,
+     "remaining": 14,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 2,
+     "client": 0,
+     "restricted": 0,
+     "handled": 2,
+     "read": 14,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "user packets, variable length, true/false/false",
+   "packets": [
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    },
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 270,
+     "user": 5,
+     "client": 8,
+     "restricted": 0,
+     "handled": 13,
+     "read": 117,
+     "responded": true,
+     "remaining": 153,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 5,
+     "client": 10,
+     "restricted": 0,
+     "handled": 15,
+     "read": 135,
+     "responded": true,
+     "remaining": 18,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 2,
+     "restricted": 0,
+     "handled": 2,
+     "read": 18,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "four true, then nineteen false, then true",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 26,
+     "user": 5,
+     "client": 19,
+     "restricted": 0,
+     "handled": 24,
+     "read": 24,
+     "responded": true,
+     "remaining": 2,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 2,
+     "client": 0,
+     "restricted": 0,
+     "handled": 2,
+     "read": 2,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "nineteen false, one true, one false, one true",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 22,
+     "user": 1,
+     "client": 20,
+     "restricted": 0,
+     "handled": 21,
+     "read": 21,
+     "responded": true,
+     "remaining": 1,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 1,
+     "client": 0,
+     "restricted": 0,
+     "handled": 1,
+     "read": 1,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "client packets, handler true: 20 a tick",
+   "packets": [
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 45,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 25,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 5,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 5,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "client packets, handler false: still the client limit",
+   "packets": [
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 45,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 25,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 5,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 5,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "EVENT_TRACKING is restricted: 2 a tick, true or false",
+   "packets": [
+    {
+     "op": 81,
+     "payload": "010203",
+     "result": true
+    },
+    {
+     "op": 81,
+     "payload": "010203",
+     "result": false
+    },
+    {
+     "op": 81,
+     "payload": "010203",
+     "result": true
+    },
+    {
+     "op": 81,
+     "payload": "010203",
+     "result": false
+    },
+    {
+     "op": 81,
+     "payload": "010203",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 30,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 12,
+     "responded": true,
+     "remaining": 18,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 12,
+     "responded": true,
+     "remaining": 6,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 1,
+     "handled": 1,
+     "read": 6,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "REBUILD_GETMAPS is restricted: 2 a tick, true or false",
+   "packets": [
+    {
+     "op": 150,
+     "payload": "003232",
+     "result": false
+    },
+    {
+     "op": 150,
+     "payload": "003232",
+     "result": true
+    },
+    {
+     "op": 150,
+     "payload": "003232",
+     "result": false
+    },
+    {
+     "op": 150,
+     "payload": "003232",
+     "result": true
+    },
+    {
+     "op": 150,
+     "payload": "003232",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 25,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 10,
+     "responded": true,
+     "remaining": 15,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 10,
+     "responded": true,
+     "remaining": 5,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 1,
+     "handled": 1,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "restricted packets, handler true: 2 a tick",
+   "packets": [
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 35,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 14,
+     "responded": true,
+     "remaining": 21,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 14,
+     "responded": true,
+     "remaining": 7,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 1,
+     "handled": 1,
+     "read": 7,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "restricted packets, handler false: still the restricted limit",
+   "packets": [
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 35,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 14,
+     "responded": true,
+     "remaining": 21,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 14,
+     "responded": true,
+     "remaining": 7,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 1,
+     "handled": 1,
+     "read": 7,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "packets with no decoder count against nothing",
+   "packets": [
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 7,
+     "payload": "00000000"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    },
+    {
+     "op": 146,
+     "payload": "0707"
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 310,
+     "user": 0,
+     "client": 0,
+     "restricted": 0,
+     "handled": 0,
+     "read": 310,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "no-decoder packets between user packets",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 56,
+     "user": 5,
+     "client": 0,
+     "restricted": 0,
+     "handled": 5,
+     "read": 45,
+     "responded": true,
+     "remaining": 11,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 1,
+     "client": 0,
+     "restricted": 0,
+     "handled": 1,
+     "read": 11,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "the user limit stops client packets too",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 9,
+     "user": 5,
+     "client": 0,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 4,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 1,
+     "client": 3,
+     "restricted": 0,
+     "handled": 4,
+     "read": 4,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "the client limit stops user packets too",
+   "packets": [
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 23,
+     "user": 0,
+     "client": 20,
+     "restricted": 0,
+     "handled": 20,
+     "read": 20,
+     "responded": true,
+     "remaining": 3,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 3,
+     "client": 0,
+     "restricted": 0,
+     "handled": 3,
+     "read": 3,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "the restricted limit stops everything",
+   "packets": [
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 24,
+     "user": 1,
+     "client": 0,
+     "restricted": 2,
+     "handled": 3,
+     "read": 15,
+     "responded": true,
+     "remaining": 9,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 1,
+     "client": 1,
+     "restricted": 1,
+     "handled": 3,
+     "read": 9,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "a mix under every limit is read in one tick",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 70,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 0,
+     "payload": "09090909",
+     "result": true
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    },
+    {
+     "op": 108,
+     "payload": ""
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 38,
+     "user": 4,
+     "client": 19,
+     "restricted": 1,
+     "handled": 24,
+     "read": 38,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "a limit reached on the last packet",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 5,
+     "user": 5,
+     "client": 0,
+     "restricted": 0,
+     "handled": 5,
+     "read": 5,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "a packet whose payload arrives a tick late",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 3,
+     "user": 1,
+     "client": 0,
+     "restricted": 0,
+     "handled": 1,
+     "read": 2,
+     "responded": true,
+     "remaining": 1,
+     "closed": false
+    },
+    {
+     "fed": 6,
+     "user": 1,
+     "client": 1,
+     "restricted": 0,
+     "handled": 2,
+     "read": 7,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "a packet whose opcode arrives alone (fixed length)",
+   "packets": [
+    {
+     "op": 245,
+     "payload": "0c800c800007",
+     "result": false
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 1,
+     "user": 0,
+     "client": 0,
+     "restricted": 0,
+     "handled": 0,
+     "read": 1,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    },
+    {
+     "fed": 7,
+     "user": 1,
+     "client": 1,
+     "restricted": 0,
+     "handled": 2,
+     "read": 7,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "a variable-length packet split after its length byte",
+   "packets": [
+    {
+     "op": 181,
+     "payload": "000c800c8001ff",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 2,
+     "user": 0,
+     "client": 0,
+     "restricted": 0,
+     "handled": 0,
+     "read": 2,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    },
+    {
+     "fed": 4,
+     "user": 0,
+     "client": 0,
+     "restricted": 0,
+     "handled": 0,
+     "read": 0,
+     "responded": false,
+     "remaining": 4,
+     "closed": false
+    },
+    {
+     "fed": 4,
+     "user": 2,
+     "client": 0,
+     "restricted": 0,
+     "handled": 2,
+     "read": 8,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  },
+  {
+   "name": "an unknown opcode closes the connection",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": false
+    }
+   ],
+   "tail": "010000",
+   "ticks": [
+    {
+     "fed": 5,
+     "user": 1,
+     "client": 1,
+     "restricted": 0,
+     "handled": 2,
+     "read": 3,
+     "responded": true,
+     "remaining": 2,
+     "closed": true
+    }
+   ]
+  },
+  {
+   "name": "an oversized 2-byte length closes the connection",
+   "packets": [
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "0006410000",
+   "ticks": [
+    {
+     "fed": 6,
+     "user": 1,
+     "client": 0,
+     "restricted": 0,
+     "handled": 1,
+     "read": 4,
+     "responded": true,
+     "remaining": 2,
+     "closed": true
+    }
+   ]
+  },
+  {
+   "name": "a 2-byte length of exactly 1600 is read",
+   "packets": [
+    {
+     "op": 0,
+     "payload": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "result": true
+    },
+    {
+     "op": 231,
+     "payload": "",
+     "result": true
+    }
+   ],
+   "tail": "",
+   "ticks": [
+    {
+     "fed": 1604,
+     "user": 1,
+     "client": 0,
+     "restricted": 1,
+     "handled": 2,
+     "read": 1604,
+     "responded": true,
+     "remaining": 0,
+     "closed": false
+    }
+   ]
+  }
+ ]
+}

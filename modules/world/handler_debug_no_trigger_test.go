@@ -69,7 +69,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				})
 				p.tabs[0] = 7
 				read := captureMessages(t, p)
-				_ = s.handleIfButton(p, []byte{0, 7})
+				_, _ = s.handleIfButton(p, []byte{0, 7})
 				return read()
 			},
 			want: []string{"No trigger for [if_button,bank:deposit]"},
@@ -84,7 +84,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				})
 				p.tabs[0] = 149
 				read := captureMessages(t, p)
-				_ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 2)
+				_, _ = s.handleInvButton(p, invButtonPayload(555, 3, 149), 2)
 				return read()
 			},
 			want: []string{"No trigger for [inv_button2,inventory:inv]"},
@@ -99,7 +99,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				})
 				p.tabs[0] = 149
 				read := captureMessages(t, p)
-				_ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
+				_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
 				return read()
 			},
 			want: []string{"No trigger for [inv_buttond,inventory:inv]"},
@@ -110,7 +110,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				s, p := setupOpHeldServer(t)
 				s.cfg.NodeDebug = debug
 				read := captureMessages(t, p)
-				_ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+				_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 				return read()
 			},
 			want: []string{"No trigger for [opheld1,test_held]"},
@@ -126,7 +126,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				})
 				p.tabs[1] = 200
 				read := captureMessages(t, p)
-				_ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+				_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 				return read()
 			},
 			want:     []string{"No trigger for [opheldt,magic:wind_strike]", "Nothing interesting happens."},
@@ -139,7 +139,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				s.cfg.NodeDebug = debug
 				read := captureMessages(t, p)
 				// 777 (slot 5) used on 555 (slot 3): the line names 555.
-				_ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+				_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
 				return read()
 			},
 			want:     []string{"No trigger for [opheldu,test_held]", "Nothing interesting happens."},

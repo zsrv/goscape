@@ -21,20 +21,20 @@ import (
 //
 // NAI-40-D-OPPLAYER3-FOLLOWOP-NOT-PORTED closed by NAI-44 T5
 // (processInteraction reshape with followOp + auto-clear).
-func handleOpPlayer(p *Player, payload []byte, op int) error {
+func handleOpPlayer(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 2 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -43,24 +43,24 @@ func handleOpPlayer(p *Player, payload []byte, op int) error {
 	other := s.LookupPlayerBySlot(slot)
 	if other == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if !s.rsbuf.HasPlayer(int32(p.slot), int32(other.slot)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, other, op, -1)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
-func handleOpPlayer1(p *Player, payload []byte) error { return handleOpPlayer(p, payload, 1) }
-func handleOpPlayer2(p *Player, payload []byte) error { return handleOpPlayer(p, payload, 2) }
-func handleOpPlayer3(p *Player, payload []byte) error { return handleOpPlayer(p, payload, 3) }
-func handleOpPlayer4(p *Player, payload []byte) error { return handleOpPlayer(p, payload, 4) }
+func handleOpPlayer1(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 1) }
+func handleOpPlayer2(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 2) }
+func handleOpPlayer3(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 3) }
+func handleOpPlayer4(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 4) }
 
 // handleOpPlayerT is the handler for OPPLAYERT (opcode 177, 4-byte payload).
 // Spell-on-Player: player drags a spell icon onto another player.
@@ -76,20 +76,20 @@ func handleOpPlayer4(p *Player, payload []byte) error { return handleOpPlayer(p,
 //
 // On success: ClearPendingAction → SetInteraction(Engine, other,
 // targetOpPlayerT, spellCom) → opcalled=true.
-func handleOpPlayerT(p *Player, payload []byte) error {
+func handleOpPlayerT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 4 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -99,28 +99,28 @@ func handleOpPlayerT(p *Player, payload []byte) error {
 	com := s.lookupComponent(spellCom)
 	if com == nil || (com.ActionTarget&objtype.ComActionTargetPlayer) == 0 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	other := s.LookupPlayerBySlot(slot)
 	if other == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if !s.rsbuf.HasPlayer(int32(p.slot), int32(other.slot)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, other, targetOpPlayerT, spellCom)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
 // handleOpPlayerU is the handler for OPPLAYERU (opcode 248, 8-byte payload).
@@ -144,20 +144,20 @@ func handleOpPlayerT(p *Player, payload []byte) error {
 // threaded for trigger-lookup override per TS OpPlayerUHandler.ts:77 +
 // Player.ts:993-995; useObj=0 canonicalised to com=-1 by SetInteraction
 // per TS PathingEntity.ts:520) → opcalled=true.
-func handleOpPlayerU(p *Player, payload []byte) error {
+func handleOpPlayerU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -169,37 +169,37 @@ func handleOpPlayerU(p *Player, payload []byte) error {
 	com := s.lookupComponent(useCom)
 	if com == nil || !com.Usable {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[useCom]
 	if !ok {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	other := s.LookupPlayerBySlot(slot)
 	if other == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if !s.rsbuf.HasPlayer(int32(p.slot), int32(other.slot)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -208,7 +208,7 @@ func handleOpPlayerU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -217,5 +217,5 @@ func handleOpPlayerU(p *Player, payload []byte) error {
 
 	p.SetInteraction(InteractionEngine, other, targetOpPlayerU, useObj)
 	p.opcalled = true
-	return nil
+	return true, nil
 }

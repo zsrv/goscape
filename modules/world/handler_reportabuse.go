@@ -29,13 +29,13 @@ import (
 // by NewServer at server.go:277 via defaultFriendsBridge. Login bridge
 // ships loginGRPCBridgeMod as of NAI-214. Logger bridge ships the
 // slogLoggerBridge default impl as of NAI-73.
-func handleReportAbuse(p *Player, payload []byte) error {
+func handleReportAbuse(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
 		// goscape defensive; TS reaches via static accessor.
-		return nil
+		return false, nil
 	}
 	if p.reportAbuseProtect {
-		return nil
+		return false, nil
 	}
 	pk := packet.NewPacket(payload)
 	offender := pk.G8()
@@ -52,7 +52,7 @@ func handleReportAbuse(p *Player, payload []byte) error {
 	// this branch — TS ReportAbuseHandler.ts:14-17.
 	if reason < ReportAbuseOffensiveLanguage || reason > ReportAbuseRealWorldTrading {
 		s.notifyPlayerBan("automated", p.username, time.Now().Add(48*time.Hour))
-		return nil
+		return false, nil
 	}
 
 	// Moderator-mute branch: only fires if the reporting player has staff
@@ -76,5 +76,5 @@ func handleReportAbuse(p *Player, payload []byte) error {
 	s.loggerBridge.NotifyPlayerReport(p, util.FromBase37(offender), reasonLabel(reason))
 	p.MessageGame("Thank-you, your abuse report has been received")
 	p.reportAbuseProtect = true
-	return nil
+	return true, nil
 }

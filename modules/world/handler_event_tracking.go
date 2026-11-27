@@ -22,29 +22,32 @@ import (
 //  5. p.input.recordedBlobsSizeTotal > cap gate
 //  6. p.input.Record(payload)
 //
-// All gates that "fail" return nil (TS returns false from the handler;
-// goscape signature is `error` — nil means "handled, drop").
-func handleEventTracking(p *Player, payload []byte) error {
+// The boolean is the TS handler's (EventTrackingHandler.ts:7-28 @e1dea19f):
+// false from the size, activity and session-cap gates, true once the report
+// has been seen — whether or not this player's details are being recorded.
+// The packet is a RESTRICTED_EVENT, so the value does not change which limit
+// it is charged to.
+func handleEventTracking(p *Player, payload []byte) (bool, error) {
 	if p.input == nil {
-		return nil
+		return false, nil
 	}
 	n := len(payload)
 	if n == 0 || n > inputTrackingMaxBlobBytes {
-		return nil
+		return false, nil // EventTrackingHandler.ts:10
 	}
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	currentTick := p.client.server.currentTick
 	if !p.input.IsActive(currentTick) {
-		return nil
+		return false, nil // EventTrackingHandler.ts:13
 	}
 	p.input.hasSeenReport = true
 	if !p.input.ShouldSubmitTrackingDetails() {
-		return nil
+		return true, nil // EventTrackingHandler.ts:19
 	}
 	if p.input.recordedBlobsSizeTotal > p.client.server.cfg.NodeLimitBytesPerTrackingSession {
-		return nil
+		return false, nil // EventTrackingHandler.ts:24
 	}
 	// Defensive copy: payload may alias the read buffer.
 	cp := make([]byte, n)
@@ -71,5 +74,5 @@ func handleEventTracking(p *Player, payload []byte) error {
 			MouseMove: &eventspb.MouseMoveEvent{X: 0, Y: 0},
 		},
 	})
-	return nil
+	return true, nil // EventTrackingHandler.ts:27
 }

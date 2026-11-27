@@ -20,12 +20,12 @@ import (
 // On pass: set p.lastItem=obj, p.lastSlot=slot, look up
 // [inv_button<op>,<comId>] via GetByTrigger and run with
 // protect = !rootLayer.Overlay (rootLayer nil → protect=true).
-func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
+func (s *Server) handleInvButton(p *Player, payload []byte, op int) (bool, error) {
 	if p.delayed {
-		return nil
+		return false, nil
 	}
 	if len(payload) < 6 {
-		return nil
+		return false, nil
 	}
 	r := packet.NewPacket(payload)
 	obj := int(r.G2())
@@ -34,10 +34,10 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 
 	com := s.lookupComponent(comId)
 	if com == nil {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 	// Gate 4: iop slot. TS InvButtonHandler.ts:29-32 @e1dea19f:
 	// `!com.iop || com.iop[message.op - 1] === null`.
@@ -49,19 +49,19 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	// and its [inv_buttonN] script runs: content hides an option's menu
 	// text while still handling the click. goscape also rejected "".
 	if com.Iop == nil {
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(slot, obj) {
-		return nil
+		return false, nil
 	}
 
 	p.lastItem = obj
@@ -72,12 +72,12 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 	if sf == nil {
 		// TS InvButtonHandler.ts:56-58.
 		s.debugNoTrigger(p, trigger, com.ComName)
-		return nil
+		return true, nil
 	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, trigger, protect, nil, nil)
-	return nil
+	return true, nil
 }
 
 // handleInvButtonD is the handler for INV_BUTTOND (opcode 159, 6-byte payload).
@@ -96,9 +96,9 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) error {
 //
 // On pass: set p.lastSlot, p.lastTargetSlot, look up [inv_buttond,<comId>]
 // and run with protect = !rootLayer.Overlay.
-func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
+func (s *Server) handleInvButtonD(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 6 {
-		return nil
+		return false, nil
 	}
 	r := packet.NewPacket(payload)
 	comId := int(r.G2())
@@ -107,30 +107,30 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 
 	com := s.lookupComponent(comId)
 	if com == nil || !com.Draggable {
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[comId]
 	if !ok {
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
-		return nil
+		return false, nil
 	}
 	if slot < 0 || slot >= inv.Capacity || targetSlot < 0 || targetSlot >= inv.Capacity {
-		return nil
+		return false, nil
 	}
 	if inv.Get(slot) == nil {
-		return nil
+		return false, nil
 	}
 
 	if p.delayed {
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
-		return nil
+		return false, nil
 	}
 
 	p.lastSlot = slot
@@ -140,10 +140,10 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) error {
 	if sf == nil {
 		// TS InvButtonDHandler.ts:53-55.
 		s.debugNoTrigger(p, script.TriggerInvButtonD, com.ComName)
-		return nil
+		return true, nil
 	}
 	root := s.lookupComponent(com.RootLayer)
 	protect := root == nil || !root.Overlay
 	s.runScript(sf, p, nil, script.TriggerInvButtonD, protect, nil, nil)
-	return nil
+	return true, nil
 }

@@ -13,15 +13,15 @@ import "github.com/zsrv/goscape/pkg/io/packet"
 // Friends-server propagation: grpcFriendsBridge (bridges.go) fans the
 // call out as a friendspb RPC; wired by NewServer at server.go:277 via
 // defaultFriendsBridge.
-func handleChatSetMode(p *Player, payload []byte) error {
+func handleChatSetMode(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
 		// goscape defensive; TS reaches via static accessor.
-		return nil
+		return false, nil
 	}
 	pk := packet.NewPacket(payload)
 	p.publicChat = int(pk.G1())
 	p.privateChat = int(pk.G1())
 	p.tradeDuel = int(pk.G1())
 	p.client.server.friendsBridge.SetChatMode(p.username, p.privateChat)
-	return nil
+	return true, nil
 }

@@ -33,20 +33,20 @@ func resolveListenerInv(s *Server, listener InventoryListener) *inventory.Invent
 
 // handleOpNpc is the shared implementation for OPNPC1..OPNPC5.
 // op is 1..5. Payload = p2(slot).
-func handleOpNpc(p *Player, payload []byte, op int) error {
+func handleOpNpc(p *Player, payload []byte, op int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 2 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -54,20 +54,20 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 
 	if slot < 0 || slot >= len(s.npcs) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	npc := s.npcs[slot]
 	if npc == nil || npc.dead {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if npc.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !s.rsbuf.HasNpc(int32(p.slot), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	// NpcType.Op[op-1] must be a non-empty, non-"hidden" string.
@@ -75,20 +75,20 @@ func handleOpNpc(p *Player, payload []byte, op int) error {
 	if npc.typ == nil || len(npc.typ.Op) < op ||
 		npc.typ.Op[op-1] == "" || npc.typ.Op[op-1] == "hidden" {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, npc, op, -1)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
-func handleOpNpc1(p *Player, payload []byte) error { return handleOpNpc(p, payload, 1) }
-func handleOpNpc2(p *Player, payload []byte) error { return handleOpNpc(p, payload, 2) }
-func handleOpNpc3(p *Player, payload []byte) error { return handleOpNpc(p, payload, 3) }
-func handleOpNpc4(p *Player, payload []byte) error { return handleOpNpc(p, payload, 4) }
-func handleOpNpc5(p *Player, payload []byte) error { return handleOpNpc(p, payload, 5) }
+func handleOpNpc1(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 1) }
+func handleOpNpc2(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 2) }
+func handleOpNpc3(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 3) }
+func handleOpNpc4(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 4) }
+func handleOpNpc5(p *Player, payload []byte) (bool, error) { return handleOpNpc(p, payload, 5) }
 
 // handleOpNpcT is the handler for OPNPCT (opcode 134, 4-byte payload).
 // Spell-on-NPC: player drags a spell icon onto an NPC.
@@ -107,20 +107,20 @@ func handleOpNpc5(p *Player, payload []byte) error { return handleOpNpc(p, paylo
 //
 // On success: ClearPendingAction → SetInteraction(Engine, npc,
 // targetOpNpcT, spellCom) → opcalled=true.
-func handleOpNpcT(p *Player, payload []byte) error {
+func handleOpNpcT(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 4 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -130,39 +130,39 @@ func handleOpNpcT(p *Player, payload []byte) error {
 	com := s.lookupComponent(spellCom)
 	if com == nil || (com.ActionTarget&objtype.ComActionTargetNpc) == 0 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if slot < 0 || slot >= len(s.npcs) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	npc := s.npcs[slot]
 	if npc == nil || npc.dead {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if npc.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !s.rsbuf.HasNpc(int32(p.slot), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if npc.typ == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
 	p.SetInteraction(InteractionEngine, npc, targetOpNpcT, spellCom)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
 
 // handleOpNpcU is the handler for OPNPCU (opcode 202, 8-byte payload).
@@ -184,20 +184,20 @@ func handleOpNpcT(p *Player, payload []byte) error {
 //
 // On success: set p.lastUseItem=useObj, p.lastUseSlot=useSlot →
 // ClearPendingAction → SetInteraction(Engine, npc, targetOpNpcU, -1) → opcalled=true.
-func handleOpNpcU(p *Player, payload []byte) error {
+func handleOpNpcU(p *Player, payload []byte) (bool, error) {
 	if p.client == nil || p.client.server == nil {
-		return nil
+		return false, nil
 	}
 	s := p.client.server
 
 	if p.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if len(payload) < 8 {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	r := packet.NewPacket(payload)
@@ -209,48 +209,48 @@ func handleOpNpcU(p *Player, payload []byte) error {
 	com := s.lookupComponent(useCom)
 	if com == nil || !com.Usable {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !p.IsComponentVisible(com) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	listener, ok := p.invListeners[useCom]
 	if !ok {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
 	if inv == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !inv.HasAt(useSlot, useObj) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	if slot < 0 || slot >= len(s.npcs) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	npc := s.npcs[slot]
 	if npc == nil || npc.dead {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if npc.delayed {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if !s.rsbuf.HasNpc(int32(p.slot), int32(npc.nid)) {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 	if npc.typ == nil {
 		sendUnsetMapFlag(p)
-		return nil
+		return false, nil
 	}
 
 	p.ClearPendingAction()
@@ -259,7 +259,7 @@ func handleOpNpcU(p *Player, payload []byte) error {
 		if useObjType := s.objTypes.Configs[useObj]; useObjType != nil && useObjType.Members && !s.cfg.NodeMembers {
 			p.MessageGame("To use this item please login to a members' server.")
 			sendUnsetMapFlag(p)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -268,5 +268,5 @@ func handleOpNpcU(p *Player, payload []byte) error {
 
 	p.SetInteraction(InteractionEngine, npc, targetOpNpcU, -1)
 	p.opcalled = true
-	return nil
+	return true, nil
 }
