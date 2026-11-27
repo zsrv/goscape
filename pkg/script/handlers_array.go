@@ -3,7 +3,7 @@ package script
 import "errors"
 
 // The three array opcodes are not implemented by the reference at this pin
-// (CoreOps.ts:216-224 @1d25566c):
+// (CoreOps.ts:263-273 @1d25566c):
 //
 //	[ScriptOpcode.DEFINE_ARRAY]: () => { throw new Error('unimplemented'); },
 //	[ScriptOpcode.PUSH_ARRAY_INT]: () => { throw new Error('unimplemented'); },

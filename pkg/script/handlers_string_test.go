@@ -674,7 +674,7 @@ func TestSplitLineCountAfterInit(t *testing.T) {
 }
 
 // A page that does not exist: TS reads `.length` of undefined and the script
-// aborts on the TypeError (StringOps.ts:102-105 @1d25566c).
+// aborts on the TypeError (StringOps.ts:108-112 @1d25566c).
 func TestSplitLineCountOutOfBounds(t *testing.T) {
 	for _, page := range []int{1, 99, -1} {
 		err := runSplitThenErr(t, newTestConfigs(), "a|b", splitTestFontID, OpSplitLineCount, []int{page})
@@ -696,7 +696,7 @@ func TestSplitGetAfterInit(t *testing.T) {
 }
 
 // A page that does not exist aborts the script (TypeError in TS,
-// StringOps.ts:95-98 @1d25566c); a line that does not exist on a page that
+// StringOps.ts:98-102 @1d25566c); a line that does not exist on a page that
 // does is `undefined`, which reads back as "".
 func TestSplitGetOutOfBounds(t *testing.T) {
 	err := runSplitThenErr(t, newTestConfigs(), "a", splitTestFontID, OpSplitGet, []int{99, 99})
@@ -734,7 +734,7 @@ func TestSplitGetAnim_NoMesanimReturnsNegOne(t *testing.T) {
 }
 
 // A split mesanim id that no mesanim has: TS MesanimValid throws
-// (StringOps.ts:112 @1d25566c).
+// (StringOps.ts:121 @1d25566c).
 func TestSplitGetAnim_UnknownMesanimAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	cfg.mesanimsByName = map[string]int{"ghost": 42}
@@ -835,7 +835,7 @@ func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
 }
 
 // A font id no font has: TS FontTypeValid throws after the pops and before
-// anything is assigned (StringOps.ts:76-79 @1d25566c).
+// anything is assigned (StringOps.ts:76-80 @1d25566c).
 func TestSplitInitInvalidFontAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	err := runSplitThenErr(t, cfg, "a|b", 999, OpReturn, nil)

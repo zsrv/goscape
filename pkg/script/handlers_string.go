@@ -310,7 +310,7 @@ func splitPage(s *ScriptState, page int, op string) ([]string, error) {
 	return s.SplitPages[page], nil
 }
 
-// handleSplitGet ports TS SPLIT_GET (StringOps.ts:95-98 @1d25566c):
+// handleSplitGet ports TS SPLIT_GET (StringOps.ts:98-102 @1d25566c):
 //
 //	const [page, line] = state.popInts(2);
 //	state.pushString(state.splitPages[page][line]);
@@ -334,7 +334,7 @@ func handleSplitGet(s *ScriptState) error {
 	return nil
 }
 
-// handleSplitGetAnim ports TS SPLIT_GETANIM (StringOps.ts:106-113 @1d25566c):
+// handleSplitGetAnim ports TS SPLIT_GETANIM (StringOps.ts:114-122 @1d25566c):
 //
 //	const page = state.popInt();
 //	if (state.splitMesanim === -1) {
@@ -371,7 +371,7 @@ func handleSplitGetAnim(s *ScriptState) error {
 	return nil
 }
 
-// handleSplitLineCount ports TS SPLIT_LINECOUNT (StringOps.ts:102-105
+// handleSplitLineCount ports TS SPLIT_LINECOUNT (StringOps.ts:108-112
 // @1d25566c): `state.pushInt(state.splitPages[page].length)`. A missing page
 // throws (see splitPage); goscape used to push 0.
 func handleSplitLineCount(s *ScriptState) error {

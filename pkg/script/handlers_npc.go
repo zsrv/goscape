@@ -272,7 +272,7 @@ func handleNpcName(s *ScriptState) error {
 	if err := checkNpcType(s, typeID, "NPC_NAME"); err != nil {
 		return err
 	}
-	// `check(...).name ?? 'null'` (NpcOps.ts:266): only a name that was
+	// `check(...).name ?? 'null'` (NpcOps.ts:286): only a name that was
 	// never given reads "null"; one given as the empty string stays empty.
 	nt := s.Configs.NpcType(typeID)
 	name := nt.Name

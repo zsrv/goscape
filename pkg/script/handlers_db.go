@@ -65,7 +65,7 @@ func handleDbGetFieldCount(s *ScriptState) error {
 		return nil
 	}
 	// `rowType.columnValues[column].length / tableType.types[column].length`
-	// (DbOps.ts:135): a column the table does not have is `undefined`, and
+	// (DbOps.ts:149): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
 	if column >= len(rowType.IntValues) || column >= len(tableType.Types) {
 		return fmt.Errorf("DB_GETFIELDCOUNT: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
@@ -113,7 +113,7 @@ func handleDbGetField(s *ScriptState) error {
 	rowType := s.Configs.DbRowType(row)
 	tableType := s.Configs.DbTableType(table)
 	// `const valueTypes = tableType.types[fieldColumn]; ... valueTypes.length`
-	// (DbOps.ts:92-94): a column the table does not have is `undefined`, and
+	// (DbOps.ts:107-110): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
 	if column >= len(tableType.Types) {
 		return fmt.Errorf("DB_GETFIELD: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
@@ -201,7 +201,7 @@ func handleDbListAllWithCount(s *ScriptState) error { return dbListAll(s, true) 
 // is past the end. Errors when PtrFindDb is not set (i.e., no prior
 // DB_LISTALL* / DB_FIND has populated the cursor). Mirrors TS DbOps.ts:82.
 func handleDbFindNext(s *ScriptState) error {
-	// `if (!state.dbTable) throw new Error('No table selected')` (DbOps.ts:84-86).
+	// `if (!state.dbTable) throw new Error('No table selected')` (DbOps.ts:83-85).
 	if s.DbTable == nil {
 		return fmt.Errorf("DB_FINDNEXT: no table selected")
 	}
@@ -319,7 +319,7 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) er
 	// Unlike DB_FIND, the refine does not validate the table of its packed
 	// column (DbOps.ts:42-47). DbTableIndex.find then finds no lookup for a
 	// table that does not exist and dies composing its "is not INDEXED"
-	// warning: `table.debugname` of undefined (DbTableIndex.ts:73-76).
+	// warning: `table.debugname` of undefined (DbTableIndex.ts:84).
 	noTable := func(packed int) error {
 		if id := (packed >> 12) & 0xffff; s.Configs.DbTableType(id) == nil {
 			return fmt.Errorf("%s: no dbtable %d: %w", op, id, ErrReferenceTypeError)
