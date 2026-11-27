@@ -18,14 +18,33 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	}
 }
 
-func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
+// An integer literal is an int whatever the hint: the compiler this revision
+// is built with (the Kotlin RuneScriptCompiler.jar of Engine-TS 9aadcec4)
+// does not retype it — RUN, `def_boolean $b = 1`, `def_string $s = 5` and
+// `def_obj $o = 995` are type mismatches with 'int' given (the whole table:
+// TestLiteralTyping_PinnedCompiler in pkg/pack/compiler). This test used to
+// pin the later TS compiler's 0 / 1 -> boolean coercion.
+func TestVisitIntegerLiteral_HintDoesNotRetype(t *testing.T) {
+	for _, hint := range []typ.Type{typ.PrimitiveBoolean, typ.PrimitiveString, typ.PrimitiveCoord} {
+		tc := newBasicCheckingFixture(t)
+		il := &ast.IntegerLiteral{Value: 1}
+		il.TypeHint = hint
+		tc.Visit(il)
+		if gotType, _ := il.Type.(typ.Type); gotType != typ.PrimitiveInt {
+			t.Errorf("hint %v: il.Type = %v, want PrimitiveInt", hint, il.Type)
+		}
+	}
+}
+
+// A boolean literal is a boolean under a string hint too (the later TS
+// compiler makes it a string; the pinned jar reports 'boolean' given).
+func TestVisitBooleanLiteral_StringHintDoesNotRetype(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 1}
-	il.TypeHint = typ.PrimitiveBoolean
-	tc.Visit(il)
-	gotType, _ := il.Type.(typ.Type)
-	if gotType != typ.PrimitiveBoolean {
-		t.Errorf("il.Type = %v, want PrimitiveBoolean", il.Type)
+	bl := &ast.BooleanLiteral{Value: true}
+	bl.TypeHint = typ.PrimitiveString
+	tc.Visit(bl)
+	if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
+		t.Errorf("bl.Type = %v, want PrimitiveBoolean", bl.Type)
 	}
 }
 

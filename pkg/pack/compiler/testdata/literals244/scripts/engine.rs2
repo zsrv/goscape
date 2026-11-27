@@ -1,0 +1,10 @@
+// the commands the literal-typing fixtures use, as the 244 content declares them
+[command,gosub](proc $proc)
+[command,jump](label $label)
+[command,map_clock]()(int)
+[command,mes](string $text)
+[command,stat](stat $stat)(int)
+[command,oc_name](obj $obj)(string)
+[command,oc_cost](obj $obj)(int)
+[command,tostring](int $int0)(string)
+[command,compare](string $text1, string $text2)(int)

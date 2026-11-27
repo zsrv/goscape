@@ -1,0 +1,90 @@
+reject.rs2:253:5: ERROR: 'string' is not allowed within a switch statement.
+reject.rs2:2:5: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:5:5: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:8:5: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:11:5: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:14:9: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:17:9: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:20:26: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:23:26: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:26:25: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+reject.rs2:29:22: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:32:22: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:35:22: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+reject.rs2:38:25: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:41:22: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+reject.rs2:44:22: ERROR: Type mismatch: 'coord' was given but 'int' was expected.
+reject.rs2:47:24: ERROR: Type mismatch: 'int' was given but 'coord' was expected.
+reject.rs2:51:18: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:54:15: ERROR: Operator '=' cannot be applied to 'int', 'boolean'.
+reject.rs2:59:29: ERROR: Operator '+' cannot be applied to 'int', 'boolean'.
+reject.rs2:63:18: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+reject.rs2:66:9: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+reject.rs2:69:22: ERROR: Type mismatch: 'int' was given but 'stat' was expected.
+reject.rs2:73:12: ERROR: Operator '=' cannot be applied to 'boolean', 'int'.
+reject.rs2:79:12: ERROR: Operator '=' cannot be applied to 'obj', 'int'.
+reject.rs2:84:22: ERROR: Type mismatch: 'int' was given but 'seq' was expected.
+reject.rs2:87:28: ERROR: Type mismatch: 'int' was given but 'component' was expected.
+reject.rs2:92:14: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:98:14: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:102:26: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:105:15: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+reject.rs2:108:15: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:112:11: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:115:22: ERROR: Type mismatch: 'int' was given but 'npc' was expected.
+reject.rs2:118:22: ERROR: Type mismatch: 'int' was given but 'loc' was expected.
+reject.rs2:122:12: ERROR: Operator '=' cannot be applied to 'string', 'string'.
+reject.rs2:128:12: ERROR: Operator '=' cannot be applied to 'int', 'boolean'.
+reject.rs2:133:33: ERROR: Operator '+' cannot be applied to 'namedobj', 'int'.
+reject.rs2:136:23: ERROR: Type mismatch: 'int' was given but 'stat' was expected.
+reject.rs2:139:26: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:142:25: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:146:5: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:150:5: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:154:5: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:158:5: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:161:27: ERROR: Type mismatch: 'int' was given but 'namedobj' was expected.
+reject.rs2:164:22: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:165:18: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:168:25: ERROR: Type mismatch: 'namedobj' was given but 'string' was expected.
+reject.rs2:171:26: ERROR: Type mismatch: 'namedobj' was given but 'boolean' was expected.
+reject.rs2:174:9: ERROR: Type mismatch: 'namedobj' was given but 'string' was expected.
+reject.rs2:177:22: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+reject.rs2:180:13: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:183:25: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:186:22: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:189:22: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:192:25: ERROR: Type mismatch: 'stat' was given but 'string' was expected.
+reject.rs2:195:9: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:198:19: ERROR: Operator '=' cannot be applied to 'namedobj', 'int'.
+reject.rs2:203:29: ERROR: Operator '+' cannot be applied to 'int', 'string'.
+reject.rs2:206:26: ERROR: Type mismatch: 'string' was given but 'boolean' was expected.
+reject.rs2:211:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+reject.rs2:215:22: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:218:26: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:221:22: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+reject.rs2:224:22: ERROR: Unable to parse constant value of 'hello there' into type 'int'.
+reject.rs2:227:22: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:230:27: ERROR: Type mismatch: 'int' was given but 'namedobj' was expected.
+reject.rs2:233:27: ERROR: Type mismatch: 'namedobj' was given but 'string' was expected.
+reject.rs2:236:27: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:239:27: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:242:27: ERROR: Type mismatch: 'stat' was given but 'string' was expected.
+reject.rs2:248:14: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:255:14: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:256:14: ERROR: 'foo' could not be resolved to a symbol.
+reject.rs2:263:14: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.
+reject.rs2:267:26: ERROR: Operator '=' cannot be applied to 'int', 'stat'.
+reject.rs2:272:15: ERROR: Operator '=' cannot be applied to 'int', 'namedobj'.
+reject.rs2:277:17: ERROR: Operator '=' cannot be applied to 'string', 'int'.
+reject.rs2:282:24: ERROR: Type mismatch: 'string' was given but 'coord' was expected.
+reject.rs2:285:36: ERROR: Operator '+' cannot be applied to 'namedobj', 'int'.
+reject.rs2:288:25: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:291:25: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+reject.rs2:294:25: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+reject.rs2:297:18: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:302:10: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:305:18: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+reject.rs2:308:21: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+reject.rs2:311:18: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+reject.rs2:314:22: ERROR: Type mismatch: 'int' was given but 'boolean' was expected.

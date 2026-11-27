@@ -1,0 +1,212 @@
+[proc,lit_int](int $x)(int)
+    return($x);
+
+[proc,lit_str](string $x)(string)
+    return($x);
+
+[proc,lit_obj](obj $x)(obj)
+    return($x);
+
+[proc,lit_bool](boolean $x)(boolean)
+    return($x);
+
+[proc,ret5]()(obj)
+    return(null);
+
+[proc,ret6]()(string)
+    return(null);
+
+[proc,ok_a10]
+        def_int $i = null;
+
+[proc,ok_a11]
+        def_string $s = null;
+
+[proc,ok_a12]
+        def_obj $o = null;
+
+[proc,ok_a13]
+        def_boolean $b = null;
+
+[proc,ok_a14]
+        def_obj $o = coins;
+
+[proc,ok_a16]
+        def_coord $c = 0_50_50_0_0;
+
+[proc,ok_a22]
+        def_namedobj $n = coins;
+    def_obj $o = $n;
+
+[proc,ok_a25]
+        mes(null);
+
+[proc,ok_a27]
+        def_int $i = stat(attack);
+
+[proc,ok_a33]
+        def_seq $s = null;
+
+[proc,ok_a39]
+        mes(^e1_zero);
+
+[proc,ok_a41]
+        def_int $i = ^e1_zero;
+
+[proc,ok_a45]
+        mes("<tostring(5)>");
+
+[proc,ok_a48]
+        def_int $i = -1;
+
+[proc,ok_a49]
+        def_int $i = 2147483647;
+
+[proc,ok_a50]
+        def_boolean $b = true;
+    def_boolean $c = false;
+
+[proc,ok_a51]
+        def_obj $o = null;
+    if ($o = null) {
+        mes("x");
+    }
+
+[proc,ok_a52]
+        def_int $i = 0;
+    if ($i = null) {
+        mes("x");
+    }
+
+[proc,ok_a54]
+        def_boolean $b = true;
+    if ($b = true) {
+        mes("x");
+    }
+
+[proc,ok_a56]
+        def_int $i = calc(1 + null);
+
+[proc,ok_a59]
+        def_stat $s = null;
+
+[proc,ok_a60]
+        def_coord $c = null;
+
+[proc,ok_a61]
+        def_int $i = map_clock;
+
+[proc,ok_a68]
+        def_obj $o = coins;
+    $o = null;
+
+[proc,ok_a70]
+        def_namedobj $n = null;
+
+[proc,ok_a78]
+        def_int $i = 0x7FFFFFFF;
+
+[proc,ok_a79]
+        def_int $i = 0xFFFFFFFF;
+
+[proc,ok_c04]
+        def_obj $o = "coins";
+
+[proc,ok_c05]
+        def_stat $s = "attack";
+
+[proc,ok_c16]
+        def_obj $o = ^e1_name;
+
+[proc,ok_c17]
+        def_int $i = ^e1_int;
+
+[proc,ok_c18]
+        mes(^e1_str);
+
+[proc,ok_c19]
+        mes(^e1_int);
+
+[proc,ok_c21]
+        def_boolean $b = ^e1_true;
+
+[proc,ok_c22]
+        mes(^e1_true);
+
+[proc,ok_c23]
+        def_string $s = ^e1_name;
+
+[proc,ok_c25]
+        def_obj $o = ^e1_null;
+
+[proc,ok_c34]
+        def_string $s = "<^e1_int>";
+
+[proc,ok_c35]
+        def_string $s = "<^e1_str>";
+
+[proc,ok_c36]
+        def_string $s = "<null>";
+
+[proc,ok_c38]
+        def_int $i = 1;
+    switch_int ($i) {
+        case 1, 2 : mes("x");
+        case ^e1_int : mes("y");
+        case default : mes("z");
+    }
+
+[proc,ok_c46]
+        def_int $i = calc(^e1_int + 1);
+
+[proc,ok_d01]
+        mes("a");
+    mes(null);
+    mes("b");
+
+[proc,ok_d02]
+        def_string $s = null;
+    def_string $t = "x";
+    $s = null;
+    mes($s);
+
+[proc,ok_d03]
+        def_obj $o = null;
+    def_int $i = null;
+    def_string $s = null;
+    def_coord $c = null;
+
+[proc,ok_d05]
+        mes("a<null>b");
+    mes("<null>");
+    mes(
+        "<null>");
+
+[proc,ok_d06]
+        def_int $i = 0;
+    if ($i = null) {
+        mes(null);
+    }
+    mes("x");
+
+[proc,ok_d07]
+        def_string $s = "a";
+    if (compare($s, null) = 0) {
+        mes("eq");
+    }
+
+[proc,ok_p01]
+    def_int $i = oc_cost(coins);
+    $i = oc_cost("coins");
+    $i = oc_cost(null);
+    $i = oc_cost(^e1_name);
+
+[proc,ok_p02]
+    def_int $i = ~lit_int(5);
+    def_string $s = ~lit_str("x");
+    def_obj $o = ~lit_obj(null);
+    def_boolean $b = ~lit_bool(true);
+    $s = ~lit_str(null);
+    $s = ~lit_str(
+        null);
+    mes($s);
