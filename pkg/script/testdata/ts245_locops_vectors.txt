@@ -1,0 +1,779 @@
+# One line per call of a real command handler of Engine-TS 3c16994c (the
+# rev-245.2 pin), RUN under bun on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# LocOps.ts. The first loc stands at (3201, 3202, 0), a centrepiece (shape
+# 10) facing west (angle 0); the second one tile east. World.addLoc /
+# changeLoc / removeLoc / animLoc are stubbed: the request is recorded, the
+# world is not changed. prep world puts the bound locs into their zone;
+# zoned: LOC_FINDALLZONE has run on that zone; findnext: and LOC_FINDNEXT
+# once more; tick=N: the world is at tick N (after the other preps).
+#tok C 52481156
+#tok C1 320867456
+#tok CFAR 54070500
+#tok CL1 52448386
+#tok CP 52432000
+#tok FIXLOC 89
+#tok LOC2 83
+#tok LOCBIG 54
+#tok LOCCOUNT 3550
+#tok N -1
+#tok PARAMCOUNT 209
+#tok PINT 1
+#tok PINTDEF 3
+#tok PSTRDEF 0
+#tok SEQ 7
+#tok SEQCOUNT 1103
+#tok X 99999
+#cfg loc {"id":89,"name":"Gate","debugname":"ikov_mendedleverdoorl","desc":"A wrought iron gate.","category":11,"width":1,"length":1,"op":["Open",null,null,null,null],"active":1,"params":[[1,1562]]}
+#cfg loc {"id":54,"name":"Stairs","debugname":"tunnelstairs","desc":"It's a flight of stairs.","category":-1,"width":2,"length":3,"op":["Climb-up",null,null,null,null],"active":1,"params":[]}
+#cfg loc {"id":83,"name":null,"debugname":"inviswall","desc":null,"category":-1,"width":1,"length":1,"op":null,"active":0,"params":[]}
+#cfg seq {"id":7,"debugname":"duck_swim","duration":32}
+#cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":3,"debugname":"open_sound","type":80,"defaultInt":318,"defaultString":null}
+#cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
+LOC_ADD	0	-	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	-	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	-	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	-	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	-	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	-	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	0	-	world	CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	0	-	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	-	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	-	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	-	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	-	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	-	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	-	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	-	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	-	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	-	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	-	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	-	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	-	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	-	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	-	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	-	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc; al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	-	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc; al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	0	l	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	l	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	l	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	l	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	l	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	l	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	l	world	CL1,LOC2,0,10,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
+LOC_ADD	0	l	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	l	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	l	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	l	world	CL1,LOC2,0,11,100	[]	ok		[]	W changeLoc(L1,83,11,0,100)	
+LOC_ADD	0	l	world	CL1,LOC2,0,9,100	[]	ok		[]	W changeLoc(L1,83,9,0,100)	
+LOC_ADD	0	l	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	l	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	l	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	l	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	l	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	l	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	l	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	l	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	l	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	l	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	l	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	l	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	l	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	l	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	l	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	l	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	l	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	0	lk	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	lk	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	lk	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	lk	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	lk	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	lk	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,10,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,11,100	[]	ok		[]	W changeLoc(L1,83,11,0,100)	
+LOC_ADD	0	lk	world	CL1,LOC2,0,9,100	[]	ok		[]	W changeLoc(L1,83,9,0,100)	
+LOC_ADD	0	lk	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	lk	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	lk	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	lk	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	lk	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	lk	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	lk	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	lk	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	lk	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	lk	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	lk	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	lk	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	lk	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	lk	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	lk	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	lk	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	lk	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	0	-		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	-		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	-		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	-		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	-		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	-		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	-		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	0	-		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	-		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	-		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	-		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	0	-		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); ptr+ActiveLoc; al=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	0	-		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	-		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	-		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	-		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	-		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	-		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	-		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc; al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	-		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	-		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	-		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	-		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	-		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	-		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	-		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	-		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	-		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc; al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	-		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc; al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	0	l		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	l		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	l		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	l		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	l		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	l		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	l		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); al=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	0	l		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	l		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	l		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	l		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); al=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	0	l		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); al=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	0	l		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	l		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	l		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	l		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	l		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	l		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	l		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	l		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	l		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	l		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	l		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	l		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	l		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	l		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	l		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	l		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	l		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	0	lk		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	0	lk		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	0	lk		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	0	lk		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	0	lk		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	0	lk		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); al=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); al=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	0	lk		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); al=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	0	lk		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	lk		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	lk		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	0	lk		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	0	lk		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	lk		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	0	lk		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	0	lk		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	lk		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	0	lk		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	0	lk		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	0	lk		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	0	lk		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	0	lk		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	0	lk		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	0	lk		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	0	lk		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	-	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	-	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	-	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	-	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	-	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	-	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	1	-	world	CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	1	-	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	-	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	-	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	-	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	-	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	-	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	-	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	-	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	-	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	-	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	-	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	-	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	-	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	-	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	-	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	-	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc2; al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	-	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc2; al2=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	l	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	l	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	l	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	l	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	l	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	l	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	l	world	CL1,LOC2,0,10,100	[]	ok		[]	W changeLoc(L1,83,10,0,100); ptr+ActiveLoc2; al2=L1	
+LOC_ADD	1	l	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	l	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	l	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	l	world	CL1,LOC2,0,11,100	[]	ok		[]	W changeLoc(L1,83,11,0,100); ptr+ActiveLoc2; al2=L1	
+LOC_ADD	1	l	world	CL1,LOC2,0,9,100	[]	ok		[]	W changeLoc(L1,83,9,0,100); ptr+ActiveLoc2; al2=L1	
+LOC_ADD	1	l	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	l	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	l	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	l	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	l	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	l	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	l	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	l	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	l	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	l	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	l	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	l	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	l	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	l	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	l	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	l	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc2; al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	l	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc2; al2=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	lk	world	C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	lk	world	C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	lk	world	C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	lk	world	C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	lk	world	C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	lk	world	C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	lk	world	CL1,LOC2,0,10,100	[]	ok		[]	W changeLoc(L1,83,10,0,100); al2=L1	
+LOC_ADD	1	lk	world	CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	lk	world	CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	lk	world	CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	lk	world	CL1,LOC2,0,11,100	[]	ok		[]	W changeLoc(L1,83,11,0,100); al2=L1	
+LOC_ADD	1	lk	world	CL1,LOC2,0,9,100	[]	ok		[]	W changeLoc(L1,83,9,0,100); al2=L1	
+LOC_ADD	1	lk	world	N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	lk	world	C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	lk	world	C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	lk	world	C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	lk	world	C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	lk	world	C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	lk	world	C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	lk	world	C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	lk	world	C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	lk	world	C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	lk	world	C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	lk	world	N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	lk	world	C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	lk	world	C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	lk	world	C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	lk	world	C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	lk	world	C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al2=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	-		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	-		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	-		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	-		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	-		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	-		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	-		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	1	-		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	-		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	-		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	-		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	1	-		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	1	-		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	-		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	-		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	-		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	-		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	-		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	-		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	-		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	-		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	-		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	-		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	-		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	-		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	-		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	-		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	-		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc2; al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	-		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc2; al2=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	l		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	l		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	l		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	l		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	l		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	l		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	l		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	1	l		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	l		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	l		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	l		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	1	l		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); ptr+ActiveLoc2; al2=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	1	l		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	l		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	l		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	l		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	l		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	l		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	l		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); ptr+ActiveLoc2; al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	l		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	l		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	l		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	l		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	l		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	l		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	l		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	l		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	l		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); ptr+ActiveLoc2; al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	l		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); ptr+ActiveLoc2; al2=Loc(83,3200,3200,1,10,2)	
+LOC_ADD	1	lk		C,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,0),100); al2=Loc(83,3203,3204,0,10,0)	
+LOC_ADD	1	lk		C,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,0,0),100); al2=Loc(83,3203,3204,0,0,0)	
+LOC_ADD	1	lk		C,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,22,0),100); al2=Loc(83,3203,3204,0,22,0)	
+LOC_ADD	1	lk		C,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,4,0),100); al2=Loc(83,3203,3204,0,4,0)	
+LOC_ADD	1	lk		C,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,11,0),100); al2=Loc(83,3203,3204,0,11,0)	
+LOC_ADD	1	lk		C,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,9,0),100); al2=Loc(83,3203,3204,0,9,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,10,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,10,0),100); al2=Loc(83,3201,3202,0,10,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,0,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,0,0),100); al2=Loc(83,3201,3202,0,0,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,22,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,22,0),100); al2=Loc(83,3201,3202,0,22,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,4,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,4,0),100); al2=Loc(83,3201,3202,0,4,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,11,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,11,0),100); al2=Loc(83,3201,3202,0,11,0)	
+LOC_ADD	1	lk		CL1,LOC2,0,9,100	[]	ok		[]	W addLoc(Loc(83,3201,3202,0,9,0),100); al2=Loc(83,3201,3202,0,9,0)	
+LOC_ADD	1	lk		N,LOC2,0,10,100	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	lk		C,X,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	lk		C,N,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_ADD	1	lk		C,LOCCOUNT,0,10,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_ADD	1	lk		C,LOC2,4,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	lk		C,LOC2,N,10,100	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was -1.
+LOC_ADD	1	lk		C,LOC2,3,10,100	[]	ok		[]	W addLoc(Loc(83,3203,3204,0,10,3),100); al2=Loc(83,3203,3204,0,10,3)	
+LOC_ADD	1	lk		C,LOC2,0,23,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	lk		C,LOC2,0,N,100	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was -1.
+LOC_ADD	1	lk		C,LOC2,0,10,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_ADD	1	lk		C,LOC2,0,10,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_ADD	1	lk		N,X,4,23,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_ADD	1	lk		C,X,4,23,0	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_ADD	1	lk		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle was out of range. Range should be: 0 to 3. Input was 4.
+LOC_ADD	1	lk		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
+LOC_ADD	1	lk		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al2=Loc(54,3203,3204,0,10,1)	
+LOC_ADD	1	lk		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al2=Loc(83,3200,3200,1,10,2)	
+LOC_ANGLE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_ANGLE	0	l			[]	ok	0	[]		
+LOC_ANGLE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANGLE	0	lk			[]	ok	0	[]		
+LOC_ANGLE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_ANGLE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANGLE	1	k			[]	ok	0	[]		
+LOC_ANGLE	1	lk			[]	ok	0	[]		
+LOC_CATEGORY	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_CATEGORY	0	l			[]	ok	11	[]		
+LOC_CATEGORY	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CATEGORY	0	lk			[]	ok	11	[]		
+LOC_CATEGORY	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_CATEGORY	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CATEGORY	1	k			[]	ok	11	[]		
+LOC_CATEGORY	1	lk			[]	ok	11	[]		
+LOC_COORD	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_COORD	0	l			[]	ok	52448386	[]		
+LOC_COORD	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_COORD	0	lk			[]	ok	52448386	[]		
+LOC_COORD	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_COORD	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_COORD	1	k			[]	ok	52464770	[]		
+LOC_COORD	1	lk			[]	ok	52464770	[]		
+LOC_TYPE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_TYPE	0	l			[]	ok	89	[]		
+LOC_TYPE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_TYPE	0	lk			[]	ok	89	[]		
+LOC_TYPE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_TYPE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_TYPE	1	k			[]	ok	89	[]		
+LOC_TYPE	1	lk			[]	ok	89	[]		
+LOC_NAME	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_NAME	0	l			[]	ok		["Gate"]		
+LOC_NAME	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_NAME	0	lk			[]	ok		["Gate"]		
+LOC_NAME	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_NAME	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_NAME	1	k			[]	ok		["Gate"]		
+LOC_NAME	1	lk			[]	ok		["Gate"]		
+LOC_SHAPE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_SHAPE	0	l			[]	ok	10	[]		
+LOC_SHAPE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_SHAPE	0	lk			[]	ok	10	[]		
+LOC_SHAPE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
+LOC_SHAPE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_SHAPE	1	k			[]	ok	10	[]		
+LOC_SHAPE	1	lk			[]	ok	10	[]		
+LOC_ANIM	0	-		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc, current: 
+LOC_ANIM	0	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: 
+LOC_ANIM	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
+LOC_ANIM	0	-		SEQCOUNT	[]	throw:loc	1103	[]		Required pointer: ActiveLoc, current: 
+LOC_ANIM	0	l		SEQ	[]	ok		[]	W animLoc(L1,7)	
+LOC_ANIM	0	l		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	0	l		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	0	l		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1103.
+LOC_ANIM	0	k		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANIM	0	k		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANIM	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANIM	0	k		SEQCOUNT	[]	throw:loc	1103	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANIM	0	lk		SEQ	[]	ok		[]	W animLoc(L1,7)	
+LOC_ANIM	0	lk		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	0	lk		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	0	lk		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1103.
+LOC_ANIM	1	-		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc2, current: 
+LOC_ANIM	1	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: 
+LOC_ANIM	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
+LOC_ANIM	1	-		SEQCOUNT	[]	throw:loc	1103	[]		Required pointer: ActiveLoc2, current: 
+LOC_ANIM	1	l		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANIM	1	l		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANIM	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANIM	1	l		SEQCOUNT	[]	throw:loc	1103	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANIM	1	k		SEQ	[]	ok		[]	W animLoc(L2,7)	
+LOC_ANIM	1	k		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	1	k		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	1	k		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1103.
+LOC_ANIM	1	lk		SEQ	[]	ok		[]	W animLoc(L2,7)	
+LOC_ANIM	1	lk		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	1	lk		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	1	lk		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1103.
+LOC_CHANGE	0	-		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		LOCCOUNT,100	[]	throw:loc	3550 100	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	l		LOC2,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
+LOC_CHANGE	0	l		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	0	l		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	0	l		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_CHANGE	0	l		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	l		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	0	l		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	l		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	0	k		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		LOCCOUNT,100	[]	throw:loc	3550 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	lk		LOC2,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
+LOC_CHANGE	0	lk		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	0	lk		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	0	lk		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_CHANGE	0	lk		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	lk		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	0	lk		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	lk		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	-		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		LOCCOUNT,100	[]	throw:loc	3550 100	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	-		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc2, current: 
+LOC_CHANGE	1	l		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		LOCCOUNT,100	[]	throw:loc	3550 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	l		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	k		LOC2,100	[]	ok		[]	W changeLoc(L2,83,10,0,100)	
+LOC_CHANGE	1	k		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	1	k		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	1	k		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_CHANGE	1	k		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	k		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	k		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	k		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	lk		LOC2,100	[]	ok		[]	W changeLoc(L2,83,10,0,100)	
+LOC_CHANGE	1	lk		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	1	lk		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	1	lk		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3550.
+LOC_CHANGE	1	lk		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	lk		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	lk		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	lk		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_DEL	0	-		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc, current: 
+LOC_DEL	0	-		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: 
+LOC_DEL	0	-		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: 
+LOC_DEL	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
+LOC_DEL	0	l		100	[]	ok		[]	W removeLoc(L1,100)	
+LOC_DEL	0	l		1	[]	ok		[]	W removeLoc(L1,1)	
+LOC_DEL	0	l		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	0	l		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_DEL	0	k		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_DEL	0	k		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_DEL	0	k		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_DEL	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_DEL	0	lk		100	[]	ok		[]	W removeLoc(L1,100)	
+LOC_DEL	0	lk		1	[]	ok		[]	W removeLoc(L1,1)	
+LOC_DEL	0	lk		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	0	lk		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_DEL	1	-		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc2, current: 
+LOC_DEL	1	-		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: 
+LOC_DEL	1	-		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: 
+LOC_DEL	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
+LOC_DEL	1	l		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_DEL	1	l		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_DEL	1	l		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_DEL	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_DEL	1	k		100	[]	ok		[]	W removeLoc(L2,100)	
+LOC_DEL	1	k		1	[]	ok		[]	W removeLoc(L2,1)	
+LOC_DEL	1	k		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	1	k		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_DEL	1	lk		100	[]	ok		[]	W removeLoc(L2,100)	
+LOC_DEL	1	lk		1	[]	ok		[]	W removeLoc(L2,1)	
+LOC_DEL	1	lk		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	1	lk		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_FIND	0	-	world	CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	-	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	-	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	-	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	-	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	-	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	-	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	-	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	l	world	CL1,FIXLOC	[]	ok	1	[]		
+LOC_FIND	0	l	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	l	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	l	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	l	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	l	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	l	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	l	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	lk	world	CL1,FIXLOC	[]	ok	1	[]		
+LOC_FIND	0	lk	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	lk	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	lk	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	lk	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	lk	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	lk	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	lk	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	-		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	-		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	-		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	-		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	-		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	-		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	-		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	-		C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	l		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	l		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	l		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	l		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	l		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	l		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	l		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	l		C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	lk		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	lk		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	0	lk		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	0	lk		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	lk		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	0	lk		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	0	lk		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	0	lk		C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-	world	CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	-	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	-	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	-	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	-	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	-	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	l	world	CL1,FIXLOC	[]	ok	1	[]	ptr+ActiveLoc2; al2=L1	
+LOC_FIND	1	l	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	l	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	l	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	l	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	l	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	l	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	l	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	lk	world	CL1,FIXLOC	[]	ok	1	[]	al2=L1	
+LOC_FIND	1	lk	world	CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	lk	world	C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	lk	world	CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	lk	world	CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	lk	world	N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	lk	world	N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	lk	world	C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	-		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	-		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	-		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	-		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	-		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	-		C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	l		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	l		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	l		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	l		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	l		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	l		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	l		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	l		C1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	lk		CL1,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	lk		CL1,LOC2	[]	ok	0	[]		
+LOC_FIND	1	lk		C,FIXLOC	[]	ok	0	[]		
+LOC_FIND	1	lk		CL1,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	lk		CL1,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_FIND	1	lk		N,FIXLOC	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FIND	1	lk		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_FIND	1	lk		C1,FIXLOC	[]	ok	0	[]		
+LOC_FINDALLZONE	0	-		CP	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	0	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FINDALLZONE	0	-		CFAR	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	0	-		C1	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	0	l		CP	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	0	l		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FINDALLZONE	0	l		CFAR	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	0	l		C1	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	-		CP	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	-		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FINDALLZONE	1	-		CFAR	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	-		C1	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	l		CP	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	l		N	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+LOC_FINDALLZONE	1	l		CFAR	[]	ok		[]	iter=loc	
+LOC_FINDALLZONE	1	l		C1	[]	ok		[]	iter=loc	
+LOC_FINDNEXT	0	-			[]	ok	0	[]		
+LOC_FINDNEXT	0	l			[]	ok	0	[]		
+LOC_FINDNEXT	0	lk			[]	ok	0	[]		
+LOC_FINDNEXT	0	-	world zoned		[]	ok	0	[]		
+LOC_FINDNEXT	0	l	world zoned		[]	ok	1	[]		
+LOC_FINDNEXT	0	lk	world zoned		[]	ok	1	[]	al=L2	
+LOC_FINDNEXT	0	-	world zoned findnext		[]	ok	0	[]		
+LOC_FINDNEXT	0	l	world zoned findnext		[]	ok	0	[]		
+LOC_FINDNEXT	0	lk	world zoned findnext		[]	ok	1	[]	al=L1	
+LOC_FINDNEXT	0	-	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	0	l	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	0	lk	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	0	-	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	0	l	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	0	lk	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	0	-	world zoned tick=101		[]	ok	0	[]		
+LOC_FINDNEXT	0	l	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
+LOC_FINDNEXT	0	lk	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
+LOC_FINDNEXT	1	-			[]	ok	0	[]		
+LOC_FINDNEXT	1	l			[]	ok	0	[]		
+LOC_FINDNEXT	1	lk			[]	ok	0	[]		
+LOC_FINDNEXT	1	-	world zoned		[]	ok	0	[]		
+LOC_FINDNEXT	1	l	world zoned		[]	ok	1	[]	ptr+ActiveLoc2; al2=L1	
+LOC_FINDNEXT	1	lk	world zoned		[]	ok	1	[]		
+LOC_FINDNEXT	1	-	world zoned findnext		[]	ok	0	[]		
+LOC_FINDNEXT	1	l	world zoned findnext		[]	ok	0	[]		
+LOC_FINDNEXT	1	lk	world zoned findnext		[]	ok	1	[]	al2=L1	
+LOC_FINDNEXT	1	-	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	1	l	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	1	lk	world zoned findnext findnext		[]	ok	0	[]		
+LOC_FINDNEXT	1	-	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	1	l	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	1	lk	zoned		[]	ok	0	[]		
+LOC_FINDNEXT	1	-	world zoned tick=101		[]	ok	0	[]		
+LOC_FINDNEXT	1	l	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
+LOC_FINDNEXT	1	lk	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
+LOC_PARAM	0	-		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		PARAMCOUNT	[]	throw:loc	209	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	l		PINT	[]	ok	1562	[]		
+LOC_PARAM	0	l		PINTDEF	[]	ok	318	[]		
+LOC_PARAM	0	l		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LOC_PARAM	0	l		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	0	l		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	0	l		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 209.
+LOC_PARAM	0	k		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	k		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	k		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	k		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	k		PARAMCOUNT	[]	throw:loc	209	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	lk		PINT	[]	ok	1562	[]		
+LOC_PARAM	0	lk		PINTDEF	[]	ok	318	[]		
+LOC_PARAM	0	lk		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LOC_PARAM	0	lk		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	0	lk		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	0	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 209.
+LOC_PARAM	1	-		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	-		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	-		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	-		PARAMCOUNT	[]	throw:loc	209	[]		Required pointer: ActiveLoc2, current: 
+LOC_PARAM	1	l		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	l		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	l		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	l		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	l		PARAMCOUNT	[]	throw:loc	209	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	1	k		PINT	[]	ok	1562	[]		
+LOC_PARAM	1	k		PINTDEF	[]	ok	318	[]		
+LOC_PARAM	1	k		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LOC_PARAM	1	k		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	1	k		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	1	k		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 209.
+LOC_PARAM	1	lk		PINT	[]	ok	1562	[]		
+LOC_PARAM	1	lk		PINTDEF	[]	ok	318	[]		
+LOC_PARAM	1	lk		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LOC_PARAM	1	lk		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	1	lk		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	1	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 209.

@@ -4,6 +4,7 @@ import * as pure from './pure.mts';
 import { coreOps } from './core.mts';
 import { serverOps } from './server.mts';
 import { playerOps } from './player.mts';
+import { npcOps, locOps } from './npcloc.mts';
 
 const dir = process.argv[2];
 const only = process.argv[3];
@@ -18,7 +19,9 @@ const suites: Record<string, (d: string) => void> = {
     db: pure.dbOps,
     core: coreOps,
     server: serverOps,
-    player: playerOps
+    player: playerOps,
+    npc: npcOps,
+    loc: locOps
 };
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);

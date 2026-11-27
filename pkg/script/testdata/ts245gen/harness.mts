@@ -630,6 +630,10 @@ function usedTokens(lines: string[]): Set<string> {
 export function resetHeader() {
     header.length = 0;
     dumped.clear();
+    // every suite starts from the default fixture types, whichever suites ran before it
+    FIX.npcType = 0;
+    FIX.locType = 0;
+    FIX.objType = 0;
 }
 
 export const DOC = [

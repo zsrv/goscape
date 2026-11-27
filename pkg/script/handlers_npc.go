@@ -1427,19 +1427,33 @@ func handleSpotAnimNpc(s *ScriptState) error {
 // would surface as a runtime NPE in TS). goscape uses player UID instead
 // of TS hash64 (player UID is the goscape analog of the hash64 player
 // identity token). NAI-120 Bundle 2D.
+//
+// The entry test is the reference's, oddity included (NpcOps.ts:427-429
+// @3c16994c): the command is wrapped in
+// checkedHandler([ScriptPointer.ActivePlayer, ...ActiveNpc], ...), and the
+// wrapper tests `pointer[state.intOperand]` of that three-element list — so
+// npc_heropoints tests active_player, and .npc_heropoints tests the PRIMARY
+// active_npc, not the secondary npc and player it goes on to use. A script
+// holding only active_npc2 and active_player2 is refused. After that the
+// statement reads the operand's npc, then the operand's player, then pops.
 func handleNpcHeroPoints(s *ScriptState) error {
-	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
-		return err
+	if s.intOperand() == 0 {
+		if s.Pointers&PtrActivePlayer == 0 {
+			return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActivePlayer)
+		}
+	} else if s.Pointers&PtrActiveNpc == 0 {
+		return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActiveNpc)
 	}
 	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
 		return err
+	}
+	if s.activePlayer() == nil {
+		return fmt.Errorf("NPC_HEROPOINTS: %w", ErrNoActivePlayer)
 	}
 	amount := s.PopInt()
 	if err := checkNotNull(amount, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	// TS NpcOps.ts:428: addHero(state.activePlayer.hash64, ...) — keyed by
-	// hash64, not the slot-bearing session UID (see handleFindHero).
 	s.activeNpc().AddHeroPoints(s.activePlayer().Hash64(), amount)
 	return nil
 }
