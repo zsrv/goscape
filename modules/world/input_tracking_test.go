@@ -397,7 +397,7 @@ func TestNewInputTracking_UsesTheJitterDrawnAtLogin(t *testing.T) {
 	next := 0.0
 	random.SetSource(func() float64 { return next })
 
-	next = 0.999 // offset(15) = floor(0.999 * 31) - 15 = 15
+	next = 0.999             // offset(15) = floor(0.999 * 31) - 15 = 15
 	p, _ := newTestPlayer(t) // newPlayer, as queueLogin calls it
 	if got := random.Draws(); got != 1 || p.inputJitter == nil || *p.inputJitter != 15 {
 		t.Fatalf("at login: %d draws, jitter %v; want 1 draw and 15", got, p.inputJitter)
