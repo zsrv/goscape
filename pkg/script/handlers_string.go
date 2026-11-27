@@ -2,6 +2,7 @@ package script
 
 import (
 	"fmt"
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"strconv"
 	"strings"
 )
@@ -93,30 +94,8 @@ func handleAppendSignNum(s *ScriptState) error {
 // changes, every result stays below 256, and no mapping depends on its
 // neighbours (all checked under bun for the 256 units).
 func handleLowercase(s *ScriptState) error {
-	s.PushString(lowerLatin1(s.PopString()))
+	s.PushString(jstring.LowerLatin1(s.PopString()))
 	return nil
-}
-
-// lowerLatin1 lowercases s byte by byte as Latin-1. See handleLowercase.
-func lowerLatin1(s string) string {
-	for i := range len(s) {
-		if lowerLatin1Byte(s[i]) == s[i] {
-			continue
-		}
-		b := []byte(s)
-		for j := i; j < len(b); j++ {
-			b[j] = lowerLatin1Byte(b[j])
-		}
-		return string(b)
-	}
-	return s
-}
-
-func lowerLatin1Byte(c byte) byte {
-	if ('A' <= c && c <= 'Z') || (0xc0 <= c && c <= 0xde && c != 0xd7) {
-		return c + 0x20
-	}
-	return c
 }
 
 func handleCompare(s *ScriptState) error {

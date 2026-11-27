@@ -3,6 +3,7 @@ package world
 import (
 	"bytes"
 	"fmt"
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -713,9 +714,11 @@ func (s *Server) dispatchDebugproc(p *Player, scriptName string, args []string, 
 //
 // The input is lowercased and split on every single space; cmd is the first
 // piece (empty when the input is empty or begins with a space) and args the
-// rest, empty pieces included.
+// rest, empty pieces included. The cheat is a Latin-1 string in TS, so it is
+// lowercased as one (jstring.LowerLatin1): strings.ToLower turned every byte
+// of 0x80 and above into U+FFFD.
 func splitCheat(input string) (cmd string, args []string) {
-	args = strings.Split(strings.ToLower(input), " ")
+	args = strings.Split(jstring.LowerLatin1(input), " ")
 	return args[0], args[1:]
 }
 
