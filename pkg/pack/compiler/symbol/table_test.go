@@ -85,15 +85,31 @@ func TestSymbolTable_ChildInsertBlocksOnParent(t *testing.T) {
 	}
 }
 
-func TestSymbolTable_BasicNameNormalisation(t *testing.T) {
-	// Per TS L18-22: Basic kind normalises name (lowercase + whitespace→_).
+// TestSymbolTable_BasicNameNotNormalised: a config name is looked up as it is
+// written — the pinned jar keys its table by the name itself. RUN (the jar,
+// testdata/vectors244 n-norm-00..08, -19, -21): `COINS`, `"Bronze_Axe"`,
+// `"bronze axe"`, `"Man"` and `Attack` "could not be resolved to a symbol"
+// where coins, bronze_axe, man and attack exist. The later TypeScript
+// compilers lower-case the name and turn blanks into underscores on both
+// sides; goscape had their rule (TestSymbolTable_BasicNameNormalisation).
+func TestSymbolTable_BasicNameNotNormalised(t *testing.T) {
 	st := NewSymbolTable(nil)
-	st.Insert(SymbolTypeBasic(typ.PrimitiveInt), &BasicSymbol{
-		Name: "Wooden Bowl", Type: typ.PrimitiveInt,
-	})
-	got := st.Find(SymbolTypeBasic(typ.PrimitiveInt), "wooden_bowl")
-	if got == nil {
-		t.Fatal("normalised lookup miss: 'Wooden Bowl' inserted; 'wooden_bowl' should hit")
+	basic := SymbolTypeBasic(typ.PrimitiveInt)
+	st.Insert(basic, &BasicSymbol{Name: "wooden_bowl", Type: typ.PrimitiveInt})
+	for _, name := range []string{"Wooden_Bowl", "WOODEN_BOWL", "wooden bowl", "wooden  bowl", "Wooden Bowl"} {
+		if st.Find(basic, name) != nil {
+			t.Errorf("Find(%q) hit wooden_bowl", name)
+		}
+		if len(st.FindAll(name)) != 0 {
+			t.Errorf("FindAll(%q) hit wooden_bowl", name)
+		}
+		// and it is a name of its own
+		if !st.Insert(basic, &BasicSymbol{Name: name, Type: typ.PrimitiveInt}) {
+			t.Errorf("Insert(%q) collided with wooden_bowl", name)
+		}
+	}
+	if st.Find(basic, "wooden_bowl") == nil || len(st.FindAll("wooden_bowl")) != 1 {
+		t.Error("wooden_bowl itself is not found")
 	}
 }
 
