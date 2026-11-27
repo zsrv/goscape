@@ -6,7 +6,6 @@ import (
 	"fmt"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"math"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime/pprof"
@@ -29,6 +28,7 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/util/jsnum"
+	"github.com/zsrv/goscape/pkg/util/random"
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 
@@ -1241,7 +1241,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// Retry-loop matches TS `while (random === -1)`.
 			for range 28 {
 				for {
-					id := rand.IntN(len(p.client.server.objTypes.Configs))
+					id := random.IntN(len(p.client.server.objTypes.Configs))
 					obj := p.client.server.objTypes.Configs[id]
 					if obj == nil {
 						continue

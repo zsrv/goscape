@@ -2,9 +2,9 @@ package routefinder
 
 import (
 	"fmt"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // https://gist.github.com/Z-Kris/2eb1c2fbc22aa7486a57089c82f293f8
@@ -123,7 +123,7 @@ func (rf NaiveRouteFinder) isDiagonal(srcX, srcZ, srcWidth, srcLength, destX, de
 }
 
 func (rf NaiveRouteFinder) cardinalDestination(level, srcX, srcZ int) RouteCoordinates {
-	direction := directions[rand.IntN(len(directions))]
+	direction := directions[random.IntN(len(directions))]
 	return NewRouteCoordinates(srcX+direction[0], srcZ+direction[1], level)
 }
 

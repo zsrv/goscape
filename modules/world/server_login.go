@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math/rand/v2"
 	"net"
 	"slices"
 	"time"
@@ -24,6 +23,7 @@ import (
 	"github.com/zsrv/goscape/pkg/loginpb"
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 	applog "github.com/zsrv/goscape/pkg/util/log"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 func (c *client) handleData() error {
@@ -65,11 +65,17 @@ func (c *client) handleLogin() error {
 		c.in.Next(2) // consume opcode + 1-byte payload
 
 		reply := packet.NewPacket(make([]byte, 0, 17))
-		reply.P4(0)                          // 4 zero bytes
-		reply.P4(0)                          // 4 more zero bytes → 8x0x00
-		reply.P1(0)                          // 0x00 separator byte
-		reply.P4(rand.Uint32() & 0x00ffffff) // first seed word, 24-bit-masked
-		reply.P4(rand.Uint32())              // second seed word, full 32-bit
+		reply.P4(0) // 4 zero bytes
+		reply.P4(0) // 4 more zero bytes → 8x0x00
+		reply.P1(0) // 0x00 separator byte
+		// TS World.ts:2153-2154 @9aadcec4:
+		//   seed.p4(Math.floor(Math.random() * 0x00ffffff));
+		//   seed.p4(Math.floor(Math.random() * 0xffffffff));
+		// One draw each, scaled — so the words top out at 0x00fffffe and
+		// 0xfffffffe, and a comparison run's stream loses the same two
+		// numbers here as Engine-TS's does.
+		reply.P4(uint32(random.Float64() * 0x00ffffff)) // first seed word, high byte always 0
+		reply.P4(uint32(random.Float64() * 0xffffffff)) // second seed word
 		c.write(reply.Bytes())
 		if err := c.flushWrite(); err != nil {
 			return fmt.Errorf("op14: flush failed: %w", err)

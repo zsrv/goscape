@@ -1,9 +1,9 @@
 package script
 
 import (
+	"github.com/zsrv/goscape/pkg/util/random"
 	"math"
 	"math/bits"
-	"math/rand/v2"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because
@@ -378,7 +378,7 @@ func handleRandom(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	s.PushInt(rand.IntN(n))
+	s.PushInt(random.IntN(n))
 	return nil
 }
 
@@ -388,7 +388,7 @@ func handleRandomInc(s *ScriptState) error {
 		s.PushInt(0)
 		return nil
 	}
-	s.PushInt(rand.IntN(n + 1))
+	s.PushInt(random.IntN(n + 1))
 	return nil
 }
 

@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/objtype"
 	applog "github.com/zsrv/goscape/pkg/util/log"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // NumStats is the authentic skill count in rev 225. Stat ops validate
@@ -671,7 +671,7 @@ func handleStatRandom(s *ScriptState) error {
 	id := s.PopInt()
 	level := s.activePlayer().Stat(id)
 	value := statRandomThreshold(low, high, level)
-	chance := rand.IntN(256)
+	chance := random.IntN(256)
 	if value > chance {
 		s.PushInt(1)
 	} else {
