@@ -1,7 +1,6 @@
 package world
 
 import (
-	"context"
 	"log/slog"
 	"slices"
 	"time"
@@ -450,12 +449,7 @@ func (s *Server) processLogins() {
 
 		// NAI-S4A: start the SubscribeUpdates stream subscriber.
 		// Lives until logout/disconnect cancels p.friendsSubCancel.
-		if s.friendsClient != nil && p.username != "" {
-			subCtx, subCancel := context.WithCancel(context.Background())
-			p.friendsSubCancel = subCancel
-			p.friendsSub = newFriendsSubscriber(s.friendsClient, int32(s.cfg.NodeID), s.cfg.NodeProfile, p.username37, s.friendsDispatcher, s.logFriends)
-			go p.friendsSub.run(subCtx)
-		}
+		s.startFriendsSubscriber(p)
 
 		p.masks |= MaskAppearance
 
