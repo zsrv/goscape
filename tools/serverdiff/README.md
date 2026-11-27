@@ -188,7 +188,7 @@ that tick), and goscape with it:
 | `interface` | bank: open, deposits, a withdrawal, close; then a conversation with Hans |
 | `fight` | a rat is spawned on the player's tile; the player steps off it and fights it to its death |
 | `chat` | public chat, walking around each other, friend adds, private messages, an ignore |
-| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2), killed, its bones taken; the rat respawns |
+| `combat` | a static rat is attacked with a client route (MOVE_OPCLICK + OPNPC2), killed with Witch's Potion started (`::setvar hetty 1`), the rat's tail it then drops taken — the scenario stops if the tail is not in the inventory; the rat respawns |
 | `shop` | the Lumbridge general store: open, value, buy 1, buy 5, sell, close; stock regeneration |
 | `client` | a session shaped like a real client: the map request, routed clicks, camera reports, the periodic ANTICHEAT_CYCLELOGIC packets, keep-alives |
 | `limits` | bursts above the per-tick packet limits (table above) |
