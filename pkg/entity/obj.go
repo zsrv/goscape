@@ -120,6 +120,12 @@ func (o *Obj) IsRespawnLifecycle() bool {
 	return o.Lifecycle == LifecycleRespawn
 }
 
+// IsDespawnLifecycle reports whether o is a DESPAWN-lifecycle obj (a drop).
+// Satisfies script.ActiveObj.
+func (o *Obj) IsDespawnLifecycle() bool {
+	return o.Lifecycle == LifecycleDespawn
+}
+
 // DropperAccountID returns the persistent account_id of the human player
 // who dropped this obj, or 0 if NPC-spawned, world-spawned, or respawned.
 // Satisfies script.ActiveObj. Distinct from ReceiverID (the hash64 a private obj belongs to).
