@@ -1369,13 +1369,13 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 		c.waiting = op.PayloadSize
 	}
 
-	// Deliberate difference from TS, kept because the TS behaviour corrupts
+	// DEVIATION U08-D3 (deliberate): kept because the TS behaviour corrupts
 	// the packet stream. When the opcode of a variable-length packet has
 	// arrived and its length byte(s) have not, TS read() does not wait: its
 	// `this.client.read(inBuf.data, 0, 1)` fails without reading
 	// (ClientSocket.ts:44-47), the result is not checked, and `waiting`
 	// becomes `inBuf.g1()` / `g2()` of whatever inBuf last held — the raw
-	// (still encrypted) opcode byte just read (NetworkPlayer.ts:114-128
+	// (still encrypted) opcode byte just read (NetworkPlayer.ts:115-128
 	// @2e3bcf43). Run under bun at this pin with no cipher, a MOVE_GAMECLICK
 	// (opcode 6) split after its opcode makes the next 6 bytes its payload:
 	// the handler runs on the wrong bytes, the byte after them is read as an
