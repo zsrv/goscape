@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -86,9 +85,6 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		if slices.ContainsFunc(tc.Params, func(p debugprocParam) bool { return p.Undefined }) {
 			continue
 		}
-		if slices.Contains(tc.Types, "COORD") {
-			continue
-		}
 		ran++
 
 		sf := &script.ScriptFile{}
@@ -110,7 +106,7 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 
 		s := newTestServer(t)
 		_, args := splitCheat(tc.Cheat)
-		gotInts, gotStrings := s.marshalDebugprocArgs(sf, args, strings.ToLower(tc.Cheat))
+		gotInts, gotStrings := s.marshalDebugprocArgs(sf, args, tc.Cheat)
 		if !slices.Equal(gotInts, wantInts) || !slices.Equal(gotStrings, wantStrings) {
 			t.Errorf("%q %v: int locals %v, string locals %q; TS %v, %q",
 				tc.Cheat, tc.Types, gotInts, gotStrings, wantInts, wantStrings)
