@@ -360,6 +360,12 @@ func handleNcName(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
+	// `npcType.name ?? npcType.debugname ?? 'null'` (NpcConfigOps.ts:14): an
+	// npc whose name is the empty string answers that, not its debugname.
+	if nt.NameSet {
+		s.PushString(nt.Name)
+		return nil
+	}
 	pushNameOrDebugOrNull(s, nt.Name, nt.DebugName)
 	return nil
 }

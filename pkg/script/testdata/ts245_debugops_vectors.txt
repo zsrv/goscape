@@ -1,0 +1,68 @@
+# One line per call of a real command handler of Engine-TS 3c16994c (the
+# rev-245.2 pin), RUN under bun on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# DebugOps.ts. GETTIMESPENT reads the clock: its result is written "*".
+# prep cyclestats: World.lastCycleStats[i] holds 1000 + i (it is all zeroes
+# otherwise); production=1 runs the call on a live world.
+#tok N -1
+ERROR	0	-			["boom"]	throw:other		[]		boom
+ERROR	0	-			[""]	throw:other		[]		
+CONSOLE	0	-			["hello"]	ok		[]	console "hello"	
+CONSOLE	0	-			[""]	ok		[]	console ""	
+MAP_PRODUCTION	0	-			[]	ok	0	[]		
+MAP_PRODUCTION	0	-	production=1		[]	ok	1	[]		
+MAP_LASTCLOCK	0	-	cyclestats		[]	ok	1000	[]		
+MAP_LASTCLOCK	0	-			[]	ok	0	[]		
+MAP_LASTWORLD	0	-	cyclestats		[]	ok	1001	[]		
+MAP_LASTWORLD	0	-			[]	ok	0	[]		
+MAP_LASTCLIENTIN	0	-	cyclestats		[]	ok	1002	[]		
+MAP_LASTCLIENTIN	0	-			[]	ok	0	[]		
+MAP_LASTNPC	0	-	cyclestats		[]	ok	1003	[]		
+MAP_LASTNPC	0	-			[]	ok	0	[]		
+MAP_LASTPLAYER	0	-	cyclestats		[]	ok	1004	[]		
+MAP_LASTPLAYER	0	-			[]	ok	0	[]		
+MAP_LASTLOGOUT	0	-	cyclestats		[]	ok	1005	[]		
+MAP_LASTLOGOUT	0	-			[]	ok	0	[]		
+MAP_LASTLOGIN	0	-	cyclestats		[]	ok	1006	[]		
+MAP_LASTLOGIN	0	-			[]	ok	0	[]		
+MAP_LASTZONE	0	-	cyclestats		[]	ok	1007	[]		
+MAP_LASTZONE	0	-			[]	ok	0	[]		
+MAP_LASTCLIENTOUT	0	-	cyclestats		[]	ok	1008	[]		
+MAP_LASTCLIENTOUT	0	-			[]	ok	0	[]		
+MAP_LASTCLEANUP	0	-	cyclestats		[]	ok	1009	[]		
+MAP_LASTCLEANUP	0	-			[]	ok	0	[]		
+MAP_LASTBANDWIDTHIN	0	-	cyclestats		[]	ok	1010	[]		
+MAP_LASTBANDWIDTHIN	0	-			[]	ok	0	[]		
+MAP_LASTBANDWIDTHOUT	0	-	cyclestats		[]	ok	1011	[]		
+MAP_LASTBANDWIDTHOUT	0	-			[]	ok	0	[]		
+TIMESPENT	0	-			[]	ok		[]		
+GETTIMESPENT	0	-		1	[]	ok	*	[]		
+GETTIMESPENT	0	-		0	[]	ok	*	[]		
+GETTIMESPENT	0	-		N	[]	ok	*	[]		
+GETTIMESPENT	0	-		2	[]	ok	*	[]		
