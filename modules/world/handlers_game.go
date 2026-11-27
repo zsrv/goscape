@@ -27,6 +27,7 @@ import (
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/telemetry"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 
@@ -533,7 +534,7 @@ func parseDebugprocCoord(rawCheat string) int {
 // 12 TS arms in ClientCheatHandler.ts:69-140. Missing tokens degrade
 // per-TS-arm:
 //   - STRING → "" (TS `?? ”`)
-//   - INT → 0 (TS `parseInt(v ?? '0', 10) | 0`)
+//   - INT → 0 (TS `parseInt(v ?? '0', 10) | 0`; radix 10, wrapped to int32)
 //   - ByName-lookup arms → -1 (TS `getId(”)` returns -1)
 //   - STAT → -1 (TS `PlayerStatMap.get(undefined)` returns undefined)
 //
@@ -564,7 +565,12 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 		case objtype.ScriptVarTypeString:
 			stringArgs = append(stringArgs, take())
 		case objtype.ScriptVarTypeInt:
-			intArgs = append(intArgs, parseIntOr(take(), 0))
+			// TS :77-80: `params[i] = parseInt(value ?? '0', 10) | 0`.
+			// Radix 10 — "0x10" is 0, not 16 — and `| 0` is ToInt32: what
+			// cannot be read is 0, and a value outside int32 wraps
+			// ("2147483648" is -2147483648). A missing argument reads as ""
+			// here, which is 0 like TS's '0'.
+			intArgs = append(intArgs, int(int32(uint32(jsnum.ToInt(jsnum.ParseIntRadix(take(), 10))))))
 		case objtype.ScriptVarTypeObj, objtype.ScriptVarTypeNamedObj:
 			if t := s.objTypes.ByName(take()); t != nil {
 				intArgs = append(intArgs, t.ID)
