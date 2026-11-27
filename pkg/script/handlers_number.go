@@ -1,9 +1,10 @@
 package script
 
 import (
+	"errors"
+	"github.com/zsrv/goscape/pkg/util/random"
 	"math"
 	"math/bits"
-	"math/rand/v2"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because
@@ -372,23 +373,34 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 
 // -- Random --
 
+// handleRandom is RANDOM (NumberOps.ts:32-35 @3c16994c):
+//
+//	const a = Math.max(0, state.popInt());
+//	state.pushInt(JavaRandom.nextInt(a));
+//
+// The number comes from the java.util.Random port, not from Math.random();
+// random.JavaNextInt is that generator in a comparison run and math/rand/v2
+// otherwise. A bound of 0 — and so any negative operand — is nextInt's
+// power-of-two arm: 0, after one step of the generator.
 func handleRandom(s *ScriptState) error {
-	n := s.PopInt()
-	if n <= 0 {
-		s.PushInt(0)
-		return nil
-	}
-	s.PushInt(rand.IntN(n))
+	s.PushInt(random.JavaNextInt(max(0, s.PopInt())))
 	return nil
 }
 
+// handleRandomInc is RANDOMINC (NumberOps.ts:37-40 @3c16994c):
+//
+//	const a = Math.max(0, state.popInt());
+//	state.pushInt(JavaRandom.nextInt(a + 1));
+//
+// For an operand of 2147483647 the bound is 2^31, which nextInt refuses
+// (util/JavaRandom.ts:55-59,90: RangeError "number must be > 0"); the throw
+// aborts the script, and so does the error here.
 func handleRandomInc(s *ScriptState) error {
-	n := s.PopInt()
-	if n < 0 {
-		s.PushInt(0)
-		return nil
+	bound := max(0, s.PopInt()) + 1
+	if bound > 0x7fffffff {
+		return errors.New("RANDOMINC: number must be > 0")
 	}
-	s.PushInt(rand.IntN(n + 1))
+	s.PushInt(random.JavaNextInt(bound))
 	return nil
 }
 

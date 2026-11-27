@@ -5,7 +5,7 @@ package world
 
 import (
 	"encoding/base64"
-	"math/rand/v2"
+	"github.com/zsrv/goscape/pkg/util/random"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
@@ -260,5 +260,5 @@ func (t *InputTracking) OnCycle(currentTick int) {
 // math/rand/v2 package-level rand.IntN per the existing convention
 // (npc_interaction.go:86, npc_hunt.go:82).
 func offset(n int) int {
-	return rand.IntN(n*2+1) - n
+	return random.IntN(n*2+1) - n
 }

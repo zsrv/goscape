@@ -5,11 +5,11 @@ package script
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // handleMapPlayerCount (MAP_PLAYERCOUNT, opcode 1014) pops two coords
@@ -98,8 +98,8 @@ func handleMapFindSquare(s *ScriptState) error {
 	if maxRadius < 10 {
 		// Random-50-attempts branch (TS lines 261-316).
 		for range 50 {
-			distX := rand.IntN(2*maxRadius+1) - maxRadius
-			distZ := rand.IntN(2*maxRadius+1) - maxRadius
+			distX := random.IntN(2*maxRadius+1) - maxRadius
+			distZ := random.IntN(2*maxRadius+1) - maxRadius
 			distance := absMax(distX, distZ)
 			if distance < minRadius || distance > maxRadius {
 				continue
@@ -129,7 +129,7 @@ func handleMapFindSquare(s *ScriptState) error {
 		// West-bias iteration branch (imps; TS lines 317-370).
 		for x := originX - maxRadius; x <= originX+maxRadius; x++ {
 			distX := x - originX
-			distZ := rand.IntN(2*maxRadius+1) - maxRadius
+			distZ := random.IntN(2*maxRadius+1) - maxRadius
 			distance := absMax(distX, distZ)
 			if distance < minRadius || distance > maxRadius {
 				continue

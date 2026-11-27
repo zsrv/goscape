@@ -2,7 +2,6 @@ package world
 
 import (
 	"math"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
@@ -11,6 +10,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/reach"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // checkOpTrigger reports whether targetOp falls in any OP-trigger band
@@ -122,7 +122,7 @@ func (n *Npc) wanderMode(s *Server) {
 	// must take effect immediately on the next wander roll. n.typ is
 	// already refreshed on ChangeType (npc_masks.go:87) but n.moveRestrict
 	// is not.
-	if MoveRestrict(n.typ.MoveRestrict) != MoveRestrictNoMove && rand.IntN(8) == 0 {
+	if MoveRestrict(n.typ.MoveRestrict) != MoveRestrictNoMove && random.Float64() < 0.125 {
 		// TS Npc.randomWalk (Npc.ts:689-691 @3c16994c):
 		//
 		//	const dx = Math.round(Math.random() * (range * 2) - range);
@@ -994,7 +994,7 @@ func (n *Npc) inOperableDistance(target entity) bool {
 
 // wanderOffset is TS `Math.round(Math.random() * (range * 2) - range)`.
 func wanderOffset(rng int) int {
-	return int(math.Floor(rand.Float64()*float64(rng*2) - float64(rng) + 0.5))
+	return int(math.Floor(random.Float64()*float64(rng*2) - float64(rng) + 0.5))
 }
 
 // approachEntitySize returns target (width, length) for the NPC-side
