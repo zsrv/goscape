@@ -13,28 +13,46 @@ import (
 //go:embed testdata/ts274_serverops_vectors.txt
 var serverOpsVectors string
 
-// vecTerrain builds the collision the generator's `terrain` prep builds
+// vecFlags holds the two collision maps the replays use — nothing allocated,
+// and the generator's terrain — built once: a FlagMap is large and no handler
+// writes to one.
+var vecFlags struct {
+	empty, terrain *collision.FlagMap
+}
+
+func vecEmptyFlags() *collision.FlagMap {
+	if vecFlags.empty == nil {
+		m := collision.NewFlagMap()
+		vecFlags.empty = &m
+	}
+	return vecFlags.empty
+}
+
+// vecTerrain installs the collision the generator's `terrain` prep builds
 // (server.mts terrain()): the nine zones around the fixture allocated as
 // open ground on levels 0 and 1, a line of blocked floor at x+3, a loc that
 // blocks walking and projectiles at (x-2, z+3), roof over (x+1, z+1) and
 // (x+2, z+1); the zones west of x+8 free-to-play, the fixture's zone
 // multiway. The handlers then ask the real FlagMap and LineValidator.
 func vecTerrain(fx *vecFixture) {
-	flags := collision.NewFlagMap()
-	for level := range 2 {
-		for zx := vecX - 8; zx <= vecX+8; zx += 8 {
-			for zz := vecZ - 8; zz <= vecZ+8; zz += 8 {
-				flags.AllocateIfAbsent(zx, zz, level)
+	if vecFlags.terrain == nil {
+		flags := collision.NewFlagMap()
+		for level := range 2 {
+			for zx := vecX - 8; zx <= vecX+8; zx += 8 {
+				for zz := vecZ - 8; zz <= vecZ+8; zz += 8 {
+					flags.AllocateIfAbsent(zx, zz, level)
+				}
 			}
 		}
+		for dz := -2; dz <= 2; dz++ {
+			flags.Add(vecX+3, vecZ+dz, 0, collision.FlagBlockWalk) // TS CollisionFlag.FLOOR
+		}
+		flags.Add(vecX-2, vecZ+3, 0, collision.FlagLoc|collision.FlagLocProjBlocker)
+		flags.Add(vecX+1, vecZ+1, 0, collision.FlagRoof)
+		flags.Add(vecX+2, vecZ+1, 0, collision.FlagRoof)
+		vecFlags.terrain = &flags
 	}
-	for dz := -2; dz <= 2; dz++ {
-		flags.Add(vecX+3, vecZ+dz, 0, collision.FlagBlockWalk) // TS CollisionFlag.FLOOR
-	}
-	flags.Add(vecX-2, vecZ+3, 0, collision.FlagLoc|collision.FlagLocProjBlocker)
-	flags.Add(vecX+1, vecZ+1, 0, collision.FlagRoof)
-	flags.Add(vecX+2, vecZ+1, 0, collision.FlagRoof)
-	vecUseFlags(fx, &flags)
+	vecUseFlags(fx, vecFlags.terrain)
 	fx.world.isFreeToPlayFn = func(x, z int) bool {
 		return x>>3 >= (vecX-8)>>3 && x>>3 <= vecX>>3 && z>>3 >= (vecZ-8)>>3 && z>>3 <= (vecZ+8)>>3
 	}
@@ -120,8 +138,7 @@ func TestServerOps_ReferenceVectors(t *testing.T) {
 		preps: preps,
 		setup: func(fx *vecFixture) {
 			// no zone is allocated until `terrain` says so
-			flags := collision.NewFlagMap()
-			vecUseFlags(fx, &flags)
+			vecUseFlags(fx, vecEmptyFlags())
 			fx.world.midiTickLengths = map[int]int{}
 			for _, raw := range fx.file.cfg.extra["midi"] {
 				var m struct{ ID, Ticks int }
