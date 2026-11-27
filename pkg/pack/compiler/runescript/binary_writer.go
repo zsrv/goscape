@@ -281,6 +281,21 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
+// SwitchKeyOutOfRangeError is what the compiler this pin runs,
+// @lostcityrs/runescript 0.9.4, throws for a switch case key outside the int
+// range (`case 4294967297 :`, `case 0xffffffff :`). An integer literal is a
+// JavaScript number there and is never range-checked; as an instruction
+// operand it is wrapped to 32 bits, but the switch table is written with a
+// range-checked write, which throws out of CompileServerScript's write loop.
+// RUN under bun over a one-script tree:
+//
+//	The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297
+type SwitchKeyOutOfRangeError struct{ Key float64 }
+
+func (e *SwitchKeyOutOfRangeError) Error() string {
+	return `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received ` + strconv.FormatFloat(e.Key, 'f', -1, 64)
+}
+
 // resolveSwitchKey ports BinaryScriptWriter.findCaseKeyValue. Numeric keys
 // flow through; symbol keys are mapped via IdProvider.
 //
@@ -301,6 +316,11 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	case bool:
 		if b.err == nil {
 			b.err = &UnsupportedSwitchKeyError{Key: v}
+		}
+		return 0
+	case float64:
+		if b.err == nil {
+			b.err = &SwitchKeyOutOfRangeError{Key: v}
 		}
 		return 0
 	}

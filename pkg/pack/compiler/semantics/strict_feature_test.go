@@ -39,6 +39,7 @@ func TestStrictFeatureLevel_HasNAI206Fields(t *testing.T) {
 		// goscape-only gates: HEAD-features post-v0.9.4 (Engine-TS bundled).
 		"DisableOverlayInterfaceProtection", // RuneScriptTS fe0ae0a
 		"DisableStaticLabelArgPropagation",  // RuneScriptTS 50c9bb1
+		"DisableLiteralHintConversion",      // literal typing of the bundled 0.9.4
 	}
 	sf := reflect.TypeFor[StrictFeatureLevel]()
 	for _, name := range want {

@@ -7,8 +7,14 @@ import "github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 // them into one IntegerLiteral with a parsed numeric Value — parity
 // with AstBuilder.visitIntegerLiteral lines 296-303).
 type IntegerLiteral struct {
-	SrcLoc    lexer.NodeSourceLocation
-	Value     int32
+	SrcLoc lexer.NodeSourceLocation
+	Value  int32
+	// Number is the literal as the reference holds it: the JavaScript
+	// number parseInt gave, not yet cut to 32 bits (Value is ToInt32 of
+	// it). The two differ for a literal outside the int range, which the
+	// reference's instruction writer wraps and its switch-table writer
+	// refuses. Zero in a hand-built literal means "Value".
+	Number    float64
 	Reference SymbolRef // NAI-206-owned (TS Literal.reference)
 	ExpressionBase
 }

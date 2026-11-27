@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"math"
+	"math/big"
 	"strconv"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -14,8 +16,16 @@ import (
 func (p *Parser) parseExpression() ast.Expression {
 	switch p.ts.LA(1) {
 	// Literals
-	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
+	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
+	case lexer.BIN_LITERAL:
+		// The compiler this pin bundles (@lostcityrs/runescript 0.9.4) has
+		// no binary literal: `0b101` lexes as an identifier there, and an
+		// expression made of it is "'0b101' could not be resolved to a
+		// symbol." (RUN). goscape's lexer knows the later token, so the
+		// expression is handed on as the identifier it is in the reference.
+		tok := p.consume()
+		return &ast.Identifier{SrcLoc: tok.Source, Text: tok.Text}
 	case lexer.COORD_LITERAL:
 		return exprOrNil(p.parseCoordLiteral())
 	case lexer.BOOLEAN_LITERAL:
@@ -227,43 +237,87 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
-// Mirrors TS AstBuilder.visitIntegerLiteral lines 296-303.
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL
+// the way the compiler this pin bundles does (@lostcityrs/runescript 0.9.4,
+// AstBuilder.visitIntegerLiteral):
+//
+//	const text = ctx.getText();
+//	if (text.length > 1 && text[0] === "0" && (text[1] === "x" || text[1] === "X"))
+//	    return new IntegerLiteral(location, parseInt(text.slice(2), 16));
+//	return new IntegerLiteral(location, parseInt(text, 10));
+//
+// The value is a JavaScript number, never range-checked; it becomes 32 bits
+// only where it is written (p4), i.e. ToInt32. So a literal outside the int
+// range is not an error there: 2147483648 is -2147483648, 99999999999 is
+// 1215752191, 0x100000000 is 0. goscape reported "invalid integer literal"
+// and stopped. (RUN: both compilers over the same sources, see
+// TestIntegerLiteral_ReferenceCompilerVectors.)
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	v, err := decodeIntegerLiteralText(tok.Type, tok.Text)
-	if err != nil {
-		p.reportError(&tok, "invalid integer literal %q: %v", tok.Text, err)
-		return nil
-	}
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: v}
+	n := decodeIntegerLiteralText(tok.Text)
+	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: jsToInt32(n), Number: n}
 }
 
-// decodeIntegerLiteralText converts a lexer integer-literal token's
-// text into an int32. INTEGER_LITERAL is decimal (with optional leading
-// '-'). HEX_LITERAL is 0x/0X-prefixed hex. BIN_LITERAL is 0b/0B-prefixed
-// binary.
-func decodeIntegerLiteralText(tt lexer.TokenType, text string) (int32, error) {
-	switch tt {
-	case lexer.HEX_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 16, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
-	case lexer.BIN_LITERAL:
-		n, err := strconv.ParseUint(text[2:], 2, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(uint32(n)), nil
-	default: // INTEGER_LITERAL
-		n, err := strconv.ParseInt(text, 10, 32)
-		if err != nil {
-			return 0, err
-		}
-		return int32(n), nil
+// decodeIntegerLiteralText is parseInt(digits, radix) over an
+// integer-literal token's text, with the radix chosen as the reference
+// chooses it (see parseIntegerLiteral): hex only for a text that STARTS with
+// 0x / 0X; everything else is read as decimal, so parseInt stops at the
+// first character that is not a decimal digit ("0b101" is 0).
+func decodeIntegerLiteralText(text string) float64 {
+	radix := 10
+	if len(text) > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
+		text, radix = text[2:], 16
 	}
+	return jsParseInt(text, radix)
+}
+
+// jsParseInt is JavaScript's parseInt(text, radix) for radix 10 and 16 on a
+// text without leading white space: an optional sign, then the longest run
+// of digits of the radix; no digits is NaN. The result is the nearest
+// double, as a JavaScript number is.
+func jsParseInt(text string, radix int) float64 {
+	neg := false
+	if text != "" && (text[0] == '-' || text[0] == '+') {
+		neg = text[0] == '-'
+		text = text[1:]
+	}
+	if radix == 16 && len(text) > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
+		text = text[2:]
+	}
+	end := 0
+	for end < len(text) {
+		c := text[end]
+		isDigit := c >= '0' && c <= '9'
+		if radix == 16 {
+			isDigit = isDigit || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		}
+		if !isDigit {
+			break
+		}
+		end++
+	}
+	if end == 0 {
+		return math.NaN()
+	}
+	n, _ := new(big.Int).SetString(text[:end], radix)
+	f, _ := new(big.Float).SetInt(n).Float64()
+	if neg {
+		f = -f
+	}
+	return f
+}
+
+// jsToInt32 is the ECMAScript ToInt32 conversion: NaN and the infinities are
+// 0; otherwise the number, truncated, modulo 2^32, as a signed 32-bit value.
+func jsToInt32(f float64) int32 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	m := math.Mod(math.Trunc(f), 4294967296)
+	if m < 0 {
+		m += 4294967296
+	}
+	return int32(uint32(m))
 }
 
 // parseCoordLiteral handles COORD_LITERAL. Bit-packs per TS

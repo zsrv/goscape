@@ -47,4 +47,20 @@ type StrictFeatureLevel struct {
 	// edges to the caller — matching the bundled v0.9.4 behaviour.
 	// Same RunServerCompiler default as above.
 	DisableStaticLabelArgPropagation bool
+	// DisableLiteralHintConversion types literals as the bundled v0.9.4
+	// does, which has none of the later hint conversions:
+	//   - an integer literal is an int whatever the hint
+	//     (`visitIntegerLiteral(n) { n.type = INT }`): no string for a
+	//     string hint, no boolean for 0 / 1 under a boolean hint, no symbol
+	//     lookup for a config-type hint;
+	//   - a boolean literal is a boolean whatever the hint (no string);
+	//   - an identifier under a string hint is still the symbol it names
+	//     (resolveSymbol has no string conversion), so it is a type
+	//     mismatch, not the text of its name.
+	// With those conversions `return(5)` from a string proc, `def_boolean
+	// $b = 1`, `mes(bronze_axe)` compile; v0.9.4 rejects all three ("Type
+	// mismatch: 'int' was given but 'string' was expected", ...). RUN: both
+	// compilers over the same sources (TestLiteralTyping_ReferenceCompilerVectors).
+	// Same RunServerCompiler default as above.
+	DisableLiteralHintConversion bool
 }

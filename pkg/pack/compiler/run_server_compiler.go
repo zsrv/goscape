@@ -43,16 +43,18 @@ func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
 // ServerFeatures is the feature set every server compile at this pin runs
 // with — the pack's compile step and `goscape-cli compile` alike. It matches
 // the leniency of the @lostcityrs/runescript 0.9.4 Engine-TS bundles by
-// disabling the two pointer-checker features goscape's compiler has that
-// post-date it: the overlay-aware IF_BUTTON / INV_BUTTON P_ACTIVE_PLAYER
-// override (RuneScriptTS fe0ae0a) and the opportunistic static-label-argument
-// propagation (50c9bb1). The pinned content was written against 0.9.4 and
-// does not compile with either on. Direct runescript.Compile callers that
+// disabling the features goscape's compiler has that post-date it: the
+// overlay-aware IF_BUTTON / INV_BUTTON P_ACTIVE_PLAYER override (RuneScriptTS
+// fe0ae0a), the opportunistic static-label-argument propagation (50c9bb1) —
+// the pinned content was written against 0.9.4 and does not compile with
+// either on — and the hint conversions of literals, which make the compiler
+// accept sources 0.9.4 rejects. Direct runescript.Compile callers that
 // leave Features zero get the strict behaviour.
 func ServerFeatures() semantics.StrictFeatureLevel {
 	return semantics.StrictFeatureLevel{
 		DisableOverlayInterfaceProtection: true,
 		DisableStaticLabelArgPropagation:  true,
+		DisableLiteralHintConversion:      true,
 	}
 }
 

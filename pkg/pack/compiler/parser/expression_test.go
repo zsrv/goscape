@@ -49,14 +49,57 @@ func TestParseExpression_IntegerHex(t *testing.T) {
 	}
 }
 
-func TestParseExpression_IntegerBin(t *testing.T) {
+// The compiler this pin bundles (@lostcityrs/runescript 0.9.4) has no binary
+// literal: `0b1010` is an identifier there ("'0b1010' could not be resolved
+// to a symbol.", RUN), and it is parsed as one here.
+func TestParseExpression_IntegerBinIsAnIdentifier(t *testing.T) {
 	e := parseSingleExprStmt(t, "0b1010")
-	il, ok := e.(*ast.IntegerLiteral)
+	id, ok := e.(*ast.Identifier)
 	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
+		t.Fatalf("expr = %T, want *Identifier", e)
 	}
-	if il.Value != 10 {
-		t.Errorf("Value = %d, want 10", il.Value)
+	if id.Text != "0b1010" {
+		t.Errorf("Text = %q, want 0b1010", id.Text)
+	}
+}
+
+// TestIntegerLiteral_ReferenceCompilerVectors: the value each literal is
+// compiled to by the compiler this pin bundles, @lostcityrs/runescript 0.9.4
+// — RUN through Engine-TS's tools/pack/Compiler.ts under bun on
+// `[proc,t]()(int) return(<literal>);` and read back out of the script.dat
+// it wrote. The reference keeps parseInt's JavaScript number and wraps it to
+// 32 bits when it writes the operand; nothing is out of range. goscape
+// reported every value outside the int range as a syntax error.
+func TestIntegerLiteral_ReferenceCompilerVectors(t *testing.T) {
+	for text, want := range map[string]int32{
+		"5":                    5,
+		"-5":                   -5,
+		"007":                  7,
+		"2147483647":           2147483647,
+		"2147483648":           -2147483648,
+		"-2147483648":          -2147483648,
+		"-2147483649":          2147483647,
+		"99999999999":          1215752191,
+		"-99999999999":         -1215752191,
+		"9007199254740993":     0, // 2^53 + 1 is the double 2^53
+		"12345678901234567890": -350287872,
+		"1234567890123456789012345678901234567890": 0,
+		"0x7fffffff":          2147483647,
+		"0x80000000":          -2147483648,
+		"0xffffffff":          -1,
+		"0X1F":                31,
+		"0x100000000":         0,
+		"0x1ffffffffffffffff": 0,
+	} {
+		e := parseSingleExprStmt(t, text)
+		il, ok := e.(*ast.IntegerLiteral)
+		if !ok {
+			t.Errorf("%s: expr = %T, want *IntegerLiteral", text, e)
+			continue
+		}
+		if il.Value != want {
+			t.Errorf("%s: Value = %d, want %d", text, il.Value, want)
+		}
 	}
 }
 

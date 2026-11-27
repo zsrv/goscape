@@ -1006,7 +1006,7 @@ func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.
 			symbolType = tt
 		}
 	}
-	if allowToString && hint == typ.PrimitiveString && tc.allowStringConversion(sym) {
+	if allowToString && !tc.features.DisableLiteralHintConversion && hint == typ.PrimitiveString && tc.allowStringConversion(sym) {
 		setType(node, typ.PrimitiveString)
 		return nil
 	}
@@ -1130,6 +1130,11 @@ func intToString(n int32) string {
 //  4. String hint → string.
 //  5. Any other literal hint → int.
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
+	if tc.features.DisableLiteralHintConversion {
+		// v0.9.4: `visitIntegerLiteral(n) { n.type = PrimitiveType.INT }`
+		il.Type = typ.PrimitiveInt
+		return
+	}
 	hint := asType(il.TypeHint)
 	if hint == nil || hint == typ.MetaUnit || tc.typeManager.Check(hint, typ.PrimitiveInt) {
 		il.Type = typ.PrimitiveInt
@@ -1170,7 +1175,8 @@ func (tc *TypeChecker) visitBooleanLiteral(bl *ast.BooleanLiteral) {
 		bl.Type = typ.MetaError
 		return
 	}
-	if asType(bl.TypeHint) == typ.PrimitiveString {
+	// v0.9.4: `visitBooleanLiteral(n) { n.type = PrimitiveType.BOOLEAN }`
+	if !tc.features.DisableLiteralHintConversion && asType(bl.TypeHint) == typ.PrimitiveString {
 		bl.Type = typ.PrimitiveString
 		return
 	}
