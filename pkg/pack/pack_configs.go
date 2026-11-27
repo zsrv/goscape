@@ -1132,10 +1132,16 @@ func validateConfigPack(srcDir string, pf *PackFile, ext string, transmitted boo
 	if err != nil {
 		return err
 	}
-	register := !transmitted || !pf.Verify.Build()
-	added := false
-	if register {
-		added = registerNames(pf, names)
+	// TS registers and, once the checks have passed, saves under the same
+	// condition: `if (!transmitted || (!BUILD_VERIFY && transmitted))`
+	// (PackFile.ts:84, :123 @3c16994c). The save rewrites the file from what
+	// load() kept (PackFileBase.ts:115-127), so a line the loader skipped
+	// (" 12=x", "0x10=z", a comment), the tail of "1=b=c", a repeated id or
+	// an unsorted order does not survive it. An index already in that form
+	// is left untouched here (same bytes; keeps its mtime).
+	saves := !transmitted || !pf.Verify.Build()
+	if saves {
+		registerNames(pf, names)
 	}
 	if pf.Verify.Build() {
 		var missing []string
@@ -1165,8 +1171,8 @@ func validateConfigPack(srcDir string, pf *PackFile, ext string, transmitted boo
 			return err
 		}
 	}
-	if added {
-		return pf.Save()
+	if saves {
+		return pf.saveIfChanged()
 	}
 	return nil
 }
