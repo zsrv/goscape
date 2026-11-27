@@ -165,8 +165,8 @@ func TestSymbolTable_FindAll_Miss(t *testing.T) {
 // symbol between runs whenever cross-kind name collisions exist — corrupting
 // bytecode determinism.
 //
-// The root cause is findAllInto iterating `st.symbols` (a Go map) without
-// sorting. This test populates a table with several symbols of different kinds
+// The root cause was findAllInto iterating `st.symbols` (a Go map); it walks
+// the types in insertion order now. This test populates a table with several symbols of different kinds
 // sharing the same name, calls FindAll many times, and asserts every call
 // returns the same sequence of pointers.
 func TestSymbolTable_FindAll_DeterministicOrder(t *testing.T) {
@@ -270,4 +270,30 @@ func symNames(syms []Symbol) []string {
 		out[i] = s.SymbolName()
 	}
 	return out
+}
+
+// TestSymbolTable_FindAll_InsertionOrder: same-named symbols come back in the
+// order their symbol types first had a symbol inserted — the pinned jar's
+// table is a Guava HashBasedTable and findAll walks `symbols.column(name)`.
+// RUN (the jar, testdata/vectors245.2 m-npc+obj-*): `if (shark = $v)` with an npc
+// $v compiles — shark is an npc and an obj, and the npc loader runs before the
+// obj loader; goscape, which sorted the types by key, took the obj and
+// reported "Operator '=' cannot be applied to 'namedobj', 'npc'".
+func TestSymbolTable_FindAll_InsertionOrder(t *testing.T) {
+	st := NewSymbolTable(nil)
+	want := []typ.Type{typ.PrimitiveString, typ.PrimitiveCoord, typ.PrimitiveBoolean, typ.PrimitiveInt}
+	for _, tt := range want {
+		st.Insert(SymbolTypeBasic(tt), &BasicSymbol{Name: "foo", Type: tt})
+		// a second symbol of the type does not move it
+		st.Insert(SymbolTypeBasic(tt), &BasicSymbol{Name: "bar", Type: tt})
+	}
+	got := st.FindAll("foo")
+	if len(got) != len(want) {
+		t.Fatalf("FindAll returned %d symbols, want %d", len(got), len(want))
+	}
+	for i, s := range got {
+		if b := s.(*BasicSymbol); b.Type != want[i] {
+			t.Errorf("symbol %d has type %s, want %s", i, b.Type.Representation(), want[i].Representation())
+		}
+	}
 }
