@@ -1,0 +1,140 @@
+# One line per call of a real command handler of Engine-TS 1d25566c (the
+# rev-274 pin), RUN under node on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test)
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# LocConfigOps.ts.
+#tok N -1
+#tok X 99999
+#tok PARAMCOUNT 248
+#tok LOCP 1276
+#tok LOCNONAME 83
+#tok LOCNODESC 59
+#tok LOCBIG 369
+#tok LOCCOUNT 4671
+#tok LPINT 1
+#tok LPINTDEF 3
+#tok LPSTRDEF 0
+#tok LPSTRNULL 79
+#cfg loc {"id":1276,"name":"Tree","debugname":"tree","desc":"One of the most common trees in RuneScape.","category":99,"width":2,"length":2,"op":["Chop down",null,"hidden",null,null],"active":1,"params":[[1,1342],[21,444]]}
+#cfg loc {"id":83,"name":null,"debugname":"inviswall","desc":null,"category":-1,"width":1,"length":1,"op":null,"active":0,"params":[]}
+#cfg loc {"id":59,"name":"Door","debugname":"jewellersdoor","desc":null,"category":-1,"width":1,"length":1,"op":["Open",null,null,null,null],"active":1,"params":[]}
+#cfg loc {"id":369,"name":"Large cupboard","debugname":"cupboard_big","desc":"This may be worth opening.","category":35,"width":2,"length":3,"op":["Open",null,null,null,null],"active":1,"params":[[6,372]]}
+#cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":3,"debugname":"open_sound","type":80,"defaultInt":318,"defaultString":null}
+#cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
+#cfg param {"id":79,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
+LC_NAME	0	-		LOCP	[]	ok		["Tree"]		
+LC_NAME	0	-		LOCNONAME	[]	ok		["inviswall"]		
+LC_NAME	0	-		LOCNODESC	[]	ok		["Door"]		
+LC_NAME	0	-		LOCBIG	[]	ok		["Large cupboard"]		
+LC_NAME	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_NAME	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_NAME	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_CATEGORY	0	-		LOCP	[]	ok	99	[]		
+LC_CATEGORY	0	-		LOCNONAME	[]	ok	-1	[]		
+LC_CATEGORY	0	-		LOCNODESC	[]	ok	-1	[]		
+LC_CATEGORY	0	-		LOCBIG	[]	ok	35	[]		
+LC_CATEGORY	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_CATEGORY	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_CATEGORY	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_DESC	0	-		LOCP	[]	ok		["One of the most common trees in RuneScape."]		
+LC_DESC	0	-		LOCNONAME	[]	ok		["null"]		
+LC_DESC	0	-		LOCNODESC	[]	ok		["null"]		
+LC_DESC	0	-		LOCBIG	[]	ok		["This may be worth opening."]		
+LC_DESC	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_DESC	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_DESC	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_DEBUGNAME	0	-		LOCP	[]	ok		["tree"]		
+LC_DEBUGNAME	0	-		LOCNONAME	[]	ok		["inviswall"]		
+LC_DEBUGNAME	0	-		LOCNODESC	[]	ok		["jewellersdoor"]		
+LC_DEBUGNAME	0	-		LOCBIG	[]	ok		["cupboard_big"]		
+LC_DEBUGNAME	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_DEBUGNAME	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_DEBUGNAME	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_WIDTH	0	-		LOCP	[]	ok	2	[]		
+LC_WIDTH	0	-		LOCNONAME	[]	ok	1	[]		
+LC_WIDTH	0	-		LOCNODESC	[]	ok	1	[]		
+LC_WIDTH	0	-		LOCBIG	[]	ok	2	[]		
+LC_WIDTH	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_WIDTH	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_WIDTH	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_LENGTH	0	-		LOCP	[]	ok	2	[]		
+LC_LENGTH	0	-		LOCNONAME	[]	ok	1	[]		
+LC_LENGTH	0	-		LOCNODESC	[]	ok	1	[]		
+LC_LENGTH	0	-		LOCBIG	[]	ok	3	[]		
+LC_LENGTH	0	-		X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_LENGTH	0	-		N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_LENGTH	0	-		LOCCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCP,LPINT	[]	ok	1342	[]		
+LC_PARAM	0	-		LOCP,LPINTDEF	[]	ok	318	[]		
+LC_PARAM	0	-		LOCP,LPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LC_PARAM	0	-		LOCP,LPSTRNULL	[]	ok		["null"]		
+LC_PARAM	0	-		LOCP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LC_PARAM	0	-		LOCP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LC_PARAM	0	-		LOCP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 248.
+LC_PARAM	0	-		LOCNONAME,LPINT	[]	ok	-1	[]		
+LC_PARAM	0	-		LOCNONAME,LPINTDEF	[]	ok	318	[]		
+LC_PARAM	0	-		LOCNONAME,LPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LC_PARAM	0	-		LOCNONAME,LPSTRNULL	[]	ok		["null"]		
+LC_PARAM	0	-		LOCNONAME,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LC_PARAM	0	-		LOCNONAME,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LC_PARAM	0	-		LOCNONAME,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 248.
+LC_PARAM	0	-		LOCNODESC,LPINT	[]	ok	-1	[]		
+LC_PARAM	0	-		LOCNODESC,LPINTDEF	[]	ok	318	[]		
+LC_PARAM	0	-		LOCNODESC,LPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LC_PARAM	0	-		LOCNODESC,LPSTRNULL	[]	ok		["null"]		
+LC_PARAM	0	-		LOCNODESC,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LC_PARAM	0	-		LOCNODESC,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LC_PARAM	0	-		LOCNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 248.
+LC_PARAM	0	-		LOCBIG,LPINT	[]	ok	-1	[]		
+LC_PARAM	0	-		LOCBIG,LPINTDEF	[]	ok	318	[]		
+LC_PARAM	0	-		LOCBIG,LPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+LC_PARAM	0	-		LOCBIG,LPSTRNULL	[]	ok		["null"]		
+LC_PARAM	0	-		LOCBIG,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LC_PARAM	0	-		LOCBIG,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LC_PARAM	0	-		LOCBIG,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 248.
+LC_PARAM	0	-		X,LPINT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,LPINTDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,LPSTRDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,LPSTRNULL	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		X,PARAMCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LC_PARAM	0	-		N,LPINT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,LPINTDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,LPSTRDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,LPSTRNULL	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		N,PARAMCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LC_PARAM	0	-		LOCCOUNT,LPINT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,LPINTDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,LPSTRDEF	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,LPSTRNULL	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,X	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,N	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
+LC_PARAM	0	-		LOCCOUNT,PARAMCOUNT	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 4671.
