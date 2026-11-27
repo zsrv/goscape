@@ -163,19 +163,33 @@ func (g *CodeGenerator) visitCharacterLiteral(cl *ast.CharacterLiteral) {
 // PushConstantLong(-1), default → PushConstantInt(-1). When the expression
 // type is a MetaType.Hook, an extra PushConstantString("") is emitted after
 // the int. Mirrors TS visitNullLiteral (CodeGenerator.ts L743-L762).
+//
+// A string-typed null is pushed WITHOUT a line entry. The compiler this pin
+// runs (RuneScriptCompiler.jar, Engine-TS 3c16994c) writes it so — RUN:
+// `[proc,t]()(string) return(null);` on line 2 compiles to a line table of
+// (pc 1, line 2), the entry landing on the return that follows the push,
+// where an int or obj null gives (pc 0, line 2) (testdata/vectors245.2
+// p-null-string, t-string-ret against t-int-ret). The later TypeScript
+// CodeGenerator marks the line first for every null; goscape did too. Only
+// the line table differs — the line a run-time script error is reported at.
 func (g *CodeGenerator) visitNullLiteral(nl *ast.NullLiteral) {
-	g.LineInstruction(nl)
 	t := getExpressionType(nl)
 	var base typ.BaseVarType
 	var hasBase bool
 	if t != nil {
 		base, hasBase = t.BaseType()
 	}
+	if hasBase && base == typ.BaseVarString {
+		// no line: the writer's line table skips an instruction whose
+		// source line is 0 (writer.GenerateLineNumberTable)
+		src := nl.Source()
+		src.Line = 0
+		g.Instruction(PushConstantString, "null", src)
+		return
+	}
+	g.LineInstruction(nl)
 	if hasBase {
 		switch base {
-		case typ.BaseVarString:
-			g.Instruction(PushConstantString, "null", nl.Source())
-			return
 		case typ.BaseVarLong:
 			g.Instruction(PushConstantLong, int64(-1), nl.Source())
 			return

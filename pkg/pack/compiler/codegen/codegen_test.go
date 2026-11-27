@@ -831,6 +831,31 @@ func TestCodeGenerator_NullLiteral_IntDefault(t *testing.T) {
 	}
 }
 
+// TestCodeGenerator_NullLiteral_StringHasNoLine: a string-typed null is
+// pushed without a source line, so the line table's entry lands on the
+// instruction after it; an int-typed null carries its line. RUN, the jar this
+// pin runs: `[proc,t]()(string) return(null);` has the line table [1:2] where
+// `[proc,t]()(int) return(null);` has [0:2] (testdata/vectors245.2
+// p-null-string, t-string-ret, t-int-ret).
+func TestCodeGenerator_NullLiteral_StringHasNoLine(t *testing.T) {
+	rs := compileForTest(t, "[proc,foo]()(string)\nreturn(null);\n")
+	push := rs.Blocks[0].Instructions[0]
+	if push.Opcode != PushConstantString || push.Operand.(string) != "null" {
+		t.Fatalf("first instruction: %s %v, want the string push of \"null\"", push.Opcode.Name, push.Operand)
+	}
+	if push.Source.Line != 0 {
+		t.Errorf("string null: line %d, want none", push.Source.Line)
+	}
+	if ret := rs.Blocks[0].Instructions[1]; ret.Opcode != Return || ret.Source.Line != 2 {
+		t.Errorf("the return after it: %s at line %d, want Return at line 2", ret.Opcode.Name, ret.Source.Line)
+	}
+
+	rs = compileForTest(t, "[proc,foo]()(coord)\nreturn(null);\n")
+	if push := rs.Blocks[0].Instructions[0]; push.Opcode != PushConstantInt || push.Source.Line != 2 {
+		t.Errorf("int null: %s at line %d, want PushConstantInt at line 2", push.Opcode.Name, push.Source.Line)
+	}
+}
+
 // TestCodeGenerator_CoordLiteral pins that `return(0_50_50_0_0);` in a proc
 // with return type coord emits PushConstantInt (the packed coord value) + Return.
 func TestCodeGenerator_CoordLiteral(t *testing.T) {
