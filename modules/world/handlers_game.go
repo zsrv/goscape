@@ -647,18 +647,44 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 	return intArgs, stringArgs
 }
 
-// dispatchDebugproc resolves a [debugproc,X] script by name and dispatches
-// it via s.runScript with arguments marshaled per the script's ParamTypes.
-// Mirrors TS ClientCheatHandler.ts:59-148.
+// debugprocScriptName is the test that makes a cheat a debugproc, and the
+// script it is then looked up under — TS ClientCheatHandler.ts:59-61
+// @9aadcec4:
 //
-// cmd is the lowered first token of the cheat (already verified to start
-// with s.cfg.NodeDebugprocChar). args is the cheat's argument array (the
-// lowered input split on every space, less cmd).
-// rawCheat is the full cheat as typed (needed by the COORD arm).
+//	if (cmd[0] === Environment.NODE_DEBUGPROC_CHAR) {
+//	    const script = ScriptProvider.getByName(`[debugproc,${cmd.slice(1)}]`);
 //
-// TS-fidelity:
-//   - Unknown script name → silent return (TS L62-64 `return false`).
-//   - ByName misses → -1 in slot; dispatch continues (TS L74-139 swallow misses).
+// `cmd[0]` is ONE character and it is compared with the WHOLE configured
+// string, so the comparison can only hold when node_debugproc_char is
+// exactly one character long. Configured as "~~" — or as "" — no cheat is a
+// debugproc at all: "~~foo" goes on to the ordinary commands, matches none
+// and is answered true. And what is cut off the command is that one
+// character, whatever the setting's length. (goscape tested a string
+// prefix: with "~~" it ran [debugproc,foo] for "~~foo".)
+//
+// "One character" is one byte here: cmd holds the cheat's bytes, which are
+// TS's characters one for one. A setting above U+007F is one character in
+// TS and two bytes in this configuration string, and is not matched.
+func debugprocScriptName(cmd, char string) (name string, ok bool) {
+	if len(char) != 1 || cmd == "" || cmd[0] != char[0] {
+		return "", false
+	}
+	return "[debugproc," + cmd[1:] + "]", true
+}
+
+// dispatchDebugproc looks the debugproc script up by the name
+// debugprocScriptName gave and runs it via s.runScript with arguments
+// marshaled per the script's ParamTypes. Mirrors TS
+// ClientCheatHandler.ts:61-146.
+//
+// args is the cheat's argument array (the lowered input split on every
+// space, less the command). rawCheat is the full cheat as typed (needed by
+// the COORD arm).
+//
+// It reports whether the script exists: TS :63-65 is `if (!script) { return
+// false; }`, and a script that is found runs and the handler goes on to
+// `return true`. ByName misses in the arguments are -1 in their slot and the
+// dispatch continues (TS :74-139).
 //
 // NAI-189.
 //
@@ -666,16 +692,11 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 // debugproc exists (TS L62-64 `return false`), true when one was found and
 // run (TS then falls through the rest of the ladder, which matches nothing,
 // to its final `return true`).
-func (s *Server) dispatchDebugproc(p *Player, cmd string, args []string, rawCheat string) bool {
-	prefix := s.cfg.NodeDebugprocChar
-	if prefix == "" || len(cmd) <= len(prefix) || !strings.HasPrefix(cmd, prefix) {
-		return false
-	}
+func (s *Server) dispatchDebugproc(p *Player, scriptName string, args []string, rawCheat string) bool {
 	if s.scriptProvider == nil {
 		return false
 	}
-	name := cmd[len(prefix):]
-	sf := s.scriptProvider.GetByName("[debugproc," + name + "]")
+	sf := s.scriptProvider.GetByName(scriptName)
 	if sf == nil {
 		return false
 	}
@@ -794,15 +815,13 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// reads s.cfg.NodeProduction (modules/world/config.go:43, default
 	// false). NAI-183.
 	if !p.client.server.cfg.NodeProduction && p.staffModLevel >= 4 {
-		// TS ClientCheatHandler.ts:59 — debugproc prefix dispatch BEFORE
-		// the fixed-cmd ladder. Cmd-form is `<NodeDebugprocChar><scriptname>`
+		// TS ClientCheatHandler.ts:60 — the debugproc test comes BEFORE the
+		// fixed-cmd ladder. Cmd-form is `<node_debugproc_char><scriptname>`
 		// (default "~scriptname"). NAI-189.
-		if prefix := p.client.server.cfg.NodeDebugprocChar; prefix != "" && strings.HasPrefix(cmd, prefix) {
-			// TS L62-64: `if (!script) { return false; }`; a script that is
-			// found runs and the handler falls through to `return true`.
+		if scriptName, ok := debugprocScriptName(cmd, p.client.server.cfg.NodeDebugprocChar); ok {
 			// The COORD arm splits `cheat` — the input as typed, not the
 			// lowercased copy the arguments come from (TS :45, :115).
-			return p.client.server.dispatchDebugproc(p, cmd, args, raw), nil
+			return p.client.server.dispatchDebugproc(p, scriptName, args, raw), nil
 		}
 		switch cmd {
 		case "fly":
