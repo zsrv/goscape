@@ -1064,3 +1064,30 @@ func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
 		}
 	})
 }
+
+// TestAllocNpcSlot_NodeMaxNpcs: world.node_max_npcs is the size of the npc
+// list, as Engine-TS NODE_MAX_NPCS is the size of World.npcs
+// (`new NpcList(World.NPCS)`, World.ts:117,171 @9aadcec4): with 4 the ids are
+// 1, 2, 3, then 0 after the wrap, and then there is no room. Out-of-range
+// values mean the full 8191.
+func TestAllocNpcSlot_NodeMaxNpcs(t *testing.T) {
+	s := newServerForScriptTest(t)
+	s.cfg.NodeMaxNPCs = 4
+	var got []int
+	for range 5 {
+		nid := s.allocNpcSlot()
+		got = append(got, nid)
+		if nid >= 0 {
+			s.npcs[nid] = &Npc{nid: nid}
+			s.lastUsedNpcSlot = nid
+		}
+	}
+	if want := []int{1, 2, 3, 0, -1}; !slices.Equal(got, want) {
+		t.Errorf("nids with node_max_npcs=4: got %v, want %v", got, want)
+	}
+	for _, v := range []int{0, -1, 8192, 100000} {
+		if npcSlots(v) != 8191 {
+			t.Errorf("npcSlots(%d) = %d, want 8191", v, npcSlots(v))
+		}
+	}
+}

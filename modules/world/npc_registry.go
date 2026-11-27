@@ -73,6 +73,19 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 // "no more NPCs" terminator (rsbuf.NpcTerminator) and must never be a live nid.
 const npcListSize = 8191
 
+// npcSlots turns the world's node_max_npcs setting into the size of the npc
+// list, the way playerListSize does for node_max_players: TS sizes World.npcs
+// with it (`new NpcList(World.NPCS)`, World.ts:117,171 @9aadcec4), so a
+// smaller value caps how many npcs the world can hold — the static spawns of
+// the map included. A value <= 0 or above 8191 is treated as 8191: the nid is
+// a 13-bit field whose top value is the NPC_INFO terminator.
+func npcSlots(nodeMaxNPCs int) int {
+	if nodeMaxNPCs <= 0 || nodeMaxNPCs > npcListSize {
+		return npcListSize
+	}
+	return nodeMaxNPCs
+}
+
 // allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
 // TS EntityList.next (entity/EntityList.ts:22-35) for NpcList (indexPadding 0):
 //
@@ -89,13 +102,14 @@ const npcListSize = 8191
 // 8191, which a client reads as end-of-list, dropping that NPC and every add
 // after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
+	size := npcSlots(s.cfg.NodeMaxNPCs)
 	start := s.lastUsedNpcSlot + 1
-	for i := start; i < npcListSize; i++ {
+	for i := start; i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}
 	}
-	for i := 0; i < start && i < npcListSize; i++ {
+	for i := 0; i < start && i < size; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}

@@ -105,7 +105,6 @@ type Config struct {
 	NodeProduction                   bool               `yaml:"node_production"`
 	ContentWatch                     bool               `yaml:"content_watch"`
 	Enable                           bool               `yaml:"enable"`
-	EnableTCPServer                  bool               `yaml:"enable_tcp_server"`
 	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
 	// BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK (all true by
 	// default, Environment.ts:103-107 @9aadcec4). They govern the world's
