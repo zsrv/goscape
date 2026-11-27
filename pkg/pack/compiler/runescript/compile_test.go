@@ -511,3 +511,29 @@ func TestCompile_TypeCodeThrows(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_FirstSyntaxErrorPosition: where the first syntax error of a
+// string left open is reported. The positions are those of the bundled
+// runescript 0.9.4, RUN on the same two sources (fixture vectors s-str-18,
+// s-str-21); the wording is the parser generator's there and is not held.
+//
+//   - `mes("<");` — the `<` opens an expression, the second quote a string
+//     inside it, and the line ends in that string: ANTLR's lexer reports the
+//     character it cannot match, the newline, column 10. goscape reported the
+//     start of the string's text, column 8.
+//   - `mes("<5");` — the parser meets the quote where the expression should
+//     close (column 8) before the lexer reaches the newline (column 11);
+//     goscape lexes the whole file first and so reported the newline first.
+//     The syntax errors of a file are now reported in source order.
+func TestCompile_FirstSyntaxErrorPosition(t *testing.T) {
+	commands := []string{"[command,mes](string $text)"}
+	for _, tc := range []struct{ src, want string }{
+		{"[proc,t](int $i)\nmes(\"<\");\n", "2:10: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"<5\");\n", "2:8: SYNTAX_ERROR: "},
+	} {
+		diags, err := compileOneSource(t, tc.src, commands, nil)
+		if err == nil || len(diags) == 0 || !strings.HasPrefix(diags[0], tc.want) {
+			t.Errorf("%q:\n  err %v\n  diagnostics %q\n  want the first to begin %q", tc.src, err, diags, tc.want)
+		}
+	}
+}
