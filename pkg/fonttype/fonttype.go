@@ -181,6 +181,13 @@ func decodeFont(title *jagfile.Jagfile, name string, quill bool) (*FontType, err
 	return f, nil
 }
 
+// FromAdvances returns a FontType whose per-character advance widths are
+// given outright rather than decoded from a title archive. For tests that
+// take a font's metrics from the reference instead of a packed cache.
+func FromAdvances(advance [256]byte) *FontType {
+	return &FontType{drawWidth: advance}
+}
+
 // DrawWidth returns the advance width for a single char code.
 func (f *FontType) DrawWidth(c byte) byte { return f.drawWidth[c] }
 

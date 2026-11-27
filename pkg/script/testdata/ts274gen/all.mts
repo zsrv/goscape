@@ -1,0 +1,21 @@
+// node --import tsx gen/all.mts <output directory> [suite,suite,...]
+import { init } from './harness.mts';
+import * as pure from './pure.mts';
+
+const dir = process.argv[2];
+const only = process.argv[3];
+if (!dir) throw new Error('usage: all.mts <output directory> [suites]');
+init();
+const suites: Record<string, (d: string) => void> = {
+    number: pure.numberOps,
+    string: pure.stringOps,
+    debug: pure.debugOps,
+    enum: pure.enumOps,
+    struct: pure.structOps,
+    config: pure.configOps,
+    db: pure.dbOps
+};
+for (const [name, fn] of Object.entries(suites)) {
+    if (!only || only.split(',').includes(name)) fn(dir);
+}
+process.exit(0);
