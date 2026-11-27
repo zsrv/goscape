@@ -88,17 +88,19 @@ func TestRunCompile_SourceError(t *testing.T) {
 	}
 }
 
-// TestRunCompile_MissingPath expects exit 2 when no positional arg
-// is provided.
-func TestRunCompile_MissingPath(t *testing.T) {
+// TestRunCompile_TooManyPaths expects exit 2 for more than one positional
+// argument. With none the tree's scripts directory is compiled (this test
+// used to be TestRunCompile_MissingPath, when a path was mandatory; see
+// TestRunCompile_SameOutputAsThePack).
+func TestRunCompile_TooManyPaths(t *testing.T) {
 	var stderr bytes.Buffer
 	code := runCompile([]string{
-		"--src-dir", "irrelevant",
+		"--src-dir", "irrelevant", "a.rs2", "b.rs2",
 	}, io.Discard, &stderr)
 	if code != 2 {
 		t.Fatalf("runCompile returned %d, want 2", code)
 	}
-	if !strings.Contains(stderr.String(), "exactly one source path") {
-		t.Errorf("stderr %q missing missing-path diagnostic", stderr.String())
+	if !strings.Contains(stderr.String(), "at most one source path") {
+		t.Errorf("stderr %q missing too-many-paths diagnostic", stderr.String())
 	}
 }
