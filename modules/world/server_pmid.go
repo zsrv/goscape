@@ -1,6 +1,6 @@
 package world
 
-import "math/rand/v2"
+import "github.com/zsrv/goscape/pkg/util/random"
 
 // nextPmId mirrors the pmId computation inside TS
 // World.sendPrivateMessage (World.ts:1641):
@@ -23,7 +23,7 @@ import "math/rand/v2"
 // 0xff. Test seam absent per memory:no_rng_seam_cascade_probe_bypass.md;
 // tests mask bits 16-23 to assert deterministic parts.
 func (s *Server) nextPmId() uint32 {
-	randByte := uint32(rand.IntN(0xff))
+	randByte := uint32(random.IntN(0xff))
 	// R4 (Arc 18): atomic.Uint32 — Add returns the post-increment value,
 	// so subtract 1 to bake the pre-increment counter into pmId (matching
 	// the prior `s.pmCount; s.pmCount++` order).

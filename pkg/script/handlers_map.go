@@ -5,11 +5,11 @@ package script
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // handleMapPlayerCount (MAP_PLAYERCOUNT, opcode 1014) pops two coords
@@ -66,8 +66,10 @@ func handleMapPlayerCount(s *ScriptState) error {
 // CoordValid(coord). On hit: pushes packed coord. On exhaustion: pushes
 // the input coord (TS line 373 fall-through).
 //
-// NAI-35-D4: uses math/rand/v2 (TS uses Math.random); behaviorally
-// equivalent for non-deterministic per-call random.
+// Each `Math.floor(Math.random() * (2 * maxRadius + 1))` of TS
+// (ServerOps.ts:265-357 @2e3bcf43) is one random.IntN, drawn in the same
+// order: two per attempt in the 50-attempt branch, one per column in the
+// west-bias branch, before any of the filters.
 func handleMapFindSquare(s *ScriptState) error {
 	typeArg := s.PopInt()
 	maxRadius := s.PopInt()
@@ -98,8 +100,8 @@ func handleMapFindSquare(s *ScriptState) error {
 	if maxRadius < 10 {
 		// Random-50-attempts branch (TS lines 261-316).
 		for range 50 {
-			distX := rand.IntN(2*maxRadius+1) - maxRadius
-			distZ := rand.IntN(2*maxRadius+1) - maxRadius
+			distX := random.IntN(2*maxRadius+1) - maxRadius
+			distZ := random.IntN(2*maxRadius+1) - maxRadius
 			distance := absMax(distX, distZ)
 			if distance < minRadius || distance > maxRadius {
 				continue
@@ -129,7 +131,7 @@ func handleMapFindSquare(s *ScriptState) error {
 		// West-bias iteration branch (imps; TS lines 317-370).
 		for x := originX - maxRadius; x <= originX+maxRadius; x++ {
 			distX := x - originX
-			distZ := rand.IntN(2*maxRadius+1) - maxRadius
+			distZ := random.IntN(2*maxRadius+1) - maxRadius
 			distance := absMax(distX, distZ)
 			if distance < minRadius || distance > maxRadius {
 				continue
