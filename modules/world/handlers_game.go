@@ -26,6 +26,7 @@ import (
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/telemetry"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 
@@ -45,9 +46,8 @@ import (
 // decoder reads. TS decodes every packet out of one static buffer shared by
 // all players (NetworkPlayer.inBuf, NetworkPlayer.ts:88, filled at :135-136
 // @2e3bcf43) and its decoders read their fixed fields without looking at the
-// length, so
-// for a short packet they read on into whatever the buffer still holds from
-// the packet before it — any player's. Run under bun against the pinned
+// length, so for a short packet they read on into whatever the buffer still
+// holds from the packet before it — any player's. Run under bun against the pinned
 // decoders: an empty MOVE_GAMECLICK decodes to the previous packet's first
 // five bytes as its ctrl flag and start tile; a 1-byte MESSAGE_PUBLIC takes
 // its effect from the previous packet's second byte; a 3-byte
@@ -523,7 +523,7 @@ func parseDebugprocCoord(rawCheat string) int {
 // 12 TS arms in ClientCheatHandler.ts:69-140. Missing tokens degrade
 // per-TS-arm:
 //   - STRING → "" (TS `?? ”`)
-//   - INT → 0 (TS `parseInt(v ?? '0', 10) | 0`)
+//   - INT → 0 (TS `parseInt(v ?? '0', 10) | 0`; radix 10, wrapped to int32)
 //   - ByName-lookup arms → -1 (TS `getId(”)` returns -1)
 //   - STAT → -1 (TS `PlayerStatMap.get(undefined)` returns undefined)
 //
@@ -554,7 +554,12 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 		case objtype.ScriptVarTypeString:
 			stringArgs = append(stringArgs, take())
 		case objtype.ScriptVarTypeInt:
-			intArgs = append(intArgs, parseIntOr(take(), 0))
+			// TS :78-81: `params[i] = parseInt(value ?? '0', 10) | 0`.
+			// Radix 10 — "0x10" is 0, not 16 — and `| 0` is ToInt32: what
+			// cannot be read is 0, and a value outside int32 wraps
+			// ("2147483648" is -2147483648). A missing argument reads as ""
+			// here, which is 0 like TS's '0'.
+			intArgs = append(intArgs, int(int32(uint32(jsnum.ToInt(jsnum.ParseIntRadix(take(), 10))))))
 		case objtype.ScriptVarTypeObj, objtype.ScriptVarTypeNamedObj:
 			if t := s.objTypes.ByName(take()); t != nil {
 				intArgs = append(intArgs, t.ID)
