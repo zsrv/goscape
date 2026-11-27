@@ -32,14 +32,23 @@ func TestSetup_RegistersCorePrimitives(t *testing.T) {
 	}
 }
 
-func TestSetup_RegistersAnyAndTypeAlias(t *testing.T) {
+// TestSetup_TypeNamesOfThePinnedJar: the type names the jar this pin runs
+// knows beyond its primitive and config types, and four the later TypeScript
+// compilers add that it does not have. RUN (testdata/vectors244 t-<name>-*):
+// `[proc,t](<name> $v) return;` compiles for the first group — varp with no
+// local slot at all — and is "'<name>' is not a valid type." for the second.
+func TestSetup_TypeNamesOfThePinnedJar(t *testing.T) {
 	c := newSetupTestCompiler(semantics.StrictFeatureLevel{})
 	c.Setup()
-	if c.TypeManager.FindOrNil("any", false) == nil {
-		t.Error("'any' not registered")
+	for _, name := range []string{"proc", "label", "walktrigger", "ai_walktrigger", "queue", "timer", "softtimer", "varp", "varbit", "dbcolumn"} {
+		if c.TypeManager.FindOrNil(name, false) == nil {
+			t.Errorf("%q is not a type name; the jar has it", name)
+		}
 	}
-	if c.TypeManager.FindOrNil("type", false) == nil {
-		t.Error("'type' alias not registered")
+	for _, name := range []string{"any", "type", "param", "intparam", "varn", "vars"} {
+		if c.TypeManager.FindOrNil(name, false) != nil {
+			t.Errorf("%q is a type name; the jar has none", name)
+		}
 	}
 }
 

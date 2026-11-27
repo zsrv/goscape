@@ -282,7 +282,10 @@ func (g *CodeGenerator) visitEmptyStatement(es *ast.EmptyStatement) {
 func defaultValueFor(t typ.Type) any {
 	base, ok := t.BaseType()
 	if !ok {
-		return 0
+		// No base type, no default value (a game-variable wrapper: `def_varp
+		// $v;`). The jar's visitDeclarationStatement ends in `else ->
+		// error("Unsupported default type: ...")` (CodeGenerator.kt:415).
+		panic("unsupported default type: " + t.Representation() + " has no default value")
 	}
 	switch base {
 	case typ.BaseVarInteger:

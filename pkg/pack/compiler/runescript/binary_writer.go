@@ -179,18 +179,22 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 		}
 		return writer.OpPopArrayInt
 	}
-	bt, _ := s.Type.BaseType()
-	switch bt {
-	case typ.BaseVarString:
-		if push {
-			return writer.OpPushStringLocal
+	// A type without a base type (a game-variable wrapper, `varp $v`) has no
+	// local opcode either — the jar's `when (symbol.type.baseType)` falls to
+	// its `else -> error(symbol)`.
+	if bt, ok := s.Type.BaseType(); ok {
+		switch bt {
+		case typ.BaseVarString:
+			if push {
+				return writer.OpPushStringLocal
+			}
+			return writer.OpPopStringLocal
+		case typ.BaseVarInteger:
+			if push {
+				return writer.OpPushIntLocal
+			}
+			return writer.OpPopIntLocal
 		}
-		return writer.OpPopStringLocal
-	case typ.BaseVarInteger:
-		if push {
-			return writer.OpPushIntLocal
-		}
-		return writer.OpPopIntLocal
 	}
 	panic(fmt.Sprintf("BinaryScriptWriter: unsupported local variable type %v", s.Type))
 }
