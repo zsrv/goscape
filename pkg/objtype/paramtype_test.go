@@ -72,3 +72,14 @@ func TestParamTypeGetType_Midi(t *testing.T) {
 		t.Errorf("GetType(MIDI=77): got %q, want \"midi\" (TS ParamType.ts:120-121 @2e3bcf43)", got)
 	}
 }
+
+// TestNewParamType_DefaultTypeInt pins TS ParamType.ts:61 `type =
+// ScriptVarType.INT`: a param config with no type opcode — what the packer
+// writes for a pack/param.pack line no .param file defines — is an int
+// param. Left at Go's zero it was no ScriptVarType at all ("unknown").
+func TestNewParamType_DefaultTypeInt(t *testing.T) {
+	pt := NewParamType(0)
+	if pt.Type != ScriptVarTypeInt || pt.GetType() != "int" {
+		t.Fatalf("Type default = %d (%s), want %d (int)", pt.Type, pt.GetType(), ScriptVarTypeInt)
+	}
+}

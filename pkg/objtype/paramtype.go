@@ -149,17 +149,16 @@ func (pt *ParamType) GetType() string {
 	}
 }
 
-// NewParamType allocates a ParamType slot. AutoDisable defaults to
-// true per TS src/cache/config/ParamType.ts:64 (NAI-194 fix — goscape
-// previously omitted the field and inherited Go zero false, silently
-// diverging from TS for params that emit no opcode-4).
+// NewParamType allocates a ParamType slot with TS's field defaults
+// (src/cache/config/ParamType.ts:61-64): type INT, defaultInt -1,
+// autodisable true. They are what a param config that sets nothing has —
+// the packer writes exactly that for a pack/param.pack line no .param file
+// defines, and TS then treats the param as an int.
 func NewParamType(id int) *ParamType {
 	return &ParamType{
 		ID:          id,
+		Type:        ScriptVarTypeInt,
 		AutoDisable: true,
-		// M21: TS ParamType.defaultInt defaults to -1 (ParamType.ts:62), returned
-		// by the `default` getter when no opcode-1 sets it. goscape inherited Go's
-		// zero (0), diverging for params that emit no opcode-1.
-		DefaultInt: -1,
+		DefaultInt:  -1,
 	}
 }
