@@ -40,7 +40,7 @@ const grammarRules = `
 scriptFile: scripts EOF
 scripts: ε | scripts script
 script: LBRACK identifier COMMA scriptName mulOpt RBRACK header statements
-mulOpt: ε | MUL
+mulOpt: ε | MUL | STAREITHER
 header: ε | LPAREN parameterListOpt RPAREN | LPAREN parameterListOpt RPAREN LPAREN typeListOpt RPAREN
 scriptName: identifier | scriptName identifier
 parameterListOpt: ε | parameterList
@@ -70,8 +70,9 @@ condition: LPAREN condition RPAREN | condition conditionOp condition | expressio
 conditionOp: LT | GT | LTE | GTE | EQ | EXCL | AND | OR
 calc: CALC LPAREN arithmetic RPAREN
 arithmetic: LPAREN arithmetic RPAREN | arithmetic arithmeticOp arithmetic | expression
-arithmeticOp: MUL | DIV | MOD | PLUS | MINUS | AND | OR
-call: identifier STARCALL starArguments LPAREN expressionListOpt RPAREN | identifier LPAREN expressionListOpt RPAREN | TILDE identifier | TILDE identifier LPAREN expressionListOpt RPAREN | AT identifier | AT identifier LPAREN expressionListOpt RPAREN
+arithmeticOp: MUL | STAREITHER | DIV | MOD | PLUS | MINUS | AND | OR
+starSign: STARCALL | STAREITHER
+call: identifier starSign starArguments LPAREN expressionListOpt RPAREN | identifier LPAREN expressionListOpt RPAREN | TILDE identifier | TILDE identifier LPAREN expressionListOpt RPAREN | AT identifier | AT identifier LPAREN expressionListOpt RPAREN
 assignableVariableList: assignableVariable | assignableVariableList COMMA assignableVariable
 assignableVariable: localVariable | localArrayVariable | gameVariable
 localVariable: DOLLAR advancedIdentifier
@@ -94,6 +95,11 @@ starAsProduct: MUL arithmetic RPAREN
 // grammarRules.
 const starCall = lexer.TokenType(62)
 
+// starEither is a `*` after a name read both ways at once — the star of a
+// star command's call and a multiplication sign: what the grammar itself
+// allows, before any of ANTLR's choosing. STAREITHER in grammarRules.
+const starEither = lexer.TokenType(63)
+
 // A grammar symbol: a token type, or — from ruleBase up — a rule.
 const ruleBase = 1 << 10
 
@@ -107,6 +113,9 @@ type grammar struct {
 	byRule      [][]int // rule -> its productions
 	nullable    []bool  // rule -> derives the empty sequence
 	rules       map[string]int
+	// group[p]: production p is `LPAREN condition RPAREN` or `LPAREN
+	// arithmetic RPAREN`.
+	group []bool
 	// starts[p] is the set of token types a match of production p can
 	// begin with, one bit per type.
 	starts []uint64
@@ -118,6 +127,7 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 		tokens[t.String()] = int(t)
 	}
 	tokens["STARCALL"] = int(starCall)
+	tokens["STAREITHER"] = int(starEither)
 	rules := map[string]int{}
 	var lines [][2]string
 	for line := range strings.SplitSeq(strings.TrimSpace(grammarRules), "\n") {
@@ -164,6 +174,12 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 			}
 		}
 	}
+	g.group = make([]bool, len(g.productions))
+	for i, p := range g.productions {
+		if (p.lhs == rules["condition"] || p.lhs == rules["arithmetic"]) && len(p.rhs) == 3 && p.rhs[0] == int(lexer.LPAREN) && p.rhs[1] == p.lhs {
+			g.group[i] = true
+		}
+	}
 	// the tokens each production can begin with
 	first := make([]uint64, len(lines))
 	g.starts = make([]uint64, len(g.productions))
@@ -203,20 +219,81 @@ type earleySet struct {
 	waiting map[int][]earleyItem // rule -> the items here whose next symbol it is
 }
 
-// firstNonViable returns the index of the first token of types that no
-// valid file can have after the ones before it, or -1 when the tokens are a
-// whole valid file. types are the tokens the parser sees (the default
-// channel), EOF last.
+// firstNonViable returns the index of the first token of types at which
+// the reference's parser reports an error, or -1 when the tokens are a whole
+// valid file. types are the tokens the parser sees (the default channel), EOF
+// last.
+//
+// That is the first token the grammar cannot take, with the one decision
+// ANTLR makes short-sightedly — a `*` after a name, tagStarCalls — made its
+// way. Except inside a parenthesized condition or arithmetic: there
+//
+//	condition  : LPAREN condition RPAREN | … | expression
+//	arithmetic : LPAREN arithmetic RPAREN | … | expression
+//
+// both begin with `(` (an expression can be parenthesized too), ANTLR sees
+// the two alternatives in the same places, predicts with the full context,
+// and reads to the end of the group before it decides anything inside it. A
+// group the grammar cannot get through therefore fails where the grammar
+// stops, not at a `*` on the way: `if ((a*b) = 1)` reports the `b`, where
+// `if (a*b = 1)` and `if ((1 = a*b))` report the `*` (RUN: fixture vectors
+// h10-08114, r-star-grp-*).
 func firstNonViable(types []lexer.TokenType) int {
-	_, dead := recognize("scriptFile", tagStarCalls(types))
+	tagged := tagStarCalls(types)
+	_, dead := recognize("scriptFile", tagged, nil)
+	if dead < 0 || tagged[dead] != lexer.MUL {
+		return dead
+	}
+	// the grammar's own reading: every `*` after a name is both
+	either := append([]lexer.TokenType(nil), tagged...)
+	for i := 1; i < len(either); i++ {
+		if either[i] == lexer.MUL && starAfterName(either, i) {
+			either[i] = starEither
+		}
+	}
+	groups := make([]bool, len(either))
+	_, grammarDead := recognize("scriptFile", either, groups)
+	if grammarDead <= dead {
+		return dead
+	}
+	// Is the grammar's stopping point inside a group ANTLR was still reading
+	// with both alternatives in hand? It keeps both for as long as what
+	// follows the `(` can be one parenthesized expression; once that reading
+	// has stopped, the group is a condition (an arithmetic) for certain and
+	// what is inside is decided piece by piece again.
+	for open := dead - 1; open >= 0; open-- {
+		if !groups[open] {
+			continue
+		}
+		if _, stopped := recognize("parenthesis", either[open:], nil); stopped >= 0 && open+stopped == grammarDead {
+			return grammarDead
+		}
+	}
 	return dead
+}
+
+// starAfterName reports whether the MUL at types[i] follows a name that can
+// be a command's: an identifier token that is not a variable's, a constant's
+// or a script's name.
+func starAfterName(types []lexer.TokenType, i int) bool {
+	if i < 1 || !isIdentifierToken(types[i-1]) {
+		return false
+	}
+	if i >= 2 {
+		switch types[i-2] {
+		case lexer.DOLLAR, lexer.MOD, lexer.DOTMOD, lexer.CARET, lexer.TILDE, lexer.AT:
+			return false
+		}
+	}
+	return true
 }
 
 // recognize reads types as the start of a match of rule. It returns the
 // number of tokens of the first complete match (-1: none) and the index of
 // the first token no match can have after the ones before it (-1: none up
-// to the end of the complete match, or of types).
-func recognize(rule string, types []lexer.TokenType) (matched, dead int) {
+// to the end of the complete match, or of types). groups, when given, is set
+// at every index where a parenthesized condition or arithmetic may begin.
+func recognize(rule string, types []lexer.TokenType, groups []bool) (matched, dead int) {
 	g := parserGrammar()
 	start := g.rules[rule]
 	sets := make([]*earleySet, 0, len(types)+1)
@@ -277,6 +354,9 @@ func recognize(rule string, types []lexer.TokenType) (matched, dead int) {
 					// which the item waiting for the rule already allows for
 					if g.starts[q]&(1<<tok) != 0 {
 						add(current, earleyItem{production: int32(q), origin: int32(i)})
+						if groups != nil && g.group[q] {
+							groups[i] = true
+						}
 					}
 				}
 			case p.rhs[it.dot] == int(tok):
@@ -328,19 +408,13 @@ func recognize(rule string, types []lexer.TokenType) (matched, dead int) {
 func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 	out := types
 	for i := len(types) - 3; i >= 1; i-- {
-		if types[i] != lexer.MUL || types[i+1] != lexer.LPAREN || !isIdentifierToken(types[i-1]) {
+		if types[i] != lexer.MUL || types[i+1] != lexer.LPAREN || !starAfterName(types, i) {
 			continue
-		}
-		if i >= 2 {
-			switch types[i-2] {
-			case lexer.DOLLAR, lexer.MOD, lexer.DOTMOD, lexer.CARET, lexer.TILDE, lexer.AT:
-				continue // the name is a variable's, a constant's or a script's
-			}
 		}
 		// how far each reading gets, as the index of the first token it
 		// cannot take
 		end := len(out)
-		callDone, callDead := recognize("starAsCall", out[i:])
+		callDone, callDead := recognize("starAsCall", out[i:], nil)
 		star := callDone >= 0
 		if !star {
 			if callDead >= 0 {
@@ -348,7 +422,7 @@ func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 			} else {
 				callDead = end
 			}
-			plainDone, plainDead := recognize("starAsProduct", out[i:])
+			plainDone, plainDead := recognize("starAsProduct", out[i:], nil)
 			switch {
 			case plainDone >= 0:
 				plainDead = end // read to the closing parenthesis: anything may follow
@@ -362,7 +436,7 @@ func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 				star = true
 			case plainDead > callDead && isLiteralToken(types[i-1]):
 				// the conflict of literal and identifier: the real context decides
-				_, trulyDead := recognize("scriptFile", out)
+				_, trulyDead := recognize("scriptFile", out, nil)
 				star = trulyDead >= 0 && trulyDead < callDead
 			}
 		}

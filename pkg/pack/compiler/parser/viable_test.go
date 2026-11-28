@@ -44,6 +44,14 @@ func TestFirstNonViable(t *testing.T) {
 		{"[proc,t]\nswitch_npc () {\n    case default :\n}\n", 2, 15},
 		// a def_ keyword without `$` is an identifier expression
 		{"[proc,t]\ndef_dbrow ;$v13 = null;\n", 0, 0},
+		// a `*` after a name nothing multiplies: the `*` — unless a
+		// parenthesized condition is still being read with both readings
+		{"[proc,t]\nif (foo*bar = 1) {\n}\n", 2, 8},
+		{"[proc,t]\nif ((foo*bar) = 1) {\n}\n", 2, 10},
+		{"[proc,t]\nif ((1 = foo*bar)) {\n}\n", 2, 13},
+		{"[proc,t]\nfoo*(1);\n", 2, 4},
+		{"[proc,t]\nmes(tostring(null*(1)));\n", 2, 22},
+		{"[proc,t]\nfoo*(1)(2);\n", 0, 0},
 		// the end of the file is on the line after its last line end
 		{"[proc,t]\n%if3 = 13;@\n\n", 4, 1},
 		{"[proc,t]\nnpc_setmode(opnpc3)\n", 3, 1},
