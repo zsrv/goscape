@@ -50,7 +50,7 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 	if self != nil {
 		s.Pointers |= PtrActivePlayer
 		if protect {
-			s.Pointers |= PtrProtectedActivePlayer
+			s.GrantProtected(false)
 		}
 	}
 

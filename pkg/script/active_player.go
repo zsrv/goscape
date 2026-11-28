@@ -70,6 +70,9 @@ func (s *ScriptState) activePlayer2() ActivePlayer {
 // restored TS activePlayer2 getter).
 func requireActivePlayer2(s *ScriptState, op string) error {
 	if s.Pointers&PtrActivePlayer2 == 0 || s.Self2 == nil {
+		if s.Self2 != nil {
+			guardRefusals.Add(1)
+		}
 		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer2)
 	}
 	return nil

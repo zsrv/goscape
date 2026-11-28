@@ -209,6 +209,7 @@ func handleDbFindNext(s *ScriptState) error {
 	// run time; TS has no such test (a table selected by DB_FIND_WITH_COUNT,
 	// which does not set find_db, satisfies it).
 	if s.Pointers&PtrFindDb == 0 {
+		guardRefusals.Add(1)
 		return fmt.Errorf("DB_FINDNEXT: find_db pointer not set")
 	}
 	if s.DbRow+1 >= len(s.DbRowQuery) {
@@ -310,6 +311,7 @@ func handleDbFindWithCount(s *ScriptState) error {
 // Resets DbRow to -1; pushes count if withCount. Mirrors TS DbOps.ts:42-63.
 func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) error {
 	if requiresPointer && s.Pointers&PtrFindDb == 0 {
+		guardRefusals.Add(1)
 		return fmt.Errorf("%s: find_db pointer not set", op)
 	}
 	// DB_FIND_REFINE_WITH_COUNT intentionally omits the require (TS asymmetry — see preamble).

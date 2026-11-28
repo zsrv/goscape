@@ -55,8 +55,7 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 
 	if slices.Contains(p.resumeButtons, comId) {
 		if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
-			p.activeScript.Execution = script.Running
-			s.resumeOrFinish(p.activeScript, p)
+			s.resumeSuspended(p)
 		}
 		return true, nil
 	}

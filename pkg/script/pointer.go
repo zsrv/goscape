@@ -1,5 +1,7 @@
 package script
 
+import "sync/atomic"
+
 // Pointer is a bitmask of active-entity slot flags. Handlers assert the required
 // pointer is set before accessing the corresponding active entity.
 type Pointer uint32
@@ -36,7 +38,49 @@ const (
 	// PtrFindDb is goscape-only (no TS enum slot). S7g: DB_FIND* /
 	// DB_LISTALL* set it; DB_FINDNEXT / DB_FIND_REFINE require it.
 	PtrFindDb Pointer = 1 << 10
+
+	// PtrGuardProtected and PtrGuardProtected2 are goscape-only (no TS
+	// slot): what the run-time guard of DEVIATION SYNC289-D5
+	// (requireProtectedActivePlayer) accepts besides the protected bit
+	// itself. GrantProtected sets one together with the protected bit, and
+	// nothing clears it for the rest of the script state's life.
+	//
+	// The guard has no counterpart in Engine-TS at this pin, where a
+	// command's pointer requirements are the compiler's business alone; it
+	// must therefore never refuse what the compiler accepted. For the
+	// compiler a script holds p_active_player from the moment its trigger or
+	// a successful p_finduid grants it until NPC_DELAY / NPC_ARRIVEDELAY /
+	// FINDUID "corrupt" it — in particular across p_delay, p_pausebutton,
+	// p_countdialog and world_delay. The protected BIT does not live that
+	// long: an NPC-run script loses it when it ends or suspends (TS
+	// Npc.executeScript's tail, mirrored in modules/world resumeOrFinishNpc). The
+	// reference content relies on the compiler's view in 55 places — an NPC's
+	// script that takes a player with p_finduid, suspends on the player and
+	// goes on with protected commands ([ai_timer,nora_t_hagg]: "Stop!
+	// Thief!", p_delay(1), the curse, p_delay(3), p_teleport) — and goscape,
+	// testing the bit, aborted each of them at the first protected command
+	// after the suspension ("P_DELAY: script not protected"); Engine-TS runs
+	// them (RUN: tools/serverdiff scenario `witch`). The guard bit is a
+	// superset of the compiler's p_active_player, so no accepted script is
+	// refused; TestPointerFlow_ReferenceContent walks every script of the
+	// reference pack to check it.
+	//
+	// What Engine-TS itself tests at run time — a protected varp or inv, the
+	// p_finduid short cut — still reads the protected bit, not this one.
+	PtrGuardProtected  Pointer = 1 << 11
+	PtrGuardProtected2 Pointer = 1 << 12
 )
+
+// GrantProtected gives the script protected access to its primary active
+// player (secondary == false: TS pointerAdd(ProtectedActivePlayer)) or its
+// secondary one, and records the grant for the run-time guard.
+func (s *ScriptState) GrantProtected(secondary bool) {
+	if secondary {
+		s.Pointers |= PtrProtectedActivePlayer2 | PtrGuardProtected2
+		return
+	}
+	s.Pointers |= PtrProtectedActivePlayer | PtrGuardProtected
+}
 
 // NAI-11 aliases for the reserved *2 slot flags, named after TS's
 // runNpcScript semantics.
@@ -45,3 +89,18 @@ const (
 	// runNpcScript target type-dispatch for NPC→NPC AI targets.
 	PtrOtherActiveNpc = PtrActiveNpc2
 )
+
+// guardRefusals counts the times the run-time pointer guard (DEVIATION
+// SYNC289-D5) stopped a script at a point where Engine-TS tests nothing: a
+// protected command without protected access, an active-player command whose
+// player is bound but whose pointer is not, DB_FINDNEXT / DB_FIND_REFINE
+// without find_db. (A command whose entity is simply not there is not
+// counted: TS throws on that too, 'Attempt to access null active_player'.)
+//
+// On compiled content it must stay 0 — the compiler has checked every one of
+// these — so any other value is a script that goscape aborts and Engine-TS
+// runs. tools/serverdiff prints it after every scenario.
+var guardRefusals atomic.Uint64
+
+// GuardRefusals returns the count; see guardRefusals.
+func GuardRefusals() uint64 { return guardRefusals.Load() }

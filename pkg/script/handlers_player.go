@@ -64,6 +64,9 @@ func checkStatID(id int, op string) error {
 // HINT_PL reads it again. See active_player.go.
 func requireActivePlayer(s *ScriptState, op string) error {
 	if s.Pointers&s.activePlayerPointer() == 0 || s.activePlayer() == nil {
+		if s.activePlayer() != nil {
+			guardRefusals.Add(1)
+		}
 		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer)
 	}
 	return nil
@@ -102,11 +105,16 @@ func requireProtectedActivePlayer(s *ScriptState, op string) error {
 	// (PtrProtectedActivePlayer2, granted by `.p_finduid`), which is what
 	// pre-274 TS checkedHandler(ProtectedActivePlayer, ...) tested via
 	// `pointer[state.intOperand]`.
-	protected := PtrProtectedActivePlayer
+	//
+	// The guard accepts the protected bit or the record of its grant
+	// (PtrGuardProtected, which see): the bit is taken away where the
+	// compiler still counts on protected access.
+	protected := PtrProtectedActivePlayer | PtrGuardProtected
 	if s.intOperand() != 0 {
-		protected = PtrProtectedActivePlayer2
+		protected = PtrProtectedActivePlayer2 | PtrGuardProtected2
 	}
 	if s.Pointers&protected == 0 {
+		guardRefusals.Add(1)
 		return fmt.Errorf("%s: %w", op, ErrScriptNotProtected)
 	}
 	return nil
@@ -1392,11 +1400,12 @@ func handlePFindUID(s *ScriptState) error {
 
 	if operand == 0 {
 		s.Self = target
-		s.Pointers |= PtrActivePlayer | PtrProtectedActivePlayer
+		s.Pointers |= PtrActivePlayer
 	} else {
 		s.Self2 = target
-		s.Pointers |= PtrActivePlayer2 | PtrProtectedActivePlayer2
+		s.Pointers |= PtrActivePlayer2
 	}
+	s.GrantProtected(operand != 0)
 	s.PushInt(1)
 	return nil
 }
