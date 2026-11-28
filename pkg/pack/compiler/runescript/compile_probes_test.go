@@ -284,3 +284,18 @@ func TestProbe_ParenthesisAfterHeader(t *testing.T) {
 	}
 	checkProbes(t, cases, []string{"[command,mes](string $text)", "[command,tostring](int $n)(string)"}, probeSymbols())
 }
+
+// TestProbe_NoWarningForAnUnusedValue: the jar has no "Value is discarded."
+// warning — its TypeChecking.visitExpressionStatement only visits the
+// expression — so a source the jar rejects for another reason prints that
+// reason alone. goscape printed the warning of the later TypeScript compilers
+// beside it. Vectors n-hdr-44, o-disc-00 … o-disc-07.
+func TestProbe_NoWarningForAnUnusedValue(t *testing.T) {
+	const mismatch = "3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected."
+	var cases []probeCase
+	for _, st := range []string{"5;", "(5);", `"a";`, "$i;", "coins;", "calc(1 + 1);", "~foo(1);", "null;"} {
+		cases = append(cases, probeCase{"[proc,t](int $i)\n" + st + "\ndef_int $x = \"a\";\n\n[proc,foo](int $x)(int)\nreturn($x);\n", []string{mismatch}})
+	}
+	cases = append(cases, probeCase{"[proc,t](int $i)(foo)(1);\n", []string{"1:18: ERROR: 'foo' is not a valid type."}})
+	checkProbes(t, cases, nil, probeSymbols())
+}
