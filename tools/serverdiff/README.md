@@ -217,6 +217,7 @@ that tick), and goscape with it:
 | `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it. The player — and the rat, turning on a player that stands on it — steps off in a random cardinal direction drawn inside the path finder wasm, whose generator the harness keys (12 such steps with the default seed) |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc — an op with no route, which ends the player's turn in World.processClientsIn before its input tracking: the tracking window due around tick 200 opens when the clicking stops |
 
+| `witch` | an NPC's script that takes a player with `p_finduid` and suspends on that player: the witch of Witch's House catches the player in her garden — "Stop! Thief!", `p_delay(1)`, the curse, `p_delay(3)`, and the player is thrown out |
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and
 by the ANTICHEAT_OPLOGIC packet the client attaches to it, and between clicks
