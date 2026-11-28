@@ -370,3 +370,67 @@ func TestProbe_IntegerTooLong(t *testing.T) {
 		{"[proc,t]\nfoo(;\nmes(" + big + ");\n", []string{"2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', …}"}},
 	}, []string{"[command,mes](string $text)"}, probeSymbols())
 }
+
+// TestProbe_ColumnsCountCharacters: a column in a diagnostic of the jar
+// counts characters (code points; ANTLR lexes a CodePointCharStream), not
+// bytes: after "é" (2 bytes), "€" (3) or "😀" (4) the next token is one
+// column on, a tab is one column, a combining mark one more, and a character
+// no token rule matches is reported once. goscape counted bytes. Vectors
+// n-str-col1 … -col3, n-str-03, -04, o-col-00 … o-col-12.
+func TestProbe_ColumnsCountCharacters(t *testing.T) {
+	foo := func(col string) []string {
+		return []string{col + ": ERROR: 'foo' cannot be resolved to a command."}
+	}
+	var cases []probeCase
+	for _, tc := range []struct {
+		body string
+		want []string
+	}{
+		{`mes("é");foo(1);`, foo("2:10")},
+		{`mes("€");foo(1);`, foo("2:10")},
+		{`mes("😀");foo(1);`, foo("2:10")},
+		{"\tmes(\"é\");\tfoo(1);", foo("2:12")},
+		{"mes(\"é\");foo(1);", foo("2:11")},
+		{`/* é😀 */ foo(1);`, foo("2:10")},
+		{"/* é\n é😀 */ foo(1);", foo("3:8")},
+		{`mes("é"); def_int $i = "x";`, []string{"2:24: ERROR: Type mismatch: 'string' was given but 'int' was expected."}},
+		{`mes("é<tostring(foo)>");`, []string{"2:17: ERROR: 'foo' could not be resolved to a symbol."}},
+		{`mes("😀<$nosuch>😀<$nosuch>");`, []string{
+			"2:8: ERROR: '$nosuch' cannot be resolved to a local variable.",
+			"2:18: ERROR: '$nosuch' cannot be resolved to a local variable.",
+		}},
+		{`mes("a"); 😀 foo(1);`, []string{"2:11: SYNTAX_ERROR: token recognition error at: '😀'"}},
+		{`mes("é") é;`, []string{"2:10: SYNTAX_ERROR: token recognition error at: 'é'"}},
+		{`mes("é);`, []string{"2:9: SYNTAX_ERROR: token recognition error at: '\\n'"}},
+	} {
+		cases = append(cases, probeCase{"[proc,t]\n" + tc.body + "\n", tc.want})
+	}
+	checkProbes(t, cases, []string{"[command,mes](string $text)", "[command,tostring](int $n)(string)"}, probeSymbols())
+}
+
+// TestProbe_CharLiteralOutsideASCII: a char literal holds one character of
+// however many bytes — `'é'`, `'€'` and U+FFFF compile in the jar — and one
+// outside the BMP, which is two UTF-16 units, ends the compile in the
+// IllegalStateException of the jar's tree builder; beside a syntax error of
+// the parser nothing is thrown (see TestProbe_IntegerTooLong). goscape read a
+// char literal's character as one byte: three syntax errors. Vectors
+// n-chr-02, -03, o-chr-00, -06, -09, -10, o-chr-mes, o-chr-two, o-prec-0, -6
+// (and o-chr-case in the fixture: a switch over char with such keys ends in
+// the writer's throw, as an ASCII key does).
+func TestProbe_CharLiteralOutsideASCII(t *testing.T) {
+	thrown := func(c string) []string {
+		return []string{"throw: java.lang.IllegalStateException: invalid character literal: text='" + c + "', cleaned=" + c}
+	}
+	checkProbes(t, []probeCase{
+		{"[proc,t]\ndef_char $c = 'é';\n", nil},
+		{"[proc,t]\ndef_char $c = '€';\n", nil},
+		{"[proc,t]\ndef_char $c = '￿';\n", nil},
+		{"[proc,t]\ndef_char $c = '😀';\n", thrown("😀")},
+		{"[proc,t]\ndef_char $c = '\U00010000';\n", thrown("\U00010000")},
+		{"[proc,t]\nmes('😀');\n", thrown("😀")},
+		{"[proc,t]\ndef_char $c = 'é';\ndef_char $d = '😀';\ndef_int $x = \"a\";\n", thrown("😀")},
+		{"[proc,t]\ndef_char $c = 'é'é;\n", []string{"2:18: SYNTAX_ERROR: token recognition error at: 'é'"}},
+		{"[proc,t]\ndef_char $c = '😀';\nfoo(;\n", []string{"3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', …}"}},
+		{"[proc,t]\ndef_char $c = '😀';\n\n[proc,u]\nfoo(;\n", []string{"5:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', …}"}},
+	}, []string{"[command,mes](string $text)"}, probeSymbols())
+}
