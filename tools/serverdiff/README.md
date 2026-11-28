@@ -87,6 +87,11 @@ connection A: TICKS identical
   draws) left in. A difference only here is a packet on a different tick, or
   the two servers drawing a different number of random numbers in a tick.
 
+A scenario that could not go on (an npc it needs is not in view, an item is
+not where it expects) panics in the driver, on both servers at the same
+place: the transcripts are then identical and short. `all.sh` prints
+`SCENARIO DID NOT FINISH` for such a run; with `both.sh`, look for `# PANIC`.
+
 Left out of the TICKS pass (they are in the STREAM pass):
 
 - `UPDATE_FRIENDLIST`, `UPDATE_IGNORELIST`, `MESSAGE_PRIVATE`. Engine-TS
@@ -211,9 +216,9 @@ that tick), and goscape with it:
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
 | `anticheat` | the ANTICHEAT_OPLOGIC packets a client attaches to clicks: an "aged" client (every counter past its threshold) eats, rubs an amulet, attacks a player, uses the fourth and fifth options of a loc and an npc, deposits X and withdraws All at the bank, trades with a shopkeeper and buys 10, leans on the Duel Arena's wall; a fresh client next to it eats and leans (the two packets a fresh client sends at once) |
-| `minimap` | MOVE_MINIMAPCLICK with the client's route and 14-byte trailer: through the castle gate, a second click mid-walk (running), with the bank open, onto a tile that cannot be reached (routed to the nearest), onto the player's own tile (nothing is sent), towards a closed room |
+| `minimap` | MOVE_MINIMAPCLICK with the client's route and 14-byte trailer: through the castle gate, a second click mid-walk (running), with the bank open, onto a tile that cannot be reached (routed to the nearest), onto the player's own tile (nothing is sent), towards a closed room, and with the camera turned by each quarter |
 | `respawn-long` | the Weaponsmaster (respawnrate 700) is killed and awaited; over the 860 ticks the server runs two input-tracking windows — one with the mouse moving (EVENT_TRACKING reports as the buffer fills, the last on FINISH_TRACKING), one with the user gone (no report; IDLE_TIMER every 500 cycles) |
-| `items` | wield and remove, drag to another slot (INV_BUTTOND), eat, item on player / npc / item / ground obj (OPPLAYERU, OPNPCU, OPHELDU, OPOBJU — two fires lit), every ground-obj option |
+| `items` | wield and remove, drag to another slot (INV_BUTTOND), eat, item on player / npc / item / ground obj (OPPLAYERU, OPNPCU, OPHELDU, OPOBJU — two fires lit), a spell on a player (OPPLAYERT), every ground-obj option |
 | `locs` | bucket on the fountain (OPLOCU), a door opened and walked through, a ladder up and down (a change of level), a tree chopped |
 | `magic` | alchemy on a held item (OPHELDT), telekinetic grab (OPOBJT), a combat spell on a rat until it dies (OPNPCT), the Varrock teleport (a scene rebuild) |
 | `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap) |
@@ -264,13 +269,14 @@ differs with every seed in the same way.
   option — the packets an aged client would frame, on targets a real menu
   would not offer: the content at this pin has no fifth npc option outside a
   quest pet and no fourth loc option within reach.
-- A minimap click is sent as the client sends it with the camera facing north
-  and its anticheat rotation and zoom (`macroMinimapAngle`,
-  `macroMinimapZoom`) at zero.
+- A minimap click is sent as the client sends it with the camera at one of
+  the four quarter turns and its anticheat rotation and zoom
+  (`macroMinimapAngle`, `macroMinimapZoom`) at zero. The server reads none of
+  those 14 bytes.
 - Not played by any scenario, though a real client does them routinely:
-  OPLOC2, OPHELD3, OPNPC4, OPOBJ1/2/4/5 with a script behind them; OPLOCT,
-  OPPLAYERT and OPPLAYER1 (no content for them outside minigames and the
-  wilderness); a level-up, a quest's dialogue tree beyond Hans, the shop's
+  OPLOC2, OPHELD3, OPNPC4, OPOBJ1/2/4/5 with a script behind them; OPLOCT
+  and OPPLAYER1 (no content for them outside minigames and the wilderness);
+  two clients under input tracking at once; a level-up, a quest's dialogue tree beyond Hans, the shop's
   and bank's remaining buttons, music, a duel, the wilderness (pvp combat,
   skulls), a system-update countdown, a ranged attack, and a non-debug world
   — where an input-tracking window with no report logs the player out

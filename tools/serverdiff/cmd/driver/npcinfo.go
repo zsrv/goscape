@@ -174,6 +174,21 @@ func (s *session) npcOfType(typeName string) seenNpc {
 	return best
 }
 
+// nearestNpc returns the npc in view that is nearest to the viewer now,
+// whatever it is.
+func (s *session) nearestNpc() seenNpc {
+	best, bestDist := seenNpc{nid: -1}, 1<<30
+	for _, n := range s.npcs {
+		if d := max(abs(n.x-s.px), abs(n.z-s.pz)); d < bestDist {
+			best, bestDist = n, d
+		}
+	}
+	if best.nid < 0 {
+		panic("no npc in view of " + s.name)
+	}
+	return best
+}
+
 // npc returns the tracked state of nid.
 func (s *session) npc(nid int) (seenNpc, bool) {
 	for _, n := range s.npcs {

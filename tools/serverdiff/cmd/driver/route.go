@@ -159,6 +159,13 @@ func (s *session) reachableNpcOfType(typeName string) seenNpc {
 // up. Returns false when the client would send nothing (no route at all, or
 // the player already stands on the tile).
 func (s *session) clickMinimap(x, z int, run bool) bool {
+	return s.clickMinimapTurned(x, z, run, 0)
+}
+
+// clickMinimapTurned is clickMinimap with the camera turned a quarter, a half
+// or three quarters of a circle (yaw 512, 1024, 1536 of 2048): the same tile
+// is then under another pixel of the minimap, and the trailer says so.
+func (s *session) clickMinimapTurned(x, z int, run bool, yaw int) bool {
 	dx, dz := x-s.px, z-s.pz
 	if abs(dx) > 17 || abs(dz) > 17 {
 		panic("clickMinimap: the tile is off the minimap")
@@ -167,7 +174,7 @@ func (s *session) clickMinimap(x, z int, run bool) bool {
 	if len(r.Waypoints) == 0 {
 		return false
 	}
-	trailer := minimapTrailer(dx, dz, (s.px-s.baseX)*128+64, (s.pz-s.baseZ)*128+64, r.Alternative)
+	trailer := minimapTrailer(dx, dz, (s.px-s.baseX)*128+64, (s.pz-s.baseZ)*128+64, r.Alternative, yaw)
 	s.send("MOVE_MINIMAPCLICK", append(routePacket(run, r), trailer...))
 	return true
 }
@@ -176,16 +183,39 @@ func (s *session) clickMinimap(x, z int, run bool) bool {
 // p1(y) — the click, in pixels from the minimap's centre —, p2(orbitCameraYaw),
 // p1(57), p1(macroMinimapAngle), p1(macroMinimapZoom), p1(89),
 // p2(localPlayer.x), p2(localPlayer.z) — fine scene coordinates —,
-// p1(tryMoveNearest), p1(63). The driver's camera faces north with no
-// anticheat rotation or zoom, where a tile is four pixels and north is up.
-func minimapTrailer(dx, dz, fineX, fineZ int, nearest bool) []byte {
+// p1(tryMoveNearest), p1(63).
+//
+// The client turns the click into a tile with
+//
+//	relX = x*cos + y*sin >> 11;  relY = y*cos - x*sin >> 11
+//	tileX = localPlayer.x + relX >> 7;  tileZ = localPlayer.z - relY >> 7
+//
+// where sin and cos are those of the yaw scaled by 256 + macroMinimapZoom: a
+// tile is four pixels, and with yaw 0 north is up. The driver's minimap has
+// no anticheat rotation or zoom, and its camera is turned by quarters only,
+// for which the inverse is exact: the player stands in the middle of its
+// tile, so a click a whole number of tiles away is the middle of that tile.
+func minimapTrailer(dx, dz, fineX, fineZ int, nearest bool, yaw int) []byte {
 	n := byte(0)
 	if nearest {
 		n = 1
 	}
+	var x, y int
+	switch yaw {
+	case 0: // sin 0, cos 1: relX = 32x, relY = 32y
+		x, y = dx*4, -dz*4
+	case 512: // sin 1, cos 0: relX = 32y, relY = -32x
+		x, y = dz*4, dx*4
+	case 1024: // sin 0, cos -1: relX = -32x, relY = -32y
+		x, y = -dx*4, dz*4
+	case 1536: // sin -1, cos 0: relX = -32y, relY = 32x
+		x, y = -dz*4, -dx*4
+	default:
+		panic("minimapTrailer: the camera turns by quarters only")
+	}
 	return cat(
-		[]byte{byte(dx*4 + 2), byte(-dz*4 - 2)},
-		p2(0),
+		[]byte{byte(x), byte(y)},
+		p2(yaw),
 		[]byte{57, 0, 0, 89},
 		p2(fineX), p2(fineZ),
 		[]byte{n, 63},
@@ -309,4 +339,14 @@ func (s *session) castOnObj(x, z int, obj, spell string) {
 		s.send("MOVE_OPCLICK", routePacket(false, r))
 	}
 	s.send("OPOBJT", cat(p2(x), p2(z), p2(s.h.names.id("obj", obj)), p2(s.h.names.id("interface", spell))))
+}
+
+// castOnPlayer is a spell cast on a player standing at (x, z): the route,
+// then OPPLAYERT (OpPlayerTDecoder: g2 slot, g2 spell component).
+func (s *session) castOnPlayer(pid, x, z int, spell string) {
+	r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(s.level, s.px, s.pz, x, z, 1, 1, 1)
+	if len(r.Waypoints) > 0 {
+		s.send("MOVE_OPCLICK", routePacket(false, r))
+	}
+	s.send("OPPLAYERT", cat(p2(pid), p2(s.h.names.id("interface", spell))))
 }
