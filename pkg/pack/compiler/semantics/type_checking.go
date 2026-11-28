@@ -404,12 +404,18 @@ func (tc *TypeChecker) checkTypeMatchAny(n ast.Node, expected []typ.Type, actual
 	return false
 }
 
-// flattenTuple returns the children of a TupleType, or a single-element slice
-// for any other type. Delegates to typ.TupleToList which handles MetaUnit and
-// MetaNothing as empty lists. Mirrors TS TupleType-flattenning inside
-// checkTypeMatch.
+// flattenTuple returns the children of a TupleType, or the type itself as
+// the one element for any other type — `unit` and `nothing` included: TS
+// checkTypeMatch flattens with `t instanceof TupleType ? t.children : [t]`,
+// so `unit` against `unit` is one type against one, and an error-typed value
+// where `unit` is expected matches (the error type matches anything) instead
+// of being a length mismatch. goscape used typ.TupleToList, which makes
+// `unit` and `nothing` empty lists.
 func flattenTuple(t typ.Type) []typ.Type {
-	return typ.TupleToList(t)
+	if tup, ok := t.(*typ.TupleType); ok {
+		return tup.Children
+	}
+	return []typ.Type{t}
 }
 
 // typeHintExpressionList visits each expression with a type hint drawn from
