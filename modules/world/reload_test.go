@@ -2,6 +2,7 @@ package world
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -261,6 +262,68 @@ func TestReload_ScriptCount_NodeDebug_FailureBroadcast_PartialCache(t *testing.T
 	last := captured[len(captured)-1]
 	if last != "There was an issue while reloading scripts." {
 		t.Errorf("broadcast: got %q, want failure message", last)
+	}
+}
+
+// A ::reload onto a pack in which ONE script does not decode loads none of
+// it: ScriptProvider.parse catches the throw, returns -1 and leaves the
+// tables it had (ScriptProvider.ts:79-88 @3c16994c), and World.reload says
+// "There was an issue while reloading scripts." (World.ts:297-309). goscape
+// used to skip the script, load the other 8,000 and announce "Loaded N
+// scripts.".
+//
+// RUN at the pin, both servers STARTED on such a pack (the 1001st script's
+// trailer length set to 0xffff): the reference prints "Failed to load script
+// 1000, something may have been partially written" and runs with no scripts
+// at all; `login-new`, `relog` and `walk` are then byte-identical on both.
+func TestReload_OneDamagedScript_FailsTheLoadAndKeepsTheOldScripts(t *testing.T) {
+	ref := ref245CacheDir(t)
+	s := newTestServerWithCachePath(t, ref)
+	var captured []string
+	s.broadcastMesFunc = func(msg string) { captured = append(captured, msg) }
+	if err := s.Reload(true); err != nil {
+		t.Fatalf("Reload of the reference pack: %v", err)
+	}
+	loaded := s.scriptProvider.Count()
+	if loaded == 0 {
+		t.Fatal("the reference pack loaded no scripts")
+	}
+	login := s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1)
+	if login == nil {
+		t.Fatal("the reference pack has no [login] script")
+	}
+
+	// the same cache with the trailer length of script 1000 overwritten
+	damaged := copyCacheExcept(t, ref)
+	datPath := filepath.Join(damaged, "server", "script.dat")
+	dat, err := os.ReadFile(datPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx, err := os.ReadFile(filepath.Join(damaged, "server", "script.idx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := 8
+	for id := range 1001 {
+		end += int(binary.BigEndian.Uint32(idx[4+4*id:]))
+	}
+	dat[end-2], dat[end-1] = 0xFF, 0xFF
+	if err := os.WriteFile(datPath, dat, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s.cfg.CachePath = damaged
+	captured = nil
+	_ = s.Reload(true)
+	if len(captured) == 0 || captured[len(captured)-1] != "There was an issue while reloading scripts." {
+		t.Errorf("broadcast after reloading a pack with a damaged script: %q", captured)
+	}
+	if got := s.scriptProvider.Count(); got != loaded {
+		t.Errorf("%d scripts held after the failed reload, want the %d of the last good load", got, loaded)
+	}
+	if s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1) != login {
+		t.Error("the [login] script is not the one of the last good load")
 	}
 }
 
