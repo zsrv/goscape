@@ -3,6 +3,8 @@
 ^right = 1
 ^true = 1
 ^false = 0
+^black_rgb = 0x0
+^darkred_rgb = 0x800000
 ^trail_sextant_frame_max = 14
 ^attack = 1
 ^ranged = 3

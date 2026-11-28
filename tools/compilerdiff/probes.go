@@ -55,6 +55,15 @@ func probes() []vectors.Vector {
 	add("ptr-12", "[opheldu,coins]\n~f;\ndef_obj $o = last_useitem;\n\n[proc,f]\np_delay(0);\n")
 	add("ptr-13", "[opnpc1,hans]\nnpc_huntall(coord, 5, 0);\np_delay(0);\nif (npc_huntnext = true) {\n    npc_say(\"a\");\n}\n")
 
+	// which triggers take a global (`_`) or a category (`_name`) subject:
+	// the component triggers take neither
+	for i, trig := range []string{"if_button", "inv_button1", "if_button1", "inv_button2", "if_button2", "inv_button3", "if_button3", "inv_button4",
+		"if_button4", "inv_button5", "if_button5", "inv_buttond", "if_buttond", "opheldt", "opnpct", "if_close", "opnpc1", "opheld1", "oploc1",
+		"opobj1", "advancestat", "zone", "mapzone", "login", "queue", "ai_queue1", "walktrigger", "opplayer1", "tutorial", "proc"} {
+		add(fmt.Sprintf("subj-%02d", 2*i), "["+trig+",_]\nmes(\"a\");\n")
+		add(fmt.Sprintf("subj-%02d", 2*i+1), "["+trig+",_weapon_slash]\nmes(\"a\");\n")
+	}
+
 	_ = group
 	_ = foo
 	return vs

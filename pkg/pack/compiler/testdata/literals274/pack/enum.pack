@@ -1,13 +1,17 @@
 0=cocktail_guide_title
+3=cocktail_guide_text_right
 4=cook_book_title
 5=cook_book_model
 6=cook_book_text_left
 7=cook_book_text_right
 8=cocoon_coords
+10=mage_arena_stages
 14=worn_hands
 36=general_macro_events
 54=sextant_seq_enum
 62=stats
 71=phrin_shade_keys_low
+92=fishing_movement_fishing_platform_enum
+107=fishing_movement_0_33_51_enum
 114=potion_1strength
 128=potion_1agility

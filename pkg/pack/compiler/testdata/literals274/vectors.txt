@@ -57821,3 +57821,421 @@ def_idkit $v4 = null;
 [queue,queue_1](mesanim $p2)
 === reject tree
 19:1: ERROR: Attempt to access uninitialized pointer [ 'p_active_player' ].
+### r-subj-00
+[if_button,_]
+mes("a");
+=== reject
+1:12: ERROR: Trigger 'if_button' does not allow global subjects.
+### r-subj-01
+[if_button,_weapon_slash]
+mes("a");
+=== reject
+1:12: ERROR: Trigger 'if_button' does not allow category subjects.
+### r-subj-02
+[inv_button1,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button1' does not allow global subjects.
+### r-subj-03
+[inv_button1,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button1' does not allow category subjects.
+### r-subj-04
+[if_button1,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button1' does not allow global subjects.
+### r-subj-05
+[if_button1,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button1' does not allow category subjects.
+### r-subj-06
+[inv_button2,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button2' does not allow global subjects.
+### r-subj-07
+[inv_button2,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button2' does not allow category subjects.
+### r-subj-08
+[if_button2,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button2' does not allow global subjects.
+### r-subj-09
+[if_button2,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button2' does not allow category subjects.
+### r-subj-10
+[inv_button3,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button3' does not allow global subjects.
+### r-subj-11
+[inv_button3,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button3' does not allow category subjects.
+### r-subj-12
+[if_button3,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button3' does not allow global subjects.
+### r-subj-13
+[if_button3,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button3' does not allow category subjects.
+### r-subj-14
+[inv_button4,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button4' does not allow global subjects.
+### r-subj-15
+[inv_button4,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button4' does not allow category subjects.
+### r-subj-16
+[if_button4,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button4' does not allow global subjects.
+### r-subj-17
+[if_button4,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button4' does not allow category subjects.
+### r-subj-18
+[inv_button5,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button5' does not allow global subjects.
+### r-subj-19
+[inv_button5,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_button5' does not allow category subjects.
+### r-subj-20
+[if_button5,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button5' does not allow global subjects.
+### r-subj-21
+[if_button5,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_button5' does not allow category subjects.
+### r-subj-22
+[inv_buttond,_]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_buttond' does not allow global subjects.
+### r-subj-23
+[inv_buttond,_weapon_slash]
+mes("a");
+=== reject
+1:14: ERROR: Trigger 'inv_buttond' does not allow category subjects.
+### r-subj-24
+[if_buttond,_]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_buttond' does not allow global subjects.
+### r-subj-25
+[if_buttond,_weapon_slash]
+mes("a");
+=== reject
+1:13: ERROR: Trigger 'if_buttond' does not allow category subjects.
+### r-subj-26
+[opheldt,_]
+mes("a");
+=== reject
+1:10: ERROR: Trigger 'opheldt' does not allow global subjects.
+### r-subj-27
+[opheldt,_weapon_slash]
+mes("a");
+=== reject
+1:10: ERROR: Trigger 'opheldt' does not allow category subjects.
+### r-subj-28
+[opnpct,_]
+mes("a");
+=== reject
+1:9: ERROR: Trigger 'opnpct' does not allow global subjects.
+### r-subj-29
+[opnpct,_weapon_slash]
+mes("a");
+=== reject
+1:9: ERROR: Trigger 'opnpct' does not allow category subjects.
+### r-subj-30
+[if_close,_]
+mes("a");
+=== accept
+SCRIPT 0 [if_close,_] key=148 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-31
+[if_close,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [if_close,_weapon_slash] key=175508 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-32
+[opnpc1,_]
+mes("a");
+=== accept
+SCRIPT 0 [opnpc1,_] key=10 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-33
+[opnpc1,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [opnpc1,_weapon_slash] key=175370 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-34
+[opheld1,_]
+mes("a");
+=== accept
+SCRIPT 0 [opheld1,_] key=140 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-35
+[opheld1,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [opheld1,_weapon_slash] key=175500 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-36
+[oploc1,_]
+mes("a");
+=== accept
+SCRIPT 0 [oploc1,_] key=66 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-37
+[oploc1,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [oploc1,_weapon_slash] key=175426 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-38
+[opobj1,_]
+mes("a");
+=== accept
+SCRIPT 0 [opobj1,_] key=38 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-39
+[opobj1,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [opobj1,_weapon_slash] key=175398 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-40
+[advancestat,_]
+mes("a");
+=== accept
+SCRIPT 0 [advancestat,_] key=160 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-41
+[advancestat,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [advancestat,_weapon_slash] key=175520 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-42
+[zone,_]
+mes("a");
+=== accept
+SCRIPT 0 [zone,_] key=163 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-43
+[zone,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [zone,_weapon_slash] key=175523 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-44
+[mapzone,_]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,_] key=161 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-45
+[mapzone,_weapon_slash]
+mes("a");
+=== accept tree
+SCRIPT 0 [mapzone,_weapon_slash] key=175521 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-46
+[login,_]
+mes("a");
+=== accept
+SCRIPT 0 [login,_] key=157 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-47
+[login,_weapon_slash]
+mes("a");
+=== reject
+1:8: ERROR: Trigger 'login' only allows global subjects.
+### r-subj-48
+[queue,_]
+mes("a");
+=== accept
+SCRIPT 0 [queue,_] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-49
+[queue,_weapon_slash]
+mes("a");
+=== accept
+SCRIPT 0 [queue,_weapon_slash] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-50
+[ai_queue1,_]
+mes("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-subj-51
+[ai_queue1,_weapon_slash]
+mes("a");
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-subj-52
+[walktrigger,_]
+mes("a");
+=== accept
+SCRIPT 0 [walktrigger,_] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-53
+[walktrigger,_weapon_slash]
+mes("a");
+=== accept
+SCRIPT 0 [walktrigger,_weapon_slash] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-54
+[opplayer1,_]
+mes("a");
+=== accept
+SCRIPT 0 [opplayer1,_] key=94 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-55
+[opplayer1,_weapon_slash]
+mes("a");
+=== reject
+1:12: ERROR: Trigger 'opplayer1' only allows global subjects.
+### r-subj-56
+[tutorial,_]
+mes("a");
+=== accept
+SCRIPT 0 [tutorial,_] key=159 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-57
+[tutorial,_weapon_slash]
+mes("a");
+=== reject
+1:11: ERROR: Trigger 'tutorial' only allows global subjects.
+### r-subj-58
+[proc,_]
+mes("a");
+=== accept
+SCRIPT 0 [proc,_] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-subj-59
+[proc,_weapon_slash]
+mes("a");
+=== accept
+SCRIPT 0 [proc,_weapon_slash] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### g1-00309
+[if_button2,_black_demon]
+=== reject
+1:13: ERROR: Trigger 'if_button2' does not allow category subjects.
+### h1-00385
+[inv_button5,_]
+if (null = null | hitpoints = defence | oc_wearpos(trail_slidingpuzzled14) ! 0x3087) {
+    def_interface $v6 = ^mybin;
+} else {
+    %sa_attack = 31;
+    while (calc(scale(0x24C8, 132, 110)) = %chompybird) {
+        def_string $v7 = "to do<0x42C5>";
+        def_obj $v8;
+    }
+}
+/* a block comment */
+{
+    def_coord $a9(%totemquest);
+}
+if (enum(npc, int, fishing_movement_0_33_51_enum, tanner) = 170 & 154 < 159) {
+    if (((man_torso_tatty = man_arms_longsleeves))) {
+        return;
+    } else if (183 <= 113 & %boardgames_draughts_moveagain = testbit(8, 51)) {
+        %gnome_crunchies_bits1 = 111;
+    } else if (struct_param(blue_dye, pyre_high) > calc(142 - 154 + 0x1888)) {
+        %troll_freed_eadgar = 106;
+        def_enum $v10 = fishing_movement_fishing_platform_enum;
+    }
+    %yommi_spot1 = uid();
+}
+def_player_uid $v11 = uid;
+%scorpius_given_symbol = %horrorsword;
+$v11 = uid();
+
+[walktrigger,walktrigger_4]
+while (lc_length((golrie_gate_waterfall_quest)) < 0b111001) {
+    def_obj$a5(inv_total(smithing_bronze4, viking_cloak_tangerine));
+    $a5(nc_size(newbie_account_instructor)) = bowl_unfired;
+}
+
+[softtimer,softtimer_1]
+def_int $v2 = %upass_rockswing_used;
+def_boolean $a3(db_find_with_count(db_findbyindex($v2), category));
+$a3(177) = false;
+return;
+=== reject tree
+1:14: ERROR: Trigger 'inv_button5' does not allow global subjects.
+2:5: ERROR: Cannot infer type of 'null' from context.
+3:25: ERROR: '11' could not be resolved to a symbol.
+38:57: ERROR: 'category' could not be resolved to a symbol.
+38:17: ERROR: Type mismatch: 'dbrow,error' was given but 'dbcolumn<any>,any' was expected.
+### w1-00668
+[walktrigger,walktrigger_3]
+def_string $v4 = name;
+.stat_drain(ranged, setbit_range_toint(32, 178, 180, 111), 85);
+return;
+
+[label,label_1](category $p2)
+split_init(("100% <img=1>to do "), %desert, inv_total(skill_guide_cooking_overall2, ^darkred_rgb), p11_full);
+if_setposition(skill_guide:text19, 93, lc_param(^mynull, orb_bit));
+
+[inv_button2,_ball_irongate]
+if (magic = 52 | 172 > 104 & trail_clue_hard_sextant010 = cert_1dosestatrestore & 97 <= 17) {
+    def_midi $v5;
+} else if (172 = calc(db_getfield(wizards_mind_bomb_effect, runecraft_table:type, 180))) {
+    projanim_pl(2_65_123_40_6, uid, sp_attackglow_blue, staffmodlevel(), gender, 180, 94, %desertrescue_map_mechanisms, 45);
+    .midi_jingle(tiptoe);
+} else if (enum(obj, midi, cocktail_guide_text_right, cert_emerald) = db_getfield(db_findbyindex(0x85D5), levelup:levelup_jingle, db_getfieldcount(musicregion_42_51, trapped_chest:loot))) {
+    switch_component (regicide_still:com_40) {
+        case default :
+            def_dbtable $v6 = db_getrowtable(null);
+            $v6 = $v6;
+        case player_kit_hair_man:com_4 :
+            %elenaquest = %bankcert;
+    }
+    %priestperilvar = distance(0_58_139_40_61, 3_7_86_44_32);
+} else {
+    switch_char ('Z') {
+        case 'Z' :
+            def_category $v7;
+        case 'Z' :
+            def_int $a8(stat_base(stat19));
+            def_fontmetrics $v9 = p12_full;
+        case 'a' :
+            afk_event();
+    }
+    %hazeelcult_side = inv_stockbase(skill_guide_crafting_staffs, cbhat6);
+}
+%totemquest = nc_size(sir_bedivere);
+if_close();
+def_boolean $a10(65535);
+$a10((db_getfieldcount(cooking_generic_apple_pie, pickpocket:stun_damage))) = %beehive_free;
+=== reject tree
+10:14: ERROR: Trigger 'inv_button2' does not allow category subjects.
+7:85: ERROR: '800000' could not be resolved to a symbol.
+11:13: ERROR: '52' could not be resolved to a symbol.
+33:13: WARNING: Value is discarded.
+### g1-01531
+[label,label_1]
+
+[if_button5,_]
+def_interface $v2;
+def_npc $a3(%varp_280);
+def_loc $v4 = throne_orange;
+.p_pausebutton;
+if (nosuch_softtimer ! nosuch_softtimer) {
+    $a3(45) = giantspider1;
+} else if (enum(int, npc_mode, mage_arena_stages, 0x5CAE) ! apnpc4) {
+    def_enum $v5 = ^black_rgb;
+    return;
+    def_spotanim $v6 = chargefireorb_casting;
+}
+return;
+=== reject tree
+3:13: ERROR: Trigger 'if_button5' does not allow global subjects.
+8:5: ERROR: 'nosuch_softtimer' could not be resolved to a symbol.
+8:24: ERROR: 'nosuch_softtimer' could not be resolved to a symbol.
+11:20: ERROR: '0' could not be resolved to a symbol.
