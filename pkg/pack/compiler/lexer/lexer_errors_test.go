@@ -85,6 +85,24 @@ func TestLex_String_Unterminated_Newline(t *testing.T) {
 	}
 }
 
+// TestLex_String_Unterminated_Newline_Position: the error is at the line end
+// the string runs into. RUN against the bundled runescript 0.9.7: for
+// `mes("<");` its lexer reports "token recognition error at: '\n'" at column
+// 10 of the line, the newline — the string in question opens at the second
+// quote, column 7, and its text at column 8, where goscape placed the error.
+func TestLex_String_Unterminated_Newline_Position(t *testing.T) {
+	l := NewLexer("mes(\"<\");\nx", "su.rs2")
+	c := &CollectingErrorListener{}
+	l.AddErrorListener(c)
+	drainTokens(t, l)
+	if len(c.Errors) == 0 {
+		t.Fatal("no errors fired, want ≥1")
+	}
+	if e := c.Errors[0]; e.Line != 1 || e.Column != 10 {
+		t.Errorf("first error at %d:%d, want 1:10", e.Line, e.Column)
+	}
+}
+
 func TestLex_String_Unterminated_EOF(t *testing.T) {
 	l := NewLexer("\"foo", "se.rs2")
 	c := &CollectingErrorListener{}
