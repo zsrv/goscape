@@ -93,7 +93,7 @@ func (h *TimerCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 		}
 		typecode = sb.String()
 	}
-	cgc.Instruction(codegen.PushConstantString, typecode, cgc.Expression.Source())
+	cgc.Instruction(codegen.PushConstantString, typecode, noSource)
 
 	// Emit the Command.
 	cgc.Command()
