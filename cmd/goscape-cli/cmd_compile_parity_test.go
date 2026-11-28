@@ -184,3 +184,28 @@ func scriptBlob(t *testing.T, dat, idx []byte, header string) []byte {
 	}
 	return nil
 }
+
+// TestRunCompile_CheckOfAPathOutsideTheTree: --check of a file that is not
+// below <src-dir>/scripts. The script index covers the tree's scripts only,
+// and a script without an id ends a compile (as in the jar); a --check must
+// not fail for that — it writes no index and no script.dat — so it numbers
+// the path's own headers after the tree's.
+func TestRunCompile_CheckOfAPathOutsideTheTree(t *testing.T) {
+	dir := t.TempDir()
+	seedCompileParityTree(t, dir)
+	data := filepath.Join(dir, "data")
+	rawDir := filepath.Join(dir, "raw")
+	seedWordencRaw(t, rawDir)
+	pack.ClearFsCache()
+	if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
+		t.Fatalf("PackAll: %v", err)
+	}
+	outside := filepath.Join(t.TempDir(), "elsewhere")
+	writeFile(t, filepath.Join(outside, "x.rs2"), "[proc,outside](int $x)(int)\nreturn($x);\n")
+	pack.ClearFsCache()
+
+	var stderr bytes.Buffer
+	if code := runCompile([]string{"--src-dir", dir, "--datapack-dir", data, "--check", outside}, io.Discard, &stderr); code != 0 {
+		t.Fatalf("runCompile returned %d; stderr=%s", code, stderr.String())
+	}
+}

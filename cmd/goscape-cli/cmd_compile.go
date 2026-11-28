@@ -155,6 +155,27 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 			logger.Error("script index update failed", "err", err)
 			return 1
 		}
+		// a path outside <src-dir>/scripts is not in that index: its headers
+		// are numbered after it, by the same rule (a comment-stripped line
+		// that starts with `[`, up to its first `]`)
+		if extra, err := headerLines(path, scriptsDir); err != nil {
+			logger.Error("script index update failed", "err", err)
+			return 1
+		} else if len(extra) > 0 {
+			have := map[string]bool{}
+			next := 0
+			for id, name := range index {
+				have[name] = true
+				next = max(next, id+1)
+			}
+			for _, name := range extra {
+				if !have[name] {
+					have[name] = true
+					index[next] = name
+					next++
+				}
+			}
+		}
 		scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
 		for id, name := range index {
 			if name, _, _ = strings.Cut(name, "="); name != "" {
@@ -169,4 +190,38 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 	}
 	logger.Info("compile succeeded")
 	return 0
+}
+
+// headerLines returns the script header lines of the .rs2 files at path —
+// a file or a directory — as Engine-TS's index reads them, or nothing when
+// path lies inside scriptsDir (whose files the index already covers).
+func headerLines(path, scriptsDir string) ([]string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	root, err := filepath.Abs(scriptsDir)
+	if err != nil {
+		return nil, err
+	}
+	if abs == root || strings.HasPrefix(abs, root+string(filepath.Separator)) {
+		return nil, nil
+	}
+	var names []string
+	err = filepath.WalkDir(abs, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(p) != ".rs2" {
+			return err
+		}
+		lines, err := pack.LoadFileFull(p)
+		if err != nil {
+			return err
+		}
+		for _, line := range lines {
+			if strings.HasPrefix(line, "[") {
+				names = append(names, line[:strings.Index(line, "]")+1])
+			}
+		}
+		return nil
+	})
+	return names, err
 }
