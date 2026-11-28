@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
@@ -562,4 +563,39 @@ func TestProbe_StarCommand(t *testing.T) {
 		probeCase{"[proc,t](foo*(1));\n", syntax("1:13")},
 	)
 	checkProbes(t, cases, []string{"[command,mes](string $text)"}, probeSymbols())
+}
+
+// TestProbe_BackslashAtEndOfLineOrFile: a string whose line, or whose file,
+// ends in a backslash. The jar reports one syntax error at the backslash
+// ("token recognition error at: '\\n'", or '\' at the end of the file,
+// where the open string is a second error); the expected positions are from
+// a RUN of it over these files (the last three end without a line end, which
+// the fixture's format cannot hold; they were run by hand).
+//
+// goscape's lexer did not advance on such a backslash: `goscape-cli compile`
+// allocated tokens until the process was killed for memory (RUN: "fatal
+// error: out of memory" on each of the four strings; the char literal cut
+// off the same way never hung and is here for its position). Each compile
+// here is therefore given ten seconds; a lexer that loops fails the test
+// instead of exhausting the machine: the looping goroutine cannot be stopped,
+// so the test binary is ended right there.
+func TestProbe_BackslashAtEndOfLineOrFile(t *testing.T) {
+	for _, tc := range []probeCase{
+		{"[proc,t]\nmes(\"a\\\nb\");\n", []string{"2:7: SYNTAX_ERROR: token recognition error at: '\\\\n'"}},
+		{"[proc,t]\nmes(\"a\\\r\nb\");\r\n", []string{"2:7: SYNTAX_ERROR: token recognition error at: '\\\\r'"}},
+		{"[proc,t]\nmes(\"a\\", []string{"2:7: SYNTAX_ERROR: token recognition error at: '\\'"}},
+		{"[proc,t]\nmes(\"\\", []string{"2:6: SYNTAX_ERROR: token recognition error at: '\\'"}},
+		{"[proc,t]\ndef_char $c = '\\", []string{"2:15: SYNTAX_ERROR: token recognition error at: ''\\'"}},
+	} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			checkProbes(t, []probeCase{tc}, []string{"[command,mes](string $text)"}, probeSymbols())
+		}()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			panic(fmt.Sprintf("the compile of %q did not end within ten seconds", tc.src))
+		}
+	}
 }
