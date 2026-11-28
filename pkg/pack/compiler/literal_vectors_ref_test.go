@@ -25,7 +25,7 @@ import (
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors245.2.
 //
-// vectors.txt holds 8544 one-file sources and what the compiler this pin
+// vectors.txt holds 8960 one-file sources and what the compiler this pin
 // runs made of each: the Kotlin RuneScriptCompiler.jar that Engine-TS 3c16994c
 // ships (tools/pack/PackAll.ts:51 runs `java -jar RuneScriptCompiler.jar`),
 // RUN under JDK 25, one source per run, on a neptune.toml naming as `sources`
@@ -63,6 +63,15 @@ import (
 // variables, switch keys, long, letter case, type names, the character code
 // of a type wherever it is written, the bytes of a string, debugproc headers,
 // and the tokens more than one lexer rule matches.
+//
+// The last 416 are probes: the 178 that the comparison of the later pins'
+// TypeScript compilers added (n-sw-*, n-enum*, n-str-*, n-chr-*, n-hdr-*,
+// n-inf-*, n-star-*), run here against the jar, and 238 of this pin's own
+// (o-*) that pin the same classes down on it — a switch over a name that is
+// no type, the key of an enum whose input type is none, the parenthesis
+// after a script's header, a jump where a value is read, an unused value,
+// columns and char literals outside ASCII, string escapes, the star command,
+// integers too long, and what the tree builder throws beside a syntax error.
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // for a syntax error only to the position of the first one, the wording being
@@ -329,8 +338,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 8544 {
-		t.Fatalf("vectors.txt holds %d vectors, want 8544", len(all))
+	if len(all) != 8960 {
+		t.Fatalf("vectors.txt holds %d vectors, want 8960", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
 

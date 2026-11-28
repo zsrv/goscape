@@ -39,5 +39,7 @@
 [command,compare](string $text1, string $text2)(int)
 [command,append_char](string $text, char $char)(string)
 [command,add](int $n1, int $n2)(int)
+[command,max](int $a, int $b)(int)
+[command,min](int $a, int $b)(int)
 [command,db_getfieldcount](dbrow $dbrow0, dbcolumn $dbcolumn1)(int)
 [command,error](string $text)

@@ -65993,3 +65993,3407 @@ mes("a");
 mes("a");
 === reject
 1:2: ERROR: '0b1' is not a valid trigger type.
+### n-sw-00
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-01
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-02
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case foo : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+3:10: ERROR: 'foo' could not be resolved to a symbol.
+### n-sw-03
+[proc,t](int $i)
+switch_idk (~two) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-04
+[proc,t](int $i)
+switch_idk (~none) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-05
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case $i : return;
+    case 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+3:10: ERROR: Switch case value is not a constant expression.
+### n-sw-06
+[proc,t](int $i)
+switch_idk ($i) {
+    case 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-07
+[proc,t](int $i)
+switch_idk (foo) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: 'foo' could not be resolved to a symbol.
+### n-sw-08
+[proc,t](int $i)
+switch_idk (null) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-09
+[proc,t](int $i)
+switch_idk (1) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-10
+[proc,t](int $i)
+switch_idk ("a") {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-11
+[proc,t](int $i)
+switch_idk (coins) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-12
+[proc,t](int $i)
+switch_idk (true) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-13
+[proc,t](int $i)
+switch_idk (calc(1 + 1)) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-14
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case ~two : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+3:10: ERROR: Switch case value is not a constant expression.
+### n-sw-15
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case null : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-16
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case "a" : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-17
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case coins : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-18
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case true : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-19
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case ^myconst : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-20
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case ^nosuch : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-21
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case foo, 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+3:10: ERROR: 'foo' could not be resolved to a symbol.
+### n-sw-22
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case default : mes(5);
+    case 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+3:20: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+### n-sw-23
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    case default : return;
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+4:5: ERROR: Duplicate default label.
+### n-sw-24
+[proc,t](int $i)
+switch_idk ($i) {
+    case default : return;
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+4:5: ERROR: Duplicate default label.
+### n-sw-25
+[proc,t](int $i)
+switch_idk (map_clock) {
+    case default : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-26
+[proc,t](int $i)
+switch_idk (~two) {
+    case 1 : return;
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### n-sw-27
+[proc,t](int $i)
+switch_idk ($nosuch) {
+    
+}
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+2:13: ERROR: '$nosuch' cannot be resolved to a local variable.
+### n-sw-string
+[proc,t](string $s)
+switch_string ($s) {
+    case "a" : return;
+}
+=== reject
+2:1: ERROR: 'string' is not allowed within a switch statement.
+### n-sw-two
+[proc,t](int $i)
+switch_idk ($i) {
+    case default : return;
+}
+switch_foo ($i) {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+5:1: ERROR: 'foo' is not a valid type.
+### n-sw-nested
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+        switch_idk ($i) {
+            case default : return;
+        }
+}
+=== reject
+4:9: ERROR: 'idk' is not a valid type.
+### n-enum-00
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 0));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-00
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 0));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-01
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 1));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-01
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 1));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-02
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, -1));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-02
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, -1));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-03
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 0x1F));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-03
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 0x1F));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-04
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 0b11));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: '0b11' could not be resolved to a symbol.
+### n-enum2-04
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 0b11));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: '0b11' could not be resolved to a symbol.
+### n-enum-05
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 007));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-05
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 007));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-06
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 2147483648));
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### n-enum2-06
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 2147483648));
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### n-enum-07
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 0xffffffff));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-07
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 0xffffffff));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-08
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 99999999999));
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### n-enum2-08
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 99999999999));
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### n-enum-09
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, true));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-09
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, true));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-10
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, null));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-10
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, null));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-11
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, "x"));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-11
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, "x"));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-12
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 'a'));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-12
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 'a'));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-13
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, 0_50_50_0_0));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-13
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, 0_50_50_0_0));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-14
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, coins));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum2-14
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, coins));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+### n-enum-15
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, foo));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: 'foo' could not be resolved to a symbol.
+### n-enum2-15
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, foo));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: 'foo' could not be resolved to a symbol.
+### n-enum-16
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^myconst));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^myconst'.
+### n-enum2-16
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, ^myconst));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: Unable to infer type for '^myconst'.
+### n-enum-17
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^myobj));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^myobj'.
+### n-enum2-17
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, ^myobj));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: Unable to infer type for '^myobj'.
+### n-enum-18
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^mybool));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^mybool'.
+### n-enum2-18
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, ^mybool));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: Unable to infer type for '^mybool'.
+### n-enum-19
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^mybig));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^mybig'.
+### n-enum2-19
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, ^mybig));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: Unable to infer type for '^mybig'.
+### n-enum-20
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^mystr));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^mystr'.
+### n-enum2-20
+[proc,t]()(obj)
+return(enum(5, foo, cocktail_guide_title, ^mystr));
+=== reject
+2:13: ERROR: Type reference expected.
+2:16: ERROR: 'foo' is not a valid type.
+2:43: ERROR: Unable to infer type for '^mystr'.
+### n-enum-var
+[proc,t](int $i)(obj)
+return(enum(foo, obj, cocktail_guide_title, $i));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### n-enum-proc
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ~two));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:8: ERROR: Type mismatch: 'error,type<obj>,enum,int,int' was given but 'type<any>,type<obj>,enum,any' was expected.
+### n-enum-nokey
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:8: ERROR: Type mismatch: 'error,type<obj>,enum' was given but 'type<any>,type<obj>,enum,any' was expected.
+### n-enum-noenum
+[proc,t]()(obj)
+return(enum(int, obj, foo, 1));
+=== reject
+2:23: ERROR: 'foo' could not be resolved to a symbol.
+### n-str-00
+[proc,t](int $i)
+mes("a\'b");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\''
+### n-str-01
+[proc,t](int $i)
+mes("é\b");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-02
+[proc,t](int $i)
+mes("😀\b");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-03
+[proc,t](int $i)
+mes("é<foo>");
+=== reject
+2:8: ERROR: 'foo' could not be resolved to a symbol.
+### n-str-04
+[proc,t](int $i)
+mes("😀<foo>");
+=== reject
+2:8: ERROR: 'foo' could not be resolved to a symbol.
+### n-str-05
+[proc,t](int $i)
+mes("\b");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-06
+[proc,t](int $i)
+mes("a\b\c");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+2:9: SYNTAX_ERROR: token recognition error at: '\c'
+### n-str-07
+[proc,t](int $i)
+mes("<5>\b");
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-08
+[proc,t](int $i)
+mes("a\);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\)'
+2:10: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '"a;'
+### n-str-09
+[proc,t](int $i)
+mes("é);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '"é);'
+### n-str-10
+[proc,t](int $i)
+mes("ab\<cd\e");
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '\e'
+### n-str-11
+[proc,t](int $i)
+mes("\<\b");
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-12
+[proc,t](int $i)
+mes("a<tostring(5)>b\q");
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '\q'
+### n-str-13
+[proc,t](int $i)
+mes("<br>\b");
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-14
+[proc,t](int $i)
+mes("a\ b");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\ '
+### n-str-15
+[proc,t](int $i)
+mes("\\\b");
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-16
+[proc,t](int $i)
+mes("a	b\b");
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\b'
+### n-str-17
+[proc,t](int $i)
+mes("a\b<");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+2:13: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '");'
+### n-str-18
+[proc,t](int $i)
+mes("\);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\)'
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '";'
+### n-str-col1
+[proc,t]
+mes("é");foo(1);
+=== reject
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### n-str-col2
+[proc,t]
+mes("😀");foo(1);
+=== reject
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### n-str-col3
+[proc,t]
+mes("é"); def_int $i = "x";
+=== reject
+2:24: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### n-str-col4
+[proc,t]
+// é😀
+mes("a"); foo(1);
+=== reject
+3:11: ERROR: 'foo' cannot be resolved to a command.
+### n-chr-00
+[proc,t]
+def_char $c = '\b';
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\b'
+2:18: SYNTAX_ERROR: token recognition error at: '';\n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### n-chr-01
+[proc,t]
+def_char $c = '\n';
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\n'
+2:18: SYNTAX_ERROR: token recognition error at: '';\n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### n-chr-02
+[proc,t]
+def_char $c = 'é';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:233 | 34:0 | 21:0
+### n-chr-03
+[proc,t]
+def_char $c = '😀';
+=== throw
+java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
+### n-chr-04
+[proc,t]
+def_char $c = '\<';
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\<'
+2:18: SYNTAX_ERROR: token recognition error at: '';\n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### n-chr-05
+[proc,t]
+def_char $c = '<';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:60 | 34:0 | 21:0
+### n-hdr-00
+[proc,t](5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-01
+[proc,t](foo)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-02
+[proc,t](foo);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: ERROR: 'foo' could not be resolved to a symbol.
+### n-hdr-03
+[proc,t]()(5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-04
+[proc,t]()(5);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:5 | 38:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-05
+[proc,t]()(foo(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: 'foo' cannot be resolved to a command.
+### n-hdr-06
+[proc,t]()(int);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 0:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-07
+[proc,t]()(,)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: SYNTAX_ERROR: no viable alternative at input '(,'
+### n-hdr-08
+[proc,t](,)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: SYNTAX_ERROR: no viable alternative at input '(,'
+### n-hdr-09
+[proc,t]()("a");
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 3:"a" | 39:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-10
+[proc,t]()($i);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: '$i' cannot be resolved to a local variable.
+### n-hdr-11
+[proc,t](int $i)(tostring($i));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,3:2] :: 33:0 | 4505:0 | 39:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-12
+[proc,t](int $i)(int)(5);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,2:2] :: 0:5 | 38:0 | 3:"a" | 2066:0 | 0:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-13
+[proc,t](int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-14
+[proc,t](int, int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:13: SYNTAX_ERROR: no viable alternative at input '(int,'
+### n-hdr-15
+[proc,t](int $i, 5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: mismatched input '5' expecting {TYPE_ARRAY, IDENTIFIER}
+### n-hdr-16
+[proc,t]()(int, 5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:17: SYNTAX_ERROR: mismatched input '5' expecting IDENTIFIER
+### n-hdr-17
+[proc,t]()(int $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:16: SYNTAX_ERROR: no viable alternative at input '(int $'
+### n-hdr-18
+[proc,t](intarray)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-19
+[proc,t]()(intarray)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-20
+[proc,t]()(true)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-21
+[proc,t]()(null);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:-1 | 38:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-22
+[proc,t](int $i)()()
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:20: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:9: SYNTAX_ERROR: missing ')' at ';'
+### n-hdr-23
+[proc,t]()(~u);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,1:2] :: 40:1 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-24
+[proc,t]()(calc(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:1 | 38:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-25
+[proc,t]()(def_int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-26
+[proc,t]()(0x5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-27
+[proc,t]()(coins:x)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: 'coins:x' is not a valid type.
+### n-hdr-28
+[proc,t](true $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:15: SYNTAX_ERROR: mismatched input '$' expecting ')'
+1:17: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### n-hdr-29
+[proc,t](def_int $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: mismatched input '$' expecting ')'
+1:20: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### n-hdr-30
+[proc,t](5 $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: SYNTAX_ERROR: mismatched input '$' expecting ')'
+1:14: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### n-hdr-31
+[proc,t]()()
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-32
+[proc,t]()(int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 0:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-33
+[proc,t](int $i
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ')' at 'mes'
+### n-hdr-34
+[proc,t]()(int
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: no viable alternative at input '(int\nmes'
+### n-hdr-35
+[proc,t](
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: no viable alternative at input '(\n\n['
+### n-hdr-36
+[proc,t]()(
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: no viable alternative at input '(\n\n['
+### n-hdr-37
+[proc,t](int $i,)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:17: SYNTAX_ERROR: extraneous input ')' expecting {TYPE_ARRAY, IDENTIFIER}
+2:4: SYNTAX_ERROR: mismatched input '(' expecting '$'
+### n-hdr-38
+[proc,t]()(int,)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:16: SYNTAX_ERROR: extraneous input ')' expecting IDENTIFIER
+2:4: SYNTAX_ERROR: missing ')' at '('
+### n-hdr-39
+[proc,t](foo(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: ERROR: 'foo' cannot be resolved to a command.
+### n-hdr-40
+[proc,t](foo(1))
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### n-hdr-41
+[proc,t]("a");
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 3:"a" | 39:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-42
+[proc,t]($i);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: ERROR: '$i' cannot be resolved to a local variable.
+### n-hdr-43
+[proc,t](int $i)(int $j)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:22: SYNTAX_ERROR: no viable alternative at input '(int $'
+### n-hdr-44
+[proc,t](int $i)(foo)(1);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: ERROR: 'foo' is not a valid type.
+### n-hdr-45
+[proc,t](int $i);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-46
+[proc,t]()(int);;
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 0:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-47
+[proc,t](int $i)(int)
+(5);
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:5 | 38:0 | 0:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-48
+[proc,t]()(foo*(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:15: SYNTAX_ERROR: mismatched input '*' expecting ')'
+1:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### n-hdr-49
+[proc,t](foo*(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:13: SYNTAX_ERROR: mismatched input '*' expecting ')'
+1:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### n-hdr-50
+[proc,t]()(.foo(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: '.foo' cannot be resolved to a command.
+### n-hdr-51
+[proc,t]()(@l);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### n-hdr-52
+[proc,t]()(%tradestatus);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 1:258 | 38:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### n-hdr-53
+[proc,t]()(^myconst);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: Unable to infer type for '^myconst'.
+### n-inf-mes
+[proc,t]
+mes(9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999);
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### n-inf-join
+[proc,t]()(string)
+return("<9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999>");
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### n-inf-neg-mes
+[proc,t]
+mes(-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999);
+=== throw
+java.lang.NumberFormatException: For input string: "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### n-inf-obj
+[proc,t]
+def_obj $o = 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### n-inf-bool
+[proc,t]
+def_boolean $b = 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### n-star-00
+[proc,t]
+(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:9: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### n-star-01
+[proc,t]
+(foo*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: ERROR: 'foo' cannot be resolved to a command.
+### n-star-02
+[proc,t]
+def_int $x = foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ';'
+### n-star-03
+[proc,t]
+def_int $x = foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### n-star-04
+[proc,t]
+foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+### n-star-05
+[proc,t]
+foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### n-star-06
+[proc,t]
+mes(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### n-star-07
+[proc,t]
+def_int $x = foo*;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '*' expecting ';'
+### n-star-08
+[proc,t]
+def_int $x = calc(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### n-star-09
+[proc,t]
+if (foo*(1) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
+2:13: SYNTAX_ERROR: mismatched input '=' expecting ';'
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### n-star-10
+[proc,t]
+~foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting {'(', ';'}
+### n-star-11
+[proc,t]
+def_int $x = (foo*);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:18: SYNTAX_ERROR: extraneous input '*' expecting ')'
+### n-star-12
+[proc,t]
+foo*;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: extraneous input '*' expecting ';'
+### o-enum-00
+[proc,t]()(obj)
+return(enum(int, foo, cocktail_guide_title, ^myconst));
+=== reject
+2:18: ERROR: 'foo' is not a valid type.
+### o-enum-01
+[proc,t]()(obj)
+return(enum(foo, foo, cocktail_guide_title, ^myconst));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:18: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^myconst'.
+### o-enum-02
+[proc,t]()(obj)
+return(enum(int, obj, cocktail_guide_title, ^myconst));
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:105 | 0:111 | 0:0 | 0:5 | 4400:0 | 21:0 | 0:-1 | 21:0
+### o-enum-03
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, ^nosuch));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:45: ERROR: Unable to infer type for '^nosuch'.
+### o-enum-04
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, calc(^myconst + 1)));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### o-enum-05
+[proc,t]()(obj)
+return(enum(foo, obj, cocktail_guide_title, "a<^myconst>"));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+### o-enum-06
+[proc,t]()(obj)
+return(enum(foo, obj, nosuch, ^myconst));
+=== reject
+2:13: ERROR: 'foo' is not a valid type.
+2:23: ERROR: 'nosuch' could not be resolved to a symbol.
+2:31: ERROR: Unable to infer type for '^myconst'.
+### o-enum-07
+[proc,t]()(obj)
+return(enum(^myconst, obj, cocktail_guide_title, 1));
+=== reject
+2:13: ERROR: Type reference expected.
+### o-sw-00
+[proc,t](int $i)
+switch_idk (^myconst) {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-01
+[proc,t](int $i)
+switch_idk (^nosuch) {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-02
+[proc,t](int $i)
+switch_idk ($i) {
+    case 1, ^myconst, "a", coins, ^nosuch : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-03
+[proc,t](int $i)
+def_int $x = "a";
+switch_idk ($i) {
+    case default : return;
+}
+def_int $y = "b";
+=== reject
+3:1: ERROR: 'idk' is not a valid type.
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+6:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-sw-04
+[proc,t](int $i)
+switch_int ($i) {
+    case ^myconst :
+        switch_idk (^myconst) {
+            case ^nosuch : return;
+        }
+}
+=== reject
+4:9: ERROR: 'idk' is not a valid type.
+### o-sw-05
+[proc,t](int $i)
+switch_idk ($i) {
+    case 1 : def_int $x = "a";
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:27: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-sw-06
+[proc,t](int $i)
+switch_idk (calc(^myconst + 1)) {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-07
+[proc,t](int $i)
+switch_idk ("a<^myconst>") {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-08
+[proc,t](int $i)
+switch_idk ($i) {
+    case "a<^myconst>" : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:10: ERROR: Switch case value is not a constant expression.
+### o-sw-09
+[proc,t](int $i)
+def_idk $v = ^myconst;
+switch_idk ($v) {
+    case default : return;
+}
+=== reject
+3:1: ERROR: 'idk' is not a valid type.
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-10
+[proc,t](int $i)
+switch_idk (enum(int, obj, cocktail_guide_title, ^myconst)) {
+    case default : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+### o-sw-11
+[proc,t](int $i)
+switch_idk ($i) {
+    case foo : return;
+    case ^mystr : return;
+    case ^mybig : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:10: ERROR: 'foo' could not be resolved to a symbol.
+### o-sw-12
+[proc,t](int $i)
+switch_idk (99999999999) {
+    case 99999999999 : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### o-sw-13
+[proc,t](int $i)
+switch_idk (@l) {
+    case default : return;
+}
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-sw-14
+[proc,t](int $i)
+switch_idk ($i) {
+    case @l : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:10: ERROR: Unable to jump to labels from within a proc.
+3:10: ERROR: Switch case value is not a constant expression.
+### o-sw-15
+[proc,t](int $i)
+switch_idk ($i) {
+    case (1) : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:10: ERROR: Switch case value is not a constant expression.
+### o-sw-16
+[proc,t](int $i)
+switch_idk ((^myconst)) {
+    case (^myconst) : return;
+}
+=== reject
+2:1: ERROR: 'idk' is not a valid type.
+3:10: ERROR: Switch case value is not a constant expression.
+### o-sw-order
+[proc,t](int $i)
+def_int $x = "a";
+
+[proc,u](int $i)
+switch_idk ($i) {
+    case default : return;
+}
+
+[proc,v](int $i)
+def_int $x = "a";
+=== reject
+5:1: ERROR: 'idk' is not a valid type.
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+10:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-sw-order2
+[proc,t](int $i)
+mes(5);
+def_nosuchtype $v = 5;
+mes(5);
+switch_idk ($i) {
+    case default : return;
+}
+mes(5);
+=== reject
+5:1: ERROR: 'idk' is not a valid type.
+2:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+3:1: ERROR: 'nosuchtype' is not a valid type.
+4:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+8:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+### o-hdr-00
+[proc,t]()(foo);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: 'foo' is not a valid type.
+### o-hdr-01
+[proc,t]()(foo)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: 'foo' is not a valid type.
+### o-hdr-02
+[proc,t]()(int, foo(1));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:20: SYNTAX_ERROR: missing ')' at '('
+1:23: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### o-hdr-03
+[proc,t](int $)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:15: SYNTAX_ERROR: extraneous input ')' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+2:4: SYNTAX_ERROR: missing ')' at '('
+### o-hdr-04
+[proc,t](intarray $)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:20: SYNTAX_ERROR: extraneous input ')' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+2:4: SYNTAX_ERROR: missing ')' at '('
+### o-hdr-05
+[proc,t](foo)(5);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:14: SYNTAX_ERROR: missing ';' at '('
+### o-hdr-06
+[proc,t]()(int)(int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### o-hdr-07
+[proc,t]()(foo)
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: ERROR: 'foo' is not a valid type.
+### o-hdr-08
+[proc,t]()(int))
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:16: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### o-hdr-09
+[proc,t](int $i)(int $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:22: SYNTAX_ERROR: no viable alternative at input '(int $'
+### o-hdr-10
+[proc,t](int $i)(int, int $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:27: SYNTAX_ERROR: missing ')' at '$'
+1:29: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### o-hdr-11
+[proc,t]()(intarray, int)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:20: SYNTAX_ERROR: mismatched input ',' expecting ')'
+1:25: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-hdr-12
+[proc,t]()(int, intarray)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:17: SYNTAX_ERROR: mismatched input 'intarray' expecting IDENTIFIER
+### o-hdr-13
+[proc,t](@l);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-hdr-14
+[proc,t]()((@l));
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-hdr-15
+[proc,t](int $i)(~u);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,1:2] :: 40:1 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### o-hdr-16
+[proc,t](1);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:1 | 38:0 | 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### o-hdr-17
+[proc,t](int $i)(int)(int)(5);
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:27: SYNTAX_ERROR: missing ';' at '('
+### o-hdr-18
+[proc,t]()(default)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### o-hdr-19
+[proc,t](default $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: mismatched input '$' expecting ')'
+1:20: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-hdr-20
+[proc,t](if $i)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: SYNTAX_ERROR: no viable alternative at input '(if'
+### o-hdr-21
+[proc,t](int $if)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+### o-hdr-22
+[proc,t](int $5)
+mes("a");
+
+[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:15: SYNTAX_ERROR: mismatched input '5' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+### o-jump-00
+[proc,t](int $i)
+(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-00
+[label,t](int $i)
+(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 41:2 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### o-jump-01
+[proc,t](int $i)
+def_int $x = @l;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-02
+[proc,t](int $i)
+mes(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-03
+[proc,t](int $i)
+return(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-03
+[label,t](int $i)
+return(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 41:2 | 21:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### o-jump-04
+[proc,t](int $i)
+@l;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### o-jumpl-04
+[label,t](int $i)
+@l;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 41:2 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### o-jump-05
+[proc,t](int $i)
+if (@l = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-05
+[label,t](int $i)
+if (@l = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:8: ERROR: Operator '=' cannot be applied to 'nothing', 'int'.
+### o-jump-06
+[proc,t](int $i)
+def_int $x = calc(@l + 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-07
+[proc,t](int $i)
+mes("<@l>");
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-08
+[proc,t](int $i)
+@l(1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### o-jumpl-08
+[label,t](int $i)
+@l(1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:1: ERROR: '@l' is expected to have no arguments but has 'int'.
+### o-jump-09
+[proc,t](int $i)
+(@l(1));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-09
+[label,t](int $i)
+(@l(1));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:2: ERROR: '@l' is expected to have no arguments but has 'int'.
+### o-jump-10
+[proc,t](int $i)
+~foo(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-11
+[proc,t](int $i)
+$i = @l;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jump-12
+[proc,t](int $i)
+((@l));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-12
+[label,t](int $i)
+((@l));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 41:2 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### o-jump-13
+[proc,t](int $i)
+@nosuch;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### o-jumpl-13
+[label,t](int $i)
+@nosuch;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:1: ERROR: '@nosuch' cannot be resolved to a label.
+### o-jump-14
+[proc,t](int $i)
+(@nosuch);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### o-jumpl-14
+[label,t](int $i)
+(@nosuch);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:2: ERROR: '@nosuch' cannot be resolved to a label.
+### o-disc-00
+[proc,t](int $i)
+5;
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-01
+[proc,t](int $i)
+(5);
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-02
+[proc,t](int $i)
+"a";
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-03
+[proc,t](int $i)
+$i;
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-04
+[proc,t](int $i)
+coins;
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-05
+[proc,t](int $i)
+calc(1 + 1);
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-06
+[proc,t](int $i)
+~foo(1);
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-disc-07
+[proc,t](int $i)
+null;
+def_int $x = "a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-col-00
+[proc,t]
+mes("€");foo(1);
+=== reject
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### o-col-01
+[proc,t]
+	mes("é");	foo(1);
+=== reject
+2:12: ERROR: 'foo' cannot be resolved to a command.
+### o-col-02
+[proc,t]
+/* é😀 */ foo(1);
+=== reject
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### o-col-03
+[proc,t]
+/* é
+ é😀 */ foo(1);
+=== reject
+3:8: ERROR: 'foo' cannot be resolved to a command.
+### o-col-04
+[proc,t]
+mes("a"); é foo(1);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: 'é'
+### o-col-05
+[proc,t]
+mes("a"); 😀 foo(1);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '😀'
+### o-col-06
+[proc,t]
+mes("é<tostring(foo)>");
+=== reject
+2:17: ERROR: 'foo' could not be resolved to a symbol.
+### o-col-07
+[proc,t]
+mes("😀<$nosuch>😀<$nosuch>");
+=== reject
+2:8: ERROR: '$nosuch' cannot be resolved to a local variable.
+2:18: ERROR: '$nosuch' cannot be resolved to a local variable.
+### o-col-08
+[proc,t]
+mes("é"); // é
+foo(1);
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### o-col-09
+[proc,t]
+mes("é");foo(1);
+=== reject
+2:11: ERROR: 'foo' cannot be resolved to a command.
+### o-col-10
+[proc,t]
+mes(" ");foo(1);
+=== reject
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### o-col-11
+[proc,t]
+mes("é") é;
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: 'é'
+### o-col-12
+[proc,t]
+def_string $s = "é😀";
+def_int $x = "é😀" ;def_int $y = "b";
+=== reject
+3:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+3:33: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### o-chr-00
+[proc,t]
+def_char $c = '€';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:8364 | 34:0 | 21:0
+### o-chr-01
+[proc,t]
+def_char $c = ' ';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:160 | 34:0 | 21:0
+### o-chr-02
+[proc,t]
+def_char $c = 'é;
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''é;'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-chr-03
+[proc,t]
+def_char $c = 'éé';
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''éé'
+2:18: SYNTAX_ERROR: token recognition error at: '';\n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-chr-04
+[proc,t]
+def_char $c = '😀;
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''😀;'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-chr-05
+[proc,t]
+def_char $c = '	';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:9 | 34:0 | 21:0
+### o-chr-06
+[proc,t]
+def_char $c = 'é'é;
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: 'é'
+### o-chr-07
+[proc,t]
+def_char $c = '퟿';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:55295 | 34:0 | 21:0
+### o-chr-08
+[proc,t]
+def_char $c = '';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:57344 | 34:0 | 21:0
+### o-chr-09
+[proc,t]
+def_char $c = '￿';
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:65535 | 34:0 | 21:0
+### o-chr-10
+[proc,t]
+def_char $c = '𐀀';
+=== throw
+java.lang.IllegalStateException: invalid character literal: text='𐀀', cleaned=𐀀
+### o-chr-case
+[proc,t](char $c)
+switch_char ($c) {
+    case 'é', '€' : return;
+}
+=== throw
+java.lang.IllegalStateException: é
+### o-chr-mes
+[proc,t]
+mes('😀');
+=== throw
+java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
+### o-chr-two
+[proc,t]
+def_char $c = 'é';
+def_char $d = '😀';
+def_int $x = "a";
+=== throw
+java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
+### o-str-00
+[proc,t](int $i)
+mes("\t");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\t'
+### o-str-01
+[proc,t](int $i)
+mes("\>");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\>'
+### o-str-02
+[proc,t](int $i)
+mes("\n");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\n'
+### o-str-03
+[proc,t](int $i)
+mes("\r");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\r'
+### o-str-04
+[proc,t](int $i)
+mes("\0");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\0'
+### o-str-05
+[proc,t](int $i)
+mes("\u0041");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\u'
+### o-str-06
+[proc,t](int $i)
+mes("\ ");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\ '
+### o-str-07
+[proc,t](int $i)
+mes("\é");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\é'
+### o-str-08
+[proc,t](int $i)
+mes("\😀");
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\😀'
+### o-str-09
+[proc,t](int $i)
+mes("\\");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"\\" | 2066:0 | 21:0
+### o-str-10
+[proc,t](int $i)
+mes("\"");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"\"" | 2066:0 | 21:0
+### o-str-11
+[proc,t](int $i)
+mes("\<");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"<" | 2066:0 | 21:0
+### o-str-12
+[proc,t](int $i)
+mes("\<\>");
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\>'
+### o-str-13
+[proc,t](int $i)
+mes("a\
+b");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\\n'
+### o-str-14
+[proc,t](int $i)
+mes("a\
+"););
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\\n'
+3:4: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### o-str-15
+[proc,t](int $i)
+mes("\b");foo(1);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '\b'
+### o-str-16
+[proc,t](int $i)
+mes("<tostring(5)>\b");
+=== reject
+2:19: SYNTAX_ERROR: token recognition error at: '\b'
+### o-str-17
+[proc,t](int $i)
+mes("<"\b">");
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\b'
+### o-str-18
+[proc,t](int $i)
+mes("<"a\"b">");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a\"b" | 2066:0 | 21:0
+### o-str-19
+[proc,t](int $i)
+mes("\<br>");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"<br>" | 2066:0 | 21:0
+### o-str-20
+[proc,t](int $i)
+mes("<br\>");
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\'
+### o-str-21
+[proc,t](int $i)
+mes("<col=\b>");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"<col=\\b>" | 2066:0 | 21:0
+### o-str-22
+[proc,t](int $i)
+mes("<p,\b>");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"<p,\\b>" | 2066:0 | 21:0
+### o-str-23
+[proc,t](int $i)
+mes("a\b);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+2:11: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '"a);'
+### o-str-24
+[proc,t](int $i)
+mes("\\\\\b");
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '\b'
+### o-str-25
+[proc,t](int $i)
+mes("\"\b");
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\b'
+### o-str-two
+[proc,t]
+mes("a\b");
+mes("c\d");
+foo(1);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\b'
+3:7: SYNTAX_ERROR: token recognition error at: '\d'
+### o-str-then
+[proc,t]
+mes("a\qb"); def_int $x = "a";
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\q'
+### o-star-00
+[proc,t]
+foo*(1 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:8: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:10: SYNTAX_ERROR: missing ';' at '('
+### o-star-01
+[proc,t]
+foo*()(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-02
+[proc,t]
+foo*(1)();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-03
+[proc,t]
+foo*()();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-04
+[proc,t]
+foo*(1)(2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: missing ';' at '('
+### o-star-05
+[proc,t]
+foo *(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-06
+[proc,t]
+foo* (1) (2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-07
+[proc,t]
+def_int $x = calc(foo*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### o-star-08
+[proc,t]
+def_int $x = calc(foo*(1)(2) + 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### o-star-09
+[proc,t]
+def_int $x = calc(foo*(1)*(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### o-star-10
+[proc,t]
+~foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting {'(', ';'}
+2:9: SYNTAX_ERROR: missing ';' at '('
+### o-star-11
+[proc,t]
+foo*(foo*(1))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star-12
+[proc,t]
+foo*(foo*(1)(2))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+2:6: ERROR: 'foo' cannot be resolved to a command.
+### o-star-13
+[proc,t]
+foo*(1, 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-14
+[proc,t]
+foo*(1,)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:12: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### o-star-15
+[proc,t]
+foo*((1)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:9: SYNTAX_ERROR: mismatched input '(' expecting ')'
+### o-star-16
+[proc,t]
+foo*(1)
+(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star-17
+[proc,t]
+def_int $x = calc(foo*(1, 2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:29: SYNTAX_ERROR: missing '(' at ')'
+2:30: SYNTAX_ERROR: missing ')' at ';'
+### o-star-18
+[proc,t]
+def_int $x = calc(foo*());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:25: SYNTAX_ERROR: missing '(' at ')'
+2:26: SYNTAX_ERROR: missing ')' at ';'
+### o-star-19
+[proc,t]
+def_int $x = calc(foo*(1)) + foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:28: SYNTAX_ERROR: mismatched input '+' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+2:33: SYNTAX_ERROR: mismatched input '*' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### o-star-20
+[proc,t]
+mes*("a")("b");
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### o-star-21
+[proc,t]
+mes*("a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+### o-star-22
+[proc,t]
+foo*(1)(2 3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### o-star-23
+[proc,t]
+foo*("a\b")(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '\b'
+### o-star-24
+[proc,t]
+foo*(calc(1 + ))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:17: SYNTAX_ERROR: missing ';' at '('
+### o-star-25
+[proc,t]
+def_int $x = calc(1 + foo*(2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:23: ERROR: 'foo' cannot be resolved to a command.
+### o-star-26
+[proc,t]
+def_int $x = calc(foo*(1) + 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:31: SYNTAX_ERROR: missing ';' at '('
+### o-star-27
+[proc,t]
+foo*(1)(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-star-28
+[proc,t]
+foo*(1
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+4:1: SYNTAX_ERROR: mismatched input '[' expecting ')'
+### o-star-29
+[proc,t]
+foo*(mes("a")(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:14: SYNTAX_ERROR: mismatched input '(' expecting {')', ','}
+### o-star-30
+[proc,t]
+@foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting {'(', ';'}
+2:9: SYNTAX_ERROR: missing ';' at '('
+### o-star-31
+[proc,t]
+if (foo*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### o-star-32
+[proc,t]
+foo*(~foo(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:13: SYNTAX_ERROR: mismatched input '(' expecting {')', ','}
+### o-inf-0-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-0-calc
+[proc,t]
+def_int $x = calc(9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-0-long
+[proc,t]
+def_long $l = 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-0-str
+[proc,t]
+def_string $s = 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-1-case
+[proc,t](int $i)
+switch_int ($i) {
+    case -9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-1-calc
+[proc,t]
+def_int $x = calc(-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-1-long
+[proc,t]
+def_long $l = -9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-1-str
+[proc,t]
+def_string $s = -9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-inf-2-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" under radix 16
+### o-inf-2-calc
+[proc,t]
+def_int $x = calc(0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" under radix 16
+### o-inf-2-long
+[proc,t]
+def_long $l = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;
+=== throw
+java.lang.NumberFormatException: For input string: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" under radix 16
+### o-inf-2-str
+[proc,t]
+def_string $s = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;
+=== throw
+java.lang.NumberFormatException: For input string: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" under radix 16
+### o-inf-3-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111 : return;
+}
+=== reject
+3:10: ERROR: '0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' could not be resolved to a symbol.
+### o-inf-3-calc
+[proc,t]
+def_int $x = calc(0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111 + 1);
+=== reject
+2:19: ERROR: '0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' could not be resolved to a symbol.
+### o-inf-3-long
+[proc,t]
+def_long $l = 0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111;
+=== reject
+2:1: ERROR: 'long' is not allowed to be declared as a type.
+2:15: ERROR: '0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' could not be resolved to a symbol.
+### o-inf-3-str
+[proc,t]
+def_string $s = 0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111;
+=== reject
+2:17: ERROR: '0b1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' could not be resolved to a symbol.
+### o-inf-4-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 : return;
+}
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 6:2 | 21:0 | 6:0 | 21:0 SWITCH{5->1}
+### o-inf-4-calc
+[proc,t]
+def_int $x = calc(00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 + 1);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2] :: 0:5 | 0:1 | 4600:0 | 34:0 | 21:0
+### o-inf-4-long
+[proc,t]
+def_long $l = 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005;
+=== reject
+2:1: ERROR: 'long' is not allowed to be declared as a type.
+2:15: ERROR: Type mismatch: 'int' was given but 'long' was expected.
+### o-inf-4-str
+[proc,t]
+def_string $s = 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005;
+=== reject
+2:17: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+### o-inf-5-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 99999999999999999999 : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999999999999"
+### o-inf-5-calc
+[proc,t]
+def_int $x = calc(99999999999999999999 + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999999999999"
+### o-inf-5-long
+[proc,t]
+def_long $l = 99999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999999999999"
+### o-inf-5-str
+[proc,t]
+def_string $s = 99999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999999999999"
+### o-inf-6-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 9999999999999999999 : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999"
+### o-inf-6-calc
+[proc,t]
+def_int $x = calc(9999999999999999999 + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999"
+### o-inf-6-long
+[proc,t]
+def_long $l = 9999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999"
+### o-inf-6-str
+[proc,t]
+def_string $s = 9999999999999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999"
+### o-inf-7-case
+[proc,t](int $i)
+switch_int ($i) {
+    case 0xfffffffffffffffff : return;
+}
+=== throw
+java.lang.NumberFormatException: For input string: "fffffffffffffffff" under radix 16
+### o-inf-7-calc
+[proc,t]
+def_int $x = calc(0xfffffffffffffffff + 1);
+=== throw
+java.lang.NumberFormatException: For input string: "fffffffffffffffff" under radix 16
+### o-inf-7-long
+[proc,t]
+def_long $l = 0xfffffffffffffffff;
+=== throw
+java.lang.NumberFormatException: For input string: "fffffffffffffffff" under radix 16
+### o-inf-7-str
+[proc,t]
+def_string $s = 0xfffffffffffffffff;
+=== throw
+java.lang.NumberFormatException: For input string: "fffffffffffffffff" under radix 16
+### o-inf-coord
+[proc,t]
+def_coord $c = 0_9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999_50_0_0;
+=== throw
+java.lang.NumberFormatException: For input string: "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+### o-prec-0
+[proc,t]
+def_char $c = '😀';
+foo(;
+=== reject
+3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-prec-1
+[proc,t]
+foo(;
+def_char $c = '😀';
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+3:10: SYNTAX_ERROR: mismatched input '$' expecting {')', ','}
+### o-prec-2
+[proc,t]
+mes(999999999999999999999999999999);
+foo(;
+=== reject
+3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-prec-3
+[proc,t]
+foo(;
+mes(999999999999999999999999999999);
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+3:36: SYNTAX_ERROR: missing ')' at ';'
+### o-prec-4
+[proc,t]
+def_char $c = '😀';
+mes("a\b");
+=== throw
+java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
+### o-prec-5
+[proc,t]
+mes(999999999999999999999999999999);
+mes("a\b");
+=== throw
+java.lang.NumberFormatException: For input string: "999999999999999999999999999999"
+### o-prec-6
+[proc,t]
+def_char $c = '😀';
+
+[proc,u]
+foo(;
+=== reject
+5:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-prec-7
+[proc,t]
+foo(;
+
+[proc,u]
+def_char $c = '😀';
+=== reject
+2:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### o-star2-00
+[proc,t]
+foo*(foo*(1), 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:13: SYNTAX_ERROR: mismatched input ',' expecting ';'
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star2-01
+[proc,t]
+foo*(foo*(1, 2))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting '('
+2:20: SYNTAX_ERROR: missing ')' at ';'
+### o-star2-02
+[proc,t]
+def_int $x = calc(foo*(foo*(1)) + 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:27: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'error'.
+### o-star2-03
+[proc,t]
+def_int $x = calc(foo*(foo*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: ERROR: 'foo' cannot be resolved to a command.
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'error'.
+### o-star2-04
+[proc,t]
+foo*(foo*(1,))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:13: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting '('
+2:18: SYNTAX_ERROR: missing ')' at ';'
+### o-star2-05
+[proc,t]
+foo*(calc(foo*(1)))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+2:14: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### o-star2-06
+[proc,t]
+foo*(foo*())(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:12: SYNTAX_ERROR: extraneous input ')' expecting '('
+2:16: SYNTAX_ERROR: missing ')' at ';'
+### o-star2-07
+[proc,t]
+mes(foo*(1)(2), foo*(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:24: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### o-star2-08
+[proc,t]
+foo*(1)(foo*(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### o-star2-09
+[proc,t]
+foo*(1)(foo*(2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-star2-10
+[proc,t]
+foo*((foo*(1)))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:14: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star2-11
+[proc,t]
+foo*("<foo*(1)>")(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:11: SYNTAX_ERROR: mismatched input '*' expecting STRING_EXPR_END
+2:15: SYNTAX_ERROR: mismatched input '>' expecting ';'
+### o-star2-12
+[proc,t]
+def_int $x = calc(foo*(1) * foo*(2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+2:29: ERROR: 'foo' cannot be resolved to a command.
+### o-star2-13
+[proc,t]
+def_int $x = calc(foo*(1)(2) * foo*(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+2:30: ERROR: Operator '*' cannot be applied to 'error', 'proc'.
+### o-star2-14
+[proc,t]
+foo*(foo*(foo*(1)))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star2-15
+[proc,t]
+def_int $x = calc(foo*(foo*(1, 2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:34: SYNTAX_ERROR: no viable alternative at input '(foo*(1, 2))'
+2:34: SYNTAX_ERROR: missing '(' at ')'
+### o-star2-16
+[proc,t]
+def_int $x = calc(foo*(foo*(1), 2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '(foo*(1),'
+2:27: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:31: SYNTAX_ERROR: mismatched input ',' expecting ';'
+2:34: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star2-17
+[proc,t]
+foo*(foo*(1) 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:14: SYNTAX_ERROR: missing ';' at '2'
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### o-star2-18
+[proc,t]
+foo*(calc(foo*(1, 2)))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:21: SYNTAX_ERROR: missing '(' at ')'
+2:23: SYNTAX_ERROR: mismatched input '(' expecting {')', ','}
+### o-star2-19
+[proc,t]
+foo*(1)(2) = 5;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+### o-star2-20
+[proc,t]
+$x = foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {';', ','}
+### o-star2-21
+[proc,t]
+return(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:15: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### o-star2-22
+[proc,t]
+def_int $a(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### o-star2-23
+[proc,t]
+foo*(1)(calc(foo*(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### o-disc-all
+[proc,t]
+calc(1 + 1);
+map_clock;
+(5);
+"a";
+~u;
+$j = 1;
+
+[proc,u]()(int)
+return(1);
+=== reject
+7:1: ERROR: '$j' cannot be resolved to a local variable.
+### o-sw-order3
+[proc,t](int $i)
+def_int $x = "a";
+
+[proc,u](int $i)
+if ($i = 1) {
+    switch_idk ($i) {
+        case ^myconst :
+            switch_string ($i) {
+                case default : return;
+            }
+    }
+}
+$j = 1;
+=== reject
+6:5: ERROR: 'idk' is not a valid type.
+8:13: ERROR: 'string' is not allowed within a switch statement.
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+8:28: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+13:1: ERROR: '$j' cannot be resolved to a local variable.
+### o-sw-order4
+[proc,t](int $i)
+while ($i = 1) {
+    {
+        switch_idk ($i) {
+            case default : return;
+        }
+    }
+}
+
+[proc,u](nosuch $i)(nosuch)
+def_int $x = "a";
+=== reject
+4:9: ERROR: 'idk' is not a valid type.
+10:10: ERROR: 'nosuch' is not a valid type.
+10:21: ERROR: 'nosuch' is not a valid type.
+11:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
