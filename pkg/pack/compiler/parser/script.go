@@ -72,12 +72,24 @@ func (p *Parser) parseScript() *ast.Script {
 	// LPAREN-delimited; second LPAREN only exists when first one was
 	// present (per grammar).
 	//
-	// Disambiguation: LPAREN starts a parameter list only when LA(2) is
-	// RPAREN (empty list), IDENTIFIER, or TYPE_ARRAY (type token). Any
-	// other LA(2) means the LPAREN starts a body expression statement.
-	la2 := p.ts.LA(2)
+	// A `(` after the header may as well open the script's first statement,
+	// an expression in parentheses, and the reference's parser (ANTLR, on
+	// the grammar above) looks ahead until one reading is left:
+	//
+	//   - a parameter list is `()` or begins `type $`; anything else after
+	//     the `(` leaves only the statement — `[proc,t](foo);` is a script
+	//     without parameters whose first statement is `(foo);`;
+	//   - a type list is `()` or begins with an IDENTIFIER followed by `,`
+	//     or `)`; `[proc,t]()(5);` and `[proc,t]()(tostring(1));` are
+	//     statements, and so is `(0x5)`, a number token being no IDENTIFIER.
+	//
+	// RUN against the bundled compiler: the two examples with `;` compile,
+	// and `[proc,t]()(0x5)` / `[proc,t](foo)` followed by `mes("a");` are
+	// "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
+	// type token for a parameter list and any second `(` for a type list.
+	la2, la3 := p.ts.LA(2), p.ts.LA(3)
 	isParamList := p.ts.LA(1) == lexer.LPAREN &&
-		(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY)
+		(la2 == lexer.RPAREN || (la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY) && la3 == lexer.DOLLAR)
 	if isParamList {
 		p.ts.Consume() // LPAREN
 		parameters = p.parseParameterList()
@@ -88,7 +100,10 @@ func (p *Parser) parseScript() *ast.Script {
 			p.reportError(p.ts.LT(1), "expected RPAREN to close parameter list but found %s", p.ts.LA(1))
 			return nil
 		}
-		if p.ts.LA(1) == lexer.LPAREN {
+		la2, la3 = p.ts.LA(2), p.ts.LA(3)
+		isTypeList := p.ts.LA(1) == lexer.LPAREN &&
+			(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER && (la3 == lexer.COMMA || la3 == lexer.RPAREN))
+		if isTypeList {
 			p.ts.Consume() // LPAREN (typeList)
 			returnTokens = p.parseTypeList()
 			if returnTokens == nil {

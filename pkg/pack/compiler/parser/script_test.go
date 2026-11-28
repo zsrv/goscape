@@ -169,3 +169,68 @@ func TestParse_NamesOfTheBundledGrammar(t *testing.T) {
 		}
 	}
 }
+
+// TestParseScript_ParenthesisAfterHeader: a `(` after a script's header opens
+// a parameter list, a type list, or the first statement, as ANTLR reads the
+// grammar of the bundled runescript 0.9.4 (parseScript). Every row is from a
+// RUN of that compiler over the header followed by `mes("a");` on line 2
+// (fixture vectors n-hdr-*): what it accepts must parse here with
+// the same numbers of parameters, return types and statements, and where it
+// reports a syntax error the first one must be at the same line and column.
+func TestParseScript_ParenthesisAfterHeader(t *testing.T) {
+	for _, tc := range []struct {
+		header                      string
+		params, returns, statements int
+	}{
+		{"()()", 0, 0, 1},
+		{"()(int)", 0, 1, 1},
+		{"()(int);", 0, 1, 2}, // a type list, then an empty statement
+		{"(int $i)(int)(5);", 1, 1, 2},
+		{"(foo);", 0, 0, 2}, // no parameter list: the statement `(foo);`
+		{"(foo(1));", 0, 0, 2},
+		{"()(5);", 0, 0, 2}, // no type list: the statement `(5);`
+		{"()(\"a\");", 0, 0, 2},
+		{"()(foo(1));", 0, 0, 2},
+		{"(int $i)(tostring($i));", 1, 0, 2},
+		{"()(~u);", 0, 0, 2},
+		{"()(calc(1));", 0, 0, 2},
+		{"()(null);", 0, 0, 2},
+		{"()($i);", 0, 0, 2},
+	} {
+		p, cl := newTestParserCollecting(t, "[proc,t]"+tc.header+"\nmes(\"a\");\n")
+		sf := p.ParseScriptFile()
+		if len(cl.Errors) != 0 || sf == nil || len(sf.Scripts) != 1 {
+			t.Errorf("%s: errors %+v", tc.header, cl.Errors)
+			continue
+		}
+		s := sf.Scripts[0]
+		if len(s.Parameters) != tc.params || len(s.ReturnTokens) != tc.returns || len(s.Statements) != tc.statements {
+			t.Errorf("%s: %d parameters, %d return types, %d statements; want %d, %d, %d", tc.header,
+				len(s.Parameters), len(s.ReturnTokens), len(s.Statements), tc.params, tc.returns, tc.statements)
+		}
+	}
+	for _, tc := range []struct {
+		header       string
+		line, column int
+	}{
+		{"()(0x5)", 2, 1}, // "missing ';' at 'mes'": `(0x5)` is a statement
+		{"()(def_int)", 2, 1},
+		{"(foo)", 2, 1},
+		{"(int)", 2, 1},
+		{"()(5)", 2, 1},
+		{"()(true)", 2, 1},
+		{"()(intarray)", 2, 1},
+		{"(foo(1))", 2, 1},
+		{"(int, int)", 1, 13},
+		{"()(int $i)", 1, 16},
+		{"()(,)", 1, 12},
+		{"()(int, 5)", 1, 17},
+		{"(int $i, 5)", 1, 18},
+	} {
+		p, cl := newTestParserCollecting(t, "[proc,t]"+tc.header+"\nmes(\"a\");\n")
+		p.ParseScriptFile()
+		if len(cl.Errors) == 0 || cl.Errors[0].Line != tc.line || cl.Errors[0].Column != tc.column {
+			t.Errorf("%s: errors %+v, want the first at %d:%d", tc.header, cl.Errors, tc.line, tc.column)
+		}
+	}
+}
