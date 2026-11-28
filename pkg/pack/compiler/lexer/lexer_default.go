@@ -337,17 +337,30 @@ func classifyIdentifierRun(text string) TokenType {
 		return NULL_LITERAL
 	}
 
+	// TYPE_ARRAY (`IDENTIFIER 'array'`) is declared before DEF_TYPE and
+	// SWITCH_TYPE in the grammar of the bundled runescript 0.9.6
+	// (RuneScriptLexer.g4: TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE in that order),
+	// and of two rules matching the same text the earlier wins:
+	// `def_intarray`, `def_array` and `switch_intarray` are TYPE_ARRAY
+	// tokens, not a declaration or a switch (RUN: `def_intarray $v;` is
+	// "missing ';' at '$'").
+	if isTypeArrayText(text) {
+		return TYPE_ARRAY
+	}
 	if strings.HasPrefix(text, "def_") && len(text) > 4 {
 		return DEF_TYPE
 	}
 	if strings.HasPrefix(text, "switch_") && len(text) > 7 {
 		return SWITCH_TYPE
 	}
-	if strings.HasSuffix(text, "array") && len(text) > 5 {
-		return TYPE_ARRAY
-	}
 
 	return IDENTIFIER
+}
+
+// isTypeArrayText reports whether a whole identifier-class run matches
+// TYPE_ARRAY: at least one identifier character and then `array`.
+func isTypeArrayText(text string) bool {
+	return len(text) > 5 && strings.HasSuffix(text, "array")
 }
 
 // isIdentChar mirrors .g4 IDENTIFIER charclass: [a-zA-Z0-9_+.:].
@@ -359,8 +372,8 @@ func isIdentChar(c byte) bool {
 }
 
 // consumeNumericOrIdentifier implements §5.5.1 of the spec. Tentatively
-// matches every candidate (HEX, BIN, COORD, MAPZONE, INTEGER, IDENTIFIER)
-// at lx.pos, picks the longest, breaks ties by .g4 declaration order
+// matches every candidate (TYPE_ARRAY, INTEGER, HEX, BIN, COORD, MAPZONE,
+// IDENTIFIER) at lx.pos, picks the longest, breaks ties by .g4 declaration order
 // (TokenType comparison, lower value = earlier declaration = wins).
 //
 // Precondition: lx.input[lx.pos] is [0-9] OR `-` followed by [0-9].
@@ -380,6 +393,14 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 		identLen = idEnd - lx.pos
 	}
 
+	// a digit-led run ending in `array` is a TYPE_ARRAY too (`5array`), the
+	// rule being declared before the literals (by reading the grammar; the
+	// sources run do not tell the two tokens apart)
+	typeArrayLen := 0
+	if isTypeArrayText(lx.input[lx.pos : lx.pos+identLen]) {
+		typeArrayLen = identLen
+	}
+
 	hexLen := matchHex(lx.input, lx.pos)
 	binLen := matchBin(lx.input, lx.pos)
 	coordLen := matchCoord(lx.input, lx.pos)
@@ -393,6 +414,7 @@ func (lx *Lexer) consumeNumericOrIdentifier() Token {
 	// Listed in .g4 declaration order; tie-breaking prefers the first
 	// entry with the winning length (lower TokenType value = earlier decl).
 	candidates := []cand{
+		{TYPE_ARRAY, typeArrayLen},
 		{INTEGER_LITERAL, integerLen},
 		{HEX_LITERAL, hexLen},
 		{BIN_LITERAL, binLen},

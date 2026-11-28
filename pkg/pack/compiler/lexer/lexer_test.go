@@ -410,6 +410,18 @@ func TestLex_TypeArray(t *testing.T) {
 		{"_array", TYPE_ARRAY},
 		{"array", IDENTIFIER},
 		{"arrayfoo", IDENTIFIER},
+		// TYPE_ARRAY is declared before DEF_TYPE, SWITCH_TYPE and the
+		// literals: the earlier rule wins a tie. RUN against the bundled
+		// compiler for the def_ / switch_ rows (`def_intarray $v;` is
+		// "missing ';' at '$'", fixture vectors l-tok-02, l-tok-04,
+		// t-array-def, l-tok-44); the digit-led rows by reading.
+		{"def_intarray", TYPE_ARRAY},
+		{"def_array", TYPE_ARRAY},
+		{"def_arrayarray", TYPE_ARRAY},
+		{"switch_intarray", TYPE_ARRAY},
+		{"truearray", TYPE_ARRAY},
+		{"5array", TYPE_ARRAY},
+		{"0x5array", TYPE_ARRAY},
 	}
 	for _, c := range cases {
 		l := NewLexer(c.src, "ta.rs2")
