@@ -238,9 +238,11 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 //	    at ...AstBuilder.visitIntegerLiteral(AstBuilder.kt:309)
 //
 // and exit status 1, no diagnostic printed — not even the ones other sources
-// would have had). The parser panics with it; ServerScriptCompiler.Run
-// returns the panic as an *InternalError, so the compile fails the same way:
-// with this text and without a source position.
+// would have had). The parser panics with it once the source is parsed (see
+// Parser.astBuilder: the jar builds its tree only for a source without a
+// syntax error); ServerScriptCompiler.Run returns the panic as an
+// *InternalError, so the compile fails the same way: with this text and
+// without a source position.
 type NumberFormatException struct {
 	Input string // the text handed to Integer.parseInt / Long.parseLong
 	Radix int
@@ -257,10 +259,24 @@ func (e *NumberFormatException) Error() string {
 	return msg
 }
 
+// IllegalStateException is a java.lang.IllegalStateException of the jar's
+// AstBuilder — Kotlin's error(message) — as NumberFormatException above is
+// its java.lang.NumberFormatException.
+type IllegalStateException struct {
+	Message string
+}
+
+// Error is the JVM's line for the exception: class name, then the message.
+func (e *IllegalStateException) Error() string {
+	return "java.lang.IllegalStateException: " + e.Message
+}
+
 // parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: decodeIntegerLiteralText(tok.Type, tok.Text)}
+	lit := &ast.IntegerLiteral{SrcLoc: tok.Source}
+	p.astBuilder(func() { lit.Value = decodeIntegerLiteralText(tok.Type, tok.Text) })
+	return lit
 }
 
 // decodeIntegerLiteralText converts a lexer integer-literal token's text into
@@ -316,7 +332,10 @@ func javaParseInt(text string) int32 {
 // NumberFormatException of its own text (n-norm-32).
 func (p *Parser) parseCoordLiteral() *ast.CoordLiteral {
 	tok := p.consume()
-	parts := splitCoordParts(tok.Text)
+	var parts []int32
+	if !p.astBuilder(func() { parts = splitCoordParts(tok.Text) }) {
+		return &ast.CoordLiteral{SrcLoc: tok.Source}
+	}
 	if len(parts) != 5 {
 		p.reportError(&tok, "coord literal %q must have 5 underscore-separated parts", tok.Text)
 		return nil
