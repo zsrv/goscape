@@ -336,11 +336,28 @@ func TestPeriodicPacketCadence(t *testing.T) {
 // a player at fine scene position (6464, 6720), on a route that ends on the
 // tile and on one that ends beside it.
 func TestMinimapTrailer(t *testing.T) {
-	got := hex.EncodeToString(minimapTrailer(5, 3, 6464, 6720, false))
-	if want := "16f2" + "0000" + "39" + "00" + "00" + "59" + "1940" + "1a40" + "00" + "3f"; got != want {
+	got := hex.EncodeToString(minimapTrailer(5, 3, 6464, 6720, false, 0))
+	if want := "14f4" + "0000" + "39" + "00" + "00" + "59" + "1940" + "1a40" + "00" + "3f"; got != want {
 		t.Errorf("trailer %s, want %s", got, want)
 	}
-	if got := minimapTrailer(-2, -1, 64, 64, true); len(got) != 14 || got[0] != 0xfa || got[1] != 2 || got[12] != 1 {
+	if got := minimapTrailer(-2, -1, 64, 64, true, 0); len(got) != 14 || got[0] != 0xf8 || got[1] != 4 || got[12] != 1 {
 		t.Errorf("trailer % x", got)
+	}
+	// With the camera turned, the pixel the driver names is one the client's
+	// own arithmetic (handleMinimapInput) takes back to the same tile.
+	for _, yaw := range []int{0, 512, 1024, 1536} {
+		sin, cos := [4]int{0, 65536, 0, -65536}[yaw/512], [4]int{65536, 0, -65536, 0}[yaw/512]
+		for _, d := range [][2]int{{5, 3}, {-7, 0}, {0, -9}, {-4, -6}, {17, 17}, {-17, 17}} {
+			tr := minimapTrailer(d[0], d[1], 6464, 6720, false, yaw)
+			x, y := int(int8(tr[0])), int(int8(tr[1]))
+			if int(tr[2])<<8|int(tr[3]) != yaw {
+				t.Fatalf("yaw %d: trailer says %d", yaw, int(tr[2])<<8|int(tr[3]))
+			}
+			relX := (x*cos + y*sin) >> 11
+			relY := (y*cos - x*sin) >> 11
+			if tileX, tileZ := (6464+relX)>>7, (6720-relY)>>7; tileX != 6464>>7+d[0] || tileZ != 6720>>7+d[1] {
+				t.Errorf("yaw %d, tile %+d,%+d: pixel %d,%d is tile %+d,%+d to the client", yaw, d[0], d[1], x, y, tileX-6464>>7, tileZ-6720>>7)
+			}
+		}
 	}
 }

@@ -49,8 +49,7 @@ func scenarioAnticheat(h *harness) {
 	h.idle(4)
 	// route + OPLOGIC4 + OPNPC5 on an npc with no fifth option (the client
 	// offers none here; the packet is still what an aged client would frame)
-	hans := a.npcOfType("hans")
-	a.act(func() { a.clickNpc(5, hans.nid) })
+	a.act(func() { a.clickNpc(5, a.nearestNpc().nid) })
 	h.idle(6)
 	// OPLOGIC1 + route + OPLOC4 on the castle's door, which has no fourth option
 	a.act(func() { a.clickLoc(4, 3217, 3218) })
@@ -97,7 +96,8 @@ func scenarioAnticheat(h *harness) {
 // castle gate), a second click while still walking, running; a click with the
 // bank open; a click on a tile the client cannot reach (it routes to the
 // nearest one and says so in the trailer); a click on the player's own tile
-// (the client sends nothing).
+// (the client sends nothing); and three clicks with the camera turned by a
+// quarter, a half and three quarters.
 func scenarioMinimap(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "diffminimap", 22, 22)
@@ -123,6 +123,12 @@ func scenarioMinimap(h *harness) {
 	h.idle(3)
 	click(3229, 3222, false) // into the gatehouse room, whose door is closed
 	h.idle(10)
+	// with the camera turned: the same kind of click from another pixel
+	for i, yaw := range []int{512, 1024, 1536} {
+		to := [][2]int{{3222, 3222}, {3218, 3219}, {3224, 3224}}[i]
+		a.act(func() { a.clickMinimapTurned(to[0], to[1], i == 1, yaw) })
+		h.idle(7)
+	}
 }
 
 // An npc with a LONG respawn, and a session long enough for the server's
@@ -179,9 +185,9 @@ func scenarioRespawnLong(h *harness) {
 // Everyday clicks on items, next to a second player who watches: wield
 // (OPHELD2) and take off (INV_BUTTON1 on the worn items), drag an item to
 // another slot (INV_BUTTOND), eat (OPHELD1), use one item on another
-// (OPHELDU, tinderbox on logs: a fire), use an item on a player (OPPLAYERU),
-// on an npc (OPNPCU) and on an obj on the ground (OPOBJU), and the other
-// ground-obj options.
+// (OPHELDU, tinderbox on logs: a fire), use an item on a player (OPPLAYERU)
+// and cast a spell on one (OPPLAYERT), use an item on an npc (OPNPCU) and on
+// an obj on the ground (OPOBJU), and the other ground-obj options.
 func scenarioItems(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "diffitemsa", 22, 22)
@@ -205,8 +211,9 @@ func scenarioItems(h *harness) {
 	h.idle(3)
 	a.act(func() { a.useOnPlayer(b.pid, b.px, b.pz, "bread", a.slotOf(inv, "bread"), inv) })
 	h.idle(4)
-	hans := a.npcOfType("hans")
-	a.act(func() { a.useOnNpc(hans.nid, "bread", a.slotOf(inv, "bread"), inv) })
+	a.act(func() { a.castOnPlayer(b.pid, b.px, b.pz, "magic:wind_strike") }) // OPPLAYERT, with no runes and outside the wilderness
+	h.idle(4)
+	a.act(func() { a.useOnNpc(a.nearestNpc().nid, "bread", a.slotOf(inv, "bread"), inv) })
 	h.idle(8)
 	// a held item on a held item: tinderbox on logs lights a fire under the
 	// player, who steps off it
