@@ -116,6 +116,8 @@ type grammar struct {
 	// group[p]: production p is `LPAREN condition RPAREN` or `LPAREN
 	// arithmetic RPAREN`.
 	group []bool
+	// switchStatement is the production of the switch statement.
+	switchStatement int
 	// starts[p] is the set of token types a match of production p can
 	// begin with, one bit per type.
 	starts []uint64
@@ -180,6 +182,7 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 			g.group[i] = true
 		}
 	}
+	g.switchStatement = g.byRule[rules["switchStatement"]-ruleBase][0]
 	// the tokens each production can begin with
 	first := make([]uint64, len(lines))
 	g.starts = make([]uint64, len(g.productions))
@@ -239,37 +242,83 @@ type earleySet struct {
 // `if (a*b = 1)` and `if ((1 = a*b))` report the `*` (RUN: fixture vectors
 // h10-08114, r-star-grp-*).
 func firstNonViable(types []lexer.TokenType) int {
-	tagged := tagStarCalls(types)
-	_, dead := recognize("scriptFile", tagged, nil)
-	if dead < 0 || tagged[dead] != lexer.MUL {
-		return dead
+	return firstStop(types).at
+}
+
+// A syntaxStop is where and how the reference's parser first stops.
+type syntaxStop struct {
+	// at is the index of the token it reports, -1 for a valid file.
+	at int
+	// eager: the error is reported without a look at the token after it.
+	// ANTLR looks one token past the offending one before most reports (to
+	// tell "extraneous" from "missing": singleTokenDeletion), but not for "no
+	// viable alternative" — every reading in hand stopped at the token — and
+	// not for a token that cannot begin the next round of a loop:
+	// reportUnwantedToken from sync at the loop's end — a statement list
+	// after a finished statement, the list of scripts wherever a script may
+	// be over.
+	eager bool
+	// reach is the furthest token a prediction made before the error had
+	// already looked at.
+	reach int
+}
+
+func firstStop(types []lexer.TokenType) syntaxStop {
+	tagged, reaches := tagStarCalls(types)
+	groups, scriptEnds := make([]bool, len(tagged)), make([]bool, len(tagged))
+	_, dead := recognize("scriptFile", tagged, groups, scriptEnds)
+	stop := syntaxStop{at: dead}
+	if dead < 0 {
+		return stop
 	}
-	// the grammar's own reading: every `*` after a name is both
-	either := append([]lexer.TokenType(nil), tagged...)
-	for i := 1; i < len(either); i++ {
-		if either[i] == lexer.MUL && starAfterName(either, i) {
-			either[i] = starEither
+	reading := tagged
+	if tagged[dead] == lexer.MUL {
+		// the grammar's own reading: every `*` after a name is both
+		either := append([]lexer.TokenType(nil), tagged...)
+		for i := 1; i < len(either); i++ {
+			if either[i] == lexer.MUL && starAfterName(either, i) {
+				either[i] = starEither
+			}
+		}
+		eitherGroups, eitherEnds := make([]bool, len(either)), make([]bool, len(either))
+		if _, grammarDead := recognize("scriptFile", either, eitherGroups, eitherEnds); grammarDead > dead && inOpenGroup(either, eitherGroups, grammarDead) {
+			stop.at, reading, groups, scriptEnds = grammarDead, either, eitherGroups, eitherEnds
 		}
 	}
-	groups := make([]bool, len(either))
-	_, grammarDead := recognize("scriptFile", either, groups)
-	if grammarDead <= dead {
-		return dead
+	stop.eager = inOpenGroup(reading, groups, stop.at) || scriptEnds[stop.at] ||
+		stop.at > 0 && (reading[stop.at-1] == lexer.SEMICOLON || reading[stop.at-1] == lexer.RBRACE)
+	for i, reach := range reaches {
+		if i <= stop.at {
+			stop.reach = max(stop.reach, reach)
+		}
 	}
-	// Is the grammar's stopping point inside a group ANTLR was still reading
-	// with both alternatives in hand? It keeps both for as long as what
-	// follows the `(` can be one parenthesized expression; once that reading
-	// has stopped, the group is a condition (an arithmetic) for certain and
-	// what is inside is decided piece by piece again.
-	for open := dead - 1; open >= 0; open-- {
+	return stop
+}
+
+// inOpenGroup reports whether the token at index at is where a group ANTLR
+// was still reading with more than one alternative in hand stops: a
+// parenthesized condition or arithmetic, kept open for as long as what
+// follows its `(` can be one parenthesized expression, or the parentheses
+// after `switch_<type>` at the start of a statement, kept open for as long
+// as they can be a switch's condition and a command's arguments alike. Once
+// one reading has stopped the group is decided, and what is inside it is
+// read piece by piece again.
+func inOpenGroup(types []lexer.TokenType, groups []bool, at int) bool {
+	for open := at - 1; open >= 0; open-- {
 		if !groups[open] {
 			continue
 		}
-		if _, stopped := recognize("parenthesis", either[open:], nil); stopped >= 0 && open+stopped == grammarDead {
-			return grammarDead
+		if _, stopped := recognize("parenthesis", types[open:], nil); stopped < 0 || open+stopped != at {
+			continue
 		}
+		if open > 0 && types[open-1] == lexer.SWITCH_TYPE {
+			if _, stopped := recognize("starArguments", types[open:], nil); stopped < 0 || open+stopped != at {
+				continue
+			}
+		}
+		return true
 	}
-	return dead
+	return false
 }
 
 // starAfterName reports whether the MUL at types[i] follows a name that can
@@ -292,8 +341,10 @@ func starAfterName(types []lexer.TokenType, i int) bool {
 // number of tokens of the first complete match (-1: none) and the index of
 // the first token no match can have after the ones before it (-1: none up
 // to the end of the complete match, or of types). groups, when given, is set
-// at every index where a parenthesized condition or arithmetic may begin.
-func recognize(rule string, types []lexer.TokenType, groups []bool) (matched, dead int) {
+// at every index where a parenthesized condition or arithmetic, or the
+// parentheses of a switch statement, may begin; scriptEnds at every index
+// before which a script may be over.
+func recognize(rule string, types []lexer.TokenType, groups []bool, scriptEnds ...[]bool) (matched, dead int) {
 	g := parserGrammar()
 	start := g.rules[rule]
 	sets := make([]*earleySet, 0, len(types)+1)
@@ -343,6 +394,9 @@ func recognize(rule string, types []lexer.TokenType, groups []bool) (matched, de
 				if it.origin == 0 && p.lhs == start {
 					return i, -1
 				}
+				if len(scriptEnds) > 0 && p.lhs == g.rules["script"] {
+					scriptEnds[0][i] = true
+				}
 				for _, w := range sets[it.origin].waiting[p.lhs] {
 					w.dot++
 					add(current, w)
@@ -356,6 +410,9 @@ func recognize(rule string, types []lexer.TokenType, groups []bool) (matched, de
 						add(current, earleyItem{production: int32(q), origin: int32(i)})
 						if groups != nil && g.group[q] {
 							groups[i] = true
+						}
+						if groups != nil && g.switchStatement == q && i+1 < len(groups) {
+							groups[i+1] = true
 						}
 					}
 				}
@@ -405,8 +462,9 @@ func recognize(rule string, types []lexer.TokenType, groups []bool) (matched, de
 // RUN against the bundled runescript 0.9.6: fixture vectors n-star-* and
 // r-star-* (40 forms in a statement, in calc, as an argument, in a
 // condition).
-func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
+func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches map[int]int) {
 	out := types
+	reaches = map[int]int{}
 	for i := len(types) - 3; i >= 1; i-- {
 		if types[i] != lexer.MUL || types[i+1] != lexer.LPAREN || !starAfterName(types, i) {
 			continue
@@ -416,6 +474,7 @@ func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 		end := len(out)
 		callDone, callDead := recognize("starAsCall", out[i:], nil)
 		star := callDone >= 0
+		reaches[i] = i + callDone - 1
 		if !star {
 			if callDead >= 0 {
 				callDead += i
@@ -431,6 +490,8 @@ func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 			default:
 				plainDead = end
 			}
+			// the decision is made at the token the first reading stops at
+			reaches[i] = min(plainDead, callDead, end-1)
 			switch {
 			case plainDead < callDead:
 				star = true
@@ -447,7 +508,7 @@ func tagStarCalls(types []lexer.TokenType) []lexer.TokenType {
 			out[i] = starCall
 		}
 	}
-	return out
+	return out, reaches
 }
 
 // isLiteralToken reports whether t, an identifier token, is a literal too.
@@ -474,27 +535,31 @@ func isIdentifierToken(t lexer.TokenType) bool {
 //
 // The reference's lexer runs on demand, so a lexer error is printed when the
 // parser first asks for the token behind it. Before reporting its own first
-// error — at the first token the grammar cannot take — the parser has asked
-// for one token more: ANTLR's error strategy looks at the token after the
-// offending one to decide between "extraneous input" and "missing …"
-// (DefaultErrorStrategy.singleTokenDeletion). So the first error printed is
-// the first lexer error up to and including the reading of that next token,
-// or else the parser's.
+// error the parser has usually asked for one token more than the offending
+// one (syntaxStop.eager says when not), and a prediction on the way may have
+// read further still (syntaxStop.reach). So the first error printed is the
+// first lexer error up to and including the reading of the furthest token
+// asked for, or else the parser's.
 func (p *Parser) FirstSyntaxError() (line, column int, ok bool) {
 	seen, types := p.seenTokens()
 	lexErrors := p.lx.Errors()
-	at := firstNonViable(types)
-	if at < 0 {
+	stop := firstStop(types)
+	if stop.at < 0 {
 		if len(lexErrors) == 0 {
 			return 0, 0, false
 		}
 		return lexErrors[0].Line, lexErrors[0].Column, true
 	}
-	horizon := seen[min(at+1, len(seen)-1)].Index
-	if len(lexErrors) > 0 && lexErrors[0].TokenIndex <= horizon {
+	// how far the lexer had been asked to read when the parser reported
+	fetched := stop.at + 1
+	if stop.eager {
+		fetched = stop.at
+	}
+	fetched = min(max(fetched, stop.reach), len(seen)-1)
+	if len(lexErrors) > 0 && lexErrors[0].TokenIndex <= seen[fetched].Index {
 		return lexErrors[0].Line, lexErrors[0].Column, true
 	}
-	return seen[at].Source.Line, seen[at].Source.Column, true
+	return seen[stop.at].Source.Line, seen[stop.at].Source.Column, true
 }
 
 // seenTokens returns the tokens the parser sees — the default channel, EOF
