@@ -25,7 +25,7 @@ import (
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors245.2.
 //
-// vectors.txt holds 8960 one-file sources and what the compiler this pin
+// vectors.txt holds 9453 one-file sources and what the compiler this pin
 // runs made of each: the Kotlin RuneScriptCompiler.jar that Engine-TS 3c16994c
 // ships (tools/pack/PackAll.ts:51 runs `java -jar RuneScriptCompiler.jar`),
 // RUN under JDK 25, one source per run, on a neptune.toml naming as `sources`
@@ -64,7 +64,7 @@ import (
 // of a type wherever it is written, the bytes of a string, debugproc headers,
 // and the tokens more than one lexer rule matches.
 //
-// The last 416 are probes: the 178 that the comparison of the later pins'
+// Then come 416 probes: the 178 that the comparison of the later pins'
 // TypeScript compilers added (n-sw-*, n-enum*, n-str-*, n-chr-*, n-hdr-*,
 // n-inf-*, n-star-*), run here against the jar, and 238 of this pin's own
 // (o-*) that pin the same classes down on it — a switch over a name that is
@@ -72,6 +72,15 @@ import (
 // after a script's header, a jump where a value is read, an unused value,
 // columns and char literals outside ASCII, string escapes, the star command,
 // integers too long, and what the tree builder throws beside a syntax error.
+//
+// The last 493 (q-*, and the six o-jumpl-* that waited for them) put an
+// expression of the type `nothing` — a jump — and one of the type `unit` — a
+// call that returns no value — wherever a value is expected: a declaration,
+// an assignment, a game variable, the argument of a command, a proc, a jump,
+// a calc operand, a joined string, a return value, either side of a
+// condition, a switch condition and key, an array index, size and element,
+// the arguments of enum, of the param, queue, timer and db commands and of
+// dump — in a label, a proc and a queue script.
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // for a syntax error only to the position of the first one, the wording being
@@ -338,8 +347,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 8960 {
-		t.Fatalf("vectors.txt holds %d vectors, want 8960", len(all))
+	if len(all) != 9453 {
+		t.Fatalf("vectors.txt holds %d vectors, want 9453", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
 

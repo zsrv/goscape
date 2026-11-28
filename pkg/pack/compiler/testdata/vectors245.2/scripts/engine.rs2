@@ -1,14 +1,19 @@
 // the commands the literal fixture's sources name, as the 245.2 content declares them
+[command,jump](label $label)
 [command,map_clock]()(int)
 [command,spotanim_map](spotanim $anim, coord $coord, int $height, int $delay)
 [command,movecoord](coord $coord, int $x, int $y, int $z)(coord)
 [command,split_init](string $text, int $width, int $lines, fontmetrics $font)
 [command,struct_param]/*(struct $struct, param $param)(dynamic)*/
+[command,coordx](coord $coord)(int)
 [command,weakqueue](queue $queue, int $delay, int $arg)
+[command,weakqueue*](queue $queue, int $delay)
 [command,anim](seq $anim, int $delay)
 [command,coord]()(coord)
+[command,if_close]
 [command,mes](string $text)
 [command,name]()(string)
+[command,p_delay](int $delay)
 [command,sound_synth](synth $sound, int $loops, int $delay)
 [command,stat](stat $stat)(int)
 [command,if_sethide](component $component, boolean $hide)
@@ -17,7 +22,9 @@
 [command,softtimer]/*(softtimer $timer, int $interval, ...)*/
 [command,settimer]/*(timer $timer, int $interval, ...)*/
 [command,queue](queue $queue, int $delay, int $arg)
+[command,queue*](queue $queue, int $delay)
 [command,longqueue](queue $queue, int $delay, int $arg, int $logout_action)
+[command,longqueue*](queue $queue, int $delay, int $logout_action)
 [command,getqueue](queue $queue)(int)
 [command,walktrigger](walktrigger $trigger)
 [command,setidkit](idkit $kit, int $color)
@@ -27,7 +34,11 @@
 [command,npc_stat](npc_stat $stat)(int)
 [command,npc_uid]()(npc_uid)
 [command,loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
+[command,loc_param]/*(param $param)(dynamic)*/
+[command,obj_param]/*(param $param)(dynamic)*/
 [command,nc_name](npc $npc)(string)
+[command,nc_param]/*(npc $npc, param $param)(dynamic)*/
+[command,lc_param]/*(loc $loc, param $param)(dynamic)*/
 [command,oc_name](obj $obj)(string)
 [command,oc_param]/*(obj $obj, param $param)(dynamic)*/
 [command,inv_add](inv $inv, namedobj $obj, int $count)
@@ -41,5 +52,9 @@
 [command,add](int $n1, int $n2)(int)
 [command,max](int $a, int $b)(int)
 [command,min](int $a, int $b)(int)
+[command,db_findnext]()(dbrow)
+[command,db_getfield]
 [command,db_getfieldcount](dbrow $dbrow0, dbcolumn $dbcolumn1)(int)
+[command,db_find]
+[command,db_find_refine]
 [command,error](string $text)
