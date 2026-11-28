@@ -57,3 +57,22 @@ var kotlinEnumNames = map[string]string{
 	"wma":       "MAPAREA",
 	"verifyobj": "VERIFY_OBJECT",
 }
+
+// CodeGetterThrow is the exception line the jar dies with when it reads the
+// character code of t, or "" when reading it is harmless (a code, or none).
+// In the jar a MetaType's and an ArrayType's `code` getters throw instead of
+// returning null; goscape's Code() answers "none" for both, which let such a
+// type through wherever a code is written. RUN (testdata/vectors244):
+// `[debugproc,d](queue $v)` and `softtimer(st, 1, $v, $v)` with an
+// ai_walktrigger $v end in "MetaType has no character representation."
+// (e-d-queue-debugproc, e-u-ai_walktrigger-softtimer), `[debugproc,t](intarray
+// $a)` in the ArrayType one (z-dbg-4).
+func CodeGetterThrow(t Type) string {
+	switch t.(type) {
+	case *ArrayType:
+		return "java.lang.IllegalStateException: ArrayType has no character representation."
+	case *metaPrimitive, *metaWrapping, *metaScript, *metaHook:
+		return "java.lang.IllegalStateException: MetaType has no character representation."
+	}
+	return ""
+}

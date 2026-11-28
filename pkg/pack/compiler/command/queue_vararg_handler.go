@@ -100,6 +100,9 @@ func (h *QueueVarArgCommandHandler) GenerateCode(ctx semantics.CodeGenContext) b
 		var sb strings.Builder
 		for _, arg := range args2 {
 			if t := semantics.ExprType(arg); t != nil {
+				if thrown := typ.CodeGetterThrow(t); thrown != "" {
+					panic(thrown) // the jar's MetaType / ArrayType code getter throws
+				}
 				if code, ok := t.Code(); ok {
 					sb.WriteString(code)
 				}

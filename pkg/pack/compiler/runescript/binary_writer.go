@@ -148,9 +148,14 @@ func (b *BinaryScriptWriter) WritePushConstantSymbol(sym symbol.Symbol) {
 		id = int32(writer.GetVariableId(b.ctx.Script.Locals, s))
 	case *symbol.BasicSymbol:
 		if inner, ok := typ.IsMetaWrapping(s.Type); ok {
+			if thrown := typ.CodeGetterThrow(inner); thrown != "" {
+				panic(thrown) // `enum(queue, string, ...)`: the jar's MetaType code getter throws
+			}
 			code, hasCode := inner.Code()
 			if !hasCode || code == "" {
-				panic(fmt.Sprintf("BinaryScriptWriter: MetaType.Type inner %v has no char code", inner))
+				// the jar: error(type). RUN: `enum(int, varp, ...)` ends it with
+				// "java.lang.IllegalStateException: VarPlayerType(inner=...)"
+				panic("java.lang.IllegalStateException: " + typ.KotlinString(inner))
 			}
 			id = typeCharCode(code)
 		} else {

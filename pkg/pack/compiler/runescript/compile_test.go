@@ -325,7 +325,8 @@ func TestCompile_BooleanSwitchKey_FailsTheBuild(t *testing.T) {
 // writer cannot encode, the compiler this pin runs (RuneScriptCompiler.jar)
 // throws: the JVM prints the exception and exits 1, no diagnostic. Every row
 // was RUN through the jar (testdata/vectors244 t-long-ret, x-long-ret-var,
-// t-varp-ret, t-varp-defnone, t-varp-def, t-varp-arr, z-dbg-4); the text is
+// t-varp-ret, t-varp-defnone, t-varp-def, t-varp-arr, z-dbg-4,
+// e-d-queue-debugproc); the text is
 // the JVM's `class: message`, with `@*` for the identity hash it prints for
 // MetaType.Any.
 //
@@ -344,6 +345,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 		{"varp local", "[proc,t]\ndef_varp $v = null;\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=v, type=VarPlayerType(inner=" + any + "))"},
 		{"varp array", "[proc,t]\ndef_varp $a(5);\n", "java.lang.IllegalStateException: Type has no char code: ArrayType{inner=VarPlayerType(inner=" + any + ")}"},
 		{"debugproc array parameter", "[debugproc,t](intarray $a)\nreturn;\n", "java.lang.IllegalStateException: ArrayType has no character representation."},
+		{"debugproc script-typed parameter", "[debugproc,t](queue $v)\nreturn;\n", "java.lang.IllegalStateException: MetaType has no character representation."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmp := t.TempDir()
