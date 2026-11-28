@@ -157,7 +157,7 @@ func TestPointerChecker_FindEdgePath_EmptyStarts(t *testing.T) {
 	d := &diagnostics.Diagnostics{}
 	pc := NewPointerChecker(d, []*codegen.RuneScript{rs}, map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
 
-	if p := pc.findEdgePath(nil, func(*InstructionNode) bool { return true }, map[*InstructionNode]struct{}{}); p != nil {
+	if p := pc.findEdgePath(nil, func(*InstructionNode) bool { return true }, func(n *InstructionNode) []*InstructionNode { return n.Previous }); p != nil {
 		t.Errorf("findEdgePath(nil) = %v, want nil", p)
 	}
 }
@@ -175,7 +175,7 @@ func TestPointerChecker_FindEdgePath_ReachableEnd(t *testing.T) {
 	pc := NewPointerChecker(d, []*codegen.RuneScript{rs}, map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
 
 	// Walk backward from c through b to a.
-	path := pc.findEdgePath([]*InstructionNode{c}, func(n *InstructionNode) bool { return n == a }, map[*InstructionNode]struct{}{})
+	path := pc.findEdgePath([]*InstructionNode{c}, func(n *InstructionNode) bool { return n == a }, func(n *InstructionNode) []*InstructionNode { return n.Previous })
 	if len(path) == 0 || path[len(path)-1] != a {
 		t.Errorf("path tail = %v, want a", path)
 	}
@@ -195,7 +195,9 @@ func TestPointerChecker_FindEdgePath_BlockedAll(t *testing.T) {
 	d := &diagnostics.Diagnostics{}
 	pc := NewPointerChecker(d, []*codegen.RuneScript{rs}, map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
 
-	blocked := map[*InstructionNode]struct{}{a: {}}
+	blocked := func(n *InstructionNode) []*InstructionNode {
+		return filter(n.Previous, func(prev *InstructionNode) bool { return prev != a })
+	}
 	path := pc.findEdgePath([]*InstructionNode{b}, func(*InstructionNode) bool { return true }, blocked)
 	if path != nil {
 		t.Errorf("path = %v, want nil (only neighbour was blocked)", path)

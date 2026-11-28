@@ -55734,3 +55734,125 @@ switch_int ($i) {
 }
 === throw
 The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -Infinity
+### r-ptr-chain
+[ai_queue1,_]
+~a;
+
+[proc,a]
+~b;
+
+[proc,b]
+mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+5:1: HINT: [ 'active_player' ] required here.
+8:1: HINT: [ 'active_player' ] required here.
+### r-ptr-cond-inv
+[ai_queue1,_]
+huntall(0_50_50_0_0, 5, 0);
+if (huntnext = false) {
+    return;
+}
+mes("x");
+=== accept
+SCRIPT 0 [ai_queue1,_] key=117 params=[] locals=0/0 args=0/0 lines=[0:2,4:3,8:4,10:6] :: 0:52432000 | 0:5 | 0:0 | 2031:0 | 2032:0 | 0:0 | 8:1 | 6:2 | 21:0 | 6:0 | 3:"x" | 2062:0 | 21:0
+### r-ptr-cond-miss
+[ai_queue1,_]
+huntall(0_50_50_0_0, 5, 0);
+if (huntnext = true) {
+    return;
+}
+mes("x");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-ptr-cond
+[ai_queue1,_]
+huntall(0_50_50_0_0, 5, 0);
+while (huntnext = true) {
+    mes("x");
+}
+=== accept
+SCRIPT 0 [ai_queue1,_] key=117 params=[] locals=0/0 args=0/0 lines=[0:2,4:3,8:4] :: 0:52432000 | 0:5 | 0:0 | 2031:0 | 2032:0 | 0:1 | 8:1 | 6:3 | 3:"x" | 2062:0 | 6:-7 | 21:0
+### r-ptr-corrupt
+[opheldu,_]
+~a(1);
+mes(tostring(last_useslot));
+
+[proc,a](int $n)
+if ($n > 0) {
+    ~a(calc($n - 1));
+}
+p_delay(0);
+=== reject
+3:14: ERROR: Attempt to access corrupted pointer [ 'last_useslot' ].
+2:1: HINT: [ 'last_useslot' ] corrupted here.
+### r-ptr-jump
+[ai_queue1,_]
+@l;
+
+[label,l]
+mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+5:1: HINT: [ 'active_player' ] required here.
+### r-ptr-mutual
+[ai_queue1,_]
+~a;
+
+[proc,a]
+if (map_clock > 5) {
+    ~b;
+}
+p_delay(0);
+
+[proc,b]
+mes(tostring(last_int));
+~a;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+6:5: HINT: [ 'active_player' ] required here.
+11:1: HINT: [ 'active_player' ] required here.
+2:1: ERROR: Attempt to access uninitialized pointer [ 'p_active_player' ].
+8:1: HINT: [ 'p_active_player' ] required here.
+### r-ptr-recurse
+[ai_queue1,_]
+~a;
+
+[proc,a]
+~b;
+mes("x");
+
+[proc,b]
+~a;
+mes("y");
+=== throw
+Maximum call stack size exceeded.
+### r-ptr-self-corrupt
+[proc,a](int $n)
+if ($n > 0) {
+    ~a(calc($n - 1));
+    mes(tostring(last_useslot));
+}
+p_delay(0);
+=== reject
+4:18: ERROR: Attempt to access corrupted pointer [ 'last_useslot' ].
+3:5: HINT: [ 'last_useslot' ] corrupted here.
+### r-ptr-self
+[ai_queue1,_]
+~a;
+
+[proc,a]
+~a;
+mes("x");
+=== throw
+Maximum call stack size exceeded.
+### r-ptr-uninit
+[ai_queue1,_]
+mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-ptr-var
+[ai_queue1,_]
+%tutorial = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer [ 'p_active_player' ].
