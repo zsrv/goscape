@@ -2,6 +2,7 @@ package script
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -50,24 +51,69 @@ func (p *Provider) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// Load reads script.dat and script.idx from cacheDir, validates the compiler
-// version, decodes every non-empty entry, and populates the lookup tables.
-// Returns the count of successfully-decoded scripts (mirrors TS
-// ScriptProvider.load return shape), or -1 with a non-nil error on
-// top-level file-read or version-mismatch failure. Per-script decode
-// failures are logged via the Provider's logger (NewProvider's optional
-// logger, else slog.Default()) and counted as a skipped entry (NOT
-// reflected in the returned count). NAI-190.
+// maxScriptBlob bounds one script's size as script.idx gives it. See Load.
+const maxScriptBlob = 16 << 20
+
+// The two packs the reference does not survive: ScriptProvider.parse calls
+// printFatalError — process.exit(1) — on them. Load returns these; a server
+// that is starting does not start (modules/world NewServer).
+var (
+	// ErrNoServerCache: script.dat or script.idx is empty ('No server cache
+	// found. Please build the cache first.').
+	ErrNoServerCache = errors.New("script.Load: no server cache found (empty script.dat or script.idx)")
+	// ErrCompilerVersion: the scripts were compiled by another compiler
+	// version.
+	ErrCompilerVersion = errors.New("script.Load: scripts were compiled with an incompatible script compiler")
+)
+
+// Load reads script.dat and script.idx from cacheDir and replaces the
+// provider's scripts with what they hold. It is ScriptProvider.load / parse
+// (Engine-TS src/engine/script/ScriptProvider.ts:35-91 @1d25566c):
 //
-// cacheDir is typically "data/pack/server" relative to the project root.
+//	script.dat  [s32 entries][s32 compiler version][blob 0][blob 1]...
+//	script.idx  [4 bytes, skipped][s32 size 0][s32 size 1]...
 //
-// The script.dat format is:
+// For each id below `entries`: a size of 0 is no script; otherwise `size`
+// bytes are taken from the dat and decoded. The reference builds its three
+// tables aside and installs them only when EVERY script has decoded: one
+// script that throws (ScriptFile.decode on a short or broken blob, a negative
+// size) is caught, logged — "Failed to load script <id>, something may have
+// been partially written" — and parse returns -1 with the tables as they
+// were. At start-up that is a server without scripts ("There was an issue
+// while reloading scripts."); on a reload the scripts of the previous load
+// stay in force. Load returns (-1, error) in that case and changes nothing.
 //
-//	[u32 entryCount][u32 version][blob_0][blob_1]...
+// goscape skipped the script that failed and installed the rest, so a pack
+// with one bad script ran with that script missing (and its trigger silently
+// dead) where the reference refuses the pack; and it filled its tables in
+// place, so a failed reload left a mixture — and names that no longer exist
+// stayed in the name table for ever.
 //
-// The script.idx format is:
+// A blob that reaches past the end of the dat is NOT an error in the
+// reference: Packet.gdata copies what there is and leaves the rest of the
+// buffer zero, and the zero-padded blob is decoded like any other (it usually
+// decodes — to a run of `push_constant_int 0`). Reproduced.
 //
-//	[u32 entryCount (ignored)][u32 size_0][u32 size_1]...
+// Every script is filed under its lookup key, the -1 of a script without a
+// trigger included: the reference compares the key, read signed, with
+// 0xffffffff, which it never equals.
+//
+// An empty file or another compiler version is printFatalError in the
+// reference — process.exit(1), at start-up and on a reload alike:
+// ErrNoServerCache, ErrCompilerVersion.
+//
+// DEVIATION (deliberate, crash class): the malformed packs that kill the
+// reference with an uncaught exception, or make it allocate without bound,
+// fail the load here like any bad script — (-1, error), tables untouched:
+//   - a missing file; a dat or idx too short for its header;
+//   - an idx with fewer sizes than the dat's entry count (idx.g4s() throws a
+//     RangeError out of parse), which also covers a negative count (new
+//     Array(-1) throws) and an absurd one;
+//   - a size above 16 MiB (the reference allocates what the size says and
+//     decodes the zero padding, one instruction per six bytes).
+//
+// And on a RELOAD goscape survives the two packs the reference exits on: the
+// caller reports the issue and the scripts of the last good load stay.
 func (p *Provider) Load(cacheDir string) (int, error) {
 	datPath := filepath.Join(cacheDir, "script.dat")
 	idxPath := filepath.Join(cacheDir, "script.idx")
@@ -80,7 +126,14 @@ func (p *Provider) Load(cacheDir string) (int, error) {
 	if err != nil {
 		return -1, fmt.Errorf("script.Load: read idx: %w", err)
 	}
+	return p.parse(dat, idx)
+}
 
+// parse is ScriptProvider.parse; see Load.
+func (p *Provider) parse(dat, idx []byte) (int, error) {
+	if len(dat) == 0 || len(idx) == 0 {
+		return -1, ErrNoServerCache
+	}
 	if len(dat) < 8 {
 		return -1, fmt.Errorf("script.Load: dat file too short (%d bytes)", len(dat))
 	}
@@ -88,56 +141,56 @@ func (p *Provider) Load(cacheDir string) (int, error) {
 		return -1, fmt.Errorf("script.Load: idx file too short (%d bytes)", len(idx))
 	}
 
-	entryCount := int(binary.BigEndian.Uint32(dat[0:4]))
+	entryCount := int(int32(binary.BigEndian.Uint32(dat[0:4])))
 	version := int(binary.BigEndian.Uint32(dat[4:8]))
 	if version != CompilerVersion {
-		return -1, fmt.Errorf("script.Load: compiler version mismatch: got %d, want %d", version, CompilerVersion)
+		return -1, fmt.Errorf("%w: got version %d, want %d", ErrCompilerVersion, version, CompilerVersion)
+	}
+	if entryCount < 0 || entryCount > (len(idx)-4)/4 {
+		return -1, fmt.Errorf("script.Load: dat says %d scripts, idx holds %d sizes", entryCount, (len(idx)-4)/4)
 	}
 
-	// idx: first 4 bytes = entryCount (skip), then u32 per entry.
-	idxOffset := 4
+	scripts := make([]*ScriptFile, entryCount)
+	byName := make(map[string]*ScriptFile, entryCount)
+	byKey := make(map[uint32]*ScriptFile, entryCount)
+
 	datOffset := 8
-
-	p.scripts = make([]*ScriptFile, entryCount)
-
+	loaded := 0
 	for id := range entryCount {
-		if idxOffset+4 > len(idx) {
-			break
-		}
-		size := int(binary.BigEndian.Uint32(idx[idxOffset : idxOffset+4]))
-		idxOffset += 4
-
+		size := int(int32(binary.BigEndian.Uint32(idx[4+4*id:])))
 		if size == 0 {
 			continue
 		}
-		if datOffset+size > len(dat) {
-			p.logger().Warn("script.Load: dat truncated", "id", id, "need", size)
-			continue
+		fail := func(err error) (int, error) {
+			// TS: console.error(err); printWarning(`Warning: Failed to load script ${id}, ...`)
+			p.logger().Warn("script.Load: failed to load script, something may have been partially written; no script of this pack is installed", "id", id, "err", err)
+			return -1, fmt.Errorf("script.Load: script %d: %w", id, err)
 		}
-
-		blob := dat[datOffset : datOffset+size]
+		if size < 0 {
+			return fail(fmt.Errorf("size %d (RangeError: Invalid typed array length)", size))
+		}
+		if size > maxScriptBlob {
+			return fail(fmt.Errorf("size %d is over the %d bytes Load accepts", size, maxScriptBlob))
+		}
+		// `dat.gdata(data, 0, data.length)`: what the dat still has, the rest zero.
+		blob := make([]byte, size)
+		if datOffset < len(dat) {
+			copy(blob, dat[datOffset:])
+		}
 		datOffset += size
 
 		f, err := Decode(blob)
 		if err != nil {
-			p.logger().Warn("script.Load: decode failed", "id", id, "err", err)
-			continue
+			return fail(err)
 		}
-
-		p.scripts[id] = f
-		p.byName[f.Name] = f
-		if f.LookupKey != 0xFFFFFFFF {
-			p.byKey[f.LookupKey] = f
-		}
+		scripts[id] = f
+		byName[f.Name] = f
+		byKey[f.LookupKey] = f
+		loaded++
 	}
 
-	count := 0
-	for _, f := range p.scripts {
-		if f != nil {
-			count++
-		}
-	}
-	return count, nil
+	p.scripts, p.byName, p.byKey = scripts, byName, byKey
+	return loaded, nil
 }
 
 // GetByTrigger performs the TS-standard three-step lookup for a trigger + type/category:
