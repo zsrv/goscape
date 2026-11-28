@@ -62,7 +62,7 @@ func (p *Parser) parseExpression() ast.Expression {
 		if p.ts.LA(1) == lexer.LPAREN {
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
 		}
-		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN {
+		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN && p.starCallAhead() {
 			p.ts.Consume() // MUL
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
 		}
@@ -71,6 +71,35 @@ func (p *Parser) parseExpression() ast.Expression {
 
 	p.reportError(p.ts.LT(1), "expected expression but found %s", p.ts.LA(1))
 	return nil
+}
+
+// starCallAhead reports whether the `*(` at LA(1), LA(2) begins the two
+// argument lists of a star command:
+//
+//	identifier MUL LPAREN expressionList? RPAREN LPAREN expressionList? RPAREN
+//
+// The reference's parser (ANTLR) takes that alternative only when the first
+// list is followed by the `(` of the second; otherwise the name is an
+// identifier and the `*` is what comes after it — an operator inside calc,
+// an error elsewhere. RUN against the bundled compiler: `def_int $x =
+// foo*(1);` is "mismatched input '*' expecting ';'" at the `*`, and
+// `calc(foo*(1))` is the type checker's "Operator '*' cannot be applied to
+// 'proc', 'int'."; goscape committed to the star command at `*(` and
+// reported the missing second list, at the token after the first.
+func (p *Parser) starCallAhead() bool {
+	depth := 0
+	for k := 2; ; k++ {
+		switch p.ts.LA(k) {
+		case lexer.LPAREN:
+			depth++
+		case lexer.RPAREN:
+			if depth--; depth == 0 {
+				return p.ts.LA(k+1) == lexer.LPAREN
+			}
+		case lexer.EOF:
+			return false
+		}
+	}
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or

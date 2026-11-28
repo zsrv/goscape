@@ -347,3 +347,35 @@ func TestParseExpression_StringWithPTagIsJoinedWithPTagPart(t *testing.T) {
 		t.Fatalf("Parts[0] = %T, want *PTagStringPart", js.Parts[0])
 	}
 }
+
+// TestParse_StarCallNeedsItsSecondList: `name*(…)` is a star command only
+// with its second argument list (starCallAhead). Every row is from a RUN of
+// the bundled runescript 0.9.6 over the statement on line 2 of a proc
+// (fixture vectors n-star-*): the sources without a syntax error there must
+// parse here, and the first syntax error of the others must be at the same
+// column — the `*`, where goscape reported the token after the first list.
+func TestParse_StarCallNeedsItsSecondList(t *testing.T) {
+	for _, stmt := range []string{"foo*(1)(2);", "def_int $x = foo*(1)(2);", "(foo*(1)(2));", "def_int $x = calc(foo*(1));"} {
+		p, cl := newTestParserCollecting(t, "[proc,t]\n"+stmt+"\n")
+		if sf := p.ParseScriptFile(); sf == nil || len(cl.Errors) != 0 {
+			t.Errorf("%s: errors %+v, want none", stmt, cl.Errors)
+		}
+	}
+	for _, tc := range []struct {
+		stmt   string
+		column int
+	}{
+		{"foo*(1);", 4},
+		{"def_int $x = foo*(1);", 17},
+		{"mes(foo*(1));", 8},
+		{"(foo*(1));", 5},
+		{"if (foo*(1) = 1) {\n    return;\n}", 8},
+		{"foo*;", 4},
+	} {
+		p, cl := newTestParserCollecting(t, "[proc,t]\n"+tc.stmt+"\n")
+		p.ParseScriptFile()
+		if len(cl.Errors) == 0 || cl.Errors[0].Line != 2 || cl.Errors[0].Column != tc.column {
+			t.Errorf("%s: errors %+v, want the first at 2:%d", tc.stmt, cl.Errors, tc.column)
+		}
+	}
+}
