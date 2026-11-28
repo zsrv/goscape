@@ -293,3 +293,24 @@ func TestProbe_StringBranchThrowsInTheJarsWords(t *testing.T) {
 		{label, "if (\"a\" = @l | $i = 1) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchEquals@*`}, ``},             // ln-objbr-04
 	})
 }
+
+// TestProbe_DumpOfAUnitAndALong: what the jar's `dump` says of an argument
+// (serverscript DumpCommandHandler.typeCheck, read from its bytecode): a
+// tuple is "Unable to dump multi-value types"; else a base type that is
+// neither integer nor string is "Unable to debug '<type>' expressions."; else
+// `unit` — an integer by base type, as every meta type is — is "Unable to
+// debug expression with no return value.". goscape said nothing of a `unit`
+// and gave a long the `unit` wording. (`dump` and `script` are in no
+// commands.sym at this pin, so every call of them also draws "Custom command
+// handler did not assign symbol.")
+func TestProbe_DumpOfAUnitAndALong(t *testing.T) {
+	checkValueProbes(t, []valueProbe{
+		{label, "script(mes(\"a\"));\ndump(mes(\"a\"));", []string{`2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:6: ERROR: Unable to debug expression with no return value.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                             // l-dbg-01
+		{label, `dump(1, mes("a"), "a", $i);`, []string{`2:9: ERROR: Unable to debug expression with no return value.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                                                                                                              // l-dbg-mix
+		{label, "script(@l);\ndump(@l);", []string{`2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                                                                                             // l-dbg-00
+		{label, "script($nosuch);\ndump($nosuch);", []string{`2:8: ERROR: '$nosuch' cannot be resolved to a local variable.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:6: ERROR: '$nosuch' cannot be resolved to a local variable.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``}, // l-dbg-02
+		{label, "script(1);\ndump(1);", []string{`2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                        // l-dbg-03
+		{label, "script();\ndump();", []string{`2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:1: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                     // l-dbg-04
+		{labelLong, `dump($g);`, []string{`2:6: ERROR: Unable to debug 'long' expressions.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                                                                                                                                         // l-dbg-long
+	})
+}
