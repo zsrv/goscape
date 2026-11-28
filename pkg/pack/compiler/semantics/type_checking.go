@@ -10,7 +10,7 @@ package semantics
 //   - Visit() top-level dispatch (empty type-switch fallback; T8-T18 fill arms).
 //   - visitNodeFallback / visitNodeOrNull / visitNodes.
 //   - getSafeType / checkTypeMatch / checkTypeMatchAny.
-//   - flattenTuple (thin wrapper over typ.TupleToList).
+//   - flattenTuple (a TupleType's children, any other type as a list of one).
 //   - typeHintExpressionList.
 //   - isConstantExpression + isConstantSymbol (T9).
 //   - lowerASCII helper.
@@ -313,10 +313,21 @@ func (tc *TypeChecker) getSafeType(e ast.Expression) typ.Type {
 	return typ.MetaError
 }
 
-// checkTypeMatch verifies that actual matches expected. If the types are
-// TupleTypes, they are flattened and compared element-by-element. Returns true
-// on match. If reportErrors is true and there is a mismatch, emits an error
-// diagnostic. Mirrors TS TypeChecking.checkTypeMatch().
+// checkTypeMatch verifies that actual matches expected: a TupleType is
+// compared child by child, anything else as ONE type. Returns true on match;
+// with reportErrors a mismatch is reported.
+//
+// The pinned jar (RuneScriptKt 6024cda, TypeChecking.kt:1170-1172; the line
+// numbers are the ones its stack traces print):
+//
+//	val expectedFlattened = if (expected is TupleType) expected.children else arrayOf(expected)
+//	val actualFlattened = if (actual is TupleType) actual.children else arrayOf(actual)
+//
+// so `unit` and `nothing` are lists of one, not of none, and it is the type
+// checkers that decide: `nothing` is given wherever one type is expected
+// (ScriptCompiler.kt:100, the bottom type), `error` wherever `unit` is, and
+// `unit` only where `unit` is. TupleType.toList, which makes both an empty
+// list, is used by the return statement alone (visitReturnStatement).
 func (tc *TypeChecker) checkTypeMatch(n ast.Node, expected, actual typ.Type, reportErrors bool) bool {
 	expectedFlat := flattenTuple(expected)
 	actualFlat := flattenTuple(actual)
@@ -357,12 +368,15 @@ func (tc *TypeChecker) checkTypeMatchAny(n ast.Node, expected []typ.Type, actual
 	return false
 }
 
-// flattenTuple returns the children of a TupleType, or a single-element slice
-// for any other type. Delegates to typ.TupleToList which handles MetaUnit and
-// MetaNothing as empty lists. Mirrors TS TupleType-flattenning inside
-// checkTypeMatch.
+// flattenTuple returns the children of a TupleType, and a list of the one
+// type for anything else — `unit` and `nothing` included (TypeChecking.kt:
+// 1171-1172; typ.TupleToList, which empties those two, is NOT what the jar's
+// checkTypeMatch uses).
 func flattenTuple(t typ.Type) []typ.Type {
-	return typ.TupleToList(t)
+	if tup, ok := t.(*typ.TupleType); ok {
+		return tup.Children
+	}
+	return []typ.Type{t}
 }
 
 // typeHintExpressionList visits each expression with a type hint drawn from
