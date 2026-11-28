@@ -1,0 +1,492 @@
+rule scriptFile
+  0 RULE_START: e->85
+  1 RULE_STOP:
+  82 BASIC: <script[0]>->84
+  83 STAR_BLOCK_START d-1: e->82
+  84 BLOCK_END: e->87
+  85 STAR_LOOP_ENTRY d0: e->83 e->86
+  86 LOOP_END: e->88
+  87 STAR_LOOP_BACK: e->85
+  88 BASIC: <EOF>->89
+  89 BASIC: e->1
+rule script
+  2 RULE_START: e->90
+  3 RULE_STOP: e->84
+  90 BASIC: '['->91
+  91 BASIC: <identifier[0]>->92
+  92 BASIC: ','->93
+  93 BASIC: <identifier[0]>->95
+  94 BASIC: '*'->96
+  95 BLOCK_START d1: e->94 e->96
+  96 BLOCK_END: e->97
+  97 BASIC: ']'->111
+  98 BASIC: '('->100
+  99 BASIC: <parameterList[0]>->101
+  100 BLOCK_START d2: e->99 e->101
+  101 BLOCK_END: e->102
+  102 BASIC: ')'->103
+  103 BASIC: e->109
+  104 BASIC: '('->106
+  105 BASIC: <typeList[0]>->107
+  106 BLOCK_START d3: e->105 e->107
+  107 BLOCK_END: e->108
+  108 BASIC: ')'->110
+  109 BLOCK_START d4: e->104 e->110
+  110 BLOCK_END: e->112
+  111 BLOCK_START d5: e->98 e->112
+  112 BLOCK_END: e->116
+  113 BASIC: <statement[0]>->115
+  114 STAR_BLOCK_START d-1: e->113
+  115 BLOCK_END: e->118
+  116 STAR_LOOP_ENTRY d6: e->114 e->117
+  117 LOOP_END: e->3
+  118 STAR_LOOP_BACK: e->116
+rule parameterList
+  4 RULE_START: e->119
+  5 RULE_STOP: e->101
+  119 BASIC: <parameter[0]>->124
+  120 BASIC: ','->121
+  121 BASIC: <parameter[0]>->123
+  122 STAR_BLOCK_START d-1: e->120
+  123 BLOCK_END: e->126
+  124 STAR_LOOP_ENTRY d7: e->122 e->125
+  125 LOOP_END: e->5
+  126 STAR_LOOP_BACK: e->124
+rule parameter
+  6 RULE_START: e->127
+  7 RULE_STOP: e->124 e->123
+  127 BASIC: {TYPE_ARRAY, IDENTIFIER}->128
+  128 BASIC: '$'->129
+  129 BASIC: <advancedIdentifier[0]>->130
+  130 BASIC: e->7
+rule typeList
+  8 RULE_START: e->131
+  9 RULE_STOP: e->107
+  131 BASIC: IDENTIFIER->136
+  132 BASIC: ','->133
+  133 BASIC: IDENTIFIER->135
+  134 STAR_BLOCK_START d-1: e->132
+  135 BLOCK_END: e->138
+  136 STAR_LOOP_ENTRY d8: e->134 e->137
+  137 LOOP_END: e->9
+  138 STAR_LOOP_BACK: e->136
+rule statement
+  10 RULE_START: e->149
+  11 RULE_STOP: e->115 e->154 e->177 e->178 e->184 e->204
+  139 BASIC: <blockStatement[0]>->150
+  140 BASIC: <returnStatement[0]>->150
+  141 BASIC: <ifStatement[0]>->150
+  142 BASIC: <whileStatement[0]>->150
+  143 BASIC: <switchStatement[0]>->150
+  144 BASIC: <declarationStatement[0]>->150
+  145 BASIC: <arrayDeclarationStatement[0]>->150
+  146 BASIC: <assignmentStatement[0]>->150
+  147 BASIC: <expressionStatement[0]>->150
+  148 BASIC: <emptyStatement[0]>->150
+  149 BLOCK_START d9: e->139 e->140 e->141 e->142 e->143 e->144 e->145 e->146 e->147 e->148
+  150 BLOCK_END: e->11
+rule blockStatement
+  12 RULE_START: e->151
+  13 RULE_STOP: e->150
+  151 BASIC: '{'->155
+  152 BASIC: <statement[0]>->154
+  153 STAR_BLOCK_START d-1: e->152
+  154 BLOCK_END: e->157
+  155 STAR_LOOP_ENTRY d10: e->153 e->156
+  156 LOOP_END: e->158
+  157 STAR_LOOP_BACK: e->155
+  158 BASIC: '}'->159
+  159 BASIC: e->13
+rule returnStatement
+  14 RULE_START: e->160
+  15 RULE_STOP: e->150
+  160 BASIC: 'return'->166
+  161 BASIC: '('->163
+  162 BASIC: <expressionList[0]>->164
+  163 BLOCK_START d11: e->162 e->164
+  164 BLOCK_END: e->165
+  165 BASIC: ')'->167
+  166 BLOCK_START d12: e->161 e->167
+  167 BLOCK_END: e->168
+  168 BASIC: ';'->169
+  169 BASIC: e->15
+rule ifStatement
+  16 RULE_START: e->170
+  17 RULE_STOP: e->150
+  170 BASIC: 'if'->171
+  171 BASIC: '('->172
+  172 BASIC: <condition[0]>->173
+  173 BASIC: ')'->174
+  174 BASIC: <statement[0]>->177
+  175 BASIC: 'else'->176
+  176 BASIC: <statement[0]>->178
+  177 BLOCK_START d13: e->175 e->178
+  178 BLOCK_END: e->17
+rule whileStatement
+  18 RULE_START: e->179
+  19 RULE_STOP: e->150
+  179 BASIC: 'while'->180
+  180 BASIC: '('->181
+  181 BASIC: <condition[0]>->182
+  182 BASIC: ')'->183
+  183 BASIC: <statement[0]>->184
+  184 BASIC: e->19
+rule switchStatement
+  20 RULE_START: e->185
+  21 RULE_STOP: e->150
+  185 BASIC: SWITCH_TYPE->186
+  186 BASIC: <parenthesis[0]>->187
+  187 BASIC: '{'->191
+  188 BASIC: <switchCase[0]>->190
+  189 STAR_BLOCK_START d-1: e->188
+  190 BLOCK_END: e->193
+  191 STAR_LOOP_ENTRY d14: e->189 e->192
+  192 LOOP_END: e->194
+  193 STAR_LOOP_BACK: e->191
+  194 BASIC: '}'->195
+  195 BASIC: e->21
+rule switchCase
+  22 RULE_START: e->196
+  23 RULE_STOP: e->190
+  196 BASIC: 'case'->199
+  197 BASIC: 'default'->200
+  198 BASIC: <expressionList[0]>->200
+  199 BLOCK_START d15: e->197 e->198
+  200 BLOCK_END: e->201
+  201 BASIC: ':'->205
+  202 BASIC: <statement[0]>->204
+  203 STAR_BLOCK_START d-1: e->202
+  204 BLOCK_END: e->207
+  205 STAR_LOOP_ENTRY d16: e->203 e->206
+  206 LOOP_END: e->23
+  207 STAR_LOOP_BACK: e->205
+rule declarationStatement
+  24 RULE_START: e->208
+  25 RULE_STOP: e->150
+  208 BASIC: DEF_TYPE->209
+  209 BASIC: '$'->210
+  210 BASIC: <advancedIdentifier[0]>->213
+  211 BASIC: '='->212
+  212 BASIC: <expression[0]>->214
+  213 BLOCK_START d17: e->211 e->214
+  214 BLOCK_END: e->215
+  215 BASIC: ';'->216
+  216 BASIC: e->25
+rule arrayDeclarationStatement
+  26 RULE_START: e->217
+  27 RULE_STOP: e->150
+  217 BASIC: DEF_TYPE->218
+  218 BASIC: '$'->219
+  219 BASIC: <advancedIdentifier[0]>->220
+  220 BASIC: <parenthesis[0]>->221
+  221 BASIC: ';'->222
+  222 BASIC: e->27
+rule assignmentStatement
+  28 RULE_START: e->223
+  29 RULE_STOP: e->150
+  223 BASIC: <assignableVariableList[0]>->224
+  224 BASIC: '='->225
+  225 BASIC: <expressionList[0]>->226
+  226 BASIC: ';'->227
+  227 BASIC: e->29
+rule expressionStatement
+  30 RULE_START: e->228
+  31 RULE_STOP: e->150
+  228 BASIC: <expression[0]>->229
+  229 BASIC: ';'->230
+  230 BASIC: e->31
+rule emptyStatement
+  32 RULE_START: e->231
+  33 RULE_STOP: e->150
+  231 BASIC: ';'->232
+  232 BASIC: e->33
+rule expressionList
+  34 RULE_START: e->233
+  35 RULE_STOP: e->164 e->200 e->226 e->320 e->325 e->332 e->340 e->349 e->359 e->366
+  233 BASIC: <expression[0]>->238
+  234 BASIC: ','->235
+  235 BASIC: <expression[0]>->237
+  236 STAR_BLOCK_START d-1: e->234
+  237 BLOCK_END: e->240
+  238 STAR_LOOP_ENTRY d18: e->236 e->239
+  239 LOOP_END: e->35
+  240 STAR_LOOP_BACK: e->238
+rule parenthesis
+  36 RULE_START: e->241
+  37 RULE_STOP: e->187 e->221 e->259 e->391
+  241 BASIC: '('->242
+  242 BASIC: <expression[0]>->243
+  243 BASIC: ')'->244
+  244 BASIC: e->37
+rule singleExpression
+  38 RULE_START: e->245
+  39 RULE_STOP:
+  245 BASIC: <expression[0]>->246
+  246 BASIC: <EOF>->247
+  247 BASIC: e->39
+rule expression
+  40 RULE_START: e->258
+  41 RULE_STOP: e->214 e->229 e->238 e->237 e->243 e->246 e->267 e->297 e->439
+  248 BASIC: <parenthesis[0]>->259
+  249 BASIC: <calc[0]>->259
+  250 BASIC: <call[0]>->259
+  251 BASIC: <localVariable[0]>->259
+  252 BASIC: <localArrayVariable[0]>->259
+  253 BASIC: <gameVariable[0]>->259
+  254 BASIC: <constantVariable[0]>->259
+  255 BASIC: <literal[0]>->259
+  256 BASIC: <joinedString[0]>->259
+  257 BASIC: <identifier[0]>->259
+  258 BLOCK_START d19: e->248 e->249 e->250 e->251 e->252 e->253 e->254 e->255 e->256 e->257
+  259 BLOCK_END: e->41
+rule condition
+  42 RULE_START: e->266
+  43 RULE_STOP: e->173 e->182 e->263 e->281
+  260 BASIC: {act 65535}->261
+  261 BASIC: '('->262
+  262 BASIC: <condition[0]>->263
+  263 BASIC: ')'->264
+  264 BASIC: e->267
+  265 BASIC: <expression[0]>->267
+  266 BLOCK_START d20: e->260 e->265
+  267 BLOCK_END: e->282
+  268 BASIC: {prec>=5}?->269
+  269 BASIC: {GT, '>=', LT, '<='}->270
+  270 BASIC: <condition[6]>->281
+  271 BASIC: {prec>=4}?->272
+  272 BASIC: {'=', '!'}->273
+  273 BASIC: <condition[5]>->281
+  274 BASIC: {prec>=3}?->275
+  275 BASIC: '&'->276
+  276 BASIC: <condition[4]>->281
+  277 BASIC: {prec>=2}?->278
+  278 BASIC: '|'->279
+  279 BASIC: <condition[3]>->281
+  280 STAR_BLOCK_START d21: e->268 e->271 e->274 e->277
+  281 BLOCK_END: e->284
+  282 STAR_LOOP_ENTRY d22: e->280 e->283
+  283 LOOP_END: e->43
+  284 STAR_LOOP_BACK: e->282
+rule calc
+  44 RULE_START: e->285
+  45 RULE_STOP: e->259
+  285 BASIC: 'calc'->286
+  286 BASIC: '('->287
+  287 BASIC: <arithmetic[0]>->288
+  288 BASIC: ')'->289
+  289 BASIC: e->45
+rule arithmetic
+  46 RULE_START: e->296
+  47 RULE_STOP: e->288 e->293 e->311
+  290 BASIC: {act 65535}->291
+  291 BASIC: '('->292
+  292 BASIC: <arithmetic[0]>->293
+  293 BASIC: ')'->294
+  294 BASIC: e->297
+  295 BASIC: <expression[0]>->297
+  296 BLOCK_START d23: e->290 e->295
+  297 BLOCK_END: e->312
+  298 BASIC: {prec>=5}?->299
+  299 BASIC: {'*', '/', '%'}->300
+  300 BASIC: <arithmetic[6]>->311
+  301 BASIC: {prec>=4}?->302
+  302 BASIC: {'+', '-'}->303
+  303 BASIC: <arithmetic[5]>->311
+  304 BASIC: {prec>=3}?->305
+  305 BASIC: '&'->306
+  306 BASIC: <arithmetic[4]>->311
+  307 BASIC: {prec>=2}?->308
+  308 BASIC: '|'->309
+  309 BASIC: <arithmetic[3]>->311
+  310 STAR_BLOCK_START d24: e->298 e->301 e->304 e->307
+  311 BLOCK_END: e->314
+  312 STAR_LOOP_ENTRY d25: e->310 e->313
+  313 LOOP_END: e->47
+  314 STAR_LOOP_BACK: e->312
+rule call
+  48 RULE_START: e->353
+  49 RULE_STOP: e->259
+  315 BASIC: <identifier[0]>->316
+  316 BASIC: '*'->317
+  317 BASIC: '('->319
+  318 BASIC: <expressionList[0]>->320
+  319 BLOCK_START d26: e->318 e->320
+  320 BLOCK_END: e->321
+  321 BASIC: ')'->322
+  322 BASIC: '('->324
+  323 BASIC: <expressionList[0]>->325
+  324 BLOCK_START d27: e->323 e->325
+  325 BLOCK_END: e->326
+  326 BASIC: ')'->327
+  327 BASIC: e->354
+  328 BASIC: <identifier[0]>->329
+  329 BASIC: '('->331
+  330 BASIC: <expressionList[0]>->332
+  331 BLOCK_START d28: e->330 e->332
+  332 BLOCK_END: e->333
+  333 BASIC: ')'->334
+  334 BASIC: e->354
+  335 BASIC: '~'->336
+  336 BASIC: <identifier[0]>->342
+  337 BASIC: '('->339
+  338 BASIC: <expressionList[0]>->340
+  339 BLOCK_START d29: e->338 e->340
+  340 BLOCK_END: e->341
+  341 BASIC: ')'->343
+  342 BLOCK_START d30: e->337 e->343
+  343 BLOCK_END: e->354
+  344 BASIC: '@'->345
+  345 BASIC: <identifier[0]>->351
+  346 BASIC: '('->348
+  347 BASIC: <expressionList[0]>->349
+  348 BLOCK_START d31: e->347 e->349
+  349 BLOCK_END: e->350
+  350 BASIC: ')'->352
+  351 BLOCK_START d32: e->346 e->352
+  352 BLOCK_END: e->354
+  353 BLOCK_START d33: e->315 e->328 e->335 e->344
+  354 BLOCK_END: e->49
+rule clientScript
+  50 RULE_START: e->355
+  51 RULE_STOP:
+  355 BASIC: <identifier[0]>->361
+  356 BASIC: '('->358
+  357 BASIC: <expressionList[0]>->359
+  358 BLOCK_START d34: e->357 e->359
+  359 BLOCK_END: e->360
+  360 BASIC: ')'->362
+  361 BLOCK_START d35: e->356 e->362
+  362 BLOCK_END: e->368
+  363 BASIC: '{'->365
+  364 BASIC: <expressionList[0]>->366
+  365 BLOCK_START d36: e->364 e->366
+  366 BLOCK_END: e->367
+  367 BASIC: '}'->369
+  368 BLOCK_START d37: e->363 e->369
+  369 BLOCK_END: e->370
+  370 BASIC: <EOF>->371
+  371 BASIC: e->51
+rule assignableVariableList
+  52 RULE_START: e->372
+  53 RULE_STOP: e->224
+  372 BASIC: <assignableVariable[0]>->377
+  373 BASIC: ','->374
+  374 BASIC: <assignableVariable[0]>->376
+  375 STAR_BLOCK_START d-1: e->373
+  376 BLOCK_END: e->379
+  377 STAR_LOOP_ENTRY d38: e->375 e->378
+  378 LOOP_END: e->53
+  379 STAR_LOOP_BACK: e->377
+rule assignableVariable
+  54 RULE_START: e->383
+  55 RULE_STOP: e->377 e->376
+  380 BASIC: <localVariable[0]>->384
+  381 BASIC: <localArrayVariable[0]>->384
+  382 BASIC: <gameVariable[0]>->384
+  383 BLOCK_START d39: e->380 e->381 e->382
+  384 BLOCK_END: e->55
+rule localVariable
+  56 RULE_START: e->385
+  57 RULE_STOP: e->259 e->384
+  385 BASIC: '$'->386
+  386 BASIC: <advancedIdentifier[0]>->387
+  387 BASIC: e->57
+rule localArrayVariable
+  58 RULE_START: e->388
+  59 RULE_STOP: e->259 e->384
+  388 BASIC: '$'->389
+  389 BASIC: <advancedIdentifier[0]>->390
+  390 BASIC: <parenthesis[0]>->391
+  391 BASIC: e->59
+rule gameVariable
+  60 RULE_START: e->396
+  61 RULE_STOP: e->259 e->384
+  392 BASIC: '%'->393
+  393 BASIC: <advancedIdentifier[0]>->397
+  394 BASIC: '.%'->395
+  395 BASIC: <advancedIdentifier[0]>->397
+  396 BLOCK_START d40: e->392 e->394
+  397 BLOCK_END: e->61
+rule constantVariable
+  62 RULE_START: e->398
+  63 RULE_STOP: e->259
+  398 BASIC: '^'->399
+  399 BASIC: <advancedIdentifier[0]>->400
+  400 BASIC: e->63
+rule literal
+  64 RULE_START: e->408
+  65 RULE_STOP: e->259
+  401 BASIC: INTEGER_LITERAL->409
+  402 BASIC: HEX_LITERAL->409
+  403 BASIC: COORD_LITERAL->409
+  404 BASIC: BOOLEAN_LITERAL->409
+  405 BASIC: CHAR_LITERAL->409
+  406 BASIC: 'null'->409
+  407 BASIC: <stringLiteral[0]>->409
+  408 BLOCK_START d41: e->401 e->402 e->403 e->404 e->405 e->406 e->407
+  409 BLOCK_END: e->65
+rule stringLiteral
+  66 RULE_START: e->410
+  67 RULE_STOP: e->409
+  410 BASIC: QUOTE_OPEN->414
+  411 BASIC: <stringLiteralContent[0]>->413
+  412 STAR_BLOCK_START d-1: e->411
+  413 BLOCK_END: e->416
+  414 STAR_LOOP_ENTRY d42: e->412 e->415
+  415 LOOP_END: e->417
+  416 STAR_LOOP_BACK: e->414
+  417 BASIC: QUOTE_CLOSE->418
+  418 BASIC: e->67
+rule stringLiteralContent
+  68 RULE_START: e->419
+  69 RULE_STOP: e->413 e->427
+  419 BASIC: STRING_TEXT->420
+  420 BASIC: e->69
+rule joinedString
+  70 RULE_START: e->421
+  71 RULE_STOP: e->259
+  421 BASIC: QUOTE_OPEN->428
+  422 BASIC: <stringLiteralContent[0]>->427
+  423 BASIC: <stringTag[0]>->427
+  424 BASIC: <stringPTag[0]>->427
+  425 BASIC: <stringExpression[0]>->427
+  426 STAR_BLOCK_START d43: e->422 e->423 e->424 e->425
+  427 BLOCK_END: e->430
+  428 STAR_LOOP_ENTRY d44: e->426 e->429
+  429 LOOP_END: e->431
+  430 STAR_LOOP_BACK: e->428
+  431 BASIC: QUOTE_CLOSE->432
+  432 BASIC: e->71
+rule stringTag
+  72 RULE_START: e->433
+  73 RULE_STOP: e->427
+  433 BASIC: {STRING_TAG, STRING_CLOSE_TAG, STRING_PARTIAL_TAG}->434
+  434 BASIC: e->73
+rule stringPTag
+  74 RULE_START: e->435
+  75 RULE_STOP: e->427
+  435 BASIC: STRING_P_TAG->436
+  436 BASIC: e->75
+rule stringExpression
+  76 RULE_START: e->437
+  77 RULE_STOP: e->427
+  437 BASIC: STRING_EXPR_START->438
+  438 BASIC: <expression[0]>->439
+  439 BASIC: STRING_EXPR_END->440
+  440 BASIC: e->77
+rule identifier
+  78 RULE_START: e->441
+  79 RULE_STOP: e->92 e->95 e->259 e->316 e->329 e->342 e->351 e->361 e->450
+  441 BASIC: {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}->442
+  442 BASIC: e->79
+rule advancedIdentifier
+  80 RULE_START: e->449
+  81 RULE_STOP: e->130 e->213 e->220 e->387 e->390 e->397 e->400
+  443 BASIC: <identifier[0]>->450
+  444 BASIC: 'if'->450
+  445 BASIC: 'else'->450
+  446 BASIC: 'while'->450
+  447 BASIC: 'return'->450
+  448 BASIC: 'calc'->450
+  449 BLOCK_START d45: e->443 e->444 e->445 e->446 e->447 e->448
+  450 BLOCK_END: e->81

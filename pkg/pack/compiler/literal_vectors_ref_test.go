@@ -2,8 +2,6 @@ package compiler
 
 import (
 	"bytes"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -20,7 +18,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
-	"github.com/zsrv/goscape/pkg/script"
+	"github.com/zsrv/goscape/tools/compilerdiff/vectors"
 )
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors245.2.
@@ -98,20 +96,10 @@ const literalsFixture = "testdata/vectors245.2"
 // binary its share of the vectors, "i/n" (see TestLiteralVectors_ReferenceTree).
 const literalsShard = "GOSCAPE_LITERALS_SHARD"
 
-// unreadableScripts: the vectors whose script the jar itself writes
-// unreadable — a string with a character outside the BMP, whose second byte
-// is a 0x00 that ends the string early. goscape writes the same bytes (RUN:
-// both script.dat files read back alike with Engine-TS's ScriptFile.decode),
-// but what a decoder makes of the bytes after the early terminator is the
-// decoder's own: pkg/script.Decode reads one instruction more than
-// ScriptFile.decode does here. For these only the verdict is held.
-var unreadableScripts = map[string]bool{"e-s-ret-28": true}
-
-type literalVector struct {
-	label, src, verdict string
-	treeOnly            bool
-	want                []string
-}
+// The form of vectors.txt, the printed form of a script and the rules of the
+// comparison are tools/compilerdiff/vectors' — the package the comparison
+// tool that made the fixture shares with this test.
+type literalVector = vectors.Record
 
 func readLiteralVectors(t *testing.T) []literalVector {
 	t.Helper()
@@ -119,26 +107,9 @@ func readLiteralVectors(t *testing.T) []literalVector {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []literalVector
-	for rec := range strings.SplitSeq(string(b), "\n### ") {
-		rec = strings.TrimPrefix(rec, "### ")
-		if strings.TrimSpace(rec) == "" {
-			continue
-		}
-		label, rest, _ := strings.Cut(rec, "\n")
-		src, result, ok := strings.Cut(rest, "\n=== ")
-		if !ok {
-			t.Fatalf("vector %s has no verdict", label)
-		}
-		head, body, _ := strings.Cut(result, "\n")
-		v := literalVector{label: label, src: src + "\n"}
-		v.verdict, _, v.treeOnly = strings.Cut(head, " tree")
-		for line := range strings.SplitSeq(body, "\n") {
-			if line != "" {
-				v.want = append(v.want, line)
-			}
-		}
-		out = append(out, v)
+	out, err := vectors.ReadFixture(string(b))
+	if err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -146,7 +117,6 @@ func readLiteralVectors(t *testing.T) []literalVector {
 var (
 	literalHeader     = regexp.MustCompile(`(?m)^\[[^\]\n]*\]`)
 	literalDiagnostic = regexp.MustCompile(`(?m)^.*t\.rs2:(\d+:\d+: [A-Z_]+: .*)$`)
-	literalSyntaxPos  = regexp.MustCompile(`^\d+:\d+: SYNTAX_ERROR`)
 )
 
 // compileLiteralVector compiles one source in tree (scripts/, pack/) with
@@ -198,9 +168,8 @@ func compileLiteralVector(tree string, symbols map[string]*runescript.CompilerTy
 	return "accept", dump, err
 }
 
-// dumpLiteralScripts reads script.dat / script.idx back the way the
-// reference run's dump does (Engine-TS ScriptFile.decode per entry) and
-// prints each script in the vectors' form.
+// dumpLiteralScripts reads script.dat / script.idx back and prints each
+// script in the vectors' form.
 func dumpLiteralScripts(outDir string) ([]string, error) {
 	dat, err := os.ReadFile(filepath.Join(outDir, "script.dat"))
 	if err != nil {
@@ -210,103 +179,17 @@ func dumpLiteralScripts(outDir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries := int(binary.BigEndian.Uint32(dat))
-	pos := 8
-	var out []string
-	for id := range entries {
-		size := int(binary.BigEndian.Uint32(idx[4+4*id:]))
-		if size == 0 {
-			continue
-		}
-		s, err := script.Decode(dat[pos : pos+size])
-		if err != nil {
-			return nil, fmt.Errorf("script %d: %w", id, err)
-		}
-		pos += size
-		if strings.HasPrefix(s.Name, "[command") {
-			continue
-		}
-		params := make([]string, len(s.ParamTypes))
-		for i, p := range s.ParamTypes {
-			params[i] = strconv.Itoa(int(p))
-		}
-		lines := make([]string, len(s.PCs))
-		for i := range s.PCs {
-			lines[i] = fmt.Sprintf("%d:%d", s.PCs[i], s.Lines[i])
-		}
-		code := make([]string, len(s.Opcodes))
-		for i, op := range s.Opcodes {
-			if op == script.OpPushConstantString {
-				code[i] = fmt.Sprintf("%d:%s", op, jsQuote(s.StringOperands[i]))
-			} else {
-				code[i] = fmt.Sprintf("%d:%d", op, s.IntOperands[i])
-			}
-		}
-		var switches strings.Builder
-		for _, table := range s.SwitchTables {
-			keys := slices.Sorted(maps.Keys(table))
-			cells := make([]string, len(keys))
-			for i, k := range keys {
-				cells[i] = fmt.Sprintf("%d->%d", k, table[k])
-			}
-			switches.WriteString("{" + strings.Join(cells, ",") + "}")
-		}
-		line := fmt.Sprintf("SCRIPT %d %s key=%d params=[%s] locals=%d/%d args=%d/%d lines=[%s] :: %s",
-			id, s.Name, int32(s.LookupKey), strings.Join(params, ","), s.IntLocalCount, s.StringLocalCount,
-			s.IntArgCount, s.StringArgCount, strings.Join(lines, ","), strings.Join(code, " | "))
-		if switches.Len() > 0 {
-			line += " SWITCH" + switches.String()
-		}
-		out = append(out, line)
-	}
-	return out, nil
-}
-
-// jsQuote prints a script's string operand as the reference run's dump does:
-// ScriptFile.decode reads it one byte per character and JSON.stringify quotes
-// it.
-func jsQuote(raw string) string {
-	chars := make([]rune, len(raw))
-	for i := range len(raw) {
-		chars[i] = rune(raw[i])
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(string(chars)); err != nil {
-		return strconv.Quote(raw)
-	}
-	return strings.TrimSuffix(b.String(), "\n")
+	return vectors.DumpScripts(dat, idx), nil
 }
 
 // checkLiteralVector reports how goscape's result for v differs from the
 // reference's, or "".
 func checkLiteralVector(v literalVector, verdict string, got []string) string {
-	differs := func() string {
-		return fmt.Sprintf("%s\n%s  reference: %s\n    %s\n  goscape:   %s\n    %s", v.label, indent(v.src), v.verdict,
-			strings.Join(v.want, "\n    "), verdict, strings.Join(got, "\n    "))
-	}
-	if verdict != v.verdict {
-		return differs()
-	}
-	if verdict == "accept" && unreadableScripts[v.label] {
+	if vectors.CheckRecord(v, verdict, got) {
 		return ""
 	}
-	switch {
-	case verdict == "throw":
-		if slices.Equal(got, v.want) {
-			return ""
-		}
-	case verdict == "reject" && len(v.want) > 0 && literalSyntaxPos.MatchString(v.want[0]):
-		if len(got) > 0 && literalSyntaxPos.FindString(got[0]) == literalSyntaxPos.FindString(v.want[0]) {
-			return ""
-		}
-	default:
-		if slices.Equal(got, v.want) {
-			return ""
-		}
-	}
-	return differs()
+	return fmt.Sprintf("%s\n%s  reference: %s\n    %s\n  goscape:   %s\n    %s", v.Label, indent(v.Src), v.Verdict,
+		strings.Join(v.Want, "\n    "), verdict, strings.Join(got, "\n    "))
 }
 
 func indent(s string) string {
@@ -323,17 +206,17 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 	t.Helper()
 	var failed []string
 	for _, v := range vectors {
-		verdict, got, err := compileLiteralVector(tree, symbols, v.src)
+		verdict, got, err := compileLiteralVector(tree, symbols, v.Src)
 		msg := ""
 		if err != nil {
-			msg = fmt.Sprintf("%s: %v", v.label, err)
+			msg = fmt.Sprintf("%s: %v", v.Label, err)
 		} else {
 			msg = checkLiteralVector(v, verdict, got)
 		}
 		if msg == "" {
 			continue
 		}
-		if failed = append(failed, v.label); len(failed) <= 10 {
+		if failed = append(failed, v.Label); len(failed) <= 10 {
 			t.Error(msg)
 		}
 	}
@@ -350,7 +233,7 @@ func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	if len(all) != 9453 {
 		t.Fatalf("vectors.txt holds %d vectors, want 9453", len(all))
 	}
-	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
+	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.TreeOnly })
 
 	tree := t.TempDir()
 	packs, err := os.ReadDir(filepath.Join(literalsFixture, "pack"))
