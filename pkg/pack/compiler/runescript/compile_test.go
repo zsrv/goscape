@@ -5,11 +5,16 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 )
 
@@ -308,5 +313,83 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				t.Error("script.dat was written by a compile that failed")
 			}
 		})
+	}
+}
+
+// compileOneSource runs the whole pipeline over t.rs2 = src beside an
+// engine.rs2 declaring the given commands, with the given symbols (the
+// command and script tables are filled in), and returns Compile's error and
+// the diagnostics it printed, each cut to `line:column: KIND: text`.
+func compileOneSource(t *testing.T, src string, commands []string, symbols map[string]*CompilerTypeInfo) ([]string, error) {
+	t.Helper()
+	tmp := t.TempDir()
+	scriptsDir := filepath.Join(tmp, "scripts")
+	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	engine := ""
+	cmds := &CompilerTypeInfo{Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}}
+	for i, c := range commands {
+		engine += c + "\n"
+		name, _, _ := strings.Cut(strings.TrimPrefix(c, "[command,"), "]")
+		cmds.Map[strconv.Itoa(i+1)] = name
+	}
+	scripts := &CompilerTypeInfo{Map: map[string]string{}}
+	for i, m := range regexp.MustCompile(`(?m)^\[[^\]]*\]`).FindAllString(src, -1) {
+		scripts.Map[strconv.Itoa(i)] = m
+	}
+	for name, body := range map[string]string{"engine.rs2": engine, "t.rs2": src} {
+		if err := os.WriteFile(filepath.Join(scriptsDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := map[string]*CompilerTypeInfo{"command": cmds, "runescript": scripts}
+	maps.Copy(all, symbols)
+	var printed bytes.Buffer
+	err := Compile(Config{
+		SourcePaths: []string{scriptsDir},
+		Symbols:     all,
+		Features:    semantics.StrictFeatureLevel{},
+		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
+		Handler:     &diagnostics.BaseDiagnosticsHandler{Out: &printed},
+	})
+	var diags []string
+	for _, m := range regexp.MustCompile(`(?m)^.*t\.rs2:(\d+:\d+: [A-Z_]+: .*)$`).FindAllStringSubmatch(printed.String(), -1) {
+		diags = append(diags, m[1])
+	}
+	return diags, err
+}
+
+// TestCompile_ParamCommandDiagnostics: what a param command says of an
+// argument that resolves to no param, as the bundled @lostcityrs/runescript
+// 0.9.7 says it. The expected diagnostics are from a RUN of that compiler
+// over the same sources (fixture vectors z-ocparam-param-15, z-npcparam-00,
+// z-ocparam-param-09): the unresolved name is reported and then, at the
+// call, "Param return type was not able to be found."
+// (ParamCommandHandler.typeCheck), which goscape left out; an argument of
+// another type is a mismatch and nothing more.
+func TestCompile_ParamCommandDiagnostics(t *testing.T) {
+	commands := []string{"[command,oc_param](obj $obj, param $param)(any)", "[command,npc_param](param $param)(any)"}
+	symbols := map[string]*CompilerTypeInfo{"obj": {Map: map[string]string{"995": "coins"}}}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"[proc,t]()(namedobj)\nreturn(oc_param(coins, foo));\n", []string{
+			"2:24: ERROR: 'foo' could not be resolved to a symbol.",
+			"2:8: ERROR: Param return type was not able to be found.",
+		}},
+		{"[proc,t]()(string)\nreturn(npc_param(0));\n", []string{
+			"2:18: ERROR: '0' could not be resolved to a symbol.",
+			"2:8: ERROR: Param return type was not able to be found.",
+		}},
+		{"[proc,t]()(namedobj)\nreturn(oc_param(coins, true));\n", []string{
+			"2:8: ERROR: Type mismatch: 'namedobj,boolean' was given but 'obj,param' was expected.",
+		}},
+	} {
+		got, err := compileOneSource(t, tc.src, commands, symbols)
+		if err == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, got, tc.want)
+		}
 	}
 }
