@@ -1,5 +1,6 @@
 0=trawler_rewardinv
 2=armourshop
+4=generalshop2
 13=generalshop3
 31=generalshop6
 37=cheapringshop
@@ -21,6 +22,7 @@
 122=smithing_adamant2
 131=magearena_runeshop
 151=smithing_iron_claws
+160=regicide_general_shop_2
 161=skill_guide_firemaking
 166=skill_guide_cooking_overall2
 167=skill_guide_cooking_meat

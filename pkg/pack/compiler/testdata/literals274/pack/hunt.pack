@@ -1,4 +1,5 @@
 0=ranged
+1=constant_melee
 5=notbusy_range
 12=ap2_trigger_constant
 17=op2_trigger

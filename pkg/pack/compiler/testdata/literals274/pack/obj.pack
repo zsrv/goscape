@@ -27,10 +27,12 @@
 995=coins
 1019=black_cape
 1027=green_cape
+1034=cert_zamrobebottom
 1075=bronze_platelegs
 1137=iron_med_helm
 1157=steel_full_helm
 1164=cert_rune_full_helm
+1213=rune_dagger
 1301=adamant_longsword
 1307=bronze_2h_sword
 1309=iron_2h_sword
@@ -61,6 +63,7 @@
 1947=grain
 1984=rottenapples
 2167=giannes_cook_book
+2214=cert_spicy_crunchies
 2238=cert_premade_worm_crunchies
 2247=burnt_batta
 2252=cert_unfinished_worm_batta
@@ -91,6 +94,7 @@
 3464=shadekey_black_purple
 3574=trail_clue_hard_riddle024
 3589=trail_clue_medium_sextant017_casket
+3596=trail_clue_medium_map003
 3631=trail_slidingpuzzlec13
 3656=trail_slidingpuzzled14
 3677=cert_rune_plateskirt_goldplate

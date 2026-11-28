@@ -7,12 +7,14 @@
 287=musicregion_34_49
 295=musicregion_35_74
 306=musicregion_37_49
+311=musicregion_37_55
 339=musicregion_39_56
 346=musicregion_39_156
 353=musicregion_40_52
 362=musicregion_40_150
 380=musicregion_41_152
 387=musicregion_42_51
+486=musicregion_47_48
 554=musicregion_50_53
 555=musicregion_50_54
 629=wizards_mind_bomb_effect
@@ -29,6 +31,7 @@
 883=magic_spell_earth_strike
 887=magic_spell_earth_bolt
 931=cooking_generic_apple_pie
+986=craft_leather_chaps
 1003=blue_dhide_interface_table
 1007=party_room_zones
 1035=stringing_oak_longbow
@@ -38,6 +41,7 @@
 1103=runecraft_air
 1107=runecraft_fire
 1109=runecraft_cosmic
+1119=rune_dagger
 1136=adamant_longsword
 1138=bronze_2h_sword
 1139=iron_2h_sword

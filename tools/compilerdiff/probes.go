@@ -322,6 +322,15 @@ return($x);
 		add(fmt.Sprintf("zone-z-%02d", i), "[zone,"+subject+"]\nmes(\"a\");\n")
 	}
 
+	// a `*` after a name with no `(` behind it: a literal name still makes
+	// it a call where nothing can be multiplied
+	group("star-lit", "(int $i)", foo,
+		"%tradestatus = null*\ndef_int $a(37);", "def_int $x = null*\nmes(\"a\");", "0_50_50_0_0* a block comment */", "$i = null* 5;", "$i = true*foo;",
+		"$i = 0x1F*bar;", "$i = calc(null*5);", "$i = calc(true*foo);", "mes(tostring(null*bar));", "null*;", "null*)", "$i = null*;", "$i = null*);",
+		"if (null*foo = 1) {\n}", "if ((null*foo) = 1) {\n}", "$i = foo* 5;", "$i = foo*bar;", "foo*;", "$i = 5*bar;", "$i = default*bar;", "$i = intarray*bar;",
+		"$i = def_int*bar;", "$i = 0_50_50*bar;", "$i = null * \"a\";", "$i = null*$i;", "$i = null*~foo(1);", "$i = null*-5;", "$i = null*,;", "$i = null**foo;",
+		"$i = calc(1 + null*);", "$i = calc(null*) ;", "return(null*foo);", "~foo(null*bar);", "mes(\"<null*bar>\");", "switch_int (null*bar) {\n}")
+
 	// which error is printed first when the lexer and the parser both have
 	// one: the parser's look past the offending token, the reach of its
 	// predictions, the parentheses after switch_<type>

@@ -61,6 +61,7 @@
 2955=player_kit_tailor_torso_man:rose
 3213=inventory
 3214=inventory:inv
+3422=trademain:decline
 3549=tradeconfirm:com_105
 3663=player_kit:com_103
 3903=shop_template:com_78
@@ -97,6 +98,7 @@
 7140=trail_map03:com_26
 7287=trail_map06:com_15
 7707=combat_heavysword:com_45
+7750=combat_unarmed:com_32
 7867=friends:com_277
 8016=priestperil_gravemonument
 8108=priestperil_gravemonument:com_91

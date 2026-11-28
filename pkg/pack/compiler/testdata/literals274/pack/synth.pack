@@ -1,3 +1,4 @@
+3=cow_death
 11=imp_hit
 77=mummy_attack
 107=terrorbird_death
@@ -16,6 +17,7 @@
 455=jump
 458=stunned
 465=anvil
+509=balancing_ledge
 523=silence
 529=handholds_grab
 621=mid_pressure

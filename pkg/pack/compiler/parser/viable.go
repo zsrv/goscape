@@ -466,7 +466,12 @@ func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches ma
 	out := types
 	reaches = map[int]int{}
 	for i := len(types) - 3; i >= 1; i-- {
-		if types[i] != lexer.MUL || types[i+1] != lexer.LPAREN || !starAfterName(types, i) {
+		// Any `*` after a name is such a decision, whatever follows it:
+		// without a `(` behind it the call reading stops at once, and still
+		// wins over two plain readings of a literal name that the context
+		// cannot continue (`%v = null*` + anything that could be multiplied:
+		// "missing '('" at the next token; RUN, r-star-lit-*).
+		if types[i] != lexer.MUL || !starAfterName(types, i) {
 			continue
 		}
 		// how far each reading gets, as the index of the first token it

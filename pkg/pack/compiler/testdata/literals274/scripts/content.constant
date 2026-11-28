@@ -49,6 +49,7 @@
 ^ikov_defeated_fire_warrior = 40
 ^itwatchtower_learned_potion = 9
 ^cannon_decay_length = 2500
+^shades_table_searched = 8
 ^tbwt_tamayu_received_poisoned_spear = 7
 ^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23
 ^viking_sigmund_end = 26
