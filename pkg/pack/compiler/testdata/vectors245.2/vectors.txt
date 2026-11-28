@@ -84549,3 +84549,63 @@ return(@l);
 [label,l]
 === throw
 java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trg-00
+[ai_walktrigger,s]
+npc_say("a");
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2526:0 | 21:0
+### r-trg-01
+[ai_walktrigger,s]
+mes("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-trg-02
+[ai_walktrigger,s](int $x)
+=== reject
+1:20: ERROR: The trigger type 'ai_walktrigger' is not allowed to have parameters defined.
+### r-trg-03
+[if_button1,bank:com_1]
+mes("a");
+=== reject
+1:2: ERROR: 'if_button1' is not a valid trigger type.
+### r-trg-04
+[if_buttond,bank:com_1]
+=== reject
+1:2: ERROR: 'if_buttond' is not a valid trigger type.
+### r-trg-05
+[if_button,bank:com_1]
+p_delay(1);
+%mcannon = 1;
+=== reject tree
+1:12: ERROR: 'bank:com_1' could not be resolved to a symbol.
+### r-trg-06
+[inv_button1,bank:com_1]
+p_delay(1);
+=== reject
+1:14: ERROR: 'bank:com_1' could not be resolved to a symbol.
+### r-trg-07
+[inv_buttond,bank:com_1]
+p_delay(1);
+mes(tostring(last_targetslot));
+=== reject
+1:14: ERROR: 'bank:com_1' could not be resolved to a symbol.
+### r-trg-08
+[proc,a](ai_walktrigger $w)
+.walktrigger($w);
+
+[ai_walktrigger,s]
+=== reject
+2:1: ERROR: Type mismatch: 'ai_walktrigger' was given but 'walktrigger' was expected.
+### r-trg-09
+[if_button2,_]
+
+[if_button3,_bank]
+
+[if_button4,bank:com_1]
+
+[if_button5,bank:com_1]
+=== reject
+1:2: ERROR: 'if_button2' is not a valid trigger type.
+3:2: ERROR: 'if_button3' is not a valid trigger type.
+5:2: ERROR: 'if_button4' is not a valid trigger type.
+7:2: ERROR: 'if_button5' is not a valid trigger type.
