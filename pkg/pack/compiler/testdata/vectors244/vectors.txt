@@ -84180,3 +84180,59 @@ mes(tostring(last_targetslot));
 3:2: ERROR: 'if_button3' is not a valid trigger type.
 5:2: ERROR: 'if_button4' is not a valid trigger type.
 7:2: ERROR: 'if_button5' is not a valid trigger type.
+### r-ptrdot-00
+[ai_walktrigger,s]
+.huntnext;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+### r-ptrdot-01
+[ai_walktrigger,s]
+huntall(0_87_66_3_18, -202, 0);
+.huntnext;
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:91279506 | 0:-202 | 0:0 | 1004:0 | 1005:1 | 38:0 | 21:0
+### r-ptrdot-02
+[ai_walktrigger,s]
+anim(firewall, 114);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptrdot-03
+[ai_walktrigger,s]
+.anim(trail_sextant_back06, 118);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptrdot-04
+[ai_walktrigger,s]
+.stat_boost(smithing, 40, 2147483647);
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptrdot-05
+[ai_walktrigger,s]
+clearqueue(null);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptrdot-06
+[ai_walktrigger,s]
+.clearqueue(null);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptrdot-07
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+.clearqueue(null);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: HINT: active_player required here.
+### r-ptrdot-08
+[ai_walktrigger,s]
+.npc_findnext;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer find_npc.
+### r-ptrdot-09
+[ai_walktrigger,s]
+npc_huntall(2_91_35_60_60, -361, 2147483647);
+.npc_findnext;
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:633276668 | 0:-361 | 0:2147483647 | 2528:0 | 2518:1 | 38:0 | 21:0

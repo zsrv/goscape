@@ -1,6 +1,8 @@
 // the commands the literal fixture's sources name, as the 244 content declares them
 [command,jump](label $label)
 [command,map_clock]()(int)
+[command,huntall](coord $source, int $distance, int $checkvis)
+[command,npc_huntall](coord $source, int $distance, int $checkvis)
 [command,spotanim_map](spotanim $anim, coord $coord, int $height, int $delay)
 [command,movecoord](coord $coord, int $x, int $y, int $z)(coord)
 [command,split_init](string $text, int $width, int $lines, fontmetrics $font)
@@ -29,6 +31,7 @@
 [command,getqueue](queue $queue)(int)
 [command,last_targetslot]()(int)
 [command,walktrigger](walktrigger $trigger)
+[command,clearqueue](queue $queue)
 [command,setidkit](idkit $kit, int $color)
 [command,npc_param]/*(param $param)(dynamic)*/
 [command,npc_say](string $text)
