@@ -38,7 +38,7 @@ func LoadSpecialSymbols(
 			if err != nil {
 				return fmt.Errorf("command %q Require: %w", name, err)
 			}
-			required2, err := parsePointerList(commandInfo.Require2[key])
+			required2, err := parsePointerList(secondList(commandInfo.Require[key], commandInfo.Require2[key]))
 			if err != nil {
 				return fmt.Errorf("command %q Require2: %w", name, err)
 			}
@@ -46,7 +46,7 @@ func LoadSpecialSymbols(
 			if err != nil {
 				return fmt.Errorf("command %q Set: %w", name, err)
 			}
-			setter2, err := parsePointerList(commandInfo.Set2[key])
+			setter2, err := parsePointerList(secondList(commandInfo.Set[key], commandInfo.Set2[key]))
 			if err != nil {
 				return fmt.Errorf("command %q Set2: %w", name, err)
 			}
@@ -54,7 +54,7 @@ func LoadSpecialSymbols(
 			if err != nil {
 				return fmt.Errorf("command %q Corrupt: %w", name, err)
 			}
-			corrupted2, err := parsePointerList(commandInfo.Corrupt2[key])
+			corrupted2, err := parsePointerList(secondList(commandInfo.Corrupt[key], commandInfo.Corrupt2[key]))
 			if err != nil {
 				return fmt.Errorf("command %q Corrupt2: %w", name, err)
 			}
@@ -94,6 +94,28 @@ func LoadSpecialSymbols(
 // parsePointerList resolves a comma-separated pointer name list. Empty
 // strings and the literal "none" produce an empty set (TS L121-122).
 // Unknown names return error (TS L131 throws).
+// secondList is the pointer list the jar reads for the dot form of a command
+// (`.name`) from one field of commands.sym. Engine-TS writes a field as
+// `first:second`, as `first` alone when the command has no second list, and
+// as `none` when it has no first one (tools/pack/CompilerSymbols.ts:285-320);
+// the jar takes `substringBefore(':')` for the command and
+// `substringAfter(':')` for its dot form — and Kotlin's substringAfter gives
+// the WHOLE text when there is no ':'. A command with one list therefore
+// requires (sets, corrupts) the same pointers in its dot form: `.clearqueue`
+// requires active_player, `.npc_findnext` requires find_npc. RUN
+// (testdata/vectors245.2 r-ptr-*): the jar reports "Attempt to access
+// uninitialized pointer active_player." for `.clearqueue(null);` in a script
+// without one; goscape gave the dot form no requirement.
+func secondList(first, second string) string {
+	switch {
+	case first == "" || first == "none":
+		return ""
+	case second == "" || second == "none":
+		return first
+	}
+	return second
+}
+
 func parsePointerList(s string) (*pointer.PointerSet, error) {
 	if s == "" || s == "none" {
 		return pointer.NewPointerSet(), nil
