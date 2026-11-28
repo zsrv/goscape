@@ -168,17 +168,19 @@ func TestLex_LineComment_CrLf(t *testing.T) {
 	}
 }
 
-// TestLex_LineComment_BareCr pins that `// foo\r` (classic-Mac line ending)
-// ends the comment at the \r. Lexer.advance treats bare \r as a line break,
-// so consumeLineComment should too.
+// TestLex_LineComment_BareCr: a carriage return does not end a line comment
+// — `'//' .*? ('\n' | EOF)` — so what follows it up to the line feed is
+// comment too. RUN against the bundled runescript 0.9.6 (fixture vectors
+// r-cr-02, r-cr-11: the unknown command after the carriage return is not
+// reported).
 func TestLex_LineComment_BareCr(t *testing.T) {
-	l := NewLexer("// hi\r[", "lc-cr.rs2")
+	l := NewLexer("// hi\r[\n[", "lc-cr.rs2")
 	tok := l.NextToken()
 	if tok.Type != LINE_COMMENT {
 		t.Fatalf("type = %s, want LINE_COMMENT", tok.Type)
 	}
-	if tok.Text != "// hi\r" {
-		t.Errorf("text = %q, want %q", tok.Text, "// hi\r")
+	if tok.Text != "// hi\r[\n" {
+		t.Errorf("text = %q, want %q", tok.Text, "// hi\r[\n")
 	}
 	for {
 		next := l.NextToken()
@@ -691,14 +693,23 @@ func TestLex_SourceLocation_NewlineCrLf(t *testing.T) {
 	}
 }
 
-// TestLex_SourceLocation_NewlineCr pins bare \r line-counting.
+// TestLex_SourceLocation_NewlineCr: a bare \r is no line end — the
+// reference's lexer starts a line at a line feed only, and the carriage
+// return is one more column of the line it is on. RUN against the bundled
+// runescript 0.9.6 (fixture vectors r-cr-00, r-cr-05, r-cr-10:
+// "[proc,t]\rdef_int $x = \"a\";" reports its type mismatch at 1:23).
 func TestLex_SourceLocation_NewlineCr(t *testing.T) {
-	l := NewLexer("a\rb", "cr.rs2")
+	l := NewLexer("a\rb\nc", "cr.rs2")
 	_ = l.NextToken()   // IDENT a
 	_ = l.NextToken()   // WS \r
 	t3 := l.NextToken() // IDENT b
-	if t3.Source.Line != 2 || t3.Source.Column != 1 {
-		t.Errorf("t3 = (%d:%d), want (2:1)", t3.Source.Line, t3.Source.Column)
+	if t3.Source.Line != 1 || t3.Source.Column != 3 {
+		t.Errorf("t3 = (%d:%d), want (1:3)", t3.Source.Line, t3.Source.Column)
+	}
+	_ = l.NextToken()   // WS \n
+	t5 := l.NextToken() // IDENT c
+	if t5.Source.Line != 2 || t5.Source.Column != 1 {
+		t.Errorf("t5 = (%d:%d), want (2:1)", t5.Source.Line, t5.Source.Column)
 	}
 }
 
