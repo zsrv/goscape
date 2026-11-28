@@ -271,7 +271,7 @@ func (p *Parser) parseIdentifier() *ast.Identifier {
 //
 //	advancedIdentifier
 //	    : identifier
-//	    | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
+//	    | IF | ELSE | WHILE | RETURN | CALC
 //	    ;
 //
 // Same as parseIdentifier plus the extra keyword tokens.
@@ -310,7 +310,13 @@ func isAdvancedIdentifierStart(tt lexer.TokenType) bool {
 		return true
 	}
 	switch tt {
-	case lexer.INTEGER_LITERAL, lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
+	// No INTEGER_LITERAL: a number is no name after `$`, `%` or `^` in the
+	// grammar of the jar this pin runs (the later TypeScript grammar added
+	// it). RUN: `def_int $5 = 5;` is the syntax error "no viable alternative
+	// at input 'def_int $5'" at the 5, `%5 = 1;` and `[proc,t](int $5)`
+	// likewise (testdata/vectors244 e-l-tok-29, e-l-id-08, e-l-id-param);
+	// goscape compiled the first and the last.
+	case lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
 		return true
 	}
 	return false

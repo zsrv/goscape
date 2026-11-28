@@ -176,3 +176,30 @@ func TestParseScriptFile_SecondParenthesisIsATypeListOnlyBeforeAType(t *testing.
 		t.Errorf("`()(int, string)`: errors %+v", cl.Errors)
 	}
 }
+
+// TestParseScriptFile_ANumberIsNoVariableName: after `$`, `%` or `^` an
+// INTEGER_LITERAL is not a name. The positions are the first syntax error of
+// the jar this pin runs, RUN (testdata/vectors244 e-l-tok-29, e-l-id-08,
+// e-l-id-09, e-l-id-param): "no viable alternative at input 'def_int $5'",
+// "... at input '%5'", "mismatched input '5' expecting {...}" — each at the 5.
+func TestParseScriptFile_ANumberIsNoVariableName(t *testing.T) {
+	for _, tc := range []struct {
+		src       string
+		line, col int
+	}{
+		{"[proc,t]\ndef_int $5 = 5;\n", 2, 10},
+		{"[proc,t]\n%5 = 1;\n", 2, 2},
+		{"[proc,t]\ndef_int $v = ^5;\n", 2, 15},
+		{"[proc,t](int $5)\nmes(\"a\");\n", 1, 15},
+	} {
+		p, cl := newTestParserCollecting(t, tc.src)
+		p.ParseScriptFile()
+		if len(cl.Errors) == 0 {
+			t.Errorf("%q: no syntax error", tc.src)
+			continue
+		}
+		if e := cl.Errors[0]; e.Line != tc.line || e.Column != tc.col {
+			t.Errorf("%q: first syntax error at %d:%d (%s), want %d:%d", tc.src, e.Line, e.Column, e.Msg, tc.line, tc.col)
+		}
+	}
+}
