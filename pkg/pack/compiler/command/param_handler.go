@@ -10,6 +10,7 @@ package command
 // propagates T as the expression's return type.
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -17,6 +18,10 @@ import (
 // paramAny is a param<any> sentinel used as the type hint when checking the
 // param-reference argument. Mirrors TS ParamCommandHandler.PARAM_ANY.
 var paramAny = typ.NewParamType(typ.MetaAny)
+
+// paramDiagNoReturnType is the jar's literal (ParamCommandHandler, the
+// serverscript compiler in RuneScriptCompiler.jar).
+const paramDiagNoReturnType = "Param return type was not able to be found."
 
 // ParamCommandHandler implements DynamicCommandHandler for param-lookup commands.
 type ParamCommandHandler struct {
@@ -68,7 +73,15 @@ func (h *ParamCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		return
 	}
 
+	// The argument types matched (an unresolved name is typed error, which
+	// matches anything) but no param was found to take the return type from:
+	// the jar this pin runs reports that as well, at the call. RUN:
+	// `return(npc_param(0b11));` is "'0b11' could not be resolved to a
+	// symbol." at the argument and "Param return type was not able to be
+	// found." at the call (testdata/vectors244 e-z-npcparam-04, e-c-case-52);
+	// goscape reported the first only.
 	if paramReturnType == nil {
+		diagnostics.ReportErrorAt(ctx.Diagnostics, ctx.Expression(), paramDiagNoReturnType)
 		ctx.SetType(typ.MetaError)
 		return
 	}
