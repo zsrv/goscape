@@ -28,6 +28,9 @@
 844=human_crawling
 864=emote_beckon
 889=human_emeraldcutting
+898=human_smithing
+916=human_lean_ready
+924=sp_attack_impale_spotanim
 975=trail_sextant_arm27
 1005=trail_sextant_arm57
 1006=trail_sextant_arm58

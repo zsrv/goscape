@@ -92730,3 +92730,699 @@ switch_loc (bridgesupportlong_posh) {
 22:21: SYNTAX_ERROR: mismatched input '*' expecting ')' []
 22:34: SYNTAX_ERROR: mismatched input ')' expecting ';' []
 22:55: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-ord-00
+[proc,t](int $i)
+switch_int (loc_ang*e) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:21: SYNTAX_ERROR: no viable alternative at input 'switch_int (loc_ang*e' []
+2:20: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-01
+[proc,t](int $i)
+switch_char (' 'Z') {
+    case 'a' : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_char (' 'Z' []
+2:18: SYNTAX_ERROR: token recognition error at: '') ' []
+2:17: SYNTAX_ERROR: mismatched input 'Z' expecting ')' []
+2:21: SYNTAX_ERROR: missing ';' at '{' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:14: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-02
+[proc,t](int $i)
+switch_int (foo bar) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int (foo bar' []
+2:17: SYNTAX_ERROR: extraneous input 'bar' expecting ')' []
+2:22: SYNTAX_ERROR: missing ';' at '{' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-03
+[proc,t](int $i)
+switch_int (1, 2) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: missing ';' at '{' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-04
+[proc,t](int $i)
+switch_int (1 2) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: no viable alternative at input 'switch_int (1 2' []
+2:15: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+2:18: SYNTAX_ERROR: missing ';' at '{' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-05
+[proc,t](int $i)
+switch_int ($i ` ) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-06
+[proc,t](int $i)
+switch_int ($i) ` {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-07
+[proc,t](int $i)
+switch_int (foo*(1)) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: no viable alternative at input 'switch_int (foo*(1))' []
+2:16: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-08
+[proc,t](int $i)
+switch_int (foo*bar) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int (foo*bar' []
+2:16: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-09
+[proc,t](int $i)
+switch_int ((foo*bar)) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:18: SYNTAX_ERROR: no viable alternative at input 'switch_int ((foo*bar' []
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-ord-10
+[proc,t](int $i)
+switch_int (calc(foo*bar)) {
+    case 0 : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: 'bar' could not be resolved to a symbol.
+2:21: ERROR: Operator '*' cannot be applied to 'proc', 'error'.
+### r-ord-11
+[proc,t](int $i)
+switch_int (1) ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'switch_int' cannot be resolved to a command.
+### r-ord-12
+[proc,t](int $i)
+switch_int (1 ` 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '`' []
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int (1  2' []
+2:17: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+### r-ord-13
+[proc,t](int $i)
+.strongqueue*(", sin_deg(163))();
+mes("a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:34: SYNTAX_ERROR: token recognition error at: '
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+3:6: SYNTAX_ERROR: mismatched input 'a' expecting ')' []
+3:7: SYNTAX_ERROR: missing ';' at '"' []
+3:10: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+### r-ord-14
+[proc,t](int $i)
+foo*("abc
+)(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '
+3:6: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+7:1: SYNTAX_ERROR: no viable alternative at input '"abc)(1);[proc,foo](int $x)(int)return($x);' []
+### r-ord-15
+[proc,t](int $i)
+foo*(1, 'x)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: ''x)' []
+2:15: SYNTAX_ERROR: mismatched input ';' expecting ')' []
+### r-ord-16
+[proc,t](int $i)
+foo*(`)(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-17
+[proc,t](int $i)
+foo*(1)(`);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-18
+[proc,t](int $i)
+foo*(1) `;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '`' []
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-ord-19
+[proc,t](int $i)
+foo*`(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-20
+[proc,t](int $i)
+mes("a");
+/` Climb Up
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+3:2: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-21
+[proc,t](int $i)
+mes("a");
+) `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['} []
+3:3: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-22
+[proc,t](int $i)
+if ($i = 1) {
+}
+) `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['} []
+4:3: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-23
+[proc,t](int $i)
+mes("a");
+= '
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['} []
+3:3: SYNTAX_ERROR: token recognition error at: ''
+### r-ord-24
+[proc,t](int $i)
+/` x
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+2:2: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-25
+[proc,t](int $i)
+) `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['} []
+2:3: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-26
+[proc,t](int $i)
+mes("a")
+` x
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: token recognition error at: '`' []
+3:3: SYNTAX_ERROR: missing ';' at 'x' []
+5:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-ord-27
+[proc,t](int $i)
+mes("a") ` ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-28
+[proc,t](int $i)
+mes("a"); ` mes("b")
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '`' []
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-ord-29
+[proc,t](int $i)
+$i = 1 ` 2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '`' []
+2:10: SYNTAX_ERROR: extraneous input '2' expecting ';' []
+### r-ord-30
+[proc,t](int $i)
+$i = ` ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '`' []
+2:8: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-ord-31
+[proc,t](int $i)
+$i ` = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-32
+[proc,t](int $i)
+if ($i ` = 1) {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-33
+[proc,t](int $i)
+if ($i = 1 `) {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-34
+[proc,t](int $i)
+if (($i `) = 1) {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-35
+[proc,t](int $i)
+if (($i = 1 `)) {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-36
+[proc,t](int $i)
+$i = calc((1 `) + 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-37
+[proc,t](int $i)
+$i = calc((1 + `) + 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '`' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-ord-38
+[proc,t](int $i)
+{
+    mes("a");
+    ) `
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:5: SYNTAX_ERROR: extraneous input ')' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:7: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-39
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : mes("a");
+    ) `
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:5: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'} []
+4:7: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-40
+[proc,t](int $i)
+switch_int ($i) {
+    ) `
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '`' []
+3:5: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'} []
+### r-ord-41
+[proc,t](int $i)
+return(1 `);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-42
+[proc,t](int $i)
+return `;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-43
+[proc,t](int $i)
+def_int $x ` = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-44
+[proc,t](int $i)
+def_int ` $x = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-45
+[proc,t](int $i)
+~foo(`);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-46
+[proc,t](int $i)
+~foo `;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-47
+[proc,t](int $i)
+@foo ` ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-48
+[proc,t](int $i)
+$i, ` $i = 1, 2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-49
+[proc,t](int $i)
+mes("a<`>");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '`' []
+2:9: SYNTAX_ERROR: mismatched input '>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-ord-50
+[proc,t](int $i)
+mes("a<$i `>");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-51
+[proc,t](int $i)
+mes("a" `);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-52
+[proc,t](int $i)
+mes(` "a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-53
+[proc,t](int $i)
+foo(1,` 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-54
+[proc,t](int $i)
+foo(1 `, 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord-55
+[proc,t](int $i)
+$i = foo*bar;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-ord-56
+[proc,t](int $i)
+$i = foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-ord-57
+[proc,t](int $i)
+$i, $i = 1, foo*bar;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### h11-00642
+[oploc1,shipladder_angled]
+p_arrivedelay;
+switch_int (loc_ang*e) {
+	case 0 : p_teleport(movecoord(coord, 0, 1, 2));
+	case 1 : p_teleport(movecoord(coord, 2, 1, 0));
+	case 2 : p_teleport(movecoord(coord, 0, 1, -2));
+	case 3 : p_teleport(movecoord(coord, -2, 1, 0));
+}
+
+// Ship ladder (climb down)
+
+=== reject
+3:21: SYNTAX_ERROR: no viable alternative at input 'switch_int (loc_ang*e' []
+3:20: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+3:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+4:2: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:9: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+5:2: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+5:9: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+6:2: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+6:9: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+7:2: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+7:9: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### m11-04731
+[opobj3,trail_clue_medium_sextant008]
+if (-237 > 169) {
+    switch_char (' 'Z') {
+        case '0' :
+            def_idkit $v1;
+            weakqueue*(xqueue_2, -602)();
+    }
+    if (waterblast_impact ! adamant_taxe_travel) {
+        def_unit $v3;
+    }
+}
+if (regicide_bridge_e_l ! tree_ropeswing4_norope) {
+    p_pausebutton;
+}
+
+[queue,xqueue_2]
+=== reject
+3:21: SYNTAX_ERROR: no viable alternative at input 'switch_char (' 'Z' []
+3:22: SYNTAX_ERROR: token recognition error at: '') ' []
+3:21: SYNTAX_ERROR: mismatched input 'Z' expecting ')' []
+3:25: SYNTAX_ERROR: missing ';' at '{' []
+4:9: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:18: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### m12-04509
+[applayer5,_]
+.inv_dropall(db_getfield(musicregion_50_53, skill_guides:inv, ^itwatchtower_learned_potion), coord(), 135);
+if (db_listall_with_count(db_getrowtable(musicregion_40_150)) ! (166)) {
+    /* a block comment */
+} else if (axe_head_launch ! sp_attack_impale_spotanim) {
+    .strongqueue*(", sin_deg(163))();
+    /* a block comment */
+    headicons_get();
+}
+if (true = false) {
+    if (.npc_findnext ! true) {
+        def_stat $a2(calc(32 - 44));
+    }
+    .if_settabactive(^tutorial_exit_newbie_account_instructors_room);
+    if ((117 < 193) & (unlit_arrow_travel) ! firebolt_casting) {
+        .walkanim_l(human_lean_ready);
+        spotanim_map(earthwave_impact, 0_21_122_31_47, 139, 132);
+        def_obj $v3 = oc_cert(trail_clue_medium_sextant017_casket);
+    } else if ((asyn_shades) ! meat_topping & (2_90_38_7_52 = 0_17_7_21_52)) {
+        def_idkit $v4;
+    } else {
+        settimer(xtimer_5, 193);
+        cleartimer(xtimer_5);
+    }
+} else if (158 ! %ring_of_forging) {
+    def_seq $v6 = human_smithing;
+    switch_coord (movecoord(0_31_45_12_34, setbit_range_toint(120, 167, 166, 38), 65, 163)) {
+        case 0_90_132_53_54 :
+            p_clearpendingaction();
+    }
+}
+def_int $a7(compare(nc_desc(milli), tostring(180)));
+if ((scale(174, 0xBB60, 0x47A1) = 154)) {
+    def_category $v8;
+    if ((152 = 65) | litarrow ! mantaray & 34 = 55) {
+        $v8 = $v8;
+    }
+}
+def_loc $a9(calc(4 + 98 * 113));
+def_idkit $v10 = woman_legs_flares;
+
+[queue,xqueue_1]
+
+[timer,xtimer_5]
+=== reject
+6:38: SYNTAX_ERROR: token recognition error at: '
+7:26: SYNTAX_ERROR: token recognition error at: '
+8:21: SYNTAX_ERROR: token recognition error at: '
+9:2: SYNTAX_ERROR: token recognition error at: '
+10:20: SYNTAX_ERROR: token recognition error at: '
+11:32: SYNTAX_ERROR: token recognition error at: '
+12:37: SYNTAX_ERROR: token recognition error at: '
+13:6: SYNTAX_ERROR: token recognition error at: '
+14:70: SYNTAX_ERROR: token recognition error at: '
+6:17: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+15:19: SYNTAX_ERROR: mismatched input ')' expecting STRING_EXPR_END []
+15:21: SYNTAX_ERROR: mismatched input '&' expecting ';' []
+15:44: SYNTAX_ERROR: mismatched input '!' expecting ';' []
+15:62: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+19:7: SYNTAX_ERROR: extraneous input 'else' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+25:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### d12-09234
+[oploc1,shipladder_top_angled]
+p_arrivedelay;
+switch_int (loc_angle) {
+	case 0 : p_teleport(movecoord(coord, 0, -1, 2));
+	case 1 : p_teleport(movecoord(coord, 2, -1, 0));
+	case 2 : p_teleport(movecoord(coord, 0, -1, -2));
+	case 3 : p_teleport(movecoord(coord, -2, -1, 0));
+}
+
+/` Climb Up
+
+=== reject
+10:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+10:2: SYNTAX_ERROR: token recognition error at: '`' []

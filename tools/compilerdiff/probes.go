@@ -322,6 +322,21 @@ return($x);
 		add(fmt.Sprintf("zone-z-%02d", i), "[zone,"+subject+"]\nmes(\"a\");\n")
 	}
 
+	// which error is printed first when the lexer and the parser both have
+	// one: the parser's look past the offending token, the reach of its
+	// predictions, the parentheses after switch_<type>
+	group("ord", "(int $i)", foo,
+		"switch_int (loc_ang*e) {\n    case 0 : return;\n}", "switch_char (' 'Z') {\n    case 'a' : return;\n}", "switch_int (foo bar) {\n    case 0 : return;\n}",
+		"switch_int (1, 2) {\n    case 0 : return;\n}", "switch_int (1 2) {\n    case 0 : return;\n}", "switch_int ($i ` ) {\n    case 0 : return;\n}",
+		"switch_int ($i) ` {\n    case 0 : return;\n}", "switch_int (foo*(1)) {\n    case 0 : return;\n}", "switch_int (foo*bar) {\n    case 0 : return;\n}",
+		"switch_int ((foo*bar)) {\n    case 0 : return;\n}", "switch_int (calc(foo*bar)) {\n    case 0 : return;\n}", "switch_int (1) ;", "switch_int (1 ` 2);",
+		".strongqueue*(\", sin_deg(163))();\nmes(\"a\");", "foo*(\"abc\n)(1);", "foo*(1, 'x)(2);", "foo*(`)(1);", "foo*(1)(`);", "foo*(1) `;", "foo*`(1)(2);",
+		"mes(\"a\");\n/` Climb Up", "mes(\"a\");\n) `", "if ($i = 1) {\n}\n) `", "mes(\"a\");\n= '", "/` x", ") `", "mes(\"a\")\n` x", "mes(\"a\") ` ;",
+		"mes(\"a\"); ` mes(\"b\")", "$i = 1 ` 2;", "$i = ` ;", "$i ` = 1;", "if ($i ` = 1) {\n}", "if ($i = 1 `) {\n}", "if (($i `) = 1) {\n}", "if (($i = 1 `)) {\n}",
+		"$i = calc((1 `) + 2);", "$i = calc((1 + `) + 2);", "{\n    mes(\"a\");\n    ) `\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    ) `\n}",
+		"switch_int ($i) {\n    ) `\n}", "return(1 `);", "return `;", "def_int $x ` = 1;", "def_int ` $x = 1;", "~foo(`);", "~foo `;", "@foo ` ;", "$i, ` $i = 1, 2;",
+		"mes(\"a<`>\");", "mes(\"a<$i `>\");", "mes(\"a\" `);", "mes(` \"a\");", "foo(1,` 2);", "foo(1 `, 2);", "$i = foo*bar;", "$i = foo*(1);", "$i, $i = 1, foo*bar;")
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

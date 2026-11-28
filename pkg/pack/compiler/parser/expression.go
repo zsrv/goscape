@@ -90,7 +90,8 @@ func (p *Parser) starCallAt(tok *lexer.Token) bool {
 	if p.starCalls == nil {
 		p.starCalls = map[int]bool{}
 		seen, types := p.seenTokens()
-		for i, t := range tagStarCalls(types) {
+		tagged, _ := tagStarCalls(types)
+		for i, t := range tagged {
 			if t == starCall {
 				p.starCalls[seen[i].Index] = true
 			}

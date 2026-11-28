@@ -47,9 +47,11 @@
 ^hero_blackarm_looted_chest = 12
 ^hero_blackarm_obtained_armband = 13
 ^ikov_defeated_fire_warrior = 40
+^itwatchtower_learned_potion = 9
 ^cannon_decay_length = 2500
 ^tbwt_tamayu_received_poisoned_spear = 7
 ^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23
 ^viking_sigmund_end = 26
 ^sigmund_spoke_thora = 13
 ^newbie_survival_instructor_build_fire = 40
+^tutorial_exit_newbie_account_instructors_room = 540

@@ -8,6 +8,7 @@
 278=cattleprod
 303=net
 385=shark
+391=mantaray
 409=oysterempty
 424=pigeons
 425=pigeoncage
@@ -19,6 +20,7 @@
 716=bullroarer
 751=ball_gnomeball_game
 796=explodingvial
+942=litarrow
 964=skull
 965=cert_skull
 973=charcoal
@@ -68,11 +70,13 @@
 2367=cert_dragonshield_a
 2374=relicpart2
 2407=ball
+2568=ring_of_forging
 2574=trail_sextant
 2643=cavalier_black
 2708=trail_clue_easy_vague001
 2741=trail_clue_hard_sextant010
 2764=trail_slidingpuzzleb16
+2815=trail_clue_medium_sextant008
 2837=trail_clue_medium_riddle004
 2854=trail_clue_medium_anagram008_challenge
 2917=cert_wolfenrobetop_tangerine
@@ -86,6 +90,7 @@
 3405=cert_shade_bones5
 3464=shadekey_black_purple
 3574=trail_clue_hard_riddle024
+3589=trail_clue_medium_sextant017_casket
 3631=trail_slidingpuzzlec13
 3656=trail_slidingpuzzled14
 3677=cert_rune_plateskirt_goldplate
