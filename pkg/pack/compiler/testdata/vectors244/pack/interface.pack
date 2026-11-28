@@ -1,5 +1,6 @@
 0=player_kit_tailor_legs_man
 147=controls
+148=controls:com_0
 446=target
 962=music
 994=smithing
@@ -13,5 +14,6 @@
 4958=gnomeball
 5454=makeover_mage
 5608=prayer
+6211=levelup_magic
 6946=trail_sextant
 6976=trail_puzzle

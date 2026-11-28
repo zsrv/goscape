@@ -3,6 +3,7 @@ package compiler
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -24,14 +25,15 @@ import (
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors244.
 //
-// vectors.txt holds 3883 one-file sources and what the compiler this pin
+// vectors.txt holds 8474 one-file sources and what the compiler this pin
 // runs made of each: the Kotlin RuneScriptCompiler.jar that Engine-TS 9aadcec4
 // ships (tools/pack/PackAll.ts:51 runs `java -jar RuneScriptCompiler.jar`),
 // RUN under JDK 25, one source per run, on a neptune.toml naming as `sources`
 // a directory of the reference's engine.rs2 and the one source as t.rs2, and
 // as `symbols` the reference tree's data/symbols/*.sym with constant.sym
 // written from scripts/literals.constant the way tools/pack/CompilerSymbols.ts
-// writes it and runescript.sym numbering the source's scripts in order. A
+// writes it and runescript.sym numbering the source's `[`-lines in order, as
+// crawlConfigNames does. A
 // record is
 //
 //	### <label>
@@ -54,8 +56,13 @@ import (
 // names that are not symbols of the wanted kind (x-name-*), interface and
 // component names (y-if-*), names in another case or spelling, coords and
 // string tags (n-norm-*), every type name wherever a type can be named
-// (t-<type>-*), and one name for each set of symbol types that share a name
-// in the 244 content (m-<types>-*).
+// (t-<type>-*), one name for each set of symbol types that share a name in
+// the 244 content (m-<types>-*), and the broader set of the rev-225
+// comparison (e-*): this pin's commands with each kind of literal as each
+// argument, the names of the built-in symbol types under each hint, game
+// variables, switch keys, long, letter case, type names, the character code
+// of a type wherever it is written, the bytes of a string, debugproc headers,
+// and the tokens more than one lexer rule matches.
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // for a syntax error only to the position of the first one, the wording being
@@ -72,6 +79,15 @@ const literalsFixture = "testdata/vectors244"
 // literalsShard names the environment variable that gives a copy of the test
 // binary its share of the vectors, "i/n" (see TestLiteralVectors_ReferenceTree).
 const literalsShard = "GOSCAPE_LITERALS_SHARD"
+
+// unreadableScripts: the vectors whose script the jar itself writes
+// unreadable — a string with a character outside the BMP, whose second byte
+// is a 0x00 that ends the string early. goscape writes the same bytes (RUN:
+// both script.dat files read back alike with Engine-TS's ScriptFile.decode),
+// but what a decoder makes of the bytes after the early terminator is the
+// decoder's own: pkg/script.Decode reads one instruction more than
+// ScriptFile.decode does here. For these only the verdict is held.
+var unreadableScripts = map[string]bool{"e-s-ret-28": true}
 
 type literalVector struct {
 	label, src, verdict string
@@ -110,7 +126,7 @@ func readLiteralVectors(t *testing.T) []literalVector {
 }
 
 var (
-	literalHeader     = regexp.MustCompile(`(?m)^\[[a-z_0-9]*,[a-z_0-9]*\]`)
+	literalHeader     = regexp.MustCompile(`(?m)^\[[^\]\n]*\]`)
 	literalDiagnostic = regexp.MustCompile(`(?m)^.*t\.rs2:(\d+:\d+: [A-Z_]+: .*)$`)
 	literalSyntaxPos  = regexp.MustCompile(`^\d+:\d+: SYNTAX_ERROR`)
 )
@@ -122,9 +138,15 @@ func compileLiteralVector(tree string, symbols map[string]*runescript.CompilerTy
 	if err := os.WriteFile(filepath.Join(tree, "scripts", "t.rs2"), []byte(src), 0o644); err != nil {
 		return "", nil, err
 	}
+	// script.pack as Engine-TS crawlConfigNames makes it (tools/pack/PackFile.ts):
+	// every line that starts with `[`, up to its first `]`, once each, in order
 	scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
-	for i, name := range literalHeader.FindAllString(src, -1) {
-		scripts.Map[strconv.Itoa(i)] = name
+	seen := map[string]bool{}
+	for _, m := range literalHeader.FindAllString(src, -1) {
+		if !seen[m] {
+			scripts.Map[strconv.Itoa(len(seen))] = m
+			seen[m] = true
+		}
 	}
 	symbols = maps.Clone(symbols)
 	symbols["runescript"] = scripts
@@ -197,7 +219,7 @@ func dumpLiteralScripts(outDir string) ([]string, error) {
 		code := make([]string, len(s.Opcodes))
 		for i, op := range s.Opcodes {
 			if op == script.OpPushConstantString {
-				code[i] = fmt.Sprintf("%d:%s", op, strconv.Quote(s.StringOperands[i]))
+				code[i] = fmt.Sprintf("%d:%s", op, jsQuote(s.StringOperands[i]))
 			} else {
 				code[i] = fmt.Sprintf("%d:%d", op, s.IntOperands[i])
 			}
@@ -222,6 +244,23 @@ func dumpLiteralScripts(outDir string) ([]string, error) {
 	return out, nil
 }
 
+// jsQuote prints a script's string operand as the reference run's dump does:
+// ScriptFile.decode reads it one byte per character and JSON.stringify quotes
+// it.
+func jsQuote(raw string) string {
+	chars := make([]rune, len(raw))
+	for i := range len(raw) {
+		chars[i] = rune(raw[i])
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(string(chars)); err != nil {
+		return strconv.Quote(raw)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
 // checkLiteralVector reports how goscape's result for v differs from the
 // reference's, or "".
 func checkLiteralVector(v literalVector, verdict string, got []string) string {
@@ -231,6 +270,9 @@ func checkLiteralVector(v literalVector, verdict string, got []string) string {
 	}
 	if verdict != v.verdict {
 		return differs()
+	}
+	if verdict == "accept" && unreadableScripts[v.label] {
+		return ""
 	}
 	switch {
 	case verdict == "throw":
@@ -287,8 +329,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 3883 {
-		t.Fatalf("vectors.txt holds %d vectors, want 3883", len(all))
+	if len(all) != 8474 {
+		t.Fatalf("vectors.txt holds %d vectors, want 8474", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
 

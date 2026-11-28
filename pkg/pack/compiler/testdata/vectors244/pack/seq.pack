@@ -1,6 +1,7 @@
 0=swarm_walk
 1=swarm_attack
 133=giant_teleport
+446=magicwall
 456=whirlpool
 465=watersplash
 481=torch
