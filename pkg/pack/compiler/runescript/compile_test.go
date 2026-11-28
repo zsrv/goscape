@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -267,21 +268,23 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 // TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
 // throws in TS — `Not supported.` for a long constant
 // (BinaryScriptWriter.writePushConstantLong), `Unsupported local variable
-// type` for a long local — and that Error leaves CompileServerScript for
-// packAll's caller to report. RUN on the compiler this pin bundles
-// (@lostcityrs/runescript 0.9.6, through tools/pack/Compiler.ts @2e3bcf43):
-// both sources below end in exactly those two throws, with no script.dat
-// written. (At 0.9.6 an integer literal is always an int, so a literal
-// cannot reach the writer as a long; the default return of a long proc
-// does.)
+// type: [object Object].` for a long local — and that Error leaves
+// CompileServerScript for packAll's caller to report. RUN on the compiler
+// this pin bundles (@lostcityrs/runescript 0.9.6, through
+// tools/pack/Compiler.ts @2e3bcf43): the sources below end in exactly these
+// throws, text for text, with no script.dat written (fixture vectors
+// t-long-ret, z-long-02). (At 0.9.6 an integer literal is always an int, so
+// a literal cannot reach the writer as a long; the default return of a long
+// proc does.)
 //
 // Here the same thing arrives as an *InternalError from Compile. It used to be
 // a Go panic, which exits goscape-cli with a stack trace and, in the
-// in-process rebuild, would take the game server with it.
+// in-process rebuild, would take the game server with it; then an
+// *InternalError worded goscape's way for the two long throws.
 func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
-		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "PushConstantLong not supported"},
-		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "unsupported local variable type"},
+		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "Not supported."},
+		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "Unsupported local variable type: [object Object]."},
 		// A switch case key the writer cannot encode: an integer literal
 		// outside the int range (the reference's range-checked
 		// switchBuffer.writeInt32BE; an operand would be wrapped) and a key
@@ -289,7 +292,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 		// compiler, same texts — testdata/literals254 p-int-switch-big,
 		// x-switch-12, x-switch-25, x-switch-31.
 		"switch key out of range":     {"[proc,t](int $i)\nswitch_int ($i) {\n  case 4294967297 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297`},
-		"switch key hex out of range": {"[proc,t](int $i)\nswitch_int ($i) {\n  case 0x80000000 : return;\n}\n\n[proc,u]\nreturn;\n", `It must be >= -2147483648 and <= 2147483647. Received 2147483648`},
+		"switch key hex out of range": {"[proc,t](int $i)\nswitch_int ($i) {\n  case 0x80000000 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 2147483648`},
 		"switch key boolean":          {"[proc,t](boolean $b)\nswitch_boolean ($b) {\n  case true : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'true'."},
 		"switch key char":             {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
 	} {
@@ -312,9 +315,9 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				Features: semantics.StrictFeatureLevel{},
 				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 			})
-			var internal *InternalError
-			if !errors.As(err, &internal) || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, tc.want)
+			internal, ok := errors.AsType[*InternalError](err)
+			if !ok || fmt.Sprint(internal.Value) != tc.want {
+				t.Fatalf("Compile: err = %v, want an *InternalError of %q", err, tc.want)
 			}
 			if len(internal.Stack) == 0 {
 				t.Error("InternalError carries no stack")
