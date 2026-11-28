@@ -2,9 +2,11 @@ package script
 
 import (
 	"encoding/binary"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -41,7 +43,8 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 
 	dir := t.TempDir()
 	// entryCount=1 but the dat carries no blob bytes; idx declares size 10 for
-	// id 0, so Load takes the "dat truncated" diagnostic branch.
+	// id 0: ten zero bytes are decoded, which throws (minimum length), and
+	// the load fails as a whole.
 	dat := buildFakeDat(CompilerVersion, [][]byte{{}})
 	idx := buildFakeIdx([]int{10})
 	if err := os.WriteFile(filepath.Join(dir, "script.dat"), dat, 0644); err != nil {
@@ -51,18 +54,96 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := p.Load(dir); err != nil {
-		t.Fatalf("Load: %v", err)
+	if n, err := p.Load(dir); err == nil || n != -1 {
+		t.Fatalf("Load = %d, %v; want -1 and an error", n, err)
 	}
 
 	found := false
 	for i := range rec.records {
-		if rec.records[i].Message == "script.Load: dat truncated" {
+		if strings.HasPrefix(rec.records[i].Message, "script.Load: failed to load script") {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("want 'dat truncated' diagnostic on the injected logger; got %d records", len(rec.records))
+		t.Fatalf("want the 'failed to load script' diagnostic on the injected logger; got %d records", len(rec.records))
+	}
+}
+
+// TestProviderParse_ReferenceBehaviour: what ScriptProvider.parse of
+// Engine-TS 2e3bcf43 does with a pack, one case after the other on ONE
+// provider (the tables of a failed load are those of the load before). The
+// expected values are from RUNNING parse under bun on the same bytes, and
+// then asking getByName / get.
+func TestProviderParse_ReferenceBehaviour(t *testing.T) {
+	be := func(n int) []byte { return binary.BigEndian.AppendUint32(nil, uint32(n)) }
+	mk := func(name string) []byte {
+		b := append([]byte(name), 0)
+		b = append(b, "t.rs2\x00\xff\xff\xff\xff\x00\x00\x00\x00\x15\x00"...)
+		b = append(b, be(1)...)
+		return append(b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	}
+	a, b, c := mk("[proc,a]"), mk("[proc,b]"), mk("[proc,c]")
+	type script struct {
+		name string
+		n    int
+	}
+	none := script{name: "none"}
+	cases := []struct {
+		label   string
+		entries int
+		sizes   []int
+		blobs   [][]byte
+		want    int // parse's result; -1 with the tables untouched
+		fails   bool
+		names   string // which of [proc,a] [proc,b] [proc,c] "" are known afterwards
+		s0, s1  script
+	}{
+		{"two good scripts", 2, []int{len(a), len(b)}, [][]byte{a, b}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+		{"second script is a 10-byte blob", 2, []int{len(a), 10}, [][]byte{c, b[:10]}, -1, true, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+		{"reload: one script, another name", 1, []int{len(c)}, [][]byte{c}, 1, false, "c", script{"[proc,c]", 1}, none},
+		{"a size of zero is no script", 2, []int{0, len(b)}, [][]byte{b}, 1, false, "b", none, script{"[proc,b]", 1}},
+		{"negative size", 2, []int{len(a), -5}, [][]byte{a}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat ends 6 bytes into the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:6]}, 2, false, "a", script{"[proc,a]", 1}, script{"[proc,", 2}},
+		{"dat ends 6 bytes before the end of the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:len(b)-6]}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 2}},
+		{"dat holds no blob at all, size 40", 1, []int{40}, nil, 1, false, "_", script{"", 3}, none},
+		// DEVIATION: the reference throws a RangeError out of parse here;
+		// Load fails the load, tables untouched.
+		{"idx has fewer sizes than the dat has entries", 3, []int{len(a), len(b)}, [][]byte{a, b}, -1, true, "_", script{"", 3}, none},
+		{"negative entry count", -1, []int{len(a)}, [][]byte{a}, -1, true, "_", script{"", 3}, none},
+		{"good pack again", 2, []int{len(a), len(b)}, [][]byte{a, b}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+	}
+	p := NewProvider(slog.New(slog.DiscardHandler))
+	for _, tc := range cases {
+		dat := append(be(tc.entries), be(CompilerVersion)...)
+		for _, blob := range tc.blobs {
+			dat = append(dat, blob...)
+		}
+		idx := be(tc.entries)
+		for _, size := range tc.sizes {
+			idx = append(idx, be(size)...)
+		}
+		got, err := p.parse(dat, idx)
+		if got != tc.want || (err != nil) != tc.fails {
+			t.Errorf("%s: parse = %d, %v; want %d, error %v", tc.label, got, err, tc.want, tc.fails)
+		}
+		names := ""
+		for _, n := range []struct{ name, tag string }{{"[proc,a]", "a"}, {"[proc,b]", "b"}, {"[proc,c]", "c"}, {"", "_"}} {
+			if p.GetByName(n.name) != nil {
+				names += n.tag
+			}
+		}
+		if names != tc.names {
+			t.Errorf("%s: names known afterwards %q, want %q", tc.label, names, tc.names)
+		}
+		for id, want := range []script{tc.s0, tc.s1} {
+			got := none
+			if f := p.GetByID(uint32(id)); f != nil {
+				got = script{f.Name, len(f.Opcodes)}
+			}
+			if got != want {
+				t.Errorf("%s: script %d afterwards is %+v, want %+v", tc.label, id, got, want)
+			}
+		}
 	}
 }
 
