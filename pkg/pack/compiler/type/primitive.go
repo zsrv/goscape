@@ -42,9 +42,16 @@ var (
 		o.AllowSwitch = false
 	})
 	PrimitiveChar = newPrimitiveType("CHAR", "z", BaseVarInteger, -1)
+	// long: no array, no switch — and no declaration. The last is the server
+	// compiler's (the jar's ServerScriptCompiler.setup: types.changeOptions
+	// ("long") { allowDeclaration = false }); it is set here, on the one
+	// shared object, and not by every compile's Setup: goscape has no other
+	// compiler flavour, and a compile must not write to a type every other
+	// compile reads (TestCompile_Concurrent).
 	PrimitiveLong = newPrimitiveType("LONG", "Ï", BaseVarLong, -1, func(o *TypeOptions) {
 		o.AllowArray = false
 		o.AllowSwitch = false
+		o.AllowDeclaration = false
 	})
 	PrimitiveMapzone  = newPrimitiveType("MAPZONE", "0", BaseVarInteger, -1)
 	PrimitiveCategory = newPrimitiveType("CATEGORY", "y", BaseVarInteger, -1)

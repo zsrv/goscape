@@ -44,11 +44,9 @@ func (c *ServerScriptCompiler) Setup() {
 
 	c.registerScriptVarTypes()
 
-	// TS L70: long.AllowDeclaration=false, AllowParameter=true.
-	_ = c.TypeManager.ChangeOptions("long", func(o *typ.TypeOptions) {
-		o.AllowDeclaration = false
-		o.AllowParameter = true
-	})
+	// TS L70: long.AllowDeclaration=false, AllowParameter=true — the options
+	// typ.PrimitiveLong is made with. Setup does not change a type: the
+	// primitive types are shared by every compile of the process.
 
 	// TS L78-80: proc gated on DisableProcs.
 	if !c.Features.DisableProcs {
