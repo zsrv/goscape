@@ -55734,6 +55734,60 @@ switch_int ($i) {
 }
 === throw
 The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -Infinity
+### r-syn-comment-01
+[proc,t](int $a)
+$a = calc(1 /* 2);
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-comment-02
+[proc,t](int $a)
+mes("a"); /* x
+=== reject
+2:11: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-syn-comment-03
+[proc,t](int $a)
+$a = calc(4 /*/ 2);
+=== reject
+2:14: SYNTAX_ERROR: mismatched input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:15: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-comment-04
+[proc,t](int $a)
+$a = calc(4 /**/ + 2);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:4 | 0:2 | 4600:0 | 34:0 | 21:0
+### r-syn-comment-05
+[proc,t](int $a)
+$a = calc(4 /* a */ + 2 */ 3);
+=== reject
+2:26: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-comment-06
+[proc,t](int $a)
+/* two
+lines */ $a = 1; // done
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3] :: 0:1 | 34:0 | 21:0
+### r-syn-comment-07
+[proc,t](int $a)
+$a = 1; // /* not open
+$a = 2;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:1 | 34:0 | 0:2 | 34:0 | 21:0
+### r-syn-comment-08
+[proc,t](int $a)
+mes("/* in a string");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"/* in a string" | 2062:0 | 21:0
+### r-syn-comment-09
+/* before the header */
+[proc,t]
+// and after
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-syn-comment-10
+[proc,t](int $a)
+$a = calc(4 / * 2);
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
 ### r-cond-chain-and
 [proc,t](int $a)
 if ($a = 1 = true & $a = 2) {

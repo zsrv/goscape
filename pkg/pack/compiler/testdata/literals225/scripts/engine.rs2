@@ -86,6 +86,7 @@
 [command,compare](string $text1, string $text2)(int)
 [command,append_char](string $text, char $char)(string)
 [command,add](int $n1, int $n2)(int)
+[command,and](int $n1, int $n2)(int)
 [command,db_find_with_count](dbrow $row)(int)
 [command,db_findnext]()(dbrow)
 [command,db_getfield](dbrow $row, dbcolumn $column, int $list)
