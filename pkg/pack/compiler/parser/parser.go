@@ -25,6 +25,11 @@ type Parser struct {
 	sourceName string
 	listeners  []lexer.ErrorListener
 	numErrors  int
+
+	// builderThrow is the first exception the jar's AstBuilder would throw
+	// for this source, kept until the parse is over (see astBuilder and
+	// throwPending).
+	builderThrow error
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
@@ -91,6 +96,7 @@ func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 	if p.numErrors > 0 {
 		return nil
 	}
+	p.throwPending()
 	return sf
 }
 
@@ -101,6 +107,7 @@ func (p *Parser) ParseScript() *ast.Script {
 	if p.numErrors > 0 {
 		return nil
 	}
+	p.throwPending()
 	return s
 }
 
@@ -111,6 +118,7 @@ func (p *Parser) ParseClientScript() *ast.ClientScriptExpression {
 	if p.numErrors > 0 {
 		return nil
 	}
+	p.throwPending()
 	return c
 }
 
@@ -222,6 +230,7 @@ func (p *Parser) ParseSingleExpression() ast.Expression {
 		p.reportError(p.ts.LT(1), "expected EOF after expression but found %s", p.ts.LA(1))
 		return nil
 	}
+	p.throwPending()
 	return expr
 }
 
@@ -248,4 +257,67 @@ func (p *Parser) parseTransmitList() []ast.Expression {
 		out = append(out, nxt)
 	}
 	return out
+}
+
+// astBuilder runs conv, a conversion the jar's AstBuilder applies to a token
+// (String.toInt on an integer literal, the length check on a char literal),
+// and reports whether it went through. Where conv panics with what the
+// AstBuilder throws — a *NumberFormatException, an *IllegalStateException —
+// the throw is not let out here: the first one is kept for throwPending.
+//
+// The jar this pin runs builds its tree only after the whole source is
+// parsed, and only if the parser met no syntax error
+// (me.filby.neptune.runescript.parser.ScriptParser.invokeParser, bytecode):
+//
+//	val tree = entry(parser)
+//	if (parser.numberOfSyntaxErrors > 0) return null
+//	return AstBuilder(...).visit(tree)
+//
+// So a literal the AstBuilder cannot read ends the compile with its exception
+// only in a source that parses; beside a syntax error of the PARSER the
+// source is refused with its diagnostics and nothing is thrown. An error of
+// the LEXER (a character or an escape no token rule matches) is not counted
+// there, and the tree is built — and throws — all the same. RUN
+// (testdata/vectors245.2 o-prec-0 … -7): `mes(999999999999999999999999999999);`
+// followed by `foo(;` is the syntax error at 3:5, and followed by
+// `mes("a\b");` — a lexer error — it is java.lang.NumberFormatException.
+// goscape converted while it parsed and threw at the literal, whatever came
+// after it.
+func (p *Parser) astBuilder(conv func()) (ok bool) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		thrown, isErr := r.(error)
+		if !isErr || !isBuilderThrow(thrown) {
+			panic(r)
+		}
+		if p.builderThrow == nil {
+			p.builderThrow = thrown
+		}
+		ok = false
+	}()
+	conv()
+	return true
+}
+
+// isBuilderThrow reports whether err is an exception of the jar's AstBuilder.
+func isBuilderThrow(err error) bool {
+	switch err.(type) {
+	case *NumberFormatException, *IllegalStateException:
+		return true
+	}
+	return false
+}
+
+// throwPending panics with the first exception the jar's AstBuilder would
+// have thrown for this source. The entry points call it once the source is
+// parsed and the parser reported no syntax error of its own (numErrors counts
+// those alone; the lexer's go to the listeners directly) — see astBuilder.
+// The panic reaches Compile's caller as an *InternalError.
+func (p *Parser) throwPending() {
+	if p.builderThrow != nil {
+		panic(p.builderThrow)
+	}
 }

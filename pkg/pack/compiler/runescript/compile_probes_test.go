@@ -340,3 +340,33 @@ func TestProbe_JumpInsideAProcHasNoType(t *testing.T) {
 	)
 	checkProbes(t, cases, []string{"[command,mes](string $text)"}, probeSymbols())
 }
+
+// TestProbe_IntegerTooLong: an integer literal too long for the number type
+// is not printed in any form by the jar: its AstBuilder reads the text with
+// String.toInt (decimal) or toLong(16) (hex) and the compile ends in the
+// java.lang.NumberFormatException — wherever the literal stands, and whether
+// its text is 20 digits or 400. (The TypeScript compilers of the later pins
+// read it as a double and print "Infinity"; that is not carried here.) But
+// the tree is built only for a source the parser accepts: beside a syntax
+// error the source is refused with its diagnostics and nothing is thrown.
+// goscape threw at the literal while parsing, whatever came after it.
+// Vectors n-inf-mes, o-inf-5-case, o-inf-6-calc, o-inf-7-str, o-prec-2, -3.
+func TestProbe_IntegerTooLong(t *testing.T) {
+	const big = "999999999999999999999999999999"
+	nfe := func(text, radix string) []string {
+		return []string{`throw: java.lang.NumberFormatException: For input string: "` + text + `"` + radix}
+	}
+	checkProbes(t, []probeCase{
+		{"[proc,t]\nmes(" + big + ");\n", nfe(big, "")},
+		{"[proc,t]\nmes(-" + big + ");\n", nfe("-"+big, "")},
+		{"[proc,t](int $i)\nswitch_int ($i) {\n    case 99999999999999999999 : return;\n}\n", nfe("99999999999999999999", "")},
+		{"[proc,t]\ndef_int $x = calc(9999999999999999999 + 1);\n", nfe("9999999999999999999", "")},
+		{"[proc,t]\ndef_string $s = 0xfffffffffffffffff;\n", nfe("fffffffffffffffff", " under radix 16")},
+		{"[proc,t]\ndef_coord $c = 0_" + big + "_50_0_0;\n", nfe(big, "")},
+		// beside a syntax error of the parser nothing is thrown (the token set
+		// ANTLR lists is cut short here; a syntax error is held to its
+		// position)
+		{"[proc,t]\nmes(" + big + ");\nfoo(;\n", []string{"3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', …}"}},
+		{"[proc,t]\nfoo(;\nmes(" + big + ");\n", []string{"2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', …}"}},
+	}, []string{"[command,mes](string $text)"}, probeSymbols())
+}
