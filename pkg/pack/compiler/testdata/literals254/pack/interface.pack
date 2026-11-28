@@ -1,6 +1,9 @@
+147=controls
+148=controls:com_0
 205=thormac
 446=target
 962=music
+1151=magic
 1779=giannes_cook_book
 2808=xplamp
 3213=inventory
@@ -8,6 +11,7 @@
 3917=stats
 4261=levelup_thieving
 4958=gnomeball
+6211=levelup_magic
 6946=trail_sextant
 6976=trail_puzzle
 8016=priestperil_gravemonument
