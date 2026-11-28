@@ -299,3 +299,44 @@ func TestProbe_NoWarningForAnUnusedValue(t *testing.T) {
 	cases = append(cases, probeCase{"[proc,t](int $i)(foo)(1);\n", []string{"1:18: ERROR: 'foo' is not a valid type."}})
 	checkProbes(t, cases, nil, probeSymbols())
 }
+
+// TestProbe_JumpInsideAProcHasNoType: the jar refuses a jump inside a proc
+// ("Unable to jump to labels from within a proc.") and returns without giving
+// the expression a type; a type that was never set throws when read. So only
+// a jump that is a statement of its own is refused with the diagnostic — any
+// other use ends the compile in the IllegalStateException below, and nothing
+// is printed. goscape reported the diagnostic for every one of them. Vectors
+// n-hdr-51, o-hdr-13, o-hdr-14, o-sw-13, o-jump-00 … o-jump-14.
+func TestProbe_JumpInsideAProcHasNoType(t *testing.T) {
+	const (
+		refused = "ERROR: Unable to jump to labels from within a proc."
+		thrown  = "throw: java.lang.IllegalStateException: Property 'type' should be initialized before get."
+	)
+	var cases []probeCase
+	for _, tc := range []struct{ stmt, want string }{
+		{"@l;", "2:1: " + refused},
+		{"@l(1);", "2:1: " + refused},
+		{"@nosuch;", "2:1: " + refused},
+		{"(@l);", thrown},
+		{"((@l));", thrown},
+		{"(@l(1));", thrown},
+		{"(@nosuch);", thrown},
+		{"def_int $x = @l;", thrown},
+		{"mes(@l);", thrown},
+		{"return(@l);", thrown},
+		{"if (@l = 1) {\n    return;\n}", thrown},
+		{"def_int $x = calc(@l + 1);", thrown},
+		{`mes("<@l>");`, thrown},
+		{"~foo(@l);", thrown},
+		{"$i = @l;", thrown},
+		{"switch_idk (@l) {\n    case default : return;\n}", thrown},
+	} {
+		cases = append(cases, probeCase{"[proc,t](int $i)\n" + tc.stmt + "\n\n[proc,foo](int $x)(int)\nreturn($x);\n\n[label,l]\n", []string{tc.want}})
+	}
+	// as the first statement, in parentheses right after the header
+	cases = append(cases,
+		probeCase{"[proc,t]()(@l);\nmes(\"a\");\n\n[label,l]\n", []string{thrown}},
+		probeCase{"[proc,t](@l);\nmes(\"a\");\n\n[label,l]\n", []string{thrown}},
+	)
+	checkProbes(t, cases, []string{"[command,mes](string $text)"}, probeSymbols())
+}

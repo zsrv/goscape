@@ -426,8 +426,18 @@ func (tc *TypeChecker) visitProcCallExpression(pc *ast.ProcCallExpression) {
 // tc.currentScript set by visitScript. When currentScript is nil (e.g. bare
 // expression tests) the parent-not-found branch emits an internal-error.
 func (tc *TypeChecker) visitJumpCallExpression(jc *ast.JumpCallExpression) {
+	// The jar this pin runs returns from both refusals below without setting
+	// the expression's type (TypeChecking.visitJumpCallExpression, bytecode:
+	// reportError and return), and a type that was never set throws when it
+	// is read — see typeNeverSet. RUN (testdata/vectors244 o-jump-00 … -14):
+	// inside a proc `@l;` is the diagnostic, and `(@l);`, `def_int $x = @l;`,
+	// `mes(@l);`, `return(@l);`, `if (@l = 1)`, `calc(@l + 1)`, `"<@l>"`,
+	// `~foo(@l);`, `$i = @l;` each end the compile in
+	// java.lang.IllegalStateException: Property 'type' should be initialized
+	// before get. goscape reported the diagnostic for all of them.
 	if tc.labelTrigger == nil {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Jump expression not allowed.")
+		jc.Type = typeNeverSet{}
 		return
 	}
 	if tc.currentScript == nil {
@@ -436,6 +446,7 @@ func (tc *TypeChecker) visitJumpCallExpression(jc *ast.JumpCallExpression) {
 	}
 	if scriptTrigger, ok := tc.currentScript.TriggerType.(*trigger.TriggerType); ok && scriptTrigger == tc.procTrigger {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Unable to jump to labels from within a proc.")
+		jc.Type = typeNeverSet{}
 		return
 	}
 	tc.checkCallExpression(jc, tc.labelTrigger, diagnostics.MessageJumpReferenceUnresolved)
