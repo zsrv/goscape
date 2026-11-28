@@ -26,6 +26,7 @@ var scenarios = map[string]func(h *harness){
 	"magic":          scenarioMagic,
 	"social":         scenarioSocial,
 	"debugproc":      scenarioDebugproc,
+	"regen":          scenarioRegen,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
