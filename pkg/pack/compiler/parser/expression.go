@@ -1,9 +1,11 @@
 package parser
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
+	"unicode/utf16"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -370,9 +372,22 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 		p.reportError(&tok, "invalid character literal %q: %v", tok.Text, err)
 		return nil
 	}
-	if len([]rune(cleaned)) != 1 {
+	runes := []rune(cleaned)
+	if len(runes) != 1 {
+		// a token the lexer already reported (no closing quote, or nothing
+		// between the quotes); the reference's lexer makes no token of it
 		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
+	}
+	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.4
+	// (AstBuilder.ts at RuneScriptTS 497c0a3): `if (cleaned.length !== 1)
+	// throw Error(`invalid character literal: text=${text},
+	// cleaned=${cleaned}`)`. The length is in UTF-16 units, so the one
+	// character the lexer lets through that fails here is one outside the
+	// BMP (RUN: `def_char $c = '😀';` ends the compile in that throw). The
+	// panic reaches the caller as an *InternalError.
+	if utf16.RuneLen(runes[0]) != 1 {
+		panic(fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned))
 	}
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }

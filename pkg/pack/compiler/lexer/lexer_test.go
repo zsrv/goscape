@@ -731,3 +731,33 @@ func TestLex_SourceLocation_BlockComment_EndPosition(t *testing.T) {
 		t.Errorf("IDENT 'c' = (%d:%d), want (2:5)", t2.Source.Line, t2.Source.Column)
 	}
 }
+
+// TestLex_ColumnsCountCharacters: a column is a count of characters, not of
+// UTF-8 bytes — the reference's lexer reads code points. RUN against the
+// bundled runescript 0.9.4: in `mes("é");foo(1);` and `mes("😀");foo(1);`
+// the unknown command is reported at column 10 (fixture vectors n-str-col1,
+// n-str-col2); goscape said 11 and 13. And `'é'` is one char literal
+// (n-chr-02 compiles), where the byte-wise lexer saw an unterminated one.
+func TestLex_ColumnsCountCharacters(t *testing.T) {
+	for _, src := range []string{`mes("é");foo(1);`, `mes("😀");foo(1);`, `mes("a");foo(1);`} {
+		l := NewLexer(src, "col.rs2")
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			if tok.Text == "foo" && tok.Source.Column != 10 {
+				t.Errorf("%s: foo at column %d, want 10", src, tok.Source.Column)
+			}
+		}
+	}
+	l := NewLexer(`'é' x`, "col.rs2")
+	c := &CollectingErrorListener{}
+	l.AddErrorListener(c)
+	if tok := l.NextToken(); tok.Type != CHAR_LITERAL || tok.Text != `'é'` {
+		t.Errorf("first token %s %q, want CHAR_LITERAL 'é'", tok.Type, tok.Text)
+	}
+	l.NextToken() // the space, a hidden-channel token
+	if tok := l.NextToken(); tok.Text != "x" || tok.Source.Column != 5 {
+		t.Errorf("third token %q at column %d, want x at 5", tok.Text, tok.Source.Column)
+	}
+	if len(c.Errors) != 0 {
+		t.Errorf("errors: %+v", c.Errors)
+	}
+}
