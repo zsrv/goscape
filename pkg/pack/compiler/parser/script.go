@@ -72,12 +72,35 @@ func (p *Parser) parseScript() *ast.Script {
 	// LPAREN-delimited; second LPAREN only exists when first one was
 	// present (per grammar).
 	//
-	// Disambiguation: LPAREN starts a parameter list only when LA(2) is
-	// RPAREN (empty list), IDENTIFIER, or TYPE_ARRAY (type token). Any
-	// other LA(2) means the LPAREN starts a body expression statement.
-	la2 := p.ts.LA(2)
+	// A `(` after the header may as well open the script's first statement,
+	// an expression in parentheses. The jar this pin runs parses with ANTLR
+	// on (the ATN of its generated RuneScriptParser, dumped)
+	//
+	//	script    : '[' identifier ',' identifier '*'? ']'
+	//	            ('(' parameterList? ')' ('(' typeList? ')')?)? statement* ;
+	//	parameter : (IDENTIFIER | TYPE_ARRAY) '$' advancedIdentifier ;
+	//	typeList  : IDENTIFIER (',' IDENTIFIER)* ;
+	//
+	// and ANTLR looks ahead until one reading is left:
+	//
+	//   - a parameter list is `()` or begins `type $`; anything else after
+	//     the `(` leaves only the statement — `[proc,t](foo);` is a script
+	//     without parameters whose first statement is `(foo);`;
+	//   - a type list is `()` or begins with an IDENTIFIER followed by `,`
+	//     or `)` (both readings of `()(foo);` survive to the end, and ANTLR
+	//     takes the first alternative, the list); `[proc,t]()(5);` and
+	//     `[proc,t]()(tostring(1));` are statements.
+	//
+	// RUN against the jar (testdata/vectors244 n-hdr-02, -04, -11, -13):
+	// the three examples with `;` are a script whose first statement is the
+	// parenthesis — `(foo);` is "'foo' could not be resolved to a symbol.",
+	// the other two compile — and `[proc,t](int)` followed by `mes("a");`
+	// is "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
+	// type token for a parameter list and a second `(` followed by an
+	// IDENTIFIER for a type list.
+	la2, la3 := p.ts.LA(2), p.ts.LA(3)
 	isParamList := p.ts.LA(1) == lexer.LPAREN &&
-		(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY)
+		(la2 == lexer.RPAREN || (la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY) && la3 == lexer.DOLLAR)
 	if isParamList {
 		p.ts.Consume() // LPAREN
 		parameters = p.parseParameterList()
@@ -89,14 +112,17 @@ func (p *Parser) parseScript() *ast.Script {
 			return nil
 		}
 		// The second LPAREN starts the type list only when a type list can
-		// follow it: RPAREN (empty) or IDENTIFIER — `typeList: IDENTIFIER
-		// (COMMA IDENTIFIER)*`. Anything else and the parenthesis opens the
-		// body's first statement. RUN, the jar this pin runs:
-		// `[proc,t]()(intarray)` and `[proc,t]()(null)` followed by
-		// `return(null);` are "missing ';' at 'return'" on the next line — the
-		// `(intarray)` was read as an expression statement
-		// (testdata/vectors244 t-intarray-ret, t-null-ret).
-		if la2 := p.ts.LA(2); p.ts.LA(1) == lexer.LPAREN && (la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER) {
+		// follow it (see above): `()`, or an IDENTIFIER and then `,` or `)`.
+		// Anything else and the parenthesis opens the body's first
+		// statement. RUN, the jar this pin runs: `[proc,t]()(intarray)` and
+		// `[proc,t]()(null)` followed by `return(null);` are "missing ';' at
+		// 'return'" on the next line — the `(intarray)` was read as an
+		// expression statement (testdata/vectors244 t-intarray-ret,
+		// t-null-ret).
+		la2, la3 = p.ts.LA(2), p.ts.LA(3)
+		isTypeList := p.ts.LA(1) == lexer.LPAREN &&
+			(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER && (la3 == lexer.COMMA || la3 == lexer.RPAREN))
+		if isTypeList {
 			p.ts.Consume() // LPAREN (typeList)
 			returnTokens = p.parseTypeList()
 			if returnTokens == nil {

@@ -219,3 +219,68 @@ func TestProbe_SwitchOverNoType(t *testing.T) {
 		}},
 	}, nil, probeSymbols())
 }
+
+// TestProbe_ParenthesisAfterHeader: a `(` after a script's header opens the
+// parameter list only as `()` or before `type $`, and a second `(` opens the
+// return-type list only as `()` or before an IDENTIFIER followed by `,` or
+// `)`; otherwise it is the script's first statement, an expression in
+// parentheses (the jar's grammar is `('(' parameterList? ')' ('(' typeList?
+// ')')?)? statement*`, and ANTLR looks ahead until one reading is left).
+// goscape took `(` + a type token for a parameter list and a second `(` + an
+// IDENTIFIER for a type list. Each source is the header followed by
+// `mes("a");` on line 2. Vectors n-hdr-00 … n-hdr-47, o-hdr-00 … o-hdr-22.
+func TestProbe_ParenthesisAfterHeader(t *testing.T) {
+	var cases []probeCase
+	for _, tc := range []struct {
+		header string
+		want   []string
+	}{
+		// a statement in parentheses: the script compiles
+		{"()(5);", nil},
+		{`()("a");`, nil},
+		{"(int $i)(tostring($i));", nil},
+		{"()(~u);", nil},
+		{"()(calc(1));", nil},
+		{"()(null);", nil},
+		{`("a");`, nil},
+		{"(1);", nil},
+		{"(int $i)(int)(5);", nil},
+		// a parameter list, a type list
+		{"()()", nil},
+		{"()(int)", nil},
+		{"()(int);", nil},
+		{"(int $i);", nil},
+		{"(int $if)", nil},
+		{"()(foo);", []string{"1:12: ERROR: 'foo' is not a valid type."}},
+		{"()(foo)", []string{"1:12: ERROR: 'foo' is not a valid type."}},
+		// a statement the type checker refuses
+		{"(foo);", []string{"1:10: ERROR: 'foo' could not be resolved to a symbol."}},
+		{"(foo(1));", []string{"1:10: ERROR: 'foo' cannot be resolved to a command."}},
+		{"()(foo(1));", []string{"1:12: ERROR: 'foo' cannot be resolved to a command."}},
+		{"()(.foo(1));", []string{"1:12: ERROR: '.foo' cannot be resolved to a command."}},
+		{"()($i);", []string{"1:12: ERROR: '$i' cannot be resolved to a local variable."}},
+		{"()(^myconst);", []string{"1:12: ERROR: Unable to infer type for '^myconst'."}},
+		// a statement without its `;`: the first error is on line 2
+		{"(5)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"(foo)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"(int)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"(intarray)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"(foo(1))", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"()(intarray)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"()(true)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"()(int)(int)", []string{"2:1: SYNTAX_ERROR: missing ';' at 'mes'"}},
+		{"(foo)(5);", []string{"1:14: SYNTAX_ERROR: missing ';' at '('"}},
+		// lists cut short or broken
+		{"(int, int)", []string{"1:13: SYNTAX_ERROR: no viable alternative at input '(int,'"}},
+		{"(int $i, 5)", []string{"1:18: SYNTAX_ERROR: mismatched input '5' expecting {TYPE_ARRAY, IDENTIFIER}"}},
+		{"()(int, 5)", []string{"1:17: SYNTAX_ERROR: mismatched input '5' expecting IDENTIFIER"}},
+		{"()(int $i)", []string{"1:16: SYNTAX_ERROR: no viable alternative at input '(int $'"}},
+		{"()(int, foo(1));", []string{"1:20: SYNTAX_ERROR: missing ')' at '('"}},
+		{"(int $)", []string{"1:15: SYNTAX_ERROR: extraneous input ')' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}"}},
+		{"()(intarray, int)", []string{"1:20: SYNTAX_ERROR: mismatched input ',' expecting ')'"}},
+		{"()(int))", []string{"1:16: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}"}},
+	} {
+		cases = append(cases, probeCase{"[proc,t]" + tc.header + "\nmes(\"a\");\n\n[proc,u]\n", tc.want})
+	}
+	checkProbes(t, cases, []string{"[command,mes](string $text)", "[command,tostring](int $n)(string)"}, probeSymbols())
+}
