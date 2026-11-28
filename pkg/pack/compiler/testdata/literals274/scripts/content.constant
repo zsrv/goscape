@@ -31,11 +31,13 @@
 ^mining = 13
 ^smithing = 14
 ^fishing = 15
+^woodcutting = 18
 ^fletching = 19
 ^biohazard_used_birdfeed = 3
 ^biohazard_released_pigeons = 4
 ^chompybird_rantz_gave_player_bow = 45
 ^chompybird_varbit_bought_feathers = 6
+^quest_cog_not_started = 0
 ^desertrescue_ana_on_mining_cart = 25
 ^druidspirit_shown_mirror = 25
 ^druidspirit_casted_sickle_bloom = 80
@@ -54,5 +56,6 @@
 ^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23
 ^viking_sigmund_end = 26
 ^sigmund_spoke_thora = 13
+^silk_stall_timer = 1000
 ^newbie_survival_instructor_build_fire = 40
 ^tutorial_exit_newbie_account_instructors_room = 540

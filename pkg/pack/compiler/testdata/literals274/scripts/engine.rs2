@@ -22,6 +22,7 @@
 [command,playercount]()(int)
 [command,map_indoors](coord $coord)(boolean)
 [command,projanim_pl](coord $from, player_uid $to, spotanim $spotanim, int $fromHeight, int $toHeight, int $delay, int $duration, int $peak, int $arc)
+[command,projanim_npc](coord $from, npc_uid $to, spotanim $spotanim, int $fromHeight, int $toHeight, int $delay, int $duration, int $peak, int $arc)
 [command,projanim_map](coord $from, coord $to, spotanim $spotanim, int $fromHeight, int $toHeight, int $delay, int $duration, int $peak, int $arc)
 [command,map_findsquare](coord $coord, int $minradius, int $maxradius, int $type)(coord)
 [command,midi_length](midi $track)(int)
@@ -42,6 +43,7 @@
 [command,buildappearance](inv $inv)
 [command,.buildappearance](inv $inv)
 [command,cam_moveto](coord $src, int $height, int $rate, int $rate2)
+[command,cam_shake](int $axis, int $random, int $amplitude, int $rate)
 [command,cam_reset]
 [command,.cam_reset]
 [command,coord]()(coord)
@@ -59,6 +61,7 @@
 [command,name]()(string)
 [command,.name]()(string)
 [command,p_arrivedelay]
+[command,p_countdialog]
 [command,p_delay](int $delay)
 [command,.p_delay](int $delay)
 [command,p_pausebutton]

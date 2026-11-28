@@ -15,9 +15,11 @@
 94=worn
 95=bank
 104=smithing_bronze4
+105=smithing_bronze5
 106=smithing_iron1
 107=smithing_iron2
 109=smithing_iron4
+112=smithing_steel2
 117=smithing_mithril2
 122=smithing_adamant2
 131=magearena_runeshop

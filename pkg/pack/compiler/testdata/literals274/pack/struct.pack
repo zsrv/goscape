@@ -6,6 +6,7 @@
 34=black_cape
 37=green_cape
 45=blue_dye
+46=uncut_diamond
 50=uncut_opal
 60=ruby_ring
 61=diamond_ring
@@ -13,5 +14,6 @@
 83=unfired_bowl
 84=flax
 90=fishing_struct_sardine
+113=unf_harralander_potion
 115=unf_irit_potion
 133=weapon_poison

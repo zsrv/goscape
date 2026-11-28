@@ -1,7 +1,9 @@
 3=cow_death
 11=imp_hit
 77=mummy_attack
+79=rock_spirit_appear
 107=terrorbird_death
+121=half_werewolf_death
 200=telegrab_all
 264=holy_water_pour
 300=smokepuff

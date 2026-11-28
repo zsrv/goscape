@@ -93833,3 +93833,554 @@ return('0');
 23:27: SYNTAX_ERROR: mismatched input 'block' expecting ')' []
 23:33: SYNTAX_ERROR: missing ';' at 'comment' []
 23:41: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-ord2-00
+[proc,t](int $i)
+switch_int ($i) {
+    case default :
+        /` x
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+4:9: SYNTAX_ERROR: extraneous input '/' expecting {'}', 'case'} []
+4:10: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord2-01
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+        ) `
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+4:9: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'} []
+4:11: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord2-02
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : ` )
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+3:14: SYNTAX_ERROR: token recognition error at: '`' []
+3:16: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'} []
+### r-ord2-03
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+    case 2 :
+        = `
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+5:9: SYNTAX_ERROR: extraneous input '=' expecting {'}', 'case'} []
+5:11: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord2-04
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : mes("a");
+    case 2 :
+        / `
+    case 3 :
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+5:9: SYNTAX_ERROR: extraneous input '/' expecting {'}', 'case'} []
+5:11: SYNTAX_ERROR: token recognition error at: '`' []
+### r-ord2-05
+[proc,t](int $i)
+weakqueue*(qq, 0)(1);
+$i = calc(0x84C7 * 0x3AB6);
+weakqueue*(qq, 0)(1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,5:3,9:4] :: 0:7 | 0:0 | 0:1 | 3:"i" | 2136:0 | 0:33991 | 0:15030 | 4602:0 | 34:0 | 0:7 | 0:0 | 0:1 | 3:"i" | 2136:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ord2-06
+[proc,t](int $i)
+$i = calc(0x84C7 * 0x3AB6);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:33991 | 0:15030 | 4602:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ord2-07
+[proc,t](int $i)
+weakqueue*(qq, 0)(calc(true * null));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:29: ERROR: Operator '*' cannot be applied to 'boolean', 'boolean'.
+### r-ord2-08
+[proc,t](int $i)
+$i = calc(0x1 * 0x2 * 0x3);
+weakqueue*(qq, 0)(1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,6:3] :: 0:1 | 0:2 | 4602:0 | 0:3 | 4602:0 | 34:0 | 0:7 | 0:0 | 0:1 | 3:"i" | 2136:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ord2-09
+[proc,t](int $i)
+weakqueue*(qq, 0)(1);
+$i = calc(null * (1));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,5:3] :: 0:7 | 0:0 | 0:1 | 3:"i" | 2136:0 | 0:-1 | 0:1 | 4602:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ord2-10
+[proc,t](int $i)
+weakqueue*(qq, 0)(1);
+$i = null * (1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+3:11: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-ord2-11
+[proc,t](int $i)
+weakqueue*(qq, 0)(1);
+$i = calc(0_1_2_3_4 * 2);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+3:21: ERROR: Operator '*' cannot be applied to 'coord', 'int'.
+### g31-06724
+[queue,queue_1](namedobj $p2)
+return;
+def_npc $v3 = generalshopkeeper5;
+
+[softtimer,softtimer_4]
+{
+    def_string $v5 = nc_name(db_getfield(veg_ball_consume_messages, sheep_table:sheep_type, 19));
+    if (viking_seagull2 ! viking_lake_spirit) {
+        strongqueue*(queue_1, 123)(trail_clue_hard_riddle020);
+        def_queue $v6 = (queue_1);
+    }
+    $v5 = "@red@ world! You";
+}
+{
+    if (%duelstatus >= 70) {
+        def_int $v7 = 196;
+        return;
+        def_dbtable $v8;
+    } else if (sad ! angry) {
+        def_npc_stat $v9 = (null);
+    } else if (%poison ! runenergy()) {
+        mes(%duel34);
+    } else {
+        mes(%duel1);
+    }
+    {
+        def_struct $v10 = uncut_diamond;
+        %yommi_spot4;
+    }
+    if (^quest_cog_not_started ! 79) {
+        def_coord $a11(0b110101);
+        def_namedobj $v12 = cert_crystal_key;
+        def_graphic $v13;
+    } else {
+        def_int $a14(add(23, 130));
+    }
+}
+if (b12_full ! enum(stat, fontmetrics, fishing_movement_musa_point_enum, agility)) {
+    def_stat $v15 = mining;
+    def_mesanim $v16 = short;
+} else {
+    cam_shake(db_getfield(jangerberries_consume_messages, fletching_table:experience, 0b111101), stat_base(woodcutting), calc(0x84C7 * 0x3AB6), %prayer_drain_effect);
+    if (0b1110 ! 0) {
+        oc_desc(caveorb4dot);
+        def_string $v17 = split_get(33, 141);
+        def_interface $v18 = (inter_179:com_40);
+    }
+    ;
+}
+
+[proc,proc_19]()(dbrow)
+.inv_clear(generalshop6);
+if (70 ! interpolate(date_minutes(), 33, -546, 70, date_runeday)) {
+    weakqueue*(queue_1, calc(31))(%follower_obj);
+} else {
+    def_npc_uid $v20 = null;
+    while (.inv_getnum(smithing_steel2, 94) >= npc_basestat(ranged)) {
+        def_npc_mode $v21;
+        %boardgames_runelink_rank = calc(12);
+    }
+}
+npc_arrivedelay();
+return(musicregion_47_149);
+
+[proc,proc_22](npc $p23, fontmetrics $p24)(synth)
+if (rock_spirit_appear = ~proc_22($p23, $p24)) {
+    $p23 = lathastrainingogre;
+    if (%com_stabdef >= playermember | 103 <= db_getfieldcount(magic_spell_enfeeble, runecraft_table:level)) {
+        $p24 = enum(stat, fontmetrics, duel_arena_camera_types, strength);
+    } else if (cert_steel_mace = inv_getobj(smithing_bronze5, 0)) {
+        ~proc_19();
+    }
+} else {
+    $p23, $p23 = arena_guard1, toad;
+    p_countdialog();
+    def_npc $a25(0b11111);
+}
+return(half_werewolf_death);
+=== reject tree
+10:9: ERROR: 'queue' is not allowed to be declared as a type.
+28:9: WARNING: Value is discarded.
+30:9: ERROR: Unable to infer type for '^quest_cog_not_started'.
+44:9: WARNING: Value is discarded.
+70:32: ERROR: Operator '=' cannot be applied to 'namedobj', 'obj'.
+### h31-07795
+[label,label_1](stat $p2, int $p3, intarray $p4)
+$p3 = $p3;
+switch_obj (cert_black_axe) {
+    case default :
+}
+if (calc(191 & 12) <= enum(string, int, fishing_movement_0_41_57_saltfish_enum, ("aa é"))) {
+    switch_stat ($p2) {
+        case default :
+            /é/ TODO: <not a tag> "quote
+        case fletching :
+            split_init("Youa/b It's </str>", $p3, $p3, p12_full);
+            def_mesanim $v5 = laugh;
+        case stat18 :
+            .npc_anim(null, 89);
+            def_struct $v6 = unf_harralander_potion;
+    }
+    strongqueue*(xqueue_7, $p3)();
+    switch_int (^silk_stall_timer) {
+        case 155 :
+            projanim_npc(3_95_159_0_39, null, icebreath_attack, 114, $p3, $p3, 0b10001, 133, 123);
+            @label_1_;
+        case 194 :
+            $p2 = $p2;
+    }
+}
+return;
+
+[walktrigger,walktrigger_8]
+%score_gnomeball_game = enum_getoutputcount(fishing_movement_slimey_eel_south_enum);
+
+[apnpc2,_reverse_door_left_opened]
+.healenergy(125);
+
+[queue,xqueue_7]
+=== reject
+9:13: SYNTAX_ERROR: extraneous input '/' expecting {'}', 'case'} []
+9:14: SYNTAX_ERROR: token recognition error at: 'é' []
+9:23: SYNTAX_ERROR: mismatched input '<' expecting ';' []
+9:28: SYNTAX_ERROR: missing ';' at 'a' []
+9:30: SYNTAX_ERROR: missing ';' at 'tag' []
+9:33: SYNTAX_ERROR: mismatched input '>' expecting ';' []
+9:41: SYNTAX_ERROR: token recognition error at: '
+10:25: SYNTAX_ERROR: token recognition error at: '
+11:25: SYNTAX_ERROR: missing ';' at 'Youa' []
+11:29: SYNTAX_ERROR: mismatched input '/' expecting ';' []
+11:34: SYNTAX_ERROR: token recognition error at: ''s ' []
+11:32: SYNTAX_ERROR: missing ';' at 'It' []
+11:37: SYNTAX_ERROR: mismatched input '<' expecting ';' []
+11:42: SYNTAX_ERROR: mismatched input '>' expecting ';' []
+11:66: SYNTAX_ERROR: token recognition error at: '
+12:37: SYNTAX_ERROR: token recognition error at: '
+13:22: SYNTAX_ERROR: token recognition error at: '
+14:33: SYNTAX_ERROR: token recognition error at: '
+15:53: SYNTAX_ERROR: token recognition error at: '
+16:6: SYNTAX_ERROR: token recognition error at: '
+17:35: SYNTAX_ERROR: token recognition error at: '
+18:37: SYNTAX_ERROR: token recognition error at: '
+19:19: SYNTAX_ERROR: token recognition error at: '
+20:99: SYNTAX_ERROR: token recognition error at: '
+21:23: SYNTAX_ERROR: token recognition error at: '
+22:19: SYNTAX_ERROR: token recognition error at: '
+23:23: SYNTAX_ERROR: token recognition error at: '
+24:6: SYNTAX_ERROR: token recognition error at: '
+25:2: SYNTAX_ERROR: token recognition error at: '
+26:8: SYNTAX_ERROR: token recognition error at: '
+27:1: SYNTAX_ERROR: token recognition error at: '
+28:28: SYNTAX_ERROR: token recognition error at: '
+29:85: SYNTAX_ERROR: token recognition error at: '
+30:1: SYNTAX_ERROR: token recognition error at: '
+31:35: SYNTAX_ERROR: token recognition error at: '
+32:18: SYNTAX_ERROR: token recognition error at: '
+33:1: SYNTAX_ERROR: token recognition error at: '
+34:17: SYNTAX_ERROR: token recognition error at: '

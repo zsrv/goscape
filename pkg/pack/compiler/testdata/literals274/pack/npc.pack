@@ -18,6 +18,7 @@
 228=bigdave
 242=sir_bedivere
 245=sir_lucan
+253=arena_guard1
 278=cook
 307=hetty
 334=memberfish
@@ -29,6 +30,7 @@
 446=macro_ent_dead_tree1
 477=khazard_warlord
 486=lostgnome
+528=generalshopkeeper5
 546=zaff
 590=aemad
 704=fishplatform3
@@ -46,6 +48,7 @@
 971=chadwell
 979=cave_slave1
 987=unicorn_upass
+1013=toad
 1018=rooster
 1029=canafis_woman3
 1031=canafis_werewolf_man2
@@ -53,5 +56,7 @@
 1148=troll_sguard7
 1219=vampire_leech
 1258=mort_afflicted_woman
+1273=viking_lake_spirit
 1289=viking_thorvald
 1315=viking_fish_monger
+1323=viking_seagull2

@@ -346,6 +346,15 @@ return($x);
 		"switch_int ($i) {\n    ) `\n}", "return(1 `);", "return `;", "def_int $x ` = 1;", "def_int ` $x = 1;", "~foo(`);", "~foo `;", "@foo ` ;", "$i, ` $i = 1, 2;",
 		"mes(\"a<`>\");", "mes(\"a<$i `>\");", "mes(\"a\" `);", "mes(` \"a\");", "foo(1,` 2);", "foo(1 `, 2);", "$i = foo*bar;", "$i = foo*(1);", "$i, $i = 1, foo*bar;")
 
+	// more of the same: a token no statement begins with right after a
+	// `case … :`, and a literal times a literal with star calls around it
+	group("ord2", "(int $i)", helpers,
+		"switch_int ($i) {\n    case default :\n        /` x\n}", "switch_int ($i) {\n    case 1 :\n        ) `\n}", "switch_int ($i) {\n    case 1 : ` )\n}",
+		"switch_int ($i) {\n    case 1 :\n    case 2 :\n        = `\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    case 2 :\n        / `\n    case 3 :\n}",
+		"weakqueue*(qq, 0)(1);\n$i = calc(0x84C7 * 0x3AB6);\nweakqueue*(qq, 0)(1);", "$i = calc(0x84C7 * 0x3AB6);", "weakqueue*(qq, 0)(calc(true * null));",
+		"$i = calc(0x1 * 0x2 * 0x3);\nweakqueue*(qq, 0)(1);", "weakqueue*(qq, 0)(1);\n$i = calc(null * (1));", "weakqueue*(qq, 0)(1);\n$i = null * (1);",
+		"weakqueue*(qq, 0)(1);\n$i = calc(0_1_2_3_4 * 2);")
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{
