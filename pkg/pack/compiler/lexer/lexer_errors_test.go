@@ -49,19 +49,60 @@ func TestLex_ErrorListener_MultipleListeners(t *testing.T) {
 	}
 }
 
+// TestLex_BlockComment_Unterminated: `/*` with no `*/` behind it is not a
+// comment and not a lexer error — BLOCK_COMMENT : '/*' .*? '*/' does not
+// match, so the reference's lexer makes a DIV and a MUL of it and lexes on.
+// RUN against the bundled runescript 0.9.6 (fixture vectors r-lex-12, -13,
+// -17, -19: the parser reports the `/`).
 func TestLex_BlockComment_Unterminated(t *testing.T) {
 	l := NewLexer("/* foo", "bcu.rs2")
 	c := &CollectingErrorListener{}
 	l.AddErrorListener(c)
-	tok := l.NextToken()
-	if tok.Type != BLOCK_COMMENT {
-		t.Errorf("type = %s, want BLOCK_COMMENT (partial)", tok.Type)
+	var types []TokenType
+	for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+		if tok.Channel == ChannelDefault {
+			types = append(types, tok.Type)
+		}
 	}
-	if tok.Text != "/* foo" {
-		t.Errorf("text = %q, want %q", tok.Text, "/* foo")
+	if want := []TokenType{DIV, MUL, IDENTIFIER}; !slices.Equal(types, want) {
+		t.Errorf("tokens = %v, want %v", types, want)
 	}
-	if len(c.Errors) != 1 {
-		t.Errorf("got %d errors, want 1", len(c.Errors))
+	if len(c.Errors) != 0 {
+		t.Errorf("got %d errors, want none", len(c.Errors))
+	}
+}
+
+// TestLex_CharLiteral_Malformed: a quote that begins no char literal is a
+// lexer error at the quote and no token; lexing goes on behind the character
+// the rule could not take. RUN against the bundled runescript 0.9.6 (fixture
+// vectors r-lex-00 … r-lex-11, m2-03728).
+func TestLex_CharLiteral_Malformed(t *testing.T) {
+	for _, tt := range []struct {
+		src  string
+		want []TokenType
+	}{
+		{"''a;", []TokenType{IDENTIFIER, SEMICOLON}},
+		{"'ab';", nil}, // 'ab is lost, then '; is lost
+		{"'a;x", []TokenType{IDENTIFIER}},
+		{`'\x;`, []TokenType{SEMICOLON}},
+		{"'", nil},
+		{"'a' 'b'", []TokenType{CHAR_LITERAL, CHAR_LITERAL}},
+	} {
+		l := NewLexer(tt.src, "c.rs2")
+		c := &CollectingErrorListener{}
+		l.AddErrorListener(c)
+		var types []TokenType
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			if tok.Channel == ChannelDefault {
+				types = append(types, tok.Type)
+			}
+		}
+		if !slices.Equal(types, tt.want) {
+			t.Errorf("%q: tokens = %v, want %v", tt.src, types, tt.want)
+		}
+		if (len(c.Errors) > 0) != (tt.src != "'a' 'b'") {
+			t.Errorf("%q: %d errors", tt.src, len(c.Errors))
+		}
 	}
 }
 

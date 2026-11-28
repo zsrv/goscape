@@ -35,7 +35,12 @@ func (lx *Lexer) nextDefault() Token {
 		if next == '/' {
 			return lx.consumeLineComment()
 		}
-		if next == '*' {
+		// `/*` without a `*/` behind it is no comment: BLOCK_COMMENT : '/*'
+		// .*? '*/' does not match, and the reference's lexer makes the two
+		// characters a DIV and a MUL and lexes on (RUN: the parser then
+		// reports the `/`; goscape used to swallow the rest of the file as
+		// an "unterminated block comment").
+		if next == '*' && strings.Contains(lx.input[lx.pos+2:], "*/") {
 			return lx.consumeBlockComment()
 		}
 	}
@@ -251,41 +256,58 @@ func singleCharSymbol(c byte) (TokenType, bool) {
 	return 0, false
 }
 
-// consumeCharLiteral handles `'X'` where X is either a single non-
-// special char or one of the CharEscapeSequence escapes (\\ or \').
-// On unterminated, fires SyntaxError and returns CHAR_LITERAL with
-// partial text (NAI-203-D-LEXER-ERROR-RECOVERY).
+// consumeCharLiteral handles `'X'` where X is one character other than a
+// quote, a backslash or a line end, or one of the escapes \\ and \':
+//
+//	CHAR_LITERAL : '\'' (CharEscapeSequence | ~['\\\r\n]) '\'' ;
+//
+// Anything else after the opening quote is no token at all in the reference
+// — a char literal is the only rule that starts with a quote — but a lexer
+// error at the quote ("token recognition error at: …"), after which ANTLR's
+// lexer goes on behind the character it could not take: two quotes in a row
+// are both lost, `'ab'` loses `'ab` and meets the closing quote as the start
+// of another error. goscape used to make a CHAR_LITERAL token of the broken
+// text and leave it to the parser, which put the parser's errors where the
+// reference has none (RUN: a def_char initialized with two quotes and a
+// letter, fixture vector m2-03728).
 func (lx *Lexer) consumeCharLiteral() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
-	lx.advance(1) // opening `'`
-	if lx.pos >= len(lx.input) {
-		lx.reportError(startLn, startCol+1, "unterminated char literal")
-		return lx.makeToken(CHAR_LITERAL, start, lx.pos-1, lx.input[start:lx.pos], startLn, startCol+1, lx.line, lx.col)
-	}
-	c := lx.input[lx.pos]
-	if c == '\\' && lx.pos+1 < len(lx.input) {
-		next := lx.input[lx.pos+1]
-		if next == '\\' || next == '\'' {
-			lx.advance(2)
-		} else {
-			lx.advance(1)
+	rest := lx.input[start:]
+	// n: the length of a well-formed literal, or 0; bad: the offset of the
+	// character the rule cannot take
+	n, bad := 0, 1
+	switch {
+	case len(rest) < 2:
+	case rest[1] == '\\':
+		bad = 2
+		if len(rest) > 2 && (rest[2] == '\\' || rest[2] == '\'') {
+			if bad = 3; len(rest) > 3 && rest[3] == '\'' {
+				n = 4
+			}
 		}
-	} else if c != '\'' && c != '\r' && c != '\n' {
+	case rest[1] == '\'' || rest[1] == '\r' || rest[1] == '\n':
+	default:
 		// one character, of however many bytes (`'é'` is a char literal in
 		// the reference: RUN, it compiles to PUSH_CONSTANT_INT 233)
-		_, size := utf8.DecodeRuneInString(lx.input[lx.pos:])
-		lx.advance(size)
+		_, size := utf8.DecodeRuneInString(rest[1:])
+		if bad = 1 + size; len(rest) > bad && rest[bad] == '\'' {
+			n = bad + 1
+		}
 	}
-	if lx.pos < len(lx.input) && lx.input[lx.pos] == '\'' {
-		lx.advance(1)
-	} else {
-		// NAI-203-D-LEXER-ERROR-RECOVERY: no closing `'`.
-		lx.reportError(startLn, startCol+1, "unterminated char literal")
+	if n > 0 {
+		lx.advance(n)
+		stop := lx.pos - 1
+		endLn, endCol := lx.lineColAt(stop)
+		return lx.makeToken(CHAR_LITERAL, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
 	}
-	stop := lx.pos - 1
-	endLn, endCol := lx.lineColAt(stop)
-	return lx.makeToken(CHAR_LITERAL, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
+	lx.reportError(startLn, startCol+1, "unterminated char literal")
+	if bad < len(rest) {
+		_, size := utf8.DecodeRuneInString(rest[bad:])
+		bad += size
+	}
+	lx.advance(min(bad, len(rest)))
+	return lx.NextToken()
 }
 
 // isDigit mirrors .g4 fragment Digit: [0-9].
