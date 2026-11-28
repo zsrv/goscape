@@ -50,8 +50,7 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	for _, b := range p.resumeButtons {
 		if b == comId {
 			if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
-				p.activeScript.Execution = script.Running
-				s.resumeOrFinish(p.activeScript, p)
+				s.resumeSuspended(p)
 			}
 			// A resume button is accepted whether or not a script was
 			// paused on it (IfButtonHandler.ts:25-28 → :40).

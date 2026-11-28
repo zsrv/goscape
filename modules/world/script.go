@@ -130,17 +130,7 @@ func (s *Server) runScript(
 		}
 	}
 	state := s.buildPlayerScriptState(sf, self, target, trigger, protect, intArgs, stringArgs)
-	// TS Player.ts:2103 — set this.protect = true at the start of a
-	// protected script execution. The post-Execute clear lives in
-	// resumeOrFinish so that the re-set/preserve logic for
-	// Suspended/PauseButton/CountDialog can read state.Pointers&PAP at
-	// dispatch. NAI-111-D1.
-	if protect {
-		if p, ok := self.(*Player); ok {
-			p.protect = true
-		}
-	}
-	s.resumeOrFinish(state, self)
+	s.resumeOrFinish(state, self, protect)
 }
 
 // runScriptDiscardingSuspend is TS Player.runScript(script, true)
@@ -179,7 +169,22 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // (from runScript) and resumed runs (from processActiveScripts). It
 // drives the state-store / state-clear decision in one place so the
 // tick loop doesn't need to type-assert back to *Player.
-func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer) {
+func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer, protect bool) {
+	// TS Player.runScript (Player.ts:2101-2104 @e1dea19f):
+	//
+	//	if (protect) {
+	//	    script.pointerAdd(ScriptPointer.ProtectedActivePlayer);
+	//	    this.protect = true;
+	//	}
+	//
+	// on a fresh run and on a resume alike — and every resume of a script
+	// suspended on a player is protect = true (resumeSuspended).
+	if protect {
+		state.Pointers |= script.PtrProtectedActivePlayer
+		if p, ok := self.(*Player); ok {
+			p.protect = true
+		}
+	}
 	if err := s.executeScript(state, self); err != nil {
 		s.logScriptExecuteError("script execute error", state, err)
 		s.handlePlayerScriptError(state, self, err)
@@ -192,12 +197,50 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// re-entering the (script === this.activeScript) guard
 		// (Player.ts:2143-2148). Closes NAI-54-F1.
 	}
-	// TS Player.ts:2110 — unconditional post-Execute clear of this.protect.
-	// The Suspended/PauseButton/CountDialog dispatch arm re-sets below
-	// when the script remains player-bound with PAP still set
-	// (TS Player.ts:2141). NAI-111-D1.
-	if p, ok := self.(*Player); ok {
-		p.protect = false
+	// The tail of TS Player.runScript (Player.ts:2108-2120 @e1dea19f), after
+	// EVERY run, however it ended:
+	//
+	//	if (protect) { this.protect = false; }
+	//	if (script.pointerGet(ProtectedActivePlayer) && script._activePlayer) {
+	//	    script.pointerRemove(ProtectedActivePlayer);
+	//	    script._activePlayer.protect = false;
+	//	}
+	//	(the same for ProtectedActivePlayer2 and _activePlayer2)
+	//
+	// So a script NEVER carries protected access out of a player's run. If it
+	// suspended on a player, that player's resume puts the primary pointer
+	// back (above). If it went to the world queue (world_delay) or to an npc
+	// (npc_delay), whoever resumes it resumes it WITHOUT protected access:
+	// a protected varp write throws there, a protected command fails its
+	// pointer check, and p_finduid(uid) takes the canAccess path instead of
+	// the "already mine" short cut. And after p_delay the SECONDARY
+	// player's protected access (.p_finduid) is gone: only the primary
+	// pointer is put back.
+	//
+	// goscape removed the pointers only after an NPC's run
+	// (resumeOrFinishNpc) and derived the suspended player's protect flag
+	// from the pointer it had left in place. RUN on both servers with probe
+	// scripts (tools/serverdiff `probe-protect`): after world_delay,
+	// `%cookquest = 1` is "pop_varp %cookquest requires protected access" in
+	// Engine-TS and was written by goscape; likewise after npc_delay, and
+	// `.%cookquest = 6` after p_delay; p_finduid(uid) after world_delay with
+	// a modal open is false in Engine-TS and was true in goscape.
+	if protect {
+		if p, ok := self.(*Player); ok {
+			p.protect = false
+		}
+	}
+	if state.Pointers&script.PtrProtectedActivePlayer != 0 && state.Self != nil {
+		state.Pointers &^= script.PtrProtectedActivePlayer
+		if p, ok := state.Self.(*Player); ok {
+			p.protect = false
+		}
+	}
+	if state.Pointers&script.PtrProtectedActivePlayer2 != 0 && state.Self2 != nil {
+		state.Pointers &^= script.PtrProtectedActivePlayer2
+		if p, ok := state.Self2.(*Player); ok {
+			p.protect = false
+		}
 	}
 	switch state.Execution {
 	case script.Finished, script.Aborted:
@@ -228,17 +271,13 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 			holder = self
 		}
 		holder.StoreActiveScript(state)
-		// TS Player.ts:2141 — `script.activePlayer.protect = protect` to
-		// preserve protected access across the suspend. Goscape derives
-		// from state.Pointers&PAP (which Init at runner.go:38 sets iff
-		// protect=true at script start, and StoreActiveScript preserves
-		// across suspends), exactly matching the TS preserve-when-delayed
-		// semantics. CloseModal still cleanly clears p.protect=false
-		// without re-deriving here (its clear persists until the next
-		// Execute cycle re-runs and re-evaluates this branch).
-		// NAI-111-D1.
-		if p, ok := holder.(*Player); ok && state.Pointers&script.PtrProtectedActivePlayer != 0 {
-			p.protect = true
+		// TS Player.ts:2141 — `script.activePlayer.protect = protect`: the
+		// player the script waits on is protected exactly when THIS run
+		// was. The pointer is no longer in the state to derive it from
+		// (the tail above removed it, as the reference's does); the
+		// resume puts it back.
+		if p, ok := holder.(*Player); ok {
+			p.protect = protect
 		}
 	case script.WorldSuspended:
 		// NAI-37 T10 / NAI-155: player-bound script suspended to world

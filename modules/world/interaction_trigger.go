@@ -100,7 +100,7 @@ func fireOpTriggerNpc(p *Player, srv *Server, npc *Npc) {
 	p.target = nil
 	p.waypointIndex = -1 // TS L1131
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget
@@ -185,7 +185,7 @@ func fireOpTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 	p.target = nil
 	p.waypointIndex = -1 // TS L1131 — this.clearWaypoints()
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget
@@ -377,7 +377,7 @@ func fireApTriggerNpc(p *Player, srv *Server, npc *Npc) {
 	p.target = nil
 	p.waypointIndex = -1
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget
@@ -479,7 +479,7 @@ func fireApTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 	p.target = nil
 	p.waypointIndex = -1
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget
@@ -729,7 +729,7 @@ func fireOpTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 	p.target = nil
 	p.waypointIndex = -1 // TS L1131
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget
@@ -799,7 +799,7 @@ func fireApTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 	p.target = nil
 	p.waypointIndex = -1
 
-	srv.resumeOrFinish(state, p)
+	srv.resumeOrFinish(state, p, true)
 
 	p.nextTarget = p.target
 	p.target = savedTarget

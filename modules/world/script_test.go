@@ -1584,7 +1584,7 @@ func TestResumeOrFinish_WorldSuspended_EnqueuesAndClearsActiveScript(t *testing.
 	// meaningful.)
 	p.activeScript = state
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if got, want := len(s.worldScriptQueue), 1; got != want {
 		t.Fatalf("worldScriptQueue length: got %d, want %d", got, want)
@@ -1855,7 +1855,7 @@ func TestResumeOrFinishWorldSuspendedClearsActiveScript(t *testing.T) {
 	// Pre-condition: store the state so the assertion is meaningful.
 	p.activeScript = state
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got %p, want nil (WorldSuspended must clear — NAI-155 Fix B)", p.activeScript)
@@ -1957,7 +1957,7 @@ func TestResumeOrFinish_PreservesUnrelatedSuspendedScript(t *testing.T) {
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if p.activeScript != stored {
 		t.Errorf("activeScript: got %p, want preserved %p (NAI-54 guard: fresh-Y finishing must not null unrelated stored X)",
@@ -1998,7 +1998,7 @@ func TestResumeOrFinish_ExecuteError_PreservesUnrelatedSuspendedScript(t *testin
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if p.activeScript != stored {
 		t.Errorf("activeScript: got %p, want preserved %p (NAI-55 error-path guard: fresh-Y erroring must not null unrelated stored X)",
@@ -2035,7 +2035,7 @@ func TestResumeOrFinish_ExecuteError_ClearsMatchingActiveScript(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got non-nil, want nil (match-arm must clear on error)")
@@ -2156,7 +2156,7 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 	}
 	state := s.buildPlayerScriptState(sf, attacker, victim, script.TriggerOpPlayer1, true, nil, nil)
 	state.Pointers |= script.PtrProtectedActivePlayer2 // as `.p_finduid` would grant
-	s.resumeOrFinish(state, attacker)
+	s.resumeOrFinish(state, attacker, state.Pointers&script.PtrProtectedActivePlayer != 0)
 
 	if state.Execution != script.Suspended {
 		t.Fatalf("Execution: got %v, want Suspended", state.Execution)

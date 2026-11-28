@@ -21,8 +21,7 @@ func (s *Server) handleResumePauseButton(p *Player, buf *packet.Packet) (bool, e
 	if p.activeScript == nil || p.activeScript.Execution != script.PauseButton {
 		return false, nil
 	}
-	p.activeScript.Execution = script.Running
-	s.resumeOrFinish(p.activeScript, p)
+	s.resumeSuspended(p)
 	return true, nil
 }
 
@@ -38,7 +37,6 @@ func (s *Server) handleResumeCountDialog(p *Player, buf *packet.Packet) (bool, e
 	}
 
 	p.activeScript.LastInt = int(count)
-	p.activeScript.Execution = script.Running
-	s.resumeOrFinish(p.activeScript, p)
+	s.resumeSuspended(p)
 	return true, nil
 }
