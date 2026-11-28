@@ -97,8 +97,12 @@ func (b *BinaryScriptWriter) WritePushConstantString(value string) {
 	b.ctx.InstructionString(writer.OpPushConstantString, value)
 }
 
+// WritePushConstantLong: the server writer has no long constant. The panic
+// carries the reference's text (writePushConstantLong in the bundled
+// runescript 0.9.7: `throw Error("Not supported.")`) and reaches the caller
+// as an *InternalError. NAI-209-D-PUSHLONG-PANIC.
 func (b *BinaryScriptWriter) WritePushConstantLong(int64) {
-	panic("BinaryScriptWriter: PushConstantLong not supported") // NAI-209-D-PUSHLONG-PANIC
+	panic("Not supported.")
 }
 
 // WritePushConstantSymbol handles three arms (TS L103-120):
@@ -162,7 +166,10 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 		}
 		return writer.OpPopIntLocal
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported local variable type %v", s.Type))
+	// writePushLocalVar / writePopLocalVar in the bundled runescript 0.9.7:
+	// `throw Error(`Unsupported local variable type: ${symbol.type}.`)`, where
+	// the type object prints as "[object Object]" (RUN: a long local).
+	panic("Unsupported local variable type: [object Object].")
 }
 
 func (b *BinaryScriptWriter) WritePushVar(s *symbol.BasicSymbol, dot bool) {
@@ -208,7 +215,14 @@ func varOpcode(s *symbol.BasicSymbol, push bool) *writer.ServerScriptOpcode {
 		}
 		return writer.OpPopVars
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported variable type %v", s.Type))
+	// writePushVar / writePopVar in the bundled runescript 0.9.7 throw
+	// "Unsupported variable type: ${symbol.type}." and, popping, "Unsupported
+	// variable typ: ..." (sic). No source reaches either: a game variable
+	// symbol always has one of the four types (text by reading, not run).
+	if push {
+		panic("Unsupported variable type: [object Object].")
+	}
+	panic("Unsupported variable typ: [object Object].")
 }
 
 func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {

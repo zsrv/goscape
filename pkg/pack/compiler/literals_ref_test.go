@@ -54,8 +54,8 @@ import (
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // for a syntax error only to the position of the first one, the wording being
-// the parser generator's — and to the decoded scripts. The message of a throw
-// is compared too, apart from the two in throwWording.
+// the parser generator's — to the message of a throw, and to the decoded
+// scripts.
 //
 // pack/ and scripts/engine.rs2 are cuts of the reference content's: the lines
 // whose name occurs in a source. TestLiteralVectors_ReferenceTree runs the same
@@ -67,13 +67,6 @@ const literalsFixture = "testdata/literals274"
 // literalsShard names the environment variable that gives a copy of the test
 // binary its share of the vectors, "i/n" (see TestLiteralVectors_ReferenceTree).
 const literalsShard = "GOSCAPE_LITERALS_SHARD"
-
-// throwWording: the two throws whose text goscape words differently (see
-// runescript.TestCompile_WriterThrowIsAnError).
-var throwWording = map[string]string{
-	"Not supported.": "BinaryScriptWriter: PushConstantLong not supported",
-	"Unsupported local variable type: [object Object].": "BinaryScriptWriter: unsupported local variable type",
-}
 
 type literalVector struct {
 	label, src, verdict string
@@ -232,7 +225,7 @@ func checkLiteralVector(v literalVector, verdict string, got []string) string {
 	}
 	switch {
 	case verdict == "throw":
-		if len(got) == 1 && len(v.want) == 1 && (got[0] == v.want[0] || throwWording[v.want[0]] != "" && strings.HasPrefix(got[0], throwWording[v.want[0]])) {
+		if slices.Equal(got, v.want) {
 			return ""
 		}
 	case verdict == "reject" && len(v.want) > 0 && literalSyntaxPos.MatchString(v.want[0]):

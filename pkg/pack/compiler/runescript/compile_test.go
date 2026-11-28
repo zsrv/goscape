@@ -266,18 +266,21 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 
 // TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
 // throws in TS — `Not supported.` for a long constant
-// (BinaryScriptWriter.ts:99-101), `Unsupported local variable type` for a
-// long local — and that Error leaves CompileServerScript for packAll's
-// caller to report. RUN on the bundled 0.9.7 compiler: both sources below end
-// in exactly those two throws, with no script.dat written.
+// (BinaryScriptWriter.ts:99-101), `Unsupported local variable type:
+// [object Object].` for a long local — and that Error leaves
+// CompileServerScript for packAll's caller to report. RUN on the bundled
+// 0.9.7 compiler: the sources below end in exactly these throws, text for
+// text, with no script.dat written (fixture vectors x-arg-41, x-long-cmp,
+// x-switch-31).
 //
 // Here the same thing arrives as an *InternalError from Compile. It used to be
 // a Go panic, which exits goscape-cli with a stack trace and, in the
-// in-process rebuild, would take the game server with it.
+// in-process rebuild, would take the game server with it; then an
+// *InternalError worded goscape's way for the two long throws.
 func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
-		"long constant": {"[proc,t]\n~u(5);\n\n[proc,u](long $l)\nreturn;\n", "PushConstantLong not supported"},
-		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n", "unsupported local variable type"},
+		"long constant": {"[proc,t]\n~u(5);\n\n[proc,u](long $l)\nreturn;\n", "Not supported."},
+		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n", "Unsupported local variable type: [object Object]."},
 		// A switch case key that is neither a number, a boolean nor a
 		// symbol goes to idProvider.get, which throws. RUN, same compiler,
 		// same text — testdata/literals274 x-switch-31.
@@ -302,9 +305,9 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				Features: semantics.StrictFeatureLevel{},
 				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 			})
-			var internal *InternalError
-			if !errors.As(err, &internal) || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Compile: err = %v, want an *InternalError containing %q", err, tc.want)
+			internal, ok := errors.AsType[*InternalError](err)
+			if !ok || internal.Value != tc.want {
+				t.Fatalf("Compile: err = %v, want an *InternalError of %q", err, tc.want)
 			}
 			if len(internal.Stack) == 0 {
 				t.Error("InternalError carries no stack")

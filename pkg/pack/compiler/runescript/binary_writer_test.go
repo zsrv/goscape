@@ -202,11 +202,12 @@ func TestWriteCommand(t *testing.T) {
 	}
 }
 
-// TestWritePushConstantLong_Panics pins NAI-209-D-PUSHLONG-PANIC.
+// TestWritePushConstantLong_Panics pins NAI-209-D-PUSHLONG-PANIC: the panic
+// carries the reference's "Not supported.".
 func TestWritePushConstantLong_Panics(t *testing.T) {
 	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("WritePushConstantLong did not panic")
+		if r := recover(); r != "Not supported." {
+			t.Errorf("WritePushConstantLong: recovered %v, want the panic %q", r, "Not supported.")
 		}
 	}()
 	b := codegen.NewBlock(&codegen.Label{Name: "e"})
