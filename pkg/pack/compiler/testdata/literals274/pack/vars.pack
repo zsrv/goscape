@@ -1,9 +1,11 @@
+0=agilityarena_next_pillar_time
 2=duel1
 3=duel2
 14=duel13
 15=duel14
 18=duel17
 21=duel20
+31=duel30
 32=duel31
 35=duel34
 36=duel35
@@ -12,3 +14,4 @@
 59=yommi_spot4
 65=upass_rockswing_used
 74=yanille_ledge_used
+77=brimsouth_ropeswing_used

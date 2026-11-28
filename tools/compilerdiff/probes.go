@@ -148,6 +148,48 @@ func probes() []vectors.Vector {
 		"$i = calc(4 /*2);\n$i = calc(3 */ 1);", "foo(1); /*", "foo(1); '", `foo(1); '\`, "$i = 1 /", "$i = calc(1 / * 2);", "$i = calc(1 */ 2);",
 		"def_char $c = 'a' ;'", "def_char $c = '\r';", "mes('a', 'b');", "mes('a, 'b');", "mes(\"it's\"); mes('s');")
 
+	// the commands whose types the compiler works out from their arguments:
+	// db commands with a column that is none, every arm of dump and script,
+	// params and enums with arguments missing or of the wrong kind
+	const two = "\n[proc,two]()(int, int)\nreturn(1, 2);\n\n[proc,none]\n"
+	columns := []string{"levelup:stat", "foo", "coins", "5", "null", `"x"`, "$i", "levelup", "levelup_magic", "drop_table:drop", "drop_table:drop:0",
+		"drop_table:drop:9", "levelup:nosuch", "^myconst", "~two", "true", "levelup:stat:0", ":", "levelup:", "calc(1 + 1)"}
+	for i, col := range columns {
+		add(fmt.Sprintf("db-get-%02d", i), "[proc,t](int $i)\ndef_int $x = db_getfield(levelup_magic, "+col+", 0);\n"+two)
+		add(fmt.Sprintf("db-getst-%02d", i), "[proc,t](int $i)\ndb_getfield(levelup_magic, "+col+", 0);\n"+two)
+		add(fmt.Sprintf("db-count-%02d", i), "[proc,t](int $i)\ndef_int $x = db_getfieldcount(levelup_magic, "+col+");\n"+two)
+		add(fmt.Sprintf("db-find-%02d", i), "[proc,t](int $i)\ndb_find("+col+", 1);\n"+two)
+		add(fmt.Sprintf("db-findc-%02d", i), "[proc,t](int $i)\ndef_int $x = db_find_with_count("+col+", magic);\n"+two)
+		add(fmt.Sprintf("db-refine-%02d", i), "[proc,t](int $i)\ndb_find_refine("+col+", \"x\");\n"+two)
+	}
+	group("db-args", "(int $i)", two,
+		"def_int $x = db_getfield;", "def_int $x = db_getfield();", "def_int $x = db_getfield(levelup_magic);", "def_int $x = db_getfield(levelup_magic, levelup:stat);",
+		"def_int $x = db_getfield(levelup_magic, levelup:stat, 0, 1);", "def_int $x = db_getfield(foo, levelup:stat, 0);", "def_int $x = db_getfield(levelup_magic, levelup:stat, \"x\");",
+		"def_int $x = db_getfield(null, levelup:stat, null);", "def_string $x = db_getfield(levelup_magic, levelup:stat, 0);", "$i, $i = db_getfield(levelup_magic, drop_table:drop, 0);",
+		"db_find;", "db_find();", "db_find(levelup:stat);", "db_find(levelup:stat, 1, 2);", "db_find(levelup:stat, \"x\");", "db_find(levelup:stat, null);", "db_find(levelup:stat, ~two);",
+		"db_find(drop_table:drop, 1);", "def_int $x = db_find(levelup:stat, magic);", "def_int $x = db_find_with_count;", "def_int $x = db_find_refine_with_count(foo, 1);",
+		"db_find_with_count(levelup:stat, magic);", "def_int $x = db_getfieldcount(foo, foo);", "def_dbrow $r = db_findnext;", "def_int $x = db_listall_with_count(foo);")
+	group("dump", "(int $i)", two,
+		"mes(dump);", "mes(dump());", "mes(dump($i));", "mes(dump($i, $i));", "mes(dump(~two));", "mes(dump(~none));", "mes(dump(mes(\"a\")));", "mes(dump(null));",
+		"mes(dump(foo));", "mes(dump(coins));", "mes(dump(\"a\"));", "mes(dump(\"a<tostring($i)>b\"));", "mes(dump(0x1F));", "mes(dump(0b11));", "mes(dump(-5));",
+		"mes(dump(true));", "mes(dump('a'));", "mes(dump(0_50_50_0_0));", "mes(dump(calc(1 + 2 * $i)));", "mes(dump(calc((1 + 2) * $i)));", "mes(dump(^myconst));",
+		"mes(dump(^mystr));", "mes(dump(%tradestatus));", "mes(dump(map_clock));", "mes(dump(map_clock()));", "mes(dump(tostring($i)));", "mes(dump(dump($i)));",
+		"mes(dump(~two, $i));", "mes(dump($i, ~none));", "mes(dump(inv_total(inv, coins)));", "mes(dump(.inv_total(inv, coins)));", "mes(dump(($i)));",
+		"mes(dump(enum(int, obj, cocktail_guide_title, 1)));", "mes(dump(oc_param(coins, broken)));", "dump($i);", "def_int $x = dump($i);", "def_string $s = dump;",
+		"mes(dump($nosuch));", "mes(dump(1, \"a\", coins, true));", "mes(dump(queue(q, 1)));", "mes(dump(@l));", "mes(dump(~two()));", "mes(dump(struct_param(null, broken)));",
+		"mes(dump(db_getfield(levelup_magic, levelup:stat, 0)));", "mes(dump(db_getfield(levelup_magic, drop_table:drop, 0)));", "mes(dump(uid));", "mes(dump(2147483648));",
+		"mes(dump(calc(1 & 2 | 3)));", "mes(dump(calc(10 / 2 % 3 - 1)));", "mes(dump(add(1, 2)));", "mes(dump(\"<br><col=ff0000>x</col>\\\"\"));", "mes(dump(script));",
+		"mes(script);", "mes(script());", "mes(script(1));", "def_int $x = script;", "script;", "mes(dump(.coord));", "mes(dump($i  ,  $i));", "mes(dump(/* c */ $i));")
+	group("param", "(int $i)", two,
+		"def_int $x = oc_param(coins, foo);", "def_int $x = oc_param(coins, coins);", "def_int $x = oc_param(coins);", "def_int $x = oc_param;", "def_int $x = oc_param();",
+		"def_int $x = oc_param(coins, broken, 1);", "def_int $x = oc_param(foo, broken);", "def_int $x = oc_param(null, null);", "def_int $x = oc_param(5, 5);",
+		"def_int $x = npc_param;", "def_int $x = npc_param(foo);", "def_int $x = npc_param(coins, broken);", "def_string $x = struct_param(foo, lose_cape_message);",
+		"def_int $x = struct_param(lose_cape_message, lose_cape_message);", "def_int $x = lc_param(coins, broken);", "def_int $x = nc_param(~two, broken);",
+		"def_int $x = obj_param($i);", "def_int $x = loc_param(\"x\");", "oc_param(coins, broken);", "def_obj $x = enum;", "def_obj $x = enum();", "def_obj $x = enum(int);",
+		"def_obj $x = enum(int, obj);", "def_obj $x = enum(int, obj, cocktail_guide_title);", "def_obj $x = enum(int, obj, cocktail_guide_title, 1, 2);",
+		"def_obj $x = enum(int, obj, foo, 1);", "def_obj $x = enum(1, 2, 3, 4);", "def_obj $x = enum(int, obj, cocktail_guide_title, ~two);", "enum(int, obj, cocktail_guide_title, 1);",
+		"def_obj $x = enum(obj, int, cocktail_guide_title, coins);", "def_obj $x = enum(string, obj, cocktail_guide_title, \"a\");", "def_obj $x = enum(int, string, cocktail_guide_title, 1);")
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

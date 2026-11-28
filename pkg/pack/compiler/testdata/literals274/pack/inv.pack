@@ -1,4 +1,5 @@
 2=armourshop
+13=generalshop3
 31=generalshop6
 37=cheapringshop
 44=fishrestaurant
@@ -17,10 +18,14 @@
 117=smithing_mithril2
 122=smithing_adamant2
 131=magearena_runeshop
+151=smithing_iron_claws
 161=skill_guide_firemaking
 166=skill_guide_cooking_overall2
 167=skill_guide_cooking_meat
+173=skill_guide_cooking_wine
 179=skill_guide_crafting_staffs
 184=skill_guide_fletching_bolts
+188=skill_guide_mining_pickaxes
+204=razmiregeneralstore
 206=skill_guide_magic_armour
 209=viking_bar

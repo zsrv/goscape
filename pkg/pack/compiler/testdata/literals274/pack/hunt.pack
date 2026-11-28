@@ -1,5 +1,8 @@
 0=ranged
 5=notbusy_range
 12=ap2_trigger_constant
+17=op2_trigger
+48=queue16_trigger_constant
 70=king_dragon
+73=shades
 74=chompybird

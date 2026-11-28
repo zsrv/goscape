@@ -64092,3 +64092,2671 @@ SCRIPT 0 [proc,proc_1] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0
 SCRIPT 1 [label,label_2] key=-1 params=[] locals=5/0 args=3/0 lines=[0:6,2:7] :: 33:1 | 34:3 | 0:188 | 7506:0 | 0:110624 | 0:1003 | 4103:0 | 7502:0 | 34:4 | 21:0
 SCRIPT 2 [proc,proc_8] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10,2:12,10:13,12:14,17:16,21:20] :: 0:96 | 24:0 | 2544:0 | 0:105 | 0:117 | 0:77 | 0:33 | 4400:0 | 7:1 | 6:7 | 0:45 | 2:309 | 0:64 | 1:123 | 34:0 | 34:1 | 6:-15 | 1:54 | 2131:1 | 6:1 | 6:0 | 0:135 | 21:0 | 0:-1 | 21:0 SWITCH{-6->18}
 SCRIPT 3 [opobj2,cert_shade_bones5] key=3487271 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-get-00
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:stat, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+### r-db-getst-00
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup:stat, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8 | 0:8192 | 0:0 | 7502:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-count-00
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup:stat);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:8 | 0:8192 | 7503:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-find-00
+[proc,t](int $i)
+db_find(levelup:stat, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:23: ERROR: '1' could not be resolved to a symbol.
+### r-db-findc-00
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup:stat, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:8192 | 0:6 | 0:0 | 7500:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-refine-00
+[proc,t](int $i)
+db_find_refine(levelup:stat, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:30: ERROR: 'x' could not be resolved to a symbol.
+### r-db-get-01
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, foo, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'foo' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-01
+[proc,t](int $i)
+db_getfield(levelup_magic, foo, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'foo' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-01
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, foo);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-find-01
+[proc,t](int $i)
+db_find(foo, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-findc-01
+[proc,t](int $i)
+def_int $x = db_find_with_count(foo, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-refine-01
+[proc,t](int $i)
+db_find_refine(foo, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-get-02
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, coins, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,namedobj,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-02
+[proc,t](int $i)
+db_getfield(levelup_magic, coins, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,namedobj,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-02
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, coins);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,namedobj' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-02
+[proc,t](int $i)
+db_find(coins, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'namedobj,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-02
+[proc,t](int $i)
+def_int $x = db_find_with_count(coins, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'namedobj,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-02
+[proc,t](int $i)
+db_find_refine(coins, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'namedobj,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-03
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, 5, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: '5' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-03
+[proc,t](int $i)
+db_getfield(levelup_magic, 5, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: '5' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-03
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, 5);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: '5' could not be resolved to a symbol.
+### r-db-find-03
+[proc,t](int $i)
+db_find(5, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: '5' could not be resolved to a symbol.
+### r-db-findc-03
+[proc,t](int $i)
+def_int $x = db_find_with_count(5, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: '5' could not be resolved to a symbol.
+### r-db-refine-03
+[proc,t](int $i)
+db_find_refine(5, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: '5' could not be resolved to a symbol.
+### r-db-get-04
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, null, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'any' was given but 'int' was expected.
+### r-db-getst-04
+[proc,t](int $i)
+db_getfield(levelup_magic, null, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8 | 0:-1 | 0:0 | 7502:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-count-04
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, null);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:8 | 0:-1 | 7503:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-find-04
+[proc,t](int $i)
+db_find(null, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:15: ERROR: '1' could not be resolved to a symbol.
+### r-db-findc-04
+[proc,t](int $i)
+def_int $x = db_find_with_count(null, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:-1 | 0:1151 | 0:0 | 7500:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-refine-04
+[proc,t](int $i)
+db_find_refine(null, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:-1 | 3:"x" | 0:0 | 7509:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-get-05
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, "x", 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'x' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-05
+[proc,t](int $i)
+db_getfield(levelup_magic, "x", 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'x' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-05
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'x' could not be resolved to a symbol.
+### r-db-find-05
+[proc,t](int $i)
+db_find("x", 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'x' could not be resolved to a symbol.
+### r-db-findc-05
+[proc,t](int $i)
+def_int $x = db_find_with_count("x", magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'x' could not be resolved to a symbol.
+### r-db-refine-05
+[proc,t](int $i)
+db_find_refine("x", "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'x' could not be resolved to a symbol.
+### r-db-get-06
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, $i, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,int,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-06
+[proc,t](int $i)
+db_getfield(levelup_magic, $i, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,int,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-06
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, $i);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,int' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-06
+[proc,t](int $i)
+db_find($i, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'int,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-06
+[proc,t](int $i)
+def_int $x = db_find_with_count($i, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'int,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-06
+[proc,t](int $i)
+db_find_refine($i, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'int,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-07
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,dbtable,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-07
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,dbtable,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-07
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,dbtable' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-07
+[proc,t](int $i)
+db_find(levelup, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbtable,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-07
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbtable,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-07
+[proc,t](int $i)
+db_find_refine(levelup, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbtable,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-08
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup_magic, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,component,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-08
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup_magic, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,component,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-08
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup_magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,component' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-08
+[proc,t](int $i)
+db_find(levelup_magic, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'component,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-08
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup_magic, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'component,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-08
+[proc,t](int $i)
+db_find_refine(levelup_magic, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'component,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-09
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, drop_table:drop, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj,int,int' was given but 'int' was expected.
+### r-db-getst-09
+[proc,t](int $i)
+db_getfield(levelup_magic, drop_table:drop, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8 | 0:16 | 0:0 | 7502:0 | 38:0 | 38:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-count-09
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, drop_table:drop);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:8 | 0:16 | 7503:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-find-09
+[proc,t](int $i)
+db_find(drop_table:drop, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:26: ERROR: '1' could not be resolved to a symbol.
+2:9: ERROR: Tuple columns are not supported.
+### r-db-findc-09
+[proc,t](int $i)
+def_int $x = db_find_with_count(drop_table:drop, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:33: ERROR: Tuple columns are not supported.
+### r-db-refine-09
+[proc,t](int $i)
+db_find_refine(drop_table:drop, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:33: ERROR: 'x' could not be resolved to a symbol.
+2:16: ERROR: Tuple columns are not supported.
+### r-db-get-10
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, drop_table:drop:0, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-db-getst-10
+[proc,t](int $i)
+db_getfield(levelup_magic, drop_table:drop:0, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8 | 0:17 | 0:0 | 7502:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-count-10
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, drop_table:drop:0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:8 | 0:17 | 7503:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-find-10
+[proc,t](int $i)
+db_find(drop_table:drop:0, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:28: ERROR: '1' could not be resolved to a symbol.
+### r-db-findc-10
+[proc,t](int $i)
+def_int $x = db_find_with_count(drop_table:drop:0, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'dbcolumn<namedobj>,component' was given but 'dbcolumn<namedobj>,namedobj' was expected.
+### r-db-refine-10
+[proc,t](int $i)
+db_find_refine(drop_table:drop:0, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:35: ERROR: 'x' could not be resolved to a symbol.
+### r-db-get-11
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, drop_table:drop:9, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-11
+[proc,t](int $i)
+db_getfield(levelup_magic, drop_table:drop:9, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-11
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, drop_table:drop:9);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+### r-db-find-11
+[proc,t](int $i)
+db_find(drop_table:drop:9, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+### r-db-findc-11
+[proc,t](int $i)
+def_int $x = db_find_with_count(drop_table:drop:9, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+### r-db-refine-11
+[proc,t](int $i)
+db_find_refine(drop_table:drop:9, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'drop_table:drop:9' could not be resolved to a symbol.
+### r-db-get-12
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:nosuch, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-12
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup:nosuch, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-12
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup:nosuch);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+### r-db-find-12
+[proc,t](int $i)
+db_find(levelup:nosuch, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+### r-db-findc-12
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup:nosuch, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+### r-db-refine-12
+[proc,t](int $i)
+db_find_refine(levelup:nosuch, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'levelup:nosuch' could not be resolved to a symbol.
+### r-db-get-13
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, ^myconst, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: '5' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-13
+[proc,t](int $i)
+db_getfield(levelup_magic, ^myconst, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: '5' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-13
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, ^myconst);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: '5' could not be resolved to a symbol.
+### r-db-find-13
+[proc,t](int $i)
+db_find(^myconst, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: '5' could not be resolved to a symbol.
+### r-db-findc-13
+[proc,t](int $i)
+def_int $x = db_find_with_count(^myconst, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: '5' could not be resolved to a symbol.
+### r-db-refine-13
+[proc,t](int $i)
+db_find_refine(^myconst, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: '5' could not be resolved to a symbol.
+### r-db-get-14
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, ~two, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,int,int,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-14
+[proc,t](int $i)
+db_getfield(levelup_magic, ~two, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,int,int,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-14
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, ~two);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,int,int' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-14
+[proc,t](int $i)
+db_find(~two, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'int,int,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-14
+[proc,t](int $i)
+def_int $x = db_find_with_count(~two, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'int,int,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-14
+[proc,t](int $i)
+db_find_refine(~two, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'int,int,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-15
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, true, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,boolean,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-getst-15
+[proc,t](int $i)
+db_getfield(levelup_magic, true, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'dbrow,boolean,int' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-count-15
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, true);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow,boolean' was given but 'dbrow,dbcolumn<any>' was expected.
+### r-db-find-15
+[proc,t](int $i)
+db_find(true, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'boolean,int' was given but 'dbcolumn<any>,any' was expected.
+### r-db-findc-15
+[proc,t](int $i)
+def_int $x = db_find_with_count(true, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'boolean,component' was given but 'dbcolumn<any>,any' was expected.
+### r-db-refine-15
+[proc,t](int $i)
+db_find_refine(true, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: 'boolean,string' was given but 'dbcolumn<any>,any' was expected.
+### r-db-get-16
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:stat:0, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-16
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup:stat:0, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-16
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup:stat:0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+### r-db-find-16
+[proc,t](int $i)
+db_find(levelup:stat:0, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+### r-db-findc-16
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup:stat:0, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+### r-db-refine-16
+[proc,t](int $i)
+db_find_refine(levelup:stat:0, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'levelup:stat:0' could not be resolved to a symbol.
+### r-db-get-17
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, :, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-db-getst-17
+[proc,t](int $i)
+db_getfield(levelup_magic, :, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-db-count-17
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, :);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-db-find-17
+[proc,t](int $i)
+db_find(:, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: SYNTAX_ERROR: mismatched input ':' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-db-findc-17
+[proc,t](int $i)
+def_int $x = db_find_with_count(:, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: SYNTAX_ERROR: mismatched input ':' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:41: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-db-refine-17
+[proc,t](int $i)
+db_find_refine(:, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: SYNTAX_ERROR: mismatched input ':' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:22: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-db-get-18
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:41: ERROR: 'levelup:' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-18
+[proc,t](int $i)
+db_getfield(levelup_magic, levelup:, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:28: ERROR: 'levelup:' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-18
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, levelup:);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: 'levelup:' could not be resolved to a symbol.
+### r-db-find-18
+[proc,t](int $i)
+db_find(levelup:, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:9: ERROR: 'levelup:' could not be resolved to a symbol.
+### r-db-findc-18
+[proc,t](int $i)
+def_int $x = db_find_with_count(levelup:, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: 'levelup:' could not be resolved to a symbol.
+### r-db-refine-18
+[proc,t](int $i)
+db_find_refine(levelup:, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'levelup:' could not be resolved to a symbol.
+### r-db-get-19
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, calc(1 + 1), 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:46: ERROR: '1' could not be resolved to a symbol.
+2:50: ERROR: '1' could not be resolved to a symbol.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-getst-19
+[proc,t](int $i)
+db_getfield(levelup_magic, calc(1 + 1), 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:33: ERROR: '1' could not be resolved to a symbol.
+2:37: ERROR: '1' could not be resolved to a symbol.
+2:1: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### r-db-count-19
+[proc,t](int $i)
+def_int $x = db_getfieldcount(levelup_magic, calc(1 + 1));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:51: ERROR: '1' could not be resolved to a symbol.
+2:55: ERROR: '1' could not be resolved to a symbol.
+### r-db-find-19
+[proc,t](int $i)
+db_find(calc(1 + 1), 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: '1' could not be resolved to a symbol.
+2:18: ERROR: '1' could not be resolved to a symbol.
+### r-db-findc-19
+[proc,t](int $i)
+def_int $x = db_find_with_count(calc(1 + 1), magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:38: ERROR: '1' could not be resolved to a symbol.
+2:42: ERROR: '1' could not be resolved to a symbol.
+### r-db-refine-19
+[proc,t](int $i)
+db_find_refine(calc(1 + 1), "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:21: ERROR: '1' could not be resolved to a symbol.
+2:25: ERROR: '1' could not be resolved to a symbol.
+### r-db-args-00
+[proc,t](int $i)
+def_int $x = db_getfield;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-args-01
+[proc,t](int $i)
+def_int $x = db_getfield();
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-args-02
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'dbrow' was given but 'dbrow,dbcolumn<any>,int' was expected.
+### r-db-args-03
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:stat);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'dbrow,dbcolumn<stat>' was given but 'dbrow,dbcolumn<stat>,int' was expected.
+### r-db-args-04
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:stat, 0, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'dbrow,dbcolumn<stat>,int,int' was given but 'dbrow,dbcolumn<stat>,int' was expected.
+### r-db-args-05
+[proc,t](int $i)
+def_int $x = db_getfield(foo, levelup:stat, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:26: ERROR: 'foo' could not be resolved to a symbol.
+2:14: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+### r-db-args-06
+[proc,t](int $i)
+def_int $x = db_getfield(levelup_magic, levelup:stat, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'dbrow,dbcolumn<stat>,string' was given but 'dbrow,dbcolumn<stat>,int' was expected.
+### r-db-args-07
+[proc,t](int $i)
+def_int $x = db_getfield(null, levelup:stat, null);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'stat' was given but 'int' was expected.
+### r-db-args-08
+[proc,t](int $i)
+def_string $x = db_getfield(levelup_magic, levelup:stat, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:17: ERROR: Type mismatch: 'stat' was given but 'string' was expected.
+### r-db-args-09
+[proc,t](int $i)
+$i, $i = db_getfield(levelup_magic, drop_table:drop, 0);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:1: ERROR: Type mismatch: 'namedobj,int,int' was given but 'int,int' was expected.
+### r-db-args-10
+[proc,t](int $i)
+db_find;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'dbcolumn<any>,any' was expected.
+### r-db-args-11
+[proc,t](int $i)
+db_find();
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'dbcolumn<any>,any' was expected.
+### r-db-args-12
+[proc,t](int $i)
+db_find(levelup:stat);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:1: ERROR: Type mismatch: 'dbcolumn<stat>' was given but 'dbcolumn<stat>,stat' was expected.
+### r-db-args-13
+[proc,t](int $i)
+db_find(levelup:stat, 1, 2);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:23: ERROR: '1' could not be resolved to a symbol.
+2:1: ERROR: Type mismatch: 'dbcolumn<stat>,error,int' was given but 'dbcolumn<stat>,stat' was expected.
+### r-db-args-14
+[proc,t](int $i)
+db_find(levelup:stat, "x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:23: ERROR: 'x' could not be resolved to a symbol.
+### r-db-args-15
+[proc,t](int $i)
+db_find(levelup:stat, null);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8192 | 0:-1 | 0:0 | 7508:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-args-16
+[proc,t](int $i)
+db_find(levelup:stat, ~two);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:1: ERROR: Type mismatch: 'dbcolumn<stat>,int,int' was given but 'dbcolumn<stat>,stat' was expected.
+### r-db-args-17
+[proc,t](int $i)
+db_find(drop_table:drop, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:26: ERROR: '1' could not be resolved to a symbol.
+2:9: ERROR: Tuple columns are not supported.
+### r-db-args-18
+[proc,t](int $i)
+def_int $x = db_find(levelup:stat, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.
+### r-db-args-19
+[proc,t](int $i)
+def_int $x = db_find_with_count;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'dbcolumn<any>,any' was expected.
+### r-db-args-20
+[proc,t](int $i)
+def_int $x = db_find_refine_with_count(foo, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:40: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-args-21
+[proc,t](int $i)
+db_find_with_count(levelup:stat, magic);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:8192 | 0:6 | 0:0 | 7500:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-args-22
+[proc,t](int $i)
+def_int $x = db_getfieldcount(foo, foo);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:31: ERROR: 'foo' could not be resolved to a symbol.
+2:36: ERROR: 'foo' could not be resolved to a symbol.
+### r-db-args-23
+[proc,t](int $i)
+def_dbrow $r = db_findnext;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 7501:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-db-args-24
+[proc,t](int $i)
+def_int $x = db_listall_with_count(foo);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:36: ERROR: 'foo' could not be resolved to a symbol.
+### r-dump-00
+[proc,t](int $i)
+mes(dump);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-01
+[proc,t](int $i)
+mes(dump());
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-02
+[proc,t](int $i)
+mes(dump($i));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-03
+[proc,t](int $i)
+mes(dump($i, $i));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-04
+[proc,t](int $i)
+mes(dump(~two));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: Unable to dump multi-value types: int,int
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-05
+[proc,t](int $i)
+mes(dump(~none));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-06
+[proc,t](int $i)
+mes(dump(mes("a")));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-07
+[proc,t](int $i)
+mes(dump(null));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-08
+[proc,t](int $i)
+mes(dump(foo));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: 'foo' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-09
+[proc,t](int $i)
+mes(dump(coins));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-10
+[proc,t](int $i)
+mes(dump("a"));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-11
+[proc,t](int $i)
+mes(dump("a<tostring($i)>b"));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-12
+[proc,t](int $i)
+mes(dump(0x1F));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '1F' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-13
+[proc,t](int $i)
+mes(dump(0b11));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '11' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-14
+[proc,t](int $i)
+mes(dump(-5));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '-5' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-15
+[proc,t](int $i)
+mes(dump(true));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-16
+[proc,t](int $i)
+mes(dump('a'));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-17
+[proc,t](int $i)
+mes(dump(0_50_50_0_0));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-18
+[proc,t](int $i)
+mes(dump(calc(1 + 2 * $i)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:15: ERROR: '1' could not be resolved to a symbol.
+2:19: ERROR: '2' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-19
+[proc,t](int $i)
+mes(dump(calc((1 + 2) * $i)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: '1' could not be resolved to a symbol.
+2:20: ERROR: '2' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-20
+[proc,t](int $i)
+mes(dump(^myconst));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '5' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-21
+[proc,t](int $i)
+mes(dump(^mystr));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: 'hi' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-22
+[proc,t](int $i)
+mes(dump(%tradestatus));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-23
+[proc,t](int $i)
+mes(dump(map_clock));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-24
+[proc,t](int $i)
+mes(dump(map_clock()));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-25
+[proc,t](int $i)
+mes(dump(tostring($i)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-26
+[proc,t](int $i)
+mes(dump(dump($i)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-27
+[proc,t](int $i)
+mes(dump(~two, $i));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: Unable to dump multi-value types: int,int
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-28
+[proc,t](int $i)
+mes(dump($i, ~none));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-29
+[proc,t](int $i)
+mes(dump(inv_total(inv, coins)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-30
+[proc,t](int $i)
+mes(dump(.inv_total(inv, coins)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-31
+[proc,t](int $i)
+mes(dump(($i)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-32
+[proc,t](int $i)
+mes(dump(enum(int, obj, cocktail_guide_title, 1)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-33
+[proc,t](int $i)
+mes(dump(oc_param(coins, broken)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-34
+[proc,t](int $i)
+dump($i);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:1: WARNING: Value is discarded.
+### r-dump-35
+[proc,t](int $i)
+def_int $x = dump($i);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-dump-36
+[proc,t](int $i)
+def_string $s = dump;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:17: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.
+2:17: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-37
+[proc,t](int $i)
+mes(dump($nosuch));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '$nosuch' cannot be resolved to a local variable.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-38
+[proc,t](int $i)
+mes(dump(1, "a", coins, true));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '1' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-39
+[proc,t](int $i)
+mes(dump(queue(q, 1)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:16: ERROR: 'q' could not be resolved to a symbol.
+2:10: ERROR: Type mismatch: 'error,int' was given but 'queue,int,int' was expected.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-41
+[proc,t](int $i)
+mes(dump(~two()));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: Unable to dump multi-value types: int,int
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-42
+[proc,t](int $i)
+mes(dump(struct_param(null, broken)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-43
+[proc,t](int $i)
+mes(dump(db_getfield(levelup_magic, levelup:stat, 0)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-44
+[proc,t](int $i)
+mes(dump(db_getfield(levelup_magic, drop_table:drop, 0)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:10: ERROR: Unable to dump multi-value types: namedobj,int,int
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-45
+[proc,t](int $i)
+mes(dump(uid));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-46
+[proc,t](int $i)
+mes(dump(2147483648));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: '2147483648' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-47
+[proc,t](int $i)
+mes(dump(calc(1 & 2 | 3)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:15: ERROR: '1' could not be resolved to a symbol.
+2:19: ERROR: '2' could not be resolved to a symbol.
+2:23: ERROR: '3' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-48
+[proc,t](int $i)
+mes(dump(calc(10 / 2 % 3 - 1)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:15: ERROR: '10' could not be resolved to a symbol.
+2:20: ERROR: '2' could not be resolved to a symbol.
+2:24: ERROR: '3' could not be resolved to a symbol.
+2:28: ERROR: '1' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-49
+[proc,t](int $i)
+mes(dump(add(1, 2)));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-50
+[proc,t](int $i)
+mes(dump("<br><col=ff0000>x</col>\""));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-51
+[proc,t](int $i)
+mes(dump(script));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:10: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-52
+[proc,t](int $i)
+mes(script);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-53
+[proc,t](int $i)
+mes(script());
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-54
+[proc,t](int $i)
+mes(script(1));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-55
+[proc,t](int $i)
+def_int $x = script;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-dump-56
+[proc,t](int $i)
+script;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:1: WARNING: Value is discarded.
+### r-dump-57
+[proc,t](int $i)
+mes(dump(.coord));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-58
+[proc,t](int $i)
+mes(dump($i  ,  $i));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-dump-59
+[proc,t](int $i)
+mes(dump(/* c */ $i));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-param-00
+[proc,t](int $i)
+def_int $x = oc_param(coins, foo);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:30: ERROR: 'foo' could not be resolved to a symbol.
+2:14: ERROR: Param return type was not able to be found.
+### r-param-01
+[proc,t](int $i)
+def_int $x = oc_param(coins, coins);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'namedobj,namedobj' was given but 'obj,param' was expected.
+### r-param-02
+[proc,t](int $i)
+def_int $x = oc_param(coins);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'namedobj' was given but 'obj,param' was expected.
+### r-param-03
+[proc,t](int $i)
+def_int $x = oc_param;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'obj,param' was expected.
+### r-param-04
+[proc,t](int $i)
+def_int $x = oc_param();
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'obj,param' was expected.
+### r-param-05
+[proc,t](int $i)
+def_int $x = oc_param(coins, broken, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj,param<namedobj>,int' was given but 'obj,param<namedobj>' was expected.
+### r-param-06
+[proc,t](int $i)
+def_int $x = oc_param(foo, broken);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:23: ERROR: 'foo' could not be resolved to a symbol.
+2:14: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-param-07
+[proc,t](int $i)
+def_int $x = oc_param(null, null);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'any' was given but 'int' was expected.
+### r-param-08
+[proc,t](int $i)
+def_int $x = oc_param(5, 5);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:23: ERROR: '5' could not be resolved to a symbol.
+2:26: ERROR: '5' could not be resolved to a symbol.
+2:14: ERROR: Param return type was not able to be found.
+### r-param-09
+[proc,t](int $i)
+def_int $x = npc_param;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'param' was expected.
+### r-param-10
+[proc,t](int $i)
+def_int $x = npc_param(foo);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:24: ERROR: 'foo' could not be resolved to a symbol.
+2:14: ERROR: Param return type was not able to be found.
+### r-param-11
+[proc,t](int $i)
+def_int $x = npc_param(coins, broken);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj,param<namedobj>' was given but 'param' was expected.
+### r-param-12
+[proc,t](int $i)
+def_string $x = struct_param(foo, lose_cape_message);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:30: ERROR: 'foo' could not be resolved to a symbol.
+### r-param-13
+[proc,t](int $i)
+def_int $x = struct_param(lose_cape_message, lose_cape_message);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'param<string>,param<string>' was given but 'struct,param<string>' was expected.
+### r-param-14
+[proc,t](int $i)
+def_int $x = lc_param(coins, broken);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj,param<namedobj>' was given but 'loc,param<namedobj>' was expected.
+### r-param-15
+[proc,t](int $i)
+def_int $x = nc_param(~two, broken);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject tree
+2:14: ERROR: Type mismatch: 'int,int,param<namedobj>' was given but 'npc,param<namedobj>' was expected.
+### r-param-16
+[proc,t](int $i)
+def_int $x = obj_param($i);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'int' was given but 'param' was expected.
+### r-param-17
+[proc,t](int $i)
+def_int $x = loc_param("x");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:24: ERROR: 'x' could not be resolved to a symbol.
+2:14: ERROR: Param return type was not able to be found.
+### r-param-18
+[proc,t](int $i)
+oc_param(coins, broken);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:995 | 0:15 | 4209:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-param-19
+[proc,t](int $i)
+def_obj $x = enum;
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'type,type,enum,any' was expected.
+### r-param-20
+[proc,t](int $i)
+def_obj $x = enum();
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'type,type,enum,any' was expected.
+### r-param-21
+[proc,t](int $i)
+def_obj $x = enum(int);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'type<int>' was given but 'type<int>,type,enum,int' was expected.
+### r-param-22
+[proc,t](int $i)
+def_obj $x = enum(int, obj);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'type<int>,type<obj>' was given but 'type<int>,type<obj>,enum,int' was expected.
+### r-param-23
+[proc,t](int $i)
+def_obj $x = enum(int, obj, cocktail_guide_title);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'type<int>,type<obj>,enum' was given but 'type<int>,type<obj>,enum,int' was expected.
+### r-param-24
+[proc,t](int $i)
+def_obj $x = enum(int, obj, cocktail_guide_title, 1, 2);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'type<int>,type<obj>,enum,int,int' was given but 'type<int>,type<obj>,enum,int' was expected.
+### r-param-25
+[proc,t](int $i)
+def_obj $x = enum(int, obj, foo, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:29: ERROR: 'foo' could not be resolved to a symbol.
+### r-param-26
+[proc,t](int $i)
+def_obj $x = enum(1, 2, 3, 4);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:19: ERROR: Type reference expected.
+2:22: ERROR: Type reference expected.
+2:25: ERROR: '3' could not be resolved to a symbol.
+### r-param-27
+[proc,t](int $i)
+def_obj $x = enum(int, obj, cocktail_guide_title, ~two);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'type<int>,type<obj>,enum,int,int' was given but 'type<int>,type<obj>,enum,int' was expected.
+### r-param-28
+[proc,t](int $i)
+enum(int, obj, cocktail_guide_title, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:105 | 0:111 | 0:0 | 0:1 | 4400:0 | 38:0 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-param-29
+[proc,t](int $i)
+def_obj $x = enum(obj, int, cocktail_guide_title, coins);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'int' was given but 'obj' was expected.
+### r-param-30
+[proc,t](int $i)
+def_obj $x = enum(string, obj, cocktail_guide_title, "a");
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:115 | 0:111 | 0:0 | 3:"a" | 4400:0 | 34:1 | 21:0
+SCRIPT 1 [proc,two] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+SCRIPT 2 [proc,none] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-param-31
+[proc,t](int $i)
+def_obj $x = enum(int, string, cocktail_guide_title, 1);
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== reject
+2:14: ERROR: Type mismatch: 'string' was given but 'obj' was expected.
+### h2-02346
+[proc,proc_9](int $p10, stat $p11)
+{
+    walkanim_b(dog_block);
+    while (62 > 57) {
+        def_int $a12(db_getfield(bronze_2h_sword, shee_table:sheep_start_bit, 179));
+        %grandtree = calc(103 - 0b1100);
+    }
+    if (levelup_unlocks_hitpoints = potion_antipoison) {
+        $p10, $p11 = 38, smithing;
+    }
+}
+def_stat $v13 = $p11;
+$v13, $p10 = $v13, $p10;
+
+[proc,proc_14]()(component)
+return(duel_win:com_84);
+
+[label,label_1](spotanim $p2, hunt $p3)
+def_int $v4 = runenergy;
+{
+    p_opplayer(loc_param(obstacle_high_fail));
+    $p3 = $p3;
+    shades;
+}
+if (null ! musicregion_50_54) {
+    if (%brimsouth_ropeswing_used > $v4) {
+        %pilot_journey = $v4;
+        oc_param(null, specwep);
+        $v4, $v4 = .inv_total(null, steel_full_helm), $v4;
+    }
+} else if (^macro_event_alone ! 189 | 95 > 0xA41 | ($p3 = $p3)) {
+    @label_1((adamant_taxe_travel), op2_trigger);
+} else if ((190 = calc(0x47B))) {
+    def_player_uid $v5 = null;
+    $p3, $v5 = queue16_trigger_constant, null;
+    {
+        invother_transmit(null, null, tradeconfirm:com_105);
+        npc_destination();
+        def_dbrow $v6 = party_room_zones;
+    }
+}
+
+[queue,queue_7]
+def_char $v8;
+=== reject tree
+5:51: ERROR: 'shee_table:sheep_start_bit' could not be resolved to a symbol.
+5:22: ERROR: Internal compiler error: Custom command handler did not assign return type.
+23:5: WARNING: Value is discarded.
+25:5: ERROR: Cannot infer type of 'null' from context.
+28:9: WARNING: Value is discarded.
+31:12: ERROR: Unable to infer type for '^macro_event_alone'.
+38:9: WARNING: Value is discarded.
+### h2-03208
+[softtimer,softtimer_1](inv $p2, boolean $p3, int $p4)
+if (40 ! 18 & 61 > 95 | applayer4 = aploc4) {
+    def_seq $v5;
+    if (p_finduid(uid())) {
+        buildappearance(generalshop3);
+        walkanim($v5);
+    }
+    $p3 = false;
+} else {
+    $p4, $p3 = calc(($p4 % 81)), $p3;
+    if (($p3)) {
+        def_int $a6(calc($p4 / $p4));
+        def_obj $v7 = swamp_tar;
+    } else if ((iron_2h_sword = musicregion_40_52) | 3_32_89_25_13 ! 2_10_110_24_46 & $p4 ! $p4) {
+        $p3, $p4 = $p3, 127;
+    } else if (enum(obj, idkit, sextant_seq_enum, %mortton_current_shade) = man_jaw_moustache) {
+        $p3 = db_getfield(skill_guide_magic_armour, magic_spell_table:members, $p4);
+        $p3 = $p3;
+    } else if (db_findbyindex($p4) = null) {
+        def_namedobj $v8 = cert_half_meat_pizza;
+    } else if ($p4 <= 162) {
+        mes("@red@ @red@ haveIt's");
+    }
+}
+def_npc_stat $v9 = ranged;
+
+[softtimer,softtimer_10]
+def_obj $v11 = inv_getobj(skill_guide_mining_pickaxes, 196);
+def_string $v12 = %duel30;
+if (%com_attacksound ! mid_pressure) {
+    switch_obj (oc_cert(db_getfield(iron_med_helm, consume_table:consumable, 0xB8EF))) {
+        case cert_skull :
+            clearqueue(nosuch_queue);
+        case mm_skeleton_bones :
+            set_player_op($v12, 45, -25);
+        case magic_staff :
+            def_string $a13(db_getfield(magic_spell_teleport_falador, runecraft_table:multiplier, 23));
+            def_coord $v14 = 1_42_155_37_58;
+    }
+    if (newbiegiantrat = canafis_woman3) {
+        def_component $v15 = boardgames_runelink_options:com_15;
+    } else if (34 <= ^druidspirit_shown_mirror | human_runecraft = (elemental_air_summon)) {
+        .turnanim(human_dhsword_spin);
+        def_npc_stat $v16 = magic;
+        buildappearance(razmiregeneralstore);
+    } else {
+        .p_pausebutton;
+        %shop_sell = -389;
+    }
+} else {
+    def_boolean $a17(139);
+    def_obj $v18 = oc_cert($v11);
+    def_coord $v19 = %ikov_icearrowchest_coord;
+}
+
+[proc,proc_20]
+def_coord $v21 = map_findsquare(enum(obj, coord, potion_2energy, rottenapples), calc((117)), (null), npc_findhero);
+while ((smithing_iron_claws) = %shop) {
+    while (%current_temple_aggro > db_getfield(db_findbyindex(31), smithng:levelrequired, stat_base(fletching))) {
+        def_npc $v22 = rooster;
+    }
+}
+return;
+
+[proc,proc_23](interface $p24, synth $p25)(int)
+~proc_20;
+.npc_findallany(loc_coord(), sin_deg(191), obj_count);
+%agilityarena_next_pillar_time = calc(40 % 31 - 128 + 36);
+return(db_getfieldcount(skill_guide_cooking_wine, cooking_generic:burnt));
+=== reject tree
+4:9: ERROR: Conditions are only allowed to be binary expressions.
+11:10: ERROR: Conditions are only allowed to be binary expressions.
+14:31: ERROR: Operator '=' cannot be applied to 'namedobj', 'dbrow'.
+33:24: ERROR: 'nosuch_queue' could not be resolved to a symbol.
+37:13: ERROR: 'string' is not allowed to be used as an array.
+59:68: ERROR: 'smithng:levelrequired' could not be resolved to a symbol.
+59:36: ERROR: Internal compiler error: Custom command handler did not assign return type.
+59:34: ERROR: Operator '>' cannot be applied to 'int', '<null>'.
+### h2-03715
+[proc,inzone_coord_pair_table](dbrow $data, coord $coord)(boolean)
+def_coord $coord1;
+def_coord $coord2;
+def_int $i = 0;
+while($i < db_getfieldcount($data, coord_pair_table:coord_pair)) {
+    $coord1, $coord2 = db_getfield($data, coord_air_table:coord_pair, $i);
+    if(inzone($coord1, $coord2, $coord) = true) {
+        return (true);
+    } else {
+        $i = add($i, 1);
+    }
+}
+return (false);
+
+[proc,gnomeball_login]
+if (~inzone_coord_pair_table(gnomeball_zones, coord) = true) {
+    p_telejump(0_37_54_14_32);
+    // Test 1:
+    // - enter with gnome ball
+    // - x log
+    // - result: keep gnomeball on login (equipped!!)
+
+    // Test 2:
+    // - enter without gnomeball
+    // - score 5 points
+    // - x log
+    // - result: keep gnomeball on login (equipped!!)
+
+    // Test 3:
+    // - enter with gnomeball
+    // - smuggle second gnomeball in inv
+    // - x log 
+    // result: keep gnomeball on login (equipped!!) & 2nd smuggled gnomeball!
+
+    if (%gnomeball_progress > ^gnomeball_not_started) {
+        %gnomeball_progress = ^gnomeball_talked_to_ref;
+    }
+    // for some reason on x log, and you're owed a gnomeball, it just gives it to you equipped
+    if (inv_getobj(worn, ^wearpos_rhand) = ball_gnomeball_game & %gnomeball_owedball = ^false) {
+        inv_delslot(worn, ^wearpos_rhand);
+    }
+    %gnomeball_owedball = ^false;
+    %score_gnomeball_game = 0;
+    npc_findallany(^gnomeball_centre_coord, 14, ^vis_off);
+    while (npc_findnext = true) {
+        if (%npc_attacking_uid = uid) {
+            if (npc_param(gnome_original) ! null & npc_type = nc_param(npc_param(gnome_original), gnome_hasball)) {
+                npc_changetype_keepall(npc_param(gnome_original), ^max_32bit_int);
+            }
+        }
+    }
+}
+
+=== reject tree
+6:43: ERROR: 'coord_air_table:coord_pair' could not be resolved to a symbol.
+6:24: ERROR: Internal compiler error: Custom command handler did not assign return type.
+6:5: ERROR: Type mismatch: 'error' was given but 'coord,coord' was expected.

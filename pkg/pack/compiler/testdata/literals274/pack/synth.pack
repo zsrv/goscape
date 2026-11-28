@@ -18,10 +18,12 @@
 465=anvil
 523=silence
 529=handholds_grab
+621=mid_pressure
 653=penguin
 668=springtrap_reset
 669=springtrap_release
 775=sound_775
+805=score
 809=gnomeball_tackled_gnome
 815=zamorak_flame
 868=undead_appear

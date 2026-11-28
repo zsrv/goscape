@@ -10,6 +10,7 @@
 12=displaymessage_enum
 14=worn_hands
 15=worn_armour
+22=levelup_unlocks_hitpoints
 23=levelup_unlocks_prayer
 28=levelup_unlocks_runecraft
 36=general_macro_events
@@ -42,4 +43,5 @@
 119=potion_2attack
 124=potion_antipoison
 128=potion_1agility
+130=potion_2energy
 135=potion_mortserumperm

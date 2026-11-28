@@ -61,6 +61,7 @@
 2955=player_kit_tailor_torso_man:rose
 3213=inventory
 3214=inventory:inv
+3549=tradeconfirm:com_105
 3663=player_kit:com_103
 3903=shop_template:com_78
 3917=stats
@@ -83,6 +84,7 @@
 6350=duel_scoreboard:com_41
 6408=duel_scoreboard:duel7
 6588=duel_select_type:com_12
+6818=duel_win:com_84
 6946=trail_sextant
 6948=trail_sextant:com_1
 6949=trail_sextant:com_2
@@ -133,3 +135,4 @@
 10664=boardgames_runelink:com_46
 10674=boardgames_runelink:com_56
 10701=boardgames_runelink:com_83
+10771=boardgames_runelink_options:com_15
