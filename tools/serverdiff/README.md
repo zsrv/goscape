@@ -226,6 +226,7 @@ that tick), and goscape with it:
 | `regen` | a level-1 player fights the Weaponsmaster across the npc's 101st and 201st turns, on which it regenerates: every hit's NPC_INFO carries its current hitpoints. With seed 31337 the player's input tracking falls due on the tick of a click sent with no route, and starts a tick late (World.processClientsIn's `continue`) |
 | `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it. The player — and the rat, turning on a player that stands on it — steps off in a random cardinal direction drawn inside the path finder wasm, whose generator the harness keys (13 such steps with the default seed) |
 | `witch` | an NPC's script that takes a player with `p_finduid` and suspends on that player: the witch of Witch's House catches the player in her garden — "Stop! Thief!", `p_delay(1)`, the curse, `p_delay(3)`, and the player is thrown out |
+| `itest` | the content's own interaction tests, `::~itest 1` to `33` (cheat_interactions.rs2), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and

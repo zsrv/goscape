@@ -508,3 +508,25 @@ func scenarioWitch(h *harness) {
 	a.act(func() { a.clickTile(a.px+1, a.pz, false) })
 	h.idle(4)
 }
+
+// The content's own interaction tests: `::~itele` and then `::~itest 1` to
+// `::~itest 33` ([debugproc,itest], scripts/_test/scripts/cheats/
+// cheat_interactions.rs2), each left to run for 24 ticks. Every test sets a
+// scene with npcs, locs and objs and makes the player act on it with p_opnpc /
+// p_oploc / p_opobj; several go on after a world_delay, or change the npc's
+// mode or type under the player. The script is started by a cheat — without
+// protected access — takes it with p_finduid, loses it at each world_delay
+// and asks for it again.
+func scenarioItest(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffitest")
+	h.leaveTutorial(a, 22, 22)
+	a.cheat("~itele")
+	h.idle(3)
+	for test := 1; test <= 33; test++ {
+		h.logf("# itest %d", test)
+		a.cheat("~itest " + itoa(test))
+		h.idle(24)
+	}
+	h.idle(12)
+}
