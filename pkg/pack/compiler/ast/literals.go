@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -44,8 +45,17 @@ func (l *IntegerLiteral) JSNumber() float64 {
 func (l *IntegerLiteral) JSString() string { return JSNumberString(l.JSNumber()) }
 
 // JSNumberString is JavaScript's Number-to-string conversion for the
-// integral values an integer literal can hold.
+// integral values an integer literal can hold. A literal too long for a
+// double is infinite, which JavaScript prints as "Infinity" / "-Infinity"
+// (RUN against the bundled runescript 0.9.6: a switch key of 400 nines ends
+// the compile in "... Received Infinity"); Go's formatting gives "+Inf".
 func JSNumberString(n float64) string {
+	if math.IsInf(n, 1) {
+		return "Infinity"
+	}
+	if math.IsInf(n, -1) {
+		return "-Infinity"
+	}
 	if n >= 1e21 || n <= -1e21 {
 		return strconv.FormatFloat(n, 'e', -1, 64)
 	}
