@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -1033,5 +1034,48 @@ func TestProcessNpcEventQueueDispatchesSpawn(t *testing.T) {
 
 	if len(s.npcEventQueue) != 0 {
 		t.Errorf("npcEventQueue: got len %d, want 0 (queue must drain after dispatch)", len(s.npcEventQueue))
+	}
+}
+
+// TestNpcRegen_FirstTurnThenEveryRegenRate: the phase of an npc's
+// regeneration over its life, from NewNpc on. The expected turns and clock
+// values are the output of tools/serverdiff/ts/lift/npcregen.ts, which RUNS
+// the reference's own Npc.processRegen (Npc.ts:514-532 @9aadcec4) on a
+// freshly constructed npc with its hitpoints at 0:
+//
+//	weaponsmaster: regenrate 100; new npc regenClock 0; hitpoints rise on turns 1, 101, 201, 301; regenClock after turns 1-3: 100, 99, 98
+//	man: regenrate 100; new npc regenClock 0; hitpoints rise on turns 1, 101, 201, 301; regenClock after turns 1-3: 100, 99, 98
+//
+// (At this pin the clock counts DOWN from the type's regenrate and starts at
+// 0; rev-225's counts up against a regenInterval that starts at 0. The turns
+// are the same.)
+func TestNpcRegen_FirstTurnThenEveryRegenRate(t *testing.T) {
+	s := newServerForScriptTest(t)
+	typ := &objtype.NpcType{RegenRate: 100}
+	n := NewNpc(1, 643, 3200, 3200, 0, typ)
+	n.server = s
+	if n.regenClock != 0 {
+		t.Fatalf("a new npc's regenClock is %d, want 0", n.regenClock)
+	}
+	n.baseLevels[objtype.NpcStatHitpoints] = 20
+	n.levels[objtype.NpcStatHitpoints] = 0
+
+	var rose, clocks []int
+	last := 0
+	for turn := 1; turn <= 302 && len(rose) < 4; turn++ {
+		s.processNpcRegen(n)
+		if turn <= 3 {
+			clocks = append(clocks, n.regenClock)
+		}
+		if hp := n.levels[objtype.NpcStatHitpoints]; hp != last {
+			last = hp
+			rose = append(rose, turn)
+		}
+	}
+	if want := []int{1, 101, 201, 301}; !slices.Equal(rose, want) {
+		t.Errorf("hitpoints rose on turns %v, the reference's on %v", rose, want)
+	}
+	if want := []int{100, 99, 98}; !slices.Equal(clocks, want) {
+		t.Errorf("regenClock after turns 1-3: %v, the reference's %v", clocks, want)
 	}
 }
