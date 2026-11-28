@@ -117,12 +117,14 @@ func (tc *TypeChecker) checkBinaryConditionOperation(left ast.Expression, op *as
 		allowed = allowedRelationalTypes()
 	}
 
-	// Condition-inside-condition guard: only '&' and '|' may contain conditions
-	// on either side. Other operators (=, !, <, >, <=, >=) cannot.
-	if opText != "&" && opText != "|" && (tc.isConditionExpression(left) || tc.isConditionExpression(right)) {
-		diagnostics.ReportErrorAt(tc.diagnostics, op, diagnostics.MessageConditionNotValid)
-		return false
-	}
+	// No guard against a comparison as an operand of a comparison: the jar's
+	// checkBinaryConditionOperation (TypeChecking.kt:463-) has none — the
+	// later TypeScript compiler's "Condition is not valid." is not in it. An
+	// inner comparison is an operand like any other, of the type boolean:
+	// `$x ! 1 >= 2` is "Operator '!' cannot be applied to 'int', 'boolean'.",
+	// and `($x = 1) = ($x = 2)` type-checks and ends in the code generator's
+	// "not implemented: ConditionExpression" (RUN: testdata/vectors244
+	// r-cond-*).
 
 	// Set type hints. If a specific allowed set exists, use the first type as
 	// hint for both sides. Otherwise cross-hint from the opposite side's type
