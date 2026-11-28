@@ -2,9 +2,7 @@ package script
 
 import (
 	"errors"
-	"path/filepath"
-
-	"github.com/zsrv/goscape/pkg/io/packet"
+	"strings"
 )
 
 // SwitchTable maps a signed integer key to a signed jump offset.
@@ -34,126 +32,236 @@ type ScriptFile struct {
 	SwitchTables []SwitchTable
 }
 
-// Decode parses the raw bytes of one script blob.
+// The two ways ScriptFile.decode throws (ScriptFile.ts:60-121 @3c16994c):
+// its own length and trailer checks, and the RangeError of a DataView read
+// that leaves the script's bytes (Packet.ts g1/g2/g4s/gjstr).
+var (
+	ErrScriptMinLength = errors.New("script: invalid script file (minimum length)")
+	ErrScriptTrailer   = errors.New("script: invalid script file (bad trailer pos)")
+	ErrScriptRange     = errors.New("script: read outside the script's bytes")
+)
+
+// scriptReader reads a script blob the way the reference's Packet reads its
+// DataView: a read that would leave the bytes fails (there: throws
+// RangeError) and every read after it fails too.
+type scriptReader struct {
+	data []byte
+	pos  int
+	err  error
+}
+
+func (r *scriptReader) take(n int) []byte {
+	if r.err != nil || r.pos < 0 || r.pos+n > len(r.data) {
+		r.err = ErrScriptRange
+		return nil
+	}
+	b := r.data[r.pos : r.pos+n]
+	r.pos += n
+	return b
+}
+
+func (r *scriptReader) g1() uint8 {
+	if b := r.take(1); b != nil {
+		return b[0]
+	}
+	return 0
+}
+
+func (r *scriptReader) g2() uint16 {
+	if b := r.take(2); b != nil {
+		return uint16(b[0])<<8 | uint16(b[1])
+	}
+	return 0
+}
+
+func (r *scriptReader) g4() uint32 {
+	if b := r.take(4); b != nil {
+		return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	}
+	return 0
+}
+
+// gjstr0 is Packet.gjstr(0) (Packet.ts:267-276):
 //
-// Critical format details (TS ScriptFile.ts is the canonical reference):
-//   - lookupKey is u32 (per Engine-TS/src/engine/script/ScriptFile.ts).
-//   - Trailer position: fileLen - trailerLen - 12 - 2.
-//   - Operand encoding: PUSH_CONSTANT_STRING → NUL-terminated string;
-//     isLargeOperand(op) → u32; else → u8.
+//	while ((b = view.getUint8(this.pos++)) !== terminator && this.pos < length) str += String.fromCharCode(b);
+//
+// The string ends at a 0 or at the LAST byte of the blob — which is consumed
+// and not appended, whatever it is — and a read that starts at or past the
+// end throws.
+func (r *scriptReader) gjstr0() string {
+	start := r.pos
+	for {
+		b := r.take(1)
+		if b == nil {
+			return ""
+		}
+		if b[0] == 0 || r.pos >= len(r.data) {
+			return string(r.data[start : r.pos-1])
+		}
+	}
+}
+
+// Decode parses the raw bytes of one script blob, as ScriptFile.decode does
+// (ScriptFile.ts:59-122 @3c16994c), and fails where it throws: on a blob
+// under 16 bytes, on a trailer length that puts the trailer outside the blob,
+// and on any read that leaves the blob. It never panics and allocates no
+// more than the blob can hold.
+//
+// The layout: [name\0][source path\0][s32 lookup key][u8 n, n × u8 parameter
+// type][u16 n, n × (s32 pc, s32 line)][instructions][trailer][u16 trailerLen],
+// the trailer — at len - trailerLen - 14 — being [s32 instruction count][u16
+// int locals][u16 string locals][u16 int args][u16 string args][u8 n, n ×
+// switch table], a switch table [u16 n, n × (s32 key, s32 offset)]. An
+// instruction is a u16 opcode and a NUL-terminated string
+// (PUSH_CONSTANT_STRING), an s32 (isLargeOperand) or a u8.
+//
+// Nothing ties the pieces together, and the reference checks none of it:
+//   - instructions are read while the position is before the trailer, however
+//     many the trailer's count announces. Opcodes, IntOperands and
+//     StringOperands have one entry per instruction READ (the reference's
+//     arrays grow as it reads; InstructionCount is only what the trailer
+//     says). The compiler itself writes a script that shows the difference: a
+//     string with a character outside the BMP is written with a 0x00 in it
+//     (`return("😀")` is `3d 00` and then the terminator), the string ends
+//     early, the rest is read one byte out of step and the last operand takes
+//     its bytes from the trailer — three instructions where the trailer says
+//     four.
+//   - the header, an operand or a string may run into or past the trailer;
+//     only the end of the blob stops a read.
 func Decode(data []byte) (*ScriptFile, error) {
-	if len(data) < 16 {
-		return nil, errors.New("script: data too short (minimum 16 bytes)")
-	}
-
-	pkt := packet.NewPacket(data)
 	length := len(data)
-
-	// Last 2 bytes = u16 trailer byte length.
-	pkt.Pos = length - 2
-	trailerLen := int(pkt.G2())
-	trailerPos := length - trailerLen - 12 - 2
-
-	if trailerPos < 0 || trailerPos >= length {
-		return nil, errors.New("script: bad trailer position")
+	if length < 16 {
+		return nil, ErrScriptMinLength
 	}
 
-	// Parse trailer.
-	pkt.Pos = trailerPos
-	f := &ScriptFile{}
-	f.InstructionCount = pkt.G4()
-	f.IntLocalCount = pkt.G2()
-	f.StringLocalCount = pkt.G2()
-	f.IntArgCount = pkt.G2()
-	f.StringArgCount = pkt.G2()
+	r := &scriptReader{data: data, pos: length - 2}
+	trailerLen := int(r.g2())
+	trailerPos := length - trailerLen - 12 - 2
+	if trailerPos < 0 || trailerPos >= length {
+		return nil, ErrScriptTrailer
+	}
 
-	switchCount := int(pkt.G1())
+	r.pos = trailerPos
+	f := &ScriptFile{}
+	f.InstructionCount = r.g4()
+	f.IntLocalCount = r.g2()
+	f.StringLocalCount = r.g2()
+	f.IntArgCount = r.g2()
+	f.StringArgCount = r.g2()
+
+	switchCount := int(r.g1())
+	if r.err != nil {
+		return nil, r.err
+	}
 	f.SwitchTables = make([]SwitchTable, switchCount)
 	for i := range switchCount {
-		count := int(pkt.G2())
-		table := make(SwitchTable, count)
+		count := int(r.g2())
+		table := SwitchTable{}
 		for range count {
-			key := int32(pkt.G4())
-			offset := int32(pkt.G4())
+			key := int32(r.g4())
+			offset := int32(r.g4())
+			if r.err != nil {
+				return nil, r.err
+			}
 			table[key] = offset
 		}
 		f.SwitchTables[i] = table
 	}
 
-	// Parse header at the start of the blob.
-	pkt.Pos = 0
-	f.Name = pkt.GJStrNUL()
-	f.SourceFile = pkt.GJStrNUL()
-	f.FileName = filepath.Base(f.SourceFile)
-	f.LookupKey = pkt.G4()
+	r.pos = 0
+	f.Name = r.gjstr0()
+	f.SourceFile = r.gjstr0()
+	f.FileName = posixBase(f.SourceFile)
+	f.LookupKey = r.g4()
 
-	paramCount := int(pkt.G1())
+	paramCount := int(r.g1())
+	if r.err != nil {
+		return nil, r.err
+	}
 	f.ParamTypes = make([]byte, paramCount)
 	for i := range paramCount {
-		f.ParamTypes[i] = pkt.G1()
+		f.ParamTypes[i] = r.g1()
 	}
 
-	lineTableLen := int(pkt.G2())
+	lineTableLen := int(r.g2())
+	if r.err != nil || r.pos+8*lineTableLen > length {
+		return nil, ErrScriptRange
+	}
 	f.PCs = make([]uint32, lineTableLen)
 	f.Lines = make([]uint32, lineTableLen)
 	for i := range lineTableLen {
-		f.PCs[i] = pkt.G4()
-		f.Lines[i] = pkt.G4()
+		f.PCs[i] = r.g4()
+		f.Lines[i] = r.g4()
 	}
 
-	// Parse instruction stream from current pos up to trailerPos.
-	instrCount := int(f.InstructionCount)
-	f.Opcodes = make([]Opcode, instrCount)
-	f.IntOperands = make([]int32, instrCount)
-	f.StringOperands = make([]string, instrCount)
-
-	instr := 0
-	for pkt.Pos < trailerPos {
-		op := Opcode(pkt.G2())
-
+	// while (trailerPos > stream.pos)
+	for trailerPos > r.pos {
+		op := Opcode(r.g2())
+		var intOperand int32
+		var stringOperand string
 		if op == OpPushConstantString {
-			f.StringOperands[instr] = pkt.GJStrNUL()
+			stringOperand = r.gjstr0()
 		} else if isLargeOperand(op) {
-			f.IntOperands[instr] = int32(pkt.G4())
+			intOperand = int32(r.g4())
 		} else {
-			f.IntOperands[instr] = int32(pkt.G1())
+			intOperand = int32(r.g1())
 		}
-
-		f.Opcodes[instr] = op
-		instr++
+		if r.err != nil {
+			return nil, r.err
+		}
+		f.Opcodes = append(f.Opcodes, op)
+		f.IntOperands = append(f.IntOperands, intOperand)
+		f.StringOperands = append(f.StringOperands, stringOperand)
 	}
-
+	if r.err != nil {
+		return nil, r.err
+	}
 	return f, nil
 }
 
-// LineNumber returns the source line for the instruction at pc by walking
-// the PCs / Lines tables decoded from the script's line table. Mirrors
-// TS ScriptFile.lineNumber (Engine-TS/.../ScriptFile.ts:141-149) — scan
-// PCs for the first threshold strictly greater than pc and return the
-// preceding line. When pc is at or past the last recorded PC, the final
-// line is returned (TS's terminal fall-through).
-//
-// Defensive deviations from TS:
-//   - Empty line table returns 0 (TS would index undefined).
-//   - pc preceding the first recorded PC (PCs[0] > pc with i==0) returns
-//     0 rather than TS's lines[-1] = undefined; in practice the compiler
-//     always emits PCs[0] = 0, so this branch only fires on malformed
-//     blobs or pc < 0.
-//
-// Used by the script-error backtrace path (script-core-1) to map a frame
-// PC back to a source line. Closes script-core-5 (the audit-ledger flag
-// "PCs/Lines decoded but never read").
-func (f *ScriptFile) LineNumber(pc int) int {
-	if len(f.PCs) == 0 || len(f.Lines) == 0 {
-		return 0
+// posixBase is node's path.posix.basename (ScriptFile.ts fileName:
+// `path.basename(this.info.sourceFilePath)`), which differs from
+// filepath.Base where a script's path is empty or all slashes: "" and "/"
+// give "", not "." and "/".
+func posixBase(p string) string {
+	end := len(p)
+	for end > 0 && p[end-1] == '/' {
+		end--
 	}
+	start := strings.LastIndexByte(p[:end], '/') + 1
+	return p[start:end]
+}
+
+// LineNumber returns the source line for the instruction at pc, and 0 where
+// the reference's lineNumber has no line to give (see LineNumberOK).
+func (f *ScriptFile) LineNumber(pc int) int {
+	line, _ := f.LineNumberOK(pc)
+	return line
+}
+
+// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @3c16994c):
+//
+//	for (let i = 0; i < this.info.pcs.length; i++) {
+//	    if (this.info.pcs[i] > pc) return this.info.lines[i - 1];
+//	}
+//	return this.info.lines[this.info.lines.length - 1];
+//
+// The line of the last table entry whose pc is not above pc. ok is false
+// where that expression is `undefined`: an empty table, or a first entry
+// already above pc (lines[-1]) — which the compiler never writes (its first
+// entry is pc 0) and a malformed script can. The table's values are signed
+// (g4s), so an entry of 0xFFFFFFFF is pc -1, not a pc past every other.
+func (f *ScriptFile) LineNumberOK(pc int) (line int, ok bool) {
 	for i, threshold := range f.PCs {
-		if int(threshold) > pc {
+		if int(int32(threshold)) > pc {
 			if i == 0 {
-				return 0
+				return 0, false
 			}
-			return int(f.Lines[i-1])
+			return int(int32(f.Lines[i-1])), true
 		}
 	}
-	return int(f.Lines[len(f.Lines)-1])
+	if len(f.Lines) == 0 {
+		return 0, false
+	}
+	return int(int32(f.Lines[len(f.Lines)-1])), true
 }
