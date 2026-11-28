@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 )
 
@@ -133,6 +134,33 @@ func LoadCompilerSymbols(srcDir, dataPackDir string) (map[string]*runescript.Com
 		return nil, fmt.Errorf("LoadCompilerSymbols: %w", err)
 	}
 	return bridged, nil
+}
+
+// LoadSourceSymbols is LoadCompilerSymbols for a tree that has no packed
+// configs: the symbols the source tree alone gives (pack/*.pack name tables,
+// scripts/engine.rs2, the constants). A variable or a param then has no
+// type, no table a column, no inventory is protected and no interface an
+// overlay. The compiler fixture's cut tree is compiled this way
+// (TestLiteralVectors_ReferenceCompiler, tools/compilerdiff).
+func LoadSourceSymbols(srcDir string) (map[string]*runescript.CompilerTypeInfo, error) {
+	bridged, err := bridgedSymbolsCore(srcDir, emptyConfigLoaders())
+	if err != nil {
+		return nil, fmt.Errorf("LoadSourceSymbols: %w", err)
+	}
+	return bridged, nil
+}
+
+// emptyConfigLoaders are the loaders of a data pack that holds no config.
+func emptyConfigLoaders() *configLoaders {
+	return &configLoaders{
+		inv:     &objtype.InvTypeConfigs{Configs: []*objtype.InvType{}},
+		comp:    &objtype.ComponentTypeConfigs{Configs: []*objtype.ComponentType{}},
+		varp:    &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{}},
+		varn:    &objtype.VarnTypeConfigs{Configs: []*objtype.VarNpcType{}},
+		varsCfg: &objtype.VarsTypeConfigs{Configs: []*objtype.VarSharedType{}},
+		param:   &objtype.ParamTypeConfigs{Configs: []*objtype.ParamType{}},
+		dbtable: &objtype.DbTableTypeConfigs{Configs: []*objtype.DbTableType{}},
+	}
 }
 
 // bridgedSymbolsCore runs buildSymbolsCore and converts each entry into the
