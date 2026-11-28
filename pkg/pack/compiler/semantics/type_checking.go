@@ -357,12 +357,21 @@ func (tc *TypeChecker) checkTypeMatchAny(n ast.Node, expected []typ.Type, actual
 	return false
 }
 
-// flattenTuple returns the children of a TupleType, or a single-element slice
-// for any other type. Delegates to typ.TupleToList which handles MetaUnit and
-// MetaNothing as empty lists. Mirrors TS TupleType-flattenning inside
-// checkTypeMatch.
+// flattenTuple is the flattening inside checkTypeMatch of the runescript
+// 0.9.4 this pin bundles (TypeChecking.ts:1173-1174 at RuneScriptTS 497c0a3):
+//
+//	expected instanceof TupleType ? expected.children : [expected]
+//
+// A type that is no tuple is one type — `unit` and `nothing` included. So a
+// `nothing` (a jump: `@label`) where one value is wanted is compared with it
+// one to one, and the type manager's bottom-type rule lets it pass:
+// `def_int $x = @l;` compiles. goscape used TupleToList, which turns unit and
+// nothing into no types at all and made that a count mismatch.
 func flattenTuple(t typ.Type) []typ.Type {
-	return typ.TupleToList(t)
+	if tup, ok := t.(*typ.TupleType); ok {
+		return tup.Children
+	}
+	return []typ.Type{t}
 }
 
 // typeHintExpressionList visits each expression with a type hint drawn from

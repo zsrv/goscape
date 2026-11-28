@@ -7,6 +7,7 @@
 [command,movecoord](coord $coord, int $x, int $y, int $z)(coord)
 [command,split_init](string $text, int $width, int $lines, fontmetrics $font)
 [command,struct_param]/*(struct $struct, param $param)(dynamic)*/
+[command,coordx](coord $coord)(int)
 [command,weakqueue](queue $queue, int $delay, int $arg)
 [command,.weakqueue](queue $queue, int $delay, int $arg)
 [command,weakqueue*](queue $queue, int $delay)
@@ -15,6 +16,8 @@
 [command,.anim](seq $anim, int $delay)
 [command,coord]()(coord)
 [command,.coord]()(coord)
+[command,if_close]
+[command,.if_close]
 [command,last_int]()(int)
 [command,last_useslot]()(int)
 [command,mes](string $text)
@@ -60,7 +63,11 @@
 [command,.npc_uid]()(npc_uid)
 [command,loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
 [command,.loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
+[command,loc_param]/*(param $param)(dynamic)*/
+[command,obj_param]/*(param $param)(dynamic)*/
 [command,nc_name](npc $npc)(string)
+[command,nc_param]/*(npc $npc, param $param)(dynamic)*/
+[command,lc_param]/*(loc $loc, param $param)(dynamic)*/
 [command,oc_name](obj $obj)(string)
 [command,oc_param]/*(obj $obj, param $param)(dynamic)*/
 [command,inv_add](inv $inv, namedobj $obj, int $count)
@@ -75,5 +82,8 @@
 [command,compare](string $text1, string $text2)(int)
 [command,append_char](string $text, char $char)(string)
 [command,add](int $n1, int $n2)(int)
+[command,db_findnext]()(dbrow)
+[command,db_getfield](dbrow $row, dbcolumn $column, int $list)
 [command,db_getfieldcount](dbrow $row, dbcolumn $column)(int)
+[command,db_find](dbrow $row)
 [command,error](string $text)
