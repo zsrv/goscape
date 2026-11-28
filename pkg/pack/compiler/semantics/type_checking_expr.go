@@ -116,12 +116,12 @@ func (tc *TypeChecker) checkBinaryConditionOperation(left ast.Expression, op *as
 		allowed = allowedRelationalTypes()
 	}
 
-	// Condition-inside-condition guard: only '&' and '|' may contain conditions
-	// on either side. Other operators (=, !, <, >, <=, >=) cannot.
-	if opText != "&" && opText != "|" && (tc.isConditionExpression(left) || tc.isConditionExpression(right)) {
-		diagnostics.ReportErrorAt(tc.diagnostics, op, diagnostics.MessageConditionNotValid)
-		return false
-	}
+	// A condition as an operand of `=`, `!`, `<` ... is not refused here: the
+	// runescript 0.9.4 this pin bundles has no such check
+	// (TypeChecking.ts:462-527 at RuneScriptTS 497c0a3; "Condition is not
+	// valid." came later). `if ($a = 1 = true)` type-checks — a boolean on
+	// both sides — and the code generator then throws on the operand
+	// (codegen.Visit).
 
 	// Set type hints. If a specific allowed set exists, use the first type as
 	// hint for both sides. Otherwise cross-hint from the opposite side's type

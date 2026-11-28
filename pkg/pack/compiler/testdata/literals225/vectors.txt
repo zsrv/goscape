@@ -55734,6 +55734,69 @@ switch_int ($i) {
 }
 === throw
 The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -Infinity
+### r-cond-chain-and
+[proc,t](int $a)
+if ($a = 1 = true & $a = 2) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-both
+[proc,t](int $a)
+if (($a = 1) = ($a = 2)) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-eq
+[proc,t](int $a)
+if ($a = 1 = true) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-int
+[proc,t](int $a)
+if (1 = 2 = 3) {
+    return;
+}
+=== reject
+2:11: ERROR: Operator '=' cannot be applied to 'boolean', 'int'.
+### r-cond-chain-ne
+[proc,t](int $a)
+if ($a = 1 ! false) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-or-eq
+[proc,t](int $a)
+if (($a = 1 | $a = 2) = true) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-paren
+[proc,t](int $a)
+if (($a = 1) = true) {
+    return;
+}
+=== throw
+Not implemented: J1
+### r-cond-chain-rel
+[proc,t](int $a)
+while ($a < 1 < 2) {
+    return;
+}
+=== reject
+2:15: ERROR: Operator '<' cannot be applied to 'boolean', 'int'.
+### r-cond-chain-right
+[proc,t](int $a)
+if (true = ($a > 1)) {
+    return;
+}
+=== throw
+Not implemented: J1
 ### r-idx-calc
 [proc,t]
 def_int $a(5);

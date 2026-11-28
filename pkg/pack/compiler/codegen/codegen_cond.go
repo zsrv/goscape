@@ -4,6 +4,7 @@ package codegen
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
@@ -76,7 +77,7 @@ func (g *CodeGenerator) generateCondition(condition ast.Expression, block *Block
 	case *ast.ParenthesizedExpression:
 		g.generateCondition(c.Expression, block, branchTrue, branchFalse)
 	default:
-		diagnostics.ReportErrorAt(g.diagnostics, condition, diagnostics.MessageInvalidCondition, opShorthand(condition))
+		diagnostics.ReportErrorAt(g.diagnostics, condition, diagnostics.MessageInvalidCondition, BundledClassName(condition))
 	}
 }
 
@@ -201,10 +202,34 @@ func expressionBaseOf(expr ast.Expression) (*ast.ExpressionBase, bool) {
 	return nil, false
 }
 
-// opShorthand returns a short human-readable representation of n's type.
-func opShorthand(n ast.Node) string {
+// bundledClassNames are the names of the AST node classes in the
+// @lostcityrs/runescript 0.9.4 bundle Engine-TS runs (dist/runescript.js),
+// where the build minified them. The compiler puts `node.constructor.name`
+// into two texts: "Not implemented: …" (AstVisitor.ts:215) and the
+// INVALID_CONDITION diagnostic (CodeGenerator.ts:327). READ from the bundle:
+// each `class X extends … {kind="ConditionExpression"`.
+var bundledClassNames = map[string]string{
+	"Script": "p0", "BlockStatement": "_3", "NullLiteral": "A3", "ReturnStatement": "R3", "IfStatement": "U3",
+	"WhileStatement": "Y3", "SwitchStatement": "o1", "SwitchCase": "X3", "DeclarationStatement": "G3",
+	"ArrayDeclarationStatement": "N3", "AssignmentStatement": "Q3", "ExpressionStatement": "Z3",
+	"ParenthesizedExpression": "x0", "ArithmeticExpression": "H3", "LocalVariableExpression": "o0", "CalcExpression": "F3",
+	"CommandCallExpression": "M0", "ProcCallExpression": "i1", "JumpCallExpression": "t1", "ClientScriptExpression": "r1",
+	"GameVariableExpression": "e1", "ConstantVariableExpression": "Z1", "IntegerLiteral": "q2", "CoordLiteral": "$3",
+	"BooleanLiteral": "q3", "ConditionExpression": "J1", "CharacterLiteral": "W3", "StringLiteral": "i0",
+	"JoinedStringExpression": "I3", "BasicStringPart": "m0", "PTagStringPart": "L3", "ExpressionStringPart": "g0",
+	"Identifier": "U0",
+}
+
+// BundledClassName is what `node.constructor.name` is for n in the bundle
+// Engine-TS runs.
+func BundledClassName(n ast.Node) string {
 	if n == nil {
 		return "<nil>"
 	}
-	return fmt.Sprintf("%T", n)
+	name := fmt.Sprintf("%T", n)
+	name = name[strings.LastIndex(name, ".")+1:]
+	if bundled, ok := bundledClassNames[name]; ok {
+		return bundled
+	}
+	return name
 }

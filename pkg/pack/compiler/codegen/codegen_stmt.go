@@ -119,7 +119,7 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 			k := resolveConstantValue(keyExpr)
 			if k == nil {
 				diagnostics.ReportErrorAt(g.diagnostics, keyExpr,
-					diagnostics.MessageNullConstant, opShorthand(keyExpr))
+					diagnostics.MessageNullConstant, BundledClassName(keyExpr))
 				continue
 			}
 			keys = append(keys, k)
