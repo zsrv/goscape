@@ -393,3 +393,33 @@ func TestCompile_ParamCommandDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_TypeCodeThrows: reading the character code of a type that has
+// none, or writing one that does not fit, ends the compile in the reference
+// with a thrown Error; here with an *InternalError of the same text. Every
+// expected message is from a RUN of @lostcityrs/runescript 0.9.7 over the
+// same source (fixture vectors d-dbrow-debugproc, d-long-debugproc,
+// d-queue-debugproc, d-intarray-debugproc, u-queue-softtimer,
+// u-param-enumin). goscape compiled the first five — a debugproc's parameter
+// code went in as the first UTF-8 byte or was skipped — and worded the
+// last one its own way.
+func TestCompile_TypeCodeThrows(t *testing.T) {
+	commands := []string{"[command,mes](string $text)", "[command,softtimer]", "[command,enum]"}
+	symbols := map[string]*CompilerTypeInfo{
+		"enum": {Map: map[string]string{"0": "cocktail_guide_title"}},
+	}
+	for _, tc := range []struct{ src, want string }{
+		{"[debugproc,d](dbrow $v)\nmes(\"a\");\n", `The value of "value" is out of range. It must be >= -128 and <= 127. Received 208`},
+		{"[debugproc,d](long $v)\nmes(\"a\");\n", `The value of "value" is out of range. It must be >= -128 and <= 127. Received 207`},
+		{"[debugproc,d](queue $v)\nmes(\"a\");\n", "MetaType has no character representation."},
+		{"[debugproc,d](intarray $v)\nmes(\"a\");\n", "ArrayType has no character representation."},
+		{"[proc,t](queue $v)\nsofttimer(st, 1, $v, $v);\n\n[softtimer,st](queue $a, queue $b)\n", "MetaType has no character representation."},
+		{"[proc,t](param $v)\nmes(enum(param, string, cocktail_guide_title, $v));\n", "Type has chno code: [object Object]."},
+	} {
+		diags, err := compileOneSource(t, tc.src, commands, symbols)
+		internal, ok := errors.AsType[*InternalError](err)
+		if !ok || internal.Value != tc.want {
+			t.Errorf("%q:\n  err %v (diagnostics %q)\n  want an *InternalError of %q", tc.src, err, diags, tc.want)
+		}
+	}
+}
