@@ -41,6 +41,12 @@ func NewDbFindCommandHandler(withCount bool) *DbFindCommandHandler {
 // Mirrors TS `new DbColumnType(MetaType.Any)`.
 var dbFindColumnAny = typ.NewDbColumnType(typ.MetaAny)
 
+// dbFindNothingColumn is what the pinned jar's db_find code generator throws
+// for a column of the type `nothing`.
+const dbFindNothingColumn = "java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class " +
+	"me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and " +
+	"me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')"
+
 // TypeCheck ports DbFindCommandHandler.ts typeCheck verbatim.
 func (h *DbFindCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	// Check arg 0 as a dbcolumn<any>; extract the column's inner type.
@@ -97,8 +103,12 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	args := cgc.Arguments()
 
-	// Extract the column inner's BaseVarType from arg 0's resolved type.
-	// Should not get to this point unless arg 0 is a dbcolumn.
+	// Extract the column inner's BaseVarType from arg 0's resolved type. The
+	// jar: `(arguments[0].type as DbColumnType).inner.baseType`
+	// (DbFindCommandHandler.kt:43) — a cast that fails for the one other type
+	// the type check lets through, `nothing`. RUN: `db_find(@l, 1);` in a
+	// label script ends the jar in dbFindNothingColumn (testdata/vectors244
+	// q-l-db0-00, q-l-dbf-*).
 	var stackType typ.BaseVarType
 	if len(args) > 0 {
 		if t := semantics.ExprType(args[0]); t != nil {
@@ -106,6 +116,8 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 				if base, ok2 := inner.BaseType(); ok2 {
 					stackType = base
 				}
+			} else if t == typ.MetaNothing {
+				panic(dbFindNothingColumn)
 			}
 		}
 	}
