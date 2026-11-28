@@ -12,7 +12,7 @@ package command
 //  1. Resolves arg 0 as a type reference (the input type).
 //  2. Resolves arg 1 as a type reference (the output type).
 //  3. Checks arg 2 as an enum symbol.
-//  4. Type-hints arg 3 with the resolved input type.
+//  4. Type-hints arg 3 with the resolved input type (no hint if unresolved).
 //  5. Validates all four argument types as (type<in>, type<out>, enum, in).
 //  6. Sets the expression's type to the resolved output type (or MetaError).
 
@@ -49,12 +49,22 @@ func (h *EnumCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		}
 	}
 
-	// Type-hint arg 3 with the resolved input type (or MetaAny if unresolved).
+	// Type-hint arg 3 with the resolved input type. The jar this pin runs,
+	// EnumCommandHandler.typeCheck (bytecode offsets 33-132):
+	//
+	//	val inputType = (inputTypeExpr?.type as? MetaType.Type)?.inner
+	//	checkArgument(3, inputType)
+	//
+	// — a null hint when the first argument named no type; only the expected
+	// tuple below falls back to `any`. goscape hinted the key `any`, under
+	// which a constant is parsed and typed. RUN (testdata/vectors245.2
+	// n-enum-16): `enum(foo, obj, cocktail_guide_title, ^myconst)` is "'foo'
+	// is not a valid type." and "Unable to infer type for '^myconst'.".
+	ctx.CheckArgument(3, inputType, false)
 	inputHint := inputType
 	if inputHint == nil {
 		inputHint = typ.MetaAny
 	}
-	ctx.CheckArgument(3, inputHint, false)
 
 	// Build expected tuple: (type<in>, type<out>, enum, in).
 	inWrapped := typ.NewMetaWrapping(inputHint)
