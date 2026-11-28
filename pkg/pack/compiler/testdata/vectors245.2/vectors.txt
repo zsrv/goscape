@@ -85943,3 +85943,170 @@ java.lang.NumberFormatException: For input string: "0x1"
 mes("a");
 === throw
 java.lang.NumberFormatException: For input string: "8.0"
+### r-cond-00
+[proc,a](int $x)
+while ($x ! 1 >= 2) { }
+=== reject
+2:11: ERROR: Operator '!' cannot be applied to 'int', 'boolean'.
+### r-cond-01
+[proc,a](int $x)
+while ($y ! 1 >= 2) { }
+=== reject
+2:8: ERROR: '$y' cannot be resolved to a local variable.
+### r-cond-02
+[proc,a](int $x)
+if (($x = 1) = ($x = 2)) { }
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-03
+[proc,a](int $x)
+if ($y < 1 = true) { }
+=== reject
+2:5: ERROR: '$y' cannot be resolved to a local variable.
+### r-cond-04
+[proc,a](int $x)
+if ($y = ($z < 1)) { mes($w); }
+=== reject
+2:5: ERROR: '$y' cannot be resolved to a local variable.
+2:11: ERROR: '$z' cannot be resolved to a local variable.
+2:26: ERROR: '$w' cannot be resolved to a local variable.
+### r-cond-05
+[proc,a](int $x)
+if ($x = 1 = true) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-06
+[proc,a](int $x)
+if (true = ($x < 1)) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-07
+[proc,a](int $x)
+if (($x < 1) ! ($x > 2)) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-08
+[proc,a](int $x)
+if ($x < 1 < 2) {
+    mes("a");
+}
+=== reject
+2:12: ERROR: Operator '<' cannot be applied to 'boolean', 'int'.
+### r-cond-09
+[proc,a](int $x)
+if (($x = 1)) {
+    mes("a");
+}
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
+### r-cond-10
+[proc,a](int $x)
+if ((($x = 1) & ($x = 2))) {
+    mes("a");
+}
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,8:3] :: 33:0 | 0:1 | 8:1 | 6:7 | 33:0 | 0:2 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
+### r-cond-11
+[proc,a](int $x)
+if ($x = 1 & ($x = 2 | $x = 3) = true) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-12
+[proc,a](int $x)
+if ($x) {
+    mes("a");
+}
+=== reject
+2:5: ERROR: Conditions are only allowed to be binary expressions.
+### r-cond-13
+[proc,a](int $x)
+if (($x)) {
+    mes("a");
+}
+=== reject
+2:6: ERROR: Conditions are only allowed to be binary expressions.
+### r-cond-14
+[proc,a](int $x)
+if (true) {
+    mes("a");
+}
+=== reject
+2:5: ERROR: Conditions are only allowed to be binary expressions.
+### r-cond-15
+[proc,a](int $x)
+if ($x = 1 | true) {
+    mes("a");
+}
+=== reject
+2:14: ERROR: Conditions are only allowed to be binary expressions.
+### r-cond-16
+[proc,a](int $x)
+if (!$x) {
+    mes("a");
+}
+=== reject
+2:5: SYNTAX_ERROR: extraneous input '!' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cond-17
+[proc,a](int $x)
+if ($x = (1)) {
+    mes("a");
+}
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
+### r-cond-18
+[proc,a](int $x)
+if ((($x)) = ((1))) {
+    mes("a");
+}
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
+### r-cond-19
+[proc,a](int $x)
+if ($x < 1 = false & $x > 2) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-20
+[proc,a](int $x)
+if (calc($x) = 1 = ($x = 2)) {
+    mes("a");
+}
+=== throw
+java.lang.UnsupportedOperationException: not implemented: ConditionExpression
+### r-cond-21
+[proc,a](int $x)
+if ("a" = ("b" = "c")) {
+    mes("a");
+}
+=== reject
+2:16: ERROR: Operator '=' cannot be applied to 'string', 'string'.
+### r-cond-22
+[proc,a](int $x)
+if ($x = ($x = ($x = 1))) {
+    mes("a");
+}
+=== reject
+2:14: ERROR: Operator '=' cannot be applied to 'int', 'boolean'.
+### r-cond-23
+[proc,a](int $x)
+if (($x = 1) < 2) {
+    mes("a");
+}
+=== reject
+2:14: ERROR: Operator '<' cannot be applied to 'boolean', 'int'.
+### r-cond-24
+[proc,a](int $x)
+if (true & false) {
+    mes("a");
+}
+=== reject
+2:5: ERROR: Conditions are only allowed to be binary expressions.

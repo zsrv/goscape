@@ -207,6 +207,13 @@ func (g *CodeGenerator) Visit(n ast.Node) {
 		g.visitJumpCall(v)
 	case *ast.ClientScriptExpression:
 		g.visitClientScript(v)
+	case *ast.ConditionExpression:
+		// A comparison where a value is generated — an operand of another
+		// comparison, `($x = 1) = ($y = 2)`; a condition itself goes through
+		// generateCondition. The jar's code generator has no visit for it and
+		// its AstVisitor's default throws (RUN: testdata/vectors245.2 r-cond-*).
+		// goscape generated nothing for the operand and wrote the script.
+		panic("java.lang.UnsupportedOperationException: not implemented: ConditionExpression")
 	case nil:
 		return
 	default:
