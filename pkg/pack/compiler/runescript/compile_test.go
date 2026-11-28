@@ -653,3 +653,28 @@ func TestCompile_CharactersOutsideASCII(t *testing.T) {
 		t.Errorf("'😀': err %v, want the reference's throw", err)
 	}
 }
+
+// TestCompile_InvalidStringEscape: a backslash in a string that begins none
+// of `\\`, `\"`, `\<` is the first syntax error, at the backslash. The
+// positions are those of the bundled runescript 0.9.4, RUN on the same
+// sources (fixture vectors n-str-00, n-str-08, n-str-17, n-str-18,
+// n-str-bsnl; the last source, which ends in the backslash, was run by
+// hand); the wording is the parser generator's and is not held. goscape
+// compiled the first, reported the line end before the backslash in the next
+// three, and did not return from the last two.
+func TestCompile_InvalidStringEscape(t *testing.T) {
+	commands := []string{"[command,mes](string $text)"}
+	for _, tc := range []struct{ src, want string }{
+		{"[proc,t](int $i)\nmes(\"a\\'b\");\n", "2:7: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"a\\);\n", "2:7: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"a\\b<\");\n", "2:7: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"\\);\n", "2:6: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"a\\\nb\");\n", "2:7: SYNTAX_ERROR: "},
+		{"[proc,t](int $i)\nmes(\"a\\", "2:7: SYNTAX_ERROR: "},
+	} {
+		diags, err := compileOneSource(t, tc.src, commands, nil)
+		if err == nil || len(diags) == 0 || !strings.HasPrefix(diags[0], tc.want) {
+			t.Errorf("%q:\n  err %v\n  diagnostics %q\n  want the first to begin %q", tc.src, err, diags, tc.want)
+		}
+	}
+}

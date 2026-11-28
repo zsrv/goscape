@@ -1,5 +1,7 @@
 package lexer
 
+import "unicode/utf8"
+
 // nextString is the modeString dispatch. Per spec §5.6 and
 // RuneScriptLexer.g4:80-87.
 //
@@ -96,23 +98,34 @@ func (lx *Lexer) consumeStringText() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
 
-	// Branch A: leading char is an escape — emit exactly the 2-char
-	// escape sequence as its own token (NAI-221 split).
-	if lx.input[lx.pos] == '\\' && lx.pos+1 < len(lx.input) {
-		next := lx.input[lx.pos+1]
-		if next != '\r' && next != '\n' {
-			// Consume the escape sequence verbatim (both chars) whether
-			// recognised or not. Unrecognised escapes are flagged later
-			// in unescapeStringPart so the full STRING_TEXT token reaches
-			// the parser for a better error message.
-			lx.advance(2)
-			stop := lx.pos - 1
-			endLn, endCol := lx.lineColAt(stop)
-			return lx.makeToken(STRING_TEXT, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
+	// Branch A: leading char is a backslash. A StringEscapeSequence (`\\`,
+	// `\"`, `\<`) is its own 2-char token (NAI-221 split).
+	if isStringEscapeAt(lx.input, lx.pos) {
+		lx.advance(2)
+		stop := lx.pos - 1
+		endLn, endCol := lx.lineColAt(stop)
+		return lx.makeToken(STRING_TEXT, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
+	}
+	// Any other backslash matches no rule of the String mode. ANTLR reports
+	// it where it stands ("token recognition error at: '\b'"), drops it and
+	// the character after it, and lexes on inside the string. RUN against
+	// the bundled runescript 0.9.4: `mes("a\'b");` is that error at the
+	// backslash (2:7) — `\'` is an escape of a char literal, not of a
+	// string — and so are `mes("a\);` and `mes("a\b<");`, whose line end
+	// comes second. goscape took any `\x` as a token and left it to the
+	// parser, which accepted `\'` and, where the string was also left open,
+	// never came to report the escape.
+	if lx.input[lx.pos] == '\\' {
+		lx.reportError(lx.line, lx.col+1, "invalid escape in string: unsupported escape sequence: "+lx.input[lx.pos:min(lx.pos+2, len(lx.input))])
+		lx.advance(1)
+		if lx.pos < len(lx.input) {
+			_, size := utf8.DecodeRuneInString(lx.input[lx.pos:])
+			lx.advance(size)
 		}
-		// Escape followed by newline — fall through into the
-		// non-escape loop so the newline arm reports an unterminated
-		// string error.
+		if lx.pos >= len(lx.input) {
+			return lx.makeToken(EOF, lx.pos, lx.pos-1, "", lx.line, lx.col+1, lx.line, lx.col+1)
+		}
+		return lx.NextToken()
 	}
 
 	// Branch B: run of non-special chars. Stops at the next escape
@@ -241,4 +254,18 @@ func matchTag(input string, pos int) int {
 		}
 	}
 	return 0
+}
+
+// isStringEscapeAt reports whether input[pos:] begins a StringEscapeSequence
+// of the grammar (RuneScriptLexer.g4:89-91): a backslash and then a
+// backslash, a double quote or `<`.
+func isStringEscapeAt(input string, pos int) bool {
+	if pos+1 >= len(input) || input[pos] != '\\' {
+		return false
+	}
+	switch input[pos+1] {
+	case '\\', '"', '<':
+		return true
+	}
+	return false
 }
