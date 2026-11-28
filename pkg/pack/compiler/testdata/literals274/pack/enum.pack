@@ -1,2 +1,7 @@
 0=cocktail_guide_title
+4=cook_book_title
+5=cook_book_model
+6=cook_book_text_left
+7=cook_book_text_right
+54=sextant_seq_enum
 62=stats

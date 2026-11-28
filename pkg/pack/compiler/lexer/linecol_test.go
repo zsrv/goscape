@@ -14,12 +14,6 @@ func lineColFromStart(input string, at int) (line, col int) {
 	line = 1
 	for i := 0; i <= at && i < len(input); i++ {
 		switch c := input[i]; c {
-		case '\r':
-			line++
-			col = 0
-			if i+1 < len(input) && input[i+1] == '\n' {
-				i++
-			}
 		case '\n':
 			line++
 			col = 0

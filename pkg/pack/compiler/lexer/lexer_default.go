@@ -560,15 +560,10 @@ func (lx *Lexer) consumeWhitespace() Token {
 }
 
 // consumeLineComment consumes // ... (\n | EOF) and emits one
-// LINE_COMMENT token on the hidden channel. The trailing line terminator
-// is INCLUDED in Text per .g4 rule `'//' .*? ('\n' | EOF)`.
-//
-// Breaks on either '\n' or '\r' to match advance()'s treatment of both
-// as line terminators. Without the '\r' check, advance(1) over '\r' in a
-// CRLF pair silently consumes the trailing '\n' too, so the loop's
-// `c == '\n'` check never fires and the comment swallows the rest of the
-// file up to the next bare LF. Regression: Content/scripts/drop tables/
-// scripts/man.rs2 (CRLF header line) silently dropped 5 scripts.
+// LINE_COMMENT token on the hidden channel. The trailing line feed is
+// INCLUDED in Text per .g4 rule `'//' .*? ('\n' | EOF)`. A carriage return
+// does not end the comment: one that is not followed by a line feed leaves
+// the rest of its line inside it, as in the reference.
 func (lx *Lexer) consumeLineComment() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
@@ -578,7 +573,7 @@ func (lx *Lexer) consumeLineComment() Token {
 	for lx.pos < len(lx.input) {
 		c := lx.input[lx.pos]
 		lx.advance(1)
-		if c == '\n' || c == '\r' {
+		if c == '\n' {
 			break
 		}
 	}
@@ -624,11 +619,15 @@ func (lx *Lexer) consumeBlockComment() Token {
 	return t
 }
 
-// advance consumes n bytes from input, updating pos/line/col. Handles
-// \n (line++ / col=0), \r\n (treated as one line ending), bare \r
-// (line++ / col=0). Every other character advances col by 1 whatever its
-// width: a tab is one column, and so is a character of several UTF-8 bytes
-// — the reference's lexer reads code points, so its columns count them
+// advance consumes n bytes from input, updating pos/line/col. A line feed
+// starts a line (line++ / col=0) and nothing else does: the reference's
+// ANTLR lexer counts lines on '\n' alone, so a carriage return — before a
+// line feed or on its own — is one more column of the line it is on (RUN:
+// "[proc,t]\rdef_int $x = \"a\";" reports at 1:23; goscape used to start a
+// line at a bare '\r' and said 2:14). Every other character advances col by
+// 1 whatever its width: a tab is one column, and so is a character of
+// several UTF-8 bytes — the reference's lexer reads code points, so its
+// columns count them
 // (RUN against the bundled runescript 0.9.7: in `mes("é");foo(1);` and in
 // `mes("😀");foo(1);` the unknown `foo` is reported at column 10). The
 // bytes that continue a character (10xxxxxx) therefore add nothing; col
@@ -637,14 +636,6 @@ func (lx *Lexer) advance(n int) {
 	for i := 0; i < n && lx.pos < len(lx.input); i++ {
 		c := lx.input[lx.pos]
 		switch {
-		case c == '\r':
-			lx.line++
-			lx.col = 0
-			lx.pos++
-			// Skip \n in \r\n pairs WITHOUT a second line increment.
-			if lx.pos < len(lx.input) && lx.input[lx.pos] == '\n' {
-				lx.pos++
-			}
 		case c == '\n':
 			lx.line++
 			lx.col = 0
@@ -684,13 +675,6 @@ func (lx *Lexer) lineColAt(at int) (line, col int) {
 	for ; i <= at && i < len(lx.input); i++ {
 		c := lx.input[i]
 		switch c {
-		case '\r':
-			line++
-			col = 0
-			// Skip \n in \r\n
-			if i+1 < len(lx.input) && lx.input[i+1] == '\n' {
-				i++
-			}
 		case '\n':
 			line++
 			col = 0

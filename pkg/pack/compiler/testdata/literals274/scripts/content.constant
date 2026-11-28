@@ -1,8 +1,14 @@
 // the reference content's constants the fixture's sources name
 ^not_talked_to_shantay = 0
+^right = 1
 ^true = 1
 ^false = 0
+^trail_sextant_frame_max = 14
 ^attack = 1
 ^ranged = 3
 ^magic = 4
+^defence = 5
 ^hitpoints = 6
+^thieving = 10
+^crafting = 11
+^smithing = 14

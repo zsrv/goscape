@@ -57318,3 +57318,253 @@ foo*;
 return($x);
 === reject
 2:4: SYNTAX_ERROR: extraneous input '*' expecting ';' []
+### r-cr-00
+[proc,t]def_int $x = "a";
+=== reject
+1:23: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-cr-01
+[proc,t]
+def_int $x = "a";
+foo(1);
+=== reject
+2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-02
+[proc,t]
+// a commentmes("a");
+foo(1);
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-03
+[proc,t]
+mes("ab");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '' []
+### r-cr-04
+[proc,t]
+def_char $c = '';
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''' []
+2:17: SYNTAX_ERROR: token recognition error at: '';
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-cr-05
+[proc,t]foo(1);foo(2);
+=== reject
+1:12: ERROR: 'foo' cannot be resolved to a command.
+1:20: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-06
+[proc,t]
+/* a comment */ foo(1);
+=== reject
+2:18: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-07
+[proc,t]
+mes("a");[proc,u]
+foo(1);
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-08
+[proc,t]
+// a comment
+foo(1);
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-09
+[proc,t]
+mes("<tostring(1)>");
+foo(1);
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-10
+[proc,t]
+	foo(1);	foo(2);
+=== reject
+2:2: ERROR: 'foo' cannot be resolved to a command.
+2:11: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-11
+[proc,t]
+// a commentfoo(1);
+mes("a");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:3] :: 3:"a" | 2063:0 | 21:0
+### w1-00104
+[walktrigger,walktrigger_1]{    switch_stat (db_getfield(db_findbyindex(63), skill_guides:base, lc_width(castlewars_zamorak_quit))) {
+        case stat18 :
+            def_npc_mode $v2 = applayer1;
+        case smithing, crafting, defence :
+    }
+    return;
+    longqueue*(nosuch_queue, %itkeepgatelock, calc(119 | adamant_longsword))();
+}
+%regicide_bits = 68;
+switch_category (lc_category(sarimshipplank_on)) {
+    case macro_maze_wall_door, rc_altar :
+    case tut_mining_exit :
+    case banana_tree :
+        def_midi $v3 = upass;
+        switch_stat (magic) {
+            case default :
+                $v3 = null;
+            case thieving :
+                .if_openchat(stats:com_91);
+        }
+}
+return;
+
+[aplocu,roots_1]
+def_loc $v4 = loc_type();
+def_string $v5 = "é";
+def_component $v6 = trail_map03:com_26;
+=== reject tree
+7:16: ERROR: 'nosuch_queue' could not be resolved to a symbol.
+7:56: ERROR: Operator '|' cannot be applied to 'int', 'namedobj'.
+### m1-00326
+[label,label_1](struct $p2, npc_uid $p3)def_dbrow $v4 = musicregion_37_49;@label_1(uncut_opal, $p3);
+
+[if_buttond,boardgames_runelink:com_56]
+def_idkit $v5 = woman_head_demon;
+npc_findexact(%npc_start_coord, npc_type());
+def_stat $v6 = ranged;
+obj_del();
+%com_magicattack = db_find_with_count(consume_messages_table:restore_message1, "<"a/bok.">");
+if ((true & null = null)) {
+    switch_int (186) {
+        case 60, 0b10101 :
+        case 38, 124 :
+    }
+    .uid;
+    if ((24 <= calc(94))) {
+        $$v6 = %skill_guide_skill;
+        def_obj $v7 = %open_book;
+    } else {
+        $v5 = man_arms_demon;
+    }
+}
+if_setnpchead(inter_181:com_89, npc_type());
+=== reject
+16:10: SYNTAX_ERROR: no viable alternative at input '$$' []
+### d1-00836
+[if_button,trail_sextant:com_5]if(~get_sextant_frame >= ^trail_sextant_frame_max) { // can't adjust position anymore
+    return;
+}
+%temp = setbit_range_toint(%temp, calc(~get_sextant_horizon + 7), 0, 7);
+%temp = setbit_range_toint(%temp, calc(~get_sextant_sun - 2), 8, 15);
+%temp = setbit_range_toint(%temp, calc(~get_sextant_frame + 1), 16, 23);
+%temp = setbit_range_toint(%temp, calc(~get_sextant_needle + 1), 24, 31);
+if_setanim(trail_sextant:com_9, enum(int, seq, sextant_seq_enum, ~get_sextant_frame));
+if_setanim(trail_sextant:com_11, enum(int, seq, sextant_seq_enum, ~get_sextant_frame));
+if_setanim(trail_sextant:com_10, enum(int, seq, sextant_seq_enum, ~get_sextant_needle));
+if_setposition(trail_sextant:com_1, 0, ~unpack_negative_8bit(~get_sextant_horizon));
+if_setposition(trail_sextant:com_2, 0,  ~unpack_negative_8bit(~get_sextant_sun));
+
+[proc,unpack_negative_8bit](int $val)(int)
+return (calc($val - 128));
+
+// the sextant's needle value can go 2 "over" trail_sextant_arm58, it will still default to trail_sextant_arm58 in these cases, meaning if you move the needle twice
+// to the right after trail_sextant_arm58, you will need to move it 3 times back for trail_sextant_arm57, this is the behaviour in OSRS
+
+[proc,get_sextant_horizon]()(int)
+return (getbit_range(%temp, 0, 7));
+
+[proc,get_sextant_sun]()(int)
+return (getbit_range(%temp, 8, 15));
+
+[proc,get_sextant_frame]()(p_preventlogout)
+return (getbit_range(%temp, 16, 23));
+
+[proc,get_sextant_needle]()(int)
+return (getbit_range(%temp, 24, 31));
+
+=== reject tree
+26:28: ERROR: 'p_preventlogout' is not a valid type.
+### h1-01351
+[if_button,blurberry_cocktail_guide2:premade_worm_crunchies]@flip_page_cook_book(5);[label,open_cook_book_index]
+%book_page = 0;
+%open_book = giannes_cook_book;
+if_sethide(blurberry_cocktail_guide2:gnome_food_index_layer, false);
+if_sethide(blurberry_cocktail_guide2:cocktail_index_layer, true);
+if_settext(blurberry_cocktail_guide2:book_title, "Gianne's cook book");
+if_openmain(blurberry_cocktail_guide2);
+
+[label,flip_page_cook_book](int $page_number)
+%book_page = $page_number;
+if ($page_number = 0 | $page_number > enum_getoutputcount(cook_book_title)) {
+    @open_cook_book_index;
+}
+if ($page_number = enum_getoutputcount(cook_book_title)) {
+    if_sethide(giannes_cook_book:rightarrow_layer, true);
+} else {
+    if_sethide(giannes_cook_book:rightarrow_layer, false);
+}
+
+if_settext(giannes_cook_book:title, enum(int, string, cook_book_title, $page_number));
+if_sethide(giannes_cook_book:cook_obj, false);
+if_setobject(giannes_cook_book:cook_obj, enum(int, namedobj, cook_book_model, $page_number), 300);
+if_settext(giannes_cook_book:text_left, enum(int, string, cook_book_text_left, $page_number));
+if_settext(giannes_cook_book:text_right, enum(int, string, cook_book_text_right, $page_number));
+if_openmain(giannes_cook_book);
+
+[proc,book](string $title, string $string)
+split_init($string, 175, 22, q8_full);
+def_int $page = 0;
+def_int $pagetotal = split_pagecount;
+while ($page < $pagetotal) {
+    ~book_page($title, $page);
+    $page = calc($page + 1);
+}
+
+[proc,book_page](string $title, int $page)
+if_settext(book:page_left_text_1, split_get($page, 0));
+if_sethide(book:page_left_index_1, true);
+if_settext(book:page_left_text_2, split_get($page, 1));
+if_sethide(book:page_left_index_2, true);
+if_settext(book:page_left_text_3, split_get($page, 2));
+if_sethide(book:page_left_index_3, true);
+if_settext(book:page_left_text_4, split_get($page, 3));
+if_sethide(book:page_left_index_4, true);
+if_settext(book:page_left_text_5, split_get($page, 4));
+if_sethide(book:page_left_index_5, true);
+if_settext(book:page_left_text_6, split_get($page, 5));
+if_sethide(book:page_left_index_6, true);
+if_settext(book:page_left_text_7, split_get($page, 6));
+if_sethide(book:page_left_index_7, true);
+if_settext(book:page_left_text_8, split_get($page, 7));
+if_sethide(book:page_left_index_8, true);
+if_settext(book:page_left_text_9, split_get($page, 8));
+if_sethide(book:page_left_index_9, true);
+if_settext(book:page_left_text_10, split_get($page, 9));
+if_sethide(book:page_left_index_10, true);
+if_settext(book:page_left_text_11, split_get($page, 10));
+if_sethide(book:page_left_index_11, true);
+if_settext(book:page_right_text_1, split_get($page, 11));
+if_sethide(book:page_right_index_1, true);
+if_settext(book:page_right_text_2, split_get($page, 12));
+if_sethide(book:page_right_index_2, true);
+if_settext(book:page_right_text_3, split_get($page, 13));
+if_sethide(book:page_right_index_3, true);
+if_sett^ext(book:page_right_text_4, split_get($page, 14));
+if_sethide(book:page_right_index_4, true);
+if_settext(book:page_right_text_5, split_get($page, 15));
+if_sethide(book:page_right_index_5, true);
+if_settext(book:page_right_text_6, split_get($page, 16));
+if_sethide(book:page_right_index_6, true);
+if_settext(book:page_right_text_7, split_get($page, 17));
+if_sethide(book:page_right_index_7, true);
+if_settext(book:page_right_text_8, split_get($page, 18));
+if_sethide(book:page_right_index_8, true);
+if_settext(book:page_right_text_9, split_get($page, 19));
+if_sethide(book:page_right_index_9, true);
+if_settext(book:page_right_text_10, split_get($page, 20));
+if_sethide(book:page_right_index_10, true);
+if_settext(book:page_right_text_11, split_get($page, 21));
+if_sethide(book:page_right_index_11, true);
+if_settext(book:book_title, $title);
+if_openmain(book);
+
+// its written this way to perserve order that osrs sends them
+
+=== reject
+65:8: SYNTAX_ERROR: missing ';' at '^' []
+65:12: SYNTAX_ERROR: missing ';' at '(' []
+65:35: SYNTAX_ERROR: mismatched input ',' expecting ')' []
+65:57: SYNTAX_ERROR: extraneous input ')' expecting ';' []
