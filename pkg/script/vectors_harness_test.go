@@ -1097,6 +1097,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 
 	used := map[string]int{}
 	fails := 0
+	var ptrChecks vecPtrChecks
+	defer func() {
+		t.Logf("compiler pointer table: %d refusals by the run-time guard alone, each with less bound than the compiler requires; %d successful calls of a pointer-setting command",
+			ptrChecks.refusals, ptrChecks.sets)
+	}()
 	for i := range file.rows {
 		row := &file.rows[i]
 		op, ok := ScriptOpcodeMap[row.op]
@@ -1176,6 +1181,7 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		}()
 		fx.rec.off = true
 		after := fx.snapshot()
+		vecCheckCompilerPointers(fx, op, outcome, fx.s.Pointers, &ptrChecks)
 
 		ints := make([]string, 0, fx.s.ISP)
 		for _, v := range fx.s.IntStack[:fx.s.ISP] {
@@ -1221,5 +1227,97 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 	}
 	if !maps.Equal(used, opts.want) && fails == 0 {
 		t.Errorf("deliberate differences used: %v, want %v", used, opts.want)
+	}
+}
+
+// vecPtrChecks counts what vecCheckCompilerPointers looked at.
+type vecPtrChecks struct{ refusals, sets int }
+
+// vecSetupFacts are the compiler's pointers a row's set-up letters stand for.
+var vecSetupFacts = map[rune]string{
+	'p': "active_player", 'P': "p_active_player", 'q': "active_player2", 'Q': "p_active_player2",
+	'n': "active_npc", 'm': "active_npc2", 'l': "active_loc", 'k': "active_loc2", 'o': "active_obj", 'j': "active_obj2",
+}
+
+var vecPtrTables *ptrTables
+
+// vecCheckCompilerPointers holds every replayed call against the compiler's
+// table (ScriptOpcodePointers.ts, testdata/ts274_command_pointers.json), to
+// settle whether the run-time guard of DEVIATION SYNC289-D5 can refuse a
+// compiled script. The guard is three tests Engine-TS does not make:
+//
+//  1. requireActivePlayer / requireActivePlayer2 want the pointer BIT as well
+//     as the bound player. TS's getter throws on a null player and knows no
+//     bit, so the test is the reference's as long as a bound player always
+//     has its bit: checked here after every call. (The npc, loc and obj
+//     commands test the bound entity only, as the reference's getters do.)
+//  2. requireProtectedActivePlayer wants protected access. A call that only
+//     goscape refuses for it — the reference handler, RUN, did something
+//     else — must have LESS bound than the compiler requires of the command,
+//     so that no compiled script makes it; and a command the table says
+//     grants protected access must, when it answers true, leave it granted.
+//  3. DB_FINDNEXT / DB_FIND_REFINE want find_db: the same two checks.
+//
+// A dot command the table has no *2 entry for is no command to the compiler
+// (LoadSpecialSymbols registers ".name" only then): no compiled script
+// contains it, and its rows are skipped.
+func vecCheckCompilerPointers(fx *vecFixture, op Opcode, outcome string, after Pointer, n *vecPtrChecks) {
+	t, row, s := fx.t, fx.row, fx.s
+	if s.Self != nil && after&PtrActivePlayer == 0 {
+		t.Errorf("%s: active_player is bound and its pointer is not set", row)
+	}
+	if s.Self2 != nil && after&PtrActivePlayer2 == 0 {
+		t.Errorf("%s: active_player2 is bound and its pointer is not set", row)
+	}
+	if vecPtrTables == nil {
+		vecPtrTables = loadPtrTables(t)
+	}
+	onlyGoscape := func(class string) bool {
+		return strings.HasPrefix(outcome, class) && !strings.HasPrefix(row.outcome, class)
+	}
+	cmd, ok := vecPtrTables.commands[op]
+	if !ok {
+		if onlyGoscape("throw:protect") && op >= 100 {
+			t.Errorf("%s: only goscape refuses it for protected access, and the compiler requires no pointer of it", row)
+		}
+		return
+	}
+	c := cmd[0]
+	if row.operand == 1 {
+		if c = cmd[1]; c == nil {
+			return
+		}
+	}
+	var bound ptrFacts
+	for _, letter := range row.setup {
+		bound |= ptrFact(vecSetupFacts[letter])
+	}
+	if onlyGoscape("throw:protect") || onlyGoscape("throw:player") {
+		n.refusals++
+		if need := c.require & (1<<10 - 1); bound&need == need {
+			t.Errorf("%s: only goscape refuses it (%s; TS: %s) although everything the compiler requires (%s) is bound", row, outcome, row.outcome, c.require)
+		}
+	}
+	if strings.Contains(outcome, "find_db") && !strings.Contains(row.raw, "find_db") {
+		n.refusals++
+		if c.require&ptrFact("find_db") == 0 {
+			t.Errorf("%s: only goscape refuses it for find_db, which the compiler does not require of it", row)
+		}
+	}
+	if outcome != "ok" || c.set == 0 {
+		return
+	}
+	if c.conditional && (s.ISP == 0 || s.IntStack[s.ISP-1] != 1) {
+		return
+	}
+	n.sets++
+	for name, bits := range map[string]Pointer{
+		"p_active_player":  PtrProtectedActivePlayer | PtrGuardProtected,
+		"p_active_player2": PtrProtectedActivePlayer2 | PtrGuardProtected2,
+		"find_db":          PtrFindDb,
+	} {
+		if c.set&ptrFact(name) != 0 && after&bits == 0 {
+			t.Errorf("%s: succeeded and left %s unset, which the compiler takes to be set after it", row, name)
+		}
 	}
 }
