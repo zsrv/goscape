@@ -535,12 +535,9 @@ func (lx *Lexer) consumeWhitespace() Token {
 // LINE_COMMENT token on the hidden channel. The trailing line terminator
 // is INCLUDED in Text per .g4 rule `'//' .*? ('\n' | EOF)`.
 //
-// Breaks on either '\n' or '\r' to match advance()'s treatment of both
-// as line terminators. Without the '\r' check, advance(1) over '\r' in a
-// CRLF pair silently consumes the trailing '\n' too, so the loop's
-// `c == '\n'` check never fires and the comment swallows the rest of the
-// file up to the next bare LF. Regression: Content/scripts/drop tables/
-// scripts/man.rs2 (CRLF header line) silently dropped 5 scripts.
+// Only '\n' ends the comment, as in the jar's lexer: a carriage return on
+// its own is one more character of it (RUN: testdata vectors r-cr-*). In a
+// CRLF pair the '\r' is inside the comment and the '\n' ends it.
 func (lx *Lexer) consumeLineComment() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
@@ -550,7 +547,7 @@ func (lx *Lexer) consumeLineComment() Token {
 	for lx.pos < len(lx.input) {
 		c := lx.input[lx.pos]
 		lx.advance(1)
-		if c == '\n' || c == '\r' {
+		if c == '\n' {
 			break
 		}
 	}
@@ -596,9 +593,13 @@ func (lx *Lexer) consumeBlockComment() Token {
 	return t
 }
 
-// advance consumes n bytes from input, updating pos/line/col. Handles
-// \n (line++ / col=0), \r\n (treated as one line ending), bare \r
-// (line++ / col=0). Every other character advances col by 1 whatever its
+// advance consumes n bytes from input, updating pos/line/col. Only '\n'
+// ends a line (line++ / col=0), as in the jar's ANTLR lexer, whose
+// LexerATNSimulator.consume counts a line at '\n' and a column at anything
+// else: a carriage return is one column, alone or before a '\n' (RUN:
+// testdata vectors r-cr-*; a lone '\r' between two statements leaves the
+// second on the first one's line, in a diagnostic and in the script's line
+// table). Every other character advances col by 1 whatever its
 // width: a tab is one column, and so is a character of several UTF-8 bytes.
 // The jar this pin runs lexes an ANTLR CodePointCharStream, so its columns
 // count code points — RUN (testdata/vectors245.2 n-str-col1, n-str-col2,
@@ -611,14 +612,6 @@ func (lx *Lexer) advance(n int) {
 	for i := 0; i < n && lx.pos < len(lx.input); i++ {
 		c := lx.input[lx.pos]
 		switch {
-		case c == '\r':
-			lx.line++
-			lx.col = 0
-			lx.pos++
-			// Skip \n in \r\n pairs WITHOUT a second line increment.
-			if lx.pos < len(lx.input) && lx.input[lx.pos] == '\n' {
-				lx.pos++
-			}
 		case c == '\n':
 			lx.line++
 			lx.col = 0
@@ -651,13 +644,6 @@ func (lx *Lexer) lineColAt(at int) (line, col int) {
 	for i := 0; i <= at && i < len(lx.input); i++ {
 		c := lx.input[i]
 		switch c {
-		case '\r':
-			line++
-			col = 0
-			// Skip \n in \r\n
-			if i+1 < len(lx.input) && lx.input[i+1] == '\n' {
-				i++
-			}
 		case '\n':
 			line++
 			col = 0
