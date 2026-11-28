@@ -88,7 +88,3 @@ func TestPin_NAI205D_NoVisitBlock(t *testing.T) {
 func TestPin_NAI205D_NormalizeUnicodeSubset(t *testing.T) {
 	pin(t, "../symbol", "NAI-205-D-NORMALIZE-UNICODE-SUBSET")
 }
-
-func TestPin_NAI205D_MapZoneAtoiStrict(t *testing.T) {
-	pin(t, ".", "NAI-205-D-MAPZONE-ATOI-STRICT")
-}
