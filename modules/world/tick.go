@@ -728,10 +728,32 @@ func (s *Server) resumePlayerScript(p *Player) {
 	}
 	if !p.delayed && p.activeScript != nil &&
 		p.activeScript.Execution == script.Suspended {
-		state := p.activeScript
-		state.Execution = script.Running
-		s.resumeOrFinish(state, p)
+		s.resumeSuspended(p)
 	}
+}
+
+// resumeSuspended is TS `player.executeScript(player.activeScript, true,
+// true)`, the form of every resume of a script suspended on a player
+// (World.ts:696, ResumePauseButtonHandler.ts:12, ResumePCountDialogHandler.ts:15,
+// IfButtonHandler.ts:28 @2e3bcf43). Player.runScript with protect = true
+// adds ProtectedActivePlayer to the state and sets player.protect before the
+// script goes on — WHOEVER started the script.
+//
+// goscape went on with the state's pointers as the suspension left them. For
+// a script the player had started protected that is the same thing. For one
+// an NPC had started — which holds protected access only by p_finduid, and
+// loses the pointer when it suspends (resumeOrFinishNpc's tail, TS
+// Npc.executeScript) — the script came back without protected access, and
+// its next protected command failed the pointer check that the reference,
+// having put the pointer back, passes: the witch of Witch's House says
+// "Stop! Thief!" and the player is never thrown out ("P_DELAY: script not
+// protected"). RUN on both servers: tools/serverdiff scenario `witch`.
+func (s *Server) resumeSuspended(p *Player) {
+	state := p.activeScript
+	state.Execution = script.Running
+	state.Pointers |= script.PtrProtectedActivePlayer
+	p.protect = true
+	s.resumeOrFinish(state, p)
 }
 
 // processPlayerQueue walks the player's queue, decrementing delays and
