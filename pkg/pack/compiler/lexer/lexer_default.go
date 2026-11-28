@@ -665,16 +665,23 @@ func isUTF8Continuation(c byte) bool {
 }
 
 // lineColAt returns the 1-based line and (effectively 0-based-then-
-// adjusted) column of byte offset `at`. Used to compute end-line/end-
-// column for multi-line tokens. Re-scans from input start — O(n) but
-// called once per multi-line token, fine for compile workload.
+// adjusted) column of byte offset `at`. Used to compute the end line and end
+// column of a token.
+//
+// It is asked about every token, in source order, so the scan is kept and
+// taken up where the last call left it (lcNext, lcLine, lcCol); an offset
+// before that point starts over. A scan from the start per token made lexing
+// quadratic in the file's length — four fifths of a compile of the reference
+// content's engine.rs2.
 func (lx *Lexer) lineColAt(at int) (line, col int) {
 	if at < 0 {
 		return 1, 0
 	}
-	line = 1
-	col = 0
-	for i := 0; i <= at && i < len(lx.input); i++ {
+	if lx.lcLine == 0 || at < lx.lcNext-1 {
+		lx.lcNext, lx.lcLine, lx.lcCol = 0, 1, 0
+	}
+	i, line, col := lx.lcNext, lx.lcLine, lx.lcCol
+	for ; i <= at && i < len(lx.input); i++ {
 		c := lx.input[i]
 		switch c {
 		case '\r':
@@ -693,6 +700,7 @@ func (lx *Lexer) lineColAt(at int) (line, col int) {
 			}
 		}
 	}
+	lx.lcNext, lx.lcLine, lx.lcCol = i, line, col
 	if col > 0 {
 		col--
 	}

@@ -20,6 +20,10 @@ type Lexer struct {
 
 	listeners  []ErrorListener
 	tokenIndex int // 0-based; next-emitted token's Index
+
+	// lineColAt's scan so far: the next offset to read and the line and
+	// column counted up to it. lcLine 0 means no scan yet.
+	lcNext, lcLine, lcCol int
 }
 
 // mode is the lexer-mode enum. The stack is owned by Lexer and starts
