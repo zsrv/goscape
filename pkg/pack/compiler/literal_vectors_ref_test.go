@@ -23,7 +23,7 @@ import (
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors245.2.
 //
-// vectors.txt holds 9453 one-file sources and what the compiler this pin
+// vectors.txt holds 9462 one-file sources and what the compiler this pin
 // runs made of each: the Kotlin RuneScriptCompiler.jar that Engine-TS 3c16994c
 // ships (tools/pack/PackAll.ts:51 runs `java -jar RuneScriptCompiler.jar`),
 // RUN under JDK 25, one source per run, on a neptune.toml naming as `sources`
@@ -79,6 +79,13 @@ import (
 // condition, a switch condition and key, an array index, size and element,
 // the arguments of enum, of the param, queue, timer and db commands and of
 // dump — in a label, a proc and a queue script.
+//
+// The r-* vectors come from the comparison tool, tools/compilerdiff: for every
+// class of difference its generated batches found between the jar and goscape
+// (random walks through the jar's parser grammar, typed sources, sources with
+// one token mutated, mutated reference content scripts), and for the ones
+// known before it, a few small sources that show the class — r-<class>-<n>.
+// tools/compilerdiff/README.md lists the classes.
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // for a syntax error only to the position of the first one, the wording being
@@ -230,8 +237,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 9453 {
-		t.Fatalf("vectors.txt holds %d vectors, want 9453", len(all))
+	if len(all) != 9462 {
+		t.Fatalf("vectors.txt holds %d vectors, want 9462", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.TreeOnly })
 

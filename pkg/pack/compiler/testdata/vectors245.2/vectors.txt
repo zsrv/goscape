@@ -84166,3 +84166,136 @@ return($x);
 [softtimer,t0]
 === reject
 2:30: ERROR: Unable to extract type from argument.
+### q-l-dbf-00
+[label,t](int $i)
+db_find_with_count(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:1: ERROR: 'db_find_with_count' is expected to have no arguments but has 'nothing,int'.
+### q-l-dbf-02
+[label,t](int $i)
+db_find_refine_with_count(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:1: ERROR: 'db_find_refine_with_count' is expected to have no arguments but has 'nothing,int'.
+### r-dbfc-00
+[label,t](int $i)
+db_find_with_count;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 7500:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-dbfc-01
+[label,t](int $i)
+db_find_with_count(levelup:stat, attack);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject tree
+2:1: ERROR: 'db_find_with_count' is expected to have no arguments but has 'dbcolumn<stat>,stat'.
+### r-dbfc-02
+[label,t](int $i)
+def_int $n = db_find_with_count;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:14: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.
+### r-dbfc-03
+[label,t](int $i)
+db_find_refine_with_count();
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== accept
+SCRIPT 0 [label,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 7507:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-dbfc-04
+[label,t](int $i)
+def_int $n = db_find_refine_with_count(levelup:stat, attack);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject tree
+2:14: ERROR: 'db_find_refine_with_count' is expected to have no arguments but has 'dbcolumn<stat>,stat'.
+2:14: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.
+### r-dbfc-05
+[label,t](int $i)
+if (db_find_with_count(levelup:stat, attack) > 0) {
+    mes("a");
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject tree
+2:5: ERROR: 'db_find_with_count' is expected to have no arguments but has 'dbcolumn<stat>,stat'.
+2:46: ERROR: Operator '>' cannot be applied to 'unit', 'int'.
+### r-dbfc-06
+[label,t](int $i)
+db_find_refine_with_count(nosuch:column, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[label,l]
+=== reject
+2:27: ERROR: 'nosuch:column' could not be resolved to a symbol.
+2:1: ERROR: 'db_find_refine_with_count' is expected to have no arguments but has 'error,int'.

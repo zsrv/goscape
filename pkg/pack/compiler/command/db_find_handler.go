@@ -2,8 +2,8 @@
 package command
 
 // DbFindCommandHandler handles dynamic type-checking and code generation for
-// the `db_find` and `db_find_with_count` commands. Mirrors TS
-// DbFindCommandHandler.ts.
+// the `db_find` and `db_find_refine` commands. Mirrors the pinned jar's
+// DbFindCommandHandler.
 //
 // The handler:
 //  1. Checks arg 0 as a dbcolumn<any> type (the column to search in).
@@ -24,7 +24,7 @@ import (
 )
 
 // DbFindCommandHandler implements DynamicCommandHandler for `db_find` and
-// `db_find_with_count`.
+// `db_find_refine`.
 type DbFindCommandHandler struct {
 	// withCount determines whether the expression returns an int (true) or unit.
 	// Mirrors TS DbFindCommandHandler.withCount.
@@ -32,7 +32,7 @@ type DbFindCommandHandler struct {
 }
 
 // NewDbFindCommandHandler constructs a DbFindCommandHandler.
-// withCount=true for db_find_with_count, false for db_find.
+// The pinned jar constructs it with withCount=true for both commands.
 func NewDbFindCommandHandler(withCount bool) *DbFindCommandHandler {
 	return &DbFindCommandHandler{withCount: withCount}
 }

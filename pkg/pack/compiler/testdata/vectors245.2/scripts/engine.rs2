@@ -52,9 +52,11 @@
 [command,add](int $n1, int $n2)(int)
 [command,max](int $a, int $b)(int)
 [command,min](int $a, int $b)(int)
+[command,db_find_with_count]
 [command,db_findnext]()(dbrow)
 [command,db_getfield]
 [command,db_getfieldcount](dbrow $dbrow0, dbcolumn $dbcolumn1)(int)
+[command,db_find_refine_with_count]
 [command,db_find]
 [command,db_find_refine]
 [command,error](string $text)

@@ -82,9 +82,11 @@ var valueProbeCommands = map[int]string{
 	4505: "[command,tostring](int $int0)(string)",
 	4600: "[command,add](int $n1, int $n2)(int)",
 	4602: "[command,multiply](int $n1, int $n2)(int)",
+	7500: "[command,db_find_with_count]",
 	7501: "[command,db_findnext]()(dbrow)",
 	7502: "[command,db_getfield]",
 	7508: "[command,db_find]",
+	7507: "[command,db_find_refine_with_count]",
 	7509: "[command,db_find_refine]",
 }
 
@@ -340,5 +342,22 @@ func TestProbe_DbColumnThatIsNoColumn(t *testing.T) {
 		{label, `mes(db_getfield(db_findnext, @l, 0));`, []string{`2:30: ERROR: Unable to extract type from argument.`}, ``},                                                                                // l-db3-04
 		{label, `def_int $x = db_getfield(db_findnext, $nosuch, 0);`, []string{`2:39: ERROR: '$nosuch' cannot be resolved to a local variable.`, `2:39: ERROR: Unable to extract type from argument.`}, ``}, // l-db3-02
 		{label, `def_int $x = db_getfield(db_findnext, mes("a"), 0);`, []string{`2:14: ERROR: Type mismatch: 'dbrow,unit,int' was given but 'dbrow,dbcolumn<any>,int' was expected.`}, ``},                  // l-db3-01
+	})
+}
+
+// TestProbe_DbFindWithCountHasNoHandler: the jar types three db commands by a
+// handler — db_find, db_find_refine, db_getfield. db_find_with_count and
+// db_find_refine_with_count have none: they are the plain commands engine.rs2
+// declares, without parameters and without a value, so an argument is one too
+// many and the call is a `unit`. goscape had registered the db_find handler
+// for both and compiled `db_find_with_count(column, value)` to a command that
+// returns the row count (the vectors q-l-dbf-00, -02 and r-dbfc-00 … -06).
+func TestProbe_DbFindWithCountHasNoHandler(t *testing.T) {
+	checkValueProbes(t, []valueProbe{
+		{label, `db_find_with_count(@l, 1);`, []string{`2:1: ERROR: 'db_find_with_count' is expected to have no arguments but has 'nothing,int'.`}, ``},               // q-l-dbf-00
+		{label, `db_find_refine_with_count(@l, 1);`, []string{`2:1: ERROR: 'db_find_refine_with_count' is expected to have no arguments but has 'nothing,int'.`}, ``}, // q-l-dbf-02
+		{label, `db_find_with_count;`, nil, `7500:0 | 21:0`},                                                                                // r-dbfc-00
+		{label, `db_find_refine_with_count();`, nil, `7507:0 | 21:0`},                                                                       // r-dbfc-03
+		{label, `def_int $n = db_find_with_count;`, []string{`2:14: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.`}, ``}, // r-dbfc-02
 	})
 }

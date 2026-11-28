@@ -90,21 +90,22 @@ func RegisterAllDynCommands(
 		register("struct_param", NewParamCommandHandler(typ.ScriptVarStruct))
 	}
 
-	// db_find / db_find_refine / db_find_with_count / db_find_refine_with_count /
-	// db_getfield. Mirrors RuneScriptKt-26 ClientScriptCompiler.kt L88-89.
+	// db_find / db_find_refine / db_getfield — the three the pinned jar's
+	// ServerScriptCompiler.setup registers (READ: javap of the jar, the only
+	// DbFindCommandHandler constructions are under "db_find" and
+	// "db_find_refine", both with withCount=true). They return int; as an
+	// expression statement the code generator discards it (POP_INT_DISCARD).
 	//
-	// RuneScriptKt-26 uses withCount=true for BOTH db_find and db_find_refine
-	// (DbFindCommandHandler(true)), making them return PrimitiveInt. When used
-	// as expression-statements the codegen emits Discard(BaseVarInteger) →
-	// POP_INT_DISCARD. The old TS lineage used withCount=false (MetaUnit return,
-	// no Discard), producing -3 bytes per occurrence vs the reference (B6 Class-2).
+	// `db_find_with_count` and `db_find_refine_with_count` have NO handler in
+	// the jar: engine.rs2 declares both without parameters, so they are plain
+	// commands and any argument is "'db_find_with_count' is expected to have
+	// no arguments but has '…'." (RUN: testdata vectors q-l-dbf-00, -02 and
+	// r-dbfc-*). No reference content script calls either.
 	//
 	// Gated on features.DisableDBTables per TS L129-155.
 	if !features.DisableDBTables {
 		register("db_find", NewDbFindCommandHandler(true))
 		register("db_find_refine", NewDbFindCommandHandler(true))
-		register("db_find_with_count", NewDbFindCommandHandler(true))
-		register("db_find_refine_with_count", NewDbFindCommandHandler(true))
 		register("db_getfield", &DbGetFieldCommandHandler{})
 	}
 
