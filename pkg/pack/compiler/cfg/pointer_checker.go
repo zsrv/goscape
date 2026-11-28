@@ -2,8 +2,6 @@
 package cfg
 
 import (
-	"sort"
-
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
@@ -16,23 +14,26 @@ import (
 // PointerChecker.getAnalysis. Mirrors TS ScriptPointerAnalysis type alias
 // (PointerChecker.ts L29-38). Arrays are indexed by pointer.Index(pt).
 type scriptPointerAnalysis struct {
-	graph                 []*InstructionNode
-	required              [][]*InstructionNode
-	set                   [][]*InstructionNode
-	corrupted             [][]*InstructionNode
-	setNodes              []map[*InstructionNode]struct{}
-	corruptedNodes        []map[*InstructionNode]struct{}
-	returns               []*InstructionNode
-	staticLabelArgsByCall map[*codegen.Instruction]map[int]symbol.Symbol
+	graph          []*InstructionNode
+	required       [][]*InstructionNode
+	set            [][]*InstructionNode
+	corrupted      [][]*InstructionNode
+	setNodes       []map[*InstructionNode]struct{}
+	corruptedNodes []map[*InstructionNode]struct{}
+	returns        []*InstructionNode
 }
 
-// PointerChecker ports TS PointerChecker (PointerChecker.ts L40+). One
-// instance per codegen run; the per-script caches are populated lazily.
+// PointerChecker ports TS PointerChecker. One instance per codegen run; the
+// per-script caches are populated lazily.
 //
-// NAI-208-D-VIRTUAL-VIA-FNFIELD: TS uses `protected override
-// setsPointerTrigger`; goscape lifts the polymorphic call to a
-// function-pointer field. ServerPointerChecker's constructor overwrites
-// it after embedding.
+// It is the checker of the runescript 0.9.4 this pin bundles
+// (PointerChecker.ts at RuneScriptTS 497c0a3), which has neither of two
+// later additions: the opportunistic checking of label references passed as
+// arguments (RuneScriptTS 50c9bb1), and the server checker's rule that an
+// if_button / inv_button script has p_active_player only when its interface
+// is no overlay (fe0ae0a) — in 0.9.4 those triggers simply list
+// p_active_player (trigger.ServerTriggerIfButton ...). The pinned content
+// was written against 0.9.4 and does not compile with either.
 //
 // NAI-208-D-SYMBOL-NO-METHOD-CYCLE-AVOID: TS adds a
 // ScriptSymbol.pointers(checker) method; goscape exposes the equivalent as
@@ -42,23 +43,16 @@ type PointerChecker struct {
 	diagnostics     *diagnostics.Diagnostics
 	scripts         []*codegen.RuneScript
 	commandPointers map[string]*pointer.PointerHolder
-	features        semantics.StrictFeatureLevel
 
 	scriptsBySymbol map[symbol.Symbol]*codegen.RuneScript
 	graphGenerator  *GraphGenerator
 
-	scriptGraphs           map[symbol.Symbol][]*InstructionNode
-	scriptPointers         map[symbol.Symbol]*pointer.PointerHolder
-	scriptAnalyses         map[symbol.Symbol]*scriptPointerAnalysis
-	jumpParamNodesByScript map[symbol.Symbol]map[int][]*InstructionNode
+	scriptGraphs   map[symbol.Symbol][]*InstructionNode
+	scriptPointers map[symbol.Symbol]*pointer.PointerHolder
+	scriptAnalyses map[symbol.Symbol]*scriptPointerAnalysis
 
 	pendingAnalyses map[symbol.Symbol]struct{}
 	pendingScripts  map[symbol.Symbol]struct{}
-
-	// setsPointerTriggerFn is the polymorphic hook; default is
-	// defaultSetsPointerTrigger. ServerPointerChecker.NewServerPointerChecker
-	// overwrites this with its IF_BUTTON-aware variant.
-	setsPointerTriggerFn func(*codegen.RuneScript, *pointer.PointerType) bool
 }
 
 // NewPointerChecker constructs a PointerChecker. commandPointers may be
@@ -82,20 +76,17 @@ func NewPointerChecker(
 		diagnostics:     d,
 		scripts:         scripts,
 		commandPointers: commandPointers,
-		features:        features,
 
 		scriptsBySymbol: scriptsBySymbol,
 		graphGenerator:  NewGraphGenerator(commandPointers, features),
 
-		scriptGraphs:           map[symbol.Symbol][]*InstructionNode{},
-		scriptPointers:         map[symbol.Symbol]*pointer.PointerHolder{},
-		scriptAnalyses:         map[symbol.Symbol]*scriptPointerAnalysis{},
-		jumpParamNodesByScript: map[symbol.Symbol]map[int][]*InstructionNode{},
+		scriptGraphs:   map[symbol.Symbol][]*InstructionNode{},
+		scriptPointers: map[symbol.Symbol]*pointer.PointerHolder{},
+		scriptAnalyses: map[symbol.Symbol]*scriptPointerAnalysis{},
 
 		pendingAnalyses: map[symbol.Symbol]struct{}{},
 		pendingScripts:  map[symbol.Symbol]struct{}{},
 	}
-	pc.setsPointerTriggerFn = pc.defaultSetsPointerTrigger
 	return pc
 }
 
@@ -179,7 +170,7 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 			pt.Representation,
 		))
 	}
-	p.logProcRequirement(errorNode, pt, analysis)
+	p.logProcRequirement(errorNode, pt)
 }
 
 // cloneNodeSet returns a shallow copy of src so corrupted-set mutation does
@@ -192,26 +183,15 @@ func cloneNodeSet(src map[*InstructionNode]struct{}) map[*InstructionNode]struct
 	return out
 }
 
-// logProcRequirement walks the call graph downward from node, emitting
-// MessagePointerRequiredLoc HINT diagnostics at every Gosub/Jump boundary
-// where pt is required. When the called script directly requires pt
-// (requiresPointerPathScript returns a path), emits a HINT at the path's
-// first node and recurses into it. When the called script does NOT
-// directly require pt, falls back to inspecting the call's
-// staticLabelArgsByCall entry and emits a HINT at each label-typed
-// parameter whose label requires pt and whose jump-param node confirms
-// the requirement. Mirrors TS PointerChecker.logProcRequirement
-// (RuneScriptTS src/compiler/codegen/script/config/PointerChecker.ts:243-301).
-//
-// TS throws on script-lookup miss / nil instruction source; goscape
-// silently returns at those points — defensive fallthrough matching the
-// no-panic posture documented at NAI-209-D-PUSHLONG-PANIC etc. The
-// earlier error diagnostic already surfaces user-visible failure.
-func (p *PointerChecker) logProcRequirement(
-	node *InstructionNode,
-	pt *pointer.PointerType,
-	analysis *scriptPointerAnalysis,
-) {
+// logProcRequirement walks the call graph downward from node, emitting a
+// MessagePointerRequiredLoc HINT in each called script at the place that
+// requires pt. It is logProcRequirement of the bundled runescript 0.9.4
+// (PointerChecker.ts:140-168 at RuneScriptTS 497c0a3), its two throws
+// included: a called script that is not among the compiled ones, and one
+// whose recorded requirement has no path to its start (the pointers of a
+// script are worked out once and kept; among scripts that call each other
+// the path can be gone when it is looked for again).
+func (p *PointerChecker) logProcRequirement(node *InstructionNode, pt *pointer.PointerType) {
 	inst := node.Instruction
 	if inst == nil {
 		return
@@ -220,58 +200,20 @@ func (p *PointerChecker) logProcRequirement(
 		return
 	}
 
-	sym, ok := inst.Operand.(symbol.Symbol)
-	if !ok {
-		return
-	}
+	sym, _ := inst.Operand.(symbol.Symbol)
 	calledScript, ok := p.scriptsBySymbol[sym]
 	if !ok {
-		return
+		panic("Unable to find script.")
 	}
 
 	scriptPath := p.requiresPointerPathScript(calledScript, pt)
 	if scriptPath == nil {
-		staticArgs, present := analysis.staticLabelArgsByCall[inst]
-		if !present {
-			return
-		}
-		jumpParamNodes := p.getJumpParamNodes(calledScript)
-		// Sort param indexes for deterministic HINT emission order
-		// (Go map iteration is unordered; mirrors NAI-210-D-LOADER-SORTED-ITERATION posture).
-		indexes := make([]int, 0, len(staticArgs))
-		for i := range staticArgs {
-			indexes = append(indexes, i)
-		}
-		sort.Ints(indexes)
-		for _, paramIndex := range indexes {
-			labelSym := staticArgs[paramIndex]
-			if !p.GetPointers(labelSym).Required.Has(pt) {
-				continue
-			}
-			nodes := jumpParamNodes[paramIndex]
-			if len(nodes) == 0 {
-				continue
-			}
-			if !p.requiresPointerAtNodes(calledScript, pt, nodes) {
-				continue
-			}
-			required := nodes[0]
-			if required.Instruction == nil {
-				continue
-			}
-			p.diagnostics.Report(diagnostics.NewDiagnostic(
-				required.Instruction.Source,
-				diagnostics.DiagnosticHint,
-				diagnostics.MessagePointerRequiredLoc,
-				pt.Representation,
-			))
-		}
-		return
+		panic("Unable to find requirement path?")
 	}
 
 	required := scriptPath[0]
 	if required.Instruction == nil {
-		return
+		panic("Invalid instruction/source.")
 	}
 	p.diagnostics.Report(diagnostics.NewDiagnostic(
 		required.Instruction.Source,
@@ -279,7 +221,7 @@ func (p *PointerChecker) logProcRequirement(
 		diagnostics.MessagePointerRequiredLoc,
 		pt.Representation,
 	))
-	p.logProcRequirement(required, pt, analysis)
+	p.logProcRequirement(required, pt)
 }
 
 // GetGraph returns the cached CFG for script, building it on first call.
@@ -305,27 +247,8 @@ func (p *PointerChecker) GetPointers(sym symbol.Symbol) *pointer.PointerHolder {
 }
 
 // SetsPointerTrigger reports whether the trigger of script implicitly sets
-// pt. Polymorphic: delegates to setsPointerTriggerFn (overwritten by
-// ServerPointerChecker constructor). Mirrors TS protected method.
+// pt: whether the trigger lists it (PointerChecker.ts:170-173 at 0.9.4).
 func (p *PointerChecker) SetsPointerTrigger(script *codegen.RuneScript, pt *pointer.PointerType) bool {
-	return p.setsPointerTriggerFn(script, pt)
-}
-
-// SetSetsPointerTriggerFn overwrites the polymorphic setsPointerTrigger
-// hook. Used by ServerPointerChecker to install its override. The default
-// hook reads script.Trigger.Pointers.Has(pt).
-func (p *PointerChecker) SetSetsPointerTriggerFn(fn func(*codegen.RuneScript, *pointer.PointerType) bool) {
-	p.setsPointerTriggerFn = fn
-}
-
-// DefaultSetsPointerTrigger exposes the base implementation so overrides
-// can call back into it for the non-overridden pointer kinds.
-func (p *PointerChecker) DefaultSetsPointerTrigger(script *codegen.RuneScript, pt *pointer.PointerType) bool {
-	return p.defaultSetsPointerTrigger(script, pt)
-}
-
-// defaultSetsPointerTrigger is the base behaviour: trigger.Pointers.Has(pt).
-func (p *PointerChecker) defaultSetsPointerTrigger(script *codegen.RuneScript, pt *pointer.PointerType) bool {
 	return script.Trigger.Pointers.Has(pt)
 }
 
@@ -484,10 +407,8 @@ func (p *PointerChecker) findEdgePath(
 // getAnalysis returns the cached scriptPointerAnalysis for script, building
 // it on first call. Recursion-guarded via pendingAnalyses (mirrors TS).
 //
-// T4 includes only the non-label sources: Command + Gosub/Jump +
-// PushVar/PopVar/PushVar2/PopVar2 + Return. T6 layers
-// staticLabelArgsByCall + addStaticLabelRequirements on top via separate
-// helpers (the field is allocated empty in T4 and populated in T6).
+// The sources are Command, Gosub / Jump, PushVar / PopVar / PushVar2 /
+// PopVar2 and Return.
 func (p *PointerChecker) getAnalysis(script *codegen.RuneScript) *scriptPointerAnalysis {
 	if cached, ok := p.scriptAnalyses[script.Symbol]; ok {
 		return cached
@@ -504,16 +425,6 @@ func (p *PointerChecker) getAnalysis(script *codegen.RuneScript) *scriptPointerA
 	setArr := make([][]*InstructionNode, pointerCount)
 	corrupted := make([][]*InstructionNode, pointerCount)
 	var returns []*InstructionNode
-	// StrictFeatureLevel.DisableStaticLabelArgPropagation matches
-	// RuneScriptTS v0.9.4 (pre-50c9bb1): no opportunistic label-ref pointer
-	// checking. With propagation off, the static-arg map is left empty and
-	// the per-instruction propagation in the Gosub/Jump arm below becomes
-	// a no-op; the getJumpParamNodes cache is also unused.
-	staticLabelArgsByCall := map[*codegen.Instruction]map[int]symbol.Symbol{}
-	if !p.features.DisableStaticLabelArgPropagation {
-		staticLabelArgsByCall = p.buildStaticLabelArgsByCall(script)
-		p.getJumpParamNodes(script)
-	}
 
 	for _, node := range graph {
 		// Synthetic pointer-set node (no instruction, has PointerSet).
@@ -556,9 +467,6 @@ func (p *PointerChecker) getAnalysis(script *codegen.RuneScript) *scriptPointerA
 			addPointersToArray(required, holder.Required, node)
 			addPointersToArray(setArr, holder.Set, node)
 			addPointersToArray(corrupted, holder.Corrupted, node)
-			if staticArgs, present := staticLabelArgsByCall[inst]; present {
-				p.addStaticLabelRequirements(required, node, sym, staticArgs)
-			}
 
 		case codegen.PushVar:
 			if sym, ok := inst.Operand.(*symbol.BasicSymbol); ok {
@@ -583,14 +491,13 @@ func (p *PointerChecker) getAnalysis(script *codegen.RuneScript) *scriptPointerA
 	}
 
 	analysis := &scriptPointerAnalysis{
-		graph:                 graph,
-		required:              required,
-		set:                   setArr,
-		corrupted:             corrupted,
-		setNodes:              nodeArrayToSets(setArr),
-		corruptedNodes:        nodeArrayToSets(corrupted),
-		returns:               returns,
-		staticLabelArgsByCall: staticLabelArgsByCall,
+		graph:          graph,
+		required:       required,
+		set:            setArr,
+		corrupted:      corrupted,
+		setNodes:       nodeArrayToSets(setArr),
+		corruptedNodes: nodeArrayToSets(corrupted),
+		returns:        returns,
 	}
 	p.scriptAnalyses[script.Symbol] = analysis
 	return analysis
@@ -609,14 +516,13 @@ func (p *PointerChecker) emptyAnalysis(graph []*InstructionNode) *scriptPointerA
 		}
 	}
 	return &scriptPointerAnalysis{
-		graph:                 graph,
-		required:              required,
-		set:                   setArr,
-		corrupted:             corrupted,
-		setNodes:              nodeArrayToSets(setArr),
-		corruptedNodes:        nodeArrayToSets(corrupted),
-		returns:               returns,
-		staticLabelArgsByCall: map[*codegen.Instruction]map[int]symbol.Symbol{},
+		graph:          graph,
+		required:       required,
+		set:            setArr,
+		corrupted:      corrupted,
+		setNodes:       nodeArrayToSets(setArr),
+		corruptedNodes: nodeArrayToSets(corrupted),
+		returns:        returns,
 	}
 }
 

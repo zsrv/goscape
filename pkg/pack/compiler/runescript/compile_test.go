@@ -437,7 +437,6 @@ func compileOneSource(t *testing.T, src string, commands []string, symbols map[s
 	err := Compile(Config{
 		SourcePaths: []string{scriptsDir},
 		Symbols:     all,
-		Features:    semantics.StrictFeatureLevel{DisableLiteralHintConversion: true},
 		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
 		Handler:     &diagnostics.BaseDiagnosticsHandler{Out: &printed},
 	})

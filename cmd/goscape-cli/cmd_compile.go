@@ -31,9 +31,7 @@ import (
 //     script that has none — so does TS's, RUN with a stale index: exit 0,
 //     the script missing from script.dat, a call to it compiled as
 //     GOSUB_WITH_PARAMS -1;
-//   - the symbols (compiler.LoadCompilerSymbols), the feature flags
-//     (compiler.ServerFeatures: the two pointer-checker rules newer than the
-//     runescript 0.9.4 this pin bundles are off), pointer checking (on) and
+//   - the symbols (compiler.LoadCompilerSymbols), pointer checking (on) and
 //     the writer (script.dat + script.idx under <out-dir>/server) are the
 //     pack's, which are those of TS tools/pack/Compiler.ts;
 //   - --datapack-dir defaults to --out-dir, as for `pack`.
@@ -137,7 +135,6 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 		SourcePaths: []string{path},
 		SourceRoots: []string{scriptsDir},
 		Symbols:     symbols,
-		Features:    compiler.ServerFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: writerOut},
 		},

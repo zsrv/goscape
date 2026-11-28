@@ -4,8 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 )
 
 // TestLiteralTyping_ReferenceCompilerVectors: which small sources the
@@ -205,13 +203,7 @@ func TestLiteralTyping_ReferenceCompilerVectors(t *testing.T) {
 			err := Compile(Config{
 				SourcePaths: []string{scripts},
 				Symbols:     symbols(),
-				// what compiler.ServerFeatures() sets for this pin
-				Features: semantics.StrictFeatureLevel{
-					DisableOverlayInterfaceProtection: true,
-					DisableStaticLabelArgPropagation:  true,
-					DisableLiteralHintConversion:      true,
-				},
-				Writer: WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
+				Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
 			})
 			if (err == nil) != c.accept {
 				t.Errorf("accepted = %v, the reference: %v (err: %v)\n%s", err == nil, c.accept, err, c.src)

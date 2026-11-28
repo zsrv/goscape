@@ -16,7 +16,11 @@ import (
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
+	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
+	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
+	"github.com/zsrv/goscape/pkg/pack/compiler/trigger"
 )
 
 // === Per-tag structural pins ===
@@ -72,16 +76,22 @@ func TestPin_NAI208_D_SYMBOL_NO_METHOD_CYCLE_AVOID(t *testing.T) {
 	}
 }
 
-// TestPin_NAI208_D_VIRTUAL_VIA_FNFIELD pins that PointerChecker exposes
-// SetSetsPointerTriggerFn + DefaultSetsPointerTrigger so subclasses can
-// install + delegate to the base.
-func TestPin_NAI208_D_VIRTUAL_VIA_FNFIELD(t *testing.T) {
-	ty := reflect.TypeFor[*PointerChecker]()
-	if _, ok := ty.MethodByName("SetSetsPointerTriggerFn"); !ok {
-		t.Error("PointerChecker.SetSetsPointerTriggerFn missing")
-	}
-	if _, ok := ty.MethodByName("DefaultSetsPointerTrigger"); !ok {
-		t.Error("PointerChecker.DefaultSetsPointerTrigger missing")
+// TestPointerChecker_SetsPointerTriggerIsTheTriggersList: whether a trigger
+// gives a script a pointer is whether the trigger lists it, and nothing else
+// (PointerChecker.ts:170-173 at runescript 0.9.4). This test pinned the hook
+// through which the later compilers' server checker took p_active_player
+// away from a button script on an overlay interface; 0.9.4 has no such rule
+// (RUN: `[if_button,bank_main:com_0] p_delay(0);` and `[inv_button1,
+// bank_main:inv] p_delay(0);` compile on both).
+func TestPointerChecker_SetsPointerTriggerIsTheTriggersList(t *testing.T) {
+	tr := &trigger.TriggerType{ID: 147, Identifier: "if_button", Pointers: pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer)}
+	script := codegen.NewRuneScript("test.rs2", &symbol.ServerScriptSymbol{Trigger: tr, Name: "x"}, tr, "x", nil)
+	pc := NewPointerChecker(&diagnostics.Diagnostics{}, []*codegen.RuneScript{script}, nil, semantics.StrictFeatureLevel{})
+	for _, pt := range pointer.All {
+		want := pt == pointer.ActivePlayer || pt == pointer.PActivePlayer
+		if got := pc.SetsPointerTrigger(script, pt); got != want {
+			t.Errorf("SetsPointerTrigger(%s) = %v, want %v", pt.Representation, got, want)
+		}
 	}
 }
 
@@ -126,7 +136,6 @@ func TestPin_NAI208_GrepWalker(t *testing.T) {
 		"NAI-208-D-POINTERSET-MAP-STRUCT",
 		"NAI-208-D-POINTERHOLDER-PTRSET",
 		"NAI-208-D-SYMBOL-NO-METHOD-CYCLE-AVOID",
-		"NAI-208-D-VIRTUAL-VIA-FNFIELD",
 		"NAI-208-D-TRIGGER-PARTIAL-PORT",
 		"NAI-208-D-PACKAGE-NAMES",
 		"NAI-208-D-METASCRIPT-IDENT-EXPORTER",

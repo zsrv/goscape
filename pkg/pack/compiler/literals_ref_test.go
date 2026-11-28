@@ -165,7 +165,6 @@ func compileLiteralVector(tree string, symbols map[string]*runescript.CompilerTy
 	err := runescript.Compile(runescript.Config{
 		SourcePaths: []string{filepath.Join(tree, "scripts")},
 		Symbols:     symbols,
-		Features:    ServerFeatures(),
 		Writer:      runescript.WriterConfig{Jag: &runescript.JagWriterConfig{Output: outDir}},
 		Handler:     &diagnostics.BaseDiagnosticsHandler{Out: &printed},
 	})

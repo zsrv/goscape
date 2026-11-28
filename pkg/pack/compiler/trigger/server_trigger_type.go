@@ -940,7 +940,7 @@ var (
 		ID:          147,
 		Identifier:  "if_button",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastCom),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastCom),
 	}
 
 	ServerTriggerIfClose = &TriggerType{
@@ -954,84 +954,84 @@ var (
 		ID:          149,
 		Identifier:  "inv_button1",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton1 = &TriggerType{
 		ID:          149,
 		Identifier:  "if_button1",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton2 = &TriggerType{
 		ID:          150,
 		Identifier:  "inv_button2",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton2 = &TriggerType{
 		ID:          150,
 		Identifier:  "if_button2",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton3 = &TriggerType{
 		ID:          151,
 		Identifier:  "inv_button3",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton3 = &TriggerType{
 		ID:          151,
 		Identifier:  "if_button3",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton4 = &TriggerType{
 		ID:          152,
 		Identifier:  "inv_button4",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton4 = &TriggerType{
 		ID:          152,
 		Identifier:  "if_button4",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton5 = &TriggerType{
 		ID:          153,
 		Identifier:  "inv_button5",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton5 = &TriggerType{
 		ID:          153,
 		Identifier:  "if_button5",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButtonD = &TriggerType{
 		ID:          154,
 		Identifier:  "inv_buttond",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
 	}
 
 	ServerTriggerIfButtonD = &TriggerType{
 		ID:          154,
 		Identifier:  "if_buttond",
 		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
 	}
 
 	ServerTriggerWalkTrigger = &TriggerType{

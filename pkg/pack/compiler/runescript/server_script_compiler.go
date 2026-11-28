@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
+	"github.com/zsrv/goscape/pkg/pack/compiler/cfg"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/parser"
@@ -353,32 +354,13 @@ func (c *ServerScriptCompiler) checkPointersPhase(scripts []*codegen.RuneScript)
 		return true, nil
 	}
 	d := &diagnostics.Diagnostics{}
-	checker := NewServerPointerChecker(d, scripts, c.CommandPointers, c.Features, c.collectOverlayInterfaces())
+	checker := cfg.NewPointerChecker(d, scripts, c.CommandPointers, c.Features)
 	checker.Run()
 	c.Handler.HandlePointerChecking(d)
 	if d.HasErrors() {
 		return true, fmt.Errorf("check-pointers: diagnostics reported errors")
 	}
 	return false, nil
-}
-
-// collectOverlayInterfaces harvests the overlay-interface name list passed
-// to ServerPointerChecker. Mirrors TS ServerScriptCompiler.createPointerChecker
-// L237-241: reads the "overlayinterface" CompilerTypeInfo and returns the
-// Map values (the symbol names). Returns nil when no overlay symbols are
-// configured. Names are emitted in numeric-id-sorted order
-// (NAI-210-D-LOADER-SORTED-ITERATION).
-func (c *ServerScriptCompiler) collectOverlayInterfaces() []string {
-	info, ok := c.CompilerSymbols["overlayinterface"]
-	if !ok || info == nil {
-		return nil
-	}
-	keys := sortedNumericKeys(info.Map)
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, info.Map[k])
-	}
-	return out
 }
 
 // writePhase writes every emitted script through BinaryWriter, skipping any

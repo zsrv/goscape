@@ -33,12 +33,10 @@
 //   - visitIdentifier        (L1214-1238)
 //   - resolveSymbol          (L1240-1287) — full impl replaces T17 stub
 //   - symbolToType           (L1357-1391)
-//   - allowStringConversion  (L1353-1356)
 //   - symbolKindName         (internal helper)
 package semantics
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -974,16 +972,14 @@ func isHookType(t typ.Type) bool {
 	return ok
 }
 
-// resolveSymbol mirrors TS resolveSymbol (L1240-1287) at HEAD
-// b8c338801fbb72d294ff9576a58925a8d3f6de47. Walks every symbol named
-// `name` in the active table (using FindAll), preferring the first one
-// whose type is assignable from the hint. Falls back to the first
-// resolved-with-a-type symbol when no exact match. Special-case for
-// string-conversion: a string-hint and a string-convertible symbol
-// resolves to "node.Type = string, return nil" (no symbol reference).
-//
-// Retires NAI-206-D-RESOLVE-SYMBOL-STUB-T18 — real impl is here.
-func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type, allowToString bool) symbol.Symbol {
+// resolveSymbol is resolveSymbol of the bundled runescript 0.9.4
+// (TypeChecking.ts:1049-1088 at RuneScriptTS 497c0a3). Walks every symbol
+// named `name` in the active table (FindAll), preferring the first one whose
+// type is assignable to the hint, and falls back to the first one that has a
+// type when none is. 0.9.4 has no conversion of a name under a string hint to
+// the text of the name (that came later, with allowStringConversion): the
+// name is the symbol it names, or unresolved.
+func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type) symbol.Symbol {
 	var sym symbol.Symbol
 	var symbolType typ.Type
 	for _, tmp := range tc.table.FindAll(name) {
@@ -1005,10 +1001,6 @@ func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.
 			sym = tmp
 			symbolType = tt
 		}
-	}
-	if allowToString && !tc.features.DisableLiteralHintConversion && hint == typ.PrimitiveString && tc.allowStringConversion(sym) {
-		setType(node, typ.PrimitiveString)
-		return nil
 	}
 	if sym == nil {
 		setType(node, typ.MetaError)
@@ -1073,21 +1065,6 @@ func (tc *TypeChecker) symbolToType(s symbol.Symbol) typ.Type {
 	return nil
 }
 
-// allowStringConversion mirrors TS allowStringConversion (L1353-1356).
-// Commands cannot be string-converted (their names are not values);
-// every other symbol kind can. Nil symbol ⇒ true (no constraint).
-func (tc *TypeChecker) allowStringConversion(s symbol.Symbol) bool {
-	if s == nil {
-		return true
-	}
-	if script, ok := s.(*symbol.ServerScriptSymbol); ok {
-		if tc.commandTrigger != nil && script.Trigger == tc.commandTrigger {
-			return false
-		}
-	}
-	return true
-}
-
 // visitIdentifier mirrors TS visitIdentifier (L1214-1238). Routes
 // through checkDynamicCommand first (dynamic-cmd registry path); then
 // resolves the symbol via resolveSymbol; emits diagnostics if the
@@ -1099,7 +1076,7 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 		return
 	}
 	hint := asType(id.TypeHint)
-	sym := tc.resolveSymbol(id, name, hint, true)
+	sym := tc.resolveSymbol(id, name, hint)
 	if sym == nil {
 		return
 	}
@@ -1116,42 +1093,14 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 	id.Reference = sym
 }
 
-// intToString formats an int32 as a decimal string, used by
-// visitIntegerLiteral to pass the integer value as a name to resolveSymbol.
-func intToString(n int32) string {
-	return fmt.Sprintf("%d", n)
-}
-
-// visitIntegerLiteral mirrors TS visitIntegerLiteral (L1083-1098).
-// Branch order is preserved exactly from TS:
-//  1. No hint / Unit hint / int-assignable hint → int.
-//  2. Non-literal hint → resolveSymbol (sets .Type and .Reference).
-//  3. Boolean hint with value 0 or 1 → boolean.
-//  4. String hint → string.
-//  5. Any other literal hint → int.
+// visitIntegerLiteral is visitIntegerLiteral of the bundled runescript 0.9.4
+// (TypeChecking.ts:923-925 at RuneScriptTS 497c0a3): an integer literal is an
+// int whatever the hint. The later compilers' conversions — a string under a
+// string hint, a boolean for 0 / 1 under a boolean hint, a symbol lookup
+// under a config-type hint — are not in it, so `return(5)` from a string
+// proc and `def_boolean $b = 1` are type mismatches.
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
-	if tc.features.DisableLiteralHintConversion {
-		// v0.9.4: `visitIntegerLiteral(n) { n.type = PrimitiveType.INT }`
-		il.Type = typ.PrimitiveInt
-		return
-	}
-	hint := asType(il.TypeHint)
-	if hint == nil || hint == typ.MetaUnit || tc.typeManager.Check(hint, typ.PrimitiveInt) {
-		il.Type = typ.PrimitiveInt
-	} else if !literalTypes[hint] {
-		il.Reference = tc.resolveSymbol(il, intToString(il.Value), hint, false)
-		// resolveSymbol (T18) always sets il.Type; the stub (T17) returns nil
-		// without setting it, so guard with a fallback.
-		if il.Type == nil {
-			il.Type = typ.PrimitiveInt
-		}
-	} else if hint == typ.PrimitiveBoolean && (il.Value == 0 || il.Value == 1) {
-		il.Type = typ.PrimitiveBoolean
-	} else if hint == typ.PrimitiveString {
-		il.Type = typ.PrimitiveString
-	} else {
-		il.Type = typ.PrimitiveInt
-	}
+	il.Type = typ.PrimitiveInt
 }
 
 // visitCoordLiteral mirrors TS visitCoordLiteral (L1100-1102).
@@ -1159,25 +1108,13 @@ func (tc *TypeChecker) visitCoordLiteral(cl *ast.CoordLiteral) {
 	cl.Type = typ.PrimitiveCoord
 }
 
-// visitBooleanLiteral mirrors TS visitBooleanLiteral (L1104-1118).
-// TS reads hint from booleanLiteral.type (not .typeHint) — this is a TS
-// quirk where the type field is populated before the visitor runs. In
-// goscape the hint is always in .TypeHint; .Type is only set by visitors.
-//
-// NAI-206-D-BOOL-HINT-FIELD: TS L1111 reads `booleanLiteral.type` (the
-// type field) as the hint; goscape reads TypeHint (the intended hint
-// field). Semantics are identical: the AstBuilder sets neither field, so
-// both are nil in normal use; the only difference surfaces in tests that
-// manually set one field or the other.
+// visitBooleanLiteral is visitBooleanLiteral of the bundled runescript 0.9.4
+// (TypeChecking.ts:931-933 at RuneScriptTS 497c0a3): a boolean literal is a
+// boolean whatever the hint (no string under a string hint).
 func (tc *TypeChecker) visitBooleanLiteral(bl *ast.BooleanLiteral) {
 	if tc.features.DisableBooleans {
 		diagnostics.ReportErrorAt(tc.diagnostics, bl, diagnostics.MessageFeatureDisabledBoolean)
 		bl.Type = typ.MetaError
-		return
-	}
-	// v0.9.4: `visitBooleanLiteral(n) { n.type = PrimitiveType.BOOLEAN }`
-	if !tc.features.DisableLiteralHintConversion && asType(bl.TypeHint) == typ.PrimitiveString {
-		bl.Type = typ.PrimitiveString
 		return
 	}
 	bl.Type = typ.PrimitiveBoolean
@@ -1211,7 +1148,7 @@ func (tc *TypeChecker) visitStringLiteral(sl *ast.StringLiteral) {
 	} else if isHookType(hint) {
 		tc.handleClientScriptExpression(sl, hint)
 	} else if !literalTypes[hint] {
-		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint, false)
+		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint)
 		// resolveSymbol (T18) always sets sl.Type; the stub returns nil
 		// without setting it, so guard with a fallback.
 		if sl.Type == nil {

@@ -18,14 +18,42 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	}
 }
 
-func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
+// TestVisitIntegerLiteral_IntUnderAnyHint: an integer literal is an int
+// whatever is wanted of it, as in the runescript 0.9.4 this pin bundles
+// (TypeChecking.ts:923-925). This test pinned the later compilers'
+// conversion (1 under a boolean hint is a boolean). RUN on 0.9.4, fixture
+// vectors k-ret2, k-ret3, x-def-boolean-01: `return(1)` from a boolean proc,
+// `return(5)` from a string proc and `def_boolean $v = 1` are each "Type
+// mismatch: 'int' was given but '...' was expected."
+func TestVisitIntegerLiteral_IntUnderAnyHint(t *testing.T) {
+	for _, hint := range []typ.Type{typ.PrimitiveBoolean, typ.PrimitiveString, typ.ScriptVarObj, typ.PrimitiveCoord} {
+		for _, value := range []int32{0, 1, 5} {
+			tc := newBasicCheckingFixture(t)
+			il := &ast.IntegerLiteral{Value: value}
+			il.TypeHint = hint
+			tc.Visit(il)
+			if gotType, _ := il.Type.(typ.Type); gotType != typ.PrimitiveInt {
+				t.Errorf("%d under a %s hint: type %v, want int", value, hint.Representation(), il.Type)
+			}
+			if il.Reference != nil {
+				t.Errorf("%d under a %s hint: resolved to %v, want no symbol lookup", value, hint.Representation(), il.Reference)
+			}
+		}
+	}
+}
+
+// TestVisitBooleanLiteral_BooleanUnderStringHint: a boolean literal is a
+// boolean under a string hint too (TypeChecking.ts:931-933 at 0.9.4; the
+// later compilers make it the string). RUN on 0.9.4, fixture vector
+// x-def-string-14: `def_string $v = true` is "Type mismatch: 'boolean' was
+// given but 'string' was expected."
+func TestVisitBooleanLiteral_BooleanUnderStringHint(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 1}
-	il.TypeHint = typ.PrimitiveBoolean
-	tc.Visit(il)
-	gotType, _ := il.Type.(typ.Type)
-	if gotType != typ.PrimitiveBoolean {
-		t.Errorf("il.Type = %v, want PrimitiveBoolean", il.Type)
+	bl := &ast.BooleanLiteral{Value: true}
+	bl.TypeHint = typ.PrimitiveString
+	tc.Visit(bl)
+	if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
+		t.Errorf("bl.Type = %v, want PrimitiveBoolean", bl.Type)
 	}
 }
 

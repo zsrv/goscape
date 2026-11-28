@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
-	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 )
 
 // RunServerCompiler is the goscape equivalent of TS runServerCompiler's
@@ -40,24 +39,6 @@ func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
 	return runServerCompilerCore(srcDir, outDir, loaders)
 }
 
-// ServerFeatures is the feature set every server compile at this pin runs
-// with — the pack's compile step and `goscape-cli compile` alike. It matches
-// the leniency of the @lostcityrs/runescript 0.9.4 Engine-TS bundles by
-// disabling the features goscape's compiler has that post-date it: the
-// overlay-aware IF_BUTTON / INV_BUTTON P_ACTIVE_PLAYER override (RuneScriptTS
-// fe0ae0a), the opportunistic static-label-argument propagation (50c9bb1) —
-// the pinned content was written against 0.9.4 and does not compile with
-// either on — and the hint conversions of literals, which make the compiler
-// accept sources 0.9.4 rejects. Direct runescript.Compile callers that
-// leave Features zero get the strict behaviour.
-func ServerFeatures() semantics.StrictFeatureLevel {
-	return semantics.StrictFeatureLevel{
-		DisableOverlayInterfaceProtection: true,
-		DisableStaticLabelArgPropagation:  true,
-		DisableLiteralHintConversion:      true,
-	}
-}
-
 // runServerCompilerCore is the testable seam under RunServerCompiler,
 // mirroring buildSymbolsCore precedent. Takes pre-loaded *configLoaders
 // so unit tests can pass synthetic in-memory configs without writing
@@ -72,7 +53,6 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	cfg := runescript.Config{
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
-		Features:    ServerFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},

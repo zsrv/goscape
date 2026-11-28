@@ -11,6 +11,13 @@ package semantics
 // to "nothing disabled". If you add fields, name them `DisableX`,
 // NEVER `EnableX` — flipping back regresses test fixtures silently.
 //
+// Every field is a feature control of the later compilers (RuneScriptTS
+// 0785696 and after); the runescript 0.9.4 this pin bundles has none, and
+// behaves as the zero value does. What 0.9.4 lacks altogether — the hint
+// conversions of literals, the checking of label references passed as
+// arguments, the overlay rule of the button triggers — is not in this
+// compiler either, and is no field here.
+//
 // TopLevelDefOnly is the lone non-Disable field: TS default is `false`
 // (top-level def NOT enforced), matching Go's bool zero value. Naming
 // it `DisableTopLevelDefOnly` would invert the meaning.
@@ -27,40 +34,4 @@ type StrictFeatureLevel struct {
 	DisableQueueTyped       bool // TS queueTyped (default true; disabled → typed queue variants rejected)
 	DisablePointerInversion bool // TS pointerInversion (default true; disabled → conditional pointer-setter inversion rejected)
 	TopLevelDefOnly         bool // TS topLevelDefOnly (default false; enabling rejects non-top-level def_T)
-
-	// DisableOverlayInterfaceProtection skips ServerPointerChecker's
-	// IF_BUTTON/INV_BUTTON* overlay-aware P_ACTIVE_PLAYER override
-	// (RuneScriptTS commit fe0ae0a "feat: Conditionally set
-	// p_active_player on if_button/inv_button triggers"). When true the
-	// override is short-circuited and the base default
-	// `script.trigger.pointers.has(pt)` runs unchanged — matching the
-	// behaviour of `@lostcityrs/runescript@0.9.4` bundled by Engine-TS.
-	// RunServerCompiler sets this to true so goscape's compile output
-	// stays Engine-TS-compatible against real Content; the strict (zero)
-	// default tracks RuneScriptTS HEAD when callers wire Compile directly.
-	DisableOverlayInterfaceProtection bool
-	// DisableStaticLabelArgPropagation skips PointerChecker's
-	// buildStaticLabelArgsByCall / addStaticLabelRequirements stage
-	// (RuneScriptTS commit 50c9bb1 "feat: Opportunistic label reference
-	// pointer checking"). When true, label-typed args passed
-	// PushConstantSymbol-style do not contribute required-pointer
-	// edges to the caller — matching the bundled v0.9.4 behaviour.
-	// Same RunServerCompiler default as above.
-	DisableStaticLabelArgPropagation bool
-	// DisableLiteralHintConversion types literals as the bundled v0.9.4
-	// does, which has none of the later hint conversions:
-	//   - an integer literal is an int whatever the hint
-	//     (`visitIntegerLiteral(n) { n.type = INT }`): no string for a
-	//     string hint, no boolean for 0 / 1 under a boolean hint, no symbol
-	//     lookup for a config-type hint;
-	//   - a boolean literal is a boolean whatever the hint (no string);
-	//   - an identifier under a string hint is still the symbol it names
-	//     (resolveSymbol has no string conversion), so it is a type
-	//     mismatch, not the text of its name.
-	// With those conversions `return(5)` from a string proc, `def_boolean
-	// $b = 1`, `mes(bronze_axe)` compile; v0.9.4 rejects all three ("Type
-	// mismatch: 'int' was given but 'string' was expected", ...). RUN: both
-	// compilers over the same sources (TestLiteralTyping_ReferenceCompilerVectors).
-	// Same RunServerCompiler default as above.
-	DisableLiteralHintConversion bool
 }

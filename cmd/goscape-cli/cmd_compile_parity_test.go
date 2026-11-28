@@ -21,7 +21,7 @@ import (
 // a trigger that has no player. The @lostcityrs/runescript 0.9.4 this pin
 // bundles does not follow a label argument when it checks pointers — RUN
 // through tools/pack/Compiler.ts on this very source: exit 0, three scripts
-// — and the pack's compile step matches it (compiler.ServerFeatures).
+// — and the pack's compile step matches it.
 // `goscape-cli compile` ran the stricter checker of later runescript
 // versions and failed with "Attempt to access uninitialized pointer
 // active_player".
