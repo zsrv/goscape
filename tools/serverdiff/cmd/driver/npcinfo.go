@@ -69,9 +69,12 @@ func (s *session) trackPlayerInfo(payload []byte) string {
 		d = br.get(3)
 		s.px, s.pz = s.px+dirX[d], s.pz+dirZ[d]
 	case 3:
-		br.get(2)
+		s.level = br.get(2)
 		s.px = s.baseX + br.get(7)
 		s.pz = s.baseZ + br.get(7)
+		if s.level != 0 {
+			return fmt.Sprintf("  [self at %d,%d level %d]", s.px, s.pz, s.level)
+		}
 		return fmt.Sprintf("  [self at %d,%d]", s.px, s.pz)
 	}
 	return ""

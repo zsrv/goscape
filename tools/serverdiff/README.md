@@ -172,11 +172,11 @@ that tick), and goscape with it:
 | `ts/lift/` | pieces of reference logic lifted to run alone |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
 | `cmd/driver` | the scripted client and the comparison |
-| `cmd/driver/scenarios.go` | the scenarios |
+| `cmd/driver/scenarios.go`, `scenarios_gap.go` | the scenarios |
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
 | `cmd/driver/realclient.go` | the background traffic of a real client |
-| `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK |
+| `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_MINIMAPCLICK / MOVE_OPCLICK |
 | `tracecmp.py` | compares two random-draw traces |
 
 ## Scenarios
@@ -200,11 +200,29 @@ that tick), and goscape with it:
 | `trade` | two players trade (offer, take back, accept, confirm); a second trade is declined |
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
+| `anticheat` | the ANTICHEAT_OPLOGIC packets a client attaches to clicks: an "aged" client (every counter past its threshold) eats, rubs an amulet, attacks a player, uses the fourth and fifth options of a loc and an npc, deposits X and withdraws All at the bank, trades with a shopkeeper and buys 10, leans on the Duel Arena's wall; a fresh client next to it eats and leans (the two packets a fresh client sends at once) |
+| `minimap` | MOVE_MINIMAPCLICK with the client's route and 14-byte trailer: through the castle gate, a second click mid-walk (running), with the bank open, onto a tile that cannot be reached (routed to the nearest), onto the player's own tile (nothing is sent), towards a closed room |
+| `respawn-long` | the Weaponsmaster (respawnrate 700) is killed and awaited; over the 860 ticks the server runs two input-tracking windows — one with the mouse moving (EVENT_TRACKING reports as the buffer fills, the last on FINISH_TRACKING), one with the user gone (no report; IDLE_TIMER every 500 cycles) |
+| `items` | wield and remove, drag to another slot (INV_BUTTOND), eat, item on player / npc / item / ground obj (OPPLAYERU, OPNPCU, OPHELDU, OPOBJU — two fires lit), every ground-obj option |
+| `locs` | bucket on the fountain (OPLOCU), a door opened and walked through, a ladder up and down (a change of level), a tree chopped |
+| `magic` | alchemy on a held item (OPHELDT), telekinetic grab (OPOBJT), a combat spell on a rat until it dies (OPNPCT), the Varrock teleport (a scene rebuild) |
+| `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap) |
 
 Scenarios from `combat` down run their sessions as "real clients"
-(`realclient.go`): a click in the world is preceded by the client's route, and
-between clicks the session sends what the revision-244 client's game loop
-sends by itself (it has no mouse, camera or focus packets).
+(`realclient.go`): a click in the world is preceded by the client's route and
+by the ANTICHEAT_OPLOGIC packet the client attaches to it, and between clicks
+the session sends what the revision-244 client's game loop sends by itself
+(it has no mouse, camera or focus packets): the six ANTICHEAT_CYCLELOGIC
+packets, IDLE_TIMER, NO_TIMEOUT and, while the server has input tracking
+enabled, the EVENT_TRACKING reports.
+
+## Seeds
+
+Every scenario is run with seeds 12345 (the default) and 777; `combat`,
+`fight`, `death`, `shop`, `walk` and the seven scenarios from `anticheat` down
+also with 31337. At this pin all of them are byte-identical in STREAM and
+TICKS with every seed, except `linger-overlap` (DEVIATION C01-D2), which
+differs with every seed in the same way.
 
 ## Limits
 
@@ -213,11 +231,37 @@ sends by itself (it has no mouse, camera or focus packets).
   own breadth-first search; both servers get the same bytes either way. The
   driver lays the static locs' collision on that map itself (`route.go`
   `clientMap`), as the Server does at startup — `GameMap.Init` only parses
-  the locs, and without their walls every route is a straight line. Of
-  the client's background packets only ANTICHEAT_CYCLELOGIC1/3/4/5,
-  IDLE_TIMER and NO_TIMEOUT are modelled: not EVENT_TRACKING (the report the
-  client sends while the server has tracking enabled), not
-  ANTICHEAT_CYCLELOGIC2/6 nor the ANTICHEAT_OPLOGIC* attached to some clicks.
+  the locs, and without their walls every route is a straight line. The
+  driver's map is the static one: a loc the scenario has changed (an opened
+  door) is still closed to its route finder, so `locs` walks through its door
+  with a plain one-waypoint MOVE_GAMECLICK.
+- The client's background packets are modelled from `Client.java`
+  (`realclient.go` says where each is sent in the client's cycle). The bytes
+  the client takes from `Math.random` (the scrambled blocks of
+  ANTICHEAT_CYCLELOGIC2 and 6) come from a generator of the driver's own, and
+  the input the EVENT_TRACKING reports describe is synthetic: a mouse event
+  every third cycle while the scenario says the mouse is moving, a press and a
+  release for every click. The reports have the client's framing and sizes
+  (a report is cut where one more event would take it to 500 bytes), not a
+  real user's contents — which neither server looks at unless a player is
+  being profiled (`NODE_SUBMIT_INPUT`, off here).
+- An "aged" client (`realClient.age`) starts with every ANTICHEAT_OPLOGIC
+  counter at its threshold instead of clicking 55 to 130 times to get there.
+  `anticheat` sends OPNPC5 and OPLOC4 to an npc and a loc that have no such
+  option — the packets an aged client would frame, on targets a real menu
+  would not offer: the content at this pin has no fifth npc option outside a
+  quest pet and no fourth loc option within reach.
+- A minimap click is sent as the client sends it with the camera facing north
+  and its anticheat rotation and zoom (`macroMinimapAngle`,
+  `macroMinimapZoom`) at zero.
+- Not played by any scenario, though a real client does them routinely:
+  OPLOC2, OPHELD3, OPNPC4, OPOBJ1/2/4/5 with a script behind them; OPLOCT,
+  OPPLAYERT and OPPLAYER1 (no content for them outside minigames and the
+  wilderness); a level-up, a quest's dialogue tree beyond Hans, the shop's
+  and bank's remaining buttons, music, a duel, the wilderness (pvp combat,
+  skulls), a system-update countdown, a ranged attack, and a non-debug world
+  — where an input-tracking window with no report logs the player out
+  (InputTracking.ts:149-155); every scenario needs the debug world's cheats.
 - One random choice cannot be shared at this pin: the direction a player or
   npc steps in when it stands ON its target. Engine-TS gets it from the
   `@2004scape/rsmod-pathfinder` WebAssembly module, whose generator is seeded
@@ -298,10 +342,13 @@ Revision-specific, in the order you will meet them:
    `UPDATE_PID`, `REBUILD_NORMAL` layouts.
 9. **`cmd/driver/realclient.go`.** The cadence comes from that revision's
    client game loop (`Client.java` `updateGame`). Here: the
-   ANTICHEAT_CYCLELOGIC1/3/4/5 counters, IDLE_TIMER, NO_TIMEOUT. Mouse
-   tracking packets, `EVENT_CAMERA_POSITION`, `EVENT_APPLET_FOCUS`,
+   ANTICHEAT_CYCLELOGIC1-6 counters, IDLE_TIMER, NO_TIMEOUT, the
+   EVENT_TRACKING reports (`InputTracking.java`) and the nine
+   ANTICHEAT_OPLOGIC counters with their thresholds, payloads and the click
+   each precedes (`useMenuOption`; `packets.go` and `route.go` play them).
+   Mouse tracking packets, `EVENT_CAMERA_POSITION`, `EVENT_APPLET_FOCUS`,
    `MAP_BUILD_COMPLETE` and `ANTICHEAT_CYCLELOGIC7` are new in 254.
-10. **`cmd/driver/scenarios.go`.** Content names (`logout:try_logout`,
+10. **`cmd/driver/scenarios.go`, `scenarios_gap.go`.** Content names (`logout:try_logout`,
     `inventory:inv`, `bank_side:inv`, `shop_template:inv`, `trademain:accept`,
     npc and obj names) are resolved from the content's `pack/*.pack`; the
     cheats and debugprocs used (`::setvar`, `::tele`, `::give`, `::setstat`,

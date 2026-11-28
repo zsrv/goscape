@@ -18,6 +18,13 @@ var scenarios = map[string]func(h *harness){
 	"trade":          scenarioTrade,
 	"follow":         scenarioFollow,
 	"death":          scenarioDeath,
+	"anticheat":      scenarioAnticheat,
+	"minimap":        scenarioMinimap,
+	"respawn-long":   scenarioRespawnLong,
+	"items":          scenarioItems,
+	"locs":           scenarioLocs,
+	"magic":          scenarioMagic,
+	"social":         scenarioSocial,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
@@ -415,6 +422,9 @@ func (h *harness) enterReal(conn, user string, lx, lz int) *session {
 	s := h.enter(conn, user)
 	h.leaveTutorial(s, lx, lz)
 	s.rc.on = true
+	for _, c := range conn + user {
+		s.rc.rnd = s.rc.rnd*31 + uint32(c)
+	}
 	return s
 }
 
