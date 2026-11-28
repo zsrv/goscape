@@ -320,7 +320,15 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 func (b *BinaryScriptWriter) WriteBranch(opcode codegen.Opcode, label *codegen.Label) {
 	op, ok := branchOpcode(opcode)
 	if !ok {
-		panic(fmt.Sprintf("BinaryScriptWriter: unsupported branch opcode %s", opcode.Name))
+		// the jar's server writer: `else -> error(opcode)` (BinaryScriptWriter.kt:
+		// 197). An Opcode is a plain object, so the message is its class and
+		// identity hash, `…codegen.Opcode$ObjBranchEquals@4cfbaf4`; the hash
+		// differs from run to run and is written `@*`, as typ.KotlinString
+		// writes MetaType$Any's. RUN: `if ("a" = @l)` and `if ("a" ! @l)` in a
+		// label script (testdata/vectors244 q-ln-cond-13, q-ln-objbr-*) — a
+		// string against a `nothing` is the one comparison of strings the type
+		// checker lets through.
+		panic("java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$" + opcode.Name + "@*")
 	}
 	jumpLocation, ok := b.ctx.JumpTable[label]
 	if !ok {
