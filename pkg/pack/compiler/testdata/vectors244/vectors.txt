@@ -84046,3 +84046,77 @@ return;
 return;
 === throw
 java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-trig-00
+[mapzne,0_36_153]
+@l;
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trig-01
+[mapzne,0_36_153]
+mes("a");
+
+[label,l]
+=== reject
+1:2: ERROR: 'mapzne' is not a valid trigger type.
+### r-trig-02
+[nosuch,a]
+~p;
+return;
+
+[proc,p]
+=== reject
+1:2: ERROR: 'nosuch' is not a valid trigger type.
+### r-trig-03
+[nosuch,a]
+if (1 = 1) {
+    @l;
+}
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trig-04
+[nosuch,a]
+@nolabel;
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trig-05
+[nosuch,a]
+def_int $x = @l;
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trig-06
+[proc,a]
+return;
+
+[nosuch,b]
+mes("x");
+@l(1);
+
+[label,l](int $x)
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
+### r-trig-07
+[nosuch,a](int $x)(int)
+return(1);
+=== reject
+1:2: ERROR: 'nosuch' is not a valid trigger type.
+### r-trig-08
+[nosuch,a]
+queue(q, 1, 2);
+return;
+
+[queue,q](int $x)
+=== reject
+1:2: ERROR: 'nosuch' is not a valid trigger type.
+### r-trig-09
+[nosuch,a]
+return(@l);
+
+[label,l]
+=== throw
+java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.
