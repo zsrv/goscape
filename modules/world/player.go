@@ -225,41 +225,26 @@ type Player struct {
 	// processWalktrigger (interaction.go) + runScript's entry guard
 	// (script.go) + the audit log (interaction_debug.go).
 	//
-	// Set/clear lifecycle mirrors TS exactly:
+	// Set/clear lifecycle, as Player.runScript / executeScript and
+	// Npc.executeScript have it (Player.ts, Npc.ts @2e3bcf43; RUN:
+	// tools/serverdiff/ts/lift/protect.ts):
 	//
-	//   - runScript entry sets protect=true when the protect param is true
-	//     and Self is a *Player (TS Player.ts:2103).
-	//   - resumeOrFinish ALWAYS clears protect=false after Execute returns
-	//     (TS Player.ts:2110 — unconditional post-execute clear, regardless
-	//     of state).
-	//   - For player-bound non-terminal non-world non-npc suspends
-	//     (Suspended / PauseButton / CountDialog), resumeOrFinish re-sets
-	//     protect=true if state.Pointers&PtrProtectedActivePlayer is still
-	//     set (TS Player.ts:2141 — preserve when delayed). Derivation from
-	//     state.Pointers&PAP matches the runScript-time protect arg
-	//     because Init at runner.go:38 sets PAP iff protect=true.
-	//   - CloseModal at player_script.go ALWAYS clears protect=false (TS
-	//     Player.ts:746), even when activeScript is mid-flight with PAP
-	//     still set — the PAP-on-state stays preserved so downstream
-	//     handler pointerCheck (p_telejump etc.) still works; only the
-	//     Player-level gate is cleared. NAI-53 T3 regression: clearing
-	//     PAP-on-state in CloseModal broke in-flight resumed scripts
-	//     (e.g. tut_close inside [label,tutorial_complete] aborted
-	//     P_TELEJUMP). The TS-faithful split — Player.protect gate vs
-	//     script-state PAP pointer — sidesteps that regression by only
-	//     clearing the gate.
-	//   - ResetMasks at player_masks.go clears protect=false as a defensive
-	//     tick-end clear (TS Player.ts:460 in resetEntity).
+	//   - a run with protect = true — what the trigger grants, and every
+	//     resume of a script suspended on the player — sets it for the
+	//     duration of the run and clears it after; an unprotected run leaves
+	//     it alone;
+	//   - after every run by a player or an npc, the players the script holds
+	//     protected pointers on are cleared too (script.ReleaseProtected);
+	//   - a script that ends its run suspended on a player sets that
+	//     player's flag to the run's protect argument (resumeOrFinish) —
+	//     true for a protected run, false for an unprotected one that took
+	//     the player with p_finduid, and not at all when the npc dispatcher
+	//     or the world queue parks it;
+	//   - CloseModal clears it; ResetMasks clears it at the end of the tick.
 	//
-	// NAI-111-D1 closure (fix/nai-111-d1): pre-refactor, goscape conflated
-	// the Player gate with the script-state PAP pointer — the historical
-	// protectedScriptActive() helper derived the gate from
-	// activeScript.Pointers&PtrProtectedActivePlayer. This conflation
-	// blocked TS-faithful CloseModal semantics because clearing the only
-	// signal would also strip the handler pointerCheck source (NAI-53 T3).
-	// The unflatten introduces a separate protect bool field exactly
-	// matching TS, and protectedScriptActive() is retained as a thin
-	// wrapper returning p.protect.
+	// It is a flag of the PLAYER, not a reading of the suspended script's
+	// pointers: a suspended script holds no protected pointer while it
+	// waits.
 	protect bool
 
 	queue []playerQueueRequest

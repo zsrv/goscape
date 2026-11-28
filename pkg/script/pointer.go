@@ -45,3 +45,30 @@ const (
 	// runNpcScript target type-dispatch for NPC→NPC AI targets.
 	PtrOtherActiveNpc = PtrActiveNpc2
 )
+
+// ReleaseProtected is the tail of Player.runScript and of Npc.executeScript
+// (Player.ts, Npc.ts @2e3bcf43), run after EVERY run of a script by a player
+// or an npc, however it ended:
+//
+//	if (script.pointerGet(ProtectedActivePlayer) && script._activePlayer) {
+//	    script.pointerRemove(ProtectedActivePlayer);
+//	    script._activePlayer.protect = false;
+//	}
+//	(the same for ProtectedActivePlayer2 and _activePlayer2)
+//
+// It removes the pointers and returns the players whose protect flag the
+// caller must clear (nil where the pointer was not held). A script that is
+// suspended therefore holds no protected access while it waits; a player-side
+// resume grants the primary one again (Player.runScript, protect = true), a
+// resume by the world queue or by an npc grants nothing.
+func (s *ScriptState) ReleaseProtected() (primary, secondary ActivePlayer) {
+	if s.Pointers&PtrProtectedActivePlayer != 0 && s.Self != nil {
+		s.Pointers &^= PtrProtectedActivePlayer
+		primary = s.Self
+	}
+	if s.Pointers&PtrProtectedActivePlayer2 != 0 && s.Self2 != nil {
+		s.Pointers &^= PtrProtectedActivePlayer2
+		secondary = s.Self2
+	}
+	return primary, secondary
+}
