@@ -173,15 +173,54 @@ func TestNpcTurnEventsDespawnEnqueuesEvent(t *testing.T) {
 	}
 }
 
-func TestNewNpcSeedsRegenInterval(t *testing.T) {
+// A new npc's regen interval is zero, not its type's regenrate: Engine-TS
+// leaves the field at its default (Npc.ts:62 @e1dea19f) and loads the rate
+// the first time the npc regenerates, which is its first turn.
+//
+// (This test used to be TestNewNpcSeedsRegenInterval and held NewNpc to
+// seeding the interval from the type, which put every regeneration one turn
+// early: the whole-server comparison's `respawn` scenario showed an Ugthanki
+// one hitpoint up on goscape on tick 99, where Engine-TS healed it on tick
+// 100.)
+func TestNewNpcRegenIntervalStartsAtZero(t *testing.T) {
 	typ := &objtype.NpcType{
 		ID: 0, DebugName: "test_npc",
 		RegenRate: 7,
 	}
 	n := NewNpc(1, 0, 3094, 3106, 0, typ)
 
-	if n.regenInterval != 7 {
-		t.Errorf("regenInterval: got %d, want 7 (seeded from typ.RegenRate)", n.regenInterval)
+	if n.regenInterval != 0 || n.regenClock != 0 {
+		t.Errorf("new npc: regenInterval %d regenClock %d, want 0 and 0", n.regenInterval, n.regenClock)
+	}
+}
+
+// The expected turns are the output of RUNNING the reference's own
+// Npc.processRegen on a freshly constructed npc with its hitpoints at zero
+// (tools/serverdiff/ts/lift/npcregen.ts, bun 1.2.20, Engine-TS e1dea19f):
+//
+//	ugthanki: regenrate 100; new npc regenInterval 0 regenClock 0;
+//	          hitpoints rise on turns 1, 101, 201, 301; regenInterval now 100
+func TestNpcRegen_FirstTurnThenEveryRegenRate(t *testing.T) {
+	s := newServerForScriptTest(t)
+	typ := &objtype.NpcType{ID: 0, DebugName: "test_npc", RegenRate: 100}
+	n := NewNpc(1, 0, 3094, 3106, 0, typ)
+	n.baseLevels[objtype.NpcStatHitpoints] = 45
+	n.levels[objtype.NpcStatHitpoints] = 0
+
+	var rose []int
+	last := 0
+	for turn := 1; turn <= 302 && len(rose) < 4; turn++ {
+		s.processNpcRegen(n)
+		if hp := int(n.levels[objtype.NpcStatHitpoints]); hp != last {
+			last = hp
+			rose = append(rose, turn)
+		}
+	}
+	if want := []int{1, 101, 201, 301}; !slices.Equal(rose, want) {
+		t.Errorf("hitpoints rose on turns %v, want %v", rose, want)
+	}
+	if n.regenInterval != 100 {
+		t.Errorf("regenInterval after the first regeneration: %d, want 100", n.regenInterval)
 	}
 }
 

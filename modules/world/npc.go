@@ -158,6 +158,12 @@ type Npc struct {
 }
 
 // NewNpc constructs an Npc at the given coord, anchoring its spawn point.
+//
+// regenInterval is left at ZERO, as the field is in Engine-TS (Npc.ts:62
+// @e1dea19f; the constructor sets the timer and never the regen interval):
+// the first turn therefore regenerates at once and only then loads the type's
+// regenrate, so an npc regenerates on turns 1, R+1, 2R+1, … of its life — not
+// R, 2R, ….
 func NewNpc(nid, typeId, x, z, level int, typ *objtype.NpcType) *Npc {
 	n := &Npc{
 		nid:             nid,
@@ -168,7 +174,6 @@ func NewNpc(nid, typeId, x, z, level int, typ *objtype.NpcType) *Npc {
 		lifecycle:       NpcLifecycleRespawn,
 		respawnRate:     int(typ.RespawnRate),
 		timerInterval:   int(typ.Timer),
-		regenInterval:   int(typ.RegenRate),
 		huntMode:        typ.HuntMode,
 		huntRange:       int(typ.HuntRange),
 		blockWalk:       typ.BlockWalk,
