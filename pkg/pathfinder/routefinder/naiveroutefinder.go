@@ -2,9 +2,9 @@ package routefinder
 
 import (
 	"fmt"
-	"math/rand/v2"
 
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // https://gist.github.com/Z-Kris/2eb1c2fbc22aa7486a57089c82f293f8
@@ -122,8 +122,20 @@ func (rf NaiveRouteFinder) isDiagonal(srcX, srcZ, srcWidth, srcLength, destX, de
 	return srcX-1 == destX+destWidth-1 && srcZ+srcLength == destZ
 }
 
+// cardinalDestination picks one of the four neighbouring tiles at random.
+//
+// The choice is random.Cardinal, not a draw of the engine's Math.random
+// stream: at this pin the naive path finder is the
+// @2004scape/rsmod-pathfinder wasm (5.0.4), which picks the direction with
+// Rust's thread_rng, so Engine-TS takes no number from Math.random() here and
+// a comparison run's shared stream must not lose one either. The directions
+// table is in the wasm's order (west, east, north, south), so a comparison
+// run that hands both sides the same key material (random.ThreadRngCardinal)
+// gets the same step from both. (The pins up to 254 load the same wasm; at
+// 274 the path finder is TypeScript and this is a Math.random() call,
+// NaivePathFinder.ts:86.)
 func (rf NaiveRouteFinder) cardinalDestination(level, srcX, srcZ int) RouteCoordinates {
-	direction := directions[rand.IntN(len(directions))]
+	direction := directions[random.Cardinal()]
 	return NewRouteCoordinates(srcX+direction[0], srcZ+direction[1], level)
 }
 
