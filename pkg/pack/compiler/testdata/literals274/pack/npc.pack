@@ -10,6 +10,7 @@
 100=goblin
 131=penguin
 151=flytrap
+155=butterfly_bluemorpo
 160=gnomechildblue
 180=highwayman
 188=chaosmonk1
@@ -26,6 +27,9 @@
 418=macro_golemguardian_6
 425=macro_shade1
 446=macro_ent_dead_tree1
+477=khazard_warlord
+486=lostgnome
+546=zaff
 590=aemad
 704=fishplatform3
 747=oziach
@@ -35,13 +39,18 @@
 876=falseogretrader
 903=magearena_runeshop
 906=arenamage2
+924=osman
 947=newbie_account_instructor
 950=newbiegiantrat
 971=chadwell
+979=cave_slave1
 987=unicorn_upass
 1018=rooster
 1029=canafis_woman3
+1031=canafis_werewolf_man2
 1094=mountain_goat2
 1148=troll_sguard7
 1219=vampire_leech
+1258=mort_afflicted_woman
 1289=viking_thorvald
+1315=viking_fish_monger

@@ -40,6 +40,8 @@
 [command,.anim](seq $anim, int $delay)
 [command,buildappearance](inv $inv)
 [command,.buildappearance](inv $inv)
+[command,cam_reset]
+[command,.cam_reset]
 [command,coord]()(coord)
 [command,.coord]()(coord)
 [command,displayname]()(string)
@@ -124,6 +126,8 @@
 [command,.walkanim](seq $seq)
 [command,walkanim_b](seq $seq)
 [command,.walkanim_b](seq $seq)
+[command,runanim](seq $seq)
+[command,.runanim](seq $seq)
 [command,gender]()(int)
 [command,.gender]()(int)
 [command,p_opobj](int $op)

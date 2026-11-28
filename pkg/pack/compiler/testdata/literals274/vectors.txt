@@ -92268,3 +92268,465 @@ set_player_op(null, 2, ^false);
 === accept
 SCRIPT 0 [proc,wilderness_exit] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,3:3] :: 0:-1 | 2037:0 | 3:"null" | 0:2 | 0:0 | 2103:0 | 21:0
 SCRIPT 1 [mapzoneexit,0_46:_55] key=-2143878494 params=[] locals=0/0 args=0/0 lines=[0:6] :: 40:0 | 21:0
+### r-star-grp-00
+[proc,t](int $i)
+if ((foo*bar) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-01
+[proc,t](int $i)
+if ((foo*(1)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: no viable alternative at input '(foo*(1))' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-02
+[proc,t](int $i)
+if ((foo*(1)(2)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: ERROR: 'foo' cannot be resolved to a command.
+### r-star-grp-03
+[proc,t](int $i)
+if (((foo*bar)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '((foo*bar' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-04
+[proc,t](int $i)
+if ($i = (foo*bar)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-05
+[proc,t](int $i)
+if ($i = 1 & (foo*bar) = 2) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:27: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-06
+[proc,t](int $i)
+while ((foo*bar) < 5) {
+    $i = 1;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-07
+[proc,t](int $i)
+if ((foo*bar = 1)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-08
+[proc,t](int $i)
+if ((foo* = 1)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '(foo* =' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-09
+[proc,t](int $i)
+if ((foo*) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*)' []
+2:9: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:12: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-10
+[proc,t](int $i)
+if ((foo*(1) + 2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input '(foo*(1) +' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-11
+[proc,t](int $i)
+if ((null*(1)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input '(null*(1))' []
+2:14: SYNTAX_ERROR: missing '(' at ')' []
+2:16: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+2:19: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-12
+[proc,t](int $i)
+$i = calc((foo*bar));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: ERROR: 'bar' could not be resolved to a symbol.
+2:15: ERROR: Operator '*' cannot be applied to 'proc', 'error'.
+### r-star-grp-13
+[proc,t](int $i)
+$i = calc((foo*(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### r-star-grp-14
+[proc,t](int $i)
+$i = calc((foo*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: ERROR: 'foo' cannot be resolved to a command.
+### r-star-grp-15
+[proc,t](int $i)
+$i = calc((foo*) + 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '(foo*)' []
+2:15: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:18: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+2:21: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-16
+[proc,t](int $i)
+$i = calc(1 + (foo*bar));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: ERROR: 'bar' could not be resolved to a symbol.
+2:19: ERROR: Operator '*' cannot be applied to 'proc', 'error'.
+### r-star-grp-17
+[proc,t](int $i)
+$i = calc(((foo*(1))));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### r-star-grp-18
+[proc,t](int $i)
+$i = (foo*bar);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-19
+[proc,t](int $i)
+$i = (foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-20
+[proc,t](int $i)
+$i = ((foo*bar));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-21
+[proc,t](int $i)
+mes(tostring((foo*bar)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:24: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-22
+[proc,t](int $i)
+mes(tostring((foo*(1))));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-23
+[proc,t](int $i)
+(foo*bar);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-24
+[proc,t](int $i)
+((foo*(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:10: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-25
+[proc,t](int $i)
+if (foo((bar*baz)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:20: SYNTAX_ERROR: extraneous input '=' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-26
+[proc,t](int $i)
+if ((foo(bar*baz)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input '(foo(bar*baz' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-27
+[proc,t](int $i)
+if ((foo(bar*(1))) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input '(foo(bar*(1))' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-28
+[proc,t](int $i)
+if (($i*2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: no viable alternative at input '($i*' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:10: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-29
+[proc,t](int $i)
+if ((foo*bar)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-30
+[proc,t](int $i)
+if ((foo*bar) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-31
+[proc,t](int $i)
+if ((foo*
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: no viable alternative at input '(foo*\n\n[' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-star-grp-32
+[proc,t](int $i)
+if ((foo*bar
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '(foo*bar' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-star-grp-33
+[proc,t](int $i)
+$i = calc((foo*bar);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-grp-34
+[proc,t](int $i)
+$i = calc(foo*bar));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-grp-35
+[proc,t](int $i)
+if ((1 = foo*bar)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: extraneous input ')' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-star-grp-36
+[proc,t](int $i)
+if ((foo = 1) & (bar*baz = 2)) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: SYNTAX_ERROR: no viable alternative at input '(bar*baz' []
+2:21: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:26: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:29: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-37
+[proc,t](int $i)
+if (((foo) *bar) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input '((foo) *' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-grp-38
+[proc,t](int $i)
+if (("a<foo*bar>") = "x") {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: no viable alternative at input '("a<foo*bar' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting STRING_EXPR_END []
+2:16: SYNTAX_ERROR: mismatched input '>' expecting ';' []
+2:25: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### h10-08114
+[debugproc,debugproc_12]
+fishing_movement_0_41_57_memberfish_enum;
+
+[softtimer,softtimer_1](dbtable $p2, midi $p3)
+def_npc $v4 = butterfly_bluemorpo;
+%tbwt_flags = calc(%legendsquest);
+cam_reset();
+
+[queue,queue_5]()
+switch_loc (bridgesupportlong_posh) {
+    case default :
+    case death_pileofrope :
+        switch_npc (canafis_werewolf_man2) {
+            case cave_slave1 :
+                .loc_add(2_47_150_44_22, null, -285, wall_l, 120);
+                def_spotanim $v6 = db_getfield(runecraft_cosmic, magic_spell_table:spotanim_origin, 147);
+            case khazard_warlord, zaff :
+            case lostgnome, mort_afflicted_woman, osman, viking_fish_monger :
+                set_player_op("the noHello, ", 157, -506);
+                def_enum $v7 = monument_graves_models;
+        }
+        if ((viking_*clothes_shop) = trawler_rewardinv) {
+            runanim(human_caststrike);
+            def_int $a8((136));
+        }
+}
+
+[queue,queue_9](intarray $p10, mesanim $p11)
+=== reject
+22:22: SYNTAX_ERROR: no viable alternative at input '(viking_*clothes_shop' []
+22:21: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+22:34: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+22:55: SYNTAX_ERROR: mismatched input ')' expecting ';' []
