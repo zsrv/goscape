@@ -86685,3 +86685,114 @@ $x(1) , $x(2) = 5 6;
 $x = 1, ;
 === reject
 2:9: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-strnl-00
+[proc,a]
+mes("abc
+def");
+def_int $x = 99999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-strnl-01
+[proc,a]
+mes("abc
+");
+def_int $x = 99999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-strnl-02
+[proc,a]
+mes("abc
+"def");
+def_int $x = 99999999999;
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:2: SYNTAX_ERROR: mismatched input 'def' expecting {')', ','}
+3:5: SYNTAX_ERROR: missing ';' at '"'
+3:8: SYNTAX_ERROR: token recognition error at: '\n'
+4:26: SYNTAX_ERROR: token recognition error at: '\n'
+### r-strnl-03
+[proc,a]
+mes("abc
+def_int $x = 99999999999;
+mes("x");
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:26: SYNTAX_ERROR: token recognition error at: '\n'
+4:6: SYNTAX_ERROR: mismatched input 'x' expecting {')', ','}
+4:7: SYNTAX_ERROR: missing ';' at '"'
+4:10: SYNTAX_ERROR: token recognition error at: '\n'
+### r-strnl-04
+[proc,a]
+mes("abc<
+1>");
+def_int $x = 99999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-strnl-05
+[proc,a]
+mes("abc
+
+");
+mes("a\b");
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: token recognition error at: '\n'
+5:7: SYNTAX_ERROR: token recognition error at: '\b'
+### r-strnl-06
+[proc,a]
+def_string $s = "x
+y"; def_int $x = 99999999999;
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-strnl-07
+[proc,a]
+mes("a
+"); mes("b
+"); def_int $x = 0x1ffffffff;
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:11: SYNTAX_ERROR: token recognition error at: '\n'
+### r-strnl-08 quoted
+"[proc,a]\nmes(\"abc"
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '"abc'
+### r-strnl-09
+[proc,a]
+mes("abc
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '"abc'
+### r-strnl-10
+[proc,a]
+mes("a
+
+
+b");
+foo(1);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: token recognition error at: '\n'
+4:1: SYNTAX_ERROR: token recognition error at: '\n'
+### r-strnl-11 quoted
+"[proc,a]\nmes(\"a\r\nb\");\ndef_int $x = 99999999999;\n"
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-strnl-12
+[proc,a]
+mes("a<tostring(1
+)>b");
+foo(1);
+=== reject
+4:1: ERROR: 'foo' cannot be resolved to a command.
+### r-strnl-13
+[proc,a]
+mes("a
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: no viable alternative at input '"a'
+### r-strnl-14
+[proc,a]
+mes("a\
+");
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\\n'
