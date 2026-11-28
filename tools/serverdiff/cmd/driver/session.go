@@ -83,6 +83,7 @@ type harness struct {
 	sessions []*session
 	tick     int
 	draws    uint64
+	steps    int
 }
 
 // session is one client connection.
@@ -109,6 +110,8 @@ type session struct {
 	seedCounter   uint32
 	npcs          []seenNpc // npcs in view, in the order NPC_INFO lists them
 	px, pz        int       // own position, from PLAYER_INFO
+	plevel        int       // own level, from PLAYER_INFO
+	tutFlash      int       // the tab a TUT_FLASH made flash, -1 for none
 	pid           int       // own player slot, from UPDATE_PID
 	invs          map[int][]invSlot
 	rc            realClient
@@ -129,7 +132,7 @@ func (h *harness) connect(name string) *session {
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
 	}
-	s := &session{h: h, name: name, conn: conn, last: time.Now()}
+	s := &session{h: h, name: name, conn: conn, last: time.Now(), tutFlash: -1}
 	h.sessions = append(h.sessions, s)
 	go s.readLoop(conn)
 	h.logf("%s> CONNECT", name)
@@ -322,6 +325,15 @@ func (h *harness) step() {
 	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d", &tick, &draws); err != nil {
 		panic("bad tick reply: " + line)
 	}
+	// the third number: steps off a target's own tile made so far (the
+	// path finder wasm's own random choice, keyed alike on both sides)
+	if f := strings.Fields(line); len(f) >= 4 {
+		var steps int
+		if _, err := fmt.Sscanf(f[3], "%d", &steps); err == nil && steps != h.steps {
+			h.logf("# steps off a target's tile: %d", steps)
+			h.steps = steps
+		}
+	}
 	h.tick = tick
 	h.logf("== tick %d draws +%d", tick, draws-h.draws)
 	h.draws = draws
@@ -416,6 +428,21 @@ func (s *session) drain() {
 		s.h.logf("%s< %s %s%s", s.name, p.Name, hex.EncodeToString(payload), s.describe(p.Name, payload))
 		s.buf = s.buf[hdr+size:]
 		s.havePendingOp = false
+		if p.Name == "LOGOUT" {
+			// The client's answer to LOGOUT is logout(): it closes its
+			// stream there and then and reads nothing more (Client.java).
+			// What a server writes after it never reaches anybody. At this
+			// pin Engine-TS does write more: client.close() ends the socket
+			// a second later, the player still counts as connected
+			// meanwhile, and removePlayer writes a second LOGOUT
+			// (World.ts:1581-1584) after the one notifyPlayerBan or a kick
+			// wrote; goscape writes nothing to a connection it has closed.
+			s.h.logf("%s> HANGUP", s.name)
+			s.buf = nil
+			s.dead = true
+			_ = s.conn.Close()
+			return
+		}
 	}
 	if s.closed {
 		s.h.logf("%s< CLOSED", s.name)

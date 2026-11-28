@@ -154,3 +154,35 @@ func TestCompareSeparatesStreamFromTickPlacement(t *testing.T) {
 		t.Errorf("floating friend packet across a tick header: compare = %d, want 0", got)
 	}
 }
+
+// The two random-length anticheat packets: the fixed parts are the client's
+// constants, the lengths cover the client's whole range.
+func TestAnticheatRandomLengthPayloads(t *testing.T) {
+	rc := &realClient{}
+	seen1, seen2 := map[int]bool{}, map[int]bool{}
+	for range 400 {
+		b := rc.cycleLogic1()
+		seen1[len(b)] = true
+		if len(b) < 10 || len(b) > 15 || b[len(b)-2] != 0x59 || b[len(b)-1] != 0xce { // p2(22990)
+			t.Fatalf("CYCLELOGIC1 payload %x", b)
+		}
+		b = rc.cycleLogic2()
+		seen2[len(b)] = true
+		if len(b) < 14 || len(b) > 18 || b[len(b)-3] != 0xb6 || b[len(b)-2] != 0x24 { // p2(46628), then a random byte
+			t.Fatalf("CYCLELOGIC2 payload %x", b)
+		}
+	}
+	if len(seen1) != 6 || len(seen2) != 3 {
+		t.Errorf("lengths seen: CYCLELOGIC1 %v (want 10..15), CYCLELOGIC2 %v (want 14, 16, 18)", seen1, seen2)
+	}
+}
+
+// A route is the first turning point in full and the rest as byte offsets
+// from it; the player's own tile when no step is needed.
+func TestRoutePacket(t *testing.T) {
+	got := routePacket(true, [][2]int{{3222, 3222}, {3225, 3220}, {3219, 3230}})
+	want := []byte{1, 0x0c, 0x96, 0x0c, 0x96, 3, 0xfe, 0xfd, 8}
+	if string(got) != string(want) {
+		t.Errorf("routePacket = %x, want %x", got, want)
+	}
+}

@@ -55,11 +55,21 @@ func (s *session) ifButton(com string) {
 
 // opHeld sends OPHELD<op> (OpHeldDecoder: g2 obj, g2 slot, g2 com).
 func (s *session) opHeld(op int, obj string, slot int, com string) {
+	if op == 4 {
+		s.opLogic(9, 1, 116, "ANTICHEAT_OPLOGIC9", []byte{0xc6, 0xa4, 0x39}) // p3 13018169
+	}
 	s.send("OPHELD"+string(rune('0'+op)), cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com))))
 }
 
 // invButton sends INV_BUTTON<op> (InvButtonDecoder: g2 obj, g2 slot, g2 com).
 func (s *session) invButton(op int, obj string, slot int, com string) {
+	if op == 1 {
+		add := 0
+		if s.h.names.id("obj", obj)&3 == 0 {
+			add = 1
+		}
+		s.opLogic(6, add, 133, "ANTICHEAT_OPLOGIC6", p2(6118))
+	}
 	s.send("INV_BUTTON"+string(rune('0'+op)), cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com))))
 }
 
@@ -115,4 +125,103 @@ func (s *session) ignoreAdd(name string) { s.send("IGNORELIST_ADD", name37(name)
 // g1 gender, 7 x g1 idkit, 5 x g1 colour).
 func (s *session) design() {
 	s.send("IDK_SAVEDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0})
+}
+
+// invButtonD sends INV_BUTTOND, a drag inside an inventory (InvButtonDDecoder:
+// g2 com, g2 slot, g2 target slot, g1 mode — 0 swap, 1 insert).
+func (s *session) invButtonD(com string, slot, target, mode int) {
+	s.send("INV_BUTTOND", cat(p2(s.h.names.id("interface", com)), p2(slot), p2(target), []byte{byte(mode)}))
+}
+
+// opHeldU sends OPHELDU, one held item used on another (OpHeldUDecoder: g2
+// obj, g2 slot, g2 com of the target; g2 obj, g2 slot, g2 com of the item in
+// hand).
+func (s *session) opHeldU(obj string, slot int, useObj string, useSlot int, com string) {
+	c := p2(s.h.names.id("interface", com))
+	s.send("OPHELDU", cat(p2(s.h.names.id("obj", obj)), p2(slot), c, p2(s.h.names.id("obj", useObj)), p2(useSlot), c))
+}
+
+// opHeldT sends OPHELDT, a spell cast on a held item (OpHeldTDecoder: g2 obj,
+// g2 slot, g2 com, g2 spell component).
+func (s *session) opHeldT(obj string, slot int, com, spell string) {
+	s.send("OPHELDT", cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com)), p2(s.h.names.id("interface", spell))))
+}
+
+// clickNpcT is a spell cast on an npc: the route, then OPNPCT (OpNpcTDecoder:
+// g2 npc, g2 spell component).
+func (s *session) clickNpcT(nid int, spell string) {
+	s.routeToNpc(nid)
+	s.send("OPNPCT", cat(p2(nid), p2(s.h.names.id("interface", spell))))
+}
+
+// clickObjT is a spell cast on a ground obj: the route, then OPOBJT
+// (OpObjTDecoder: g2 x, g2 z, g2 obj, g2 spell component).
+func (s *session) clickObjT(x, z int, obj, spell string) {
+	s.routeToObj(x, z)
+	s.send("OPOBJT", cat(p2(x), p2(z), p2(s.h.names.id("obj", obj)), p2(s.h.names.id("interface", spell))))
+}
+
+// clickNpcU is a held item used on an npc: the route, then OPNPCU
+// (OpNpcUDecoder: g2 npc, g2 obj, g2 slot, g2 com).
+func (s *session) clickNpcU(nid int, obj string, slot int, com string) {
+	s.routeToNpc(nid)
+	s.send("OPNPCU", cat(p2(nid), p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com))))
+}
+
+// chatSetMode sends CHAT_SETMODE (ChatSetModeDecoder: g1 public, g1 private,
+// g1 trade).
+func (s *session) chatSetMode(public, private, trade int) {
+	s.send("CHAT_SETMODE", []byte{byte(public), byte(private), byte(trade)})
+}
+
+// resumeCount sends RESUME_P_COUNTDIALOG (ResumePCountDialogDecoder: g4).
+func (s *session) resumeCount(n int) {
+	s.send("RESUME_P_COUNTDIALOG", []byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)})
+}
+
+// reportAbuse sends REPORT_ABUSE (ReportAbuseDecoder: g8 name37, g1 reason,
+// g1 mute).
+func (s *session) reportAbuse(name string, reason int, mute bool) {
+	m := byte(0)
+	if mute {
+		m = 1
+	}
+	s.send("REPORT_ABUSE", cat(name37(name), []byte{byte(reason), m}))
+}
+
+func (s *session) ignoreDel(name string) { s.send("IGNORELIST_DEL", name37(name)) }
+
+// useArgs is the item in hand as the *U packets carry it: g2 obj, g2 slot,
+// g2 com.
+func (s *session) useArgs(obj string, slot int, com string) []byte {
+	return cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com)))
+}
+
+// clickPlayerU is a held item used on a player: the route, then OPPLAYERU
+// (OpPlayerUDecoder: g2 player, then the item).
+func (s *session) clickPlayerU(slot, x, z int, obj string, objSlot int, com string) {
+	s.routeToPlayer(x, z)
+	s.send("OPPLAYERU", cat(p2(slot), s.useArgs(obj, objSlot, com)))
+}
+
+// clickPlayerT is a spell cast on a player: the route, then OPPLAYERT
+// (OpPlayerTDecoder: g2 player, g2 spell component).
+func (s *session) clickPlayerT(slot, x, z int, spell string) {
+	s.routeToPlayer(x, z)
+	s.send("OPPLAYERT", cat(p2(slot), p2(s.h.names.id("interface", spell))))
+}
+
+// clickObjU is a held item used on a ground obj: the route, then OPOBJU
+// (OpObjUDecoder: g2 x, g2 z, g2 obj, then the item).
+func (s *session) clickObjU(x, z int, target, obj string, objSlot int, com string) {
+	s.routeToObj(x, z)
+	s.send("OPOBJU", cat(p2(x), p2(z), p2(s.h.names.id("obj", target)), s.useArgs(obj, objSlot, com)))
+}
+
+// clickLocU is a held item used on a loc: interactWithLoc (cyclelogic2, the
+// route), then OPLOCU (OpLocUDecoder: g2 x, g2 z, g2 loc, then the item).
+func (s *session) clickLocU(l staticLoc, obj string, objSlot int, com string) {
+	s.locClicked()
+	s.opRoute(s.routeToLoc(l))
+	s.send("OPLOCU", cat(p2(l.x), p2(l.z), p2(l.id), s.useArgs(obj, objSlot, com)))
 }

@@ -13,13 +13,28 @@ package main
 //	EVENT_CAMERA_POSITION  while an arrow key is held, at most every 20 cycles
 //	EVENT_APPLET_FOCUS     when the window gains or loses focus
 //	ANTICHEAT_CYCLELOGIC7  every 63 cycles
+//	ANTICHEAT_CYCLELOGIC4  every 193 cycles (handleInputKey)
 //	IDLE_TIMER             after 4500 cycles without input, then every 500
 //	NO_TIMEOUT             when nothing has been sent for 50 cycles
-//	MAP_BUILD_COMPLETE     once the scene a REBUILD_NORMAL asked for is built
+//	NO_TIMEOUT x 4, MAP_BUILD_COMPLETE
+//	                       once the scene a REBUILD_NORMAL asked for is built
+//	                       (buildScene writes four keep-alives while it works)
+//
+// and, written while the frame is DRAWN (so they leave with the next cycle's
+// packets, ahead of them; the model draws one frame per cycle):
+//
+//	ANTICHEAT_CYCLELOGIC6  every 123rd arrival on the minimap flag (addPlayers)
+//	ANTICHEAT_CYCLELOGIC1  every 1175 frames (addProjectiles) — random length
+//	ANTICHEAT_CYCLELOGIC5  every 58 frames drawn with the red click cross up,
+//	                       20 frames per op click (otherOverlays)
+//	ANTICHEAT_CYCLELOGIC3  every 113 frames (minimapDraw)
+//
+// The click-attached ones (ANTICHEAT_OPLOGIC1..9 and the random-length
+// ANTICHEAT_CYCLELOGIC2) are in anticheat.go, with the click helpers that
+// send them.
 //
 // A session with realClient set gets this from harness.idle instead of the
-// bare per-tick NO_TIMEOUT. The remaining ANTICHEAT_* packets (random-length
-// noise the client attaches to some clicks) are not modelled.
+// bare per-tick NO_TIMEOUT.
 type realClient struct {
 	on          bool
 	heartbeat   int
@@ -38,6 +53,15 @@ type realClient struct {
 	sent        bool // something went out this cycle
 	rebuild     bool // a REBUILD_NORMAL arrived: MAP_BUILD_COMPLETE is owed
 	click       bool // a click happened this cycle
+
+	// anticheat state, see anticheat.go
+	cycleLogic  [7]int // cyclelogic1..6 at [1..6]
+	opLogic     [10]int
+	crossFrames int  // frames left with the op-click cross drawn (crossMode 2)
+	flagSet     bool // a route's destination flag is up on the minimap
+	flagX       int
+	flagZ       int
+	rnd         uint32 // the client's Math.random, a private stream
 }
 
 const cyclesPerTick = 30
@@ -58,8 +82,12 @@ func (s *session) clientTickWith(action func()) {
 	rc := &s.rc
 	for cycle := range cyclesPerTick {
 		rc.sent = false
+		s.drawFrame() // the previous cycle's frame
 		if rc.rebuild {
 			rc.rebuild = false
+			for range 4 {
+				s.emit("NO_TIMEOUT", nil)
+			}
 			s.emit("MAP_BUILD_COMPLETE", nil)
 		}
 		// the mouse sampler: one sample every 2.5 cycles, drifting diagonally
@@ -103,6 +131,11 @@ func (s *session) clientTickWith(action func()) {
 		if rc.cycleLogic7 > 62 {
 			rc.cycleLogic7 = 0
 			s.emit("ANTICHEAT_CYCLELOGIC7", nil)
+		}
+		rc.cycleLogic[4]++
+		if rc.cycleLogic[4] > 192 {
+			rc.cycleLogic[4] = 0
+			s.emit("ANTICHEAT_CYCLELOGIC4", []byte{232})
 		}
 		rc.idleCycles++
 		if rc.idleCycles > 4500 {

@@ -67,3 +67,9 @@ func (n *names) id(kind, name string) int {
 	}
 	return v
 }
+
+// has reports whether the content pack has an entry of that name.
+func (n *names) has(kind, name string) bool {
+	_, ok := n.load(kind)[name]
+	return ok
+}

@@ -91,6 +91,13 @@ NPC_INFO / PLAYER_INFO is the driver's reading of the bit section (npcs
 entering and leaving view, own position). `#` lines are notes and are ignored
 by the comparison.
 
+The driver hangs up at LOGOUT, as the client does (`A> HANGUP`): what a server
+writes after it is not read. Engine-TS at this pin does write more to a client
+it has closed — the socket ends a second after `client.close()`, the player
+counts as connected meanwhile, and a ban or kick is followed by a second
+LOGOUT from `removePlayer`; goscape writes nothing to a connection it has
+closed. A client never sees the difference.
+
 One scenario is EXPECTED to differ on this branch:
 
 - `linger-overlap` — DEVIATION C01-D2: Engine-TS stops serving a reconnected
@@ -151,14 +158,16 @@ Two things had to agree before that was so, both specific to this pin:
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
 | `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network); run with node |
-| `ts/lift/` | pieces of reference logic lifted to run alone |
+| `ts/lift/` | pieces of reference logic lifted to run alone (`debugprocstat.ts`: what a debugproc's arguments become) |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
 | `cmd/driver` | the scripted client and the comparison |
 | `cmd/driver/scenarios.go` | the scenarios |
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
+| `cmd/driver/scenarios2.go` | the scenarios from `anticheat` down |
 | `cmd/driver/realclient.go` | the background traffic of a real client |
-| `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK |
+| `cmd/driver/anticheat.go` | the client's ANTICHEAT_* packets: what each is, when it is sent |
+| `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK / MOVE_MINIMAPCLICK, and the clicks that send them |
 | `tracecmp.py` | compares two random-draw traces |
 
 ## Scenarios
@@ -182,11 +191,30 @@ Two things had to agree before that was so, both specific to this pin:
 | `trade` | two players trade (offer, take back, accept, confirm); a second trade is declined |
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
+| `anticheat` | every ANTICHEAT_* packet the client has, where the client puts it: OPLOGIC1..9 with the clicks they ride on (before the route for locs, between MOVE_OPCLICK and the op packet for objs and players), CYCLELOGIC1..6; the two random-length ones several times, also in front of a route five user packets deep |
+| `minimap` | MOVE_MINIMAPCLICK with its 14-byte trailer: out of the castle courtyard and back, walking and running, re-aimed mid-run, interrupted by a ground click, onto a tile inside a wall (the route ends next to it), onto the player's own tile |
+| `respawn-long` | an ugthanki (respawnrate=700, the longest in the content) is killed in the desert; ~700 ticks later the same npc index is back — with the desert's thirst and its wolves meanwhile |
+| `locs` | a door opened; the castle stairs up and down by OPLOC1, OPLOC2, OPLOC3 and through the "which way" dialogue (IF_BUTTON on a resume button); a tree chopped down |
+| `items` | eat, wield, take off, drag (INV_BUTTOND), empty, tinderbox on logs both ways round (OPHELDU), a fire and its ashes |
+| `tabs` | the side tabs' buttons — run, auto-retaliate, emotes, attack styles, prayers without and with the level, options, the music player — and CHAT_SETMODE, TUT_CLICKSIDE, IDLE_TIMER |
+| `social` | the friend server's other requests: private chat set to friends and to off while a friend watches, a friend removed, ignores added and removed, names nobody has, REPORT_ABUSE twice |
+| `bankx` | the count dialog (deposit X, withdraw X, 0, a negative count, a count nobody asked for, a dialog abandoned), notes, insert mode, drags in the bank |
+| `magic` | low alchemy on a held item (OPHELDT), telekinetic grab (OPOBJT), an item used on an npc (OPNPCU), wind strike at a rat until it dies (OPNPCT, the projectile), a teleport |
+| `ranged` | a bow and arrows wielded, a rat shot dead, an arrow picked up |
+| `wild` | two players in level-27 wilderness; one kills the other (OPPLAYER2) as they run; the respawn, the loot, logging out too soon |
+| `tutorial` | a new account's first minutes, played as the client plays them: the guide's question and pages, TUT_FLASH answered with TUT_CLICKSIDE, a door, the survival expert, a tree |
+| `witch` | an NPC's script that takes a player (p_finduid), suspends ON the player and is resumed by the player: the witch of Witch's House throws a trespasser out |
+| `debugproc` | debugprocs with a STAT parameter given names that are no stat (`~minstat nosuchstat`, `~stat_drain nosuchstat 1 50`, ...): the parameter is no int argument and the later ints move down |
+| `ontile` | six rats spawned on the player's tile and attacked from there: the step off the target's tile, in a random direction (`randomWalk` at this pin) |
+| `useon` | an item used on a player (OPPLAYERU), a spell cast on one outside the wilderness (OPPLAYERT), items used on a loc (OPLOCU) and on a ground obj (OPOBJU) |
 
-Scenarios from `combat` down run their sessions as "real clients"
-(`realclient.go`): every click is preceded by the mouse packets a click
-produces and, for a click in the world, by the client's route; between clicks
-the session sends what the client's game loop sends by itself.
+Scenarios from `combat` down (except `social`) run their sessions as "real
+clients" (`realclient.go`): every click is preceded by the mouse packets a
+click produces and, for a click in the world, by the client's route — a single
+point, the player's own tile, when the player already stands where the click
+needs them (the client always sends one); between clicks the session sends
+what the client's game loop sends by itself, the periodic ANTICHEAT_CYCLELOGIC
+packets and the four keep-alives of a scene rebuild included.
 
 ## Limits
 
@@ -195,9 +223,22 @@ the session sends what the client's game loop sends by itself.
   own breadth-first search; both servers get the same bytes either way. The
   driver lays the static locs' collision on that map itself (`route.go`
   `clientMap`), as the Server does at startup — `GameMap.Init` only parses
-  the locs, and without their walls every route is a straight line. The
-  random-length `ANTICHEAT_*` packets the client attaches to some clicks are
-  not sent (only `ANTICHEAT_CYCLELOGIC7`, which is periodic).
+  the locs, and without their walls every route is a straight line. That map
+  is the STATIC one: a door a scenario has opened is still shut for the
+  driver's routes. The click counters behind the ANTICHEAT_OPLOGIC packets
+  start just under their thresholds in `anticheat` (a real session reaches
+  them after 50 to 1,100 clicks of one kind).
+- Not played by any scenario: OPLOC4/5, OPNPC4/5, OPHELD3, OPLOCT,
+  INV_BUTTON on an overlay interface; routes of more
+  than 25 turning points; the duel arena, multi-way combat, stalls and
+  pickpocketing, random events, shops other than Lumbridge's; an idle logout
+  (IDLE_TIMER does nothing on a debug node, which both servers are here);
+  world reboot timers; a free world; more than two players. The saved
+  character file itself is never compared, only what a login after it shows.
+- Under load (several scenarios at once on one machine) a client packet can
+  reach goscape after the tick that should have read it has started; the
+  transcript then shows a block of packets one tick late. Rerun the scenario
+  alone before believing such a difference.
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
   tick's output is complete. Rerun before believing a TICKS-only difference.
 - Random draws made off the tick would break the lockstep. The only ones in
@@ -235,10 +276,18 @@ Revision-specific, in the order you will meet them:
    settings as `Environment.EASY_STARTUP` / `ENGINE_REVISION` / `NODE_PORT`;
    and the sorted listing of the maps directory described above. Engine
    modules must be imported after `World` (circular imports). One random
-   source is NOT under the seed at this pin: the route finder is the
-   `@2004scape/rsmod-pathfinder` WASM module, whose naive path picks a random
-   side through node's `crypto`; no scenario here reaches it (it is drawn only
-   when a naive-moving npc stands inside its target).
+   choice is not a `Math.random` draw at this pin: the route finder is the
+   `@2004scape/rsmod-pathfinder` WASM module, whose naive path picks the side
+   an entity inside its target steps off to with its own generator (Rust's
+   thread_rng, keyed through `globalThis.crypto.getRandomValues`).
+   `diffapp.ts` answers the wasm's key requests from a second seeded stream
+   and `gosrv` gives the same bytes to goscape's replica of that generator
+   (`pkg/util/random.ThreadRngCardinal`), so the two make the same choices;
+   the tick reply's third number counts them and the driver notes every
+   change as `# steps off a target's tile: N`. No scenario makes one: under
+   its target a player or npc takes `randomWalk` (a `Math.random` draw) first
+   at this pin (`ontile` plays that), and the wasm asked for no key in any
+   run.
 3. **`ts/mkdb.mjs`.** Applies `prisma/singleworld/migrations/*/migration.sql`.
    A pin with a different schema directory needs the path changed.
 4. **`prot.json`** is regenerated by `setup.sh` from the running reference:
