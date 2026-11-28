@@ -83,6 +83,7 @@ type harness struct {
 	sessions []*session
 	tick     int
 	draws    uint64
+	steps    uint64
 }
 
 // session is one client connection.
@@ -319,13 +320,20 @@ func (h *harness) step() {
 		panic(err)
 	}
 	var tick int
-	var draws uint64
-	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d", &tick, &draws); err != nil {
+	var draws, steps uint64
+	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d %d", &tick, &draws, &steps); err != nil {
 		panic("bad tick reply: " + line)
 	}
 	h.tick = tick
-	h.logf("== tick %d draws +%d", tick, draws-h.draws)
-	h.draws = draws
+	// draws: numbers taken from the shared random stream this tick. steps:
+	// steps off a target's own tile chosen this tick — the one random choice
+	// that is not a draw of that stream (see scenarioOnTile).
+	if steps != h.steps {
+		h.logf("== tick %d draws +%d steps +%d", tick, draws-h.draws, steps-h.steps)
+	} else {
+		h.logf("== tick %d draws +%d", tick, draws-h.draws)
+	}
+	h.draws, h.steps = draws, steps
 	h.collect()
 }
 

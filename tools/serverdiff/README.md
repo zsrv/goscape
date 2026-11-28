@@ -11,7 +11,14 @@ Both servers are
   `World.start(false, false)` and one `World.cycle()` per step in Engine-TS);
 - **fed the same random numbers**: one seeded mulberry32 stream replaces
   `Math.random` in Engine-TS and is installed through
-  `pkg/util/random.SetSource` in goscape. At this pin (3c16994c) the RANDOM /
+  `pkg/util/random.SetSource` in goscape. One choice is not a `Math.random`
+  call at this pin — the direction an entity standing ON its target steps off
+  in, drawn inside the `@2004scape/rsmod-pathfinder` wasm by Rust's
+  `thread_rng`. The wasm takes that generator's key from
+  `globalThis.crypto.getRandomValues`; `ts/diffapp.ts` answers it from a
+  second mulberry32 stream (seed ^ 0x9e3779b9) and `cmd/gosrv` keys
+  `random.ThreadRngCardinal`, a replica of the generator, with the same
+  bytes. The number of such steps is in the tick header too (`steps +M`). At this pin (3c16994c) the RANDOM /
   RANDOMINC / STAT_RANDOM script commands draw from `JavaRandom.nextInt`, a
   `java.util.Random` port; both sides seed it from the stream's first number
   (`floor(d * 2^48)`, the constructor's expression). A run only stays in step
@@ -96,7 +103,8 @@ a socket they have closed open for one second (`TcpClientSocket.close()`,
 `outboundWriter.closeDelay`), and the driver sees it end in the same place.
 
 Transcript lines: `A> NAME hex` sent, `A< NAME hex` received,
-`== tick N draws +K` a tick and the random numbers it consumed. `[...]` after
+`== tick N draws +K` a tick and the random numbers it consumed (`steps +M`
+after it when entities stepped off their target's tile). `[...]` after
 NPC_INFO / PLAYER_INFO is the driver's reading of the bit section (npcs
 entering and leaving view, own position). `#` lines are notes and are ignored
 by the comparison.
@@ -201,6 +209,7 @@ that tick), and goscape with it:
 | `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap) |
 | `debugproc` | debugprocs given a stat parameter that names no stat, one that does, and none: Engine-TS files the missing stat with the string arguments, so the script's other ints move down a place (`::~stat_drain bogus 2 10` drains stat 2 by 10) |
 | `regen` | a level-1 player fights the Weaponsmaster across the npc's 101st and 201st turns, on which it regenerates: every hit's NPC_INFO carries its current hitpoints |
+| `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it. The player — and the rat, turning on a player that stands on it — steps off in a random cardinal direction drawn inside the path finder wasm, whose generator the harness keys (12 such steps with the default seed) |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and
@@ -256,12 +265,6 @@ differs with every seed in the same way.
   skulls), a system-update countdown, a ranged attack, and a non-debug world
   — where an input-tracking window with no report logs the player out
   (InputTracking.ts:149-155); every scenario needs the debug world's cheats.
-- One random choice cannot be shared at this pin: the direction a player or
-  npc steps in when it stands ON its target. Engine-TS gets it from the
-  `@2004scape/rsmod-pathfinder` WebAssembly module, whose generator is seeded
-  from the operating system. A scenario must not attack from the target's own
-  tile (`fight` steps off first; attacked from the same tile the two servers
-  part on that step — Engine-TS north, goscape east in one run).
 - The order mapsquares are loaded in — and with it every static npc's id — is
   the order `fs.readdirSync` lists `data/pack/server/maps`, which under bun is
   the file system's. goscape loads them in name order; `diffapp.ts` sorts the

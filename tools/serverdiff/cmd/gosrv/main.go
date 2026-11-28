@@ -1,12 +1,15 @@
 // gosrv runs the goscape server for the whole-server diff: the ordinary
-// application (cmd/goscape/app) with two seams filled in — the tick loop is
-// stepped by the control connection (world.Config.TickClock) and every random
+// application (cmd/goscape/app) with three seams filled in — the tick loop is
+// stepped by the control connection (world.Config.TickClock), every random
 // number comes from a seeded mulberry32 stream (pkg/util/random.SetSource),
-// the same stream the Engine-TS side is given as Math.random.
+// the same stream the Engine-TS side is given as Math.random, and the one
+// choice Engine-TS makes inside its path finder wasm (the step off a target's
+// own tile) comes from a replica of that wasm's generator keyed with the
+// bytes ts/diffapp.ts hands the wasm (pkg/util/random.SetCardinalSource).
 //
 // Control protocol (one text line per command):
 //
-//	tick   -> "ok <tick just run> <total random draws so far>"
+//	tick   -> "ok <tick just run> <total random draws so far> <total steps off a target's tile so far>"
 //	draws  -> "ok <total random draws so far>"
 //	quit   -> process exits
 package main
@@ -20,6 +23,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"go.yaml.in/yaml/v2"
@@ -28,6 +32,10 @@ import (
 	"github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/util/random"
 )
+
+// steps counts the choices made through random.Cardinal: the steps off a
+// target's own tile.
+var steps atomic.Uint64
 
 // stepClock is the world.TickClock: one tick per value received on step.
 type stepClock struct {
@@ -88,6 +96,20 @@ func main() {
 		next = traced(next, *traceFile, *traceMax)
 	}
 	random.SetSource(next)
+	// The key material of the wasm's thread_rng: a second mulberry32 stream,
+	// seeded seed ^ 0x9e3779b9, one byte per number (its top eight bits) —
+	// byte for byte what ts/diffapp.ts answers the wasm's getRandomValues
+	// requests with.
+	keys := random.Mulberry32(uint32(*seed) ^ 0x9e3779b9)
+	cardinal := random.ThreadRngCardinal(func(key *[32]byte) {
+		for i := range key {
+			key[i] = byte(keys() * 256)
+		}
+	})
+	random.SetCardinalSource(func() int {
+		steps.Add(1)
+		return cardinal()
+	})
 
 	ln, err := net.Listen("tcp", *ctrlAddr)
 	if err != nil {
@@ -126,7 +148,7 @@ func serve(conn net.Conn, clock *stepClock) {
 			time.Sleep(3 * time.Millisecond)
 			clock.step <- struct{}{}
 			tick := <-clock.ran
-			fmt.Fprintf(conn, "ok %d %d\n", tick, random.Draws())
+			fmt.Fprintf(conn, "ok %d %d %d\n", tick, random.Draws(), steps.Load())
 		case "draws":
 			fmt.Fprintf(conn, "ok %d\n", random.Draws())
 		case "quit":
