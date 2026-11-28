@@ -132,6 +132,14 @@ A source's label is `<name>-<kind>-<number>`:
 
 The same seed gives the same batch.
 
+`gen -pointers` writes a batch that is not random, for the pointer checker:
+for every command with a pointer requirement in the reference's
+`commands.sym` (plain form and dot form) and for reads and writes of `varp`
+and `varn`, one source per way the requirement can be broken or met
+(`gen_pointer.go`: `uninit`, `proc`, `label`, `chain`, `cycle`, `corrupt`,
+`branch`, `set`, `cond`, `condelse`, `condfalse`, `condafter`, `proccorrupt`,
+`procset`) — some 3,000 sources.
+
 ## Regenerating the tool's tables
 
 ```sh
