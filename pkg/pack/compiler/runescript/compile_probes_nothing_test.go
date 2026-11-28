@@ -82,6 +82,10 @@ var valueProbeCommands = map[int]string{
 	4505: "[command,tostring](int $int0)(string)",
 	4600: "[command,add](int $n1, int $n2)(int)",
 	4602: "[command,multiply](int $n1, int $n2)(int)",
+	7501: "[command,db_findnext]()(dbrow)",
+	7502: "[command,db_getfield]",
+	7508: "[command,db_find]",
+	7509: "[command,db_find_refine]",
 }
 
 // checkValueProbes compiles each probe and holds goscape to the jar's
@@ -312,5 +316,29 @@ func TestProbe_DumpOfAUnitAndALong(t *testing.T) {
 		{label, "script(1);\ndump(1);", []string{`2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                        // l-dbg-03
 		{label, "script();\ndump();", []string{`2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`, `3:1: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.`, `3:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                     // l-dbg-04
 		{labelLong, `dump($g);`, []string{`2:6: ERROR: Unable to debug 'long' expressions.`, `2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.`}, ``},                                                                                                                                                                                         // l-dbg-long
+	})
+}
+
+// TestProbe_DbColumnThatIsNoColumn: the column argument of db_find,
+// db_find_refine and db_getfield is checked against `dbcolumn<any>`, which a
+// `nothing` passes (and an `error`, with its own diagnostic). What the jar
+// does with a column whose type is then no dbcolumn: db_getfield's type check
+// reports "Unable to extract type from argument." on it; db_find's code
+// generator casts the type (DbFindCommandHandler.kt:43) and the compile ends
+// in the ClassCastException. goscape compiled both to a command with the
+// jump as its column.
+func TestProbe_DbColumnThatIsNoColumn(t *testing.T) {
+	checkValueProbes(t, []valueProbe{
+		{label, `db_find(@l, 1);`, []string{`throw: java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')`}, ``},              // l-db0-00
+		{label, `db_find_refine(@l, 1);`, []string{`throw: java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')`}, ``},       // l-dbf-01
+		{label, `def_int $x = db_find(@l, 1);`, []string{`throw: java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')`}, ``}, // l-dbf-03
+		{label, `db_find(@l, @l);`, []string{`throw: java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')`}, ``},             // l-dbf-04
+		{label, `db_find(@l);`, []string{`2:1: ERROR: Type mismatch: 'nothing' was given but 'dbcolumn<any>,any' was expected.`}, ``},                                                                       // l-dbf-05
+		{label, `db_find($nosuch, 1);`, []string{`2:9: ERROR: '$nosuch' cannot be resolved to a local variable.`}, ``},                                                                                      // l-db0-02
+		{label, `def_int $x = db_getfield(db_findnext, @l, 0);`, []string{`2:39: ERROR: Unable to extract type from argument.`}, ``},                                                                        // l-db3-00
+		{label, `def_int $x = db_getfield(@l, @l, @l);`, []string{`2:30: ERROR: Unable to extract type from argument.`}, ``},                                                                                // l-db3-03
+		{label, `mes(db_getfield(db_findnext, @l, 0));`, []string{`2:30: ERROR: Unable to extract type from argument.`}, ``},                                                                                // l-db3-04
+		{label, `def_int $x = db_getfield(db_findnext, $nosuch, 0);`, []string{`2:39: ERROR: '$nosuch' cannot be resolved to a local variable.`, `2:39: ERROR: Unable to extract type from argument.`}, ``}, // l-db3-02
+		{label, `def_int $x = db_getfield(db_findnext, mes("a"), 0);`, []string{`2:14: ERROR: Type mismatch: 'dbrow,unit,int' was given but 'dbrow,dbcolumn<any>,int' was expected.`}, ``},                  // l-db3-01
 	})
 }
