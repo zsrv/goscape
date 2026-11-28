@@ -30,6 +30,13 @@ type Parser struct {
 	// for this source, kept until the parse is over (see astBuilder and
 	// throwPending).
 	builderThrow error
+
+	// specDepth > 0 while a speculative parse runs (see speculate); specFail
+	// is then the stream index of the token at which it first failed, or -1.
+	specDepth int
+	specFail  int
+	// starAhead remembers starCallAhead's answer per `*` token.
+	starAhead map[int]bool
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
@@ -320,4 +327,22 @@ func (p *Parser) throwPending() {
 	if p.builderThrow != nil {
 		panic(p.builderThrow)
 	}
+}
+
+// speculate runs parse from the current token without letting any of it
+// show — no error reaches a listener, the error count and the tree builder's
+// pending throw are restored, the stream is rewound — and returns the stream
+// index of the token at which parse first reported an error, or -1 if it
+// reported none.
+func (p *Parser) speculate(parse func()) (failedAt int) {
+	mark := p.ts.Mark()
+	listeners, numErrors, builderThrow, outerFail := p.listeners, p.numErrors, p.builderThrow, p.specFail
+	p.listeners, p.specFail = nil, -1
+	p.specDepth++
+	parse()
+	failedAt = p.specFail
+	p.specDepth--
+	p.listeners, p.numErrors, p.builderThrow, p.specFail = listeners, numErrors, builderThrow, outerFail
+	p.ts.Rewind(mark)
+	return failedAt
 }

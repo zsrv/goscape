@@ -60,7 +60,7 @@ func (p *Parser) parseExpression() ast.Expression {
 		if p.ts.LA(1) == lexer.LPAREN {
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
 		}
-		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN {
+		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN && p.starCallAhead() {
 			p.ts.Consume() // MUL
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
 		}
@@ -69,6 +69,76 @@ func (p *Parser) parseExpression() ast.Expression {
 
 	p.reportError(p.ts.LT(1), "expected expression but found %s", p.ts.LA(1))
 	return nil
+}
+
+// starCallAhead reports whether the `*(` at LA(1), LA(2), after a name, begins
+// the two argument lists of a star command or is the multiplication sign after
+// an identifier.
+//
+// The jar this pin runs parses with ANTLR on (the ATN of its generated
+// RuneScriptParser, dumped)
+//
+//	expression : parenthesis | calc | call | … | identifier ;
+//	call       : identifier '*' '(' expressionList? ')' '(' expressionList? ')'
+//	           | identifier '(' expressionList? ')' | … ;
+//	arithmetic : '(' arithmetic ')' | expression | arithmetic op arithmetic ;
+//
+// and at the name ANTLR has two readings — a call, or an identifier followed
+// by whatever may follow an expression anywhere, which for `*` is the rest of
+// an arithmetic — and reads on until one of them cannot go on:
+//
+//   - the call goes on through `* ( expressionList? ) (`;
+//   - the identifier goes on through `* ( arithmetic )`.
+//
+// It takes the star command when the identifier reading fails first — a `,`
+// or nothing between the parentheses, or the `(` of the second list — and
+// the identifier when the call fails first or both fail at one token. Then
+// the `*` is the operator inside calc and a syntax error anywhere else.
+//
+// RUN against the jar (testdata/vectors244 n-star-*, o-star-*):
+//
+//	foo*(1);                  "mismatched input '*' expecting ';'" at the `*`
+//	calc(foo*(1))             the type checker's "Operator '*' cannot be applied to 'proc', 'int'."
+//	foo*(1 2)(3);             at the `*` again: both readings fail at the `2`
+//	foo*(1,)(3);              a star command, refused at the `)` after the comma
+//	calc(foo*(1, 2))          a star command, "missing '(' at ')'" where the second list should be
+//
+// goscape committed to the star command at `*(` and reported the missing
+// second list, at the token after the first.
+func (p *Parser) starCallAhead() bool {
+	at := p.ts.Index()
+	if star, ok := p.starAhead[at]; ok {
+		return star
+	}
+	// the call: `* ( expressionList? ) (`
+	callFail := p.speculate(func() {
+		p.ts.Consume() // MUL
+		p.ts.Consume() // LPAREN
+		if p.parseExpressionList() == nil {
+			return
+		}
+		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
+			p.reportError(p.ts.LT(1), "expected RPAREN to close command args but found %s", p.ts.LA(1))
+			return
+		}
+		if p.ts.LA(1) != lexer.LPAREN {
+			p.reportError(p.ts.LT(1), "expected LPAREN after `*` for star command but found %s", p.ts.LA(1))
+		}
+	})
+	star := callFail < 0
+	if !star {
+		// the identifier: `* ( arithmetic )`
+		arithFail := p.speculate(func() {
+			p.ts.Consume() // MUL
+			p.parseArithmeticAtom()
+		})
+		star = arithFail >= 0 && arithFail < callFail
+	}
+	if p.starAhead == nil {
+		p.starAhead = map[int]bool{}
+	}
+	p.starAhead[at] = star
+	return star
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or

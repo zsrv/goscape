@@ -489,3 +489,77 @@ func TestProbe_StringEscapes(t *testing.T) {
 	}
 	checkProbes(t, cases, []string{"[command,mes](string $text)", "[command,tostring](int $n)(string)"}, probeSymbols())
 }
+
+// TestProbe_StarCommand: `name*(…)` is a star command — `identifier '*' '('
+// expressionList? ')' '(' expressionList? ')'` — when the jar's parser
+// (ANTLR) can still read it as one at the token where the other reading, an
+// identifier followed by the `*` of an arithmetic, has failed: with the `(`
+// of the second list after the first, or with a `,` or nothing inside the
+// first. Otherwise the name is an identifier and the `*` is the operator
+// inside calc and a syntax error elsewhere, reported at the `*`. goscape
+// took every `name*(` for a star command and reported the missing second
+// list after the first. `foo` is a proc here, so a star command that parses
+// is "'foo' cannot be resolved to a command.". Vectors n-star-00 … -12,
+// o-star-00 … -32, o-star2-00 … -23.
+func TestProbe_StarCommand(t *testing.T) {
+	const (
+		command = "ERROR: 'foo' cannot be resolved to a command."
+		times   = "ERROR: Operator '*' cannot be applied to 'proc', 'int'."
+	)
+	syntax := func(pos string) []string { return []string{pos + ": SYNTAX_ERROR"} }
+	var cases []probeCase
+	for _, tc := range []struct {
+		body string
+		want []string
+	}{
+		// a star command
+		{"foo*(1)(2);", []string{"2:1: " + command}},
+		{"foo*()(1);", []string{"2:1: " + command}},
+		{"foo*(1)();", []string{"2:1: " + command}},
+		{"foo* (1) (2);", []string{"2:1: " + command}},
+		{"foo*(1)\n(2);", []string{"2:1: " + command}},
+		{"foo*(1, 2)(3);", []string{"2:1: " + command}},
+		{"def_int $x = foo*(1)(2);", []string{"2:14: " + command}},
+		{"def_int $x = calc(foo*(1)(2) + 1);", []string{"2:19: " + command}},
+		{"def_int $x = calc(1 + foo*(2)(3));", []string{"2:23: " + command}},
+		{"foo*(foo*(1)(2))(3);", []string{"2:1: " + command, "2:6: " + command}},
+		{`mes*("a")("b");`, nil},
+		// a star command, broken further on
+		{"foo*(1)(2)(3);", syntax("2:11")},
+		{"foo*(1)(2 3);", syntax("2:11")},
+		{"foo*(1)(;", syntax("2:9")},
+		{"foo*(1,)(3);", syntax("2:8")},
+		{"def_int $x = calc(foo*(1, 2));", syntax("2:29")},
+		{"def_int $x = calc(foo*());", syntax("2:25")},
+		// an identifier and a `*`: an operator inside calc
+		{"def_int $x = calc(foo*(1));", []string{"2:22: " + times}},
+		{"def_int $x = calc(foo*(1)*(2));", []string{"2:22: " + times}},
+		{"def_int $x = calc(foo*(1) + 2)(3);", syntax("2:31")},
+		{"def_int $x = calc(foo*(1)) + foo*(1);", syntax("2:28")},
+		// … and a syntax error elsewhere, at the `*`
+		{"foo*(1);", syntax("2:4")},
+		{"def_int $x = foo*(1);", syntax("2:17")},
+		{"mes(foo*(1));", syntax("2:8")},
+		{"if (foo*(1) = 1) {\n    return;\n}", syntax("2:8")},
+		{`mes*("a");`, syntax("2:4")},
+		{"foo*(1 2)(3);", syntax("2:4")},
+		{"foo*((1)(3);", syntax("2:4")},
+		{"foo*(foo*(1))(2);", syntax("2:4")},
+		{"foo*(foo*(1), 2)(3);", syntax("2:4")},
+		{"foo*(foo*(1,))(3);", syntax("2:4")},
+		{"foo*(calc(1 + ))(2);", syntax("2:4")},
+		{"foo*(1", syntax("2:4")},
+		{"foo*;", syntax("2:4")},
+		{"~foo*(1)(2);", syntax("2:5")},
+	} {
+		cases = append(cases, probeCase{"[proc,t](int $i)\n" + tc.body + "\n\n[proc,foo](int $x)(int)\nreturn($x);\n", tc.want})
+	}
+	// in parentheses, as the first statement after a header
+	cases = append(cases,
+		probeCase{"[proc,t]\n(foo*(1)(2));\n", []string{"2:2: ERROR: 'foo' cannot be resolved to a command."}},
+		probeCase{"[proc,t]\n(foo*(1));\n", syntax("2:5")},
+		probeCase{"[proc,t]()(foo*(1));\n", syntax("1:15")},
+		probeCase{"[proc,t](foo*(1));\n", syntax("1:13")},
+	)
+	checkProbes(t, cases, []string{"[command,mes](string $text)"}, probeSymbols())
+}
