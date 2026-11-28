@@ -1,5 +1,7 @@
 package lexer
 
+import "unicode/utf8"
+
 // nextString is the modeString dispatch. Per spec §5.6 and
 // RuneScriptLexer.g4:80-87.
 //
@@ -89,6 +91,9 @@ func (lx *Lexer) consumeStringExprStart() Token {
 // adjacent runs into one token; if Server225_2 ever upgrades, this
 // split can be reverted.
 //
+// A backslash that begins no escape is the lexer's error (see below); it
+// never reaches the parser.
+//
 // NAI-203-D-LEXER-ERROR-RECOVERY: if a non-escape run is interrupted by
 // a newline, fires SyntaxError and force-pops to modeDefault so
 // subsequent tokens don't all parse as String-mode garbage.
@@ -96,23 +101,40 @@ func (lx *Lexer) consumeStringText() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
 
-	// Branch A: leading char is an escape — emit exactly the 2-char
-	// escape sequence as its own token (NAI-221 split).
-	if lx.input[lx.pos] == '\\' && lx.pos+1 < len(lx.input) {
-		next := lx.input[lx.pos+1]
-		if next != '\r' && next != '\n' {
-			// Consume the escape sequence verbatim (both chars) whether
-			// recognised or not. Unrecognised escapes are flagged later
-			// in unescapeStringPart so the full STRING_TEXT token reaches
-			// the parser for a better error message.
-			lx.advance(2)
-			stop := lx.pos - 1
-			endLn, endCol := lx.lineColAt(stop)
-			return lx.makeToken(STRING_TEXT, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
-		}
-		// Escape followed by newline — fall through into the
-		// non-escape loop so the newline arm reports an unterminated
-		// string error.
+	// Branch A: a backslash. With `\\`, `\"` or `\<` it is a
+	// StringEscapeSequence, emitted as its own 2-char token (NAI-221 split).
+	if isStringEscapeAt(lx.input, lx.pos) {
+		lx.advance(2)
+		stop := lx.pos - 1
+		endLn, endCol := lx.lineColAt(stop)
+		return lx.makeToken(STRING_TEXT, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
+	}
+	// Any other backslash matches no rule of the String mode. The jar this
+	// pin runs lexes with ANTLR on (the ATN of its RuneScriptLexer, dumped)
+	//
+	//	STRING_TEXT : StringEscapeSequence | ~["\\<\n\r]+ ;
+	//	StringEscapeSequence : '\\' ["\\<] ;
+	//
+	// and ANTLR reports it where it stands ("token recognition error at:
+	// '\b'"), drops the backslash and the character after it — a newline
+	// too — and lexes on inside the string. RUN (testdata/vectors245.2
+	// n-str-00, -06, -08, o-str-07, -13): `mes("a\b\c");` is two such
+	// errors, at 2:7 and 2:9; `mes("a\'b");` is one — `\'` is an escape of a
+	// char literal, not of a string; in `mes("a\);` the first error is the
+	// `\)` at 2:7, before the line end the string then runs into; and a
+	// string whose line ends in a backslash goes on on the next line.
+	//
+	// goscape took any `\x` as a text token and left it to the parser, which
+	// accepted `\'`, reported the others after the lexer's own errors, cut a
+	// character of several bytes in two — and on a backslash at the line end
+	// its lexer did not advance at all: it looped, allocating tokens, until
+	// the process ran out of memory.
+	if lx.input[lx.pos] == '\\' {
+		// the backslash and the one character after it, if there is one
+		_, size := utf8.DecodeRuneInString(lx.input[lx.pos+1:])
+		lx.reportError(lx.line, lx.col+1, "invalid escape in string: unsupported escape sequence: "+lx.input[lx.pos:lx.pos+1+size])
+		lx.advance(1 + size)
+		return lx.NextToken()
 	}
 
 	// Branch B: run of non-special chars. Stops at the next escape
@@ -242,4 +264,17 @@ func matchTag(input string, pos int) int {
 		}
 	}
 	return 0
+}
+
+// isStringEscapeAt reports whether input[pos:] begins a StringEscapeSequence
+// of the grammar: a backslash and then a backslash, a double quote or `<`.
+func isStringEscapeAt(input string, pos int) bool {
+	if pos+1 >= len(input) || input[pos] != '\\' {
+		return false
+	}
+	switch input[pos+1] {
+	case '\\', '"', '<':
+		return true
+	}
+	return false
 }
