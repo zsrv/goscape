@@ -1295,9 +1295,23 @@ func (p *Player) processIn(currentTick int) {
 	}
 	p.decodedThisTick = readAny // NAI-146 T1: TS decodeIn() return value
 
-	p.processPostDecode() // NAI-146 T3: TS World.ts:611-641
+	// TS World.ts:640-676 @9aadcec4. The post-decode block has two `continue`
+	// statements — a delayed player that sent a walk or an op, and an op that
+	// came with no route (`player.pathToTarget(); continue;`) — and a
+	// `continue` skips what follows it in the player loop too: on such a tick
+	// the player's input tracking does not advance, so a tracking window that
+	// was due to open, close or be submitted does so a tick later.
+	//
+	// goscape ran the input tracking unconditionally. Found by the
+	// whole-server comparison (`regen`, seed 31337): the window was due on
+	// tick 199, the tick of an OPNPC2 sent with no route by a player already
+	// beside the npc; Engine-TS sent ENABLE_TRACKING on tick 200, goscape on
+	// 199.
+	if p.processPostDecode() {
+		return
+	}
 
-	// NAI-73: per-tick input-tracking dispatch. Mirrors TS World.ts:646
+	// NAI-73: per-tick input-tracking dispatch. Mirrors TS World.ts:676
 	// placement (last step of per-player client-input phase iteration).
 	p.processInputTracking(currentTick)
 }

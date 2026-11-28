@@ -527,3 +527,44 @@ func TestProcessPostDecode_Op3OnNonPlayerIsNotAFollow(t *testing.T) {
 		t.Errorf("waypoint: got %#x, want the loc's tile %#x (the walk fallback would have queued the userPath tile)", got, want)
 	}
 }
+
+// processPostDecode reports the reference's two `continue` statements
+// (World.ts:644-647, :660-663 @9aadcec4), after which the player's iteration
+// of the client-input loop is over: no input tracking that tick
+// (World.ts:676). Every other way through the block falls out of its end and
+// the tracking runs.
+//
+// RUN on both servers (`regen`, seed 31337): a tracking window due on tick
+// 199, the tick of an op sent with no route, opens on tick 200 in Engine-TS.
+func TestProcessPostDecode_ReportsTheReferencesContinues(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(p *Player, s *Server)
+		want  bool
+	}{
+		{"nothing decoded", func(p *Player, _ *Server) { p.decodedThisTick = false; p.opcalled = true }, false},
+		{"no walk and no op", func(p *Player, _ *Server) {}, false},
+		{"delayed, with a walk", func(p *Player, _ *Server) { p.delayed = true; p.userPath = []int{1} }, true},
+		{"delayed, with an op", func(p *Player, _ *Server) { p.delayed = true; p.opcalled = true }, true},
+		{"an op with no route", func(p *Player, _ *Server) { p.opcalled = true }, true},
+		{"an op with a route, client route finder on", func(p *Player, s *Server) {
+			p.opcalled = true
+			p.userPath = []int{1}
+			s.cfg.NodeClientRoutefinder = true
+		}, false},
+		{"an op with a route, client route finder off", func(p *Player, s *Server) {
+			p.opcalled = true
+			p.userPath = []int{1}
+			s.cfg.NodeClientRoutefinder = false
+		}, true},
+		{"a walk alone", func(p *Player, s *Server) { p.userPath = []int{1}; s.cfg.NodeClientRoutefinder = true }, false},
+	} {
+		p, s := newPostDecodeTestPlayer(t)
+		p.decodedThisTick = true
+		p.userPath, p.opcalled, p.delayed = nil, false, false
+		tc.setup(p, s)
+		if got := p.processPostDecode(); got != tc.want {
+			t.Errorf("%s: processPostDecode reported %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
