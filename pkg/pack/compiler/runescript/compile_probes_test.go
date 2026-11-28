@@ -144,3 +144,21 @@ func TestProbe_EnumKeyWithoutInputType(t *testing.T) {
 		{"[proc,t]()(obj)\nreturn(enum(int, foo, cocktail_guide_title, ^myconst));\n", []string{"2:18: ERROR: 'foo' is not a valid type."}},
 	}, []string{"[command,enum]"}, probeSymbols())
 }
+
+// TestProbe_TypeOfAnyPrintsItsInner: the wrapper of `any` — what an enum
+// call's type arguments are checked against when they name no type — prints
+// as "type<any>" in the jar (MetaType$Type builds "type<${inner}>"
+// unconditionally). goscape printed "type", as the later TypeScript compilers
+// do. Vectors n-enum-nokey, n-enum-proc.
+func TestProbe_TypeOfAnyPrintsItsInner(t *testing.T) {
+	checkProbes(t, []probeCase{
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title));\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:8: ERROR: Type mismatch: 'error,type<obj>,enum' was given but 'type<any>,type<obj>,enum,any' was expected.",
+		}},
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, ~two));\n\n[proc,two]()(int, int)\nreturn(1, 2);\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:8: ERROR: Type mismatch: 'error,type<obj>,enum,int,int' was given but 'type<any>,type<obj>,enum,any' was expected.",
+		}},
+	}, []string{"[command,enum]"}, probeSymbols())
+}
