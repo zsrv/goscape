@@ -767,7 +767,11 @@ func (tc *TypeChecker) visitLocalVariableExpression(lv *ast.LocalVariableExpress
 		return
 	}
 	if isArr && lv.Index != nil {
-		setTypeHint(lv.Index, typ.PrimitiveInt)
+		// TypeChecking.ts:815-819 at runescript 0.9.4: the index is visited
+		// with no type hint and then held to int. A constant there has
+		// nothing to be read as: `$a(^n) = 1` is "Unable to infer type for
+		// '^n'." (An array declaration's size does get the int hint,
+		// TypeChecking.ts:393-395.)
 		tc.visitNodeOrNull(lv.Index)
 		tc.checkTypeMatch(lv.Index, typ.PrimitiveInt, tc.getSafeType(lv.Index), true)
 	}

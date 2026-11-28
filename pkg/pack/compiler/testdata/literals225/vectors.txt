@@ -55734,6 +55734,59 @@ switch_int ($i) {
 }
 === throw
 The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -Infinity
+### r-idx-calc
+[proc,t]
+def_int $a(5);
+$a(calc(^myconst + 1)) = ^myconst;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:5 | 0:1 | 4600:0 | 0:5 | 46:0 | 21:0
+### r-idx-cmd
+[proc,t]
+def_int $a(5);
+$a(map_clock) = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 1008:0 | 0:1 | 46:0 | 21:0
+### r-idx-const-read
+[proc,t]()(int)
+def_int $a(5);
+return($a(^myconst));
+=== reject
+3:11: ERROR: Unable to infer type for '^myconst'.
+### r-idx-const
+[proc,t]
+def_int $a(5);
+$a(^myconst) = 1;
+=== reject
+3:4: ERROR: Unable to infer type for '^myconst'.
+### r-idx-decl-const
+[proc,t]
+def_int $a(^myconst);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:5 | 44:105 | 21:0
+### r-idx-name
+[proc,t]
+def_int $a(5);
+$a(coins) = 1;
+=== reject
+3:4: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-idx-null
+[proc,t]
+def_int $a(5);
+$a(null) = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:-1 | 0:1 | 46:0 | 21:0
+### r-idx-paren
+[proc,t]
+def_int $a(5);
+$a((^myconst)) = 1;
+=== reject
+3:5: ERROR: Unable to infer type for '^myconst'.
+### r-idx-str
+[proc,t]
+def_int $a(5);
+$a("x") = 1;
+=== reject
+3:4: ERROR: Type mismatch: 'string' was given but 'int' was expected.
 ### r-ptr-chain
 [ai_queue1,_]
 ~a;
