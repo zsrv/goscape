@@ -148,5 +148,34 @@ func probes() []vectors.Vector {
 		"$i = calc(4 /*2);\n$i = calc(3 */ 1);", "foo(1); /*", "foo(1); '", `foo(1); '\`, "$i = 1 /", "$i = calc(1 / * 2);", "$i = calc(1 */ 2);",
 		"def_char $c = 'a' ;'", "def_char $c = '\r';", "mes('a', 'b');", "mes('a, 'b');", "mes(\"it's\"); mes('s');")
 
+	// an empty block — a case, a branch or a loop without statements — and
+	// what the pointer checker sees behind it
+	for i, body := range []string{
+		"switch_int ($i) {\n    case 1 : mes(\"a\");\n    case 2 :\n}\nmes(\"b\");",
+		"switch_int ($i) {\n    case 1 :\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 : p_delay(0);\n    case 2 :\n}\ndef_obj $o = last_useitem;",
+		"if ($i = 1) {\n}\nnpc_say(\"a\");",
+		"while ($i = 1) {\n}\nnpc_say(\"a\");",
+		"if ($i = 1) {\n} else {\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case default :\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 :\n        switch_int ($i) {\n            case 2 :\n        }\n    case 3 :\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 :\n}\np_delay(0);\ndef_obj $o = last_useitem;",
+		"switch_int ($i) {\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 :\n    case 2 :\n    case 3 : npc_say(\"a\");\n}",
+		"switch_int ($i) {\n    case 1 : npc_say(\"a\");\n    case 2 :\n}",
+		"{\n}\nnpc_say(\"a\");",
+		"if ($i = 1) {\n    if ($i = 2) {\n    }\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 :\n}",
+		"switch_int ($i) {\n    case 1 : return;\n    case 2 :\n}\nnpc_say(\"a\");",
+		"if (npc_find(coord, hans, 5, 0) = true) {\n}\nnpc_say(\"a\");",
+		"if (npc_find(coord, hans, 5, 0) = false) {\n}\nnpc_say(\"a\");",
+		"switch_int ($i) {\n    case 1 :\n}\n~f;",
+		"switch_int ($i) {\n    case 1 : ;\n}\nnpc_say(\"a\");",
+	} {
+		for j, head := range []string{"[proc,t](int $i)", "[login,_]\ndef_int $i = 1;", "[opheldu,coins]\ndef_int $i = 1;"} {
+			add(fmt.Sprintf("empty-%02d-%d", i, j), head+"\n"+body+"\n\n[proc,f]\nnpc_say(\"f\");\n")
+		}
+	}
+
 	return vs
 }

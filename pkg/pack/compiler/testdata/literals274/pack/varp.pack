@@ -30,6 +30,7 @@
 114=scorpius_given_symbol
 115=bankcert
 121=pk_predator3
+123=pk_binder
 124=skill_anim
 126=shop
 161=upass
@@ -74,6 +75,7 @@
 296=musicstart
 301=sa_attack
 303=priestperilvar
+309=agilityarena_varbit
 310=varp_310
 317=troll_quest
 329=regicide_bits

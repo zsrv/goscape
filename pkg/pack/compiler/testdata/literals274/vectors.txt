@@ -63325,3 +63325,770 @@ if (db_findbyindex(11) ! gnomeball_zones) {
 }
 === reject
 8:24: SYNTAX_ERROR: token recognition error at: '''' []
+### r-empty-00-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : mes("a");
+    case 2 :
+}
+mes("b");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3,7:6] :: 33:0 | 24:0 | 6:4 | 3:"a" | 2063:0 | 6:1 | 6:0 | 3:"b" | 2063:0 | 21:0 SWITCH{1->1,2->4}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:9] :: 3:"f" | 2533:0 | 21:0
+### r-empty-00-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : mes("a");
+    case 2 :
+}
+mes("b");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [login,_] key=157 params=[] locals=1/0 args=0/0 lines=[0:2,2:3,5:4,9:7] :: 0:1 | 34:0 | 33:0 | 24:0 | 6:4 | 3:"a" | 2063:0 | 6:1 | 6:0 | 3:"b" | 2063:0 | 21:0 SWITCH{1->1,2->4}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:10] :: 3:"f" | 2533:0 | 21:0
+### r-empty-00-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : mes("a");
+    case 2 :
+}
+mes("b");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [opheldu,coins] key=1019537 params=[] locals=1/0 args=0/0 lines=[0:2,2:3,5:4,9:7] :: 0:1 | 34:0 | 33:0 | 24:0 | 6:4 | 3:"a" | 2063:0 | 6:1 | 6:0 | 3:"b" | 2063:0 | 21:0 SWITCH{1->1,2->4}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:10] :: 3:"f" | 2533:0 | 21:0
+### r-empty-01-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:5] :: 33:0 | 24:0 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-01-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-01-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-02-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : p_delay(0);
+    case 2 :
+}
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+6:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+3:14: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-02-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : p_delay(0);
+    case 2 :
+}
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+7:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+4:14: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-02-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : p_delay(0);
+    case 2 :
+}
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+7:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+4:14: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-03-0
+[proc,t](int $i)
+if ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,5:4] :: 33:0 | 0:1 | 8:1 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-03-1
+[login,_]
+def_int $i = 1;
+if ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-03-2
+[opheldu,coins]
+def_int $i = 1;
+if ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-04-0
+[proc,t](int $i)
+while ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,5:4] :: 33:0 | 0:1 | 8:1 | 6:1 | 6:-5 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-04-1
+[login,_]
+def_int $i = 1;
+while ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-04-2
+[opheldu,coins]
+def_int $i = 1;
+while ($i = 1) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-05-0
+[proc,t](int $i)
+if ($i = 1) {
+} else {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,6:5] :: 33:0 | 0:1 | 8:1 | 6:1 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-05-1
+[login,_]
+def_int $i = 1;
+if ($i = 1) {
+} else {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-05-2
+[opheldu,coins]
+def_int $i = 1;
+if ($i = 1) {
+} else {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-06-0
+[proc,t](int $i)
+switch_int ($i) {
+    case default :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:5] :: 33:0 | 24:0 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-06-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case default :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-06-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case default :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-07-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+        switch_int ($i) {
+            case 2 :
+        }
+    case 3 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:4,9:9] :: 33:0 | 24:0 | 6:6 | 33:0 | 24:1 | 6:1 | 6:0 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{1->1,3->6}{2->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:12] :: 3:"f" | 2533:0 | 21:0
+### r-empty-07-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+        switch_int ($i) {
+            case 2 :
+        }
+    case 3 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+10:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-07-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+        switch_int ($i) {
+            case 2 :
+        }
+    case 3 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+10:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-08-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+}
+p_delay(0);
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+6:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+5:1: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-08-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+p_delay(0);
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+7:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+6:1: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-08-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+p_delay(0);
+def_obj $o = last_useitem;
+
+[proc,f]
+npc_say("f");
+=== reject
+7:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+6:1: HINT: [ 'last_useitem' ] corrupted here.
+### r-empty-09-0
+[proc,t](int $i)
+switch_int ($i) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:4] :: 33:0 | 24:0 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-09-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-09-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-10-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+    case 2 :
+    case 3 : npc_say("a");
+}
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,5:5] :: 33:0 | 24:0 | 6:5 | 6:4 | 6:3 | 3:"a" | 2533:0 | 6:0 | 21:0 SWITCH{1->1,2->2,3->3}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:9] :: 3:"f" | 2533:0 | 21:0
+### r-empty-10-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+    case 2 :
+    case 3 : npc_say("a");
+}
+
+[proc,f]
+npc_say("f");
+=== reject
+6:14: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-10-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+    case 2 :
+    case 3 : npc_say("a");
+}
+
+[proc,f]
+npc_say("f");
+=== reject
+6:14: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-11-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : npc_say("a");
+    case 2 :
+}
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 6:4 | 3:"a" | 2533:0 | 6:1 | 6:0 | 21:0 SWITCH{1->1,2->4}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-11-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : npc_say("a");
+    case 2 :
+}
+
+[proc,f]
+npc_say("f");
+=== reject
+4:14: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-11-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : npc_say("a");
+    case 2 :
+}
+
+[proc,f]
+npc_say("f");
+=== reject
+4:14: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-12-0
+[proc,t](int $i)
+{
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:4] :: 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-12-1
+[login,_]
+def_int $i = 1;
+{
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-12-2
+[opheldu,coins]
+def_int $i = 1;
+{
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-13-0
+[proc,t](int $i)
+if ($i = 1) {
+    if ($i = 2) {
+    }
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3,10:6] :: 33:0 | 0:1 | 8:1 | 6:6 | 33:0 | 0:2 | 8:1 | 6:1 | 6:0 | 6:0 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:9] :: 3:"f" | 2533:0 | 21:0
+### r-empty-13-1
+[login,_]
+def_int $i = 1;
+if ($i = 1) {
+    if ($i = 2) {
+    }
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+7:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-13-2
+[opheldu,coins]
+def_int $i = 1;
+if ($i = 1) {
+    if ($i = 2) {
+    }
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+7:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-14-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+}
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 33:0 | 24:0 | 6:1 | 6:0 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-14-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [login,_] key=157 params=[] locals=1/0 args=0/0 lines=[0:2,2:3] :: 0:1 | 34:0 | 33:0 | 24:0 | 6:1 | 6:0 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-14-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [opheldu,coins] key=1019537 params=[] locals=1/0 args=0/0 lines=[0:2,2:3] :: 0:1 | 34:0 | 33:0 | 24:0 | 6:1 | 6:0 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-15-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : return;
+    case 2 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3,6:6] :: 33:0 | 24:0 | 6:3 | 21:0 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{1->1,2->3}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:9] :: 3:"f" | 2533:0 | 21:0
+### r-empty-15-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : return;
+    case 2 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+7:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-15-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : return;
+    case 2 :
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+7:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-16-0
+[proc,t](int $i)
+if (npc_find(coord, hans, 5, 0) = true) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,9:4] :: 2014:0 | 0:0 | 0:5 | 0:0 | 2513:0 | 0:1 | 8:1 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-16-1
+[login,_]
+def_int $i = 1;
+if (npc_find(coord, hans, 5, 0) = true) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-16-2
+[opheldu,coins]
+def_int $i = 1;
+if (npc_find(coord, hans, 5, 0) = true) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-17-0
+[proc,t](int $i)
+if (npc_find(coord, hans, 5, 0) = false) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,9:4] :: 2014:0 | 0:0 | 0:5 | 0:0 | 2513:0 | 0:0 | 8:1 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:7] :: 3:"f" | 2533:0 | 21:0
+### r-empty-17-1
+[login,_]
+def_int $i = 1;
+if (npc_find(coord, hans, 5, 0) = false) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-17-2
+[opheldu,coins]
+def_int $i = 1;
+if (npc_find(coord, hans, 5, 0) = false) {
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-18-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 :
+}
+~f;
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:5] :: 33:0 | 24:0 | 6:1 | 6:0 | 40:1 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-18-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+~f;
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+9:1: HINT: [ 'active_npc' ] required here.
+### r-empty-18-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 :
+}
+~f;
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+9:1: HINT: [ 'active_npc' ] required here.
+### r-empty-19-0
+[proc,t](int $i)
+switch_int ($i) {
+    case 1 : ;
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:5] :: 33:0 | 24:0 | 6:1 | 6:0 | 3:"a" | 2533:0 | 21:0 SWITCH{1->1}
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:8] :: 3:"f" | 2533:0 | 21:0
+### r-empty-19-1
+[login,_]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : ;
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-empty-19-2
+[opheldu,coins]
+def_int $i = 1;
+switch_int ($i) {
+    case 1 : ;
+}
+npc_say("a");
+
+[proc,f]
+npc_say("f");
+=== reject
+6:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### g2-01891
+[proc,proc_1]()(npc_stat)
+return((null));
+return(~proc_1);
+
+[label,label_2](coordarray $p3, fontmetrics $p4, component $p5)
+def_fontmetrics $v6 = $p4;
+def_npc $v7 = db_getfield(db_findbyindex(188), stealing:guard, lc_length(floor_depth5));
+
+[proc,proc_8](player_uid $p9, idkit $p10)(spotanim)
+switch_int (96) {
+    case default :
+        while (npc_uid ! enum(int, npc_uid, fiyr_shade_keys_low, 0b100001)) {
+            %agilityarena_varbit = ^chompybird_rantz_gave_player_bow;
+            $p10, $p9 = woman_arms_longsleeves, %pk_binder;
+        }
+        .walkanim_l(%com_attackanim);
+    case -6 :
+}
+;
+return(waterblast_casting);
+
+[opobj2,cert_shade_bones5]
+=== accept tree
+SCRIPT 0 [proc,proc_1] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0:-1 | 21:0 | 40:0 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [label,label_2] key=-1 params=[] locals=5/0 args=3/0 lines=[0:6,2:7] :: 33:1 | 34:3 | 0:188 | 7506:0 | 0:110624 | 0:1003 | 4103:0 | 7502:0 | 34:4 | 21:0
+SCRIPT 2 [proc,proc_8] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10,2:12,10:13,12:14,17:16,21:20] :: 0:96 | 24:0 | 2544:0 | 0:105 | 0:117 | 0:77 | 0:33 | 4400:0 | 7:1 | 6:7 | 0:45 | 2:309 | 0:64 | 1:123 | 34:0 | 34:1 | 6:-15 | 1:54 | 2131:1 | 6:1 | 6:0 | 0:135 | 21:0 | 0:-1 | 21:0 SWITCH{-6->18}
+SCRIPT 3 [opobj2,cert_shade_bones5] key=3487271 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
