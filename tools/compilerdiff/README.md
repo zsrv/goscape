@@ -99,6 +99,22 @@ tables.
 About one source in thirty has its line ends turned into `\r\n` and about as
 many (never a `valid` or `content` one) get a lone `\r`.
 
+Of a mixed batch about 23% of the sources are accepted by the reference
+(every `content` source, somewhat under half of the `valid` ones — a random
+script is easily wrong about a pointer, a name's type or a comparison — and a
+tenth to a sixth of the mutated ones); the rest are rejected, a few dozen in
+10,000 end in a throw.
+
+`probes.go` holds the hand-written sources, in groups by label: what a
+generated batch turned up is pinned there from several sides (`r-cr-`
+carriage returns, `r-ptr-` pointer diagnostics, `r-subj-` trigger subjects,
+`r-idx-` array indexes, `r-star-` and `r-star-grp-` `name*(…)`, `r-syn-` and
+`r-ord-` syntax errors and their order, `r-mac-` the macro pass, `r-lex-`
+char literals and comments, `r-empty-` empty blocks, `r-db-`, `r-dump-`,
+`r-param-` the commands typed from their arguments, `r-val-` `nothing` and
+`unit` where a value is expected, `r-line-` line tables, `r-zone-` zone
+subjects).
+
 ## How the two compilers are run
 
 **The reference** (`ref.go`, `ref/driver.ts`): Engine-TS's own
@@ -128,6 +144,20 @@ compared differs first, and the wording of the two diagnostics involved, with
 positions, quoted names and numbers taken out — most frequent first, with the
 labels and (`-examples n`) the sources and both results. No difference prints
 `N sources compared, 0 differ`.
+
+## What is not compared
+
+- the wording of a syntax error, and the syntax errors after a file's first
+  (see above);
+- macros: a source is one `.rs2` file, so no source can define one — the
+  reference reads definitions from `.macro` files; goscape refuses a tree
+  that has one (`runescript.macroFileUnsupported`);
+- trees of more than one source file (diagnostics across files, the order of
+  files);
+- sources that do not end in a line end, or that hold a line starting with
+  `### ` or `=== ` (the record format's limits);
+- the compiler's feature switches (`features`): the pack step sets none;
+- the `js5` writer.
 
 ## The fixture
 

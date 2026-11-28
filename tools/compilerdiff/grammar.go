@@ -37,6 +37,9 @@ type gen struct {
 	wrongAt, sites int
 	// loose lets a script use commands whose pointers its trigger lacks.
 	loose bool
+	// wanted are the scripts referred to before any of their trigger was
+	// written (need); source appends them, empty.
+	wanted []scriptDecl
 }
 
 func pick[T any](r *rand.Rand, xs []T) T { return xs[r.IntN(len(xs))] }
@@ -113,7 +116,11 @@ func (g *gen) intLiteral() string {
 	case 2:
 		return fmt.Sprint(-g.r.IntN(1000))
 	case 3:
-		return pick(g.r, []string{"2147483647", "-2147483648", "2147483648", "0", "007", "null", "65535", "4294967295", "-1"})
+		return pick(g.r, []string{"2147483647", "-2147483648", "0", "007", "65535", "-1", "0x7FFFFFFF", "0xFFFFFFFF", "0b0", "2147483647", "-0", "00"})
+	case 5:
+		if g.chance(0.04) {
+			return pick(g.r, []string{"2147483648", "4294967295", "null", "99999999999", "-2147483649"})
+		}
 	case 4:
 		if cs := g.w.constants["int"]; len(cs) > 0 {
 			return "^" + pick(g.r, cs)
@@ -158,6 +165,30 @@ func (g *gen) stringLiteral(d int) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// need returns the name of a script of trigger t for something to refer to,
+// one the source will get: it is noted in g.wanted and source writes it.
+func (g *gen) need(t string) string {
+	if g.chance(0.04) {
+		return "nosuch_" + t
+	}
+	name := g.fresh("x" + t + "_")
+	g.wanted = append(g.wanted, scriptDecl{trigger: t, name: name})
+	g.decls = append(g.decls, scriptDecl{trigger: t, name: name})
+	return name
+}
+
+// index is an array index: an int, written without what needs a type hint
+// (an index gets none).
+func (g *gen) index(d int) string {
+	if ls := g.localsOf("int", false); len(ls) > 0 && g.chance(0.5) {
+		return "$" + pick(g.r, ls).name
+	}
+	if g.chance(0.03) {
+		return g.expr("int", d)
+	}
+	return fmt.Sprint(g.r.IntN(50))
 }
 
 // symbol is a name of the symbol table type t's values come from.
@@ -211,14 +242,14 @@ func (g *gen) literal(t string, d int) string {
 		if ds := g.declsOf(t); len(ds) > 0 {
 			return pick(g.r, ds).name
 		}
-		return "nosuch_" + t
+		return g.need(t)
 	case "any", "dynamic":
 		return g.literal(pick(g.r, []string{"int", "string", "obj", "boolean"}), d)
 	}
-	if g.chance(0.06) {
+	if g.chance(0.03) {
 		return "null"
 	}
-	if g.chance(0.04) {
+	if g.chance(0.01) {
 		if cs := g.w.constants["name"]; len(cs) > 0 {
 			return "^" + pick(g.r, cs)
 		}
@@ -272,7 +303,7 @@ func (g *gen) expr(t string, d int) string {
 				return "calc(" + g.arith(d) + ")"
 			}
 			if ls := g.localsOf(t, true); len(ls) > 0 {
-				return "$" + pick(g.r, ls).name + "(" + g.expr("int", d-1) + ")"
+				return "$" + pick(g.r, ls).name + "(" + g.index(d-1) + ")"
 			}
 		case 11:
 			if s := g.dynamicCall(t, d); s != "" {
@@ -292,6 +323,9 @@ func (g *gen) args(types []string, d int) string {
 	for i, t := range types {
 		parts[i] = g.expr(t, d-1)
 	}
+	if g.chance(0.04) {
+		return strings.Join(parts, ",\n        ") // over several lines
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -310,7 +344,7 @@ func (g *gen) call(c command, d int) string {
 		if ds := g.declsOf(kind); len(ds) > 0 {
 			target = pick(g.r, ds)
 		} else {
-			target = scriptDecl{name: "nosuch_" + kind}
+			target = scriptDecl{name: g.need(kind)}
 		}
 		fixed := g.args(c.params[1:], d)
 		if c.star {
@@ -435,10 +469,21 @@ func (g *gen) cond(d int) string {
 	case 0, 1, 2, 3:
 		return g.expr("int", d) + " " + pick(g.r, []string{"<", ">", "<=", ">=", "=", "!"}) + " " + g.expr("int", d)
 	case 4:
-		return g.expr("boolean", d)
+		if g.chance(0.1) {
+			return g.expr("boolean", d) // not a condition: conditions are binary
+		}
+		return g.expr("boolean", d) + " " + pick(g.r, []string{"=", "!"}) + " " + pick(g.r, []string{"true", "false"})
 	default:
 		t := g.valueType()
-		return g.expr(t, d) + " " + pick(g.r, []string{"=", "!"}) + " " + g.expr(t, d)
+		for t == "string" && !g.chance(0.05) {
+			t = g.valueType() // strings do not compare
+		}
+		left := g.expr(t, d)
+		if left == "null" {
+			left = g.literal("int", 0) // one side must say the type
+			t = "int"
+		}
+		return left + " " + pick(g.r, []string{"=", "!"}) + " " + g.expr(t, d)
 	}
 }
 
@@ -482,7 +527,10 @@ func (g *gen) stmt(depth int, ind string) string {
 			g.locals = append(g.locals, local{name: name, typ: t})
 			return line(s)
 		case 4:
-			t := pick(g.r, []string{"int", "int", "obj", "boolean", "coord", "npc", "string"})
+			t := pick(g.r, []string{"int", "int", "obj", "boolean", "coord", "npc", "loc", "stat"})
+			if g.chance(0.03) {
+				t = "string" // may not be an array
+			}
 			name := g.fresh("a")
 			s := fmt.Sprintf("def_%s $%s(%s);", t, name, g.expr("int", d))
 			g.locals = append(g.locals, local{name: name, typ: t, array: true})
@@ -491,7 +539,7 @@ func (g *gen) stmt(depth int, ind string) string {
 			if len(g.locals) > 0 {
 				l := pick(g.r, g.locals)
 				if l.array {
-					return line(fmt.Sprintf("$%s(%s) = %s;", l.name, g.expr("int", d), g.expr(l.typ, d)))
+					return line(fmt.Sprintf("$%s(%s) = %s;", l.name, g.index(d), g.expr(l.typ, d)))
 				}
 				return line(fmt.Sprintf("$%s = %s;", l.name, g.expr(l.typ, d)))
 			}
@@ -535,7 +583,7 @@ func (g *gen) stmt(depth int, ind string) string {
 				}
 			}
 		case 16:
-			if ls := g.declsOf("label"); len(ls) > 0 && g.chance(0.5) {
+			if ls := g.declsOf("label"); len(ls) > 0 && g.chance(0.5) && (g.trig == nil || g.trig.name != "proc" || g.chance(0.05)) {
 				l := pick(g.r, ls)
 				if len(l.params) == 0 && g.chance(0.5) {
 					return line("@" + l.name + ";")
@@ -565,13 +613,15 @@ func (g *gen) stmt(depth int, ind string) string {
 				}
 				var b strings.Builder
 				fmt.Fprintf(&b, "switch_%s (%s) {\n", t, g.expr(t, d))
+				hasDefault := false
 				for n := g.r.IntN(3); n >= 0; n-- {
 					keys := g.literal(t, 0)
 					for g.chance(0.3) {
 						keys += ", " + g.literal(t, 0)
 					}
-					if g.chance(0.2) {
+					if g.chance(0.2) && (!hasDefault || g.chance(0.03)) {
 						keys = "default"
+						hasDefault = true
 					}
 					fmt.Fprintf(&b, "%s    case %s :\n", ind, keys)
 					mark := len(g.locals)
@@ -708,6 +758,9 @@ func (g *gen) source() string {
 		main = g.trigger(pick(g.r, []string{"proc", "proc", "label"}))
 	}
 	parts = append(parts, g.script(main, 7))
+	for _, d := range g.wanted {
+		parts = append(parts, fmt.Sprintf("[%s,%s]\n", d.trigger, d.name))
+	}
 	if g.chance(0.3) {
 		g.r.Shuffle(len(parts), func(i, j int) { parts[i], parts[j] = parts[j], parts[i] })
 	}
