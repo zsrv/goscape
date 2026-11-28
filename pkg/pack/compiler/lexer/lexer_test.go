@@ -168,27 +168,21 @@ func TestLex_LineComment_CrLf(t *testing.T) {
 	}
 }
 
-// TestLex_LineComment_BareCr pins that `// foo\r` (classic-Mac line ending)
-// ends the comment at the \r. Lexer.advance treats bare \r as a line break,
-// so consumeLineComment should too.
+// TestLex_LineComment_BareCr: a carriage return on its own does not end a
+// line comment — the jar's rule is `'//' .*? ('\n' | EOF)` (RUN:
+// testdata/vectors244 r-cr-01, `// c\rmes("x");` compiles to a script
+// without that mes). goscape ended the comment at the '\r'.
 func TestLex_LineComment_BareCr(t *testing.T) {
-	l := NewLexer("// hi\r[", "lc-cr.rs2")
+	l := NewLexer("// hi\r[\n]", "lc-cr.rs2")
 	tok := l.NextToken()
 	if tok.Type != LINE_COMMENT {
 		t.Fatalf("type = %s, want LINE_COMMENT", tok.Type)
 	}
-	if tok.Text != "// hi\r" {
-		t.Errorf("text = %q, want %q", tok.Text, "// hi\r")
+	if tok.Text != "// hi\r[\n" {
+		t.Errorf("text = %q, want %q", tok.Text, "// hi\r[\n")
 	}
-	for {
-		next := l.NextToken()
-		if next.Channel == ChannelHidden {
-			continue
-		}
-		if next.Type != LBRACK {
-			t.Fatalf("token after LINE_COMMENT type = %s, want LBRACK", next.Type)
-		}
-		break
+	if next := l.NextToken(); next.Type != RBRACK || next.Source.Line != 2 || next.Source.Column != 1 {
+		t.Errorf("token after the comment = %s at %d:%d, want RBRACK at 2:1", next.Type, next.Source.Line, next.Source.Column)
 	}
 }
 
@@ -693,14 +687,23 @@ func TestLex_SourceLocation_NewlineCrLf(t *testing.T) {
 	}
 }
 
-// TestLex_SourceLocation_NewlineCr pins bare \r line-counting.
+// TestLex_SourceLocation_NewlineCr: only '\n' ends a line. A carriage return
+// on its own is one column of the line it is on — the jar's lexer counts a
+// line at '\n' and nothing else (RUN: testdata/vectors244 r-cr-03, -05: the
+// unknown command after `mes("x");\r` is reported at 2:11, on the mes's
+// line). goscape started a new line at it.
 func TestLex_SourceLocation_NewlineCr(t *testing.T) {
-	l := NewLexer("a\rb", "cr.rs2")
+	l := NewLexer("a\rb\r\nc", "cr.rs2")
 	_ = l.NextToken()   // IDENT a
 	_ = l.NextToken()   // WS \r
 	t3 := l.NextToken() // IDENT b
-	if t3.Source.Line != 2 || t3.Source.Column != 1 {
-		t.Errorf("t3 = (%d:%d), want (2:1)", t3.Source.Line, t3.Source.Column)
+	if t3.Source.Line != 1 || t3.Source.Column != 3 {
+		t.Errorf("b = (%d:%d), want (1:3)", t3.Source.Line, t3.Source.Column)
+	}
+	_ = l.NextToken()   // WS \r\n
+	t5 := l.NextToken() // IDENT c
+	if t5.Source.Line != 2 || t5.Source.Column != 1 {
+		t.Errorf("c = (%d:%d), want (2:1)", t5.Source.Line, t5.Source.Column)
 	}
 }
 
