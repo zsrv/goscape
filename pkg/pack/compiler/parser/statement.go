@@ -337,6 +337,11 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 	if p.ts.LA(1) == lexer.DEFAULT && p.ts.LA(2) == lexer.COLON {
 		p.ts.Consume()
 		keys = []ast.Expression{}
+	} else if la2 := p.ts.LA(2); p.ts.LA(1) == lexer.DEFAULT && la2 != lexer.LPAREN && la2 != lexer.MUL && la2 != lexer.COMMA {
+		// neither the default case nor a key that starts with the name
+		// `default` goes on with this token: no viable alternative
+		p.reportNoViable(p.ts.LT(2), "expected COLON after case keys but found %s", la2)
+		return nil
 	} else {
 		keys = p.parseExpressionList()
 		if keys == nil {

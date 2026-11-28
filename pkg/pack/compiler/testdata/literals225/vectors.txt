@@ -55734,6 +55734,80 @@ switch_int ($i) {
 }
 === throw
 The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received -Infinity
+### r-syn-case-01
+[proc,t](int $a)
+switch_int ($a) {
+case default "
+}
+=== reject
+3:14: SYNTAX_ERROR: no viable alternative at input 'default "' []
+3:15: SYNTAX_ERROR: token recognition error at: '
+3:14: SYNTAX_ERROR: missing ';' at '"' []
+4:2: SYNTAX_ERROR: token recognition error at: '
+### r-syn-case-02
+[proc,t](int $a)
+switch_int ($a) {
+case default 5 : return;
+}
+=== reject
+3:14: SYNTAX_ERROR: no viable alternative at input 'default 5' []
+3:14: SYNTAX_ERROR: missing ';' at '5' []
+3:16: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### r-syn-case-03
+[proc,t](int $a)
+switch_int ($a) {
+case default, 1 : return;
+}
+=== reject
+3:6: ERROR: 'default' could not be resolved to a symbol.
+### r-syn-case-04
+[proc,t](int $a)
+switch_int ($a) {
+case default * 5 : return;
+}
+=== reject
+3:14: SYNTAX_ERROR: mismatched input '*' expecting ':' []
+3:18: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### r-syn-case-05
+[proc,t](int $a)
+switch_int ($a) {
+case 5 "
+}
+=== reject
+3:9: SYNTAX_ERROR: token recognition error at: '
+3:8: SYNTAX_ERROR: missing ':' at '"' []
+4:2: SYNTAX_ERROR: token recognition error at: '
+### r-syn-case-06
+[proc,t](int $a)
+switch_int ($a) {
+case default
+}
+=== reject
+4:1: SYNTAX_ERROR: no viable alternative at input 'default\n}' []
+### r-syn-case-07
+[proc,t](int $a)
+switch_int ($a) {
+case default #: return;
+}
+=== reject
+3:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-syn-case-08
+[proc,t](int $a)
+switch_int ($a) {
+case : return;
+}
+=== reject
+3:6: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### r-syn-case-09
+[proc,t](int $a)
+switch_int ($a) {
+case default : case default : return;
+}
+=== reject
+3:16: ERROR: Duplicate default label.
 ### r-syn-comment-01
 [proc,t](int $a)
 $a = calc(1 /* 2);
