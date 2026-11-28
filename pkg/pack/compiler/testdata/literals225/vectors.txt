@@ -55851,6 +55851,43 @@ if (true = ($a > 1)) {
 }
 === throw
 Not implemented: J1
+### r-line-discard-01
+[proc,t](int $a)
+map_clock;
+"<null>";
+$a = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:4] :: 1008:0 | 38:0 | 3:"null" | 39:0 | 0:1 | 34:0 | 21:0
+### r-line-discard-02
+[proc,t](int $a)
+map_clock;
+(null);
+$a = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4] :: 1008:0 | 38:0 | 0:-1 | 38:0 | 0:1 | 34:0 | 21:0
+### r-line-discard-03
+[proc,t](int $a)
+map_clock;
+null;
+$a = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4] :: 1008:0 | 38:0 | 0:-1 | 38:0 | 0:1 | 34:0 | 21:0
+### r-line-discard-04
+[proc,t](int $a)
+$a = 1;
+
+map_clock
+;
+$a = 2;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,4:6] :: 0:1 | 34:0 | 1008:0 | 38:0 | 0:2 | 34:0 | 21:0
+### r-line-discard-05
+[proc,t](int $a)
+def_string $s = "x";
+"<null><$s>";
+$a = 1;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/1 args=1/0 lines=[0:2,3:3,6:4] :: 3:"x" | 36:0 | 3:"null" | 35:0 | 37:2 | 39:0 | 0:1 | 34:0 | 21:0
 ### r-syn-far-01
 [proc,t](int $b)
 def_int $a(5);

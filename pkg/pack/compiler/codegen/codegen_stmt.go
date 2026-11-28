@@ -257,7 +257,12 @@ func (g *CodeGenerator) visitExpressionStatement(es *ast.ExpressionStatement) {
 			diagnostics.ReportErrorAt(g.diagnostics, es, diagnostics.MessageTypeHasNoBaseType, t)
 			return
 		}
-		g.Instruction(Discard, base, es.Source())
+		// CodeGenerator.ts:501 at runescript 0.9.4: `this.instruction(Opcode
+		// .Discard, baseType)`, no source — the discard starts no line-table
+		// entry. goscape gave it the statement's source, which shows where
+		// the value discarded has no source either: `"<null>";` on a line
+		// of its own.
+		g.Instruction(Discard, base, lexer.NodeSourceLocation{})
 	}
 }
 
