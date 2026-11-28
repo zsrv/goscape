@@ -1,5 +1,7 @@
 package lexer
 
+import "unicode/utf8"
+
 // nextString is the modeString dispatch. Per spec §5.6 and
 // RuneScriptLexer.g4:80-87.
 //
@@ -91,20 +93,41 @@ func (lx *Lexer) consumeStringExprStart() Token {
 // PUSH_CONSTANT_STRING parts in [label,flip_page_cocktail_guide]
 // ("Ingredients:\\n\\n<enum(...)>").
 //
-// Unrecognised escapes are still consumed verbatim (both chars) and
-// flagged later in unescapeStringPart so the full STRING_TEXT token
-// reaches the parser for a better error message.
+// A backslash that begins no escape ends the run and is reported by the
+// lexer (see below); it never reaches the parser.
 //
 // NAI-203-D-LEXER-ERROR-RECOVERY: if a run is interrupted by a newline,
 // fires SyntaxError and force-pops to modeDefault so subsequent tokens
 // don't all parse as String-mode garbage.
 func (lx *Lexer) consumeStringText() Token {
+	// A backslash that begins no StringEscapeSequence (`\\`, `\"`, `\<`)
+	// matches no rule of the String mode. ANTLR reports it where it stands
+	// ("token recognition error at: '\b'"), drops it and the character
+	// after it, and lexes on inside the string. RUN against the bundled
+	// runescript 0.9.6: `mes("a\b\c");` is two such errors, at the two
+	// backslashes (2:7 and 2:9), and `mes("a\'b");` is one — `\'` is an
+	// escape of a char literal, not of a string. goscape took any `\x` into
+	// the text and left it to the parser, which reported the first bad one
+	// at the start of the token and accepted `\'`.
+	if lx.input[lx.pos] == '\\' && !isStringEscapeAt(lx.input, lx.pos) {
+		lx.reportError(lx.line, lx.col+1, "invalid escape in string: unsupported escape sequence: "+lx.input[lx.pos:min(lx.pos+2, len(lx.input))])
+		lx.advance(1)
+		if lx.pos < len(lx.input) {
+			_, size := utf8.DecodeRuneInString(lx.input[lx.pos:])
+			lx.advance(size)
+		}
+		if lx.pos >= len(lx.input) {
+			return lx.makeToken(EOF, lx.pos, lx.pos-1, "", lx.line, lx.col+1, lx.line, lx.col+1)
+		}
+		return lx.NextToken()
+	}
+
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
 
 	// Maximal munch over (escape-pair | plain char). Stops at quote,
-	// expression-start `<`, newline, or an escape whose second char is a
-	// newline/EOF (the unterminated-string error path below).
+	// expression-start `<`, newline, or a backslash that begins no escape
+	// (reported by the next call, above).
 	hitNewline := false
 	for lx.pos < len(lx.input) {
 		c := lx.input[lx.pos]
@@ -116,15 +139,11 @@ func (lx *Lexer) consumeStringText() Token {
 			break
 		}
 		if c == '\\' {
-			if lx.pos+1 < len(lx.input) {
-				if next := lx.input[lx.pos+1]; next != '\r' && next != '\n' {
-					lx.advance(2)
-					continue
-				}
+			if !isStringEscapeAt(lx.input, lx.pos) {
+				break
 			}
-			// Escape followed by newline/EOF: end the run here; the
-			// newline arm (next call) reports the unterminated string.
-			break
+			lx.advance(2)
+			continue
 		}
 		lx.advance(1)
 	}
@@ -240,4 +259,17 @@ func matchTag(input string, pos int) int {
 		}
 	}
 	return 0
+}
+
+// isStringEscapeAt reports whether input[pos:] begins a StringEscapeSequence
+// of the grammar: a backslash and then a backslash, a double quote or `<`.
+func isStringEscapeAt(input string, pos int) bool {
+	if pos+1 >= len(input) || input[pos] != '\\' {
+		return false
+	}
+	switch input[pos+1] {
+	case '\\', '"', '<':
+		return true
+	}
+	return false
 }
