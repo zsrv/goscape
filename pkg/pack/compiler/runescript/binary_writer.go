@@ -113,11 +113,15 @@ func (b *BinaryScriptWriter) WritePushConstantSymbol(sym symbol.Symbol) {
 		id = int32(writer.GetVariableId(b.ctx.Script.Locals, s))
 	case *symbol.BasicSymbol:
 		if inner, ok := typ.IsMetaWrapping(s.Type); ok {
-			code, hasCode := inner.Code()
-			if !hasCode || code == "" {
-				panic(fmt.Sprintf("BinaryScriptWriter: MetaType.Type inner %v has no char code", inner))
+			// writePushConstantSymbol in the bundled runescript 0.9.6:
+			// `type.inner.code.charCodeAt(0)`,
+			// else the throw below — its text is the reference's, typo and
+			// "[object Object]" (a type without a code prints as that) included.
+			code, hasCode := typ.JSCharCode(inner)
+			if !hasCode {
+				panic("Type has chno code: [object Object].")
 			}
-			id = int32(code[0])
+			id = int32(code)
 		} else {
 			id = int32(b.IdProvider.Get(sym))
 		}
@@ -214,11 +218,13 @@ func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
 	if !ok {
 		panic(fmt.Sprintf("BinaryScriptWriter: WriteDefineArray on non-ArrayType %v", s.Type))
 	}
-	code, hasCode := arr.Inner().Code()
-	if !hasCode || code == "" {
-		panic(fmt.Sprintf("BinaryScriptWriter: ArrayType inner %v has no char code", arr.Inner()))
+	// writeDefineArray in the bundled runescript 0.9.6:
+	// `arrayType.inner.code.charCodeAt(0)`.
+	code, hasCode := typ.JSCharCode(arr.Inner())
+	if !hasCode {
+		panic("Type has no char code: [object Object].")
 	}
-	operand := int32((id << 16) | int(code[0]))
+	operand := int32((id << 16) | code)
 	b.ctx.Instruction(writer.OpDefineArray, operand)
 }
 

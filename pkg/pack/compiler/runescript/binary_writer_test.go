@@ -139,6 +139,28 @@ func TestWriteDefineArray(t *testing.T) {
 	}
 }
 
+// TestWriteDefineArray_CodeOutsideASCII: the element type's code goes in as
+// `code.charCodeAt(0)` — 208 for dbrow's 'Ð', where the first byte of its
+// UTF-8 form is 195. RUN against the bundled runescript 0.9.6:
+// `def_dbrow $v(5);` compiles to `PUSH_CONSTANT_INT 5 | DEFINE_ARRAY 208`.
+func TestWriteDefineArray_CodeOutsideASCII(t *testing.T) {
+	arr, _ := typ.NewArrayType(typ.ScriptVarDbRow)
+	local := &symbol.LocalVariableSymbol{Name: "$a", Type: arr}
+	b := codegen.NewBlock(&codegen.Label{Name: "e"})
+	b.Add(codegen.Instruction{Opcode: codegen.DefineArray, Operand: local})
+	s := minimalScript(t, "x", b)
+	s.Locals.All = []*symbol.LocalVariableSymbol{local}
+
+	out := &recOutput{}
+	w := runescript.NewBinaryScriptWriter(stubIdProvider{}, out)
+	w.Write(s)
+	off := len(s.FullName) + 1 + len(s.SourceName) + 1 + 4 + 1 + 2
+	want := []byte{0x00, 0x2C, 0x00, 0x00, 0x00, 208}
+	if !bytes.Equal(out.data[off:off+len(want)], want) {
+		t.Errorf("got %x, want %x", out.data[off:off+len(want)], want)
+	}
+}
+
 // TestWriteBranch pins the `jumpLocation - curIndex - 1` arithmetic.
 func TestWriteBranch(t *testing.T) {
 	la := &codegen.Label{Name: "a"}

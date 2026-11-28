@@ -4,6 +4,7 @@ package runescript
 import (
 	"cmp"
 	"encoding/binary"
+	"fmt"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -187,7 +188,8 @@ func (c *BinaryScriptWriterContext) Finish() []byte {
 
 // paramCodes returns the per-parameter char-code list for a DEBUGPROC's
 // Parameters field. Mirrors TS BinaryScriptWriterContext.finish L136-141
-// (TupleType.toList + code?.charCodeAt(0) ?? -1).
+// (TupleType.toList + code?.charCodeAt(0) ?? -1); a meta or array type's
+// code getter throws (typ.JSCode).
 func paramCodes(script *codegen.RuneScript) []int {
 	ss, ok := script.Symbol.(*symbol.ServerScriptSymbol)
 	if !ok || ss.Parameters == nil {
@@ -196,12 +198,19 @@ func paramCodes(script *codegen.RuneScript) []int {
 	params := typ.TupleToList(ss.Parameters)
 	out := make([]int, len(params))
 	for i, p := range params {
-		code, ok := p.Code()
-		if !ok || code == "" {
-			out[i] = -1
-		} else {
-			out[i] = int(code[0])
+		code, ok := typ.JSCharCode(p)
+		if !ok {
+			code = -1
 		}
+		// `buf.writeInt8(code, offset++)` (BinaryScriptWriterContext.finish in
+		// the bundled runescript 0.9.6) is range-checked: a parameter of a type whose code is
+		// outside ASCII — long, dbrow, dbtable, mesanim, … — throws out of
+		// the compile. RUN under bun: `[debugproc,d](dbrow $v)` ends in
+		// exactly this message.
+		if code > 127 {
+			panic(fmt.Sprintf(`The value of "value" is out of range. It must be >= -128 and <= 127. Received %d`, code))
+		}
+		out[i] = code
 	}
 	return out
 }
