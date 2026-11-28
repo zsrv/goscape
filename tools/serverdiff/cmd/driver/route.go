@@ -22,7 +22,19 @@ import (
 // as the client's). It only decides WHICH bytes the driver sends; both servers
 // are sent the same bytes.
 type clientWorld struct {
-	gm *gamemap.GameMap
+	gm       *gamemap.GameMap
+	locTypes *objtype.LocTypeConfigs
+	npcTypes *objtype.NPCTypeConfigs
+}
+
+// npcSize is the size of an npc type, for the route to it (1 when unknown).
+func (w *clientWorld) npcSize(typ int) int {
+	if typ >= 0 && typ < len(w.npcTypes.Configs) {
+		if t := w.npcTypes.Configs[typ]; t != nil && t.Size > 0 {
+			return int(t.Size)
+		}
+	}
+	return 1
 }
 
 func (h *harness) clientMap() *clientWorld {
@@ -54,7 +66,11 @@ func (h *harness) clientMap() *clientWorld {
 			}
 		}
 	}
-	h.world = &clientWorld{gm: gm}
+	npcTypes, err := objtype.LoadNPCTypes(h.cacheDir)
+	if err != nil {
+		panic(err)
+	}
+	h.world = &clientWorld{gm: gm, locTypes: locTypes, npcTypes: npcTypes}
 	return h.world
 }
 
@@ -81,7 +97,7 @@ func routePacket(run bool, r routefinder.Route) []byte {
 // MOVE_GAMECLICK. Returns false when the client would find no route (and
 // send nothing).
 func (s *session) clickTile(x, z int, run bool) bool {
-	r := s.h.clientMap().gm.Pathfinder.FindPathPlain(0, s.px, s.pz, x, z)
+	r := s.h.clientMap().gm.Pathfinder.FindPathPlain(s.level, s.px, s.pz, x, z)
 	if len(r.Waypoints) == 0 {
 		return false
 	}
@@ -90,32 +106,33 @@ func (s *session) clickTile(x, z int, run bool) bool {
 }
 
 // clickNpc is a menu option on an npc: MOVE_OPCLICK with the client's route
-// to it, then OPNPC<op> (Client.java: tryMove(..., 2, ...) then pIsaac(op)).
+// to it, then — for Trade (op 3) and op 5 — the ANTICHEAT_OPLOGIC packet when
+// it is due (clicks.go), then OPNPC<op> (Client.java: tryMove(..., 2, ...)
+// then pIsaac(op)).
 func (s *session) clickNpc(op, nid int) {
-	n, ok := s.npc(nid)
-	if !ok {
-		panic("clickNpc: npc not in view")
-	}
-	size := 1
-	r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(0, s.px, s.pz, n.x, n.z, 1, size, size)
-	if len(r.Waypoints) > 0 {
-		s.send("MOVE_OPCLICK", routePacket(false, r))
+	s.routeToNpc(nid)
+	switch op {
+	case 3:
+		s.oplogic(2, bit(nid&3 == 0), "ANTICHEAT_OPLOGIC2", p4(0))
+	case 5:
+		s.oplogic(4, bit(nid&3 == 0), "ANTICHEAT_OPLOGIC4", p2(39596))
 	}
 	s.opNpc(op, nid)
 }
 
-// clickPlayerAt is a menu option on a player standing at (x, z).
+// clickPlayerAt is a menu option on a player standing at (x, z): the route,
+// the ANTICHEAT_OPLOGIC8 that goes with op 2 when it is due, OPPLAYER<op>.
 func (s *session) clickPlayerAt(op, slot, x, z int) {
-	r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(0, s.px, s.pz, x, z, 1, 1, 1)
-	if len(r.Waypoints) > 0 {
-		s.send("MOVE_OPCLICK", routePacket(false, r))
+	s.routeToPlayer(x, z)
+	if op == 2 {
+		s.oplogic(8, 1, "ANTICHEAT_OPLOGIC8", p2(31114))
 	}
 	s.opPlayer(op, slot)
 }
 
 // clickObj is a menu option on a ground obj at (x, z).
 func (s *session) clickObj(op, x, z int, obj string) {
-	r := s.h.clientMap().gm.Pathfinder.FindPathPlain(0, s.px, s.pz, x, z)
+	r := s.h.clientMap().gm.Pathfinder.FindPathPlain(s.level, s.px, s.pz, x, z)
 	if len(r.Waypoints) > 0 {
 		s.send("MOVE_OPCLICK", routePacket(false, r))
 	}
@@ -132,7 +149,8 @@ func (s *session) reachableNpcOfType(typeName string) seenNpc {
 		if n.typ != want {
 			continue
 		}
-		r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(0, s.px, s.pz, n.x, n.z, 1, 1, 1)
+		size := s.h.clientMap().npcSize(n.typ)
+		r := s.h.clientMap().gm.Pathfinder.FindPathToEntity(s.level, s.px, s.pz, n.x, n.z, 1, size, size)
 		if !r.Success || r.Alternative {
 			continue
 		}

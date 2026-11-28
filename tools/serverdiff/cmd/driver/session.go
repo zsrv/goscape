@@ -83,6 +83,7 @@ type harness struct {
 	sessions []*session
 	tick     int
 	draws    uint64
+	steps    uint64
 }
 
 // session is one client connection.
@@ -109,6 +110,8 @@ type session struct {
 	seedCounter   uint32
 	npcs          []seenNpc // npcs in view, in the order NPC_INFO lists them
 	px, pz        int       // own position, from PLAYER_INFO
+	level         int       // own level, from PLAYER_INFO
+	finishSeen    int       // FINISH_TRACKING packets received
 	pid           int       // own player slot, from UPDATE_PID
 	invs          map[int][]invSlot
 	rc            realClient
@@ -228,6 +231,7 @@ func (s *session) login(user, pass string, reconnect bool) {
 	s.stage = 0
 	s.havePendingOp = false
 	s.npcs = nil
+	s.rc.login()
 	s.raw(b)
 	op := "LOGIN"
 	if reconnect {
@@ -328,13 +332,20 @@ func (h *harness) step() {
 		panic(err)
 	}
 	var tick int
-	var draws uint64
-	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d", &tick, &draws); err != nil {
+	var draws, steps uint64
+	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d %d", &tick, &draws, &steps); err != nil {
 		panic("bad tick reply: " + line)
 	}
 	h.tick = tick
-	h.logf("== tick %d draws +%d", tick, draws-h.draws)
-	h.draws = draws
+	// draws: numbers taken from the shared random stream this tick. steps:
+	// steps off a target's own tile chosen this tick — the one random choice
+	// that is not a draw of that stream (see scenarioOnTile).
+	if steps != h.steps {
+		h.logf("== tick %d draws +%d steps +%d", tick, draws-h.draws, steps-h.steps)
+	} else {
+		h.logf("== tick %d draws +%d", tick, draws-h.draws)
+	}
+	h.draws, h.steps = draws, steps
 	h.collect()
 }
 

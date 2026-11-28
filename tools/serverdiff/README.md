@@ -15,7 +15,16 @@ Both servers are
   225) the RANDOM / RANDOMINC script commands scale `JavaRandom.nextDouble`,
   which `diffapp.ts` routes through the same stream. A run only stays in step
   if both servers make the same draws in the same order, so the per-tick draw
-  count in a transcript is itself a check on the game logic.
+  count in a transcript is itself a check on the game logic;
+- **fed the same key for the one choice that is not a draw of that stream**:
+  the direction an entity standing ON its target steps off in. At this pin
+  Engine-TS takes it from the `@2004scape/rsmod-pathfinder` WebAssembly
+  module, which draws it with Rust's `thread_rng` — ChaCha12, keyed with 32
+  bytes it asks `globalThis.crypto.getRandomValues` for. `diffapp.ts` answers
+  that request with bytes of a second seeded stream, and `cmd/gosrv` gives
+  goscape a replica of the generator (`pkg/util/random.ThreadRngCardinal`)
+  keyed with the same bytes. The number of such steps per tick is in the
+  transcript too.
 
 Engine-TS runs unmodified from a private directory of symlinks; the seams are
 applied at run time by `ts/diffapp.ts`. Nothing is written under the reference
@@ -41,6 +50,7 @@ tools/serverdiff/both.sh walk # one scenario on Engine-TS, then goscape, then th
 tools/serverdiff/all.sh       # every scenario; summary lines only
 SCENARIOS="combat shop trade" tools/serverdiff/all.sh
 SEED=777 tools/serverdiff/both.sh fight      # another random stream
+SEED=777 tools/serverdiff/all.sh             # every scenario on it
 MAXLINES=200 tools/serverdiff/both.sh linger # print more of a difference
 
 tools/serverdiff/run.sh ts walk              # one side only
@@ -96,7 +106,8 @@ The order on the wire is the same; the driver cannot tell "end of tick N" from
 "between N and N+1".
 
 Transcript lines: `A> NAME hex` sent, `A< NAME hex` received,
-`== tick N draws +K` a tick and the random numbers it consumed. `[...]` after
+`== tick N draws +K` a tick and the random numbers it consumed, with
+` steps +M` when M entities stepped off their target's own tile in it. `[...]` after
 NPC_INFO / PLAYER_INFO is the driver's reading of the bit section (npcs
 entering and leaving view, own position). `#` lines are notes and are ignored
 by the comparison.
@@ -162,15 +173,17 @@ that tick), and goscape with it:
 | `env.sh` | settings, all from the environment |
 | `setup.sh` | builds `$SERVERDIFF_WORK`: `ts/` (symlinks into the reference + copies of what it writes), `content/` (a private view of the content checkout: symlinks, `pack/` copied), `gocache/` (links to the reference's `data/pack/client` and `data/pack/server`, which goscape reads as they are at this pin), `go/goscape.yaml`, `prot.json`, `bin/` |
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
-| `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, routes JavaRandom through it, fixes the map load order, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
+| `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, routes JavaRandom through it, keys the path finder wasm's generator and counts its steps, fixes the map load order, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network) |
-| `ts/lift/` | pieces of reference logic lifted to run alone |
-| `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
+| `ts/lift/` | pieces of reference logic lifted to run alone: `worldqueue.ts`, `modalopen.ts`, `npcregen.ts` (Npc.processRegen), `debugprocstat.ts` (a debugproc's STAT argument), `scriptdecode.ts` + `scriptdecode_inputs.py` (ScriptFile.decode and ScriptProvider.parse on malformed bytes: the corpus of `pkg/script`'s differential tests) |
+| `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock, the random stream and the wasm generator's replica installed |
 | `cmd/driver` | the scripted client and the comparison |
 | `cmd/driver/scenarios.go` | the scenarios |
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
-| `cmd/driver/realclient.go` | the background traffic of a real client |
+| `cmd/driver/realclient.go` | the background traffic of a real client, its input report and its op counters |
+| `cmd/driver/clicks.go` | clicks as the client makes them: the route, the ANTICHEAT_OPLOGIC packet when it is due, the op; the minimap click and its trailer |
+| `cmd/driver/scenarios_client.go` | the scenarios for what a real client sends that the first seventeen did not |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK |
 | `tracecmp.py` | compares two random-draw traces |
 
@@ -195,6 +208,13 @@ that tick), and goscape with it:
 | `trade` | two players trade (offer, take back, accept, confirm); a second trade is declined |
 | `follow` | one player follows another on a loop |
 | `death` | a player dies next to another and respawns |
+| `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it — the step off the target's tile, by player and rat, is compared (it panics if no such step was taken) |
+| `anticheat` | the nine ANTICHEAT_OPLOGIC packets, each in front of the click the client attaches it to, by a client that has just logged in and again with every counter at its threshold |
+| `minimap` | MOVE_MINIMAPCLICK with the client's 14-byte trailer: through the castle gate, running, with the camera turned, to a tile that cannot be reached, with the bank open |
+| `respawn` | an Ugthanki (respawnrate=700, the longest of any statically spawned npc) is killed and every tick is stepped until it is back |
+| `tracking` | a whole input-tracking session: ENABLE_TRACKING, the client's EVENT_TRACKING reports, FINISH_TRACKING, the 16-tick close — next to a client that never reports |
+| `routine` | the everyday packets: Eat, Wield, an item dragged, tinderbox on logs, a spell on an item, an npc and a player, an item used on an npc, a loc, a player and a ground obj, a tree chopped down and growing back, a door, a ladder up and down, chat settings, a friend and an ignore removed, a report, a side tab clicked on tutorial island |
+| `debugproc` | debugprocs with typed parameters, given a stat name that is no stat |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route, and
@@ -202,29 +222,39 @@ between clicks the session sends what the revision-225 client's game loop
 sends by itself, including the REBUILD_GETMAPS of a client with an empty cache
 after every REBUILD_NORMAL — so these scenarios also compare the DATA_LAND /
 DATA_LOC streams the server answers with (70 packets after a login at
-Lumbridge). This revision has no mouse or focus packets.
+Lumbridge) — and the two scrambled ANTICHEAT_CYCLELOGIC2 / 6 blocks, which a
+session only reaches after 47 and 60 ticks. This revision has no mouse or
+focus packets.
+
+Every scenario has been run with seeds 12345 and 777, and `combat`, `fight`,
+`death`, `shop`, `walk` and the seven from `ontile` down with 4242 as well:
+60 runs, identical but for `linger-overlap`. A scenario's clicks follow what
+the server sent (which npc is nearest, where it died), so another seed is
+another session, not the same one with other dice.
 
 ## Limits
 
 - The driver is not the client. The route it sends comes from goscape's
   pathfinder package run over the packed collision map, not from the client's
-  own breadth-first search; both servers get the same bytes either way. Of
-  the client's background packets REBUILD_GETMAPS, EVENT_CAMERA_POSITION,
-  ANTICHEAT_CYCLELOGIC1/3/4/5, IDLE_TIMER and NO_TIMEOUT are modelled: not
-  EVENT_TRACKING (the report the client sends while the server has tracking
-  enabled), not ANTICHEAT_CYCLELOGIC2/6 nor the ANTICHEAT_OPLOGIC* attached
-  to some clicks.
+  own breadth-first search; both servers get the same bytes either way. The
+  client's own random numbers (the scrambled blocks) are a fixed sequence, and
+  its input report is a mouse that moves one pixel every 60 ms.
+- The ANTICHEAT_OPLOGIC counters are SET to their thresholds for the second
+  half of `anticheat` rather than clicked up to them (55 to 130 clicks each).
 - The driver's map needs the locs' collision laid on it (`route.go`
   `clientMap`): `GameMap.Init` only parses locs, the Server lays their
   collision when it starts. Without it every route is a straight line and a
   player sent after an npc behind a wall is walked into the wall by both
   servers ("I can't reach that!") — which is how `combat` first ran here.
-- One random choice cannot be shared at this pin: the direction a player or
-  npc steps in when it stands ON its target. Engine-TS gets it from the
-  `@2004scape/rsmod-pathfinder` WebAssembly module, whose generator is seeded
-  from the operating system. A scenario must not attack from the target's own
-  tile (`fight` steps off first; attacked from the same tile the two servers
-  part on that step — Engine-TS north, goscape east in one run).
+- The step off a target's own tile is compared through the wasm's key (see
+  the top of this file), which rests on three things: the wasm asks
+  `getRandomValues` for its key (it does under bun 1.2.20 and node 24: its
+  getrandom takes Web Crypto before node's `crypto` module, so replacing
+  `crypto.randomFillSync` does nothing); `diffapp.ts` answers only requests
+  whose stack passes through the wasm's glue file; and goscape's replica
+  matches the wasm (20 000 choices across two changes of key,
+  `TestThreadRngCardinalMatchesTheWasm`). A run with the two sides keyed
+  differently parts on the first such step (`ontile`, tick 16).
 - The order mapsquares are loaded in — and with it every static npc's id — is
   the order `fs.readdirSync` lists `data/pack/server/maps`, which under bun is
   the file system's. goscape loads them in name order; `diffapp.ts` sorts the
@@ -236,9 +266,39 @@ Lumbridge). This revision has no mouse or focus packets.
   are three per login, all on the connection path while no tick runs: the two
   login-seed words, and the input-tracking jitter drawn when the login is
   answered (Player construction).
+- Two servers at once in ONE network namespace collide on their ports: run
+  parallel comparisons from separate work directories AND, where every shell
+  command has its own namespace, from separate commands.
 - Engine-TS answers logins from a worker thread. `-settle` is what guarantees
   the answer is queued before the tick that should admit the player; raise it
   on a slow machine.
+
+## What is still not compared
+
+- A world that is not a debug world: the idle logout (IDLE_TIMER), the kick
+  of a client that sends no input report, cheats refused to players. The
+  harness runs both servers with debug on, which every scenario's `::` cheats
+  need.
+- More than two players in view of each other (three in `routine`, one of
+  them on tutorial island); player-against-player combat, the duel arena, the
+  wilderness; a trade or a fight interrupted by a logout.
+- Ranged combat and prayers, emotes, the run toggle and most IF_BUTTONs,
+  level-up interfaces, music and jingles by region, members' content.
+- Client packets no scenario sends: OPLOCT, OPOBJT, OPNPC4, OPOBJ1/2/4/5,
+  OPHELD3, OPPLAYER1, and a real OPLOC4 / OPLOC5 / OPNPC5 (the content has
+  them only at the duel arena and on pets; `anticheat` sends them to targets
+  without the option, which both servers refuse).
+- Public chat that the word filter rewrites.
+- What a script does with the `undefined` string a debugproc's unknown STAT
+  leaves behind (`debugproc` has no string parameter after one).
+- A content reload (`::reload`) under players, and a server started on a
+  script pack that does not load (tested in `modules/world` against the
+  reference's loader run on its own, not whole server to whole server).
+- Anything past a few hundred ticks: the longest scenario is `respawn`, 840
+  ticks. The wasm changes its key after 16 384 words, far beyond any scenario
+  (the replica is tested across two changes).
+- The reference's own map load order, saves written to disk byte for byte,
+  the login and friend servers themselves, and the web and management ports.
 
 ## Carrying this to another revision
 
@@ -270,7 +330,12 @@ Revision-specific, in the order you will meet them:
    pins read a zip in pack order); `World.createDevThread` (stubbed);
    `ServerGameProt`, `ServerGameZoneProt`, `ClientGameProt` each exporting
    static members with `id` and `length`; `CrcTable` (the eight archive CRCs
-   `makeCrcs()` computes; the login block carries nine, the first zero).
+   `makeCrcs()` computes; the login block carries nine, the first zero);
+   `@2004scape/rsmod-pathfinder` being a wasm whose `findNaivePath` export the
+   engine calls through the module namespace and whose generator is keyed
+   through `globalThis.crypto.getRandomValues` (the pins up to 254 depend on
+   the same package; at 274 the path finder is TypeScript, the step is a
+   `Math.random()` call and none of this applies).
    Engine modules must be imported after `World`.
 3. **`ts/mkdb.mjs`.** Applies `prisma/singleworld/migrations/*/migration.sql`.
    A pin with a different schema directory needs the path changed.
@@ -298,9 +363,12 @@ Revision-specific, in the order you will meet them:
    client game loop (the reference Java client's `updateGame`). Here:
    REBUILD_GETMAPS after a REBUILD_NORMAL, EVENT_CAMERA_POSITION while an
    arrow key is held (six bytes, no decoder on the server), the
-   ANTICHEAT_CYCLELOGIC1/3/4/5 counters, IDLE_TIMER, NO_TIMEOUT. Mouse
-   tracking packets, `EVENT_APPLET_FOCUS`, `MAP_BUILD_COMPLETE` and
-   `ANTICHEAT_CYCLELOGIC7` are new in 254.
+   ANTICHEAT_CYCLELOGIC1..6 counters, IDLE_TIMER, NO_TIMEOUT, the input report
+   (EVENT_TRACKING). Mouse tracking packets, `EVENT_APPLET_FOCUS`,
+   `MAP_BUILD_COMPLETE` and `ANTICHEAT_CYCLELOGIC7` are new in 254.
+   `cmd/driver/clicks.go`: the ANTICHEAT_OPLOGIC thresholds, payloads and the
+   menu actions they hang on (the client's `useMenuOption`), and the minimap
+   click's trailer (`handleMinimapInput`).
 10. **`cmd/driver/scenarios.go`.** Content names (`logout:try_logout`,
     `inventory:inv`, `bank_side:inv`, `shop_template:inv`, `trademain:accept`,
     npc and obj names) are resolved from the content's `pack/*.pack`; the

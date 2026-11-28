@@ -116,3 +116,42 @@ func (s *session) ignoreAdd(name string) { s.send("IGNORELIST_ADD", name37(name)
 func (s *session) design() {
 	s.send("IDK_SAVEDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0})
 }
+
+func p4(v int) []byte { return []byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)} }
+
+// opHeldU sends OPHELDU: one held item used on another (OpHeldUDecoder: g2
+// obj, g2 slot, g2 com, g2 useObj, g2 useSlot, g2 useCom).
+func (s *session) opHeldU(obj string, slot int, com string, useObj string, useSlot int, useCom string) {
+	s.send("OPHELDU", cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com)),
+		p2(s.h.names.id("obj", useObj)), p2(useSlot), p2(s.h.names.id("interface", useCom))))
+}
+
+// opHeldT sends OPHELDT: a spell cast on a held item (OpHeldTDecoder: g2 obj,
+// g2 slot, g2 com, g2 spellCom).
+func (s *session) opHeldT(obj string, slot int, com, spell string) {
+	s.send("OPHELDT", cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com)), p2(s.h.names.id("interface", spell))))
+}
+
+// invButtonD sends INV_BUTTOND: an item dragged to another slot
+// (InvButtonDDecoder: g2 com, g2 slot, g2 targetSlot).
+func (s *session) invButtonD(com string, slot, target int) {
+	s.send("INV_BUTTOND", cat(p2(s.h.names.id("interface", com)), p2(slot), p2(target)))
+}
+
+// chatSetMode sends CHAT_SETMODE (ChatSetModeDecoder: g1 public, g1 private,
+// g1 trade).
+func (s *session) chatSetMode(public, private, trade int) {
+	s.send("CHAT_SETMODE", []byte{byte(public), byte(private), byte(trade)})
+}
+
+// reportAbuse sends REPORT_ABUSE (ReportAbuseDecoder: g8 name37, g1 reason,
+// g1 mute).
+func (s *session) reportAbuse(offender string, reason int, mute bool) {
+	m := byte(0)
+	if mute {
+		m = 1
+	}
+	s.send("REPORT_ABUSE", cat(name37(offender), []byte{byte(reason), m}))
+}
+
+func (s *session) ignoreDel(name string) { s.send("IGNORELIST_DEL", name37(name)) }

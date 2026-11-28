@@ -131,8 +131,9 @@ func (rf NaiveRouteFinder) isDiagonal(srcX, srcZ, srcWidth, srcLength, destX, de
 // a comparison run's shared stream must not lose one either. The directions
 // table is in the wasm's order (west, east, north, south), so a comparison
 // run that hands both sides the same key material (random.ThreadRngCardinal)
-// gets the same step from both. (From 254 on the path finder is TypeScript
-// and this is a Math.random() call.)
+// gets the same step from both. (The pins up to 254 load the same wasm; at
+// 274 the path finder is TypeScript and this is a Math.random() call,
+// NaivePathFinder.ts:86.)
 func (rf NaiveRouteFinder) cardinalDestination(level, srcX, srcZ int) RouteCoordinates {
 	direction := directions[random.Cardinal()]
 	return NewRouteCoordinates(srcX+direction[0], srcZ+direction[1], level)

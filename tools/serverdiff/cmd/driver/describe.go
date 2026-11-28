@@ -8,6 +8,11 @@ func (s *session) describe(name string, payload []byte) string {
 		s.rc.rebuild = true
 		s.rc.mapRequest = mapRequestFor(payload)
 		return s.trackRebuild(payload)
+	case "ENABLE_TRACKING":
+		s.rc.enableTracking()
+	case "FINISH_TRACKING":
+		s.rc.trackStop = true
+		s.finishSeen++
 	case "UPDATE_PID":
 		if len(payload) >= 2 {
 			s.pid = int(payload[0])<<8 | int(payload[1])

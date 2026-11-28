@@ -19,8 +19,9 @@ var cardinal atomic.Pointer[func() int]
 // Engine-TS does not take that choice from Math.random(): the naive route
 // finder is the @2004scape/rsmod-pathfinder 5.0.4 WebAssembly module, which
 // draws it from Rust's thread_rng (see ThreadRngCardinal), so the shared
-// stream of a comparison run must not lose a number here. From 254 on the
-// path finder is TypeScript and the choice is a Math.random() call.
+// stream of a comparison run must not lose a number here. The pins up to 254
+// load the same wasm; at 274 the path finder is TypeScript and the choice is
+// a Math.random() call (NaivePathFinder.ts:86).
 //
 // With no source set — the default, and the only state production runs in —
 // it is math/rand/v2, uniform as the reference's is.

@@ -18,6 +18,7 @@ var scenarios = map[string]func(h *harness){
 	"trade":          scenarioTrade,
 	"follow":         scenarioFollow,
 	"death":          scenarioDeath,
+	"ontile":         scenarioOnTile,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
@@ -329,13 +330,10 @@ func scenarioFight(h *harness) {
 	if rat < 0 {
 		panic("the rat added by ::npcadd did not come into view")
 	}
-	// Step off the rat's tile before attacking it. At this pin a player
-	// standing ON its target takes one step in a random cardinal direction
-	// that Engine-TS gets from the @2004scape/rsmod-pathfinder WebAssembly
-	// module (PathingEntity.ts:464-465 @e1dea19f, findNaivePath), whose generator is
-	// seeded from the operating system and cannot be given the shared stream
-	// — attacked from the same tile, the two servers part on that step
-	// (Engine-TS north, goscape east in one run).
+	// Step off the rat's tile before attacking it: this scenario is the
+	// fight from a neighbouring tile. Attacked from the same tile the player
+	// first takes one step in a random cardinal direction
+	// (PathingEntity.ts:464-465 @e1dea19f, findNaivePath) — that is `ontile`.
 	a.walk(a.px+1, a.pz, false)
 	h.idle(2)
 	a.opNpc(2, rat)
@@ -686,4 +684,50 @@ func scenarioDeath(h *harness) {
 	h.idle(6)
 	a.act(func() { a.clickTile(3226, 3222, false) }) // A walks on after respawning
 	h.idle(8)
+}
+
+// spawnRatHere types ::npcadd rat and returns the nid of the rat that appears
+// on the player's own tile.
+func (h *harness) spawnRatHere(s *session) int {
+	before := map[int]bool{}
+	for _, n := range s.npcs {
+		before[n.nid] = true
+	}
+	s.cheat("npcadd rat")
+	h.idle(1)
+	for _, n := range s.npcs {
+		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && n.x == s.px && n.z == s.pz {
+			return n.nid
+		}
+	}
+	panic("the rat added by ::npcadd did not come into view")
+}
+
+// `fight` WITHOUT the step off the rat's tile: six rats in turn are spawned
+// on the player's tile and attacked from it. A player standing on its target
+// steps off in a random cardinal direction (PathingEntity.ts:464-465
+// @e1dea19f), and so does the rat when it turns on a player standing on it
+// (Npc.ts:330). At this pin that direction is drawn inside the path finder
+// wasm, not from Math.random; the harness keys the wasm's generator
+// (ts/diffapp.ts) and gives goscape a replica of it (cmd/gosrv), so the step
+// is part of the comparison.
+func scenarioOnTile(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffontile")
+	h.leaveTutorial(a, 22, 22)
+	a.cheat("setstat attack 60")
+	h.idle(1)
+	a.cheat("setstat strength 60")
+	h.idle(1)
+	for round := range 6 {
+		rat := h.spawnRatHere(a)
+		h.logf("# round %d: rat nid %d on the player's tile %d,%d", round, rat, a.px, a.pz)
+		a.opNpc(2, rat)
+		h.idle(30)
+	}
+	h.idle(10)
+	if h.steps == 0 {
+		panic("no step off a target's tile was taken: the scenario compared nothing")
+	}
+	h.logf("# steps off a target's tile: %d", h.steps)
 }
