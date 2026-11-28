@@ -14,7 +14,7 @@ type LoadDirCallback func(lines []string, file string)
 // LoadFile returns the file's lines with all \r stripped (split on \n),
 // or nil if the path is missing.
 //
-// TS source: Parse.ts:17-23 (9aadcec4). Routes through readTextNormalize
+// TS source: Parse.ts:17-23 (3c16994c). Routes through readTextNormalize
 // so mid-line \r bytes are stripped before splitting.
 func LoadFile(path string) []string {
 	if !FileExists(path) {
@@ -97,7 +97,8 @@ func LoadFileFull(path string) ([]string, error) {
 	}
 
 	if multiLineComments > 0 {
-		return nil, fmt.Errorf("%s has an unclosed multi-line comment starting at line %d", path, multiCommentStart)
+		// Engine-TS's words (tools/pack/Parse.ts:93)
+		return nil, fmt.Errorf("%s has an unclosed multi-line comment! Line: %d", path, multiCommentStart)
 	}
 	return lines, nil
 }
@@ -257,7 +258,7 @@ func ReadConfigs(srcDir, ext string) (map[string][]string, error) {
 // readTextNormalize returns the file content with ALL \r stripped, or
 // "" if the file does not exist.
 //
-// TS source: Parse.ts:6-12 (9aadcec4). Behavioural delta vs the 225
+// TS source: Parse.ts:6-12 (3c16994c). Behavioural delta vs the 225
 // contract: a stray \r NOT followed by \n (mid-line or trailing on
 // the last line) is stripped rather than preserved in the line content.
 func readTextNormalize(path string) string {
@@ -278,7 +279,7 @@ func splitLinesCRLF(s string) []string {
 	// preserved in the line content.
 	//
 	// TS source: Parse.ts:6-12 + NameMap.ts:11-12,26-27,44-45,59
-	// (9aadcec4).
+	// (3c16994c).
 	return strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
 }
 
