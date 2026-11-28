@@ -1,7 +1,8 @@
 // DumpCompiler <RuneScriptCompiler.jar> <symbols dir> — print what the jar's
 // ServerScriptCompiler knows after setup(): every type name with its
 // representation, base type, character code and options, and every trigger
-// with its subject mode, parameter and return types and pointers. The
+// with its subject mode, parameter and return types and pointers; the last
+// column of each line is the object's toString(). The
 // generator's tables (jar/types.txt, jar/triggers.txt) are this program's
 // output.
 //
@@ -76,7 +77,7 @@ public final class DumpCompiler {
             Object t = e.getValue();
             Object code = get(t, "getCode");
             System.out.println("type\t" + e.getKey() + "\t" + typeName(t) + "\t" + t.getClass().getSimpleName() + "\t" + get(t, "getBaseType")
-                + "\t" + (code == null ? "-" : Integer.toString((Character) code)) + "\t" + options(t));
+                + "\t" + (code == null ? "-" : Integer.toString((Character) code)) + "\t" + options(t) + "\t" + t);
         }
         Object triggers = get(compiler, "getTriggers");
         Map<?, ?> nameToTrigger = (Map<?, ?>) field(triggers, "nameToTrigger");
@@ -89,7 +90,7 @@ public final class DumpCompiler {
             }
             System.out.println("trigger\t" + e.getKey() + "\t" + get(t, "getId") + "\t" + subject
                 + "\t" + get(t, "getAllowParameters") + "\t" + typeName(get(t, "getParameters"))
-                + "\t" + get(t, "getAllowReturns") + "\t" + typeName(get(t, "getReturns")) + "\t" + get(t, "getPointers"));
+                + "\t" + get(t, "getAllowReturns") + "\t" + typeName(get(t, "getReturns")) + "\t" + get(t, "getPointers") + "\t" + t);
         }
     }
 }

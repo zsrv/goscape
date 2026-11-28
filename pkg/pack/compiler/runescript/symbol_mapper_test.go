@@ -61,37 +61,41 @@ func TestSymbolMapper_PutGetSymbol(t *testing.T) {
 	}
 }
 
-// TestSymbolMapper_MissingCommand pins the report-and-return-(-1) semantics
-// for an unknown command symbol. Verifies a diagnostic was reported.
+// TestSymbolMapper_MissingCommand: a command without an id ends the compile
+// with the jar's exception (SymbolMapper.kt: `commands[name] ?: error("Unable
+// to find id for $symbol")`); the text is the symbol's toString. It used to
+// report a diagnostic and return -1.
 func TestSymbolMapper_MissingCommand(t *testing.T) {
-	d := &diagnostics.Diagnostics{}
-	m := runescript.NewSymbolMapper(d)
+	m := runescript.NewSymbolMapper(&diagnostics.Diagnostics{})
 	cmd := &symbol.ServerScriptSymbol{
 		Trigger: trigger.CommandTrigger,
 		Name:    "ghost",
 	}
-	if got := m.Get(cmd); got != -1 {
-		t.Errorf("Get(ghost) = %d, want -1", got)
-	}
-	if len(d.List()) != 1 {
-		t.Errorf("diagnostics: got %d, want 1", len(d.List()))
-	}
+	defer func() {
+		want := "java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=me.filby.neptune.runescript.compiler.trigger.CommandTrigger@*, name=ghost, parameters=null, returns=null)"
+		if r := recover(); r != want {
+			t.Errorf("Get(ghost) threw %v, want %q", r, want)
+		}
+	}()
+	m.Get(cmd)
 }
 
-// TestSymbolMapper_MissingScript pins -1 + diagnostic for unknown script.
+// TestSymbolMapper_MissingScript: a script without an id ends the compile with
+// the jar's exception, as a command does. It used to report a diagnostic and
+// return -1.
 func TestSymbolMapper_MissingScript(t *testing.T) {
-	d := &diagnostics.Diagnostics{}
-	m := runescript.NewSymbolMapper(d)
+	m := runescript.NewSymbolMapper(&diagnostics.Diagnostics{})
 	procTrig := &trigger.TriggerType{ID: 0, Identifier: "proc", SubjectMode: trigger.ModeName}
 	sym := &symbol.ServerScriptSymbol{
 		Trigger: procTrig, Name: "ghost",
 	}
-	if got := m.Get(sym); got != -1 {
-		t.Errorf("Get([proc,ghost]) = %d, want -1", got)
-	}
-	if len(d.List()) != 1 {
-		t.Errorf("diagnostics: got %d, want 1", len(d.List()))
-	}
+	defer func() {
+		want := "java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=ghost, parameters=null, returns=null)"
+		if r := recover(); r != want {
+			t.Errorf("Get([proc,ghost]) threw %v, want %q", r, want)
+		}
+	}()
+	m.Get(sym)
 }
 
 // TestSymbolMapper_MissingBasicPanics pins the TS `throw new Error` parity

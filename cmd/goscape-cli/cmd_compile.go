@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
@@ -28,16 +30,18 @@ import (
 //   - it first brings pack/script.pack up to date (pack.RegenScriptPack; TS
 //     regenScriptPack, run by revalidatePack before every compile,
 //     tools/pack/PackFile.ts:178-189 @9aadcec4). The compiler takes script
-//     ids from that file; a script that has none is left out of script.dat
-//     here (the jar, RUN with a symbol file that lacks one: "Unable to find
-//     id for ServerScriptSymbol", exit 1);
+//     ids from that file, and a script that has none ends the compile, here
+//     as in the jar (RUN: "java.lang.IllegalStateException: Unable to find id
+//     for ServerScriptSymbol(…)", exit 1) — a script whose header does not
+//     begin its line, which Engine-TS does not number;
 //   - the symbols (compiler.LoadCompilerSymbols), the feature flags
 //     (compiler.ServerFeatures: those of the jar), pointer checking (on) and
 //     the writer (script.dat + script.idx under <out-dir>/server) are the
 //     pack's;
 //   - --datapack-dir defaults to --out-dir, as for `pack`.
 //
-// With --check nothing is written, the script index included.
+// With --check nothing is written, the script index included: the compile
+// uses the index as it would be written (pack.ScriptIndex).
 //
 // stderr receives both flag-parse error output and slog logger
 // output. stdout is unused — compile has no human-readable success
@@ -140,6 +144,24 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: writerOut},
 		},
+	}
+	if *check {
+		// the index as a compile would leave it, kept in memory (the symbol
+		// loader read the file as it is on disk). Engine-TS reads a name back
+		// up to an `=` and gives an empty name no symbol
+		// (tools/pack/NameMap.ts:19-34, CompilerSymbols.ts:252-261).
+		index, err := pack.ScriptIndex(*srcDir, pack.NoVerify())
+		if err != nil {
+			logger.Error("script index update failed", "err", err)
+			return 1
+		}
+		scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
+		for id, name := range index {
+			if name, _, _ = strings.Cut(name, "="); name != "" {
+				scripts.Map[strconv.Itoa(id)] = name
+			}
+		}
+		symbols["runescript"] = scripts
 	}
 	if err := runescript.Compile(cfg); err != nil {
 		logger.Error("compile failed", "err", err)

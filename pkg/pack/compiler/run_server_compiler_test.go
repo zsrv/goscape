@@ -3,6 +3,7 @@ package compiler
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -92,29 +93,21 @@ func TestRunServerCompilerCore_MissingScriptsDir(t *testing.T) {
 	}
 }
 
-// TestRunServerCompilerCore_EmptyScriptPack_HeaderOnly pins the
-// degenerate path: no pack/script.pack on disk. Per [[plan_compile_facade_runescript_map_seeding]],
-// Load returns an empty *TypeInfo, bridge produces an empty Map,
-// SymbolMapper.Get returns -1 for the lone compiled proc, and the
-// Jag writer emits an 8-byte zero-header file with no blob. Compile
-// returns nil. Asserts header-only output shape.
-func TestRunServerCompilerCore_EmptyScriptPack_HeaderOnly(t *testing.T) {
+// TestRunServerCompilerCore_EmptyScriptPack_Throws: no pack/script.pack on
+// disk, so the one compiled proc has no id. The jar ends the compile there
+// (SymbolMapper.kt: `scripts[name] ?: error("Unable to find id for
+// $symbol")`; RUN with an empty runescript.sym, testdata/vectors244
+// r-noid-*); so does goscape. It used to write a script.dat without the
+// script and return nil.
+func TestRunServerCompilerCore_EmptyScriptPack_Throws(t *testing.T) {
 	tmp := t.TempDir()
-	// Scripts dir present, one parseable proc, but no pack/script.pack.
 	writeFile(t, filepath.Join(tmp, "scripts", "helper.rs2"),
 		"[proc,helper]\nreturn;\n")
 
-	outDir := filepath.Join(tmp, "out")
-	if err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
-		t.Fatalf("runServerCompilerCore: %v", err)
-	}
-
-	dat := filepath.Join(outDir, "server", "script.dat")
-	fi, err := os.Stat(dat)
-	if err != nil {
-		t.Fatalf("missing %s: %v", dat, err)
-	}
-	if fi.Size() != 8 {
-		t.Errorf("script.dat size = %d, want 8 (header-only when SymbolMapper has no mapping)", fi.Size())
+	err := runServerCompilerCore(tmp, filepath.Join(tmp, "out"), emptyConfigLoaders())
+	const want = "java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=helper, " +
+		"parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("runServerCompilerCore: %v, want the jar's %q", err, want)
 	}
 }

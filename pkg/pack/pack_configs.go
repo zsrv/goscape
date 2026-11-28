@@ -2,6 +2,7 @@ package pack
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1083,6 +1084,24 @@ func RegenScriptPack(srcDir string, verify Verify) error {
 		return err
 	}
 	return registerMissingNames(srcDir, pf, ".rs2", true)
+}
+
+// ScriptIndex returns the script index as RegenScriptPack would leave it —
+// every script header of the tree numbered — without writing it. `compile
+// --check` compiles with it: the compiler ends the compile on a script that
+// has no id, as the jar does, and --check must neither write the index nor
+// fail on one that is merely not up to date.
+func ScriptIndex(srcDir string, verify Verify) (map[int]string, error) {
+	pf, err := NewPackRegistry(srcDir, verify).EnsureScript()
+	if err != nil {
+		return nil, err
+	}
+	names, err := CrawlConfigNames(srcDir, ".rs2", true, pf.Verify)
+	if err != nil {
+		return nil, err
+	}
+	registerNamesInMemory(pf, names)
+	return maps.Clone(pf.Pack), nil
 }
 
 // registerMissingNames adds any config name absent from pf's index, assigning
