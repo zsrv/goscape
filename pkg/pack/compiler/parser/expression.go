@@ -14,6 +14,34 @@ import (
 // precedence-climber land in T9; T8 covers literals, variables, and
 // bare-identifier subset plus joined-string-collapse.
 func (p *Parser) parseExpression() ast.Expression {
+	// A token of the grammar's `identifier` rule that is also a literal — a
+	// hex number, a coord, true / false, null — names a command where a call
+	// follows it: `expression` tries `call` before `literal`, and nothing but
+	// a call can put a `(` after one of these. RUN (testdata/vectors245.2
+	// r-idcall-*): `0x10(1);` is "'0x10' cannot be resolved to a command.",
+	// `0_50_50_1_1*()(1)` a star call. goscape read the literal and reported
+	// the `(` as a syntax error.
+	switch p.ts.LA(1) {
+	case lexer.HEX_LITERAL, lexer.COORD_LITERAL, lexer.BOOLEAN_LITERAL, lexer.NULL_LITERAL:
+		call := p.ts.LA(2) == lexer.LPAREN
+		if !call && p.ts.LA(2) == lexer.MUL && p.ts.LA(3) == lexer.LPAREN {
+			p.speculate(func() {
+				p.ts.Consume() // the name
+				call = p.starCallAhead()
+			})
+		}
+		if call {
+			name := p.parseIdentifier()
+			if name == nil {
+				return nil
+			}
+			if p.ts.LA(1) == lexer.LPAREN {
+				return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
+			}
+			p.ts.Consume() // MUL
+			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
+		}
+	}
 	switch p.ts.LA(1) {
 	// Literals
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
@@ -114,7 +142,8 @@ func (p *Parser) starCallAhead() bool {
 	callFail := p.speculate(func() {
 		p.ts.Consume() // MUL
 		p.ts.Consume() // LPAREN
-		if p.parseExpressionList() == nil {
+		// the first list may be empty: `name*()(…)`
+		if p.ts.LA(1) != lexer.RPAREN && p.parseExpressionList() == nil {
 			return
 		}
 		if _, ok := p.consumeIf(lexer.RPAREN); !ok {

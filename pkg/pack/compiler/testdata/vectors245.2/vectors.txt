@@ -86110,3 +86110,182 @@ if (true & false) {
 }
 === reject
 2:5: ERROR: Conditions are only allowed to be binary expressions.
+### r-idcall-00
+[proc,a](int $x)
+0x10(1);
+=== reject
+2:1: ERROR: '0x10' cannot be resolved to a command.
+### r-idcall-01
+[proc,a](int $x)
+def_softtimer;
+=== reject
+2:1: ERROR: 'def_softtimer' could not be resolved to a symbol.
+### r-idcall-02
+[proc,a](int $x)
+def_obj(1, 2);
+=== reject
+2:1: ERROR: 'def_obj' cannot be resolved to a command.
+### r-idcall-03
+[proc,a](int $x)
+switch_int;
+=== reject
+2:1: ERROR: 'switch_int' could not be resolved to a symbol.
+### r-idcall-04
+[proc,a](int $x)
+switch_int(1);
+=== reject
+2:1: ERROR: 'switch_int' cannot be resolved to a command.
+### r-idcall-05
+[proc,a](int $x)
+switch_int(1, 2);
+=== reject
+2:1: ERROR: 'switch_int' cannot be resolved to a command.
+### r-idcall-06
+[proc,a](int $x)
+switch_int();
+=== reject
+2:1: ERROR: 'switch_int' cannot be resolved to a command.
+### r-idcall-07
+[proc,a](int $x)
+def_int $y = 0_50_50_1_1(1);
+=== reject
+2:14: ERROR: '0_50_50_1_1' cannot be resolved to a command.
+### r-idcall-08
+[proc,a](int $x)
+def_int $y = calc(0xff0000 *()(1));
+=== reject
+2:19: ERROR: '0xff0000' cannot be resolved to a command.
+### r-idcall-09
+[proc,a](int $x)
+def_int $y = calc(0xff0000 *(1));
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:16711680 | 0:1 | 4602:0 | 34:1 | 21:0
+### r-idcall-10
+[proc,a](int $x)
+def_int $y = calc(0xff0000 *(1)(2));
+=== reject
+2:19: ERROR: '0xff0000' cannot be resolved to a command.
+### r-idcall-11
+[proc,a](int $x)
+def_int $y = true(1);
+=== reject
+2:14: ERROR: 'true' cannot be resolved to a command.
+### r-idcall-12
+[proc,a](int $x)
+def_int $y = null();
+=== reject
+2:14: ERROR: 'null' cannot be resolved to a command.
+### r-idcall-13
+[proc,a](int $x)
+if (true *()() = 1) { }
+=== reject
+2:5: ERROR: 'true' cannot be resolved to a command.
+### r-idcall-14
+[proc,a](int $x)
+def_int $y = calc(1 *(1)(2));
+=== reject
+2:25: SYNTAX_ERROR: mismatched input '(' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+2:28: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-idcall-15
+[proc,a](int $x)
+mes(intarray(1));
+=== reject
+2:5: ERROR: 'intarray' cannot be resolved to a command.
+### r-idcall-16
+[proc,a](int $x)
+default;
+=== reject
+2:1: ERROR: 'default' could not be resolved to a symbol.
+### r-idcall-17
+[proc,a](int $x)
+default(1);
+=== reject
+2:1: ERROR: 'default' cannot be resolved to a command.
+### r-idcall-18
+[proc,a](int $x)
+def_int $y = calc($x *($x)($x));
+=== reject
+2:27: SYNTAX_ERROR: mismatched input '(' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+2:31: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-idcall-19
+[proc,a](int $x)
+def_int $y = calc(null *(1));
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:-1 | 0:1 | 4602:0 | 34:1 | 21:0
+### r-idcall-20
+[proc,a](int $x)
+switch_int (1) mes("a");
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input 'switch_int (1) mes'
+2:16: SYNTAX_ERROR: missing ';' at 'mes'
+### r-idcall-21
+[proc,a](int $x)
+switch_int 5;
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int 5'
+### r-idcall-22
+[proc,a](int $x)
+def_int;
+=== reject
+2:1: ERROR: 'def_int' could not be resolved to a symbol.
+### r-idcall-23
+[proc,a](int $x)
+def_int(1);
+=== reject
+2:1: ERROR: 'def_int' cannot be resolved to a command.
+### r-idcall-24
+[proc,a](int $x)
+def_int*(1)(2);
+=== reject
+2:1: ERROR: 'def_int' cannot be resolved to a command.
+### r-idcall-25
+[proc,a](int $x)
+switch_int*(1)(2);
+=== reject
+2:1: ERROR: 'switch_int' cannot be resolved to a command.
+### r-idcall-26
+[proc,a](int $x)
+0_50_50(1);
+=== reject
+2:1: ERROR: '0_50_50' cannot be resolved to a command.
+### r-idcall-27
+[proc,a](int $x)
+switch_int (1) { case 1 : mes("a"); }
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 24:0 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0 SWITCH{1->1}
+### r-idcall-28
+[proc,a](int $x)
+def_int $y = switch_int;
+=== reject
+2:14: ERROR: 'switch_int' could not be resolved to a symbol.
+### r-idcall-29
+[proc,a](int $x)
+def_int $y = def_int(5);
+=== reject
+2:14: ERROR: 'def_int' cannot be resolved to a command.
+### r-idcall-30
+[proc,a](int $x)
+switch_obj(coins) = 1;
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_obj(coins) ='
+2:19: SYNTAX_ERROR: mismatched input '=' expecting ';'
+### r-idcall-31
+[proc,a](int $x)
+null*()();
+=== reject
+2:1: ERROR: 'null' cannot be resolved to a command.
+### r-idcall-32
+[proc,a](int $x)
+true;
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+### r-idcall-33
+[proc,a](int $x)
+def_int $y = calc(true * (1) + (2));
+=== reject
+2:24: ERROR: Operator '*' cannot be applied to 'boolean', 'int'.
+### r-idcall-34
+[proc,a](int $x)
+def_int $y = calc(0x1 * (1) (2) + 3);
+=== reject
+2:19: ERROR: '0x1' cannot be resolved to a command.
