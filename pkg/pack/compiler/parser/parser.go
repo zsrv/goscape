@@ -29,8 +29,8 @@ type Parser struct {
 	errors []syntaxError // the lexer's and the parser's, until flushErrors
 	spec   *speculation  // non-nil inside try
 
-	starCalls map[int]bool // starCallAhead's answers, by the name's token index
-	treeThrow string       // the reference's tree builder would throw this (see finish)
+	starCalls map[int]starCall // starCallAhead's answers, by the name's token index
+	treeThrow string           // the reference's tree builder would throw this (see finish)
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile

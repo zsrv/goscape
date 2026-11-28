@@ -24,6 +24,12 @@ type syntaxError struct {
 // reported, only where the first one was.
 type speculation struct {
 	fail int // token index of the first error; -1: none
+	// far is the furthest token at which an alternative that was not taken
+	// ended. The reference's prediction follows every alternative of every
+	// decision inside the part it is reading, and fails where the last of
+	// them does: in `switch_int ((a * 0)) {` the reading of `a *` as a star
+	// call goes on to the `0`, past the `*` at which the name alone ends.
+	far int
 }
 
 // SyntaxError collects the lexer's errors (the Parser is the lexer's
@@ -75,10 +81,10 @@ func (p *Parser) report(tok, seen *lexer.Token, format string, args ...any) {
 // otherwise the index of the token it stopped before.
 func (p *Parser) try(parse func() bool) (ok bool, at int) {
 	mark, errs, outer := p.ts.Mark(), p.numErrors, p.spec
-	p.spec = &speculation{fail: -1}
+	p.spec = &speculation{fail: -1, far: -1}
 	ok = parse()
 	if p.spec.fail >= 0 {
-		ok, at = false, p.spec.fail
+		ok, at = false, max(p.spec.fail, p.spec.far)
 	} else {
 		at = p.ts.LT(1).Index
 	}

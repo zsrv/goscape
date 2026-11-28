@@ -32,6 +32,15 @@ func (p *Parser) parseExpression() ast.Expression {
 			p.ts.Consume() // MUL
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
 		}
+		if p.spec != nil && p.ts.LA(2) == lexer.MUL {
+			// the name alone is taken; the star call it might have been
+			// ends further on (speculation.far)
+			end := p.ts.LT(3).Index
+			if p.ts.LA(3) == lexer.LPAREN {
+				end = p.starCalls[p.ts.LT(1).Index].callEnd
+			}
+			p.spec.far = max(p.spec.far, end)
+		}
 	}
 	switch p.ts.LA(1) {
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
@@ -106,7 +115,7 @@ var arithmeticFollow = map[lexer.TokenType]bool{
 func (p *Parser) starCallAhead() bool {
 	at := p.ts.LT(1).Index
 	if known, ok := p.starCalls[at]; ok {
-		return known
+		return known.star
 	}
 	callOK, callAt := p.try(func() bool {
 		p.ts.Consume() // the name
@@ -142,10 +151,17 @@ func (p *Parser) starCallAhead() bool {
 		star = !arithOK && callAt > arithAt
 	}
 	if p.starCalls == nil {
-		p.starCalls = map[int]bool{}
+		p.starCalls = map[int]starCall{}
 	}
-	p.starCalls[at] = star
+	p.starCalls[at] = starCall{star: star, callEnd: callAt}
 	return star
+}
+
+// starCall is what starCallAhead found at a name: whether it is a star call,
+// and the token at which the reading as one ends when it is not.
+type starCall struct {
+	star    bool
+	callEnd int
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or

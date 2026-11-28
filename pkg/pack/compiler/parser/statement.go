@@ -478,6 +478,16 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 	startTok := p.ts.LT(1)
 	la := p.ts.LA(1)
 	if la == lexer.DOLLAR || la == lexer.MOD || la == lexer.DOTMOD {
+		// The variable — with its index, if it has one — is read while the
+		// reference's parser has not yet settled on an assignment or an
+		// expression statement: an error inside it is where the last
+		// alternative ends, and no viable alternative (`$a(b * 0) = 1;`: at
+		// the `0`, the star call `b*(…)` having got that far).
+		if ok, at := p.try(func() bool { return p.tryParseAssignableVariable() != nil }); !ok {
+			tok := p.ts.TokenAt(at)
+			p.reportNoViable(tok, "expected a variable but found %s", tok.Type)
+			return nil
+		}
 		first := p.tryParseAssignableVariable()
 		if first == nil {
 			return nil
