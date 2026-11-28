@@ -19,23 +19,22 @@ func (c *closeTimeConn) Close() error {
 	return c.Conn.Close()
 }
 
-// serveClosedConn runs handleTCPConn over one end of a pipe on a server whose
-// sockets linger for `delay` after a server-side close, closes the connection
-// from the server side (what a logout or a login refusal does), and returns
-// the peer end, the channel that closes when the server's socket really
-// closes, and the moment of the server-side close.
+// serveClosedConn serves one end of a pipe as handleTCPConn does — its two
+// halves, newConnClient and serveClient, called here so the test holds the
+// client — on a server whose sockets linger for `delay` after a server-side
+// close, closes the connection from the server side (what a logout or a login
+// refusal does), and returns the peer end, the channel that closes when the
+// server's socket really closes, and the moment of the server-side close.
 func serveClosedConn(t *testing.T, delay time.Duration) (peer net.Conn, closed <-chan struct{}, at time.Time) {
 	t.Helper()
 	s := newTestServer(t)
 	s.socketCloseDelay = delay
 	s.cfg.NodeDebugSocket = true // no read deadline
-	got := make(chan *client, 1)
-	s.onConnForTest = func(c *client) { got <- c }
 	a, b := net.Pipe()
 	sc := &closeTimeConn{Conn: a, closed: make(chan struct{})}
 	t.Cleanup(func() { _ = b.Close(); _ = sc.Close() })
-	go s.handleTCPConn(sc)
-	c := <-got
+	c := s.newConnClient(sc)
+	go s.serveClient(c)
 	c.closeConn()
 	return b, sc.closed, time.Now()
 }

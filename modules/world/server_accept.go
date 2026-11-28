@@ -203,9 +203,6 @@ func (s *Server) newConnClient(conn net.Conn) *client {
 	c.server = s
 	c.tap = s.tap
 	c.out.closeDelay = s.socketCloseDelay
-	if s.onConnForTest != nil {
-		s.onConnForTest(c)
-	}
 	return c
 }
 

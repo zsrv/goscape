@@ -196,9 +196,6 @@ type Server struct {
 	// (TcpClientSocket.ts:19-23 @9aadcec4). NewServer sets it; a Server built
 	// by hand in a test closes at once.
 	socketCloseDelay time.Duration
-	// onConnForTest, when set, is handed every connection handleTCPConn
-	// builds. Tests only.
-	onConnForTest func(*client)
 
 	// gracefulExit is closed by Server.processShutdown to unblock
 	// Server.Run()'s errChan select. Distinct from s.quit (which is
