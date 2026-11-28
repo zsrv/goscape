@@ -207,6 +207,7 @@ that tick), and goscape with it:
 | `locs` | bucket on the fountain (OPLOCU), a door opened and walked through, a ladder up and down (a change of level), a tree chopped |
 | `magic` | alchemy on a held item (OPHELDT), telekinetic grab (OPOBJT), a combat spell on a rat until it dies (OPNPCT), the Varrock teleport (a scene rebuild) |
 | `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap) |
+| `debugproc` | debugprocs given a stat parameter that names no stat, one that does, and none: Engine-TS files the missing stat with the string arguments, so the script's other ints move down a place (`::~stat_drain bogus 2 10` drains stat 2 by 10) |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and
@@ -219,8 +220,8 @@ enabled, the EVENT_TRACKING reports.
 ## Seeds
 
 Every scenario is run with seeds 12345 (the default) and 777; `combat`,
-`fight`, `death`, `shop`, `walk` and the seven scenarios from `anticheat` down
-also with 31337. At this pin all of them are byte-identical in STREAM and
+`fight`, `death`, `shop`, `walk` and the scenarios from `anticheat` down also
+with 31337. At this pin all of them are byte-identical in STREAM and
 TICKS with every seed, except `linger-overlap` (DEVIATION C01-D2), which
 differs with every seed in the same way.
 

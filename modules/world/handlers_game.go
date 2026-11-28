@@ -547,7 +547,8 @@ func parseDebugprocCoord(cheat string) int {
 //   - STRING → "" (TS `?? ”`)
 //   - INT → 0 (TS `parseInt(v ?? '0', 10) | 0`; radix 10, wrapped to int32)
 //   - ByName-lookup arms → -1 (TS `getId(”)` returns -1)
-//   - STAT → -1 (TS `PlayerStatMap.get(undefined)` returns undefined)
+//   - STAT that names no stat → no int at all, and one empty string slot (see
+//     the STAT arm)
 //
 // The COORD arm re-parses rawCheat (TS :114-125); see parseDebugprocCoord.
 //
@@ -605,11 +606,28 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 				intArgs = append(intArgs, -1)
 			}
 		case objtype.ScriptVarTypeStat:
+			// TS :103-107: `params[i] = PlayerStatMap.get(name.toUpperCase())`
+			// — `undefined` for a name that is no stat, or no name at all.
+			// The ScriptState constructor then files each parameter by
+			// `typeof arg === 'number'` (ScriptState.ts:139-143), and
+			// undefined is not a number: it goes to the STRING locals. So
+			// the int locals are one short — every later int parameter
+			// moves down a slot, and the last reads as an unset local, 0 —
+			// and the string locals have an unset slot in front of the
+			// script's own string parameters. An unset string local is ""
+			// in goscape, as everywhere else.
+			//
+			// RUN at 9aadcec4 (testdata/debugproc/expected.json for the
+			// locals; both servers for the effect): `::~stat_drain bogus 2
+			// 10`, of [debugproc,stat_drain](stat $stat, int $constant, int
+			// $percent), drains stat 2 — strength — by 10, and `::~minstat
+			// bogus` takes ATTACK (stat 0) to nothing. goscape passed -1 and
+			// the script died with "stat id out of range".
 			tok := strings.ToUpper(take())
 			if stat, ok := objtype.PlayerStatMap[tok]; ok {
 				intArgs = append(intArgs, stat)
 			} else {
-				intArgs = append(intArgs, -1)
+				stringArgs = append(stringArgs, "")
 			}
 		case objtype.ScriptVarTypeInv:
 			if t := s.invTypes.ByName(take()); t != nil {

@@ -374,3 +374,24 @@ func scenarioSocial(h *harness) {
 	a.act(func() { a.send("CLOSE_MODAL", nil) })
 	h.idle(4)
 }
+
+// Debugprocs with a parameter of type stat that names no stat (and with one
+// that does, and with none at all). Engine-TS looks the name up in a Map and
+// gets `undefined`, which the ScriptState constructor files with the STRING
+// locals: the script has no int for the parameter and its other ints move
+// down a place. `::~stat_drain bogus 2 10` drains stat 2 by 10; `::~minstat
+// bogus` takes attack, stat 0, to nothing; `::~addxp bogus 500` has a stat
+// of 500 and no amount.
+func scenarioDebugproc(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffdbgproc")
+	h.leaveTutorial(a, 22, 22)
+	for _, cheat := range []string{
+		"~stat_drain bogus 2 10", "~stat_drain strength 2 10", "~minstat bogus", "~minstat", "~minstat defence",
+		"~addxp bogus 500", "~addxp attack 500", "~addxp", "~stat_boost bogus 4 0", "~stat_boost bogus", "~stat_boost  4 3",
+	} {
+		a.cheat(cheat)
+		h.idle(3)
+	}
+	h.idle(2)
+}

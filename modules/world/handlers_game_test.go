@@ -2464,12 +2464,39 @@ func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 	}
 }
 
-func TestMarshalDebugprocArgs_Stat_Miss(t *testing.T) {
+// A STAT parameter that names no stat is NOT an int argument: TS's
+// `undefined` is filed with the string locals (RUN: the three undefined rows
+// of testdata/debugproc/expected.json, replayed by
+// TestMarshalDebugprocArgsMatchTS). The int parameters after it move down a
+// place; the string locals get an unset slot, "" here.
+//
+// This test used to be TestMarshalDebugprocArgs_Stat_Miss and expected -1 in
+// the int slot.
+func TestMarshalDebugprocArgs_Stat_Miss_IsNoInt(t *testing.T) {
 	s := newTestServer(t)
-	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeStat)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("unknown"), "~test unknown")
-	if len(intArgs) != 1 || intArgs[0] != -1 {
-		t.Errorf("Stat_Miss intArgs = %+v, want [-1]", intArgs)
+	stat, intT, str := byte(objtype.ScriptVarTypeStat), byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeString)
+	for _, tc := range []struct {
+		types   []byte
+		cheat   string
+		ints    []int
+		strings []string
+	}{
+		{[]byte{stat}, "unknown", nil, []string{""}},
+		{[]byte{stat}, "", nil, []string{""}},
+		{[]byte{stat, intT, intT}, "unknown 2 10", []int{2, 10}, []string{""}},
+		{[]byte{intT, stat, intT}, "7 unknown 9", []int{7, 9}, []string{""}},
+		{[]byte{str, stat, str, intT}, "first unknown second 3", []int{3}, []string{"first", "", "second"}},
+		{[]byte{stat, stat, intT}, "unknown strength 4", []int{objtype.PlayerStatStrength, 4}, []string{""}},
+	} {
+		sf := stageDebugprocScript(t, s, "test", tc.types)
+		var args []string
+		if tc.cheat != "" {
+			args = cheatArgs(tc.cheat)
+		}
+		ints, strs := s.marshalDebugprocArgs(sf, args, "~test "+tc.cheat)
+		if !slices.Equal(ints, tc.ints) || !slices.Equal(strs, tc.strings) {
+			t.Errorf("%v %q: ints %v strings %q, want %v %q", tc.types, tc.cheat, ints, strs, tc.ints, tc.strings)
+		}
 	}
 }
 
