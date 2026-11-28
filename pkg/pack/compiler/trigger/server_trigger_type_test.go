@@ -3,10 +3,22 @@ package trigger
 
 import "testing"
 
+// TestServerTriggerTypeAll_Count: the jar's ServerTriggerType has 151
+// constants (RUN: tools/compilerdiff/java/DumpCompiler over the jar,
+// jar/tables.txt: 152 triggers with the `command` trigger). The table had
+// 156: the later compiler's six if_button1 … if_buttond, and no
+// ai_walktrigger.
 func TestServerTriggerTypeAll_Count(t *testing.T) {
-	const want = 156
-	if got := len(ServerTriggerTypeAll); got != want {
-		t.Errorf("ServerTriggerTypeAll length = %d, want %d", got, want)
+	if got := len(ServerTriggerTypeAll); got != 151 {
+		t.Fatalf("ServerTriggerTypeAll length = %d, want 151", got)
+	}
+	names := map[string]bool{}
+	for _, tr := range ServerTriggerTypeAll {
+		names[tr.Identifier] = true
+	}
+	if !names["ai_walktrigger"] || names["if_button1"] || names["if_buttond"] {
+		t.Errorf("ai_walktrigger registered: %v; if_button1: %v; if_buttond: %v — want true, false, false",
+			names["ai_walktrigger"], names["if_button1"], names["if_buttond"])
 	}
 }
 

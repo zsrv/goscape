@@ -27,9 +27,11 @@
 [command,longqueue](queue $queue, int $delay, int $arg, int $logout_action)
 [command,longqueue*](queue $queue, int $delay, int $logout_action)
 [command,getqueue](queue $queue)(int)
+[command,last_targetslot]()(int)
 [command,walktrigger](walktrigger $trigger)
 [command,setidkit](idkit $kit, int $color)
 [command,npc_param]/*(param $param)(dynamic)*/
+[command,npc_say](string $text)
 [command,npc_sethuntmode](hunt $hunt)
 [command,npc_setmode](npc_mode $mode)
 [command,npc_stat](npc_stat $stat)(int)

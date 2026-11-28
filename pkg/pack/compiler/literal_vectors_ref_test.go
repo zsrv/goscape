@@ -22,7 +22,7 @@ import (
 
 // The literal-typing and symbol-lookup fixture, testdata/vectors244.
 //
-// vectors.txt holds 9436 one-file sources and what the compiler this pin
+// vectors.txt holds 9446 one-file sources and what the compiler this pin
 // runs made of each: the Kotlin RuneScriptCompiler.jar that Engine-TS 9aadcec4
 // ships (tools/pack/PackAll.ts:51 runs `java -jar RuneScriptCompiler.jar`),
 // RUN under JDK 25, one source per run, on a neptune.toml naming as `sources`
@@ -248,8 +248,8 @@ func runLiteralVectors(t *testing.T, newTree func() string, symbols map[string]*
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 9436 {
-		t.Fatalf("vectors.txt holds %d vectors, want 9436", len(all))
+	if len(all) != 9446 {
+		t.Fatalf("vectors.txt holds %d vectors, want 9446", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.TreeOnly })
 
