@@ -11,4 +11,7 @@
 ^hitpoints = 6
 ^thieving = 10
 ^crafting = 11
+^mining = 13
 ^smithing = 14
+^fishing = 15
+^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23

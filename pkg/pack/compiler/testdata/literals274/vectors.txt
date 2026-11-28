@@ -57568,3 +57568,256 @@ if_openmain(book);
 65:12: SYNTAX_ERROR: missing ';' at '(' []
 65:35: SYNTAX_ERROR: mismatched input ',' expecting ')' []
 65:57: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-ptr-00
+[login,_]
+npc_say("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### r-ptr-01
+[opnpc1,hans]
+npc_say("a");
+p_delay(0);
+npc_say("b");
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2,2:3,4:4] :: 3:"a" | 2533:0 | 0:0 | 2073:0 | 3:"b" | 2533:0 | 21:0
+### r-ptr-02
+[login,_]
+~f;
+
+[proc,f]
+npc_say("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+5:1: HINT: [ 'active_npc' ] required here.
+### r-ptr-03
+[login,_]
+~f;
+
+[proc,f]
+~g;
+
+[proc,g]
+npc_say("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+5:1: HINT: [ 'active_npc' ] required here.
+8:1: HINT: [ 'active_npc' ] required here.
+### r-ptr-04
+[login,_]
+@l;
+
+[label,l]
+npc_say("a");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+5:1: HINT: [ 'active_npc' ] required here.
+### r-ptr-05
+[opnpc1,hans]
+if (npc_find(coord, hans, 5, 0) = true) {
+    npc_say("a");
+}
+.npc_say("b");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer [ '.active_npc' ].
+### r-ptr-06
+[opnpc1,hans]
+p_delay(0);
+~f;
+
+[proc,f]
+npc_say("a");
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2,2:3] :: 0:0 | 2073:0 | 40:1 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 3:"a" | 2533:0 | 21:0
+### r-ptr-07
+[login,_]
+npc_say("a");
+.npc_say("b");
+loc_del(1);
+obj_del;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+3:1: ERROR: Attempt to access uninitialized pointer [ '.active_npc' ].
+4:1: ERROR: Attempt to access uninitialized pointer [ 'active_loc' ].
+5:1: ERROR: Attempt to access uninitialized pointer [ 'active_obj' ].
+### r-ptr-08
+[ai_queue1,hans]
+mes("a");
+%tradestatus = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-ptr-09
+[opnpc1,hans]
+queue(q, 0);
+
+[queue,q]
+npc_say("a");
+=== reject
+2:1: ERROR: Type mismatch: 'queue,int' was given but 'queue,int,int' was expected.
+### r-ptr-10
+[opnpc1,hans]
+if (p_finduid(uid) = true) {
+    npc_say("a");
+}
+p_delay(0);
+mes("a");
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2,5:3,8:5,10:6] :: 2129:0 | 2075:0 | 0:1 | 8:1 | 6:3 | 3:"a" | 2533:0 | 6:0 | 0:0 | 2073:0 | 3:"a" | 2063:0 | 21:0
+### r-ptr-11
+[opheldu,coins]
+p_delay(0);
+def_obj $o = last_useitem;
+=== reject
+3:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+2:1: HINT: [ 'last_useitem' ] corrupted here.
+### r-ptr-12
+[opheldu,coins]
+~f;
+def_obj $o = last_useitem;
+
+[proc,f]
+p_delay(0);
+=== reject
+3:14: ERROR: Attempt to access corrupted pointer [ 'last_useitem' ].
+2:1: HINT: [ 'last_useitem' ] corrupted here.
+### r-ptr-13
+[opnpc1,hans]
+npc_huntall(coord, 5, 0);
+p_delay(0);
+if (npc_huntnext = true) {
+    npc_say("a");
+}
+=== reject
+4:5: ERROR: 'npc_huntnext' could not be resolved to a symbol.
+### g1-00388
+[queue,queue_1]
+def_mesanim $v2 = evillaugh;
+while ((calc(-534)) <= calc(13 + 186 / (-660))) {
+    {
+        strongqueue*(queue_1, 141)();
+        def_string $v3 = "100% ok. <"#1 aé ok.">no ";
+    }
+}
+def_dbtable $v4 = magic_spell_table;
+
+[walktrigger,walktrigger_5]
+if (db_findbyindex(enum(int, int, potion_1strength, -677)) = db_findbyindex(calc(0b111111 | 177))) {
+    def_npc $a6(%varp_280);
+    {
+        $a6(19) = clocktower_rat;
+        inv_debugname(armourshop);
+        def_player_uid $v7 = null;
+    }
+    def_loc $v8 = horror_bookcase;
+}
+def_player_uid $v9 = null;
+
+[opobjt,duel_scoreboard:duel7]
+switch_boolean (^e1_true) {
+    case true :
+    case false :
+        hint_coord(enum(obj, int, cocoon_coords, null), 1_39_158_59_33, (0b111110));
+        def_seq $v10 = horror_crab_hide;
+    case false, true :
+}
+def_npc_mode $v11 = oploc5;
+def_obj $v12;
+p_walk(obj_coord());
+def_string $v13 = (append_char("a 100% @red@", '\''));
+$v13 = npc_param(cocktail_message);
+p_arrivedelay;
+=== reject tree
+16:9: WARNING: Value is discarded.
+35:8: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### g1-00567
+[ai_oploc5,macro_golemguardian_6]
+if (false = .p_finduid(null)) {
+    def_interface $v6 = null;
+    def_stat $v7;
+}
+def_interface $v8 = friends:com_277;
+def_stat $v9 = mining;
+def_npc_uid $v10 = null;
+$v8, $v9 = (combat_spear:com_13), fishing;
+def_enum $v11 = general_macro_events;
+$v10, $v11 = ^e1_null, $v11;
+
+[queue,queue_1](long $p2, string $p3, enum $p4)
+if ((0x837A = db_find_with_count(consume_messages_table:restore_message1, "world! It'sok. "))) {
+    switch_loc (zqwoodengateclosed_l_inactive) {
+        case brokenfloorboards1 :
+            def_boolean $v5 = true;
+        case duel_arena_topnolean_aged_4 :
+            .damage(null, 88, 29);
+    }
+    %prayer3 = .inv_totalparam_stack(^e1_null, (processexp));
+    p_preventlogout(%duel20, npc_findhero);
+} else if (pow(99, 108) <= %varp_247) {
+    $p2 = 74;
+    $p4, $p4 = $p4, enum(int, enum, potion_1agility, 191);
+} else {
+    if (%currentsong ! frostbite) {
+        $p3 = $p3;
+    } else {
+        $p4, $p2 = $p4, $p2;
+    }
+    set_skill_level(161);
+    // TODO: <not a tag> "quote
+}
+if (interpolate(runenergy(), map_playercount(0_1_27_51_26, 1_1_151_3_9), 112, 100, abs(165)) ! enum(stat, int, phrin_shade_keys_low, %skill_guide_skill)) {
+    $p2 = $p2;
+}
+$p3 = "a/b</col>";
+=== reject tree
+19:13: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+22:30: ERROR: Attempt to access uninitialized pointer [ 'active_npc' ].
+### m1-00769
+[proc,proc_1]()(inv)
+def_npc $v2 = grew;
+def_obj $a3(74);
+def_coord $v4 = ^tbwt_shaikahan_cutscene_spawn;
+return(~proc_1());
+
+[walktrigger,walktrigger_5]
+if (.npc_getmode() ! none) {
+    def_hunt $v6 = ap2_trigger_constant;
+    $v6 = $v6;
+    def_enum $v7 = worn_hands;
+}
+def_int $a8(%com_stabattack);
+
+[proc,proc_9]()(npc_mode)
+// TODO: <a not tag> "quote
+def_component $v10 = magic:com_182;
+def_mesanim $v11 = short;
+$v11 = $v11;
+$v11 = bored;
+$v10 = enum(int, component, sextant_seq_enum, (83));
+def_component $v12 = last_com;
+return(opnpc1);
+=== reject tree
+8:5: ERROR: Attempt to access uninitialized pointer [ '.active_npc' ].
+### g1-01692
+[inv_button5,agilityarena_trade:com_23]
+.walkanim_l(lizardman_block);
+while (fletching_table = skill_guides) {
+    def_dbrow $v5 = musicregion_34_49;
+    def_coord $v6 = db_getfield(stringing_oak_longbow, legends_gem_data:rock_coord, 72);
+    while (split_pagecount() = %varp_253) {
+        $v5 = $v5;
+        $v6 = ($v6);
+        $v6 = map_findsquare($v6, 15, 6, 87);
+    }
+}
+
+[softtimer,softtimer_3]
+def_idkit $v4 = null;
+{
+    /* two
+       lines */
+}
+%book_page = calc(calc(60 - 50));
+
+[queue,queue_1](mesanim $p2)
+=== reject tree
+19:1: ERROR: Attempt to access uninitialized pointer [ 'p_active_player' ].

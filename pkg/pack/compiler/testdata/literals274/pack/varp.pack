@@ -1,10 +1,12 @@
 6=coal_truck
 9=beehive_free
 36=damagetype
+44=com_stabattack
 50=com_magicattack
 67=hetty
 71=hunt
 79=xplamp
+86=prayer3
 102=poison
 103=stunned
 109=trawler
@@ -14,10 +16,14 @@
 164=book_page
 178=vampire
 209=macro_event_target_coord
+247=varp_247
+253=varp_253
 257=tradepartner
 258=tradestatus
 260=temp
 275=follower_obj
+280=varp_280
 293=chompybird
+295=currentsong
 329=regicide_bits
 333=skill_guide_skill

@@ -168,7 +168,7 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 		errorNode.Instruction.Source,
 		diagnostics.DiagnosticError,
 		msg,
-		pt.Representation,
+		pointerArg(pt),
 	))
 
 	if isCorrupted && corruptedNode.Instruction != nil {
@@ -176,10 +176,21 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 			corruptedNode.Instruction.Source,
 			diagnostics.DiagnosticHint,
 			diagnostics.MessagePointerCorruptedLoc,
-			pt.Representation,
+			pointerArg(pt),
 		))
 	}
 	p.logProcRequirement(errorNode, pt, analysis)
+}
+
+// pointerArg is a pointer's name as the reference's diagnostics print it.
+// PointerChecker.ts hands the name to every one of its four diagnostics
+// inside an array — `new Diagnostic(type, location, message,
+// [pointer.representation])` — and the handler formats the message with
+// util.format, whose %s prints an array the way util.inspect does:
+// "Attempt to access uninitialized pointer [ 'active_npc' ]." (RUN against
+// the bundled runescript 0.9.7 under node; goscape printed the bare name.)
+func pointerArg(pt *pointer.PointerType) string {
+	return "[ '" + pt.Representation + "' ]"
 }
 
 // cloneNodeSet returns a shallow copy of src so corrupted-set mutation does
@@ -263,7 +274,7 @@ func (p *PointerChecker) logProcRequirement(
 				required.Instruction.Source,
 				diagnostics.DiagnosticHint,
 				diagnostics.MessagePointerRequiredLoc,
-				pt.Representation,
+				pointerArg(pt),
 			))
 		}
 		return
@@ -277,7 +288,7 @@ func (p *PointerChecker) logProcRequirement(
 		required.Instruction.Source,
 		diagnostics.DiagnosticHint,
 		diagnostics.MessagePointerRequiredLoc,
-		pt.Representation,
+		pointerArg(pt),
 	))
 	p.logProcRequirement(required, pt, analysis)
 }

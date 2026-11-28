@@ -3,5 +3,11 @@
 5=cook_book_model
 6=cook_book_text_left
 7=cook_book_text_right
+8=cocoon_coords
+14=worn_hands
+36=general_macro_events
 54=sextant_seq_enum
 62=stats
+71=phrin_shade_keys_low
+114=potion_1strength
+128=potion_1agility

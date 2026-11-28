@@ -1,5 +1,6 @@
 1=swarm_attack
 133=giant_teleport
+178=lizardman_block
 446=magicwall
 456=whirlpool
 460=springtrap_release
@@ -11,3 +12,4 @@
 1005=trail_sextant_arm57
 1006=trail_sextant_arm58
 1072=priestperil_gravemonument
+1314=horror_crab_hide

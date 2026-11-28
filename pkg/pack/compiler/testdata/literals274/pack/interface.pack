@@ -34,6 +34,7 @@
 962=music
 994=smithing
 1151=magic
+1334=magic:com_182
 1779=giannes_cook_book
 1783=giannes_cook_book:text_left
 1784=giannes_cook_book:cook_obj
@@ -46,8 +47,10 @@
 3917=stats
 4009=stats:com_91
 4261=levelup_thieving
+4693=combat_spear:com_13
 4958=gnomeball
 6211=levelup_magic
+6408=duel_scoreboard:duel7
 6946=trail_sextant
 6948=trail_sextant:com_1
 6949=trail_sextant:com_2
@@ -57,7 +60,9 @@
 6958=trail_sextant:com_11
 6976=trail_puzzle
 7140=trail_map03:com_26
+7867=friends:com_277
 8016=priestperil_gravemonument
+8316=agilityarena_trade:com_23
 9597=inter_181:com_89
 10163=book:page_left_index_1
 10165=book:page_left_index_2
