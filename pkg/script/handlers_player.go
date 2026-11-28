@@ -94,7 +94,7 @@ func requireProtectedActivePlayer(s *ScriptState, op string) error {
 		protected = PtrProtectedActivePlayer2
 	}
 	if s.Pointers&protected == 0 {
-		return fmt.Errorf("%s: %w", op, ErrScriptNotProtected)
+		return requiredPointerError(s, protected, fmt.Errorf("%s: %w", op, ErrScriptNotProtected))
 	}
 	return nil
 }

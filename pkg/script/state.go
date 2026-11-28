@@ -386,6 +386,16 @@ type ScriptState struct {
 	Pointers Pointer
 	Self     ActivePlayer
 	Target   ActivePlayer
+	// Starter and StarterNpc are TS `state.self` (ScriptRunner.init's self):
+	// the player or the npc the script was STARTED on. It never changes —
+	// unlike Self, the ACTIVE player, which p_finduid rebinds and which an
+	// npc's script gains — and it is who a script error is reported to
+	// (ScriptRunner.ts:188-213: `state.self instanceof Player` gets the
+	// "script error" messages and, on a live world, is logged out;
+	// `state.self instanceof Npc` is removed on a live world), whoever was
+	// running the script when it threw. Both nil for a state built by hand.
+	Starter    ActivePlayer
+	StarterNpc ActiveNpc
 	// Self2 is the secondary active-player slot consumed by HINT_PL and
 	// the player→player OPPLAYER<N>/APPLAYER<N> trigger family.
 	// Mirrors TS ScriptState._activePlayer2 (ScriptState.ts:80).

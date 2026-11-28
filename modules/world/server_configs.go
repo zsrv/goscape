@@ -200,6 +200,15 @@ func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) 
 	return cfg.Type, cfg.Protect, true
 }
 
+// VarpName is the varp's debug name, for the reference's wording of a
+// protected-varp error (script.RefError).
+func (c serverConfigsView) VarpName(id int) (string, bool) {
+	if c.s == nil || c.s.varpTypes == nil || id < 0 || id >= len(c.s.varpTypes.Configs) || c.s.varpTypes.Configs[id] == nil {
+		return "", false
+	}
+	return c.s.varpTypes.Configs[id].DebugName, true
+}
+
 func (c serverConfigsView) VarnType(id int) (objtype.ScriptVarType, bool) {
 	if c.s == nil || c.s.varnTypes == nil {
 		return objtype.ScriptVarTypeInt, true

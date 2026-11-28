@@ -119,7 +119,14 @@ func handlePopVarp(s *ScriptState) error {
 		return err
 	}
 	if protect && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("POP_VARP: %%%d requires protected access", id)
+		err := fmt.Errorf("POP_VARP: %%%d requires protected access", id)
+		// TS CoreOps.ts:50-52: `%${varpType.debugname} requires protected access`
+		if named, ok := s.Configs.(interface{ VarpName(id int) (string, bool) }); ok {
+			if name, ok := named.VarpName(id); ok {
+				return &RefError{Err: err, Ref: "%" + name + " requires protected access"}
+			}
+		}
+		return err
 	}
 	if typ == objtype.ScriptVarTypeString {
 		player.SetVarpString(id, s.PopString())

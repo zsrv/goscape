@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -40,8 +41,9 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 
 		Frames: b.frames,
 
-		Self: self,
-		buf:  b,
+		Self:    self,
+		Starter: self,
+		buf:     b,
 	}
 
 	copy(s.IntLocals, intArgs)
@@ -112,6 +114,13 @@ func Execute(s *ScriptState) error {
 			// The TS-intent (the canonical opcode name accompanies the
 			// error) is preserved either way; the divergence is purely
 			// cosmetic. scriptOpcodePrefix handles this check internally.
+			var ref *RefError
+			if errors.As(err, &ref) {
+				// the reference's wording gets the reference's prefix,
+				// unconditionally (scriptOpcodePrefix with nothing to
+				// suppress it)
+				ref.Ref = scriptOpcodePrefix(s, "") + ref.Ref
+			}
 			return fmt.Errorf("%s%w", scriptOpcodePrefix(s, err.Error()), err)
 		}
 

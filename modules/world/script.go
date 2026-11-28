@@ -1,6 +1,7 @@
 package world
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -187,7 +188,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 	}
 	if err := s.executeScript(state, self); err != nil {
 		s.logScriptExecuteError("script execute error", state, err)
-		s.handlePlayerScriptError(state, self, err)
+		s.reportScriptError(state, err, self, nil)
 		// NAI-55: fall through. script.Execute sets state.Execution =
 		// Aborted on every error path (pkg/script/runner.go:54-83),
 		// so the switch routes via OnScriptFinishedOrAborted —
@@ -361,14 +362,7 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 		// branches on `state.self instanceof Player` /
 		// `state.self instanceof Npc` independently of where the script
 		// resumed from.
-		switch {
-		case state.Self != nil:
-			s.handlePlayerScriptError(state, state.Self, err)
-		case state.ActiveNpc != nil:
-			if realNpc, ok := state.ActiveNpc.(*Npc); ok {
-				s.handleNpcScriptError(state, realNpc, err)
-			}
-		}
+		s.reportScriptError(state, err, state.Self, state.ActiveNpc)
 		return
 	}
 	switch state.Execution {
@@ -490,7 +484,13 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 	if p, ok := self.(*Player); ok {
 		mes = p.wrappedMessageGame
 	}
-	mes(fmt.Sprintf("script error: %s", err))
+	// the reference's wording where the handler knows it (script.RefError)
+	text := err.Error()
+	var ref *script.RefError
+	if errors.As(err, &ref) {
+		text = ref.Ref
+	}
+	mes(fmt.Sprintf("script error: %s", text))
 	mes(fmt.Sprintf("file: %s", state.Script.FileName))
 	for _, line := range script.Backtrace(state) {
 		mes(line)
@@ -504,6 +504,37 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 		self.RequestLogout()
 		if p, ok := self.(*Player); ok {
 			p.loggingOut = true
+		}
+	}
+}
+
+// reportScriptError is the catch of TS ScriptRunner.execute
+// (ScriptRunner.ts:188-213 @e1dea19f): the error goes to `state.self`, the
+// entity the script was STARTED on — a player gets the "script error"
+// messages (and is logged out on a live world), an npc is removed on a live
+// world — whoever was running the script when it threw. A script a player
+// started that an npc resumes after npc_delay, or the world after
+// world_delay, still reports to that player; a script an npc started that
+// the player resumes after p_delay reports to nobody on a debug world.
+//
+// goscape reported to whoever resumed the script. RUN on both servers
+// (tools/serverdiff `probe-protect`): a player's script that fails after
+// npc_delay sends the player the error in Engine-TS and sent nothing in
+// goscape.
+//
+// A state built by hand has no starter recorded; it reports to the fallback
+// the caller passes — the resumer, as before.
+func (s *Server) reportScriptError(state *script.ScriptState, err error, fallbackPlayer script.ActivePlayer, fallbackNpc script.ActiveNpc) {
+	player, npc := state.Starter, state.StarterNpc
+	if player == nil && npc == nil {
+		player, npc = fallbackPlayer, fallbackNpc
+	}
+	switch {
+	case player != nil:
+		s.handlePlayerScriptError(state, player, err)
+	case npc != nil:
+		if realNpc, ok := npc.(*Npc); ok {
+			s.handleNpcScriptError(state, realNpc, err)
 		}
 	}
 }

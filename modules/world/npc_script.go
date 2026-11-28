@@ -359,6 +359,7 @@ func (s *Server) buildNpcScriptState(
 	state.NodeDebug = s.cfg.NodeDebug
 	state.Log = s.log
 	state.ActiveNpc = npc
+	state.StarterNpc = npc
 	state.Pointers |= script.PtrActiveNpc
 	state.Provider = s.scriptProvider
 	state.World = s.worldVars
@@ -435,9 +436,7 @@ func (s *Server) runNpcScript(
 func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveNpc) {
 	if err := s.executeScript(state, nil); err != nil {
 		s.logScriptExecuteError("npc script execute error", state, err)
-		if realNpc, ok := npc.(*Npc); ok {
-			s.handleNpcScriptError(state, realNpc, err)
-		}
+		s.reportScriptError(state, err, nil, npc)
 		// NAI-55: fall through. Symmetric to resumeOrFinish; routes
 		// Aborted via (*Npc).OnScriptFinishedOrAborted (NPCs have no
 		// modals, so the method is just the match-guard). Mirrors TS
