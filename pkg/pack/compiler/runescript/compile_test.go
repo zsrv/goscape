@@ -537,3 +537,44 @@ func TestCompile_FirstSyntaxErrorPosition(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_EnumKeyWithoutInputType: the key of an `enum(...)` whose input
+// type names no type is checked without a hint (EnumCommandHandler.typeCheck:
+// `checkArgument(3, inputType)` with inputType undefined). The diagnostics
+// are from a RUN of the bundled runescript 0.9.4 over the same sources
+// (fixture vectors n-enum-01, n-enum-16, n-enum-15, n-enum2-16). goscape
+// hinted the key `any`, under which the constant was typed and nothing
+// reported for it.
+func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
+	commands := []string{"[command,enum]"}
+	symbols := map[string]*CompilerTypeInfo{
+		"enum":     {Map: map[string]string{"0": "cocktail_guide_title"}},
+		"constant": {Map: map[string]string{"myconst": "5"}},
+	}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, 1));\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+		}},
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, ^myconst));\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:45: ERROR: Unable to infer type for '^myconst'.",
+		}},
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, foo));\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:45: ERROR: 'foo' could not be resolved to a symbol.",
+		}},
+		{"[proc,t]()(obj)\nreturn(enum(5, foo, cocktail_guide_title, ^myconst));\n", []string{
+			"2:13: ERROR: Type reference expected.",
+			"2:16: ERROR: 'foo' is not a valid type.",
+			"2:43: ERROR: Unable to infer type for '^myconst'.",
+		}},
+	} {
+		got, err := compileOneSource(t, tc.src, commands, symbols)
+		if err == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, got, tc.want)
+		}
+	}
+}

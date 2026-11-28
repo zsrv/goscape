@@ -12,7 +12,7 @@ package command
 //  1. Resolves arg 0 as a type reference (the input type).
 //  2. Resolves arg 1 as a type reference (the output type).
 //  3. Checks arg 2 as an enum symbol.
-//  4. Type-hints arg 3 with the resolved input type.
+//  4. Type-hints arg 3 with the resolved input type (no hint if unresolved).
 //  5. Validates all four argument types as (type<in>, type<out>, enum, in).
 //  6. Sets the expression's type to the resolved output type (or MetaError).
 
@@ -49,12 +49,17 @@ func (h *EnumCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		}
 	}
 
-	// Type-hint arg 3 with the resolved input type (or MetaAny if unresolved).
+	// Type-hint arg 3 with the resolved input type: `checkArgument(3,
+	// inputType)`, where inputType is undefined — no hint at all — when the
+	// first argument named no type. (goscape hinted `any` there, under which
+	// a literal is typed otherwise: RUN, `enum(foo, obj, e, 1)` is the one
+	// diagnostic "'foo' is not a valid type." in the bundled compiler.) The
+	// expected tuple below does fall back to `any`.
+	ctx.CheckArgument(3, inputType, false)
 	inputHint := inputType
 	if inputHint == nil {
 		inputHint = typ.MetaAny
 	}
-	ctx.CheckArgument(3, inputHint, false)
 
 	// Build expected tuple: (type<in>, type<out>, enum, in).
 	inWrapped := typ.NewMetaWrapping(inputHint)
