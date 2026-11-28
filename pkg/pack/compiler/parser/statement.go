@@ -431,9 +431,41 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 
 	la := p.ts.LA(1)
 	if la == lexer.DOLLAR || la == lexer.MOD || la == lexer.DOTMOD {
+		// A statement that begins with a variable is an assignment as soon
+		// as a `,` or a `=` follows the variable: an expression statement
+		// has neither there, so the jar's parser is in assignmentStatement
+		// from then on and reports what is wrong with the rest where it
+		// finds it — a second variable that is none, a missing `=` (RUN:
+		// testdata/vectors245.2 r-asg-*; `%a, x = 1;` is a syntax error at the
+		// `x`, `$a, $b;` at the `;`). goscape tried the whole `variables =`
+		// first and, when that failed, read an expression statement and
+		// reported the first `,`.
 		mark := p.ts.Mark()
-		vars := p.tryParseAssignableVariableList()
-		if vars != nil && p.ts.LA(1) == lexer.EQ {
+		suppressed := p.suppressErrorsBegin()
+		first := p.tryParseAssignableVariable()
+		p.suppressErrorsEnd(suppressed)
+		committed := first != nil && (p.ts.LA(1) == lexer.COMMA || p.ts.LA(1) == lexer.EQ)
+		p.ts.Rewind(mark)
+		if committed {
+			vars := []ast.VariableExpressionNode{}
+			for {
+				if la := p.ts.LA(1); la != lexer.DOLLAR && la != lexer.MOD && la != lexer.DOTMOD {
+					p.reportError(p.ts.LT(1), "expected a variable to assign to but found %s", p.ts.LA(1))
+					return nil
+				}
+				v := p.tryParseAssignableVariable()
+				if v == nil {
+					return nil
+				}
+				vars = append(vars, v)
+				if _, more := p.consumeIf(lexer.COMMA); !more {
+					break
+				}
+			}
+			if p.ts.LA(1) != lexer.EQ {
+				p.reportError(p.ts.LT(1), "expected EQ after the assigned variables but found %s", p.ts.LA(1))
+				return nil
+			}
 			p.ts.Consume() // EQ
 			exprs := p.parseExpressionList()
 			if exprs == nil {
