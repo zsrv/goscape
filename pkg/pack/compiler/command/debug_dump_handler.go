@@ -7,7 +7,7 @@ package command
 //
 // TypeCheck:
 //   - Rejects zero arguments.
-//   - Accepts any non-tuple, non-unit type (int or string base type).
+//   - Accepts any non-tuple, non-unit type of an int or string base type.
 //   - Sets expression type to PrimitiveString.
 //
 // GenerateCode:
@@ -40,8 +40,10 @@ const (
 	dumpDiagInvalidSignature = "Type mismatch: '<unit>' was given but 'any...' was expected."
 	// dumpDiagTupleType mirrors TS DIAGNOSTIC_TUPLE_TYPE.
 	dumpDiagTupleType = "Unable to dump multi-value types: %s"
-	// dumpDiagUnitType mirrors TS DIAGNOSTIC_UNIT_TYPE.
-	dumpDiagUnitType = "Unable to debug expression with no return value."
+	// dumpDiagInvalidBaseType and dumpDiagUnitType: the pinned jar's
+	// DIAGNOSTIC_INVALID_BASE_TYPE and DIAGNOSTIC_UNIT_TYPE.
+	dumpDiagInvalidBaseType = "Unable to debug '%s' expressions."
+	dumpDiagUnitType        = "Unable to debug expression with no return value."
 )
 
 // DumpCommandHandler implements DynamicCommandHandler for the `dump` debug command.
@@ -64,13 +66,16 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		if t == nil {
 			continue
 		}
+		// The pinned jar (serverscript DumpCommandHandler.typeCheck, READ from
+		// its bytecode; RUN: testdata/vectors244 q-l-dbg-*): a tuple; else a
+		// base type that is neither integer nor string, named; else `unit` —
+		// whose base type, like every MetaType's, is integer.
 		if _, ok := t.(*typ.TupleType); ok {
 			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, fmt.Sprintf(dumpDiagTupleType, t.Representation()))
-		} else {
-			base, ok := t.BaseType()
-			if ok && base != typ.BaseVarInteger && base != typ.BaseVarString {
-				diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType)
-			}
+		} else if base, ok := t.BaseType(); ok && base != typ.BaseVarInteger && base != typ.BaseVarString {
+			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, fmt.Sprintf(dumpDiagInvalidBaseType, t.Representation()))
+		} else if t == typ.MetaUnit {
+			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType)
 		}
 	}
 
