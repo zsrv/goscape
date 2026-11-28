@@ -792,7 +792,14 @@ func (tc *TypeChecker) visitLocalVariableExpression(lv *ast.LocalVariableExpress
 		return
 	}
 	if isArr && lv.Index != nil {
-		setTypeHint(lv.Index, typ.PrimitiveInt)
+		// The index is visited WITHOUT a type hint: the jar's
+		// visitLocalVariableExpression calls `indexExpression.visit()` and
+		// only then holds its type to int. What needs a hint to have a type
+		// has none there — RUN (testdata/vectors245.2 r-aidx-*): `$a(^myconst)`,
+		// read or assigned to, is "Unable to infer type for '^myconst'."
+		// (`$a(calc(^myconst))` is fine: calc hints its operands). goscape
+		// hinted the index `int`, as the later TypeScript compiler does, and
+		// compiled it.
 		tc.visitNodeOrNull(lv.Index)
 		tc.checkTypeMatch(lv.Index, typ.PrimitiveInt, tc.getSafeType(lv.Index), true)
 	}
