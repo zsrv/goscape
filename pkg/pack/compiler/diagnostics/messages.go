@@ -115,13 +115,15 @@ const (
 	MessagePointerCorruptedLoc  = "%s corrupted here."
 	MessagePointerRequiredLoc   = "%s required here."
 
-	// Mapzone / zone parse — TS uses inline string literals at ScriptRegistration
-	// L294/300/304/326/333/339; exposed as constants here for consistency with
-	// the rest of the messages surface.
-	MessageMapzoneSubjectForm        = "Mapzone subject must be of the form: 'level_mx_mz'."
-	MessageMapzoneInvalidCoord       = "Invalid mapzone coord."
-	MessageMapzoneOnlyLevelZero      = "Mapzone affect all level, just specify '0'."
-	MessageZoneSubjectForm           = "Zone subject must be of the form: 'level_mx_mz_lx_lz'."
-	MessageZoneInvalidCoord          = "Invalid zone coord."
+	// Mapzone / zone subjects. The texts are the jar's (PreTypeChecking's
+	// string constants, READ with `strings`; RUN: testdata/vectors245.2
+	// r-zone-*): lower case, no colon, no full stop. The later TypeScript
+	// compiler words them differently ("Mapzone subject must be of the form:
+	// 'level_mx_mz'.", "Mapzone affect all level, just specify '0'.").
+	MessageMapzoneSubjectForm        = "mapzone subject must be of the form 'level_mx_mz'"
+	MessageMapzoneInvalidCoord       = "Invalid mapzone coord"
+	MessageMapzoneOnlyLevelZero      = "mapzone affects all levels, just specify 0"
+	MessageZoneSubjectForm           = "zone subject must be of the form 'level_mx_mz_lx_lz'"
+	MessageZoneInvalidCoord          = "Invalid zone coord"
 	MessageZoneLocalCoordMultipleOf8 = "Local zone coord must be a multiple of 8"
 )

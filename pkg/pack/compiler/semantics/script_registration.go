@@ -436,6 +436,20 @@ func (sr *ScriptRegistration) checkTypeScriptSubject(t *trigger.TriggerType, scr
 // tryParseMapZone parses `level_mx_mz`. Returns the packed int32 (which may
 // be -1 on parse failure). Reports diagnostics via script.Name. Mirrors TS
 // L292-318.
+// kotlinToInt is the jar's `String.toInt()` on one part of a mapzone or zone
+// subject (PreTypeChecking.kt, tryParseMapZone / tryParseZone): a part that
+// is no int of 32 bits is not a diagnostic there, it throws —
+// `[mapzone,0_50_50x]` ends the compile in java.lang.NumberFormatException:
+// For input string: "50x" (RUN: testdata/vectors245.2 r-zone-*). goscape
+// reported the subject's form instead.
+func kotlinToInt(part string) int {
+	n, err := strconv.ParseInt(part, 10, 32)
+	if err != nil || part == "+" || part == "-" {
+		panic(`java.lang.NumberFormatException: For input string: "` + part + `"`)
+	}
+	return int(n)
+}
+
 func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) int32 {
 	parts := strings.Split(coord, "_")
 	if len(parts) != 3 {
@@ -443,17 +457,11 @@ func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) 
 			diagnostics.MessageMapzoneSubjectForm)
 		return -1
 	}
-	level, errA := strconv.Atoi(parts[0])
-	mx, errB := strconv.Atoi(parts[1])
-	mz, errC := strconv.Atoi(parts[2])
-	if errA != nil || errB != nil || errC != nil {
-		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
-			diagnostics.MessageMapzoneSubjectForm)
-		return -1
-	}
+	level, mx, mz := kotlinToInt(parts[0]), kotlinToInt(parts[1]), kotlinToInt(parts[2])
 	if mx < 0 || mx > 255 || mz < 0 || mz > 255 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageMapzoneInvalidCoord)
+		return -1
 	}
 	if level != 0 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
@@ -474,20 +482,13 @@ func (sr *ScriptRegistration) tryParseZone(script *ast.Script, coord string) int
 			diagnostics.MessageZoneSubjectForm)
 		return -1
 	}
-	level, errA := strconv.Atoi(parts[0])
-	mx, errB := strconv.Atoi(parts[1])
-	mz, errC := strconv.Atoi(parts[2])
-	lx, errD := strconv.Atoi(parts[3])
-	lz, errE := strconv.Atoi(parts[4])
-	if errA != nil || errB != nil || errC != nil || errD != nil || errE != nil {
-		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
-			diagnostics.MessageZoneSubjectForm)
-		return -1
-	}
+	level, mx, mz := kotlinToInt(parts[0]), kotlinToInt(parts[1]), kotlinToInt(parts[2])
+	lx, lz := kotlinToInt(parts[3]), kotlinToInt(parts[4])
 	if level < 0 || level > 3 || mx < 0 || mx > 255 || mz < 0 || mz > 255 ||
 		lx < 0 || lx > 63 || lz < 0 || lz > 63 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageZoneInvalidCoord)
+		return -1
 	}
 	if lx%8 != 0 || lz%8 != 0 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,

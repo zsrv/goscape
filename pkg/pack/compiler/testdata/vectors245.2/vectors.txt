@@ -85763,3 +85763,183 @@ npc_say("x");
 === reject
 10:1: ERROR: Attempt to access uninitialized pointer active_npc.
 6:1: HINT: active_npc required here.
+### r-zone-00
+[mapzone,s]
+mes("a");
+=== reject
+1:10: ERROR: mapzone subject must be of the form 'level_mx_mz'
+### r-zone-01
+[mapzone,1_50_50]
+mes("a");
+=== reject
+1:10: ERROR: mapzone affects all levels, just specify 0
+### r-zone-02
+[mapzone,0_300_50]
+mes("a");
+=== reject
+1:10: ERROR: Invalid mapzone coord
+### r-zone-03
+[mapzone,0_50_300]
+mes("a");
+=== reject
+1:10: ERROR: Invalid mapzone coord
+### r-zone-04
+[mapzone,0_50_50_8_8]
+mes("a");
+=== reject
+1:10: ERROR: mapzone subject must be of the form 'level_mx_mz'
+### r-zone-05
+[mapzoneexit,0_50]
+mes("a");
+=== reject
+1:14: ERROR: mapzone subject must be of the form 'level_mx_mz'
+### r-zone-06
+[mapzone,4_50_50]
+mes("a");
+=== reject
+1:10: ERROR: mapzone affects all levels, just specify 0
+### r-zone-07
+[mapzone,0_50_50]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_50_50] key=-2144206175 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-08
+[zone,s]
+mes("a");
+=== reject
+1:7: ERROR: zone subject must be of the form 'level_mx_mz_lx_lz'
+### r-zone-09
+[zone,0_50_50]
+mes("a");
+=== reject
+1:7: ERROR: zone subject must be of the form 'level_mx_mz_lx_lz'
+### r-zone-10
+[zone,0_50_50_3_8]
+mes("a");
+=== reject
+1:7: ERROR: Local zone coord must be a multiple of 8
+### r-zone-11
+[zone,0_50_50_8_3]
+mes("a");
+=== reject
+1:7: ERROR: Local zone coord must be a multiple of 8
+### r-zone-12
+[zone,0_300_50_8_8]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord
+### r-zone-13
+[zone,4_50_50_8_8]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord
+### r-zone-14
+[zone,0_50_50_64_8]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord
+### r-zone-15
+[zoneexit,1_50_50_8_16]
+mes("a");
+=== accept
+SCRIPT 0 [zoneexit,1_50_50_8_16] key=-2009972060 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-16
+[zone,_]
+mes("a");
+=== accept
+SCRIPT 0 [zone,_] key=163 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-17
+[mapzone,_]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,_] key=161 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-18
+[mapzone,_cat]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,_cat] key=166305 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-19
+[zone,0_50_300_8_8]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord
+### r-zone-20
+[mapzone,0_256_50]
+mes("a");
+=== reject
+1:10: ERROR: Invalid mapzone coord
+### r-zone-21
+[zone,0_50_50_08_8]
+mes("a");
+=== accept
+SCRIPT 0 [zone,0_50_50_08_8] key=-2009980253 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-22
+[mapzone,-1_50_50]
+mes("a");
+=== reject
+1:10: SYNTAX_ERROR: extraneous input '-1' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+### r-zone-23
+[mapzone,0_50_50x]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "50x"
+### r-zone-24
+[zone,0_255_255_56_56]
+mes("a");
+=== accept
+SCRIPT 0 [zone,0_255_255_56_56] key=-117448029 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-25
+[mapzone,0_x_50]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "x"
+### r-zone-26
+[mapzone,a_b_c]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "a"
+### r-zone-27
+[zone,0_50_50_8_z]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "z"
+### r-zone-28
+[mapzone,0_99999999999_5]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-zone-29
+[mapzone,+0_+5_5]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,+0_+5_5] key=1074070177 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+### r-zone-30
+[zone,0_50_50_+8_-8]
+mes("a");
+=== reject
+1:18: SYNTAX_ERROR: extraneous input '-8' expecting {']', '*'}
+### r-zone-31
+[mapzone,0__5]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: ""
+### r-zone-32
+[mapzone,0_50_256]
+mes("a");
+=== reject
+1:10: ERROR: Invalid mapzone coord
+### r-zone-33
+[zone,0_50_50_8_64]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord
+### r-zone-34
+[mapzone,0x1_5_5]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "0x1"
+### r-zone-35
+[zone,0_5_5_8_8.0]
+mes("a");
+=== throw
+java.lang.NumberFormatException: For input string: "8.0"
