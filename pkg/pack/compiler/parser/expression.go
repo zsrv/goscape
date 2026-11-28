@@ -16,6 +16,21 @@ import (
 // precedence-climber land in T9; T8 covers literals, variables, and
 // bare-identifier subset plus joined-string-collapse.
 func (p *Parser) parseExpression() ast.Expression {
+	// `call : identifier LPAREN … | identifier MUL LPAREN … RPAREN LPAREN …`,
+	// and a hex, boolean, null or coord literal is an identifier too: with an
+	// argument list behind it, it is the name of a command (`true(1)` is
+	// "'true' cannot be resolved to a command." in the reference, RUN).
+	if isIdentifierStart(p.ts.LA(1)) && (p.ts.LA(2) == lexer.LPAREN || p.ts.LA(2) == lexer.MUL && p.starCallAt(p.ts.LT(2))) {
+		name := p.parseIdentifier()
+		if name == nil {
+			return nil
+		}
+		star := p.ts.LA(1) == lexer.MUL
+		if star {
+			p.ts.Consume()
+		}
+		return exprOrNil(p.parseCommandCallTail(name, star))
+	}
 	switch p.ts.LA(1) {
 	// Literals
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
@@ -59,13 +74,6 @@ func (p *Parser) parseExpression() ast.Expression {
 		if name == nil {
 			return nil
 		}
-		if p.ts.LA(1) == lexer.LPAREN {
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
-		}
-		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN && p.starCallAhead() {
-			p.ts.Consume() // MUL
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
-		}
 		return name
 	}
 
@@ -73,33 +81,24 @@ func (p *Parser) parseExpression() ast.Expression {
 	return nil
 }
 
-// starCallAhead reports whether the `*(` at LA(1), LA(2) begins the two
-// argument lists of a star command:
+// starCallAt reports whether the MUL token tok is the `*` of a star
+// command's call,
 //
 //	identifier MUL LPAREN expressionList? RPAREN LPAREN expressionList? RPAREN
 //
-// The reference's parser (ANTLR) takes that alternative only when the first
-// list is followed by the `(` of the second; otherwise the name is an
-// identifier and the `*` is what comes after it — an operator inside calc,
-// an error elsewhere. RUN against the bundled compiler: `def_int $x =
-// foo*(1);` is "mismatched input '*' expecting ';'" at the `*`, and
-// `calc(foo*(1))` is the type checker's "Operator '*' cannot be applied to
-// 'proc', 'int'."; goscape committed to the star command at `*(` and
-// reported the missing second list, at the token after the first.
-func (p *Parser) starCallAhead() bool {
-	depth := 0
-	for k := 2; ; k++ {
-		switch p.ts.LA(k) {
-		case lexer.LPAREN:
-			depth++
-		case lexer.RPAREN:
-			if depth--; depth == 0 {
-				return p.ts.LA(k+1) == lexer.LPAREN
+// rather than a multiplication sign after a name: the answer the reference's
+// parser comes to, worked out for the whole file by tagStarCalls.
+func (p *Parser) starCallAt(tok *lexer.Token) bool {
+	if p.starCalls == nil {
+		p.starCalls = map[int]bool{}
+		seen, types := p.seenTokens()
+		for i, t := range tagStarCalls(types) {
+			if t == starCall {
+				p.starCalls[seen[i].Index] = true
 			}
-		case lexer.EOF:
-			return false
 		}
 	}
+	return p.starCalls[tok.Index]
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or

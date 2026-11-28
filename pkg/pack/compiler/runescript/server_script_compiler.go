@@ -7,13 +7,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/parser"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
@@ -157,12 +160,17 @@ func (c *ServerScriptCompiler) loadSymbols() error {
 // ScriptCompiler.parse L270-337 (macro support deferred — goscape ports
 // macros in a future slice).
 func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagnostics.Diagnostics, error) {
-	d := &diagnostics.Diagnostics{}
-	var files []*ast.ScriptFile
+	type parsed struct {
+		path  string
+		p     *parser.Parser
+		node  *ast.ScriptFile
+		diags []diagnostics.Diagnostic
+	}
+	var all []*parsed
 	for _, sourcePath := range c.SourcePaths {
 		paths, err := walkTopDown(sourcePath)
 		if err != nil && !os.IsNotExist(err) {
-			return nil, d, err
+			return nil, &diagnostics.Diagnostics{}, err
 		}
 		for _, path := range paths {
 			if !strings.HasSuffix(path, "."+ext) {
@@ -170,34 +178,83 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			}
 			content, rerr := os.ReadFile(path)
 			if rerr != nil {
-				return nil, d, rerr
+				return nil, &diagnostics.Diagnostics{}, rerr
 			}
 			p := parser.NewScriptFileParser(string(content), path)
-			// A file's syntax errors are reported in source order. The
-			// reference's lexer runs on demand, a token ahead of its parser,
-			// so its errors come interleaved by position; goscape's lexer
-			// has read the whole file before the parser starts, which would
-			// put every lexer error first (`mes("<5");`: the reference
-			// reports the misplaced quote at column 8, then the line end at
-			// column 11). Over the sources with syntax errors in the
-			// literal fixture the first error is at the reference's position
-			// this way; the later ones and the wording are goscape's own.
 			fd := &diagnostics.Diagnostics{}
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
-			node := p.ParseScriptFile()
-			list := fd.List()
-			slices.SortStableFunc(list, func(a, b diagnostics.Diagnostic) int {
-				return cmp.Or(cmp.Compare(a.SourceLocation.Line, b.SourceLocation.Line), cmp.Compare(a.SourceLocation.Column, b.SourceLocation.Column))
-			})
-			for _, diag := range list {
-				d.Report(diag)
+			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), diags: fd.List()})
+		}
+	}
+
+	// Every file is then held to the reference's grammar (see
+	// orderSyntaxErrors) — the files goscape's own parser found nothing wrong
+	// with too, so that whether a file has a syntax error at all is the
+	// grammar's verdict and not the hand-written parser's. The files are
+	// independent; the check runs on all processors.
+	var wg sync.WaitGroup
+	work := make(chan *parsed)
+	for range min(runtime.GOMAXPROCS(0), len(all)) {
+		wg.Go(func() {
+			for f := range work {
+				f.diags = orderSyntaxErrors(f.p, f.path, f.diags)
 			}
-			if node != nil {
-				files = append(files, node)
-			}
+		})
+	}
+	for _, f := range all {
+		work <- f
+	}
+	close(work)
+	wg.Wait()
+
+	d := &diagnostics.Diagnostics{}
+	var files []*ast.ScriptFile
+	for _, f := range all {
+		for _, diag := range f.diags {
+			d.Report(diag)
+		}
+		if f.node != nil && len(f.diags) == 0 {
+			files = append(files, f.node)
 		}
 	}
 	return files, d, nil
+}
+
+// orderSyntaxErrors puts a file's syntax errors — the lexer's and the
+// hand-written parser's — in the order they are reported in: the one the
+// reference prints first, first; the rest by position.
+//
+// Where the reference's first error is follows from its grammar, not from how
+// goscape's parser happens to read a broken file: Parser.FirstSyntaxError
+// works it out (the first token the grammar cannot take, or a lexer error
+// the reference's on-demand lexer reports before its parser gets that far).
+// If none of goscape's own errors is at that position one is added there —
+// the two parsers part somewhere before it, or goscape's found nothing wrong
+// with a file the grammar does not take. The wording of every syntax
+// error, and which ones follow the first, stay goscape's own: the
+// reference's are ANTLR's token names and error recovery.
+func orderSyntaxErrors(p *parser.Parser, path string, list []diagnostics.Diagnostic) []diagnostics.Diagnostic {
+	slices.SortStableFunc(list, func(a, b diagnostics.Diagnostic) int {
+		return cmp.Or(cmp.Compare(a.SourceLocation.Line, b.SourceLocation.Line), cmp.Compare(a.SourceLocation.Column, b.SourceLocation.Column))
+	})
+	line, column, ok := p.FirstSyntaxError()
+	if !ok {
+		return list
+	}
+	at := slices.IndexFunc(list, func(diag diagnostics.Diagnostic) bool {
+		return diag.SourceLocation.Line == line && diag.SourceLocation.Column == column
+	})
+	if at < 0 {
+		first := diagnostics.Diagnostic{
+			Type:           diagnostics.DiagnosticSyntaxError,
+			SourceLocation: lexer.NodeSourceLocation{Name: path, Line: line, Column: column},
+			Message:        "%s",
+			MessageArgs:    []any{"unexpected input"},
+		}
+		return append([]diagnostics.Diagnostic{first}, list...)
+	}
+	first := list[at]
+	return append([]diagnostics.Diagnostic{first}, slices.Delete(list, at, at+1)...)
 }
 
 // walkTopDown lists every non-directory under root, depth first — the
