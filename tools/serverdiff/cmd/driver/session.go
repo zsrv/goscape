@@ -109,6 +109,7 @@ type session struct {
 	seedCounter   uint32
 	npcs          []seenNpc // npcs in view, in the order NPC_INFO lists them
 	px, pz        int       // own position, from PLAYER_INFO
+	level         int       // own level, from PLAYER_INFO
 	pid           int       // own player slot, from UPDATE_PID
 	invs          map[int][]invSlot
 	rc            realClient

@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/hex"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	isaac "github.com/zsrv/goscape/pkg/io/isaac"
 )
 
 // None of these tests needs a server or the reference tree: they pin the
@@ -151,5 +154,193 @@ func TestCompareSeparatesStreamFromTickPlacement(t *testing.T) {
 	}
 	if got := compareTranscripts(floatA, floatB, 0); got != 0 {
 		t.Errorf("floating friend packet across a tick header: compare = %d, want 0", got)
+	}
+}
+
+// realSession is a real-client session whose packets go nowhere and whose
+// transcript is kept: the client prots are the ones the tests below send,
+// with the lengths of the reference's table at this pin.
+func realSession(t *testing.T) (*session, *bytes.Buffer) {
+	t.Helper()
+	h := testHarness(t)
+	var out bytes.Buffer
+	h.out = &out
+	h.prot = &protTables{clientByName: map[string]prot{}}
+	for i, p := range []prot{
+		{Name: "ANTICHEAT_OPLOGIC1", Length: 4}, {Name: "ANTICHEAT_OPLOGIC2", Length: 4}, {Name: "ANTICHEAT_OPLOGIC3", Length: 3},
+		{Name: "ANTICHEAT_OPLOGIC4", Length: 2}, {Name: "ANTICHEAT_OPLOGIC5", Length: 0}, {Name: "ANTICHEAT_OPLOGIC6", Length: 4},
+		{Name: "ANTICHEAT_OPLOGIC7", Length: 4}, {Name: "ANTICHEAT_OPLOGIC8", Length: 2}, {Name: "ANTICHEAT_OPLOGIC9", Length: 1},
+		{Name: "ANTICHEAT_CYCLELOGIC1", Length: 1}, {Name: "ANTICHEAT_CYCLELOGIC2", Length: -1}, {Name: "ANTICHEAT_CYCLELOGIC3", Length: 3},
+		{Name: "ANTICHEAT_CYCLELOGIC4", Length: 4}, {Name: "ANTICHEAT_CYCLELOGIC5", Length: 0}, {Name: "ANTICHEAT_CYCLELOGIC6", Length: -1},
+		{Name: "EVENT_TRACKING", Length: -2}, {Name: "NO_TIMEOUT", Length: 0}, {Name: "IDLE_TIMER", Length: 0},
+		{Name: "OPNPC3", Length: 2}, {Name: "OPPLAYER2", Length: 2},
+	} {
+		p.ID = i
+		h.prot.clientByName[p.Name] = p
+	}
+	client, server := net.Pipe()
+	go func() { _, _ = io.Copy(io.Discard, server) }()
+	t.Cleanup(func() { client.Close(); server.Close() })
+	s := &session{h: h, name: "A", conn: client, enc: isaac.New([4]uint32{1, 2, 3, 4})}
+	s.rc.on = true
+	return s, &out
+}
+
+func sent(out *bytes.Buffer, name string) (payloads []string) {
+	for line := range strings.Lines(out.String()) {
+		if rest, ok := strings.CutPrefix(strings.TrimRight(line, "\n"), "A> "+name+" "); ok {
+			payloads = append(payloads, rest)
+		}
+	}
+	return payloads
+}
+
+// Client.java useMenuOption: `if ((a & 0x3) == 0) oplogic2++; if (oplogic2 >=
+// 124) { pIsaac(218); p4(0); }` before OPNPC3, and `oplogic8++; if (oplogic8
+// >= 90) { pIsaac(100); p2(31114); }` before OPPLAYER2. Nothing resets the
+// counters, so from the click that reaches the threshold every click of the
+// kind carries the packet.
+func TestOplogicCountsAndThenAlwaysSends(t *testing.T) {
+	s, out := realSession(t)
+	for range 200 {
+		s.opNpc(3, 5) // an index that is not a multiple of four never counts
+	}
+	for range 123 {
+		s.opNpc(3, 8)
+	}
+	if got := sent(out, "ANTICHEAT_OPLOGIC2"); len(got) != 0 {
+		t.Fatalf("ANTICHEAT_OPLOGIC2 sent %d times before the 124th counted click", len(got))
+	}
+	s.opNpc(3, 8)
+	s.opNpc(3, 5) // now even a click that does not count carries it
+	if got := sent(out, "ANTICHEAT_OPLOGIC2"); len(got) != 2 || got[0] != "00000000" {
+		t.Fatalf("ANTICHEAT_OPLOGIC2 after the threshold: %q, want two p4(0)", got)
+	}
+	for range 89 {
+		s.opPlayer(2, 1)
+	}
+	if got := sent(out, "ANTICHEAT_OPLOGIC8"); len(got) != 0 {
+		t.Fatalf("ANTICHEAT_OPLOGIC8 sent before the 90th OPPLAYER2")
+	}
+	s.opPlayer(2, 1)
+	if got := sent(out, "ANTICHEAT_OPLOGIC8"); len(got) != 1 || got[0] != "798a" {
+		t.Fatalf("ANTICHEAT_OPLOGIC8 = %q, want one p2(31114)", got)
+	}
+	// the packet comes before the click it belongs to
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if n := len(lines); !strings.HasPrefix(lines[n-2], "A> ANTICHEAT_OPLOGIC8") || !strings.HasPrefix(lines[n-1], "A> OPPLAYER2") {
+		t.Fatalf("order: %q then %q", lines[n-2], lines[n-1])
+	}
+
+	aged, out := realSession(t)
+	aged.rc.age()
+	aged.opNpc(3, 5)
+	aged.opPlayer(2, 1)
+	if len(sent(out, "ANTICHEAT_OPLOGIC2")) != 1 || len(sent(out, "ANTICHEAT_OPLOGIC8")) != 1 {
+		t.Fatalf("an aged client did not attach the packets to its first clicks:\n%s", out.String())
+	}
+
+	bare, out := realSession(t)
+	bare.rc.on = false
+	bare.rc.age()
+	bare.opPlayer(2, 1)
+	if len(sent(out, "ANTICHEAT_OPLOGIC8")) != 0 {
+		t.Fatal("a session that is not a real client sent an anticheat packet")
+	}
+}
+
+// InputTracking.java: events go to a buffer; one that would take it to 500
+// bytes sets it aside (ensureCapacity) for flush() to send on the next cycle;
+// stop() — FINISH_TRACKING — sends what is left, or nothing when the buffer is
+// empty; nothing is recorded or sent before ENABLE_TRACKING.
+func TestInputTrackingReports(t *testing.T) {
+	s, out := realSession(t)
+	s.rc.mouse = true
+	for range 40 {
+		s.clientTick()
+	}
+	if got := sent(out, "EVENT_TRACKING"); len(got) != 0 {
+		t.Fatalf("%d reports before ENABLE_TRACKING", len(got))
+	}
+	s.describe("ENABLE_TRACKING", nil)
+	for range 40 { // 1200 cycles, a 3-byte mouse event every third: 1200 bytes
+		s.clientTick()
+	}
+	got := sent(out, "EVENT_TRACKING")
+	if len(got) != 2 {
+		t.Fatalf("%d reports in 1200 cycles of mouse movement, want 2", len(got))
+	}
+	for _, r := range got {
+		if n := len(r) / 2; n != 498 { // 166 events of 3 bytes: one more would make 501
+			t.Errorf("a report of %d bytes, want 498", n)
+		}
+	}
+	s.describe("FINISH_TRACKING", nil)
+	s.clientTick()
+	got = sent(out, "EVENT_TRACKING")
+	if len(got) != 3 || len(got[2])/2 != 1200-2*498 {
+		t.Fatalf("after FINISH_TRACKING: %d reports, the last of %d bytes; want 3 and %d", len(got), len(got[len(got)-1])/2, 1200-2*498)
+	}
+	for range 40 {
+		s.clientTick()
+	}
+	if got := sent(out, "EVENT_TRACKING"); len(got) != 3 {
+		t.Fatalf("%d reports, want none after FINISH_TRACKING", len(got)-3)
+	}
+
+	idle, out := realSession(t)
+	idle.describe("ENABLE_TRACKING", nil)
+	for range 40 {
+		idle.clientTick()
+	}
+	idle.describe("FINISH_TRACKING", nil)
+	idle.clientTick()
+	if got := sent(out, "EVENT_TRACKING"); len(got) != 0 {
+		t.Fatalf("a client with no input sent %d reports, want none (stop() returns null for an empty buffer)", len(got))
+	}
+}
+
+// The periodic packets of 6000 client cycles (Client.java): CYCLELOGIC5 every
+// 86 cycles, 3 every 128, 1 every 151, 4 every 111, 6 every 1407 and — drawn
+// frames — 2 every 1803; IDLE_TIMER from the 4501st cycle without input, then
+// every 500.
+func TestPeriodicPacketCadence(t *testing.T) {
+	s, out := realSession(t)
+	for range 200 {
+		s.clientTick()
+	}
+	for name, want := range map[string]int{
+		"ANTICHEAT_CYCLELOGIC5": 6000 / 86, "ANTICHEAT_CYCLELOGIC3": 6000 / 128, "ANTICHEAT_CYCLELOGIC1": 6000 / 151,
+		"ANTICHEAT_CYCLELOGIC4": 6000 / 111, "ANTICHEAT_CYCLELOGIC6": 6000 / 1407, "ANTICHEAT_CYCLELOGIC2": 6000 / 1803,
+		"IDLE_TIMER": 1 + (6000-4501)/500,
+	} {
+		if got := len(sent(out, name)); got != want {
+			t.Errorf("%s sent %d times in 6000 cycles, want %d", name, got, want)
+		}
+	}
+	// CYCLELOGIC6: 162, 22, [84], p2(31824), p2(13490), [123], [134], 100, 94, p2(35521)
+	for _, r := range sent(out, "ANTICHEAT_CYCLELOGIC6") {
+		if !strings.HasPrefix(r, "a216") || !strings.HasSuffix(r, "645e8ac1") || len(r)/2 < 10 || len(r)/2 > 13 {
+			t.Errorf("ANTICHEAT_CYCLELOGIC6 block %s", r)
+		}
+	}
+	// CYCLELOGIC2: p2(29711), 70, <random>, 242, 186, 39, 61, [13], [p2(57856)], p2(<random>)
+	for _, r := range sent(out, "ANTICHEAT_CYCLELOGIC2") {
+		if !strings.HasPrefix(r, "740f46") || r[8:16] != "f2ba273d" || len(r)/2 < 10 || len(r)/2 > 13 {
+			t.Errorf("ANTICHEAT_CYCLELOGIC2 block %s", r)
+		}
+	}
+}
+
+// handleMinimapInput's trailer for a click five tiles east and three north of
+// a player at fine scene position (6464, 6720), on a route that ends on the
+// tile and on one that ends beside it.
+func TestMinimapTrailer(t *testing.T) {
+	got := hex.EncodeToString(minimapTrailer(5, 3, 6464, 6720, false))
+	if want := "16f2" + "0000" + "39" + "00" + "00" + "59" + "1940" + "1a40" + "00" + "3f"; got != want {
+		t.Errorf("trailer %s, want %s", got, want)
+	}
+	if got := minimapTrailer(-2, -1, 64, 64, true); len(got) != 14 || got[0] != 0xfa || got[1] != 2 || got[12] != 1 {
+		t.Errorf("trailer % x", got)
 	}
 }
