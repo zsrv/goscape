@@ -58825,3 +58825,3450 @@ return;
 56:9: ERROR: 'varp<any>' is not allowed to be declared as a type.
 68:1: WARNING: Value is discarded.
 75:9: WARNING: Value is discarded.
+### r-star-st-00
+[proc,t](int $i)
+foo*(1,)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:12: SYNTAX_ERROR: mismatched input ';' expecting ')' []
+### r-star-calc-00
+[proc,t](int $i)
+def_int $x = calc(foo*(1,)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:26: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:31: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-arg-00
+[proc,t](int $i)
+mes(tostring(foo*(1,)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:21: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:26: SYNTAX_ERROR: missing '(' at ')' []
+2:27: SYNTAX_ERROR: mismatched input ';' expecting ')' []
+### r-star-if-00
+[proc,t](int $i)
+if (foo*(1,)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+### r-star-st-01
+[proc,t](int $i)
+foo*(1, 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-calc-01
+[proc,t](int $i)
+def_int $x = calc(foo*(1, 2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:29: SYNTAX_ERROR: missing '(' at ')' []
+2:30: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-arg-01
+[proc,t](int $i)
+mes(tostring(foo*(1, 2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: missing '(' at ')' []
+2:26: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-if-01
+[proc,t](int $i)
+if (foo*(1, 2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '=' expecting '(' []
+### r-star-st-02
+[proc,t](int $i)
+foo*();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-calc-02
+[proc,t](int $i)
+def_int $x = calc(foo*());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:25: SYNTAX_ERROR: missing '(' at ')' []
+2:26: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-arg-02
+[proc,t](int $i)
+mes(tostring(foo*()));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: missing '(' at ')' []
+2:22: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-if-02
+[proc,t](int $i)
+if (foo*() = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '=' expecting '(' []
+### r-star-st-03
+[proc,t](int $i)
+foo*(1 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:8: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+2:10: SYNTAX_ERROR: missing ';' at '(' []
+### r-star-calc-03
+[proc,t](int $i)
+def_int $x = calc(foo*(1 2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:26: SYNTAX_ERROR: no viable alternative at input '(1 2' []
+2:26: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+2:28: SYNTAX_ERROR: missing ';' at '(' []
+2:31: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-03
+[proc,t](int $i)
+mes(tostring(foo*(1 2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+2:23: SYNTAX_ERROR: missing ';' at '(' []
+2:26: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-03
+[proc,t](int $i)
+if (foo*(1 2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+2:14: SYNTAX_ERROR: missing ';' at '(' []
+2:18: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-04
+[proc,t](int $i)
+foo*(foo*(1))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-04
+[proc,t](int $i)
+def_int $x = calc(foo*(foo*(1))(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:32: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:35: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-04
+[proc,t](int $i)
+mes(tostring(foo*(foo*(1))(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:26: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:30: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-04
+[proc,t](int $i)
+if (foo*(foo*(1))(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:22: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:25: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-05
+[proc,t](int $i)
+foo*(foo*(1)(2))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+2:6: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-05
+[proc,t](int $i)
+def_int $x = calc(foo*(foo*(1)(2))(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+2:24: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-05
+[proc,t](int $i)
+mes(tostring(foo*(foo*(1)(2))(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-05
+[proc,t](int $i)
+if (foo*(foo*(1)(2))(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+2:10: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-06
+[proc,t](int $i)
+foo*((1))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-06
+[proc,t](int $i)
+def_int $x = calc(foo*((1))(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-06
+[proc,t](int $i)
+mes(tostring(foo*((1))(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-06
+[proc,t](int $i)
+if (foo*((1))(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-07
+[proc,t](int $i)
+foo*(1)(2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: missing ';' at '(' []
+### r-star-calc-07
+[proc,t](int $i)
+def_int $x = calc(foo*(1)(2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:29: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:32: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-07
+[proc,t](int $i)
+mes(tostring(foo*(1)(2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:26: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-07
+[proc,t](int $i)
+if (foo*(1)(2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: missing ')' at '(' []
+2:19: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-08
+[proc,t](int $i)
+foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-star-calc-08
+[proc,t](int $i)
+def_int $x = calc(foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### r-star-arg-08
+[proc,t](int $i)
+mes(tostring(foo*(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-08
+[proc,t](int $i)
+if (foo*(1) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-09
+[proc,t](int $i)
+foo*(1) + 2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-star-calc-09
+[proc,t](int $i)
+def_int $x = calc(foo*(1) + 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### r-star-arg-09
+[proc,t](int $i)
+mes(tostring(foo*(1) + 2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+2:25: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-09
+[proc,t](int $i)
+if (foo*(1) + 2 = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-10
+[proc,t](int $i)
+foo*(foo*(foo*(1)))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-10
+[proc,t](int $i)
+def_int $x = calc(foo*(foo*(foo*(1)))(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:38: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:41: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-10
+[proc,t](int $i)
+mes(tostring(foo*(foo*(foo*(1)))(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:27: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:31: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:36: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-10
+[proc,t](int $i)
+if (foo*(foo*(foo*(1)))(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:28: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:31: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-11
+[proc,t](int $i)
+foo*(calc(1 + 2))(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-11
+[proc,t](int $i)
+def_int $x = calc(foo*(calc(1 + 2))(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-11
+[proc,t](int $i)
+mes(tostring(foo*(calc(1 + 2))(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-11
+[proc,t](int $i)
+if (foo*(calc(1 + 2))(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-12
+[proc,t](int $i)
+foo*(1,;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-star-calc-12
+[proc,t](int $i)
+def_int $x = calc(foo*(1,);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:26: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:27: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-arg-12
+[proc,t](int $i)
+mes(tostring(foo*(1,));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:21: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:22: SYNTAX_ERROR: missing '(' at ')' []
+2:23: SYNTAX_ERROR: mismatched input ';' expecting ')' []
+### r-star-if-12
+[proc,t](int $i)
+if (foo*(1, = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: extraneous input '=' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:18: SYNTAX_ERROR: mismatched input '{' expecting '(' []
+### r-star-st-13
+[proc,t](int $i)
+foo*(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:6: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-star-calc-13
+[proc,t](int $i)
+def_int $x = calc(foo*();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:25: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-arg-13
+[proc,t](int $i)
+mes(tostring(foo*());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: missing '(' at ')' []
+2:21: SYNTAX_ERROR: mismatched input ';' expecting ')' []
+### r-star-if-13
+[proc,t](int $i)
+if (foo*( = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: extraneous input '=' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:16: SYNTAX_ERROR: missing ';' at '{' []
+### r-star-st-14
+[proc,t](int $i)
+foo*;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: extraneous input '*' expecting ';' []
+### r-star-calc-14
+[proc,t](int $i)
+def_int $x = calc(foo*);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:23: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-star-arg-14
+[proc,t](int $i)
+mes(tostring(foo*));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+### r-star-if-14
+[proc,t](int $i)
+if (foo* = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-15
+[proc,t](int $i)
+foo*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:8: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-calc-15
+[proc,t](int $i)
+def_int $x = calc(foo*(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:27: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-15
+[proc,t](int $i)
+mes(tostring(foo*(1))));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-15
+[proc,t](int $i)
+if (foo*(1)) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-16
+[proc,t](int $i)
+foo*((1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-calc-16
+[proc,t](int $i)
+def_int $x = calc(foo*((1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:28: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-arg-16
+[proc,t](int $i)
+mes(tostring(foo*((1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:23: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-if-16
+[proc,t](int $i)
+if (foo*((1) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-17
+[proc,t](int $i)
+foo*(1)();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-17
+[proc,t](int $i)
+def_int $x = calc(foo*(1)());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-17
+[proc,t](int $i)
+mes(tostring(foo*(1)()));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-17
+[proc,t](int $i)
+if (foo*(1)() = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-18
+[proc,t](int $i)
+foo*()();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-18
+[proc,t](int $i)
+def_int $x = calc(foo*()());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-18
+[proc,t](int $i)
+mes(tostring(foo*()()));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-18
+[proc,t](int $i)
+if (foo*()() = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-19
+[proc,t](int $i)
+foo*(~foo(1))(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-19
+[proc,t](int $i)
+def_int $x = calc(foo*(~foo(1))(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-19
+[proc,t](int $i)
+mes(tostring(foo*(~foo(1))(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-19
+[proc,t](int $i)
+if (foo*(~foo(1))(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-20
+[proc,t](int $i)
+foo*("a")(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-20
+[proc,t](int $i)
+def_int $x = calc(foo*("a")(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-20
+[proc,t](int $i)
+mes(tostring(foo*("a")(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-20
+[proc,t](int $i)
+if (foo*("a")(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-21
+[proc,t](int $i)
+foo*(1 + 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:8: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+2:11: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-21
+[proc,t](int $i)
+def_int $x = calc(foo*(1 + 2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:30: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:33: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-21
+[proc,t](int $i)
+mes(tostring(foo*(1 + 2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+2:24: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:28: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-21
+[proc,t](int $i)
+if (foo*(1 + 2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-22
+[proc,t](int $i)
+foo*(1 * 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-22
+[proc,t](int $i)
+def_int $x = calc(foo*(1 * 2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:30: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:33: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-22
+[proc,t](int $i)
+mes(tostring(foo*(1 * 2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:24: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:28: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-22
+[proc,t](int $i)
+if (foo*(1 * 2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-23
+[proc,t](int $i)
+foo * (1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-23
+[proc,t](int $i)
+def_int $x = calc(foo * (1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-23
+[proc,t](int $i)
+mes(tostring(foo * (1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-23
+[proc,t](int $i)
+if (foo * (1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-24
+[proc,t](int $i)
+foo*(1) (2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-24
+[proc,t](int $i)
+def_int $x = calc(foo*(1) (2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-24
+[proc,t](int $i)
+mes(tostring(foo*(1) (2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-24
+[proc,t](int $i)
+if (foo*(1) (2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-25
+[proc,t](int $i)
+$i*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$i*' []
+### r-star-calc-25
+[proc,t](int $i)
+def_int $x = calc($i*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:25: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:28: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-25
+[proc,t](int $i)
+mes(tostring($i*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:20: SYNTAX_ERROR: missing ';' at '(' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-25
+[proc,t](int $i)
+if ($i*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: missing ';' at '(' []
+2:15: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-26
+[proc,t](int $i)
+~foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: missing ';' at '(' []
+### r-star-calc-26
+[proc,t](int $i)
+def_int $x = calc(~foo*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:27: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:30: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-26
+[proc,t](int $i)
+mes(tostring(~foo*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: missing ';' at '(' []
+2:25: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-26
+[proc,t](int $i)
+if (~foo*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: missing ';' at '(' []
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-27
+[proc,t](int $i)
+5*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:6: SYNTAX_ERROR: missing ';' at '(' []
+### r-star-calc-27
+[proc,t](int $i)
+def_int $x = calc(5*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:27: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-27
+[proc,t](int $i)
+mes(tostring(5*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:19: SYNTAX_ERROR: missing ';' at '(' []
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-27
+[proc,t](int $i)
+if (5*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:10: SYNTAX_ERROR: missing ';' at '(' []
+2:14: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-28
+[proc,t](int $i)
+true*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'true' cannot be resolved to a command.
+### r-star-calc-28
+[proc,t](int $i)
+def_int $x = calc(true*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'true' cannot be resolved to a command.
+### r-star-arg-28
+[proc,t](int $i)
+mes(tostring(true*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'true' cannot be resolved to a command.
+### r-star-if-28
+[proc,t](int $i)
+if (true*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'true' cannot be resolved to a command.
+### r-star-st-29
+[proc,t](int $i)
+null*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-star-calc-29
+[proc,t](int $i)
+def_int $x = calc(null*(1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:-1 | 0:1 | 4602:0 | 34:1 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-star-arg-29
+[proc,t](int $i)
+mes(tostring(null*(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: SYNTAX_ERROR: missing '(' at ')' []
+2:24: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-if-29
+[proc,t](int $i)
+if (null*(1) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-30
+[proc,t](int $i)
+foo*(1)*(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-star-calc-30
+[proc,t](int $i)
+def_int $x = calc(foo*(1)*(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: ERROR: Operator '*' cannot be applied to 'proc', 'int'.
+### r-star-arg-30
+[proc,t](int $i)
+mes(tostring(foo*(1)*(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:25: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-30
+[proc,t](int $i)
+if (foo*(1)*(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-31
+[proc,t](int $i)
+foo*(1)(2)*(3)(4);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:15: SYNTAX_ERROR: missing ';' at '(' []
+### r-star-calc-31
+[proc,t](int $i)
+def_int $x = calc(foo*(1)(2)*(3)(4));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:33: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:36: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-31
+[proc,t](int $i)
+mes(tostring(foo*(1)(2)*(3)(4)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:28: SYNTAX_ERROR: missing ';' at '(' []
+2:31: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-31
+[proc,t](int $i)
+if (foo*(1)(2)*(3)(4) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:19: SYNTAX_ERROR: missing ';' at '(' []
+2:23: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:26: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-32
+[proc,t](int $i)
+foo*(1, 2)(3, 4);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-32
+[proc,t](int $i)
+def_int $x = calc(foo*(1, 2)(3, 4));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-32
+[proc,t](int $i)
+mes(tostring(foo*(1, 2)(3, 4)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-32
+[proc,t](int $i)
+if (foo*(1, 2)(3, 4) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-st-33
+[proc,t](int $i)
+foo*(foo*(1), 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-33
+[proc,t](int $i)
+def_int $x = calc(foo*(foo*(1), 2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '(foo*(1),' []
+2:27: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:31: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+2:34: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:38: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-33
+[proc,t](int $i)
+mes(tostring(foo*(foo*(1), 2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:26: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+2:29: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:33: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-33
+[proc,t](int $i)
+if (foo*(foo*(1), 2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:25: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:28: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-34
+[proc,t](int $i)
+foo*(foo*(1) 2)(3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: missing ';' at '2' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-calc-34
+[proc,t](int $i)
+def_int $x = calc(foo*(foo*(1) 2)(3));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input '(foo*(1) 2' []
+2:27: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:32: SYNTAX_ERROR: missing ';' at '2' []
+2:33: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:37: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-34
+[proc,t](int $i)
+mes(tostring(foo*(foo*(1) 2)(3)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:27: SYNTAX_ERROR: missing ';' at '2' []
+2:28: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:32: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-34
+[proc,t](int $i)
+if (foo*(foo*(1) 2)(3) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:18: SYNTAX_ERROR: missing ';' at '2' []
+2:19: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+2:24: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:27: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-35
+[proc,t](int $i)
+(foo)*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: extraneous input '*' expecting {<EOF>, '['} []
+### r-star-calc-35
+[proc,t](int $i)
+def_int $x = calc((foo)*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:28: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+2:31: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-35
+[proc,t](int $i)
+mes(tostring((foo)*(1)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:23: SYNTAX_ERROR: missing ';' at '(' []
+2:26: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-if-35
+[proc,t](int $i)
+if ((foo)*(1)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: missing ';' at '(' []
+2:18: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+2:21: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-star-st-36
+[proc,t](int $i)
+foo*(1)(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-star-calc-36
+[proc,t](int $i)
+def_int $x = calc(foo*(1)();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:28: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-arg-36
+[proc,t](int $i)
+mes(tostring(foo*(1)());
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-if-36
+[proc,t](int $i)
+if (foo*(1)( = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '=' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:19: SYNTAX_ERROR: missing ')' at '{' []
+### r-star-st-37
+[proc,t](int $i)
+foo*(1)(2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-calc-37
+[proc,t](int $i)
+def_int $x = calc(foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:29: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-arg-37
+[proc,t](int $i)
+mes(tostring(foo*(1)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:25: SYNTAX_ERROR: missing ')' at ';' []
+### r-star-if-37
+[proc,t](int $i)
+if (foo*(1)(2 = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: missing ')' at '=' []
+### r-star-st-38
+[proc,t](int $i)
+foo*[1](2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:6: SYNTAX_ERROR: mismatched input '1' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-star-calc-38
+[proc,t](int $i)
+def_int $x = calc(foo*[1](2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:23: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+2:25: SYNTAX_ERROR: mismatched input ']' expecting ')' []
+2:29: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-star-arg-38
+[proc,t](int $i)
+mes(tostring(foo*[1](2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:19: SYNTAX_ERROR: mismatched input '1' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-star-if-38
+[proc,t](int $i)
+if (foo*[1](2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:10: SYNTAX_ERROR: mismatched input '1' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-star-st-39
+[proc,t](int $i)
+foo*(%tradestatus)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo' cannot be resolved to a command.
+### r-star-calc-39
+[proc,t](int $i)
+def_int $x = calc(foo*(%tradestatus)(2));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: ERROR: 'foo' cannot be resolved to a command.
+### r-star-arg-39
+[proc,t](int $i)
+mes(tostring(foo*(%tradestatus)(2)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: 'foo' cannot be resolved to a command.
+### r-star-if-39
+[proc,t](int $i)
+if (foo*(%tradestatus)(2) = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: 'foo' cannot be resolved to a command.
+### r-star-queue-00
+[proc,t]
+queue*(q, 1)(2);
+
+[queue,q](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 0:1 | 0:2 | 3:"i" | 2097:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star-queue-01
+[proc,t]
+queue*(q, 1);
+
+[queue,q](int $a)
+=== reject
+2:13: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-star-queue-02
+[proc,t]
+queue*(q, 1)();
+
+[queue,q]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 0:1 | 3:"" | 2097:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-star-queue-03
+[proc,t]
+.weakqueue*(q, calc(1 * (2)))(calc(3 * (4)));
+
+[queue,q](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 0:1 | 0:2 | 4602:0 | 0:3 | 0:4 | 4602:0 | 3:"i" | 2136:1 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-syn-00
+[proc,t](int $i)
+$i,, $i = 159, 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: extraneous input ',' expecting {'.%', '%', '$'} []
+### r-syn-01
+[proc,t](int $i)
+$i, $= i foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$=' []
+2:10: SYNTAX_ERROR: missing ';' at 'foo' []
+### r-syn-02
+[proc,t](int $i)
+switch_npc () {
+    case default :
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: missing ';' at '{' []
+3:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:18: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-syn-03
+[proc,t](int $i)
+def_dbrow ;$i = null;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'def_dbrow' could not be resolved to a symbol.
+### r-syn-04
+[proc,t](int $i)
+%tradestatus = 13;@
+
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+5:1: SYNTAX_ERROR: extraneous input '[' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+5:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+5:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+5:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+5:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+6:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-syn-05
+[proc,t](int $i)
+foo(1)
+
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+5:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-06
+[proc,t](int $i)
+if ($i = 1) {
+    return;
+
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+6:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-07
+[proc,t](int $i)
+$i = uid"
+mes("a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '
+2:9: SYNTAX_ERROR: missing ';' at '"' []
+3:6: SYNTAX_ERROR: missing ';' at 'a' []
+3:7: SYNTAX_ERROR: missing ';' at '"' []
+3:10: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+### r-syn-08
+[proc,t](int $i)
+mes("You open the cage")"
+mes("The x");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:26: SYNTAX_ERROR: token recognition error at: '
+2:25: SYNTAX_ERROR: missing ';' at '"' []
+3:6: SYNTAX_ERROR: missing ';' at 'The' []
+3:10: SYNTAX_ERROR: missing ';' at 'x' []
+3:11: SYNTAX_ERROR: missing ';' at '"' []
+3:14: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+### r-syn-09
+[proc,t](int $i)
+mes("abc
+mes("a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '
+3:6: SYNTAX_ERROR: mismatched input 'a' expecting ')' []
+3:7: SYNTAX_ERROR: missing ';' at '"' []
+3:10: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+### r-syn-11
+[proc,t](int $i)
+$i = ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-12
+[proc,t](int $i)
+$i = 1
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-13
+[proc,t](int $i)
+$i = 1 2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: extraneous input '2' expecting ';' []
+### r-syn-14
+[proc,t](int $i)
+$i = (1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: missing ')' at ';' []
+### r-syn-15
+[proc,t](int $i)
+$i = 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-syn-16
+[proc,t](int $i)
+if ($i) return;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: ERROR: Conditions are only allowed to be binary expressions.
+### r-syn-17
+[proc,t](int $i)
+if $i = 1 { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: missing '(' at '$' []
+2:11: SYNTAX_ERROR: missing ')' at '{' []
+### r-syn-18
+[proc,t](int $i)
+while () { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-19
+[proc,t](int $i)
+return(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-20
+[proc,t](int $i)
+return 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: extraneous input '1' expecting {'(', ';'} []
+### r-syn-21
+[proc,t](int $i)
+def_int = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int =' []
+### r-syn-22
+[proc,t](int $i)
+def_int $ = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input 'def_int $ =' []
+### r-syn-23
+[proc,t](int $i)
+def_int $x 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x 1' []
+2:12: SYNTAX_ERROR: extraneous input '1' expecting ';' []
+### r-syn-24
+[proc,t](int $i)
+def_int $x(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-25
+[proc,t](int $i)
+$i() = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$i()' []
+2:6: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-syn-26
+[proc,t](int $i)
+$i(1 = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$i(1 =' []
+2:6: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+### r-syn-27
+[proc,t](int $i)
+foo(1,);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-28
+[proc,t](int $i)
+foo(,1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ',' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-29
+[proc,t](int $i)
+foo(1 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: extraneous input '1' expecting ')' []
+### r-syn-30
+[proc,t](int $i)
+~foo(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-31
+[proc,t](int $i)
+@foo(1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: missing ')' at ';' []
+### r-syn-32
+[proc,t](int $i)
+calc(1 +);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-33
+[proc,t](int $i)
+$i = calc(1 + + 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '+' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-34
+[proc,t](int $i)
+$i = calc();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-35
+[proc,t](int $i)
+$i = calc(1 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: extraneous input '2' expecting ')' []
+### r-syn-36
+[proc,t](int $i)
+case 1 : return;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input 'case' expecting {<EOF>, '['} []
+### r-syn-37
+[proc,t](int $i)
+else { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input 'else' expecting {<EOF>, '['} []
+### r-syn-38
+[proc,t](int $i)
+{ 
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+6:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-39
+[proc,t](int $i)
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### r-syn-40
+[proc,t](int $i)
+switch_int ($i) { case : }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:24: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-41
+[proc,t](int $i)
+switch_int ($i) { case 1 return; }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:26: SYNTAX_ERROR: missing ':' at 'return' []
+### r-syn-42
+[proc,t](int $i)
+switch_int ($i) { default : }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: mismatched input 'default' expecting {'}', 'case'} []
+2:27: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-syn-43
+[proc,t](int $i)
+switch_int ($i) case 1 : ;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) case' []
+2:17: SYNTAX_ERROR: mismatched input 'case' expecting ';' []
+2:24: SYNTAX_ERROR: extraneous input ':' expecting ';' []
+### r-syn-44
+[proc,t](int $i)
+switch_int $i { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int $' []
+2:15: SYNTAX_ERROR: missing ';' at '{' []
+### r-syn-45
+[proc,t](int $i)
+mes("a<");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '
+3:1: SYNTAX_ERROR: token recognition error at: '
+4:24: SYNTAX_ERROR: token recognition error at: '
+5:12: SYNTAX_ERROR: token recognition error at: '
+6:1: SYNTAX_ERROR: no viable alternative at input '");[proc,foo](int $x)(int)return($x);' []
+### r-syn-46
+[proc,t](int $i)
+mes("a<$i");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '"' expecting STRING_EXPR_END []
+2:13: SYNTAX_ERROR: token recognition error at: '
+3:1: SYNTAX_ERROR: token recognition error at: '
+4:24: SYNTAX_ERROR: token recognition error at: '
+5:12: SYNTAX_ERROR: token recognition error at: '
+### r-syn-47
+[proc,t](int $i)
+mes("a<$i
+");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:1: SYNTAX_ERROR: mismatched input '"' expecting STRING_EXPR_END []
+3:4: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: token recognition error at: '
+5:24: SYNTAX_ERROR: token recognition error at: '
+6:12: SYNTAX_ERROR: token recognition error at: '
+### r-syn-48
+[proc,t](int $i)
+mes("<col=");
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"<col=" | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-49
+[proc,t](int $i)
+mes("a\");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '
+3:1: SYNTAX_ERROR: token recognition error at: '
+4:24: SYNTAX_ERROR: token recognition error at: '
+5:12: SYNTAX_ERROR: token recognition error at: '
+6:1: SYNTAX_ERROR: no viable alternative at input '"a\");[proc,foo](int $x)(int)return($x);' []
+### r-syn-50
+[proc,t](int $i)
+mes('ab');
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: ''ab' []
+2:8: SYNTAX_ERROR: token recognition error at: '');' []
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ')' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-syn-51
+[proc,t](int $i)
+mes('');
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '''' []
+### r-syn-52
+[proc,t](int $i)
+$i = 1 = 2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-syn-53
+[proc,t](int $i)
+$i, = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '=' expecting {'.%', '%', '$'} []
+### r-syn-54
+[proc,t](int $i)
+, $i = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input ',' expecting {<EOF>, '['} []
+### r-syn-55
+[proc,t](int $i)
+%tradestatus, = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '=' expecting {'.%', '%', '$'} []
+### r-syn-56
+[proc,t](int $i)
+$i $i = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$i $' []
+2:4: SYNTAX_ERROR: missing ';' at '$' []
+### r-syn-57
+[proc,t](int $i)
+if ($i = 1) { } else
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-syn-58
+[proc,t](int $i)
+if ($i = 1) else { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: extraneous input 'else' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-59
+[proc,t](int $i)
+if (($i = 1) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: missing ')' at '{' []
+### r-syn-60
+[proc,t](int $i)
+if ($i = 1)) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: extraneous input ')' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-61
+[proc,t](int $i)
+if ($i = ) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-62
+[proc,t](int $i)
+if ($i < > 1) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-63
+[proc,t](int $i)
+if ($i = 1 &) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:13: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-64
+[proc,t](int $i)
+if (& $i = 1) { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: extraneous input '&' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-65
+[proc,t](int $i)
+while ($i < 5 { }
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: missing ')' at '{' []
+### r-syn-66
+[proc,t](int $i)
+[proc,
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting {']', '*'} []
+### r-syn-67
+[proc,t](int $i)
+[proc,u
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: mismatched input '[' expecting {']', '*'} []
+### r-syn-68
+[proc,t](int $i)
+[proc,u](
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: no viable alternative at input '(\n\n[' []
+### r-syn-69
+[proc,t](int $i)
+[,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: extraneous input ',' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+2:4: SYNTAX_ERROR: mismatched input ']' expecting ',' []
+### r-syn-70
+[proc,t](int $i)
+[proc u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: missing ',' at 'u' []
+### r-syn-71
+[proc,t](int $i)
+[proc,u]]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: extraneous input ']' expecting {<EOF>, '['} []
+### r-syn-72
+[proc,t](int $i)
+[[proc,u]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: extraneous input '[' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-syn-73
+[proc,t](int $i)
+[proc,u](int)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-74
+[proc,t](int $i)
+[proc,u](int $a,)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: mismatched input ')' expecting {TYPE_ARRAY, IDENTIFIER} []
+### r-syn-75
+[proc,t](int $i)
+[proc,u](int $a)(int,)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:22: SYNTAX_ERROR: missing IDENTIFIER at ')' []
+### r-syn-76
+[proc,t](int $i)
+[proc,u](int $a int $b)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:17: SYNTAX_ERROR: missing ')' at 'int' []
+2:21: SYNTAX_ERROR: missing ';' at '$' []
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-syn-77
+[proc,t](int $i)
+[proc,u*]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: ERROR: Using a '*' is only allowed for commands.
+### r-syn-78
+[proc,t](int $i)
+[proc,u*](int $a)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: ERROR: Using a '*' is only allowed for commands.
+### r-syn-79
+[proc,t](int $i)
+[proc,u v]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: ERROR: Trigger 'proc' does not allow spaces in subjects.
+### r-syn-80
+[proc,t](int $i)
+[proc,]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: missing {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} at ']' []
+### r-syn-81
+[proc,t](int $i)
+[proc]
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input ']' expecting ',' []
+### r-syn-82
+[proc,t](int $i)
+()
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-83
+[proc,t](int $i)
+();
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-84
+[proc,t](int $i)
+(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-85
+[proc,t](int $i)
+((1));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-86
+[proc,t](int $i)
+1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-87
+[proc,t](int $i)
+"a";
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 39:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-88
+[proc,t](int $i)
+"a"
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-89
+[proc,t](int $i)
+^myconst;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: Unable to infer type for '^myconst'.
+### r-syn-90
+[proc,t](int $i)
+%tradestatus;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept tree
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 1:258 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-91
+[proc,t](int $i)
+$i;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 33:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-92
+[proc,t](int $i)
+$i
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: no viable alternative at input '$i\n\n[' []
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-93
+[proc,t](int $i)
+~foo;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.
+### r-syn-94
+[proc,t](int $i)
+~foo
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-95
+[proc,t](int $i)
+@foo
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-96
+[proc,t](int $i)
+~;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: missing {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} at ';' []
+### r-syn-97
+[proc,t](int $i)
+@;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: missing {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} at ';' []
+### r-syn-98
+[proc,t](int $i)
+$;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: no viable alternative at input '$;' []
+### r-syn-99
+[proc,t](int $i)
+%;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: no viable alternative at input '%;' []
+### r-syn-100
+[proc,t](int $i)
+^;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:2: SYNTAX_ERROR: mismatched input ';' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-syn-101
+[proc,t](int $i)
+calc;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-syn-102
+[proc,t](int $i)
+calc(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-103
+[proc,t](int $i)
+if;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:3: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-syn-104
+[proc,t](int $i)
+while;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: SYNTAX_ERROR: mismatched input ';' expecting '(' []
+### r-syn-105
+[proc,t](int $i)
+return
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: mismatched input '[' expecting {'(', ';'} []
+### r-syn-106
+[proc,t](int $i)
+return(1)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-107
+[proc,t](int $i)
+default;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'default' could not be resolved to a symbol.
+### r-syn-108
+[proc,t](int $i)
+true;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-109
+[proc,t](int $i)
+null
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-syn-110
+[proc,t](int $i)
+0x;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '0x' could not be resolved to a symbol.
+### r-syn-111
+[proc,t](int $i)
+0x1F;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:31 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-112
+[proc,t](int $i)
+0b2;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '0b2' could not be resolved to a symbol.
+### r-syn-113
+[proc,t](int $i)
+1_2_3;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '1_2_3' could not be resolved to a symbol.
+### r-syn-114
+[proc,t](int $i)
+1_2_3_4_5;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:270598341 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-115
+[proc,t](int $i)
+1_2_3_4;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '1_2_3_4' could not be resolved to a symbol.
+### r-syn-116
+[proc,t](int $i)
+intarray;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'intarray' could not be resolved to a symbol.
+### r-syn-117
+[proc,t](int $i)
+def_int;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'def_int' could not be resolved to a symbol.
+### r-syn-118
+[proc,t](int $i)
+switch_int;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'switch_int' could not be resolved to a symbol.
+### r-syn-119
+[proc,t](int $i)
+switch_;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'switch_' could not be resolved to a symbol.
+### r-syn-120
+[proc,t](int $i)
+def_;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'def_' could not be resolved to a symbol.
+### r-syn-121
+[proc,t](int $i)
+.;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '.' could not be resolved to a symbol.
+### r-syn-122
+[proc,t](int $i)
+..;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '..' could not be resolved to a symbol.
+### r-syn-123
+[proc,t](int $i)
+.foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: '.foo' cannot be resolved to a command.
+### r-syn-124
+[proc,t](int $i)
+foo.bar;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: 'foo.bar' could not be resolved to a symbol.
+### r-syn-125
+[proc,t](int $i)
+:;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input ':' expecting {<EOF>, '['} []
+### r-syn-126
+[proc,t](int $i)
++;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '+' expecting {<EOF>, '['} []
+### r-syn-127
+[proc,t](int $i)
+-;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '-' expecting {<EOF>, '['} []
+### r-syn-128
+[proc,t](int $i)
+- 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '-' expecting {<EOF>, '['} []
+### r-syn-129
+[proc,t](int $i)
+-1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:-1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-syn-130
+[proc,t](int $i)
+--1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '-' expecting {<EOF>, '['} []
+### r-syn-131
+[proc,t](int $i)
+*;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '*' expecting {<EOF>, '['} []
+### r-syn-132
+[proc,t](int $i)
+/;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-syn-133
+[proc,t](int $i)
+<;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '<' expecting {<EOF>, '['} []
+### r-syn-134
+[proc,t](int $i)
+>;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '>' expecting {<EOF>, '['} []
+### r-syn-135
+[proc,t](int $i)
+<=;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '<=' expecting {<EOF>, '['} []
+### r-syn-136
+[proc,t](int $i)
+>=;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '>=' expecting {<EOF>, '['} []
+### r-syn-137
+[proc,t](int $i)
+=;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['} []
+### r-syn-138
+[proc,t](int $i)
+!;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '!' expecting {<EOF>, '['} []
+### r-syn-139
+[proc,t](int $i)
+&;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '&' expecting {<EOF>, '['} []
+### r-syn-140
+[proc,t](int $i)
+|;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '|' expecting {<EOF>, '['} []
+### r-syn-141
+[proc,t](int $i)
+?;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '?' []
+### r-syn-142
+[proc,t](int $i)
+`;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '`' []
+### r-syn-143
+[proc,t](int $i)
+\;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '\' []
+### r-syn-eof-00
+[proc,t]
+foo(1)
+
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-syn-eof-01
+[proc,t]
+foo(1)
+
+
+
+=== reject
+6:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-syn-eof-02
+[proc,t]
+foo(1)
+   
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-syn-eof-03
+[proc,t]
+foo(1)
+// a comment
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-syn-eof-04
+[proc,t]
+foo(1)
+/* a
+   comment */
+=== reject
+5:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-syn-eof-05
+[proc,t]
+if ($i = 1) {
+
+
+=== reject
+5:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-eof-06
+[proc,t]
+mes("a
+
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '
+3:1: SYNTAX_ERROR: token recognition error at: '
+4:1: SYNTAX_ERROR: no viable alternative at input '"a' []
+### r-syn-eof-07
+[proc,t]
+mes("a<
+
+=== reject
+4:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-syn-eof-08
+[proc,t]
+/* open
+
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-syn-eof-09
+
+
+=== accept
+### r-syn-eof-10
+// only a comment
+=== accept
+### r-syn-eof-11
+mes("a");
+=== reject
+1:1: SYNTAX_ERROR: mismatched input 'mes' expecting {<EOF>, '['} []
+### h1-00064
+[proc,proc_1](player_uid $p2)(int, int)
+return(166, 4294967295);
+
+[walktrigger,walktrigger_3]
+if (22 >= 0b110000 | b12_full = p12_full | enum(int, int, fishing_movement_fisher_realm_enum, 193) = 33) {
+    if (player_kit_hair_woman:com_108 ! d*uel_select_type:inv) {
+        mes(%duel2);
+        def_seq $v4 = split_getanim(133);
+    } else {
+        def_int $v5 = struct_param(diamond_ring, strengthbonus);
+        return;
+    }
+    %desertrescue_map_mechanisms = db_getfield(bronze_platelegs, consume_messages_table:message_delay, enum(obj, int, fishing_movement_fishing_platform_enum, cert_adamant_halberd));
+} else {
+    def_namedobj $v6 = (oily_fishing_rod);
+}
+%yommi_spot1 = null;
+def_int $a7(inv_itemspace2(struct_param(fishing_struct_sardine, invcolumn2), cert_unfinished_worm_batta, %prayer4, %eadgar_pete_dialog_2));
+
+[label,label_8](string $p9)
+def_fontmetrics $v10 = p12_full;
+$p9 = enum(string, string, alphabet, $p9);
+// TODO: <not a tag> "quote
+def_int $v11 = %yanille_ledge_used;
+if (calc(($v11)) ! $v11 & 15 ! coordx(3_67_48_53_18)) {
+    return;
+    $v11 = 159;
+} else if (date_minutes() <= $v11) {
+    $v10 = $v10;
+    if ((trail_medium_enum = levelup_unlocks_prayer)) {
+        $v10 = p11_full;
+        def_boolean $v12 = .npc_findcat(1_44_106_40_2, memberfish, 5, $v11);
+        def_int $a13(-566);
+    } else if (($v11 > 64)) {
+        $p9 = %duel31;
+        ~proc_1(null);
+        ;
+    }
+    if ((%macro_gas_counter = %smithbars)) {
+        %com_attacksound;
+        $v10 = (p12_full);
+        %gnome_crunchies_bits1 = enum(string, int, macro_event_zombie_levels, "the");
+    }
+} else {
+    if (smithing:com_110 = player_kit_hair_man:com_141 | weapon_blunt ! rc_ruins | null ! oploc5) {
+        def_npc_uid $v14 = npc_uid();
+        lineofwalk(2_85_119_24_26, 2_88_93_14_25);
+    } else if (null ! null & ^mynull ! ignore) {
+        def_int $v15 = 12;
+    } else {
+        def_struct $v16 = unfired_bowl;
+        .npc_anim(^darkblue_rgb, 2147483648);
+    }
+    ~proc_1(uid());
+}
+$v11 = $v11;
+def_coord $a17($v11);
+=== reject
+6:42: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+6:62: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+9:7: SYNTAX_ERROR: extraneous input 'else' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+14:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### h1-00191
+[if_button,player_kit_tailor_torso_man:rose]
+%if3 = 13;@
+
+=== reject
+4:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### m1-00739
+[softtimer,softtimer_1]
+if (db_getfield(dwarven_stout_consume_messages, locked_door:mirror, 12) & 91 > -280 | 0b11011 > 135) {
+    {
+        def_player_uid $v2 = null;
+        def_int $a3(calc((^druidspirit_casted_sickle_bloom)));
+    }
+    while ((string_indexof_char("Hello,@red@100% ", ' ') >= calc(148 & 182))) {
+        inv_dropall(topshop, 2_67_14_25_62, 146);
+        inv_del(skill_guide_firemaking, cert_pot_flour, 28);
+        def_stat $v4;
+    }
+} else {
+    ;
+    def_npc $a5(%troll_quest);
+}
+if (null = null) {
+    if (true) {
+        def_npc $a6(db_find_with_count(fletching_table:product, cert_viking_helmet_magic));
+        def_interface $v7 = combat_heavysword:com_45;
+        def_coord $a8(gettimer(nosuch_timer));
+    } else {
+        %hemenster_comp_stage = (175);
+        def_interface $v9 = trail_map06:com_15;
+        def_struct $v10;
+    }
+}
+if (loc_param(telegrab_disabled)) {
+    def_component $v11;
+} else if (testbit(db_getfieldcount(magic_spell_earth_bolt, levelup:body), 123) ! -145) {
+    obj_findallzone(1_59_20_40_16);
+    while (tyras_guard ! lc_category(marblearch)) {
+        def_npc_uid $v12;
+        def_dbrow ;$v13 = null;
+        $v13, $v12 = $v13, null;
+    }
+} else {
+    if (%multiway | hopper_nonfull = oc_category(trail_slidingpuzzleb16)) {
+        def_npc_uid $v14 = null;
+    } else if (oc_cert(trail_clue_medium_anagram008_challenge) ! cert_blessedsnake) {
+        return;
+        %npc_attacking_uid;
+        "#1<str><br>";
+    } else {
+        %gnome_batta_bits1 = calc(null);
+        def_category $v15 = macro_event_zombie;
+    }
+}
+
+[proc,proc_16](enum $p17, int $p18)(string)
+def_struct $v19 = unf_irit_potion;
+if (false & ($p18) <= calc(11)) {
+    .inv_clear(db_getfield(musicregion_39_156, skill_guides:inv, $p18));
+    $p18 = calc((0b1001 + 3));
+} else {
+    mes("x <"#1ok. the a/b">é ");
+    .weakqueue*(nosuch_queue, afk_event)();
+    while (npc_uid() = null) {
+        def_dbtable $v20 = sheep_table;
+    }
+}
+if (.npc_getmode() ! enum(string, npc_mode, potion_2attack, lowercase("coins It's have<gt>"))) {
+    def_category $v21 = .loc_category;
+    switch_char ('Z') {
+        case default :
+            obj_takeitem(herbloreshop2);
+            .npc_walk(2_51_39_60_32);
+        case default :
+            def_int $v22 = %saramage;
+        case default :
+            def_enum $v23 = fishing_movement_rimmington_enum;
+            def_npc_mode $v24 = .npc_getmode;
+    }
+}
+return(%duel35);
+
+[proc,proc_25](jingle $p26)(category, npc_uid)
+while (imp_hit ! telegrab_all | calc(64 & 139) >= max(58, null)) {
+    if (%upass < %musicstart) {
+        def_category $v27 = .loc_category();
+    }
+    %prayer9 = %deephorror;
+}
+return(lc_category(death_tentwall), .npc_uid);
+
+[ai_apnpc5,lathastrainingogre]
+if (145 >= addpercent(string_indexof_string("the<br", "x ok.the "), ^fluffs_complete)) {
+    if ((barbarian) ! unicorn) {
+        .if_settab(friends:com_126, 007);
+        def_boolean $v28 = enum(string, boolean, fishing_movement_entrana2_enum, "aa/b the a/b ");
+        $v28 = false;
+    } else {
+        def_component $v29 = stats:cooking;
+        def_interface $v30 = inter_179:com_3;
+        def_midi $v31 = temple;
+    }
+}
+if ((^black_rgb) ! man_jaw_split) {
+    def_spotanim $v32 = firewave_travel;
+    switch_component (levelup_mining:continue) {
+        case default :
+            def_locshape $v33 = wall_l;
+            def_fontmetrics $v34 = b12_full;
+        case ^mynull, music:wonderous, music:overture :
+            .readyanim(trail_sextant_arm27);
+    }
+} else if (enum(stat, synth, potion_mortserumperm, smithing) ! undead_appear) {
+    def_int $a35(calc(62 / 4294967295));
+} else {
+    def_coord $a36(19);
+}
+switch_npc (chadwell) {
+    case default :
+        .readyanim(temple_build8);
+        def_coord $v37 = .npc_destination();
+}
+return;
+if ((148 = modulo(2147483648, 192))) {
+    if (^sigmund_spoke_thora < enum(int, int, pyre_log_level, enum_getoutputcount(displaymessage_enum))) {
+        def_string $a38(calc(14 % 77));
+    }
+    gosub(proc_25);
+    def_int $a39(.npc_attackrange);
+} else {
+    if (date_minutes >= date_runeday) {
+        return;
+        def_coord $a40(enum(int, int, fishing_movement_slimey_eel_west_enum, 42));
+        def_string $v41 = "<"a/b 100%é">You<"You@red@é100% ">";
+    } else {
+        def_int $v42 = 147;
+        def_int $v43 = $v42;
+    }
+    while (npc_type() = npc_type) {
+        def_int $a44(gettimespent(72));
+    }
+    if (2147483647 < 0b100111 & null = null) {
+        def_spotanim $v45 = null;
+    } else {
+        ~proc_25(null);
+    }
+}
+return;
+=== reject
+86:52: SYNTAX_ERROR: mismatched input '"' expecting STRING_EXPR_END []
+86:58: SYNTAX_ERROR: missing ';' at 'ok.the' []
+86:65: SYNTAX_ERROR: missing ';' at '"' []
+86:89: SYNTAX_ERROR: token recognition error at: '
+87:33: SYNTAX_ERROR: token recognition error at: '
+88:42: SYNTAX_ERROR: token recognition error at: '
+89:83: SYNTAX_ERROR: missing ';' at 'aa' []
+89:85: SYNTAX_ERROR: mismatched input '/' expecting ';' []
+89:88: SYNTAX_ERROR: missing ';' at 'the' []
+89:92: SYNTAX_ERROR: missing ';' at 'a' []
+89:93: SYNTAX_ERROR: mismatched input '/' expecting ';' []
+89:96: SYNTAX_ERROR: missing ';' at '"' []
+89:99: SYNTAX_ERROR: token recognition error at: '
+90:22: SYNTAX_ERROR: token recognition error at: '
+91:13: SYNTAX_ERROR: token recognition error at: '
+92:44: SYNTAX_ERROR: token recognition error at: '
+93:46: SYNTAX_ERROR: token recognition error at: '
+94:32: SYNTAX_ERROR: token recognition error at: '
+95:6: SYNTAX_ERROR: token recognition error at: '
+96:2: SYNTAX_ERROR: token recognition error at: '
+97:36: SYNTAX_ERROR: token recognition error at: '
+98:41: SYNTAX_ERROR: token recognition error at: '
+99:49: SYNTAX_ERROR: token recognition error at: '
+100:23: SYNTAX_ERROR: token recognition error at: '
+101:40: SYNTAX_ERROR: token recognition error at: '
+102:45: SYNTAX_ERROR: token recognition error at: '
+103:56: SYNTAX_ERROR: token recognition error at: '
+104:45: SYNTAX_ERROR: token recognition error at: '
+105:6: SYNTAX_ERROR: token recognition error at: '
+106:80: SYNTAX_ERROR: token recognition error at: '
+107:41: SYNTAX_ERROR: token recognition error at: '
+108:9: SYNTAX_ERROR: token recognition error at: '
+109:24: SYNTAX_ERROR: token recognition error at: '
+110:2: SYNTAX_ERROR: token recognition error at: '
+111:24: SYNTAX_ERROR: token recognition error at: '
+112:19: SYNTAX_ERROR: token recognition error at: '
+113:35: SYNTAX_ERROR: token recognition error at: '
+114:45: SYNTAX_ERROR: token recognition error at: '
+115:2: SYNTAX_ERROR: token recognition error at: '
+116:8: SYNTAX_ERROR: token recognition error at: '
+117:39: SYNTAX_ERROR: token recognition error at: '
+118:104: SYNTAX_ERROR: mismatched input ')' expecting STRING_EXPR_END []
+123:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### d1-00760
+[proc,inzone_coord_pair_table](dbrow $data, coord $coord)(boolean)
+def_coord $coord1;
+def_coord $coord2;
+def_int $i = 0;
+while($i < db_getfieldcount($data, coord_pair_table:coord_pair)) {
+    $coord1, $= coord2 db_getfield($data, coord_pair_table:coord_pair, $i);
+    if(inzone($coord1, $coord2, $coord) = true) {
+        return (true);
+    } else {
+        $i = add($i, 1);
+    }
+}
+return (false);
+
+[proc,in_duel_arena](coord $coord)(boolean)
+if (~inzone_coord_pair_table(duel_arena_fight_zones, $coord) = true | ~inzone_coord_pair_table(duel_arena_obstacle_fight_zones, $coord) = true) {
+    return(true);
+}
+return(false);
+
+[proc,in_duel_arena_challenge_area]()(boolean)
+if (~inzone_coord_pair_table(duel_arena_zones, coord) = true & ~in_duel_arena(coord) = false) {
+    return(true);
+}
+return(false);
+
+[queue,check_duel_arena_challenge_area]
+if( ~in_duel_arena_challenge_area = true) {
+    ~toggle_duel_challenge_on;
+} else {
+    ~toggle_duel_challenge_off;
+}
+
+[proc,toggle_duel_challenge_on]
+if_openoverlay(overlay_duel);
+set_player_op("Challenge", 1, ^false);
+set_player_op(null, 2, ^false);
+
+[proc,toggle_duel_challenge_off]
+if_openoverlay(null);
+set_player_op(null, 1, ^false);
+
+// Messages are taken from a variety of old sources and are always in the same order
+// https://imgur.com/ETH1z4L
+// https://youtu.be/1H3z0Qj7rKE?si=_CGn8vmULeJdKQ3B&t=102
+
+[zone,0_52_50_32_48] queue(check_duel_arena_challenge_area, 0, 0);
+
+=== reject
+6:15: SYNTAX_ERROR: no viable alternative at input '$=' []
+6:24: SYNTAX_ERROR: missing ';' at 'db_getfield' []
+### h1-00909
+[proc,proc_1]
+if ((terrorbird_death) = %com_attacksound) {
+    .stat_heal(smithing, enum(npc, int, asyn_shade_keys_high, viking_thorvald), %prayer1);
+    def_enum $v2 = fishing_movement_fisher_realm_enum;
+}
+while (73 > npc_range(1_32_59_2_33)) {
+    .obj_add(2_66_116_0_51, cert_dragon_bitter, 143, db_getfield(magic_spell_earth_strike, cooking_generic:experience, -419));
+    .inv_moveitem_cert((smithing_iron2), cheapringshop, cert_viking_helmet_range, 83);
+    if (macro_shade1 ! skeletonmage) {
+        .inv_movetoslot(smithing_mithril2, skill_guide_fletching_bolts, 163, 174);
+        .inv_dropitem_delayed(gnomeshop_rometti, 3_47_108_43_33, vial_water, 170, 30, ^fishingcompo_won_comp);
+    }
+}
+def_movespeed $v3 = null;
+
+[softtimer,softtimer_4]
+%eat_delay = db_getfield(musicregion_39_56, fletching_table:level, 86);
+if (inter_184:com_11 ! priestperil_gravemonument:com_91) {
+    .p_delay(%skill_anim);
+    def_synth $v5;
+} else {
+    def_struct $v6 = ruby_ring;
+}
+def_idkit $v7 = woman_legs_longskirt_narrow;
+return;
+
+[if_button5,book:com_13]()
+.if_setposition(boardgames_draughts:com_61, 0x74C, oc_weight(cert_tbwt_sliced_banana));
+if (db_getfield(enum(int, dbrow, worn_armour, 113), sheep_table:sheep_start_bit, calc((54))) >= %varp_191) {
+    def_int $v8 = 172;
+} else {
+    if (true ! false & sound_775 ! gnomeball_tackled_gnome | %prayer5 > calc(2147483647 / -482)) {
+        def_stat $v9 = agility;
+        def_int $v10 = 92;
+    }
+    if (db_getfield(magic_staff_earth, pickpocket:stun_damage, calc(0x54D0 - 110)) < string_indexof_string(substring("have have ", 35, 2147483647), "coins ]")) {
+        %duel34 = db_getfield(^mycmd, craft_leather_table:name, 101);
+    }
+}
+{
+    if (enum(string, string, phrin_shade_keys_high, "@red@ok. ") ! dump & string_indexof_char("@red@a", 'é') < calc(198 | 113)) {
+        def_inv $v11 = %shop;
+        ~proc_1();
+        ~proc_1();
+    } else {
+        def_inv $v12 = struct_param(sapphire_necklace, invcolumn3);
+        def_interface $v13 = boardgames_runelink:com_46;
+        def_npc $a14(-732);
+    }
+    switch_seq (%com_attackanim) {
+        case human_stake :
+        case human_crawling, human_emeraldcutting, s*hade_ready :
+            stat_drain(magic, 148, 53);
+            def_string $v15 = %duel13;
+        case default :
+            mes("<0_24_18_47_22>@red@");
+            def_int $a16(calc(51 | 0xFEA9));
+    }
+}
+%barbarian_course_progress = 19;
+if_setobject(duel_select_type:com_108, last_item, calc(38 & ^desertrescue_ana_on_mining_cart));
+=== reject
+52:53: SYNTAX_ERROR: mismatched input '*' expecting ':' []
+52:65: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+55:9: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+55:22: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+59:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### d1-00956
+[proc,macro_geni_spawn]
+spotanim_map(smokepuff, npc_coord, 124, 0);
+sound_synth(genie_appear, 1, 0);
+npc_say("Greetings <text_gender("master", "mistress")> <displayname>!");
+%npc_macro_event_target = uid"
+// this matches this video: https://www.youtube.com/watch?v=el-h9hbSH80&t=293s
+npc_setmode(playerfollow);
+
+=== reject
+5:31: SYNTAX_ERROR: token recognition error at: '
+5:30: SYNTAX_ERROR: missing ';' at '"' []
+6:79: SYNTAX_ERROR: token recognition error at: '
+7:27: SYNTAX_ERROR: token recognition error at: '
+8:1: SYNTAX_ERROR: token recognition error at: '
+### m1-01535
+[proc,proc_1]()(seq, boolean)
+npc_arrivedelay();
+both_heropoints(0b111);
+return(human_dhsword_slash, false);
+
+[proc,proc_2]
+return;
+
+[label,label_3](int $p4, int $p5, namedobj $p6)
+return;
+
+[label,label_7](int $p8, long $p9)
+.if_openmain_side(skill_guide:level29, duel_scoreboard:com_41);
+return;
+switch_npc () {
+    case sir_lucan :
+}
+=== reject
+15:15: SYNTAX_ERROR: missing ';' at '{' []
+16:5: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+16:20: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### d1-01578
+[ai_opnpc3,_]
+npc_setmode(opnpc3)
+
+=== reject
+4:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### d1-01631
+[opheld1,pigeons]
+if(%biohazard = ^biohazard_used_birdfeed & inzone(0_39_51_63_35, 0_40_51_5_43, coord) = true) {
+    mes("The pigeons fly towards the watch tower");
+    inv_del(inv, pigeons, 1);
+    inv_add(inv, pigeoncage, 1);
+    %biohazard = ^biohazard_released_pigeons;
+    ~coord_projectile(coord, 0_39_51_63_39, biopigeon_launch, 16, 130, 25, 20, 21, 10, 20);
+    ~coord_projectile(coord, 0_40_51_0_40, biopigeon_launch, 16, 125, 15, 20, 31, 10, 20);
+    ~coord_projectile(coord, 0_40_51_1_41, biopigeon_launch, 16, 120, 5, 20, 41, 10, 20);
+    p_delay(4); // https://youtu.be/_ZNalEQB70o?si=VpjVRgRPfQ0D0GUu&t=273, 5t (not 6t like rsc would be if you combine mes)
+    mes("The mourners frantically try to scare them away");
+    return;
+}
+mes("You open the cage")"
+mes("The pigeons don't want to leave");
+
+[proc,coord_projectile](coord $coord, coord $coord2, spotanim $spotanim, int $startheight, int $endheight, int $delay, int $angle, int $length, int $offset, int $step)(int)
+def_int $flight = calc($length + (distance($coord, $coord2) * $step));
+def_int $duration = calc($delay + $flight);
+projanim_map($coord, $coord2, $spotanim, $startheight, $endheight, $delay, $duration, $angle, $offset);
+return($duration);
+
+=== reject
+14:26: SYNTAX_ERROR: token recognition error at: '
+14:25: SYNTAX_ERROR: missing ';' at '"' []
+15:6: SYNTAX_ERROR: missing ';' at 'The' []
+15:10: SYNTAX_ERROR: missing ';' at 'pigeons' []
+15:21: SYNTAX_ERROR: token recognition error at: ''t ' []
+15:18: SYNTAX_ERROR: missing ';' at 'don' []
+15:24: SYNTAX_ERROR: missing ';' at 'want' []
+15:29: SYNTAX_ERROR: missing ';' at 'to' []
+15:32: SYNTAX_ERROR: missing ';' at 'leave' []
+15:37: SYNTAX_ERROR: missing ';' at '"' []
+15:40: SYNTAX_ERROR: token recognition error at: '
+16:1: SYNTAX_ERROR: token recognition error at: '
+17:173: SYNTAX_ERROR: token recognition error at: '
+18:71: SYNTAX_ERROR: token recognition error at: '
+19:44: SYNTAX_ERROR: token recognition error at: '
+20:104: SYNTAX_ERROR: token recognition error at: '
+21:19: SYNTAX_ERROR: token recognition error at: '
+22:1: SYNTAX_ERROR: token recognition error at: '
+### d1-01795
+[oploc1,_hoppercontrol]
+def_coord $hopper_coord = loc_param(hopper_coord);
+def_coord $millbase_coord = loc_param(millbase_coord);
+if(%hopper_full = ^false) {
+    // this message shows up before arrivedelay
+    mes("You operate the empty hopper. Nothing interesting happens.");
+}
+p_arrivedelay;
+anim(human_pickuptable, 0);
+loc_change(hoppercontrol_inuse, 3);
+sound_synth(lever, 1, 0);
+if(%hopper_full = ^true) {
+    if (%flour > 29) {
+        mes("The flour bin downstairs is full, I should empty it first.");
+        return;
+    
+
+    mes("You operate the hopper. The grain slides down the chute.");
+    sound_synth(millstones, 1, 0);
+    sound_synth(lever, 1, 0); // this sound plays twice
+
+    %hopper_full = ^false;
+    %flour = add(%flour, 1);
+    if (%flour = 30) {
+        mes("The flour bin downstairs is now full.");
+    }
+
+    if (loc_find($millbase_coord, millbase) = true) {
+        loc_change(millbase_flour, 500);
+    }
+}
+
+=== reject
+33:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### m1-01956
+[timer,timer_1]
+def_boolean $a2(-748);
+
+[proc,proc_3](int $p4, loc $p5)
+if (db_getfield(musicregion_41_152, consume_messages_table:consumable, string_indexof_char("no #1 100% ", 'a')) ! oc_cert(obj_type())) {
+    def_mesanim $v6 = laugh;
+    if ($p4 < calc($p4 & $p4 + $p4)) {
+        def_idkit $v7 = man_feet_basic;
+    } else {
+        ~proc_3($p4, $p5);
+        .if_setanim(reportabuse:com_73, goblin_walk);
+    }
+}
+while ($p4 <= %boardgames_control) {
+    $p4,, $p4 = 159, coordz(2_65_155_51_57);
+    ~proc_3(calc($p4), .loc_type);
+}
+.npc_findall(map_findsquare(2_6_11_44_17, $p4, 126, $p4), npc_type(), $p4, 166);
+
+[proc,proc_8]()(npc_uid, namedobj)
+jump(nosuch_label);
+switch_namedobj (%follower_obj) {
+    case cert_greenmans_ale, cert_premade_worm_crunchies :
+    case cert_gnome_boots_pink, cavalier_black :
+        .cleartimer(timer_1);
+    case trail_clue_easy_vague001 :
+        .clearsofttimer(nosuch_softtimer);
+}
+def_npc $a9(calc(-387 - 26 / 107));
+both_dropslot(%shop, 2_22_114_55_38, playermember(), db_find_with_count(locked_door:door_successchance, "@red@\<the to do"));
+switch_namedobj (trail_clue_hard_riddle024) {
+    case fruit_batta_orange, cert_rune_plateskirt_goldplate :
+        return(.npc_uid(), trail_clue_medium_riddle004);
+        {
+            def_hunt $v10;
+        }
+    case ^mynull :
+        def_seq $v11 = cat_rollingover;
+        $a9(131) = $a9(divide(007, 0x9E0));
+    case raw_ugthanki_meat :
+        if ((db_getfield(herder_plaguesheep_1, pickpocket:stun_ticks, 179) < divide(27, -174))) {
+            def_component $v12 = enum(int, component, general_macro_events, ^newbie_survival_instructor_build_fire);
+            $v12 = $v12;
+            def_loc $v13 = loc_type;
+        }
+        def_stat $v14 = %skill_guide_skill;
+}
+// a comment
+if (fishing_movement_slimey_eel_west_enum = (lc_param(dugupsoil5_sandfloor, fishing_movement_enum))) {
+    def_player_uid $v15;
+    def_fontmetrics $v16 = p11_full;
+}
+return(null, cert_rune_full_helm);
+=== reject
+15:9: SYNTAX_ERROR: extraneous input ',' expecting {'.%', '%', '$'} []

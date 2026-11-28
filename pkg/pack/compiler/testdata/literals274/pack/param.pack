@@ -1,4 +1,6 @@
 0=lose_cape_message
+9=millbase_coord
+10=hopper_coord
 13=whirlpool
 15=broken
 21=ent
@@ -8,12 +10,18 @@
 77=shades_high_key_chance
 84=orb_bit
 101=magicattack
+108=strengthbonus
 113=attackrate
 123=rangeattack_sound
 129=saradominitem
 139=damagetype
 159=cocktail_message
+179=skill_anim
 187=processexp
 188=namedobj
+201=fishing_movement_enum
+220=telegrab_disabled
 228=bone_exp
 235=name
+238=invcolumn2
+239=invcolumn3

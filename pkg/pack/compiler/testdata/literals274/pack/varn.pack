@@ -1,2 +1,4 @@
 0=npc_action_delay
+1=npc_attacking_uid
+11=npc_macro_event_target
 15=npc_start_coord

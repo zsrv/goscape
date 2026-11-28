@@ -1,11 +1,19 @@
+11=imp_hit
 77=mummy_attack
+107=terrorbird_death
+200=telegrab_all
 264=holy_water_pour
+300=smokepuff
 312=ogre_bellows
 314=bullroarer
+319=lever
 338=whirlpool
 339=swarm_attack
+353=genie_appear
+354=millstones
 379=net
 440=incredible_reflexes
+455=jump
 458=stunned
 465=anvil
 523=silence
@@ -13,4 +21,7 @@
 653=penguin
 668=springtrap_reset
 669=springtrap_release
+775=sound_775
+809=gnomeball_tackled_gnome
 815=zamorak_flame
+868=undead_appear

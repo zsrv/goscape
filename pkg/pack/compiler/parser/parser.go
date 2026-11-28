@@ -25,6 +25,9 @@ type Parser struct {
 	sourceName string
 	listeners  []lexer.ErrorListener
 	numErrors  int
+	// starCalls holds the Index of every MUL token that is the `*` of a star
+	// command's call; nil until starCallAt first asks.
+	starCalls map[int]bool
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile

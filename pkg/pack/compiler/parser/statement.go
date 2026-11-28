@@ -22,13 +22,46 @@ func (p *Parser) parseStatement() ast.Statement {
 	case lexer.WHILE:
 		return stmtOrNil(p.parseWhileStatement())
 	case lexer.SWITCH_TYPE:
+		// `switch_int` is an identifier too (identifier : … | SWITCH_TYPE |
+		// DEF_TYPE | …): without `( … ) {` behind it, it begins an expression
+		// statement — the name alone, or the call of a command of that name
+		// (`switch_int;` is "'switch_int' could not be resolved to a symbol."
+		// in the reference, RUN: fixture vectors r-syn-118, r-syn-02).
+		if !p.switchAhead() {
+			break
+		}
 		return stmtOrNil(p.parseSwitchStatement())
 	case lexer.DEF_TYPE:
+		// likewise `def_int` without a `$` behind it (r-syn-03, r-syn-117)
+		if p.ts.LA(2) != lexer.DOLLAR {
+			break
+		}
 		return p.parseDeclOrArrayDecl()
 	case lexer.SEMICOLON:
 		return p.parseEmptyStatement()
 	}
 	return p.parseAssignOrExprStatement()
+}
+
+// switchAhead reports whether the SWITCH_TYPE at LA(1) begins a switch
+// statement: a parenthesized group, then `{`.
+func (p *Parser) switchAhead() bool {
+	if p.ts.LA(2) != lexer.LPAREN {
+		return false
+	}
+	depth := 0
+	for k := 2; ; k++ {
+		switch p.ts.LA(k) {
+		case lexer.LPAREN:
+			depth++
+		case lexer.RPAREN:
+			if depth--; depth == 0 {
+				return p.ts.LA(k+1) == lexer.LBRACE
+			}
+		case lexer.EOF:
+			return true // the switch statement's own errors
+		}
+	}
 }
 
 // stmtOrNil, exprOrNil and varOrNil convert the result of a production

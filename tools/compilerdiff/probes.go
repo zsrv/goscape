@@ -75,6 +75,55 @@ func probes() []vectors.Vector {
 	add("idx-size-02", "[proc,t]\ndef_int $a(coins);\n")
 	add("idx-param", "[proc,t](intarray $a)(int)\nreturn($a(^myconst));\n")
 
+	// `name*(…)`: a call with a second argument list, or a multiplication —
+	// the forms on which ANTLR's prediction and a parenthesis count could part
+	star := []string{"foo*(1,)(3)", "foo*(1, 2)", "foo*()", "foo*(1 2)(3)", "foo*(foo*(1))(2)", "foo*(foo*(1)(2))(3)", "foo*((1))(2)",
+		"foo*(1)(2)(3)", "foo*(1)", "foo*(1) + 2", "foo*(foo*(foo*(1)))(2)", "foo*(calc(1 + 2))(3)", "foo*(1,", "foo*(", "foo*", "foo*(1))",
+		"foo*((1)", "foo*(1)()", "foo*()()", "foo*(~foo(1))(2)", "foo*(\"a\")(2)", "foo*(1 + 2)(3)", "foo*(1 * 2)(3)", "foo * (1)(2)",
+		"foo*(1) (2)", "$i*(1)(2)", "~foo*(1)(2)", "5*(1)(2)", "true*(1)(2)", "null*(1)", "foo*(1)*(2)", "foo*(1)(2)*(3)(4)", "foo*(1, 2)(3, 4)",
+		"foo*(foo*(1), 2)(3)", "foo*(foo*(1) 2)(3)", "(foo)*(1)(2)", "foo*(1)(", "foo*(1)(2", "foo*[1](2)", "foo*(%tradestatus)(2)"}
+	for i, e := range star {
+		add(fmt.Sprintf("star-st-%02d", i), "[proc,t](int $i)\n"+e+";\n"+foo)
+		add(fmt.Sprintf("star-calc-%02d", i), "[proc,t](int $i)\ndef_int $x = calc("+e+");\n"+foo)
+		add(fmt.Sprintf("star-arg-%02d", i), "[proc,t](int $i)\nmes(tostring("+e+"));\n"+foo)
+		add(fmt.Sprintf("star-if-%02d", i), "[proc,t](int $i)\nif ("+e+" = 1) {\n    return;\n}\n"+foo)
+	}
+	add("star-queue-00", "[proc,t]\nqueue*(q, 1)(2);\n\n[queue,q](int $a)\n")
+	add("star-queue-01", "[proc,t]\nqueue*(q, 1);\n\n[queue,q](int $a)\n")
+	add("star-queue-02", "[proc,t]\nqueue*(q, 1)();\n\n[queue,q]\n")
+	add("star-queue-03", "[proc,t]\n.weakqueue*(q, calc(1 * (2)))(calc(3 * (4)));\n\n[queue,q](int $a)\n")
+
+	// where a file's first syntax error is: the first token the grammar
+	// cannot take, with the lexer's errors in the order an on-demand lexer
+	// reports them
+	group("syn", "(int $i)", foo,
+		"$i,, $i = 159, 1;", "$i, $= i foo(1);", "switch_npc () {\n    case default :\n}", "def_dbrow ;$i = null;", "%tradestatus = 13;@\n",
+		"foo(1)\n", "if ($i = 1) {\n    return;\n", "$i = uid\"\nmes(\"a\");", "mes(\"You open the cage\")\"\nmes(\"The x\");", "mes(\"abc\nmes(\"a\");",
+		"foo*#x(1)(2);", "$i = ;", "$i = 1", "$i = 1 2;", "$i = (1;", "$i = 1);", "if ($i) return;", "if $i = 1 { }", "while () { }", "return(;",
+		"return 1;", "def_int = 1;", "def_int $ = 1;", "def_int $x 1;", "def_int $x(;", "$i() = 1;", "$i(1 = 1;", "foo(1,);", "foo(,1);", "foo(1 1);",
+		"~foo(;", "@foo(1;", "calc(1 +);", "$i = calc(1 + + 2);", "$i = calc();", "$i = calc(1 2);", "case 1 : return;", "else { }", "{ ", "}",
+		"switch_int ($i) { case : }", "switch_int ($i) { case 1 return; }", "switch_int ($i) { default : }", "switch_int ($i) case 1 : ;", "switch_int $i { }",
+		"mes(\"a<\");", "mes(\"a<$i\");", "mes(\"a<$i\n\");", "mes(\"<col=\");", "mes(\"a\\\");", "mes('ab');", "mes('');", "$i = 1 = 2;", "$i, = 1;",
+		", $i = 1;", "%tradestatus, = 1;", "$i $i = 1;", "if ($i = 1) { } else", "if ($i = 1) else { }", "if (($i = 1) { }", "if ($i = 1)) { }",
+		"if ($i = ) { }", "if ($i < > 1) { }", "if ($i = 1 &) { }", "if (& $i = 1) { }", "while ($i < 5 { }", "[proc,", "[proc,u", "[proc,u](", "[,u]",
+		"[proc u]", "[proc,u]]", "[[proc,u]", "[proc,u](int)", "[proc,u](int $a,)", "[proc,u](int $a)(int,)", "[proc,u](int $a int $b)", "[proc,u*]",
+		"[proc,u*](int $a)", "[proc,u v]", "[proc,]", "[proc]", "()", "();", "(1);", "((1));", "1;", "\"a\";", "\"a\"", "^myconst;", "%tradestatus;",
+		"$i;", "$i", "~foo;", "~foo", "@foo", "~;", "@;", "$;", "%;", "^;", "calc;", "calc(1);", "if;", "while;", "return", "return(1)", "default;",
+		"true;", "null", "0x;", "0x1F;", "0b2;", "1_2_3;", "1_2_3_4_5;", "1_2_3_4;", "intarray;", "def_int;", "switch_int;", "switch_;", "def_;", ".;", "..;",
+		".foo(1);", "foo.bar;", ":;", "+;", "-;", "- 1;", "-1;", "--1;", "*;", "/;", "<;", ">;", "<=;", ">=;", "=;", "!;", "&;", "|;", "?;", "`;", "\\;")
+	add("syn-eof-00", "[proc,t]\nfoo(1)\n\n")
+	add("syn-eof-01", "[proc,t]\nfoo(1)\n\n\n\n")
+	add("syn-eof-02", "[proc,t]\nfoo(1)\n   \n")
+	add("syn-eof-03", "[proc,t]\nfoo(1)\n// a comment\n")
+	add("syn-eof-04", "[proc,t]\nfoo(1)\n/* a\n   comment */\n")
+	add("syn-eof-05", "[proc,t]\nif ($i = 1) {\n\n\n")
+	add("syn-eof-06", "[proc,t]\nmes(\"a\n\n")
+	add("syn-eof-07", "[proc,t]\nmes(\"a<\n\n")
+	add("syn-eof-08", "[proc,t]\n/* open\n\n")
+	add("syn-eof-09", "\n\n")
+	add("syn-eof-10", "// only a comment\n")
+	add("syn-eof-11", "mes(\"a\");\n")
+
 	_ = group
 	_ = foo
 	return vs
