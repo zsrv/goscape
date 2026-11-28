@@ -190,3 +190,38 @@ func (s *session) reportAbuse(name string, reason int, mute bool) {
 }
 
 func (s *session) ignoreDel(name string) { s.send("IGNORELIST_DEL", name37(name)) }
+
+// useArgs is the item in hand as the *U packets carry it: g2 obj, g2 slot,
+// g2 com.
+func (s *session) useArgs(obj string, slot int, com string) []byte {
+	return cat(p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com)))
+}
+
+// clickPlayerU is a held item used on a player: the route, then OPPLAYERU
+// (OpPlayerUDecoder: g2 player, then the item).
+func (s *session) clickPlayerU(slot, x, z int, obj string, objSlot int, com string) {
+	s.routeToPlayer(x, z)
+	s.send("OPPLAYERU", cat(p2(slot), s.useArgs(obj, objSlot, com)))
+}
+
+// clickPlayerT is a spell cast on a player: the route, then OPPLAYERT
+// (OpPlayerTDecoder: g2 player, g2 spell component).
+func (s *session) clickPlayerT(slot, x, z int, spell string) {
+	s.routeToPlayer(x, z)
+	s.send("OPPLAYERT", cat(p2(slot), p2(s.h.names.id("interface", spell))))
+}
+
+// clickObjU is a held item used on a ground obj: the route, then OPOBJU
+// (OpObjUDecoder: g2 x, g2 z, g2 obj, then the item).
+func (s *session) clickObjU(x, z int, target, obj string, objSlot int, com string) {
+	s.routeToObj(x, z)
+	s.send("OPOBJU", cat(p2(x), p2(z), p2(s.h.names.id("obj", target)), s.useArgs(obj, objSlot, com)))
+}
+
+// clickLocU is a held item used on a loc: interactWithLoc (cyclelogic2, the
+// route), then OPLOCU (OpLocUDecoder: g2 x, g2 z, g2 loc, then the item).
+func (s *session) clickLocU(l staticLoc, obj string, objSlot int, com string) {
+	s.locClicked()
+	s.opRoute(s.routeToLoc(l))
+	s.send("OPLOCU", cat(p2(l.x), p2(l.z), p2(l.id), s.useArgs(obj, objSlot, com)))
+}

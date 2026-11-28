@@ -19,6 +19,9 @@ func init() {
 	scenarios["wild"] = scenarioWild
 	scenarios["tutorial"] = scenarioTutorial
 	scenarios["witch"] = scenarioWitch
+	scenarios["debugproc"] = scenarioDebugproc
+	scenarios["ontile"] = scenarioOnTile
+	scenarios["useon"] = scenarioUseOn
 }
 
 // Every ANTICHEAT_* packet the client has, each where the client puts it
@@ -646,5 +649,101 @@ func scenarioWitch(h *harness) {
 	}
 	h.idle(6)
 	a.act(func() { a.clickTile(a.px+1, a.pz, false) })
+	h.idle(4)
+}
+
+// Debugprocs with a STAT parameter, given names that are no stat: the
+// parameter is then no int argument at all and the ints after it move down
+// one place (ClientCheatHandler.ts: PlayerStatMap.get is undefined, and
+// ScriptState files an undefined with the strings).
+func scenarioDebugproc(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffdbgproc", 22, 22)
+	for _, cheat := range []string{
+		"~addxp attack 500",           // as meant
+		"~addxp nosuchstat 500",       // $stat is 500, $amount is missing
+		"~addxp nosuchstat 2",         // $stat is 2 (strength), $amount is missing
+		"~addxp nosuchstat",           // $stat is 0 (attack: the missing int reads 0), $amount is missing
+		"~addxp",                      // the same, no arguments at all
+		"~minstat nosuchstat",         // $stat is missing
+		"~minstat strength",           // as meant
+		"~stat_drain nosuchstat 1 50", // $stat 1 (defence), $constant 50, $percent missing
+		"~stat_boost nosuchstat 4 0",
+		"~stat_boost 4 4 0", // "4" is no stat name either
+	} {
+		h.cheatTick(a, cheat)
+		h.idle(1)
+	}
+	h.idle(4)
+}
+
+// Attacking from the target's own tile: rats are spawned on the player's
+// tile (::npcadd) and attacked from there, so that the player must first step
+// off — to one of the four neighbours, chosen at random. At this pin the path
+// finder is TypeScript and the choice is a Math.random draw like any other;
+// both servers must step the same way every time.
+func scenarioOnTile(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffontile", 22, 22)
+	h.cheatTick(a, "setstat attack 60")
+	h.cheatTick(a, "setstat strength 60")
+	for round := range 6 {
+		before := map[int]bool{}
+		for _, n := range a.npcs {
+			before[n.nid] = true
+		}
+		h.cheatTick(a, "npcadd rat")
+		rat := -1
+		for _, n := range a.npcs {
+			if !before[n.nid] && n.typ == h.names.id("npc", "rat") && max(abs(n.x-a.px), abs(n.z-a.pz)) <= 1 {
+				rat = n.nid
+			}
+		}
+		if rat < 0 {
+			panic("the rat added by ::npcadd did not come into view")
+		}
+		x, z := a.px, a.pz
+		a.act(func() { a.clickNpc(2, rat) })
+		for tick := 0; tick < 40; tick++ {
+			if _, ok := a.npc(rat); !ok {
+				break
+			}
+			h.idle(1)
+		}
+		h.logf("# round %d: attacked from %d,%d, ended at %d,%d", round, x, z, a.px, a.pz)
+		h.idle(2)
+	}
+}
+
+// The remaining "use" and "cast" clicks: an item used on a player
+// (OPPLAYERU), a spell cast on a player outside the wilderness (OPPLAYERT),
+// an item used on a ground obj (OPOBJU: tinderbox on dropped logs), items
+// used on locs (OPLOCU: on a door, which has no use for them, and logs on
+// the fire just lit).
+func scenarioUseOn(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffuseona", 22, 22)
+	b := h.enterReal("B", "diffuseonb", 24, 23)
+	h.cheatTick(a, "~giverunes")
+	for _, item := range []string{"bread 2", "tinderbox 1", "logs 2"} {
+		h.cheatTick(a, "give "+item)
+	}
+	h.idle(2)
+	inv := "inventory:inv"
+	a.act(func() { a.clickPlayerU(b.pid, b.px, b.pz, "bread", a.slotOf(inv, "bread"), inv) })
+	h.idle(5)
+	a.act(func() { a.clickPlayerT(b.pid, b.px, b.pz, "magic:wind_strike") })
+	h.idle(5)
+	door := a.locWithOp(1, "Open")
+	a.act(func() { a.clickLocU(door, "bread", a.slotOf(inv, "bread"), inv) })
+	h.idle(8)
+	a.act(func() { a.opHeld(5, "logs", a.slotOf(inv, "logs"), inv) })
+	h.idle(2)
+	x, z := a.px, a.pz
+	a.act(func() { a.clickTile(x-1, z-1, false) })
+	h.idle(3)
+	a.act(func() { a.clickObjU(x, z, "logs", "tinderbox", a.slotOf(inv, "tinderbox"), inv) })
+	h.idle(30)
+	h.logf("# player at %d,%d; the logs were at %d,%d", a.px, a.pz, x, z)
 	h.idle(4)
 }

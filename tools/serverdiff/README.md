@@ -155,7 +155,7 @@ tick):
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
 | `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network) |
-| `ts/lift/` | pieces of reference logic lifted to run alone |
+| `ts/lift/` | pieces of reference logic lifted to run alone (`debugprocstat.ts`: what a debugproc's arguments become) |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
 | `cmd/driver` | the scripted client and the comparison |
 | `cmd/driver/scenarios.go` | the scenarios |
@@ -201,6 +201,9 @@ tick):
 | `wild` | two players in level-27 wilderness; one kills the other (OPPLAYER2) as they run; the respawn, the loot, logging out too soon |
 | `tutorial` | a new account's first minutes, played as the client plays them: the guide's question and pages, TUT_FLASH answered with TUT_CLICKSIDE, a door, the survival expert, a tree |
 | `witch` | an NPC's script that takes a player (p_finduid), suspends ON the player and is resumed by the player: the witch of Witch's House throws a trespasser out |
+| `debugproc` | debugprocs with a STAT parameter given names that are no stat (`~minstat nosuchstat`, `~stat_drain nosuchstat 1 50`, ...): the parameter is no int argument and the later ints move down |
+| `ontile` | six rats spawned on the player's tile and attacked from there: the step off the target's tile, in a random direction |
+| `useon` | an item used on a player (OPPLAYERU), a spell cast on one outside the wilderness (OPPLAYERT), items used on a loc (OPLOCU) and on a ground obj (OPOBJU) |
 
 Scenarios from `combat` down (except `social`) run their sessions as "real
 clients" (`realclient.go`): every click is preceded by the mouse packets a
@@ -222,8 +225,8 @@ packets and the four keep-alives of a scene rebuild included.
   driver's routes. The click counters behind the ANTICHEAT_OPLOGIC packets
   start just under their thresholds in `anticheat` (a real session reaches
   them after 50 to 1,100 clicks of one kind).
-- Not played by any scenario: OPLOC4/5, OPNPC4/5, OPHELD3, OPLOCT/U,
-  OPOBJU, OPPLAYERT/U, INV_BUTTON on an overlay interface; routes of more
+- Not played by any scenario: OPLOC4/5, OPNPC4/5, OPHELD3, OPLOCT,
+  INV_BUTTON on an overlay interface; routes of more
   than 25 turning points; the duel arena, multi-way combat, stalls and
   pickpocketing, random events, shops other than Lumbridge's; an idle logout
   (IDLE_TIMER does nothing on a debug node, which both servers are here);
