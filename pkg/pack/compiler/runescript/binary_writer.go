@@ -38,7 +38,19 @@ type BinaryScriptWriter struct {
 	// byte for byte no matter where the tree was checked out — otherwise a
 	// clone into `mktemp -d` gives every build a different pack digest.
 	//
-	// Deviation from Engine-TS, which records the literal path it was given.
+	// DEVIATION from Engine-TS, which records the path as its compiler
+	// walked it: the absolute scripts directory of the machine that packed
+	// (`path.resolve("../content/scripts")` from the engine directory) and
+	// the file below it. RUN over the whole 225 content: the reference
+	// pack's script.dat and goscape's hold the same 8,032 scripts with the
+	// same bytes but for this string — the reference's is goscape's with that
+	// directory in front, 67 bytes a script on the machine it was packed on,
+	// which is the whole difference in size of the two files (and, each
+	// script's length being in script.idx, of every entry there). The first
+	// script's path starts at byte 26 of script.dat. Engine-TS reads the
+	// field for one thing, the file name in a script error
+	// (ScriptFile.fileName, `path.basename`), which is the same either way.
+	// TestReferenceContent_ScriptsButForTheSourcePath holds goscape to this.
 	// A writer with no roots (every sink that builds its own
 	// BinaryScriptWriter) keeps the TS behaviour.
 	SourceRoots []string
