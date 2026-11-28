@@ -462,3 +462,43 @@ func TestCompile_FirstSyntaxErrorPosition(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_SwitchOverNoType: `switch_<name>` where the name is no type.
+// The bundled runescript 0.9.6 reports "'<name>' is not a valid type." and
+// then checks the condition and every case key against the null it found for
+// the type, which ends in a TypeError unless what is checked is itself an
+// error (semantics.checkTypeMatchNoType). Every row is from a RUN of that
+// compiler under bun over the same source (fixture vectors t-idk-switch,
+// n-sw-03, n-sw-01, n-sw-00, n-sw-02): the thrown text, or the diagnostics.
+// goscape reported "'idk' is not a valid type." for all of them.
+func TestCompile_SwitchOverNoType(t *testing.T) {
+	const two = "\n[proc,two]()(int, int)\nreturn(1, 2);\n"
+	for _, tc := range []struct {
+		src   string
+		throw string
+		diags []string
+	}{
+		{src: "[proc,t](int $i)\nswitch_idk ($i) {\n    case default : return;\n}\n", throw: semantics.NoSwitchTypeInError},
+		{src: "[proc,t](int $i)\nswitch_idk (~two) {\n    case default : return;\n}\n" + two, throw: semantics.NoSwitchTypeRepresentationError},
+		// the condition is an error, the key is not
+		{src: "[proc,t](int $i)\nswitch_idk ($nosuch) {\n    case 1 : return;\n}\n", throw: semantics.NoSwitchTypeInError},
+		{src: "[proc,t](int $i)\nswitch_idk ($nosuch) {\n    case default : return;\n}\n", diags: []string{
+			"2:1: ERROR: 'idk' is not a valid type.",
+			"2:13: ERROR: '$nosuch' cannot be resolved to a local variable.",
+		}},
+		{src: "[proc,t](int $i)\nswitch_idk ($nosuch) {\n    case foo : return;\n}\n", diags: []string{
+			"2:1: ERROR: 'idk' is not a valid type.",
+			"2:13: ERROR: '$nosuch' cannot be resolved to a local variable.",
+			"3:10: ERROR: 'foo' could not be resolved to a symbol.",
+		}},
+	} {
+		diags, err := compileOneSource(t, tc.src, nil, nil)
+		if tc.throw != "" {
+			if internal, ok := errors.AsType[*InternalError](err); !ok || internal.Value != tc.throw {
+				t.Errorf("%q:\n  err %v (diagnostics %q)\n  want an *InternalError of %q", tc.src, err, diags, tc.throw)
+			}
+		} else if err == nil || !slices.Equal(diags, tc.diags) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, diags, tc.diags)
+		}
+	}
+}

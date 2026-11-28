@@ -157,6 +157,8 @@ func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
 		tc.Visit(sw.Condition)
 		if t != nil {
 			tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
+		} else {
+			tc.checkTypeMatchNoType(tc.getSafeType(sw.Condition))
 		}
 	}
 
@@ -198,6 +200,8 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 		}
 		if switchType != nil {
 			tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
+		} else {
+			tc.checkTypeMatchNoType(getType(key))
 		}
 	}
 	sub := tc.table.CreateSubTable()
