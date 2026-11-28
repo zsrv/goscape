@@ -90107,3 +90107,151 @@ return($x);
 [softtimer,t0]
 === reject
 2:8: ERROR: Operator '=' cannot be applied to 'nothing', 'long'.
+### r-dump-40
+[proc,t](int $i)
+mes(dump(@l));
+
+[proc,two]()(int, int)
+return(1, 2);
+
+[proc,none]
+=== throw
+Cannot read properties of null (reading 'baseType')
+### r-val-pn-dbg-00
+[proc,t](int $i)
+mes(dump(@l));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Cannot read properties of null (reading 'baseType')
+### r-val-pn-dbg-01
+[proc,t](int $i)
+mes(dump(1, @l));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Cannot read properties of null (reading 'baseType')
+### r-val-pn-dbg-03
+[proc,t](int $i)
+dump(@l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Cannot read properties of null (reading 'baseType')
+### r-val-ln-long-03
+[label,t](long $g)
+dump($g);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:6: ERROR: Unable to debug expression with no return value. long
+2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+2:1: WARNING: Value is discarded.
+### r-val-ln-long-04
+[label,t](long $g)
+mes(dump($g));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:10: ERROR: Unable to debug expression with no return value. long
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.

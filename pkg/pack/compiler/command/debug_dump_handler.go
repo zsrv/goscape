@@ -48,6 +48,10 @@ const (
 type DumpCommandHandler struct{}
 
 // TypeCheck ports DumpCommandHandler.ts typeCheck verbatim.
+// DumpNoTypeError is the TypeError the reference's dump handler ends the
+// compile with for an argument that has no type, as node words it.
+const DumpNoTypeError = "Cannot read properties of null (reading 'baseType')"
+
 func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	args := ctx.Arguments()
 	if len(args) == 0 {
@@ -60,17 +64,25 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	for i, arg := range args {
 		ctx.CheckArgument(i, typ.MetaAny, false)
 
+		// TS: `const type = arg.type; if (type instanceof TupleType) … else if
+		// (type.baseType !== INTEGER && type.baseType !== STRING) …`.
 		t := semantics.ExprType(arg)
 		if t == nil {
-			continue
+			// An argument left without a type — a jump inside a proc is
+			// reported ("Unable to jump to labels from within a proc.") and
+			// given none — ends the reference's compile in the TypeError of
+			// reading `.baseType` of null, in node's wording. RUN: fixture
+			// vectors r-dump-40, r-val-pn-dbg-*.
+			panic(DumpNoTypeError)
 		}
 		if _, ok := t.(*typ.TupleType); ok {
 			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, fmt.Sprintf(dumpDiagTupleType, t.Representation()))
-		} else {
-			base, ok := t.BaseType()
-			if ok && base != typ.BaseVarInteger && base != typ.BaseVarString {
-				diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType)
-			}
+		} else if base, ok := t.BaseType(); !ok || base != typ.BaseVarInteger && base != typ.BaseVarString {
+			// The message has no placeholder for the representation it is
+			// given, and util.format appends an argument it has no place for:
+			// "Unable to debug expression with no return value. long" (RUN:
+			// r-val-ln-long-03).
+			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType+" %s", t.Representation())
 		}
 	}
 
