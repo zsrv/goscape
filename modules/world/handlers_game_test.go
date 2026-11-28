@@ -2711,12 +2711,49 @@ func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 	}
 }
 
-func TestMarshalDebugprocArgs_Stat_Miss(t *testing.T) {
-	s := newTestServer(t)
-	sf := stageDebugprocScript(t, s, "test", []byte{byte(objtype.ScriptVarTypeStat)})
-	intArgs, _ := s.marshalDebugprocArgs(sf, cheatArgs("unknown"), "~test unknown")
-	if len(intArgs) != 1 || intArgs[0] != -1 {
-		t.Errorf("Stat_Miss intArgs = %+v, want [-1]", intArgs)
+// A STAT parameter that names no stat is NOT an int argument. The expected
+// locals are the output of RUNNING the reference (bun 1.2.20, Engine-TS
+// 2e3bcf43; tools/serverdiff/ts/lift/debugprocstat.ts — the handler's
+// parameter arms on the reference's PlayerStatMap, filed by the reference's
+// ScriptState constructor):
+//
+//	["stat"] "~t unknown": params [undefined] -> intLocals [] stringLocals [undefined]
+//	["stat"] "~t": params [undefined] -> intLocals [] stringLocals [undefined]
+//	["stat","int"] "~t unknown 500": params [undefined,500] -> intLocals [500] stringLocals [undefined]
+//	["stat","int","int"] "~t unknown 1 50": params [undefined,1,50] -> intLocals [1,50] stringLocals [undefined]
+//	["int","stat","int"] "~t 7 unknown 9": params [7,undefined,9] -> intLocals [7,9] stringLocals [undefined]
+//	["string","stat","string","int"] "~t first unknown second 3": params ["first",undefined,"second",3] -> intLocals [3] stringLocals ["first",undefined,"second"]
+//	["stat","stat","int"] "~t unknown strength 4": params [undefined,2,4] -> intLocals [2,4] stringLocals [undefined]
+//
+// The undefined string local is "" here, as an unset string local is.
+//
+// (This test used to be TestMarshalDebugprocArgs_Stat_Miss and expected -1 in
+// the int slot, which made `~minstat nosuchstat` a script error where the
+// reference drains attack: the whole-server comparison's `debugproc`
+// scenario.)
+func TestMarshalDebugprocArgs_Stat_Miss_IsNoInt(t *testing.T) {
+	st, in, str := byte(objtype.ScriptVarTypeStat), byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeString)
+	for _, c := range []struct {
+		types   []byte
+		cheat   string
+		ints    []int
+		strings []string
+	}{
+		{[]byte{st}, "~t unknown", []int{}, []string{""}},
+		{[]byte{st}, "~t", []int{}, []string{""}},
+		{[]byte{st, in}, "~t unknown 500", []int{500}, []string{""}},
+		{[]byte{st, in, in}, "~t unknown 1 50", []int{1, 50}, []string{""}},
+		{[]byte{in, st, in}, "~t 7 unknown 9", []int{7, 9}, []string{""}},
+		{[]byte{str, st, str, in}, "~t first unknown second 3", []int{3}, []string{"first", "", "second"}},
+		{[]byte{st, st, in}, "~t unknown strength 4", []int{objtype.PlayerStatStrength, 4}, []string{""}},
+	} {
+		s := newTestServer(t)
+		sf := stageDebugprocScript(t, s, "t", c.types)
+		_, args := splitCheat(c.cheat)
+		ints, strs := s.marshalDebugprocArgs(sf, args, c.cheat)
+		if !slices.Equal(ints, c.ints) || !slices.Equal(strs, c.strings) {
+			t.Errorf("%q: int args %v string args %q, want %v and %q", c.cheat, ints, strs, c.ints, c.strings)
+		}
 	}
 }
 

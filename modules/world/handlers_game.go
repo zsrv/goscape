@@ -602,11 +602,26 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 				intArgs = append(intArgs, -1)
 			}
 		case objtype.ScriptVarTypeStat:
+			// TS :103-107: `params[i] = PlayerStatMap.get(name.toUpperCase())`
+			// — a Map lookup, so a name that is no stat is `undefined`, not
+			// -1 (every other type goes through a getId that returns -1).
+			// ScriptState's constructor then files each argument by
+			// `typeof arg === 'number'` (ScriptState.ts:135-145): undefined
+			// is not a number and goes to the STRING locals. So the script
+			// gets NO int for this parameter — the int parameters after it
+			// move down one place and the last reads as 0 — and one extra
+			// string local, which reads as an unset one.
+			//
+			// RUN against Engine-TS 2e3bcf43 (tools/serverdiff `debugproc`):
+			// `~minstat nosuchstat` drains ATTACK (stat 0) to nothing;
+			// `~stat_drain nosuchstat 1 50` drains DEFENCE (stat 1) by 50.
+			// With -1 in the slot goscape answered both with "script error:
+			// … stat id out of range".
 			tok := strings.ToUpper(take())
 			if stat, ok := objtype.PlayerStatMap[tok]; ok {
 				intArgs = append(intArgs, stat)
 			} else {
-				intArgs = append(intArgs, -1)
+				stringArgs = append(stringArgs, "")
 			}
 		case objtype.ScriptVarTypeInv:
 			if t := s.invTypes.ByName(take()); t != nil {
