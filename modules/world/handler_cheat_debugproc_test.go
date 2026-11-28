@@ -74,16 +74,17 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		"COORD":  objtype.ScriptVarTypeCoord,
 	}
 
-	ran := 0
+	ran, undefinedRows := 0, 0
 	for _, tc := range cases {
 		if tc.Thrown != nil {
 			t.Fatalf("%q: TS threw %s; the test does not model that", tc.Cheat, *tc.Thrown)
 		}
 		// A STAT parameter that names no stat is `undefined` in TS, which
-		// the ScriptState constructor files under the STRING locals. goscape
-		// has no undefined to pass; those rows are not compared.
+		// the ScriptState constructor files under the STRING locals: an
+		// unset string local, which goscape holds as "". (These rows used
+		// to be skipped; goscape passed -1 among the ints.)
 		if slices.ContainsFunc(tc.Params, func(p debugprocParam) bool { return p.Undefined }) {
-			continue
+			undefinedRows++
 		}
 		ran++
 
@@ -101,6 +102,10 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		}
 		var wantStrings []string
 		for _, v := range tc.StringLocals {
+			if v.Undefined {
+				wantStrings = append(wantStrings, "")
+				continue
+			}
 			wantStrings = append(wantStrings, *v.Str)
 		}
 
@@ -114,6 +119,9 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 	}
 	if ran == 0 {
 		t.Fatal("no case was compared")
+	}
+	if undefinedRows != 3 {
+		t.Fatalf("%d rows with an undefined STAT parameter, want the 3 of expected.json", undefinedRows)
 	}
 }
 
