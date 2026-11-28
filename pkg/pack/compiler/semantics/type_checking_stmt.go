@@ -360,22 +360,26 @@ func (tc *TypeChecker) visitAssignmentStatement(a *ast.AssignmentStatement) {
 	}
 }
 
-// visitExpressionStatement mirrors TS visitExpressionStatement (L497-505).
-// Visits the inner expression; warns when the expression has a non-error
-// type but no side effects.
+// visitExpressionStatement visits the inner expression, and that is all:
+// the jar this pin runs has no warning for a value nobody uses.
+// TypeChecking.visitExpressionStatement (bytecode) is the one call
+// `expressionStatement.expression.visit()`, and no class of the jar holds the
+// text "Value is discarded." — that warning, and expressionHasSideEffects
+// below, came with the later TypeScript compilers. RUN (testdata/vectors244
+// n-hdr-44, o-disc-00 … -07): `(1);`, `5;`, `"a";`, `$i;`, `coins;`,
+// `calc(1 + 1);`, `null;` beside an error draw nothing; goscape printed
+// "WARNING: Value is discarded." for each.
+//
+// It does not read the expression's type either (see getType: a jump inside
+// a proc has none, and reading it throws).
 func (tc *TypeChecker) visitExpressionStatement(es *ast.ExpressionStatement) {
 	tc.visitNodeOrNull(es.Expression)
-	t := getType(es.Expression)
-	if t == nil || t == typ.MetaError {
-		return
-	}
-	if !tc.expressionHasSideEffects(es.Expression) {
-		diagnostics.ReportAt(tc.diagnostics, es, diagnostics.DiagnosticWarning, diagnostics.MessageExpressionStatementNoSideEffect)
-	}
 }
 
 // expressionHasSideEffects mirrors TS expressionHasSideEffects (L1290-1345)
-// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Command and
+// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Nothing calls it at this
+// pin (see visitExpressionStatement); it is kept for the branches that run a
+// TypeScript compiler. Command and
 // identifier-resolving-to-command have side effects iff their return type
 // is unit-like (commandHasSideEffects). Proc/jump/clientscript always have
 // side effects. Compound expressions recurse.
