@@ -82,6 +82,26 @@ func TestBinaryContext_InstructionString_BmpCharCodeTruncation(t *testing.T) {
 	}
 }
 
+// TestBinaryContext_InstructionString_SurrogatePair: a character outside
+// the BMP is two UTF-16 units in the reference, and writeString takes the low
+// byte of each (`text.charCodeAt(i) & 0xff` for i below text.length). "😀"
+// is U+1F600 = D83D DE00, so 0x3D 0x00 and then the terminator. The bytes are
+// the reference's own: @lostcityrs/runescript 0.9.7 RUN on `mes("😀");`,
+// script.dat read back — `00 03 3d 00 00` and then the MES. (The 0x00 in the
+// middle ends the string early for whoever reads the script; that is the
+// reference's output and is reproduced.) goscape wrote one byte, 0x00, for
+// the pair.
+func TestBinaryContext_InstructionString_SurrogatePair(t *testing.T) {
+	s := newEmptyScript(t)
+	ctx := runescript.NewBinaryScriptWriterContext(s, 0)
+	ctx.InstructionString(writer.OpPushConstantString, "😀")
+
+	want := []byte{0x00, 0x03, 0x3d, 0x00, 0x00}
+	if got := ctx.InstructionBytesForTest(); !bytes.Equal(got, want) {
+		t.Errorf("instruction bytes = %x, want %x", got, want)
+	}
+}
+
 // TestBinaryContext_InstructionRaw pins opcode + 1-byte operand for raw form.
 func TestBinaryContext_InstructionRaw(t *testing.T) {
 	s := newEmptyScript(t)
