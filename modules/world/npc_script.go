@@ -483,13 +483,14 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// player's tick loop resumes it — mirrored here for TS fidelity
 		// rather than dropping it (the old default arm cleared + warned).
 		//
-		// Unreachable in the pinned content: the player-suspend opcodes
-		// (p_delay/p_pausebutton/p_countdialog) require ProtectedActivePlayer,
-		// which NPC-anchored scripts don't grant, and combat ai_opplayer
-		// suspends via npc_delay → NpcSuspended. Mirrored anyway so a future
-		// content path can't silently lose the continuation. (TS's
-		// protect-cleanup tail at Npc.ts:230-237 runs after this switch — see
-		// the ProtectedActivePlayer release below.)
+		// The pinned content does this: an ai_timer / ai_queue / ai_opplayer
+		// script takes the player with p_finduid — which is what grants an
+		// NPC's script protected access — and then p_delays or opens a
+		// dialogue ([ai_timer,nora_t_hagg], [ai_opplayer2,gujuo], the fight
+		// arena's ai_queue3 scripts, ...). The player's tick loop resumes
+		// the continuation with protected access restored (resumeSuspended).
+		// (TS's protect-cleanup tail at Npc.ts:230-237 runs after this
+		// switch — see the ProtectedActivePlayer release below.)
 		if holder := state.SuspendPlayer(); holder != nil {
 			holder.StoreActiveScript(state)
 		} else {
@@ -509,9 +510,8 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 	// protagonist BEING the active player — an NPC-anchored script's active
 	// player(s) are SECONDARY (ai_opplayer / ai_applayer targets), released
 	// here. The pointer is removed only when the active player is present
-	// (TS gates each block on `&& script._activePlayer[2]`). Latent like the
-	// player-suspend arm above (buildNpcScriptState never sets the
-	// ProtectedActivePlayer pointer in npc context), mirrored for fidelity.
+	// (TS gates each block on `&& script._activePlayer[2]`). The pointer is
+	// there whenever the script took a player with p_finduid.
 	if state.Pointers&script.PtrProtectedActivePlayer != 0 {
 		if p, ok := state.Self.(*Player); ok {
 			p.protect = false
