@@ -39,9 +39,31 @@ func KotlinString(t Type) string {
 		return "VarSharedType(inner=" + KotlinString(v.Inner()) + ")"
 	case *ArrayType:
 		return "ArrayType{inner=" + KotlinString(v.Inner()) + "}"
+	case *TupleType:
+		// Guava's toStringHelper again: TupleType{children=[INT, STAT]}
+		parts := make([]string, len(v.Children))
+		for i, c := range v.Children {
+			parts[i] = KotlinString(c)
+		}
+		return "TupleType{children=[" + strings.Join(parts, ", ") + "]}"
+	case *metaScript:
+		return "me.filby.neptune.runescript.compiler.type.MetaType$Script@*"
+	case *dbColumnType:
+		return "me.filby.neptune.serverscript.compiler.type.DbColumnType@*"
 	}
-	if t == MetaAny {
+	// the meta types are plain objects: class and identity hash (RUN: the
+	// "Unable to find id for ServerScriptSymbol(…)" texts of testdata
+	// vectors r-noid-*; tools/compilerdiff/jar/tables.txt has every
+	// registered type's toString)
+	switch t {
+	case MetaAny:
 		return "me.filby.neptune.runescript.compiler.type.MetaType$Any@*"
+	case MetaUnit:
+		return "me.filby.neptune.runescript.compiler.type.MetaType$Unit@*"
+	case MetaNothing:
+		return "me.filby.neptune.runescript.compiler.type.MetaType$Nothing@*"
+	case MetaError:
+		return "me.filby.neptune.runescript.compiler.type.MetaType$Error@*"
 	}
 	rep := t.Representation()
 	if name, ok := kotlinEnumNames[rep]; ok {

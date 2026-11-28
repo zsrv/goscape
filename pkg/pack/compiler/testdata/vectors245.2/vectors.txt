@@ -84377,3 +84377,57 @@ if (1 = 1) {
 
 === reject
 4:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-noid-00 quoted
+"[proc,a]\rreturn;[proc,b]\nmes(\"x\");\n"
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=b, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-noid-01
+[proc,a]
+return; [label,b](int $x, stat $s)
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=LABEL, name=b, parameters=TupleType{children=[INT, STAT]}, returns=me.filby.neptune.runescript.compiler.type.MetaType$Nothing@*)
+### r-noid-02
+[proc,a]
+~b; return;
+  /* x */ [proc,b](obj $o)(int, string)
+return(1, "a");
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'obj' was expected.
+### r-noid-03
+[proc,a]
+if_setrecol(null, 1, 2);
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=me.filby.neptune.runescript.compiler.trigger.CommandTrigger@*, name=if_setrecol, parameters=TupleType{children=[COMPONENT, INT, INT]}, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-noid-04
+[proc,a]
+@b;
+
+;[label,b]
+
+;[opheld1,coins]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### r-noid-05
+[proc,a](int $x)
+queue(q, 1, 2); [queue,q](int $y)
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=QUEUE, name=q, parameters=INT, returns=me.filby.neptune.runescript.compiler.type.MetaType$Nothing@*)
+### r-noid-06
+[proc,a]
+return;
+; [proc,b](intarray $a)(namedobj)
+return(null);
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=b, parameters=ArrayType{inner=INT}, returns=NAMEDOBJ)
+### r-noid-07
+[proc,a=b]
+return;
+=== reject
+1:8: SYNTAX_ERROR: mismatched input '=' expecting {']', '*'}
+### r-noid-09
+[proc,a]
+return;
+[proc,b]
+~c; [proc,c]
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=c, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)

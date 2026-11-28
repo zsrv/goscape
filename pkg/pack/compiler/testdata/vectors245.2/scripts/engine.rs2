@@ -17,6 +17,7 @@
 [command,sound_synth](synth $sound, int $loops, int $delay)
 [command,stat](stat $stat)(int)
 [command,if_sethide](component $component, boolean $hide)
+[command,if_setrecol](component $component, int $src, int $dest)
 [command,if_openmain](interface $interface)
 [command,if_settext](component $component, string $text)
 [command,softtimer]/*(softtimer $timer, int $interval, ...)*/

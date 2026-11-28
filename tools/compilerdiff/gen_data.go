@@ -140,11 +140,11 @@ func loadGenData(ref refTree, fixtureConstants string) (*genData, error) {
 	for line := range strings.SplitSeq(string(tables), "\n") {
 		f := strings.Split(line, "\t")
 		switch {
-		case f[0] == "type" && len(f) == 7:
+		case f[0] == "type" && len(f) >= 7:
 			d.types[f[1]] = &genType{name: f[1], class: f[3], base: f[4],
 				array: strings.Contains(f[6], "array=true"), decl: strings.Contains(f[6], "declaration=true"), sw: strings.Contains(f[6], "switch=true")}
 			d.typeNames = append(d.typeNames, f[1])
-		case f[0] == "trigger" && len(f) == 9:
+		case f[0] == "trigger" && len(f) >= 9:
 			t := &genTrigger{name: f[1], subject: f[3], allowParams: f[4] == "true", params: f[5], allowReturns: f[6] == "true", returns: f[7]}
 			if mode, rest, ok := strings.Cut(f[3], ":"); ok {
 				parts := strings.Split(rest, ":")

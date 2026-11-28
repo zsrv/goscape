@@ -2,6 +2,7 @@ package pack
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,7 @@ import (
 // values at TS PackShared.ts:438,462,486,510,534,558,582,606 @ 3c16994c.
 // idk did NOT change at 245.2.
 //
-// 225 values (for reference, updated at 9aadcec4):
+// 225 values (for reference, updated at 3c16994c):
 //
 //	seqCRC      was 1638136604  → 244: 1405403166  (PackShared.ts:435)
 //	locCRC      was 891497087   → 244: 1195428820  (PackShared.ts:459)
@@ -90,7 +91,7 @@ const (
 // their ShouldBuild + GetLatestModified freshness gates (enumerated
 // in the NAI-192-D-NO-SRC-NO-OP paragraph below). NAI-199 added two
 // server-only specials (category.dat, frame_del.dat); frame_del.dat
-// was removed at rev-244 (TS PackShared.ts:355-388 deleted @ 9aadcec4).
+// was removed at rev-244 (TS PackShared.ts:355-388 deleted @ 3c16994c).
 // category.dat uses ShouldBuildFile gating and produces .dat without .idx.
 //
 // NAI-192-D-NO-SRC-NO-OP: applies only to the nine server-only
@@ -111,7 +112,7 @@ func PackConfigsForRegistry(srcDir, outDir string, verify Verify) (*Registry, er
 // PackConfigsForRegistryAndModelFlags is like PackConfigsForRegistry but also
 // returns the modelFlags slice so callers that need it (e.g. pkg/packall.PackAll
 // threading flags into graphics.Pack) can observe the flag writes from the five
-// consumers (idk/loc/npc/obj/spotanim). TS PackAll.ts:117-129 @ 9aadcec4.
+// consumers (idk/loc/npc/obj/spotanim). TS PackAll.ts:117-129 @ 3c16994c.
 //
 // The returned slice is indexed by model id, length = reg.Model.Max.
 // Callers must not modify the returned slice concurrently.
@@ -168,7 +169,7 @@ func PackConfigs(srcDir, outDir string, verify Verify) error {
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/config jagfile bytes are written to cache.Write(0, 2, data, 0),
-// mirroring TS PackShared.ts:641 @ 9aadcec4:
+// mirroring TS PackShared.ts:641 @ 3c16994c:
 //
 //	cache.write(0, 2, fs.readFileSync('data/pack/client/config'))
 //
@@ -311,12 +312,12 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	}
 
 	// frame_del — REMOVED at rev-244 (TS PackShared.ts:355-388 deleted at
-	// 9aadcec4). The packer block was deleted from TS at commit 9aadcec4;
+	// 3c16994c). The packer block was deleted from TS at commit 3c16994c;
 	// goscape mirrors that removal. Consumer check: no Go runtime code in
 	// modules/ or cmd/ reads frame_del.dat; pkg/io/jagfile/jagfile.go:513
 	// retains "frame_del.dat" in the known-name table for legacy decode
 	// support (225-era caches), which is unrelated to the packer. The TS
-	// runtime at 9aadcec4 likewise only retains it in Jagfile.ts:405 as a
+	// runtime at 3c16994c likewise only retains it in Jagfile.ts:405 as a
 	// decode-side name entry.
 
 	// .enum — server-only, freshness-gated.
@@ -568,7 +569,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	if err := clientJag.Save(configPath); err != nil {
 		return err
 	}
-	// TS PackShared.ts:641 @ 9aadcec4: cache.write(0, 2, fs.readFileSync('data/pack/client/config'))
+	// TS PackShared.ts:641 @ 3c16994c: cache.write(0, 2, fs.readFileSync('data/pack/client/config'))
 	if cache != nil {
 		data, err := os.ReadFile(configPath)
 		if err != nil {
@@ -1096,6 +1097,24 @@ func RegenScriptPack(srcDir string, verify Verify) error {
 		return err
 	}
 	return registerMissingNames(srcDir, pf, ".rs2", true)
+}
+
+// ScriptIndex returns the script index as RegenScriptPack would leave it —
+// every script header of the tree numbered — without writing it. `compile
+// --check` compiles with it: the compiler ends the compile on a script that
+// has no id, as the jar does, and --check must neither write the index nor
+// fail on one that is merely not up to date.
+func ScriptIndex(srcDir string, verify Verify) (map[int]string, error) {
+	pf, err := NewPackRegistry(srcDir, verify).EnsureScript()
+	if err != nil {
+		return nil, err
+	}
+	names, err := CrawlConfigNames(srcDir, ".rs2", true, pf.Verify)
+	if err != nil {
+		return nil, err
+	}
+	registerNames(pf, names)
+	return maps.Clone(pf.Pack), nil
 }
 
 // registerMissingNames adds any config name absent from pf's index, assigning

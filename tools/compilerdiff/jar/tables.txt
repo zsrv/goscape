@@ -1,210 +1,210 @@
-type	ai_walktrigger	ai_walktrigger	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	area	area	ScriptVarType	INTEGER	82	array=true,declaration=true,switch=true
-type	boolean	boolean	PrimitiveType	INTEGER	49	array=true,declaration=true,switch=true
-type	category	category	ScriptVarType	INTEGER	121	array=true,declaration=true,switch=true
-type	char	char	PrimitiveType	INTEGER	122	array=true,declaration=true,switch=true
-type	component	component	ScriptVarType	INTEGER	73	array=true,declaration=true,switch=true
-type	coord	coord	PrimitiveType	INTEGER	99	array=true,declaration=true,switch=true
-type	dbcolumn	dbcolumn<any>	DbColumnType	INTEGER	-	array=false,declaration=false,switch=false
-type	dbrow	dbrow	ScriptVarType	INTEGER	208	array=true,declaration=true,switch=true
-type	dbtable	dbtable	ScriptVarType	INTEGER	216	array=true,declaration=true,switch=true
-type	entityoverlay	entityoverlay	ScriptVarType	INTEGER	45	array=true,declaration=true,switch=true
-type	enum	enum	ScriptVarType	INTEGER	103	array=true,declaration=true,switch=true
-type	fontmetrics	fontmetrics	ScriptVarType	INTEGER	102	array=true,declaration=true,switch=true
-type	graphic	graphic	ScriptVarType	INTEGER	100	array=true,declaration=true,switch=true
-type	hitmark	hitmark	ScriptVarType	INTEGER	215	array=true,declaration=true,switch=true
-type	hunt	hunt	ScriptVarType	INTEGER	104	array=true,declaration=true,switch=true
-type	idkit	idkit	ScriptVarType	INTEGER	75	array=true,declaration=true,switch=true
-type	int	int	PrimitiveType	INTEGER	105	array=true,declaration=true,switch=true
-type	interface	interface	ScriptVarType	INTEGER	97	array=true,declaration=true,switch=true
-type	inv	inv	ScriptVarType	INTEGER	118	array=true,declaration=true,switch=true
-type	jingle	jingle	ScriptVarType	INTEGER	106	array=true,declaration=true,switch=true
-type	label	label	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	loc	loc	ScriptVarType	INTEGER	108	array=true,declaration=true,switch=true
-type	locshape	locshape	ScriptVarType	INTEGER	72	array=true,declaration=true,switch=true
-type	long	long	PrimitiveType	LONG	207	array=false,declaration=false,switch=false
-type	mapelement	mapelement	ScriptVarType	INTEGER	181	array=true,declaration=true,switch=true
-type	mapzone	mapzone	PrimitiveType	INTEGER	48	array=true,declaration=true,switch=true
-type	mesanim	mesanim	ScriptVarType	INTEGER	193	array=true,declaration=true,switch=true
-type	midi	midi	ScriptVarType	INTEGER	77	array=true,declaration=true,switch=true
-type	model	model	ScriptVarType	INTEGER	109	array=true,declaration=true,switch=true
-type	movespeed	movespeed	ScriptVarType	INTEGER	221	array=true,declaration=true,switch=true
-type	namedobj	namedobj	ScriptVarType	INTEGER	79	array=true,declaration=true,switch=true
-type	npc	npc	ScriptVarType	INTEGER	110	array=true,declaration=true,switch=true
-type	npc_mode	npc_mode	ScriptVarType	INTEGER	78	array=true,declaration=true,switch=true
-type	npc_stat	npc_stat	ScriptVarType	INTEGER	84	array=true,declaration=true,switch=true
-type	npc_uid	npc_uid	ScriptVarType	INTEGER	117	array=true,declaration=true,switch=true
-type	obj	obj	ScriptVarType	INTEGER	111	array=true,declaration=true,switch=true
-type	overlayinterface	overlayinterface	ScriptVarType	INTEGER	76	array=true,declaration=true,switch=true
-type	player_uid	player_uid	ScriptVarType	INTEGER	112	array=true,declaration=true,switch=true
-type	proc	proc	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	queue	queue	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	seq	seq	ScriptVarType	INTEGER	65	array=true,declaration=true,switch=true
-type	softtimer	softtimer	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	spotanim	spotanim	ScriptVarType	INTEGER	116	array=true,declaration=true,switch=true
-type	stat	stat	ScriptVarType	INTEGER	83	array=true,declaration=true,switch=true
-type	string	string	PrimitiveType	STRING	115	array=false,declaration=true,switch=false
-type	stringvector	stringvector	ScriptVarType	INTEGER	184	array=true,declaration=true,switch=true
-type	struct	struct	ScriptVarType	INTEGER	74	array=true,declaration=true,switch=true
-type	synth	synth	ScriptVarType	INTEGER	80	array=true,declaration=true,switch=true
-type	texture	texture	ScriptVarType	INTEGER	120	array=true,declaration=true,switch=true
-type	timer	timer	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	toplevelinterface	toplevelinterface	ScriptVarType	INTEGER	70	array=true,declaration=true,switch=true
-type	varbit	varbit<any>	VarBitType	null	-	array=true,declaration=true,switch=true
-type	varp	varp<any>	VarPlayerType	null	-	array=true,declaration=true,switch=true
-type	verifyobj	verifyobj	ScriptVarType	INTEGER	174	array=true,declaration=true,switch=true
-type	walktrigger	walktrigger	Script	INTEGER	-	array=false,declaration=false,switch=false
-type	wma	wma	ScriptVarType	INTEGER	96	array=true,declaration=true,switch=true
-type	writeinv	writeinv	ScriptVarType	INTEGER	86	array=true,declaration=true,switch=true
-trigger	advancestat	160	Type:stat:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	ai_aploc1	73	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_aploc2	74	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_aploc3	75	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_aploc4	76	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_aploc5	77	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_apnpc1	17	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_apnpc2	18	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_apnpc3	19	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_apnpc4	20	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_apnpc5	21	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_apobj1	45	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_apobj2	46	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_apobj3	47	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_apobj4	48	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_apobj5	49	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_applayer1	101	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_applayer2	102	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_applayer3	103	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_applayer4	104	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_applayer5	105	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_despawn	167	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]
-trigger	ai_oploc1	80	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_oploc2	81	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_oploc3	82	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_oploc4	83	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_oploc5	84	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]
-trigger	ai_opnpc1	24	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_opnpc2	25	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_opnpc3	26	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_opnpc4	27	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_opnpc5	28	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]
-trigger	ai_opobj1	52	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_opobj2	53	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_opobj3	54	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_opobj4	55	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_opobj5	56	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]
-trigger	ai_opplayer1	108	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_opplayer2	109	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_opplayer3	110	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_opplayer4	111	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_opplayer5	112	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	ai_queue1	117	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue10	126	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue11	127	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue12	128	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue13	129	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue14	130	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue15	131	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue16	132	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue17	133	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue18	134	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue19	135	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue2	118	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue20	136	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue3	119	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue4	120	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue5	121	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue6	122	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue7	123	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue8	124	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_queue9	125	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]
-trigger	ai_spawn	166	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]
-trigger	ai_timer	139	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]
-trigger	ai_walktrigger	156	Name	false	-	false	-	[ACTIVE_NPC]
-trigger	aploc1	59	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aploc2	60	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aploc3	61	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aploc4	62	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aploc5	63	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aploct	65	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	aplocu	64	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC, LAST_USEITEM, LAST_USESLOT]
-trigger	apnpc1	3	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpc2	4	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpc3	5	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpc4	6	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpc5	7	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpct	9	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	apnpcu	8	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC, LAST_USEITEM, LAST_USESLOT]
-trigger	apobj1	31	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobj2	32	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobj3	33	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobj4	34	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobj5	35	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobjt	37	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	apobju	36	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ, LAST_USEITEM, LAST_USESLOT]
-trigger	applayer1	87	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayer2	88	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayer3	89	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayer4	90	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayer5	91	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayert	93	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	applayeru	92	Type:namedobj:category=true:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, LAST_USEITEM, LAST_USESLOT]
-trigger	changestat	165	Type:stat:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	command	-1	Name	true	-	true	-	null
-trigger	debugproc	2	Name	true	-	false	-	[ACTIVE_PLAYER]
-trigger	if_button	147	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_COM]
-trigger	if_close	148	Type:interface:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER]
-trigger	inv_button1	149	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	inv_button2	150	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	inv_button3	151	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	inv_button4	152	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	inv_button5	153	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	inv_buttond	154	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_SLOT, LAST_TARGETSLOT]
-trigger	label	1	Name	true	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, P_ACTIVE_PLAYER2, ACTIVE_NPC, ACTIVE_NPC2, ACTIVE_LOC, ACTIVE_LOC2, ACTIVE_OBJ, ACTIVE_OBJ2, FIND_PLAYER, FIND_NPC, FIND_LOC, FIND_OBJ, FIND_DB, LAST_COM, LAST_INT, LAST_ITEM, LAST_SLOT, LAST_TARGETSLOT, LAST_USEITEM, LAST_USESLOT]
-trigger	login	157	None	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	logout	158	None	false	-	true	boolean	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	mapzone	161	Type:mapzone:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	mapzoneexit	162	Type:mapzone:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	opheld1	140	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheld2	141	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheld3	142	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheld4	143	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheld5	144	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheldt	146	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]
-trigger	opheldu	145	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT, LAST_USEITEM, LAST_USESLOT]
-trigger	oploc1	66	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oploc2	67	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oploc3	68	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oploc4	69	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oploc5	70	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oploct	72	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]
-trigger	oplocu	71	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC, LAST_USEITEM, LAST_USESLOT]
-trigger	opnpc1	10	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpc2	11	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpc3	12	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpc4	13	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpc5	14	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpct	16	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]
-trigger	opnpcu	15	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC, LAST_USEITEM, LAST_USESLOT]
-trigger	opobj1	38	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobj2	39	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobj3	40	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobj4	41	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobj5	42	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobjt	44	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]
-trigger	opobju	43	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ, LAST_USEITEM, LAST_USESLOT]
-trigger	opplayer1	94	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayer2	95	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayer3	96	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayer4	97	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayer5	98	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayert	100	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]
-trigger	opplayeru	99	Type:namedobj:category=true:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, LAST_USEITEM, LAST_USESLOT]
-trigger	proc	0	Name	true	-	true	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, P_ACTIVE_PLAYER2, ACTIVE_NPC, ACTIVE_NPC2, ACTIVE_LOC, ACTIVE_LOC2, ACTIVE_OBJ, ACTIVE_OBJ2, FIND_PLAYER, FIND_NPC, FIND_LOC, FIND_OBJ, FIND_DB, LAST_COM, LAST_INT, LAST_ITEM, LAST_SLOT, LAST_TARGETSLOT, LAST_USEITEM, LAST_USESLOT]
-trigger	queue	116	Name	true	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	softtimer	137	Name	true	-	false	-	[ACTIVE_PLAYER]
-trigger	timer	138	Name	true	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	tutorial	159	None	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	walktrigger	155	Name	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	zone	163	Type:coord:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
-trigger	zoneexit	164	Type:coord:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]
+type	ai_walktrigger	ai_walktrigger	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	area	area	ScriptVarType	INTEGER	82	array=true,declaration=true,switch=true	AREA
+type	boolean	boolean	PrimitiveType	INTEGER	49	array=true,declaration=true,switch=true	BOOLEAN
+type	category	category	ScriptVarType	INTEGER	121	array=true,declaration=true,switch=true	CATEGORY
+type	char	char	PrimitiveType	INTEGER	122	array=true,declaration=true,switch=true	CHAR
+type	component	component	ScriptVarType	INTEGER	73	array=true,declaration=true,switch=true	COMPONENT
+type	coord	coord	PrimitiveType	INTEGER	99	array=true,declaration=true,switch=true	COORD
+type	dbcolumn	dbcolumn<any>	DbColumnType	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.serverscript.compiler.type.DbColumnType@*
+type	dbrow	dbrow	ScriptVarType	INTEGER	208	array=true,declaration=true,switch=true	DBROW
+type	dbtable	dbtable	ScriptVarType	INTEGER	216	array=true,declaration=true,switch=true	DBTABLE
+type	entityoverlay	entityoverlay	ScriptVarType	INTEGER	45	array=true,declaration=true,switch=true	ENTITYOVERLAY
+type	enum	enum	ScriptVarType	INTEGER	103	array=true,declaration=true,switch=true	ENUM
+type	fontmetrics	fontmetrics	ScriptVarType	INTEGER	102	array=true,declaration=true,switch=true	FONTMETRICS
+type	graphic	graphic	ScriptVarType	INTEGER	100	array=true,declaration=true,switch=true	GRAPHIC
+type	hitmark	hitmark	ScriptVarType	INTEGER	215	array=true,declaration=true,switch=true	HITMARK
+type	hunt	hunt	ScriptVarType	INTEGER	104	array=true,declaration=true,switch=true	HUNT
+type	idkit	idkit	ScriptVarType	INTEGER	75	array=true,declaration=true,switch=true	IDKIT
+type	int	int	PrimitiveType	INTEGER	105	array=true,declaration=true,switch=true	INT
+type	interface	interface	ScriptVarType	INTEGER	97	array=true,declaration=true,switch=true	INTERFACE
+type	inv	inv	ScriptVarType	INTEGER	118	array=true,declaration=true,switch=true	INV
+type	jingle	jingle	ScriptVarType	INTEGER	106	array=true,declaration=true,switch=true	JINGLE
+type	label	label	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	loc	loc	ScriptVarType	INTEGER	108	array=true,declaration=true,switch=true	LOC
+type	locshape	locshape	ScriptVarType	INTEGER	72	array=true,declaration=true,switch=true	LOC_SHAPE
+type	long	long	PrimitiveType	LONG	207	array=false,declaration=false,switch=false	LONG
+type	mapelement	mapelement	ScriptVarType	INTEGER	181	array=true,declaration=true,switch=true	MAPELEMENT
+type	mapzone	mapzone	PrimitiveType	INTEGER	48	array=true,declaration=true,switch=true	MAPZONE
+type	mesanim	mesanim	ScriptVarType	INTEGER	193	array=true,declaration=true,switch=true	MESANIM
+type	midi	midi	ScriptVarType	INTEGER	77	array=true,declaration=true,switch=true	MIDI
+type	model	model	ScriptVarType	INTEGER	109	array=true,declaration=true,switch=true	MODEL
+type	movespeed	movespeed	ScriptVarType	INTEGER	221	array=true,declaration=true,switch=true	MOVESPEED
+type	namedobj	namedobj	ScriptVarType	INTEGER	79	array=true,declaration=true,switch=true	NAMEDOBJ
+type	npc	npc	ScriptVarType	INTEGER	110	array=true,declaration=true,switch=true	NPC
+type	npc_mode	npc_mode	ScriptVarType	INTEGER	78	array=true,declaration=true,switch=true	NPC_MODE
+type	npc_stat	npc_stat	ScriptVarType	INTEGER	84	array=true,declaration=true,switch=true	NPC_STAT
+type	npc_uid	npc_uid	ScriptVarType	INTEGER	117	array=true,declaration=true,switch=true	NPC_UID
+type	obj	obj	ScriptVarType	INTEGER	111	array=true,declaration=true,switch=true	OBJ
+type	overlayinterface	overlayinterface	ScriptVarType	INTEGER	76	array=true,declaration=true,switch=true	OVERLAYINTERFACE
+type	player_uid	player_uid	ScriptVarType	INTEGER	112	array=true,declaration=true,switch=true	PLAYER_UID
+type	proc	proc	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	queue	queue	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	seq	seq	ScriptVarType	INTEGER	65	array=true,declaration=true,switch=true	SEQ
+type	softtimer	softtimer	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	spotanim	spotanim	ScriptVarType	INTEGER	116	array=true,declaration=true,switch=true	SPOTANIM
+type	stat	stat	ScriptVarType	INTEGER	83	array=true,declaration=true,switch=true	STAT
+type	string	string	PrimitiveType	STRING	115	array=false,declaration=true,switch=false	STRING
+type	stringvector	stringvector	ScriptVarType	INTEGER	184	array=true,declaration=true,switch=true	STRINGVECTOR
+type	struct	struct	ScriptVarType	INTEGER	74	array=true,declaration=true,switch=true	STRUCT
+type	synth	synth	ScriptVarType	INTEGER	80	array=true,declaration=true,switch=true	SYNTH
+type	texture	texture	ScriptVarType	INTEGER	120	array=true,declaration=true,switch=true	TEXTURE
+type	timer	timer	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	toplevelinterface	toplevelinterface	ScriptVarType	INTEGER	70	array=true,declaration=true,switch=true	TOPLEVELINTERFACE
+type	varbit	varbit<any>	VarBitType	null	-	array=true,declaration=true,switch=true	VarBitType(inner=me.filby.neptune.runescript.compiler.type.MetaType$Any@*)
+type	varp	varp<any>	VarPlayerType	null	-	array=true,declaration=true,switch=true	VarPlayerType(inner=me.filby.neptune.runescript.compiler.type.MetaType$Any@*)
+type	verifyobj	verifyobj	ScriptVarType	INTEGER	174	array=true,declaration=true,switch=true	VERIFY_OBJECT
+type	walktrigger	walktrigger	Script	INTEGER	-	array=false,declaration=false,switch=false	me.filby.neptune.runescript.compiler.type.MetaType$Script@*
+type	wma	wma	ScriptVarType	INTEGER	96	array=true,declaration=true,switch=true	MAPAREA
+type	writeinv	writeinv	ScriptVarType	INTEGER	86	array=true,declaration=true,switch=true	WRITEINV
+trigger	advancestat	160	Type:stat:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	ADVANCESTAT
+trigger	ai_aploc1	73	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_APLOC1
+trigger	ai_aploc2	74	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_APLOC2
+trigger	ai_aploc3	75	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_APLOC3
+trigger	ai_aploc4	76	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_APLOC4
+trigger	ai_aploc5	77	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_APLOC5
+trigger	ai_apnpc1	17	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_APNPC1
+trigger	ai_apnpc2	18	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_APNPC2
+trigger	ai_apnpc3	19	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_APNPC3
+trigger	ai_apnpc4	20	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_APNPC4
+trigger	ai_apnpc5	21	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_APNPC5
+trigger	ai_apobj1	45	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_APOBJ1
+trigger	ai_apobj2	46	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_APOBJ2
+trigger	ai_apobj3	47	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_APOBJ3
+trigger	ai_apobj4	48	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_APOBJ4
+trigger	ai_apobj5	49	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_APOBJ5
+trigger	ai_applayer1	101	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_APPLAYER1
+trigger	ai_applayer2	102	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_APPLAYER2
+trigger	ai_applayer3	103	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_APPLAYER3
+trigger	ai_applayer4	104	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_APPLAYER4
+trigger	ai_applayer5	105	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_APPLAYER5
+trigger	ai_despawn	167	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]	AI_DESPAWN
+trigger	ai_oploc1	80	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_OPLOC1
+trigger	ai_oploc2	81	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_OPLOC2
+trigger	ai_oploc3	82	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_OPLOC3
+trigger	ai_oploc4	83	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_OPLOC4
+trigger	ai_oploc5	84	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_LOC]	AI_OPLOC5
+trigger	ai_opnpc1	24	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_OPNPC1
+trigger	ai_opnpc2	25	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_OPNPC2
+trigger	ai_opnpc3	26	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_OPNPC3
+trigger	ai_opnpc4	27	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_OPNPC4
+trigger	ai_opnpc5	28	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_NPC2]	AI_OPNPC5
+trigger	ai_opobj1	52	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_OPOBJ1
+trigger	ai_opobj2	53	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_OPOBJ2
+trigger	ai_opobj3	54	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_OPOBJ3
+trigger	ai_opobj4	55	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_OPOBJ4
+trigger	ai_opobj5	56	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, ACTIVE_OBJ]	AI_OPOBJ5
+trigger	ai_opplayer1	108	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_OPPLAYER1
+trigger	ai_opplayer2	109	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_OPPLAYER2
+trigger	ai_opplayer3	110	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_OPPLAYER3
+trigger	ai_opplayer4	111	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_OPPLAYER4
+trigger	ai_opplayer5	112	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_NPC]	AI_OPPLAYER5
+trigger	ai_queue1	117	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE1
+trigger	ai_queue10	126	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE10
+trigger	ai_queue11	127	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE11
+trigger	ai_queue12	128	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE12
+trigger	ai_queue13	129	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE13
+trigger	ai_queue14	130	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE14
+trigger	ai_queue15	131	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE15
+trigger	ai_queue16	132	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE16
+trigger	ai_queue17	133	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE17
+trigger	ai_queue18	134	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE18
+trigger	ai_queue19	135	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE19
+trigger	ai_queue2	118	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE2
+trigger	ai_queue20	136	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE20
+trigger	ai_queue3	119	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE3
+trigger	ai_queue4	120	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE4
+trigger	ai_queue5	121	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE5
+trigger	ai_queue6	122	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE6
+trigger	ai_queue7	123	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE7
+trigger	ai_queue8	124	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE8
+trigger	ai_queue9	125	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC, LAST_INT]	AI_QUEUE9
+trigger	ai_spawn	166	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]	AI_SPAWN
+trigger	ai_timer	139	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_NPC]	AI_TIMER
+trigger	ai_walktrigger	156	Name	false	-	false	-	[ACTIVE_NPC]	AI_WALKTRIGGER
+trigger	aploc1	59	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOC1
+trigger	aploc2	60	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOC2
+trigger	aploc3	61	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOC3
+trigger	aploc4	62	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOC4
+trigger	aploc5	63	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOC5
+trigger	aploct	65	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	APLOCT
+trigger	aplocu	64	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC, LAST_USEITEM, LAST_USESLOT]	APLOCU
+trigger	apnpc1	3	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPC1
+trigger	apnpc2	4	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPC2
+trigger	apnpc3	5	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPC3
+trigger	apnpc4	6	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPC4
+trigger	apnpc5	7	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPC5
+trigger	apnpct	9	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	APNPCT
+trigger	apnpcu	8	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC, LAST_USEITEM, LAST_USESLOT]	APNPCU
+trigger	apobj1	31	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJ1
+trigger	apobj2	32	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJ2
+trigger	apobj3	33	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJ3
+trigger	apobj4	34	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJ4
+trigger	apobj5	35	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJ5
+trigger	apobjt	37	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	APOBJT
+trigger	apobju	36	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ, LAST_USEITEM, LAST_USESLOT]	APOBJU
+trigger	applayer1	87	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYER1
+trigger	applayer2	88	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYER2
+trigger	applayer3	89	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYER3
+trigger	applayer4	90	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYER4
+trigger	applayer5	91	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYER5
+trigger	applayert	93	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	APPLAYERT
+trigger	applayeru	92	Type:namedobj:category=true:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, LAST_USEITEM, LAST_USESLOT]	APPLAYERU
+trigger	changestat	165	Type:stat:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	CHANGESTAT
+trigger	command	-1	Name	true	-	true	-	null	me.filby.neptune.runescript.compiler.trigger.CommandTrigger@*
+trigger	debugproc	2	Name	true	-	false	-	[ACTIVE_PLAYER]	DEBUGPROC
+trigger	if_button	147	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_COM]	IF_BUTTON
+trigger	if_close	148	Type:interface:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER]	IF_CLOSE
+trigger	inv_button1	149	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	INV_BUTTON1
+trigger	inv_button2	150	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	INV_BUTTON2
+trigger	inv_button3	151	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	INV_BUTTON3
+trigger	inv_button4	152	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	INV_BUTTON4
+trigger	inv_button5	153	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	INV_BUTTON5
+trigger	inv_buttond	154	Type:component:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_SLOT, LAST_TARGETSLOT]	INV_BUTTOND
+trigger	label	1	Name	true	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, P_ACTIVE_PLAYER2, ACTIVE_NPC, ACTIVE_NPC2, ACTIVE_LOC, ACTIVE_LOC2, ACTIVE_OBJ, ACTIVE_OBJ2, FIND_PLAYER, FIND_NPC, FIND_LOC, FIND_OBJ, FIND_DB, LAST_COM, LAST_INT, LAST_ITEM, LAST_SLOT, LAST_TARGETSLOT, LAST_USEITEM, LAST_USESLOT]	LABEL
+trigger	login	157	None	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	LOGIN
+trigger	logout	158	None	false	-	true	boolean	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	LOGOUT
+trigger	mapzone	161	Type:mapzone:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	MAPZONE
+trigger	mapzoneexit	162	Type:mapzone:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	MAPZONEEXIT
+trigger	opheld1	140	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELD1
+trigger	opheld2	141	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELD2
+trigger	opheld3	142	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELD3
+trigger	opheld4	143	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELD4
+trigger	opheld5	144	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELD5
+trigger	opheldt	146	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT]	OPHELDT
+trigger	opheldu	145	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, LAST_ITEM, LAST_SLOT, LAST_USEITEM, LAST_USESLOT]	OPHELDU
+trigger	oploc1	66	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOC1
+trigger	oploc2	67	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOC2
+trigger	oploc3	68	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOC3
+trigger	oploc4	69	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOC4
+trigger	oploc5	70	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOC5
+trigger	oploct	72	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC]	OPLOCT
+trigger	oplocu	71	Type:loc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_LOC, LAST_USEITEM, LAST_USESLOT]	OPLOCU
+trigger	opnpc1	10	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPC1
+trigger	opnpc2	11	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPC2
+trigger	opnpc3	12	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPC3
+trigger	opnpc4	13	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPC4
+trigger	opnpc5	14	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPC5
+trigger	opnpct	16	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC]	OPNPCT
+trigger	opnpcu	15	Type:npc:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_NPC, LAST_USEITEM, LAST_USESLOT]	OPNPCU
+trigger	opobj1	38	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJ1
+trigger	opobj2	39	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJ2
+trigger	opobj3	40	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJ3
+trigger	opobj4	41	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJ4
+trigger	opobj5	42	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJ5
+trigger	opobjt	44	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ]	OPOBJT
+trigger	opobju	43	Type:namedobj:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER, ACTIVE_OBJ, LAST_USEITEM, LAST_USESLOT]	OPOBJU
+trigger	opplayer1	94	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYER1
+trigger	opplayer2	95	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYER2
+trigger	opplayer3	96	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYER3
+trigger	opplayer4	97	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYER4
+trigger	opplayer5	98	None	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYER5
+trigger	opplayert	100	Type:component:category=false:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER]	OPPLAYERT
+trigger	opplayeru	99	Type:namedobj:category=true:global=false	false	-	false	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, LAST_USEITEM, LAST_USESLOT]	OPPLAYERU
+trigger	proc	0	Name	true	-	true	-	[ACTIVE_PLAYER, ACTIVE_PLAYER2, P_ACTIVE_PLAYER, P_ACTIVE_PLAYER2, ACTIVE_NPC, ACTIVE_NPC2, ACTIVE_LOC, ACTIVE_LOC2, ACTIVE_OBJ, ACTIVE_OBJ2, FIND_PLAYER, FIND_NPC, FIND_LOC, FIND_OBJ, FIND_DB, LAST_COM, LAST_INT, LAST_ITEM, LAST_SLOT, LAST_TARGETSLOT, LAST_USEITEM, LAST_USESLOT]	PROC
+trigger	queue	116	Name	true	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	QUEUE
+trigger	softtimer	137	Name	true	-	false	-	[ACTIVE_PLAYER]	SOFTTIMER
+trigger	timer	138	Name	true	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	TIMER
+trigger	tutorial	159	None	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	TUTORIAL
+trigger	walktrigger	155	Name	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	WALKTRIGGER
+trigger	zone	163	Type:coord:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	ZONE
+trigger	zoneexit	164	Type:coord:category=true:global=true	false	-	false	-	[ACTIVE_PLAYER, P_ACTIVE_PLAYER]	ZONEEXIT
