@@ -22,9 +22,20 @@ func (p *Parser) parseStatement() ast.Statement {
 	case lexer.WHILE:
 		return stmtOrNil(p.parseWhileStatement())
 	case lexer.SWITCH_TYPE:
-		return stmtOrNil(p.parseSwitchStatement())
+		// `switch_x` and `def_x` are tokens of the grammar's `identifier`
+		// rule too. A switch statement is `SWITCH_TYPE ( expression ) {` and
+		// a declaration `DEF_TYPE $`; anything else that starts with one of
+		// them is an expression statement — the name of a symbol or of a
+		// command: `switch_int;`, `switch_int(1);`, `def_obj(1, 2);`. RUN
+		// (testdata/vectors244 r-idcall-*): "'def_obj' cannot be resolved to
+		// a command." goscape reported a syntax error at the second token.
+		if p.switchAhead() {
+			return stmtOrNil(p.parseSwitchStatement())
+		}
 	case lexer.DEF_TYPE:
-		return p.parseDeclOrArrayDecl()
+		if p.ts.LA(2) == lexer.DOLLAR {
+			return p.parseDeclOrArrayDecl()
+		}
 	case lexer.SEMICOLON:
 		return p.parseEmptyStatement()
 	}
@@ -518,4 +529,30 @@ func (p *Parser) suppressErrorsBegin() suppressedState {
 func (p *Parser) suppressErrorsEnd(prev suppressedState) {
 	p.listeners = prev.listeners
 	p.numErrors = prev.numErrors
+}
+
+// switchAhead reports whether the SWITCH_TYPE at LA(1) begins a switch
+// statement: `( expression )` and then `{`. When what follows is no
+// parenthesised expression at all, or is one and neither `{` nor anything an
+// expression statement could go on with, the switch statement reports the
+// error (both readings end at the same token).
+func (p *Parser) switchAhead() bool {
+	if p.ts.LA(2) != lexer.LPAREN {
+		// `switch_x;` and `switch_x*(…)(…)` are expressions
+		return p.ts.LA(2) != lexer.SEMICOLON && p.ts.LA(2) != lexer.MUL
+	}
+	brace := false
+	fail := p.speculate(func() {
+		p.ts.Consume() // SWITCH_TYPE
+		p.ts.Consume() // LPAREN
+		if p.parseExpression() == nil {
+			return
+		}
+		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
+			p.reportError(p.ts.LT(1), "expected RPAREN after switch condition but found %s", p.ts.LA(1))
+			return
+		}
+		brace = p.ts.LA(1) == lexer.LBRACE
+	})
+	return fail < 0 && brace
 }
