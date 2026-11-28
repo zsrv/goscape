@@ -2,6 +2,7 @@
 31=generalshop6
 37=cheapringshop
 44=fishrestaurant
+49=archeryshop2
 50=herbloreshop2
 53=topshop
 86=gnomeshop_rometti
@@ -18,6 +19,7 @@
 131=magearena_runeshop
 161=skill_guide_firemaking
 166=skill_guide_cooking_overall2
+167=skill_guide_cooking_meat
 179=skill_guide_crafting_staffs
 184=skill_guide_fletching_bolts
 206=skill_guide_magic_armour

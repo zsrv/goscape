@@ -139,7 +139,14 @@ func probes() []vectors.Vector {
 	add("mac-crlf-01", "[proc,t]\r\nmes(\"a\");\r\nfoo(1);\r\n// #\r\n")
 	add("mac-crlf-02", "[proc,t]\r\nmes(\"a<\r\n\");\r\n// #\r\n")
 
-	_ = group
-	_ = foo
+	// what the lexer makes of a char literal that is none, and of a block
+	// comment that never ends
+	group("lex", "(int $i)", foo,
+		"def_char $c = ''a;", "def_char $c = '';", "def_char $c = 'ab';", "def_char $c = 'a;", `def_char $c = '\x';`, `def_char $c = '\\x;`,
+		`def_char $c = '\'x;`, "def_char $c = '\nfoo(1);", "def_char $c = 'a'b';", "def_char $c = '''';", "def_char $c = 'é;", `def_char $c = '\';`,
+		"mes(\"a\"); /* never closed\nfoo(1);", "$i = calc(1 /* 2);", "$i = calc(1 /* 2 */ + 3);", "/*/ foo(1);", "/**/ foo(1);", "/* a */ /* b\nfoo(1);",
+		"$i = calc(4 /*2);\n$i = calc(3 */ 1);", "foo(1); /*", "foo(1); '", `foo(1); '\`, "$i = 1 /", "$i = calc(1 / * 2);", "$i = calc(1 */ 2);",
+		"def_char $c = 'a' ;'", "def_char $c = '\r';", "mes('a', 'b');", "mes('a, 'b');", "mes(\"it's\"); mes('s');")
+
 	return vs
 }

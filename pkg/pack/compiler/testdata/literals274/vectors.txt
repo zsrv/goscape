@@ -62964,3 +62964,364 @@ switch_int (%book_page) {
 11:32: SYNTAX_ERROR: mismatched input '_1' expecting ')' []
 11:34: SYNTAX_ERROR: mismatched input ',' expecting ';' []
 11:55: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-lex-00
+[proc,t](int $i)
+def_char $c = ''a;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '''' []
+### r-lex-01
+[proc,t](int $i)
+def_char $c = '';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '''' []
+2:17: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-02
+[proc,t](int $i)
+def_char $c = 'ab';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''ab' []
+2:18: SYNTAX_ERROR: token recognition error at: '';
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-03
+[proc,t](int $i)
+def_char $c = 'a;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''a;' []
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-04
+[proc,t](int $i)
+def_char $c = '\x';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\x' []
+2:18: SYNTAX_ERROR: token recognition error at: '';
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-05
+[proc,t](int $i)
+def_char $c = '\\x;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\\x' []
+2:19: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-06
+[proc,t](int $i)
+def_char $c = '\'x;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\'x' []
+2:19: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-07
+[proc,t](int $i)
+def_char $c = '
+foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''
+### r-lex-08
+[proc,t](int $i)
+def_char $c = 'a'b';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: token recognition error at: '';
+2:18: SYNTAX_ERROR: missing ';' at 'b' []
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-lex-09
+[proc,t](int $i)
+def_char $c = '''';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '''' []
+2:17: SYNTAX_ERROR: token recognition error at: '''' []
+2:19: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-10
+[proc,t](int $i)
+def_char $c = 'é;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''é;' []
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-11
+[proc,t](int $i)
+def_char $c = '\';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\';' []
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-12
+[proc,t](int $i)
+mes("a"); /* never closed
+foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-lex-13
+[proc,t](int $i)
+$i = calc(1 /* 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-14
+[proc,t](int $i)
+$i = calc(1 /* 2 */ + 3);
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 0:3 | 4600:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-lex-15
+[proc,t](int $i)
+/*/ foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-lex-16
+[proc,t](int $i)
+/**/ foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:6: ERROR: 'foo' cannot be resolved to a command.
+### r-lex-17
+[proc,t](int $i)
+/* a */ /* b
+foo(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-lex-18
+[proc,t](int $i)
+$i = calc(4 /*2);
+$i = calc(3 */ 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:16: SYNTAX_ERROR: extraneous input '1' expecting ')' []
+### r-lex-19
+[proc,t](int $i)
+foo(1); /*
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['} []
+### r-lex-20
+[proc,t](int $i)
+foo(1); '
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: ''
+### r-lex-21
+[proc,t](int $i)
+foo(1); '\
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: ''\
+### r-lex-22
+[proc,t](int $i)
+$i = 1 /
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '/' expecting ';' []
+### r-lex-23
+[proc,t](int $i)
+$i = calc(1 / * 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-24
+[proc,t](int $i)
+$i = calc(1 */ 2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-lex-25
+[proc,t](int $i)
+def_char $c = 'a' ;'
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:20: SYNTAX_ERROR: token recognition error at: ''
+### r-lex-26
+[proc,t](int $i)
+def_char $c = '';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''' []
+2:17: SYNTAX_ERROR: token recognition error at: '';
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-lex-27
+[proc,t](int $i)
+mes('a', 'b');
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: ERROR: Type mismatch: 'char,char' was given but 'string' was expected.
+### r-lex-28
+[proc,t](int $i)
+mes('a, 'b');
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: ''a,' []
+### r-lex-29
+[proc,t](int $i)
+mes("it's"); mes('s');
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: ERROR: Type mismatch: 'char' was given but 'string' was expected.
+### m1-01071
+[walktrigger,walktrigger_1]if ((enum(int, npc_stat, duel_arena_weapon_slots, 119) ! attack)) {
+    .npc_findallany(1_89_139_1_31, %flour, 89);
+    if (^mystr ! lc_category(poorrug2corner)) {
+        /* two
+           lines */
+    } else {
+        %npc_action_delay = split_linecount(119);
+        inv_delslot(^mycmd, 38);
+    }
+}
+tut_flash(inv_totalparam_stack(skill_guide_cooking_meat, brew_potion_level));
+def_coord $a2(db_find_with_count(consume_table:consume_sound, enum(string, int, fishing_movement_0_41_57_saltfish_enum, "have noIt's world!")));
+
+[proc,proc_3](string $p4, interface $p5)(int, category)
+loc_anim(emote_beckon);
+.damage(%yommi_spot4, oc_wearpos3(cert_mystic_fire_staff), 189);
+if (((-96 <= 46))) {
+    $p4, $p4 = $p4, text_gender(oc_debugname(shadekey_black_purple), nc_desc(arenamage2));
+    $p5 = welcome_screen:com_29;
+    if (opobj4 ! npc_getmode()) {
+        p_opobj(67);
+        def_int $v6 = nc_param(unicorn_upass, to_be_fixed_by_bob);
+    }
+} else if (lc_length(db_getfield(runecraft_fire, locked_door:replacement, 148)) >= 0b11111) {
+    def_boolean $v7 = %hemenster_pipe_stashed;
+    $p5, $v7 = $p5, %hemenster_pipe_stashed;
+    def_category $v8 = enum(string, category, potion_prayerrestore, $p4);
+}
+return(max(2147483648, 16), oc_category(oysterempty));
+
+[label,label_9]
+def_coord $a10(add(%fishingcompo, 115));
+switch_boolean (map_indoors(3_34_133_51_11)) {
+    case true :
+}
+%com_maxhit = .inv_itemspace2(archeryshop2, cert_dragonshield_a, calc(161 + 0b110001)/* , %gnome_batta_bits2);
+return;
+
+[walktrigger,walktrigger_11]
+.walkanim(split_getanim(138));
+def_boolean $a12(^strength);
+@label_9;
+=== reject
+36:86: SYNTAX_ERROR: mismatched input '/' expecting ')' []
+36:109: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### m2-03728
+[label,label_1]
+return;
+
+[inv_button1,welcome_screen:com_35]
+if (db_findbyindex(11) ! gnomeball_zones) {
+    while (loc_param(shades_log_level) = calc((154) & 0 * 168)) {
+        .headicons_set(170);
+        def_char $v2 = ''a;
+    }
+    spotanim_pl(chargefireorb_casting, calc(30 - 77), 2);
+} else if (bored = drunk) {
+    while (enum(obj, int, cocktail_guide_text_left, cert_3dose2defense) >= %prayer_drain_counter) {
+        nc_size(oziach);
+    }
+    error(enum(npc, string, trail_hard_enum, chaosmonk1));
+    if (61 >= 25) {
+        def_seq $v3;
+    } else {
+        def_char $v4 = '0';
+    }
+}
+=== reject
+8:24: SYNTAX_ERROR: token recognition error at: '''' []

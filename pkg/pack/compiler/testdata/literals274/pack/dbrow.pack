@@ -3,6 +3,7 @@
 26=duel_arena_fight_zones
 27=duel_arena_obstacle_fight_zones
 28=duel_arena_zones
+30=gnomeball_zones
 287=musicregion_34_49
 306=musicregion_37_49
 339=musicregion_39_56
@@ -13,6 +14,7 @@
 670=dwarven_stout_consume_messages
 791=skill_guide_magic_armour
 807=skill_guide_crafting_staffs
+825=skill_guide_cooking_meat
 832=skill_guide_firemaking
 840=skill_guide_fletching_bolts
 861=herder_plaguesheep_1
@@ -24,6 +26,7 @@
 1068=magic_staff_earth
 1094=prayer_rapid_restore
 1103=runecraft_air
+1107=runecraft_fire
 1136=adamant_longsword
 1144=bronze_axe
 1174=bronze_platelegs

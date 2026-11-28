@@ -1,5 +1,6 @@
 39=bronze_arrowheads
 132=cert_1dosestatrestore
+164=cert_3dose2defense
 187=weapon_poison
 227=vial_water
 273=poison
@@ -7,6 +8,7 @@
 278=cattleprod
 303=net
 385=shark
+409=oysterempty
 424=pigeons
 425=pigeoncage
 526=bones
@@ -25,6 +27,7 @@
 1164=cert_rune_full_helm
 1301=adamant_longsword
 1351=bronze_axe
+1402=cert_mystic_fire_staff
 1453=cert_chaos_talisman
 1467=damp_sticks
 1468=dry_sticks
@@ -52,6 +55,7 @@
 2252=cert_unfinished_worm_batta
 2265=fruit_batta_orange
 2317=uncooked_apple_pie
+2367=cert_dragonshield_a
 2374=relicpart2
 2574=trail_sextant
 2643=cavalier_black
@@ -67,6 +71,7 @@
 3054=mystic_lava_staff
 3163=cert_tbwt_sliced_banana
 3201=cert_adamant_halberd
+3464=shadekey_black_purple
 3574=trail_clue_hard_riddle024
 3631=trail_slidingpuzzlec13
 3656=trail_slidingpuzzled14

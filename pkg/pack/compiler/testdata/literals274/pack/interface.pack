@@ -76,6 +76,8 @@
 5443=regicide_still:com_124
 5715=ignore
 5949=reportabuse:com_73
+6023=welcome_screen:com_29
+6029=welcome_screen:com_35
 6098=welcome_screen_warning:com_24
 6211=levelup_magic
 6350=duel_scoreboard:com_41

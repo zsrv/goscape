@@ -3,10 +3,12 @@
 10=hopper_coord
 13=whirlpool
 15=broken
+16=to_be_fixed_by_bob
 21=ent
 32=trail_sextant
 39=trail_puzzle
 71=pyre_high
+75=shades_log_level
 77=shades_high_key_chance
 84=orb_bit
 101=magicattack
@@ -24,6 +26,7 @@
 187=processexp
 188=namedobj
 201=fishing_movement_enum
+202=brew_potion_level
 220=telegrab_disabled
 228=bone_exp
 235=name

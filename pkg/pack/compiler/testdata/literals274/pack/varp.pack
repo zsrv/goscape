@@ -1,6 +1,8 @@
 6=coal_truck
 9=beehive_free
+11=fishingcompo
 12=hemenster_comp_stage
+13=hemenster_pipe_stashed
 36=damagetype
 38=lastcombat
 40=eat_delay
@@ -9,6 +11,7 @@
 50=com_magicattack
 54=com_attackanim
 56=com_attacksound
+57=com_maxhit
 67=hetty
 68=biohazard
 71=hunt
@@ -18,6 +21,7 @@
 87=prayer4
 88=prayer5
 92=prayer9
+98=prayer_drain_counter
 102=poison
 103=stunned
 104=multiway
@@ -50,6 +54,7 @@
 225=hazeelcult_side
 228=gnome_cocktail_bits2
 229=gnome_batta_bits1
+230=gnome_batta_bits2
 233=gnome_crunchies_bits1
 239=varp_239
 247=varp_247
