@@ -4,6 +4,7 @@
 package command
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -105,3 +106,15 @@ func RegisterAllDynCommands(
 	register("dump", &DumpCommandHandler{})
 	register("script", &ScriptCommandHandler{})
 }
+
+// noSource is the source of an instruction a command handler emits itself:
+// none. The reference's handlers call `context.instruction(opcode, operand)`
+// without the third argument (QueueVarArgCommandHandler.ts:48,
+// DbFindCommandHandler.ts:66, DumpCommandHandler.ts:53 … at runescript
+// 0.9.4), and an instruction without a source starts no entry in the
+// script's line table (BaseScriptWriter.ts:226-230). goscape gave these
+// instructions the call's source, which starts an entry whenever the
+// instruction before is of another line — a call whose last argument is on
+// another line than its name, or is a constant (whose expansion carries the
+// line before).
+var noSource = lexer.NodeSourceLocation{}

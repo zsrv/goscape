@@ -109,7 +109,7 @@ func (h *QueueVarArgCommandHandler) GenerateCode(ctx semantics.CodeGenContext) b
 		}
 		typecode = sb.String()
 	}
-	cgc.Instruction(codegen.PushConstantString, typecode, cgc.Expression.Source())
+	cgc.Instruction(codegen.PushConstantString, typecode, noSource)
 
 	// Emit the Command.
 	cgc.Command()

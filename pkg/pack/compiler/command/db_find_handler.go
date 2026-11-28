@@ -129,7 +129,7 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	// Emit the stack type as an integer constant. Mirrors TS L57:
 	// context.instruction(Opcode.PushConstantInt, stackType).
-	cgc.Instruction(codegen.PushConstantInt, int(stackType), cgc.Expression.Source())
+	cgc.Instruction(codegen.PushConstantInt, int(stackType), noSource)
 
 	// Emit the Command.
 	cgc.Command()

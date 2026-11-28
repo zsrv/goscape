@@ -55943,6 +55943,46 @@ def_int $a(5);
 $a("x") = 1;
 === reject
 3:4: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-line-const
+[proc,t]
+map_clock;
+db_find(runecraft_table:name, ^mystr);
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3,3:2,5:3] :: 1008:0 | 38:0 | 0:82016 | 3:"hi" | 0:2 | 7508:0 | 21:0
+### r-line-dbfind
+[proc,t]
+db_find(runecraft_table:name,
+"x");
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3,3:2] :: 0:82016 | 3:"x" | 0:2 | 7508:0 | 21:0
+### r-line-longqueue
+[proc,t]
+longqueue*(q, 1,
+0)(5,
+6);
+
+[queue,q](int $a, int $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3,4:4,6:2] :: 0:1 | 0:1 | 0:0 | 0:5 | 0:6 | 3:"ii" | 2060:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+### r-line-queue
+[proc,t]
+weakqueue*(q, 1)(5,
+6);
+
+[queue,q](int $a, int $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,3:3,5:2] :: 0:1 | 0:1 | 0:5 | 0:6 | 3:"ii" | 2130:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+### r-line-timer
+[proc,t]
+softtimer(tt, 1,
+5);
+
+[softtimer,tt](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,2:3,4:2] :: 0:1 | 0:1 | 0:5 | 3:"i" | 2103:0 | 21:0
+SCRIPT 1 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
 ### r-ptr-chain
 [ai_queue1,_]
 ~a;

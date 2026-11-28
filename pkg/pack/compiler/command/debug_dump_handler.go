@@ -100,7 +100,7 @@ func (h *DumpCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 		argString := dumpExprText(arg)
 
 		// Emit the "expr=" prefix string.
-		cgc.Instruction(codegen.PushConstantString, argString+"=", cgc.Expression.Source())
+		cgc.Instruction(codegen.PushConstantString, argString+"=", noSource)
 		parts++
 
 		// Evaluate the expression.
@@ -111,13 +111,13 @@ func (h *DumpCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 		// Separator ", " for non-last args. Mirrors TS L63-L66.
 		if i != len(args)-1 {
-			cgc.Instruction(codegen.PushConstantString, ", ", cgc.Expression.Source())
+			cgc.Instruction(codegen.PushConstantString, ", ", noSource)
 			parts++
 		}
 	}
 
 	// Emit JoinString(parts). Mirrors TS L69.
-	cgc.Instruction(codegen.JoinString, parts, cgc.Expression.Source())
+	cgc.Instruction(codegen.JoinString, parts, noSource)
 
 	return true
 }
@@ -151,7 +151,7 @@ func (h *DumpCommandHandler) typeToString(cgc *codegen.CodeGeneratorContext, t t
 		convName,
 	)
 	if convSym != nil {
-		cgc.Instruction(codegen.Command, convSym, cgc.Expression.Source())
+		cgc.Instruction(codegen.Command, convSym, noSource)
 	}
 }
 
