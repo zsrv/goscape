@@ -2,12 +2,16 @@
 [command,jump](label $label)
 [command,map_clock]()(int)
 [command,huntall](coord $source, int $distance, int $checkvis)
+[command,huntnext]()(boolean)
+[command,npc_hunt](coord $source, int $distance, int $checkvis)(boolean)
 [command,npc_huntall](coord $source, int $distance, int $checkvis)
 [command,spotanim_map](spotanim $anim, coord $coord, int $height, int $delay)
 [command,movecoord](coord $coord, int $x, int $y, int $z)(coord)
 [command,split_init](string $text, int $width, int $lines, fontmetrics $font)
 [command,struct_param]/*(struct $struct, param $param)(dynamic)*/
 [command,coordx](coord $coord)(int)
+[command,finduid](player_uid $player)(boolean)
+[command,p_finduid](player_uid $player)(boolean)
 [command,weakqueue](queue $queue, int $delay, int $arg)
 [command,weakqueue*](queue $queue, int $delay)
 [command,anim](seq $anim, int $delay)
@@ -33,6 +37,7 @@
 [command,walktrigger](walktrigger $trigger)
 [command,clearqueue](queue $queue)
 [command,setidkit](idkit $kit, int $color)
+[command,npc_finduid](npc_uid $uid)(boolean)
 [command,npc_param]/*(param $param)(dynamic)*/
 [command,npc_say](string $text)
 [command,npc_sethuntmode](hunt $hunt)
@@ -40,6 +45,8 @@
 [command,npc_stat](npc_stat $stat)(int)
 [command,npc_uid]()(npc_uid)
 [command,loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
+[command,loc_del](int $duration)
+[command,loc_find](coord $coord, loc $loc)(boolean)
 [command,loc_param]/*(param $param)(dynamic)*/
 [command,obj_param]/*(param $param)(dynamic)*/
 [command,nc_name](npc $npc)(string)

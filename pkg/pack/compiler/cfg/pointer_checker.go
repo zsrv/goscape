@@ -100,15 +100,22 @@ func NewPointerChecker(
 }
 
 // Run validates every script's pointer flow, reporting diagnostics for any
-// uninitialized or corrupted-pointer use. Mirrors TS PointerChecker.run.
-//
-// T4 ships Run as a no-op skeleton over the script list (validatePointer is
-// implemented in T5); the per-script loop is in place so T5 only needs to
-// fill in the body of validatePointer.
+// uninitialized or corrupted-pointer use — the way the compiler this pin runs
+// does it: see jarPointerChecker (pointer_checker_jar.go). validateAllPointers
+// and the kept per-script analysis below are the later TypeScript compiler's
+// way, with its propagation of a label passed as an argument; Run goes
+// through them only when that propagation is not switched off, and the
+// server's feature level (ServerFeatures: the jar's) switches it off.
 func (p *PointerChecker) Run() {
-	for _, s := range p.scripts {
-		p.validateAllPointers(s)
+	if !p.features.DisableStaticLabelArgPropagation {
+		// the later compiler's checker, with its label-argument propagation
+		for _, s := range p.scripts {
+			p.validateAllPointers(s)
+		}
+		return
 	}
+	j := &jarPointerChecker{p: p, pointers: map[symbol.Symbol]*pointer.PointerHolder{}, pending: map[symbol.Symbol]struct{}{}}
+	j.run()
 }
 
 // validateAllPointers iterates PointerType.All for one script.
