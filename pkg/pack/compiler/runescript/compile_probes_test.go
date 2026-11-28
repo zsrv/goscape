@@ -71,9 +71,11 @@ func compileProbeIn(t *testing.T, tmp, src string, commands []string, symbols ma
 	err := Compile(Config{
 		SourcePaths: []string{scriptsDir},
 		Symbols:     all,
-		Features:    semantics.StrictFeatureLevel{},
-		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
-		Handler:     &diagnostics.BaseDiagnosticsHandler{Out: &printed},
+		// the feature level every compile of the server runs with
+		// (compiler.ServerFeatures: the jar's)
+		Features: semantics.StrictFeatureLevel{DisableOverlayInterfaceProtection: true, DisableStaticLabelArgPropagation: true},
+		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmp, "pack")}},
+		Handler:  &diagnostics.BaseDiagnosticsHandler{Out: &printed},
 	})
 	var diags []string
 	for _, m := range probeDiagnostic.FindAllStringSubmatch(printed.String(), -1) {

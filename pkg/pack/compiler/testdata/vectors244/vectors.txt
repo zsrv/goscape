@@ -84236,3 +84236,1101 @@ npc_huntall(2_91_35_60_60, -361, 2147483647);
 .npc_findnext;
 === accept tree
 SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:633276668 | 0:-361 | 0:2147483647 | 2528:0 | 2518:1 | 38:0 | 21:0
+### r-ptr-00
+[ai_walktrigger,s]
+huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+### r-ptr-01
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+### r-ptr-02
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+### r-ptr-03
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+8:1: HINT: find_player required here.
+### r-ptr-04
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+huntnext;
+=== throw
+java.lang.StackOverflowError
+### r-ptr-05
+[ai_walktrigger,s]
+huntall(2_26_61_0_11, 0018, 2147483647);
+huntnext;
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:564137803 | 0:18 | 0:2147483647 | 1004:0 | 1005:0 | 38:0 | 21:0
+### r-ptr-06
+[ai_walktrigger,s]
+~p;
+huntnext;
+
+[proc,p]
+huntall(1_98_42_16_34, 0x9c64e31f, 45);
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 1005:0 | 38:0 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:371460770 | 0:-1671109857 | 0:45 | 1004:0 | 21:0
+### r-ptr-07
+[ai_walktrigger,s]
+.huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+### r-ptr-08
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+.huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+### r-ptr-09
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+.huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+### r-ptr-10
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+.huntnext;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer find_player.
+5:1: HINT: find_player required here.
+8:1: HINT: find_player required here.
+### r-ptr-100
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    mes("a");
+}
+def_int $x = %npc_action_delay;
+=== reject tree
+5:14: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-101
+[ai_walktrigger,s]
+.%npc_action_delay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+### r-ptr-102
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+.%npc_action_delay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+5:1: HINT: .active_npc required here.
+### r-ptr-103
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+.%npc_action_delay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+5:1: HINT: .active_npc required here.
+### r-ptr-104
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+.%npc_action_delay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+5:1: HINT: .active_npc required here.
+8:1: HINT: .active_npc required here.
+### r-ptr-105
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+.%npc_action_delay = 1;
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-106
+[ai_walktrigger,s]
+.npc_hunt(2_94_40_31_40, 174, 51);
+.%npc_action_delay = 1;
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:635947560 | 0:174 | 0:51 | 2527:1 | 38:0 | 0:1 | 5:65536 | 21:0
+### r-ptr-107
+[ai_walktrigger,s]
+~p;
+.%npc_action_delay = 1;
+
+[proc,p]
+.npc_hunt(2_41_84_28_7, 0xB10, 0);
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 0:1 | 5:65536 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:580326663 | 0:2832 | 0:0 | 2527:1 | 38:0 | 21:0
+### r-ptr-108
+[ai_walktrigger,s]
+if (.npc_finduid(null) = true) {
+    .%npc_action_delay = 1;
+}
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2519:1 | 0:1 | 8:1 | 6:3 | 0:1 | 5:65536 | 6:0 | 21:0
+### r-ptr-109
+[ai_walktrigger,s]
+if (.npc_finduid(null) = true) {
+    mes("a");
+} else {
+    .%npc_action_delay = 1;
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:5: ERROR: Attempt to access uninitialized pointer .active_npc.
+### r-ptr-11
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+.huntnext;
+=== throw
+java.lang.StackOverflowError
+### r-ptr-110
+[ai_walktrigger,s]
+if (.npc_finduid(null) = false) {
+    .%npc_action_delay = 1;
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer .active_npc.
+### r-ptr-111
+[ai_walktrigger,s]
+if (.npc_finduid(null) = true) {
+    mes("a");
+}
+.%npc_action_delay = 1;
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+### r-ptr-12
+[ai_walktrigger,s]
+huntall(0_87_66_3_18, -202, 0);
+.huntnext;
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:91279506 | 0:-202 | 0:0 | 1004:0 | 1005:1 | 38:0 | 21:0
+### r-ptr-13
+[ai_walktrigger,s]
+~p;
+.huntnext;
+
+[proc,p]
+huntall(0_29_56_40_45, 0055, 0xF175);
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 1005:1 | 38:0 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:31067693 | 0:55 | 0:61813 | 1004:0 | 21:0
+### r-ptr-14
+[ai_walktrigger,s]
+p_delay(180);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-15
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+p_delay(180);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+### r-ptr-16
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+p_delay(180);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+### r-ptr-17
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+p_delay(180);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+8:1: HINT: p_active_player required here.
+### r-ptr-18
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+p_delay(180);
+=== throw
+java.lang.StackOverflowError
+### r-ptr-19
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    p_delay(180);
+}
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2075:0 | 0:1 | 8:1 | 6:3 | 0:180 | 2073:0 | 6:0 | 21:0
+### r-ptr-20
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    mes("a");
+} else {
+    p_delay(180);
+}
+=== reject
+5:5: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-21
+[ai_walktrigger,s]
+if (p_finduid(null) = false) {
+    p_delay(180);
+}
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-22
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    mes("a");
+}
+p_delay(180);
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-23
+[ai_walktrigger,s]
+.p_teleport(2_30_86_0_17);
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .p_active_player.
+### r-ptr-24
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+.p_teleport(2_30_86_0_17);
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .p_active_player.
+5:1: HINT: .p_active_player required here.
+### r-ptr-25
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+.p_teleport(2_30_86_0_17);
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .p_active_player.
+5:1: HINT: .p_active_player required here.
+### r-ptr-26
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+.p_teleport(2_30_86_0_17);
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .p_active_player.
+5:1: HINT: .p_active_player required here.
+8:1: HINT: .p_active_player required here.
+### r-ptr-27
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+.p_teleport(2_30_86_0_17);
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-28
+[ai_walktrigger,s]
+if (.p_finduid(null) = true) {
+    .p_teleport(2_30_86_0_17);
+}
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2075:1 | 0:1 | 8:1 | 6:3 | 0:568333713 | 2089:1 | 6:0 | 21:0
+### r-ptr-29
+[ai_walktrigger,s]
+if (.p_finduid(null) = true) {
+    mes("a");
+} else {
+    .p_teleport(2_30_86_0_17);
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:5: ERROR: Attempt to access uninitialized pointer .p_active_player.
+### r-ptr-30
+[ai_walktrigger,s]
+if (.p_finduid(null) = false) {
+    .p_teleport(2_30_86_0_17);
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer .p_active_player.
+### r-ptr-31
+[ai_walktrigger,s]
+if (.p_finduid(null) = true) {
+    mes("a");
+}
+.p_teleport(2_30_86_0_17);
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: ERROR: Attempt to access uninitialized pointer .p_active_player.
+### r-ptr-32
+[walktrigger,s]
+npc_say("");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-33
+[walktrigger,s]
+~p;
+
+[proc,p]
+npc_say("");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+### r-ptr-34
+[walktrigger,s]
+@l;
+
+[label,l]
+npc_say("");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+### r-ptr-35
+[walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+npc_say("");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+8:1: HINT: active_npc required here.
+### r-ptr-36
+[walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+npc_say("");
+=== throw
+java.lang.StackOverflowError
+### r-ptr-37
+[walktrigger,s]
+npc_hunt(1_29_83_53_60, -2147483648, 0088);
+npc_say("");
+=== accept
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:299717884 | 0:-2147483648 | 0:88 | 2527:0 | 38:0 | 3:"" | 2526:0 | 21:0
+### r-ptr-38
+[walktrigger,s]
+~p;
+npc_say("");
+
+[proc,p]
+npc_hunt(3_81_46_7_38, 112, 80);
+=== accept
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 3:"" | 2526:0 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:890358694 | 0:112 | 0:80 | 2527:0 | 38:0 | 21:0
+### r-ptr-39
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    npc_say("");
+}
+=== accept
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2519:0 | 0:1 | 8:1 | 6:3 | 3:"" | 2526:0 | 6:0 | 21:0
+### r-ptr-40
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    mes("a");
+} else {
+    npc_say("");
+}
+=== reject
+5:5: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-41
+[walktrigger,s]
+if (npc_finduid(null) = false) {
+    npc_say("");
+}
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-42
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    mes("a");
+}
+npc_say("");
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-43
+[ai_walktrigger,s]
+loc_del(104);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_loc.
+### r-ptr-44
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+loc_del(104);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_loc.
+5:1: HINT: active_loc required here.
+### r-ptr-45
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+loc_del(104);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_loc.
+5:1: HINT: active_loc required here.
+### r-ptr-46
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+loc_del(104);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_loc.
+5:1: HINT: active_loc required here.
+8:1: HINT: active_loc required here.
+### r-ptr-47
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+loc_del(104);
+=== throw
+java.lang.StackOverflowError
+### r-ptr-48
+[ai_walktrigger,s]
+loc_add(1_60_46_43_8, bodyvine_diag1, 86, roof_diagonal, 0);
+loc_del(104);
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,6:3] :: 0:332057480 | 0:1235 | 0:86 | 0:14 | 0:0 | 3000:0 | 0:104 | 3006:0 | 21:0
+### r-ptr-49
+[ai_walktrigger,s]
+~p;
+loc_del(104);
+
+[proc,p]
+loc_add(1_50_83_61_0, darkmonster_statue_upass_right, 175, walldecor_straight_nooffset, 0);
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 0:104 | 3006:0 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:321868992 | 0:3327 | 0:175 | 0:4 | 0:0 | 3000:0 | 21:0
+### r-ptr-50
+[ai_walktrigger,s]
+if (loc_find(2_78_24_2_35, bluepaintedbrickwall_2) = true) {
+    loc_del(104);
+}
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,6:3] :: 0:618694179 | 0:1908 | 3007:0 | 0:1 | 8:1 | 6:3 | 0:104 | 3006:0 | 6:0 | 21:0
+### r-ptr-51
+[ai_walktrigger,s]
+if (loc_find(2_78_24_2_35, bluepaintedbrickwall_2) = true) {
+    mes("a");
+} else {
+    loc_del(104);
+}
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:5: ERROR: Attempt to access uninitialized pointer active_loc.
+### r-ptr-52
+[ai_walktrigger,s]
+if (loc_find(2_78_24_2_35, bluepaintedbrickwall_2) = false) {
+    loc_del(104);
+}
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_loc.
+### r-ptr-53
+[ai_walktrigger,s]
+if (loc_find(2_78_24_2_35, bluepaintedbrickwall_2) = true) {
+    mes("a");
+}
+loc_del(104);
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: ERROR: Attempt to access uninitialized pointer active_loc.
+### r-ptr-54
+[ai_walktrigger,s]
+inv_add(adventurershop, murdercup, 0x49EB);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-55
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+inv_add(adventurershop, murdercup, 0x49EB);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: HINT: active_player required here.
+### r-ptr-56
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+inv_add(adventurershop, murdercup, 0x49EB);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: HINT: active_player required here.
+### r-ptr-57
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+inv_add(adventurershop, murdercup, 0x49EB);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: HINT: active_player required here.
+8:1: HINT: active_player required here.
+### r-ptr-58
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+inv_add(adventurershop, murdercup, 0x49EB);
+=== throw
+java.lang.StackOverflowError
+### r-ptr-59
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    inv_add(adventurershop, murdercup, 0x49EB);
+}
+=== accept
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2024:0 | 0:1 | 8:1 | 6:5 | 0:57 | 0:1798 | 0:18923 | 4303:0 | 6:0 | 21:0
+### r-ptr-60
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    mes("a");
+} else {
+    inv_add(adventurershop, murdercup, 0x49EB);
+}
+=== reject
+5:5: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-61
+[ai_walktrigger,s]
+if (finduid(null) = false) {
+    inv_add(adventurershop, murdercup, 0x49EB);
+}
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-62
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    mes("a");
+}
+inv_add(adventurershop, murdercup, 0x49EB);
+=== reject
+5:1: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-63
+[ai_walktrigger,s]
+def_int $x = %musicplay;
+=== reject tree
+2:14: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-64
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+def_int $x = %musicplay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:14: HINT: active_player required here.
+### r-ptr-65
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+def_int $x = %musicplay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:14: HINT: active_player required here.
+### r-ptr-66
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+def_int $x = %musicplay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: HINT: active_player required here.
+8:14: HINT: active_player required here.
+### r-ptr-67
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+def_int $x = %musicplay;
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-68
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    def_int $x = %musicplay;
+}
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2024:0 | 0:1 | 8:1 | 6:3 | 1:18 | 34:0 | 6:0 | 21:0
+### r-ptr-69
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    mes("a");
+} else {
+    def_int $x = %musicplay;
+}
+=== reject tree
+5:18: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-70
+[ai_walktrigger,s]
+if (finduid(null) = false) {
+    def_int $x = %musicplay;
+}
+=== reject tree
+3:18: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-71
+[ai_walktrigger,s]
+if (finduid(null) = true) {
+    mes("a");
+}
+def_int $x = %musicplay;
+=== reject tree
+5:14: ERROR: Attempt to access uninitialized pointer active_player.
+### r-ptr-72
+[ai_walktrigger,s]
+%mcannon = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-73
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+%mcannon = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+### r-ptr-74
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+%mcannon = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+### r-ptr-75
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+%mcannon = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+5:1: HINT: p_active_player required here.
+8:1: HINT: p_active_player required here.
+### r-ptr-76
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+%mcannon = 1;
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-77
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    %mcannon = 1;
+}
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2075:0 | 0:1 | 8:1 | 6:3 | 0:1 | 2:0 | 6:0 | 21:0
+### r-ptr-78
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    mes("a");
+} else {
+    %mcannon = 1;
+}
+=== reject tree
+5:5: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-79
+[ai_walktrigger,s]
+if (p_finduid(null) = false) {
+    %mcannon = 1;
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-80
+[ai_walktrigger,s]
+if (p_finduid(null) = true) {
+    mes("a");
+}
+%mcannon = 1;
+=== reject tree
+5:1: ERROR: Attempt to access uninitialized pointer p_active_player.
+### r-ptr-81
+[ai_walktrigger,s]
+.%musicplay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptr-82
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+.%musicplay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+5:1: HINT: .active_player required here.
+### r-ptr-83
+[ai_walktrigger,s]
+@l;
+
+[label,l]
+.%musicplay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+5:1: HINT: .active_player required here.
+### r-ptr-84
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+.%musicplay = 1;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+5:1: HINT: .active_player required here.
+8:1: HINT: .active_player required here.
+### r-ptr-85
+[ai_walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+.%musicplay = 1;
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-86
+[ai_walktrigger,s]
+if (.finduid(null) = true) {
+    .%musicplay = 1;
+}
+=== accept tree
+SCRIPT 0 [ai_walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2024:1 | 0:1 | 8:1 | 6:3 | 0:1 | 2:65554 | 6:0 | 21:0
+### r-ptr-87
+[ai_walktrigger,s]
+if (.finduid(null) = true) {
+    mes("a");
+} else {
+    .%musicplay = 1;
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:5: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptr-88
+[ai_walktrigger,s]
+if (.finduid(null) = false) {
+    .%musicplay = 1;
+}
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptr-89
+[ai_walktrigger,s]
+if (.finduid(null) = true) {
+    mes("a");
+}
+.%musicplay = 1;
+=== reject tree
+3:5: ERROR: Attempt to access uninitialized pointer active_player.
+5:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-ptr-90
+[walktrigger,s]
+def_int $x = %npc_action_delay;
+=== reject tree
+2:14: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-91
+[walktrigger,s]
+~p;
+
+[proc,p]
+def_int $x = %npc_action_delay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:14: HINT: active_npc required here.
+### r-ptr-92
+[walktrigger,s]
+@l;
+
+[label,l]
+def_int $x = %npc_action_delay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:14: HINT: active_npc required here.
+### r-ptr-93
+[walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+def_int $x = %npc_action_delay;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+8:14: HINT: active_npc required here.
+### r-ptr-94
+[walktrigger,s]
+~p;
+
+[proc,p]
+~q;
+
+[proc,q]
+~p;
+def_int $x = %npc_action_delay;
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-95
+[walktrigger,s]
+npc_hunt(1_28_13_11_12, 009, -2147483648);
+def_int $x = %npc_action_delay;
+=== accept tree
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2,5:3] :: 0:297976652 | 0:9 | 0:-2147483648 | 2527:0 | 38:0 | 4:0 | 34:0 | 21:0
+### r-ptr-96
+[walktrigger,s]
+~p;
+def_int $x = %npc_action_delay;
+
+[proc,p]
+npc_hunt(3_0_14_19_11, 0xE59A, 19);
+=== accept tree
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2,1:3] :: 40:1 | 4:0 | 34:0 | 21:0
+SCRIPT 1 [proc,p] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 0:805618571 | 0:58778 | 0:19 | 2527:0 | 38:0 | 21:0
+### r-ptr-97
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    def_int $x = %npc_action_delay;
+}
+=== accept tree
+SCRIPT 0 [walktrigger,s] key=-1 params=[] locals=1/0 args=0/0 lines=[0:2,5:3] :: 0:-1 | 2519:0 | 0:1 | 8:1 | 6:3 | 4:0 | 34:0 | 6:0 | 21:0
+### r-ptr-98
+[walktrigger,s]
+if (npc_finduid(null) = true) {
+    mes("a");
+} else {
+    def_int $x = %npc_action_delay;
+}
+=== reject tree
+5:18: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-99
+[walktrigger,s]
+if (npc_finduid(null) = false) {
+    def_int $x = %npc_action_delay;
+}
+=== reject tree
+3:18: ERROR: Attempt to access uninitialized pointer active_npc.
+### r-ptr-a0
+[queue,s]
+~a;
+
+[proc,a]
+~b;
+def_int $x = %npc_action_delay;
+
+[proc,b]
+~a;
+=== reject tree
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+6:14: HINT: active_npc required here.
+### r-ptr-a1
+[queue,s]
+~b;
+~a;
+
+[proc,a]
+~b;
+def_int $x = %npc_action_delay;
+
+[proc,b]
+~a;
+npc_say("x");
+=== throw tree
+java.lang.StackOverflowError
+### r-ptr-a2
+[queue,s]
+~a;
+
+[proc,a]
+~a;
+npc_say("x");
+=== throw
+java.lang.StackOverflowError
+### r-ptr-a3
+[queue,s]
+~a;
+
+[proc,a]
+npc_say("x");
+~a;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+### r-ptr-a4
+[queue,s]
+~c;
+
+[proc,a]
+~b;
+
+[proc,b]
+~c;
+npc_say("x");
+
+[proc,c]
+~a;
+=== throw
+java.lang.StackOverflowError
+### r-ptr-a5
+[queue,s]
+@l;
+
+[label,l]
+@m;
+
+[label,m]
+npc_say("x");
+@l;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer active_npc.
+5:1: HINT: active_npc required here.
+8:1: HINT: active_npc required here.
+### r-ptr-a6
+[queue,s]
+if (map_clock > 1) {
+    ~a;
+} else {
+    ~b;
+}
+
+[proc,a]
+npc_say("x");
+
+[proc,b]
+~a;
+loc_del(1);
+=== reject
+3:5: ERROR: Attempt to access uninitialized pointer active_npc.
+9:1: HINT: active_npc required here.
+5:5: ERROR: Attempt to access uninitialized pointer active_loc.
+13:1: HINT: active_loc required here.
+### r-ptr-a7
+[proc,a]
+~b;
+
+[proc,b]
+~a;
+npc_say("x");
+
+[queue,s]
+~a;
+~b;
+=== reject
+10:1: ERROR: Attempt to access uninitialized pointer active_npc.
+6:1: HINT: active_npc required here.
