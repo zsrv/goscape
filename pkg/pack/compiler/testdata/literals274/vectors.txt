@@ -94384,3 +94384,357 @@ return;
 32:18: SYNTAX_ERROR: token recognition error at: '
 33:1: SYNTAX_ERROR: token recognition error at: '
 34:17: SYNTAX_ERROR: token recognition error at: '
+### r-hdr-00
+[proc,u](coord $c, int $a)(boolean"
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:35: SYNTAX_ERROR: no viable alternative at input '(boolean"' []
+1:36: SYNTAX_ERROR: token recognition error at: '
+2:10: SYNTAX_ERROR: token recognition error at: '
+3:24: SYNTAX_ERROR: token recognition error at: '
+4:12: SYNTAX_ERROR: token recognition error at: '
+### r-hdr-01
+[proc,u](int $a "
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: token recognition error at: '
+1:17: SYNTAX_ERROR: missing ')' at '"' []
+2:6: SYNTAX_ERROR: missing ';' at 'a' []
+2:7: SYNTAX_ERROR: missing ';' at '"' []
+2:10: SYNTAX_ERROR: token recognition error at: '
+3:24: SYNTAX_ERROR: token recognition error at: '
+4:12: SYNTAX_ERROR: token recognition error at: '
+### r-hdr-02
+[proc,u](int "
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:14: SYNTAX_ERROR: no viable alternative at input '(int "' []
+1:15: SYNTAX_ERROR: token recognition error at: '
+2:10: SYNTAX_ERROR: token recognition error at: '
+3:24: SYNTAX_ERROR: token recognition error at: '
+4:12: SYNTAX_ERROR: token recognition error at: '
+### r-hdr-03
+[proc,u]("
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:11: SYNTAX_ERROR: token recognition error at: '
+2:6: SYNTAX_ERROR: mismatched input 'a' expecting ')' []
+2:7: SYNTAX_ERROR: missing ';' at '"' []
+2:10: SYNTAX_ERROR: token recognition error at: '
+3:24: SYNTAX_ERROR: token recognition error at: '
+4:12: SYNTAX_ERROR: token recognition error at: '
+### r-hdr-04
+[proc,u](boolean `
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: token recognition error at: '`' []
+2:1: SYNTAX_ERROR: no viable alternative at input '(boolean \nmes' []
+### r-hdr-05
+[proc,u](int $a)(int `)
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:22: SYNTAX_ERROR: token recognition error at: '`' []
+### r-hdr-06
+[proc,u](int $a)(int, `)
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:23: SYNTAX_ERROR: token recognition error at: '`' []
+1:24: SYNTAX_ERROR: extraneous input ')' expecting IDENTIFIER []
+2:4: SYNTAX_ERROR: missing ')' at '(' []
+### r-hdr-07
+[proc,u](int $a, `)
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: token recognition error at: '`' []
+1:19: SYNTAX_ERROR: extraneous input ')' expecting {TYPE_ARRAY, IDENTIFIER} []
+2:4: SYNTAX_ERROR: mismatched input '(' expecting '$' []
+### r-hdr-08
+[proc,u](int $a)(5 `);
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:20: SYNTAX_ERROR: token recognition error at: '`' []
+### r-hdr-09
+[proc,u](5 `);
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:12: SYNTAX_ERROR: token recognition error at: '`' []
+### r-hdr-10
+[proc,u](foo `);
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:14: SYNTAX_ERROR: token recognition error at: '`' []
+### r-hdr-11
+[proc,u](foo*bar);
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+1:17: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-hdr-12
+[proc,u](int $a)(foo*bar);
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:21: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+1:25: SYNTAX_ERROR: extraneous input ')' expecting ';' []
+### r-hdr-13
+[proc,u*()
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:9: SYNTAX_ERROR: missing ']' at '(' []
+### r-hdr-14
+[proc,u
+.weakqueue*(q, 1)();
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:12: SYNTAX_ERROR: missing ']' at '(' []
+### r-hdr-15
+[proc,u v*(1)(2)
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:11: SYNTAX_ERROR: missing ']' at '(' []
+1:14: SYNTAX_ERROR: missing ';' at '(' []
+3:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-hdr-16
+[proc,u*](int $a)
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:7: ERROR: Using a '*' is only allowed for commands.
+### r-hdr-17
+[proc,u*
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: missing ']' at 'mes' []
+### r-hdr-18
+[proc,u*(1)(2)]
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:9: SYNTAX_ERROR: missing ']' at '(' []
+1:12: SYNTAX_ERROR: missing ';' at '(' []
+1:15: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+### r-hdr-19
+[proc,u **]
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:10: SYNTAX_ERROR: extraneous input '*' expecting ']' []
+### r-hdr-20
+[proc,u](int $a `
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:17: SYNTAX_ERROR: token recognition error at: '`' []
+2:1: SYNTAX_ERROR: missing ')' at 'mes' []
+### r-hdr-21
+[proc,u](int $a)(`
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+1:18: SYNTAX_ERROR: token recognition error at: '`' []
+2:9: SYNTAX_ERROR: missing ')' at ';' []
+### r-hdr-22
+[proc,u](int $a)(
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:9: SYNTAX_ERROR: missing ')' at ';' []
+### r-hdr-23
+[proc,u](int $a)(int
+mes("a");
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:1: SYNTAX_ERROR: no viable alternative at input '(int\nmes' []
+### d41-06659
+[oplocu,dungeonjail]
+if(last_useitem = jail_key) {
+    @unlock_taverley_jaildoor(true);
+} 
+~displaymessage(^dm_default);
+
+[label,unlock_taverley_jaildoor](boolean $key_used)
+def_boolean $entering = ~check_axis(coord, loc_coord, loc_angle);
+def_string $name = lowercase(loc_name);
+if($entering = true & $key_used = false) {
+    // the dusty key door loc is called "gate" in OSRS (and in 2007: https://youtu.be/_NuF1ZpxSXw?si=qskufTNPRUqU0rjZ&t=113),
+    // these messages there use gate instead of door so we'll just futureproof here 
+    mes("This <$name> is locked.");
+    return;
+}
+if($key_used = true) {
+    mes("You unlock the <$name>.");
+} else {
+    mes("The <$name> locks shut behind you.");
+}
+~open_and_close_door2(ctratgatea, $entering, grate_open);
+
+[proc,door_open](int $angle, locshape $shape)(int, int)
+if ($shape = wall_straight) {
+    switch_int($angle) {
+        case ^loc_west : return(-1, 0);
+        case ^loc_north : return(0, 1);
+        case ^loc_east : return(1, 0);
+        case ^loc_south : return(0, -1);
+        case default : error("angle not found for door_open: <tostring($angle)>");
+    }
+}
+if ($shape = wall_diagonal) {
+    switch_int ($angle) {
+        case ^loc_west : return(0, 1);
+        case ^loc_north : return(1, 0);
+        case ^loc_east : return(0, -1);
+        case ^loc_south : return(-1, 0);
+        case default : error("angle not found for door_close_diagonal: <tostring($angle)>");
+    }
+}
+
+[proc,check_axis](coord $coord, coord $loc_coord, int $angle)(boolean"
+switch_int($angle) {
+    case ^loc_north, ^loc_south :
+        if (coordz($coord) = coordz($loc_coord)) {
+            return(true);
+        }
+    case ^loc_west, ^loc_east :
+        if (coordx($coord) = coordx($loc_coord)) {
+            return(true);
+        }
+}
+return(false);
+
+[proc,open_and_close_door2](loc $replacement, boolean $entering, synth $sound)
+def_int $x;
+def_int $z;
+def_int $angle = loc_angle;
+def_locshape $shape = loc_shape;
+def_coord $loc_coord = loc_coord;
+$x, $z = ~door_open($angle, loc_shape);
+def_coord $dest = $loc_coord;
+sound_synth($sound, 1, 0);
+if ($entering = true) {
+    if (coord ! $loc_coord) {
+        p_teleport($loc_coord);
+        p_delay(1);
+    }
+    $dest = movecoord(loc_coord, $x, 0, $z);
+}
+p_teleport($dest);
+// Temp note: dur updated
+loc_change(inviswall, 3);
+loc_add(movecoord($loc_coord, $x, 0, $z), $replacement, modulo(add($angle, 1), 4), $shape, 3);
+
+// open_and_close_door2, but with 1 less tick of delay on closing the door, used for Plague City's plague house door
+
+[proc,displaymessage](int $index)
+mes(enum(int, string, displaymessage_enum, $index));
+
+=== reject
+43:70: SYNTAX_ERROR: no viable alternative at input '(boolean"' []
+43:71: SYNTAX_ERROR: token recognition error at: '
+44:21: SYNTAX_ERROR: token recognition error at: '
+45:34: SYNTAX_ERROR: token recognition error at: '
+46:51: SYNTAX_ERROR: token recognition error at: '
+47:26: SYNTAX_ERROR: token recognition error at: '
+48:10: SYNTAX_ERROR: token recognition error at: '
+49:32: SYNTAX_ERROR: token recognition error at: '
+50:51: SYNTAX_ERROR: token recognition error at: '
+51:26: SYNTAX_ERROR: token recognition error at: '
+52:10: SYNTAX_ERROR: token recognition error at: '
+53:2: SYNTAX_ERROR: token recognition error at: '
+54:15: SYNTAX_ERROR: token recognition error at: '
+55:1: SYNTAX_ERROR: token recognition error at: '
+56:79: SYNTAX_ERROR: token recognition error at: '
+57:12: SYNTAX_ERROR: token recognition error at: '
+58:12: SYNTAX_ERROR: token recognition error at: '
+59:28: SYNTAX_ERROR: token recognition error at: '
+60:33: SYNTAX_ERROR: token recognition error at: '
+61:34: SYNTAX_ERROR: token recognition error at: '
+62:40: SYNTAX_ERROR: token recognition error at: '
+63:30: SYNTAX_ERROR: token recognition error at: '
+64:27: SYNTAX_ERROR: token recognition error at: '
+65:24: SYNTAX_ERROR: token recognition error at: '
+66:30: SYNTAX_ERROR: token recognition error at: '
+67:32: SYNTAX_ERROR: token recognition error at: '
+68:20: SYNTAX_ERROR: token recognition error at: '
+69:6: SYNTAX_ERROR: token recognition error at: '
+70:45: SYNTAX_ERROR: token recognition error at: '
+71:2: SYNTAX_ERROR: token recognition error at: '
+72:19: SYNTAX_ERROR: token recognition error at: '
+73:26: SYNTAX_ERROR: token recognition error at: '
+74:26: SYNTAX_ERROR: token recognition error at: '
+75:95: SYNTAX_ERROR: token recognition error at: '
+76:1: SYNTAX_ERROR: token recognition error at: '
+77:117: SYNTAX_ERROR: token recognition error at: '
+78:1: SYNTAX_ERROR: token recognition error at: '
+79:34: SYNTAX_ERROR: token recognition error at: '
+80:53: SYNTAX_ERROR: token recognition error at: '
+81:1: SYNTAX_ERROR: token recognition error at: '
+### m42-07134
+[proc,proc_1
+.weakqueue*(nosuch_queue, calc(60 - -22))();
+=== reject
+2:12: SYNTAX_ERROR: missing ']' at '(' []
+### m42-08930
+[proc,proc_1](coord $p2, dbtable $p3, namedobj $p4)(npc)
+return(witchrat);
+
+[proc,proc_5](coordarray $p6, string $p7, coord $p8)(synth)
+.p_stopaction;
+$p8 = 1_34_59_23_63;
+while (%duelstatus <= -983) {
+    if (161 ! ^drunkmonk_retrieved_blanket) {
+        weakqueue*(xqueue_9, 16)();
+        getqueue(xqueue_9);
+        def_obj $v10 = stringsnake;
+    }
+}
+return(~proc_5_);
+
+[label,label_11*()
+
+[label,label_12]
+def_npc_stat $v13 = (strength);
+return;
+
+[queue,xqueue_9]
+=== reject
+16:17: SYNTAX_ERROR: missing ']' at '(' []

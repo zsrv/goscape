@@ -355,6 +355,17 @@ return($x);
 		"$i = calc(0x1 * 0x2 * 0x3);\nweakqueue*(qq, 0)(1);", "weakqueue*(qq, 0)(1);\n$i = calc(null * (1));", "weakqueue*(qq, 0)(1);\n$i = null * (1);",
 		"weakqueue*(qq, 0)(1);\n$i = calc(0_1_2_3_4 * 2);")
 
+	// a script's header: its parentheses are parameter list, return list or
+	// a statement until one reading stops; its name may end in a `*`
+	for i, h := range []string{"[proc,u](coord $c, int $a)(boolean\"\nmes(\"a\");", "[proc,u](int $a \"\nmes(\"a\");", "[proc,u](int \"\nmes(\"a\");",
+		"[proc,u](\"\nmes(\"a\");", "[proc,u](boolean `\nmes(\"a\");", "[proc,u](int $a)(int `)\nmes(\"a\");", "[proc,u](int $a)(int, `)\nmes(\"a\");",
+		"[proc,u](int $a, `)\nmes(\"a\");", "[proc,u](int $a)(5 `);\nmes(\"a\");", "[proc,u](5 `);\nmes(\"a\");", "[proc,u](foo `);\nmes(\"a\");",
+		"[proc,u](foo*bar);\nmes(\"a\");", "[proc,u](int $a)(foo*bar);\nmes(\"a\");", "[proc,u*()\nmes(\"a\");", "[proc,u\n.weakqueue*(q, 1)();\n",
+		"[proc,u v*(1)(2)\n", "[proc,u*](int $a)\nmes(\"a\");", "[proc,u*\nmes(\"a\");", "[proc,u*(1)(2)]\nmes(\"a\");", "[proc,u **]\nmes(\"a\");",
+		"[proc,u](int $a `\nmes(\"a\");", "[proc,u](int $a)(`\nmes(\"a\");", "[proc,u](int $a)(\nmes(\"a\");", "[proc,u](int $a)(int\nmes(\"a\");"} {
+		add(fmt.Sprintf("hdr-%02d", i), h+"\n[proc,foo](int $x)(int)\nreturn($x);\n")
+	}
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

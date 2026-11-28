@@ -40,7 +40,7 @@ const grammarRules = `
 scriptFile: scripts EOF
 scripts: ε | scripts script
 script: LBRACK identifier COMMA scriptName mulOpt RBRACK header statements
-mulOpt: ε | MUL | STAREITHER
+mulOpt: ε | MUL | STARCALL | STAREITHER
 header: ε | LPAREN parameterListOpt RPAREN | LPAREN parameterListOpt RPAREN LPAREN typeListOpt RPAREN
 scriptName: identifier | scriptName identifier
 parameterListOpt: ε | parameterList
@@ -86,6 +86,8 @@ stringPart: STRING_TEXT | STRING_TAG | STRING_CLOSE_TAG | STRING_PARTIAL_TAG | S
 identifier: IDENTIFIER | HEX_LITERAL | BOOLEAN_LITERAL | NULL_LITERAL | COORD_LITERAL | MAPZONE_LITERAL | TYPE_ARRAY | SWITCH_TYPE | DEF_TYPE | DEFAULT
 advancedIdentifier: identifier | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
 starArguments: LPAREN expressionListOpt RPAREN
+headerParameters: LPAREN parameterListOpt RPAREN
+headerTypes: LPAREN typeListOpt RPAREN
 starAsCall: MUL starArguments LPAREN
 starAsProduct: MUL arithmetic RPAREN
 `
@@ -265,7 +267,7 @@ type syntaxStop struct {
 
 func firstStop(types []lexer.TokenType) syntaxStop {
 	tagged, reaches := tagStarCalls(types)
-	groups, scriptEnds := make([]bool, len(tagged)), make([]bool, len(tagged))
+	groups, scriptEnds := make([]groupKind, len(tagged)), make([]bool, len(tagged))
 	_, dead := recognize("scriptFile", tagged, groups, scriptEnds)
 	stop := syntaxStop{at: dead}
 	if dead < 0 {
@@ -280,7 +282,7 @@ func firstStop(types []lexer.TokenType) syntaxStop {
 				either[i] = starEither
 			}
 		}
-		eitherGroups, eitherEnds := make([]bool, len(either)), make([]bool, len(either))
+		eitherGroups, eitherEnds := make([]groupKind, len(either)), make([]bool, len(either))
 		if _, grammarDead := recognize("scriptFile", either, eitherGroups, eitherEnds); grammarDead > dead && inOpenGroup(either, eitherGroups, grammarDead) {
 			stop.at, reading, groups, scriptEnds = grammarDead, either, eitherGroups, eitherEnds
 		}
@@ -295,24 +297,52 @@ func firstStop(types []lexer.TokenType) syntaxStop {
 	return stop
 }
 
+// A groupKind marks a `(` at which ANTLR has two readings of what follows in
+// hand at once, and says which.
+type groupKind uint8
+
+const (
+	groupNone       groupKind = iota
+	groupOperand              // a parenthesized condition or arithmetic / a parenthesized expression
+	groupSwitch               // a switch's condition / a command's arguments
+	groupParameters           // a script's parameter list / a statement in parentheses
+	groupTypes                // a script's return list / a statement in parentheses
+)
+
 // inOpenGroup reports whether the token at index at is where a group ANTLR
-// was still reading with more than one alternative in hand stops: a
-// parenthesized condition or arithmetic, kept open for as long as what
-// follows its `(` can be one parenthesized expression, or the parentheses
-// after `switch_<type>` at the start of a statement, kept open for as long
-// as they can be a switch's condition and a command's arguments alike. Once
-// one reading has stopped the group is decided, and what is inside it is
+// was still reading with both alternatives in hand stops — where it reports
+// "no viable alternative" without having decided anything inside. The two
+// readings are kept for as long as both can go on:
+//
+//   - a parenthesized condition or arithmetic, while what follows its `(`
+//     can be one parenthesized expression;
+//   - the parentheses after `switch_<type>` at the start of a statement,
+//     while they can be a switch's condition and a command's arguments;
+//   - the `(` after a script's header, while it can open the parameter list
+//     (the return list, after a parameter list) and a statement.
+//
+// Once one reading has stopped the group is decided, and what is inside it is
 // read piece by piece again.
-func inOpenGroup(types []lexer.TokenType, groups []bool, at int) bool {
+func inOpenGroup(types []lexer.TokenType, groups []groupKind, at int) bool {
+	stopsAt := func(rule string, open int) bool {
+		_, stopped := recognize(rule, types[open:], nil)
+		return stopped >= 0 && open+stopped == at
+	}
 	for open := at - 1; open >= 0; open-- {
-		if !groups[open] {
+		if groups[open] == groupNone || !stopsAt("parenthesis", open) {
 			continue
 		}
-		if _, stopped := recognize("parenthesis", types[open:], nil); stopped < 0 || open+stopped != at {
-			continue
-		}
-		if open > 0 && types[open-1] == lexer.SWITCH_TYPE {
-			if _, stopped := recognize("starArguments", types[open:], nil); stopped < 0 || open+stopped != at {
+		switch groups[open] {
+		case groupSwitch:
+			if !stopsAt("starArguments", open) {
+				continue
+			}
+		case groupParameters:
+			if !stopsAt("headerParameters", open) {
+				continue
+			}
+		case groupTypes:
+			if !stopsAt("headerTypes", open) {
 				continue
 			}
 		}
@@ -344,7 +374,7 @@ func starAfterName(types []lexer.TokenType, i int) bool {
 // at every index where a parenthesized condition or arithmetic, or the
 // parentheses of a switch statement, may begin; scriptEnds at every index
 // before which a script — or a switch's case — may be over.
-func recognize(rule string, types []lexer.TokenType, groups []bool, scriptEnds ...[]bool) (matched, dead int) {
+func recognize(rule string, types []lexer.TokenType, groups []groupKind, scriptEnds ...[]bool) (matched, dead int) {
 	g := parserGrammar()
 	start := g.rules[rule]
 	sets := make([]*earleySet, 0, len(types)+1)
@@ -409,14 +439,20 @@ func recognize(rule string, types []lexer.TokenType, groups []bool, scriptEnds .
 					if g.starts[q]&(1<<tok) != 0 {
 						add(current, earleyItem{production: int32(q), origin: int32(i)})
 						if groups != nil && g.group[q] {
-							groups[i] = true
+							groups[i] = groupOperand
 						}
 						if groups != nil && g.switchStatement == q && i+1 < len(groups) {
-							groups[i+1] = true
+							groups[i+1] = groupSwitch
+						}
+						if groups != nil && p.lhs == g.rules["script"] && p.rhs[it.dot] == g.rules["header"] && tok == lexer.LPAREN {
+							groups[i] = groupParameters
 						}
 					}
 				}
 			case p.rhs[it.dot] == int(tok):
+				if groups != nil && it.dot == 3 && p.lhs == g.rules["header"] {
+					groups[i] = groupTypes // the `(` of a header's second list
+				}
 				it.dot++
 				add(next, it)
 			}

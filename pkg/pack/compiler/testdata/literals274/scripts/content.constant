@@ -6,9 +6,14 @@
 ^true = 1
 ^false = 0
 ^max_32bit_int = 2147483647
+^loc_west = 0
+^loc_north = 1
+^loc_east = 2
+^loc_south = 3
 ^black_rgb = 0x0
 ^darkred_rgb = 0x800000
 ^darkblue_rgb = 0x80
+^dm_default = 0
 ^vis_off = 0
 ^fluffs_complete = 6
 ^macro_event_alone = -3
@@ -41,6 +46,7 @@
 ^desertrescue_ana_on_mining_cart = 25
 ^druidspirit_shown_mirror = 25
 ^druidspirit_casted_sickle_bloom = 80
+^drunkmonk_retrieved_blanket = 20
 ^eadgar_pete_dialog_2 = 11
 ^fishingcompo_won_comp = 4
 ^grail_given_whistle = 9

@@ -9,7 +9,9 @@
 300=smokepuff
 312=ogre_bellows
 314=bullroarer
+318=door_open
 319=lever
+332=grate_open
 338=whirlpool
 339=swarm_attack
 353=genie_appear
@@ -31,3 +33,4 @@
 809=gnomeball_tackled_gnome
 815=zamorak_flame
 868=undead_appear
+901=unlock
