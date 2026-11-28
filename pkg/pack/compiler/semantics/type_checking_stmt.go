@@ -137,27 +137,39 @@ func (tc *TypeChecker) visitWhileStatement(ws *ast.WhileStatement) {
 func (tc *TypeChecker) visitEmptyStatement(_ *ast.EmptyStatement) {
 }
 
-// visitSwitchStatement mirrors TS visitSwitchStatement (L278-313).
-// Resolves the switch_T type name (stripping "switch_" prefix), checks
-// it's allowed for switching, hints the condition, walks each case
-// (recording the first default; reporting Duplicate Default for any
-// subsequent default-case).
+// visitSwitchStatement checks the condition against the switch's type and
+// walks each case (recording the first default; reporting Duplicate Default
+// for any subsequent default case).
+//
+// The type was resolved, and a name that is no type reported, by the first
+// pass (ScriptRegistration.visitSwitchTypes); a switch over no type has the
+// type `error`. In the jar this pin runs, TypeChecking.visitSwitchStatement
+// (bytecode) reads it back and uses it unconditionally:
+//
+//	val expectedType = switchStatement.type
+//	switchStatement.condition.typeHint = expectedType
+//	switchStatement.condition.visit()
+//	checkTypeMatch(switchStatement.condition, expectedType, switchStatement.condition.type)
+//
+// and visitSwitchCase hints every key with it. Under an `error` hint a
+// constant reference is `error` without a word (visitConstantVariableExpression
+// returns before it looks the constant up). goscape left the type absent and
+// hinted nothing, under which a constant is "Unable to infer type for
+// '^name'." — RUN (testdata/vectors245.2 n-sw-19, o-sw-00, o-sw-02): `switch_idk
+// (^myconst) { case ^nosuch : ... }` is the one diagnostic "'idk' is not a
+// valid type.".
 func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
-	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
-	t := tc.typeManager.FindOrNil(typeName, false)
+	t := asType(sw.Type)
 	if t == nil {
-		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
-	} else if !t.Options().AllowSwitch {
-		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
+		// the checker run without the first pass (unit tests)
+		t = ResolveSwitchType(tc.typeManager, tc.diagnostics, sw)
+		sw.Type = t
 	}
-	sw.Type = t
 
 	if sw.Condition != nil {
 		setTypeHint(sw.Condition, t)
 		tc.Visit(sw.Condition)
-		if t != nil {
-			tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
-		}
+		tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
 	}
 
 	var defaultCase *ast.SwitchCase
@@ -185,9 +197,11 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 		diagnostics.ReportErrorAt(tc.diagnostics, sc, diagnostics.MessageCaseWithoutSwitch)
 		return
 	}
-	var switchType typ.Type
-	if t, ok := tc.currentSwitch.Type.(typ.Type); ok {
-		switchType = t
+	// the switch's type; `error` for a switch over no type (see
+	// visitSwitchStatement), so every key is hinted
+	switchType := asType(tc.currentSwitch.Type)
+	if switchType == nil {
+		switchType = typ.MetaError
 	}
 	for _, key := range sc.Keys {
 		setTypeHint(key, switchType)
@@ -196,9 +210,7 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 			diagnostics.ReportErrorAt(tc.diagnostics, key, diagnostics.MessageSwitchCaseNotConstant)
 			continue
 		}
-		if switchType != nil {
-			tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
-		}
+		tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
 	}
 	sub := tc.table.CreateSubTable()
 	tc.scoped(sub, func() {
