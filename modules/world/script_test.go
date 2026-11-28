@@ -163,10 +163,13 @@ func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 	if len(got) == 0 || !strings.HasPrefix(got[0], "script error: ") {
 		t.Fatalf("first line: got %q, want the script error", got)
 	}
+	// The script has no line table, and ScriptFile.lineNumber then returns
+	// lines[-1]: `undefined` (ScriptFile.ts:141-149; RUN, the `ln=` field of
+	// pkg/script/testdata/ts244_decode_vectors.txt). goscape printed 0.
 	want := []string{
 		"file: dir", "bad.rs2",
 		"stack backtrace:",
-		"    1: bad - dir", "bad.rs2:0",
+		"    1: bad - dir", "bad.rs2:undefined",
 	}
 	if !slices.Equal(got[1:], want) {
 		t.Errorf("lines after the error:\n got  %q\n want %q", got[1:], want)
