@@ -3,6 +3,7 @@ package parser
 import (
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -376,10 +377,28 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 		p.reportError(&tok, "invalid character literal %q: %v", tok.Text, err)
 		return nil
 	}
-	if len([]rune(cleaned)) != 1 {
+	runes := []rune(cleaned)
+	if len(runes) != 1 {
+		// a token the lexer already reported (no closing quote, or nothing
+		// between the quotes); the jar's lexer makes no token of it
 		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
 	}
+	// The jar's AstBuilder.visitCharacterLiteral throws unless the cleaned
+	// text is one char — one UTF-16 unit, which a character outside the BMP
+	// is not, though the lexer takes it for a char literal (it reads code
+	// points). RUN (testdata/vectors245.2 n-chr-03, o-chr-10): `def_char $c =
+	// '😀';` and `'𐀀'` end the compile in
+	//
+	//	java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
+	//
+	// while U+FFFF compiles (65535). As every throw of the tree builder, it
+	// waits for the end of the parse (see astBuilder).
+	p.astBuilder(func() {
+		if utf16.RuneLen(runes[0]) != 1 {
+			panic(&IllegalStateException{Message: "invalid character literal: text=" + tok.Text + ", cleaned=" + cleaned})
+		}
+	})
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }
 
