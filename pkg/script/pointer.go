@@ -52,8 +52,9 @@ const (
 	// a successful p_finduid grants it until NPC_DELAY / NPC_ARRIVEDELAY /
 	// FINDUID "corrupt" it — in particular across p_delay, p_pausebutton,
 	// p_countdialog and world_delay. The protected BIT does not live that
-	// long: an NPC-run script loses it when it ends or suspends (TS
-	// Npc.executeScript's tail, mirrored in modules/world resumeOrFinishNpc). The
+	// long: every run of a script by a player or an npc ends by removing it
+	// (ReleaseProtected), a player-side resume grants the primary one again,
+	// and a resume by the world queue or by an npc grants nothing. The
 	// reference content relies on the compiler's view in 55 places — an NPC's
 	// script that takes a player with p_finduid, suspends on the player and
 	// goes on with protected commands ([ai_timer,nora_t_hagg]: "Stop!
@@ -89,6 +90,35 @@ const (
 	// runNpcScript target type-dispatch for NPC→NPC AI targets.
 	PtrOtherActiveNpc = PtrActiveNpc2
 )
+
+// ReleaseProtected is the tail of Player.runScript and of Npc.executeScript
+// (Player.ts:2189-2197, Npc.ts:239-247 @1d25566c), run after EVERY run of a
+// script by a player or an npc, however it ended:
+//
+//	if (script.pointerGet(ProtectedActivePlayer) && script._activePlayer) {
+//	    script.pointerRemove(ProtectedActivePlayer);
+//	    script._activePlayer.protect = false;
+//	}
+//	(the same for ProtectedActivePlayer2 and _activePlayer2)
+//
+// It removes the pointers and returns the players whose protect flag the
+// caller must clear (nil where the pointer was not held). A script that is
+// suspended therefore holds no protected access while it waits; a player-side
+// resume grants the primary one again (Player.runScript, protect = true), a
+// resume by the world queue or by an npc grants nothing. The guard's record of
+// the grant (PtrGuardProtected) stays: it follows the compiler, for which
+// p_active_player survives every suspension but npc_delay.
+func (s *ScriptState) ReleaseProtected() (primary, secondary ActivePlayer) {
+	if s.Pointers&PtrProtectedActivePlayer != 0 && s.Self != nil {
+		s.Pointers &^= PtrProtectedActivePlayer
+		primary = s.Self
+	}
+	if s.Pointers&PtrProtectedActivePlayer2 != 0 && s.Self2 != nil {
+		s.Pointers &^= PtrProtectedActivePlayer2
+		secondary = s.Self2
+	}
+	return primary, secondary
+}
 
 // guardRefusals counts the times the run-time pointer guard (DEVIATION
 // SYNC289-D5) stopped a script at a point where Engine-TS tests nothing: a

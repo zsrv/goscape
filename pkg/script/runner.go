@@ -48,6 +48,7 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 	copy(s.StringLocals, stringArgs)
 
 	if self != nil {
+		s.OwnerPlayer = self
 		s.Pointers |= PtrActivePlayer
 		if protect {
 			s.GrantProtected(false)

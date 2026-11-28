@@ -30,16 +30,22 @@ import (
 //     by RUNNING it under node at the pin; testdata/ts274_trigger_pointers.json
 //     is ServerTriggerType's `pointers`, read out of the pinned compiler
 //     bundle (node_modules/@lostcityrs/runescript/dist/runescript.js).
-//   - GOSCAPE's run-time state: the bits of ScriptState.Pointers the require*
-//     helpers test. They start as the engine binds them for the trigger, gain
-//     the same `set`s (held against the handlers, call by call, by
+//   - GOSCAPE's run-time state: what the require* helpers accept. The entity
+//     pointers start as the engine binds them for the trigger, gain the same
+//     `set`s (held against the handlers, call by call, by
 //     vecCheckCompilerPointers in the reference-vector replays), and are
-//     never taken away — a
-//     `corrupt` clears nothing at run time. One thing was taken away: the tail
-//     of an NPC-run script cleared the protected bits whenever it ended OR
-//     SUSPENDED (modules/world resumeOrFinishNpc, after Npc.executeScript). The
-//     guard now reads PtrGuardProtected, which nothing clears; modelNpcTail
-//     switches the old behaviour back on to show what it cost.
+//     never taken away — a `corrupt` clears nothing at run time. Protected
+//     access is two things at run time. The protected BIT follows the
+//     reference: gone after every run by a player or an npc
+//     (ScriptState.ReleaseProtected), back on a player-side resume, not on a
+//     resume by the world queue or an npc — it is what Engine-TS itself
+//     tests (protected varps and invs, the p_finduid short cut), and it is
+//     NOT what this walk models. The guard reads the bit or
+//     PtrGuardProtected, the record of a grant that nothing clears: that is
+//     the fact modelled here, and it is a superset of the compiler's
+//     p_active_player. modelNpcTail models the guard as it was before the
+//     record existed — the bit alone, lost for good when an NPC's script
+//     suspended — to show what that cost.
 //
 // A finding is an instruction where the compiler's requirement holds on every
 // path and goscape's bits could be short on some path.

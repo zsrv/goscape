@@ -378,6 +378,7 @@ func (s *Server) buildNpcScriptState(
 	state.NodeDebug = s.cfg.NodeDebug
 	state.Log = s.log
 	state.ActiveNpc = npc
+	state.OwnerNpc = npc
 	state.Pointers |= script.PtrActiveNpc
 	state.Provider = s.scriptProvider
 	state.World = s.worldVars
@@ -454,9 +455,7 @@ func (s *Server) runNpcScript(
 func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveNpc) {
 	if err := s.executeScript(state, nil); err != nil {
 		s.logScriptExecuteError("npc script execute error", state, err)
-		if realNpc, ok := npc.(*Npc); ok {
-			s.handleNpcScriptError(state, realNpc, err)
-		}
+		s.reportScriptError(state, err, nil, npc)
 		// NAI-55: fall through. Symmetric to resumeOrFinish; routes
 		// Aborted via (*Npc).OnScriptFinishedOrAborted (NPCs have no
 		// modals, so the method is just the match-guard). Mirrors TS
@@ -534,18 +533,7 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 	// here. The pointer is removed only when the active player is present
 	// (TS gates each block on `&& script._activePlayer[2]`). The pointer is
 	// there whenever the script took a player with p_finduid.
-	if state.Pointers&script.PtrProtectedActivePlayer != 0 {
-		if p, ok := state.Self.(*Player); ok {
-			p.protect = false
-			state.Pointers &^= script.PtrProtectedActivePlayer
-		}
-	}
-	if state.Pointers&script.PtrProtectedActivePlayer2 != 0 {
-		if p, ok := state.Self2.(*Player); ok {
-			p.protect = false
-			state.Pointers &^= script.PtrProtectedActivePlayer2
-		}
-	}
+	releaseProtected(state)
 }
 
 // processNpcTimer fires the ai_timer trigger script when timerClock
