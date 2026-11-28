@@ -578,3 +578,32 @@ func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_EnumExpectsTypeOfAny: the tuple an `enum(...)` expects names
+// its type arguments `type<any>` where they name no type — runescript 0.9.4
+// prints MetaType.Type with its inner type always (MetaType.ts:67). The
+// diagnostics are from a RUN of the bundled compiler over the same sources
+// (fixture vectors n-enum-nokey, n-enum-proc); goscape printed the bare
+// `type` of the later versions.
+func TestCompile_EnumExpectsTypeOfAny(t *testing.T) {
+	commands := []string{"[command,enum]"}
+	symbols := map[string]*CompilerTypeInfo{"enum": {Map: map[string]string{"0": "cocktail_guide_title"}}}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title));\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:8: ERROR: Type mismatch: 'error,type<obj>,enum' was given but 'type<any>,type<obj>,enum,any' was expected.",
+		}},
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, ~two));\n\n[proc,two]()(int, int)\nreturn(1, 2);\n\n[proc,none]\n", []string{
+			"2:13: ERROR: 'foo' is not a valid type.",
+			"2:8: ERROR: Type mismatch: 'error,type<obj>,enum,int,int' was given but 'type<any>,type<obj>,enum,any' was expected.",
+		}},
+	} {
+		got, err := compileOneSource(t, tc.src, commands, symbols)
+		if err == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, got, tc.want)
+		}
+	}
+}

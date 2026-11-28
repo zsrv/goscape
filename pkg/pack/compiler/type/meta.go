@@ -59,14 +59,17 @@ func (m *metaWrapping) Options() TypeOptions          { return m.options }
 func (m *metaWrapping) AsTypeRef()                    {}
 func (m *metaWrapping) Inner() Type                   { return m.inner }
 
-// NewMetaWrapping returns the MetaType.Type(inner) shape.
-// When inner == MetaAny, rep = "type"; otherwise rep = "type<inner>".
-// Mirrors TS MetaType.ts L80-87.
+// NewMetaWrapping returns the MetaType.Type(inner) shape. Its representation
+// is "type<inner>" for every inner type, as in the bundled
+// @lostcityrs/runescript 0.9.4 (MetaType.ts:67 at RuneScriptTS 497c0a3):
+//
+//	this.representation = `type<${inner.representation}>`;
+//
+// "type<any>" for the type an `enum(...)` expects where its own type
+// argument names none — never the bare "type" the compiler's later versions
+// print for it.
 func NewMetaWrapping(inner Type) Type {
-	rep := "type"
-	if inner != MetaAny {
-		rep = "type<" + inner.Representation() + ">"
-	}
+	rep := "type<" + inner.Representation() + ">"
 	mb := newMetaBase("type")
 	mb.rep = rep
 	return &metaWrapping{metaBase: mb, inner: inner}

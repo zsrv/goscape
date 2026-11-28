@@ -20,11 +20,16 @@ func TestMetaType_Singletons_DistinctRepresentations(t *testing.T) {
 	}
 }
 
+// TestMetaType_AnyType_Wrapping: MetaType.Type(MetaType.Any) prints with its
+// inner type like every other (MetaType.ts:67 of runescript 0.9.4). RUN: the
+// bundled compiler says of `enum(foo, obj, cocktail_guide_title)` "Type
+// mismatch: 'error,type<obj>,enum' was given but 'type<any>,type<obj>,enum,any'
+// was expected." (fixture vector n-enum-nokey). This test held the bare "type"
+// of the later versions.
 func TestMetaType_AnyType_Wrapping(t *testing.T) {
-	// TS MetaType.Type(MetaType.Any).representation == 'type'
 	w := NewMetaWrapping(MetaAny)
-	if got := w.Representation(); got != "type" {
-		t.Fatalf("wrap(Any).rep = %q, want %q", got, "type")
+	if got := w.Representation(); got != "type<any>" {
+		t.Fatalf("wrap(Any).rep = %q, want %q", got, "type<any>")
 	}
 }
 
