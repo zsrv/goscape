@@ -362,12 +362,35 @@ func setTypeHint(expr ast.Expression, t typ.Type) {
 // getType reads the Type field from the ExpressionBase embedded in expr.
 // Returns nil if expr is nil or if the type has not been set yet.
 // Mirrors TS `expr.type` / `expr.getNullableType()`.
+//
+// An expression whose type the jar this pin runs never sets (typeNeverSet:
+// a jump inside a proc) cannot be read: the read throws there, and panics
+// here with the same text.
 func getType(expr ast.Expression) typ.Type {
 	if expr == nil {
 		return nil
 	}
-	return asType(typeRefOf(expr))
+	ref := typeRefOf(expr)
+	if _, unset := ref.(typeNeverSet); unset {
+		panic("java.lang.IllegalStateException: Property 'type' should be initialized before get.")
+	}
+	return asType(ref)
 }
+
+// typeNeverSet marks an expression the jar's type checker returns from
+// without setting its `type` attribute. In the jar that attribute is a
+// property that throws when read before it is written
+// (me.filby.neptune.runescript.ast.Node$Companion$attribute$1.getValue:
+// "Property 'type' should be initialized before get."), and whatever then
+// reads the expression's type — the parenthesis around it, a declaration it
+// initializes, an argument list, a return, a condition, a calc, a joined
+// string, an assignment — ends the compile with that
+// java.lang.IllegalStateException: no diagnostic is printed, not even the
+// one that was reported for the expression. Only a statement of its own
+// (`@l;`) reads nothing and is refused with the diagnostic.
+type typeNeverSet struct{}
+
+func (typeNeverSet) AsTypeRef() {}
 
 // setType sets the Type field on the ExpressionBase embedded in expr.
 // Mirrors TS `expr.type = t`.
