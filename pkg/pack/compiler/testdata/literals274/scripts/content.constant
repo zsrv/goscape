@@ -5,7 +5,9 @@
 ^false = 0
 ^black_rgb = 0x0
 ^darkred_rgb = 0x800000
+^macro_event_cmb_159 = 6
 ^trail_sextant_frame_max = 14
+^gender_female = 1
 ^attack = 1
 ^ranged = 3
 ^magic = 4
@@ -16,4 +18,9 @@
 ^mining = 13
 ^smithing = 14
 ^fishing = 15
+^chompybird_varbit_bought_feathers = 6
+^grail_given_whistle = 9
+^cannon_decay_length = 2500
+^tbwt_tamayu_received_poisoned_spear = 7
 ^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23
+^viking_sigmund_end = 26

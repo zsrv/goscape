@@ -58239,3 +58239,589 @@ return;
 8:5: ERROR: 'nosuch_softtimer' could not be resolved to a symbol.
 8:24: ERROR: 'nosuch_softtimer' could not be resolved to a symbol.
 11:20: ERROR: '0' could not be resolved to a symbol.
+### r-idx-00
+[proc,t](int $i)
+def_int $a(5);
+$a(^myconst) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Unable to infer type for '^myconst'.
+### r-idx-01
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(^myconst));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Unable to infer type for '^myconst'.
+### r-idx-02
+[proc,t](int $i)
+def_int $a(5);
+$a(null) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Cannot infer type of 'null' from context.
+### r-idx-03
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(null));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Cannot infer type of 'null' from context.
+### r-idx-04
+[proc,t](int $i)
+def_int $a(5);
+$a(coins) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-idx-05
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(coins));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-idx-06
+[proc,t](int $i)
+def_int $a(5);
+$a(true) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+### r-idx-07
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(true));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+### r-idx-08
+[proc,t](int $i)
+def_int $a(5);
+$a("x") = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-idx-09
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a("x"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Type mismatch: 'string' was given but 'int' was expected.
+### r-idx-10
+[proc,t](int $i)
+def_int $a(5);
+$a(calc(1 + 1)) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:1 | 0:1 | 4600:0 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-11
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(calc(1 + 1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:1 | 0:1 | 4600:0 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-12
+[proc,t](int $i)
+def_int $a(5);
+$a($i) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 33:0 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-13
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a($i));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 33:0 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-14
+[proc,t](int $i)
+def_int $a(5);
+$a(~foo(1)) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:1 | 40:1 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-15
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(~foo(1)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:1 | 40:1 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-16
+[proc,t](int $i)
+def_int $a(5);
+$a(5) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:5 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-17
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(5));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:5 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-18
+[proc,t](int $i)
+def_int $a(5);
+$a(0x1F) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:31 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-19
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(0x1F));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:31 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-20
+[proc,t](int $i)
+def_int $a(5);
+$a(^mystr) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Unable to infer type for '^mystr'.
+### r-idx-21
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(^mystr));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Unable to infer type for '^mystr'.
+### r-idx-22
+[proc,t](int $i)
+def_int $a(5);
+$a(^nosuch) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Unable to infer type for '^nosuch'.
+### r-idx-23
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(^nosuch));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Unable to infer type for '^nosuch'.
+### r-idx-24
+[proc,t](int $i)
+def_int $a(5);
+$a(foo) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: 'foo' could not be resolved to a symbol.
+### r-idx-25
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(foo));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: 'foo' could not be resolved to a symbol.
+### r-idx-26
+[proc,t](int $i)
+def_int $a(5);
+$a('a') = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Type mismatch: 'char' was given but 'int' was expected.
+### r-idx-27
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a('a'));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Type mismatch: 'char' was given but 'int' was expected.
+### r-idx-28
+[proc,t](int $i)
+def_int $a(5);
+$a(0_50_50_0_0) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Type mismatch: 'coord' was given but 'int' was expected.
+### r-idx-29
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(0_50_50_0_0));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Type mismatch: 'coord' was given but 'int' was expected.
+### r-idx-30
+[proc,t](int $i)
+def_int $a(5);
+$a(map_clock) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 1008:0 | 0:1 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-31
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(map_clock));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 1008:0 | 45:0 | 21:0 | 0:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-idx-32
+[proc,t](int $i)
+def_int $a(5);
+$a((^myconst)) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:5: ERROR: Unable to infer type for '^myconst'.
+### r-idx-33
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a((^myconst)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:12: ERROR: Unable to infer type for '^myconst'.
+### r-idx-34
+[proc,t](int $i)
+def_int $a(5);
+$a(calc(^myconst)) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:9: ERROR: Unable to infer type for '^myconst'.
+### r-idx-35
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(calc(^myconst)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:16: ERROR: Unable to infer type for '^myconst'.
+### r-idx-36
+[proc,t](int $i)
+def_int $a(5);
+$a(^mybig) = 1;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: ERROR: Unable to infer type for '^mybig'.
+### r-idx-37
+[proc,t](int $i)(int)
+def_int $a(5);
+return($a(^mybig));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:11: ERROR: Unable to infer type for '^mybig'.
+### r-idx-size-00
+[proc,t]
+def_int $a(^myconst);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:5 | 44:105 | 21:0
+### r-idx-size-01
+[proc,t]
+def_int $a(null);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:-1 | 44:105 | 21:0
+### r-idx-size-02
+[proc,t]
+def_int $a(coins);
+=== reject
+2:12: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-idx-param
+[proc,t](intarray $a)(int)
+return($a(^myconst));
+=== reject
+2:11: ERROR: Unable to infer type for '^myconst'.
+### g1-00244
+[label,label_1](int $p2)
+switch_component (inter_177:com_18) {
+    case boardgames_runelink:com_83, duel_select_type:com_12 :
+    case shop_template:com_78 :
+        def_npc $v3 = npc_type();
+}
+.inv_total(%shop, db_getfield(null, legends_gem_data:gem, $p2));
+return;
+
+[proc,proc_4]()(npc_mode, int)
+@label_1(obj_param(magicattack));
+%gnome_cocktail_bits2 = enum(obj, int, fishing_movement_lumbridge_river_enum, rubber_tube);
+return(wander, 0b1000);
+
+[softtimer,softtimer_5]
+@label_1((126));
+return;
+
+[label,label_6]
+def_int $v7 = inv_getnum(smithing_iron4, (0b11000));
+def_npc $a8($v7);
+$a8(^macro_event_cmb_159) = npc_type();
+=== reject tree
+7:1: WARNING: Value is discarded.
+11:1: ERROR: Unable to jump to labels from within a proc.
+22:5: ERROR: Unable to infer type for '^macro_event_cmb_159'.
+### m1-00527
+[ai_apnpc4,kinglathas]()
+distance(3_96_32_49_42, movecoord(2_70_38_50_25, 32, 123, 29));
+def_int $a1(scale(calc(103 & 81), db_listall_with_count(cooking_generic), inv_size(fishrestaurant)));
+$a1(182) = compare(("Hello, a/b coins x"), npc_name);
+while ("<lt>" = oc_desc(cert_wolfenrobetop_tangerine) | '0' = '"') {
+    if (map_live | (handholds_grab ! ^darkblue_rgbdarkblue_rgb)) {
+        npc_changetype(troll_sguard7, 118);
+        def_boolean $a2(calc(187 % 96));
+        $a1(^gender_female) = -2147483648;
+    }
+    if ((78 > 0b1111 & 119 = 138)) {
+        .npc_walk(0_67_95_21_1);
+        $a1((71)) = .npc_attackrange;
+    }
+    if (('a') = '0') {
+        def_inv $v3 = smithing_adamant2;
+        $a1(loc_param(saradominitem)) = max(127, 0b11011);
+    } else {
+        // a comment
+        def_fontmetrics $v4 = p11_full;
+    }
+}
+def_fontmetrics $v5 = p12_full;
+.loc_add(1_23_141_40_55, pineapple_plant_no_pineapples, addpercent(185, 0x2A8A), roof_diagonal, 78);
+switch_int (160) {
+    case 178 :
+        switch_category (lc_category(castlewars_catapult_zamorak_broken)) {
+            case hemenster_gate, draughts_king :
+                def_struct $v6 = loar_shades;
+                def_string $a7(0b11000);
+            case default :
+                def_seq $v8 = split_getanim(172);
+            case dagannoth_mother :
+                def_inv $v9;
+        }
+    case -969 :
+        def_hunt $v10 = notbusy_range;
+    case 187, 133 :
+}
+=== reject tree
+2:1: WARNING: Value is discarded.
+5:15: ERROR: Operator '=' cannot be applied to 'string', 'string'.
+6:9: ERROR: Conditions are only allowed to be binary expressions.
+9:13: ERROR: Unable to infer type for '^gender_female'.
+30:17: ERROR: 'string' is not allowed to be used as an array.
+### w1-01374
+[softtimer,softtimer_1](enum $p2, string $p3)
+
+[applayert,regicide_still:com_124]
+def_npc $a4(%varp_310);
+inv_setslot(%shop, map_clock(), trail_slidingpuzzlec13, %macro_whirlpool_counter);
+if (incredible_reflexes ! obj_param(rangeattack_sound)) {
+    return;
+    $a4((95)) = falseogretrader;
+    if (19 <= calc((62))) {
+        stat_drain(hitpoints, 6, 73);
+        def_idkit $v5 = woman_head_spikeyhair2;
+        mes(append_num("no@red@coins ", 171));
+    } else {
+        %duel17 = dump;
+        .loc_add(2_13_152_18_0, castlewars_zamorak_maindoorl_open, 22, roof_l_convex, 1);
+        def_int $v6 = 106;
+    }
+} else if (shifty ! laugh) {
+    def_string $v7 = tostring(.inv_getnum(skill_guide_magic_armour, 8));
+    if_settabactive(calc(185));
+    $a4(struct_param(chopped_ugthanki_kebab, bone_exp)) = (dragonslayer_zombie);
+} else if (true) {
+    def_texture $v8 = null;
+    $a4((%horrorglass)) = $a4(13);
+} else if (multiply(0x51AE, calc((^viking_sigmund_end))) > %princequest) {
+    def_npc_uid $v9;
+    %duel14 = displayname();
+    .set_skill_level(calc(166 & 109));
+}
+.clearqueue(holy_water_pour);
+{
+    switch_category (enum(obj, category, potion_antipoison, oc_cert(green_cape))) {
+        case category_130 :
+            $a4(^tbwt_tamayu_received_poisoned_spear) = $a4(94);
+        case category_57 :
+            %com_crushdef = %varp_199;
+        case tower_advisor :
+    }
+    tut_open(null);
+}
+=== reject tree
+14:19: ERROR: Type mismatch: '<unit>' was given but 'any...' was expected.
+14:19: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+22:12: ERROR: Conditions are only allowed to be binary expressions.
+30:1: ERROR: Type mismatch: 'synth' was given but 'queue' was expected.
+34:17: ERROR: Unable to infer type for '^tbwt_tamayu_received_poisoned_spear'.
+### w1-01726
+[walktrigger,walktrigger_1]
+def_string $a2(oc_wearpos(cert_chaos_talisman));
+while (enum(obj, int, fishing_movement_0_41_57_rarefish_enum, mortmyremushroom) ! 180) {
+    switch_int (%dragon_goblin) {
+        case ^cannon_decay_length :
+            %itwatchtower_bits = 94;
+            $a2(^grail_given_whistle) = "the <0b11100>>";
+        case 166 :
+        case default :
+            def_seq $v3;
+    }
+    if_openoverlay(welcome_screen_warning:com_24);
+    if ((%varp_239) ! inv_getnum(enum(int, inv, levelup_unlocks_prayer, 71), coordy(0_53_39_62_28))) {
+        def_npc_mode $v4 = (apobj3);
+        def_fontmetrics $v5 = p11_full;
+    }
+}
+
+[label,label_9]
+if ((185 > 50 & springtrap_reset = human_falling)) {
+    if (calc(175 & 0b11111) > loc_param(shades_high_key_chance) & defence ! attack & 138 = 32) {
+        ;
+        def_npc_uid $v10 = npc_uid;
+        def_dbtable $v11;
+    } else {
+        say("no");
+    }
+} else if (db_getfield((prayer_rapid_restore), craft_leather_table:members, 4)) {
+    def_player_uid $v12 = %pk_predator3;
+    .runanim(viking_drop_to_knee);
+}
+if (calc(145 + 58) ! setbit_range(togglebit(4294967295, 0x5541), 0b1101, nc_param(macro_ent_dead_tree1, attackrate))) {
+    if (midi_length(db_getfield(weapon_bow_table, levelup:unlocks_jingle, 93)) < null) {
+        @label_9();
+    } else {
+        npc_basestat(defence);
+    }
+} else if (162 = %varbit_33) {
+    .say(lc_desc(plant4));
+    %current_temple_aggro = 36;
+} else if (player_kit:com_103 ! player_kit_hair_jaw:com_54 | bridge_bend_left ! spicemarket & false | 131 >= 192) {
+    if (.inzone(3_35_116_6_61, npc_coord(), db_getfield(runecraft_air, musicregion:mapsquare, -770))) {
+        def_idkit $v13 = enum(int, idkit, levelup_unlocks_runecraft, 13);
+    }
+    .p_animprotect(loc_angle());
+    def_int $v14 = calc(^chompybird_varbit_bought_feathers & 61 / 110 & 88);
+} else if (%beehive_free) {
+    .inv_delslot(enum(npc, inv, fishing_movement_slimey_eel_east_enum, fishplatform3), calc(175 + 9));
+    @label_9;
+}
+def_obj $a15(random(185));
+$a15(lc_width(merlin_star)) = null;
+while (.loc_coord() <= 0b111000) {
+    obj_del();
+    if ((skill_guides ! null | null ! null)) {
+        def_varp $v16 = null;
+        return;
+        ~proc_6(mummy_attack, null);
+    } else if (weaken_casting ! telegrab_travel) {
+        def_obj $a17(%reclaim_holybook);
+        $a17(178) = burnt_batta;
+    }
+}
+npc_facesquare(2_57_154_19_10);
+return;
+
+[proc,proc_6](synth $p7, npc_uid $p8)
+playermember;
+.turnanim(%com_attackanim);
+switch_npc ((.npc_type())) {
+    case gnomechildblue :
+        $p8 = null;
+        .turnanim(human_walk_tankard_l);
+    case vampire_leech :
+        inv_allstock(smithing_iron1);
+}
+return;
+=== reject tree
+2:1: ERROR: 'string' is not allowed to be used as an array.
+7:17: ERROR: Unable to infer type for '^grail_given_whistle'.
+28:12: ERROR: Conditions are only allowed to be binary expressions.
+32:45: ERROR: Integer value is out of range for type 'int'.
+36:9: WARNING: Value is discarded.
+41:95: ERROR: Conditions are only allowed to be binary expressions.
+42:9: ERROR: Conditions are only allowed to be binary expressions.
+47:12: ERROR: Conditions are only allowed to be binary expressions.
+53:21: ERROR: Operator '<=' cannot be applied to 'coord', 'int'.
+55:32: ERROR: Cannot infer type of 'null' from context.
+56:9: ERROR: 'varp<any>' is not allowed to be declared as a type.
+68:1: WARNING: Value is discarded.
+75:9: WARNING: Value is discarded.

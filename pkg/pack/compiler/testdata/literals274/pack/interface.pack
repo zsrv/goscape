@@ -42,18 +42,24 @@
 1785=giannes_cook_book:title
 1786=giannes_cook_book:text_right
 1788=giannes_cook_book:rightarrow_layer
+2062=player_kit_hair_jaw:com_54
 2658=player_kit_hair_man:com_4
 2808=xplamp
 3213=inventory
 3214=inventory:inv
+3663=player_kit:com_103
+3903=shop_template:com_78
 3917=stats
 4009=stats:com_91
 4261=levelup_thieving
 4693=combat_spear:com_13
 4958=gnomeball
 4981=regicide_still:com_40
+5443=regicide_still:com_124
+6098=welcome_screen_warning:com_24
 6211=levelup_magic
 6408=duel_scoreboard:duel7
+6588=duel_select_type:com_12
 6946=trail_sextant
 6948=trail_sextant:com_1
 6949=trail_sextant:com_2
@@ -67,6 +73,7 @@
 8016=priestperil_gravemonument
 8316=agilityarena_trade:com_23
 8778=skill_guide:text19
+9215=inter_177:com_18
 9597=inter_181:com_89
 10163=book:page_left_index_1
 10165=book:page_left_index_2
@@ -91,3 +98,4 @@
 10203=book:page_right_index_10
 10205=book:page_right_index_11
 10674=boardgames_runelink:com_56
+10701=boardgames_runelink:com_83

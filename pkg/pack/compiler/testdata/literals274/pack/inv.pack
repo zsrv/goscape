@@ -1,9 +1,14 @@
 2=armourshop
+44=fishrestaurant
 93=inv
 95=bank
 104=smithing_bronze4
+106=smithing_iron1
+109=smithing_iron4
+122=smithing_adamant2
 131=magearena_runeshop
 161=skill_guide_firemaking
 166=skill_guide_cooking_overall2
 179=skill_guide_crafting_staffs
+206=skill_guide_magic_armour
 209=viking_bar

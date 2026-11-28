@@ -5,9 +5,15 @@
 32=trail_sextant
 39=trail_puzzle
 71=pyre_high
+77=shades_high_key_chance
 84=orb_bit
+101=magicattack
+113=attackrate
+123=rangeattack_sound
+129=saradominitem
 139=damagetype
 159=cocktail_message
 187=processexp
 188=namedobj
+228=bone_exp
 235=name

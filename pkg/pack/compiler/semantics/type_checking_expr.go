@@ -742,7 +742,9 @@ func (tc *TypeChecker) visitLocalVariableExpression(lv *ast.LocalVariableExpress
 		return
 	}
 	if isArr && lv.Index != nil {
-		setTypeHint(lv.Index, typ.PrimitiveInt)
+		// The index is visited with no type hint (TS visitLocalVariableExpression
+		// sets none): a constant there is "Unable to infer type for '^x'.", a
+		// name resolves as it does without a hint. goscape used to hint int.
 		tc.visitNodeOrNull(lv.Index)
 		tc.checkTypeMatch(lv.Index, typ.PrimitiveInt, tc.getSafeType(lv.Index), true)
 	}

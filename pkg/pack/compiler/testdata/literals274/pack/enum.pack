@@ -7,11 +7,17 @@
 8=cocoon_coords
 10=mage_arena_stages
 14=worn_hands
+23=levelup_unlocks_prayer
+28=levelup_unlocks_runecraft
 36=general_macro_events
 54=sextant_seq_enum
 62=stats
 71=phrin_shade_keys_low
 92=fishing_movement_fishing_platform_enum
+101=fishing_movement_lumbridge_river_enum
 107=fishing_movement_0_33_51_enum
+109=fishing_movement_0_41_57_rarefish_enum
+111=fishing_movement_slimey_eel_east_enum
 114=potion_1strength
+124=potion_antipoison
 128=potion_1agility

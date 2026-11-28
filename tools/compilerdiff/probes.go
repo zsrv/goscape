@@ -64,6 +64,17 @@ func probes() []vectors.Vector {
 		add(fmt.Sprintf("subj-%02d", 2*i+1), "["+trig+",_weapon_slash]\nmes(\"a\");\n")
 	}
 
+	// an array's index is checked without a type hint
+	for i, index := range []string{"^myconst", "null", "coins", "true", `"x"`, "calc(1 + 1)", "$i", "~foo(1)", "5", "0x1F", "^mystr", "^nosuch",
+		"foo", "'a'", "0_50_50_0_0", "map_clock", "(^myconst)", "calc(^myconst)", "^mybig"} {
+		add(fmt.Sprintf("idx-%02d", 2*i), "[proc,t](int $i)\ndef_int $a(5);\n$a("+index+") = 1;\n"+foo)
+		add(fmt.Sprintf("idx-%02d", 2*i+1), "[proc,t](int $i)(int)\ndef_int $a(5);\nreturn($a("+index+"));\n"+foo)
+	}
+	add("idx-size-00", "[proc,t]\ndef_int $a(^myconst);\n")
+	add("idx-size-01", "[proc,t]\ndef_int $a(null);\n")
+	add("idx-size-02", "[proc,t]\ndef_int $a(coins);\n")
+	add("idx-param", "[proc,t](intarray $a)(int)\nreturn($a(^myconst));\n")
+
 	_ = group
 	_ = foo
 	return vs
