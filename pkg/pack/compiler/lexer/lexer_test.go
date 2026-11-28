@@ -761,3 +761,50 @@ func TestLex_ColumnsCountCharacters(t *testing.T) {
 		t.Errorf("errors: %+v", c.Errors)
 	}
 }
+
+// TestLineColAt_KeepsItsScan: lineColAt goes on from where its last call
+// stopped; whatever the order of the offsets asked for, the answer is the
+// one a scan from the start of the input gives. (It scanned from the start
+// for every token, which made lexing a file quadratic in its length.)
+func TestLineColAt_KeepsItsScan(t *testing.T) {
+	fromStart := func(input string, at int) (int, int) {
+		line, col := 1, 0
+		for i := 0; i <= at && i < len(input); i++ {
+			switch c := input[i]; c {
+			case '\r':
+				line, col = line+1, 0
+				if i+1 < len(input) && input[i+1] == '\n' {
+					i++
+				}
+			case '\n':
+				line, col = line+1, 0
+			default:
+				if c&0xC0 != 0x80 {
+					col++
+				}
+			}
+		}
+		if col > 0 {
+			col--
+		}
+		return line, col
+	}
+	input := "ab\ncd\r\nÿ€x\r\r\n\n𝄞 z\n"
+	orders := [][]int{nil, nil, {5, 6, 6, 5, 7, 6, 12, 0, 3, len(input) + 2, 4}}
+	for at := -1; at < len(input)+2; at++ {
+		orders[0] = append(orders[0], at)
+		orders[1] = append([]int{at}, orders[1]...)
+	}
+	for _, order := range orders {
+		lx := NewLexer(input, "t.rs2")
+		for _, at := range order {
+			wantLine, wantCol := fromStart(input, at)
+			if at < 0 {
+				wantLine, wantCol = 1, 0
+			}
+			if line, col := lx.lineColAt(at); line != wantLine || col != wantCol {
+				t.Fatalf("lineColAt(%d) after %v = %d:%d, want %d:%d", at, order, line, col, wantLine, wantCol)
+			}
+		}
+	}
+}
