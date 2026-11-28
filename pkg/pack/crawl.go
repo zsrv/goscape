@@ -95,6 +95,24 @@ func checkSourceFolder(file, ext string) error {
 // until it is rebuilt from these references.
 //
 // TS source: tools/pack/PackFile.ts:crawlConfigCategories.
+//
+// DEVIATION (order of the files): the reference visits the files in the
+// order the file system lists them (Parse.ts loadDirExtFull -> FsCache.ts
+// listDir -> fs.readdirSync, unsorted), so the id a category gets depends on
+// the directory order and on nothing in the content. RUN, its own walk under
+// this crawl, on two files `a.loc` (category=cat_a) and `z.loc`
+// (category=cat_z):
+//
+//	btrfs, a.loc made first:  0=cat_a 1=cat_z      z.loc made first:  0=cat_z 1=cat_a
+//	tmpfs, a.loc made first:  0=cat_z 1=cat_a      z.loc made first:  0=cat_a 1=cat_z
+//
+// (btrfs lists oldest first, tmpfs newest first; a sub-directory comes where
+// its own entry does.) goscape visits them in name order (LoadDirExtFull),
+// which gives one index for one content tree wherever it is checked out, and
+// is one of the orders the reference can produce. The index is written to
+// pack/category.pack and every user reads it from there, so either order is
+// consistent with itself; a pack made by the reference on another machine
+// may number the categories differently, as two reference packs may.
 func CrawlConfigCategories(srcDir string) ([]string, error) {
 	scripts := filepath.Join(srcDir, "scripts")
 	var names []string
