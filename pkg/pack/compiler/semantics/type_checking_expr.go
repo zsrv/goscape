@@ -443,7 +443,19 @@ func (tc *TypeChecker) visitJumpCallExpression(jc *ast.JumpCallExpression) {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Internal compiler error: Parent script not found.")
 		return
 	}
-	if scriptTrigger, ok := tc.currentScript.TriggerType.(*trigger.TriggerType); ok && scriptTrigger == tc.procTrigger {
+	// The jar reads the enclosing script's trigger here (TypeChecking.kt:632,
+	// `currentScript.triggerType == procTrigger`), an attribute the first
+	// pass sets only for a trigger name it knows. Under an unknown trigger
+	// the read throws, and the compile ends in the exception before the
+	// first pass's "'x' is not a valid trigger type." is printed — RUN
+	// (testdata/vectors245.2 r-trig-*): `[nosuch,a] @l;`, with or without a
+	// label `l`, as a statement or as a value. goscape went on to check the
+	// jump and rejected the source with the diagnostic.
+	scriptTrigger, known := tc.currentScript.TriggerType.(*trigger.TriggerType)
+	if !known || scriptTrigger == nil {
+		panic("java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.")
+	}
+	if scriptTrigger == tc.procTrigger {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Unable to jump to labels from within a proc.")
 		jc.Type = typeNeverSet{}
 		return
