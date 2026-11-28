@@ -157,22 +157,29 @@ func (c *ServerScriptCompiler) loadSymbols() error {
 
 // parsePhase walks SourcePaths recursively, parses every file with the given
 // extension, and returns the resulting ScriptFile nodes. Mirrors TS
-// ScriptCompiler.parse L270-337 (macro support deferred — goscape ports
-// macros in a future slice).
+// ScriptCompiler.parse L270-337. Of the macro pass, what a tree without
+// macro definitions goes through is ported (expandMacros); definitions and
+// expansion are not.
 func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagnostics.Diagnostics, error) {
 	type parsed struct {
-		path  string
-		p     *parser.Parser
-		node  *ast.ScriptFile
-		diags []diagnostics.Diagnostic
+		path string
+		p    *parser.Parser
+		node *ast.ScriptFile
+		// macros are the macro pass's errors, reported before the file is
+		// parsed; diags the syntax errors.
+		macros, diags []diagnostics.Diagnostic
 	}
 	var all []*parsed
+	var unsupported []diagnostics.Diagnostic
 	for _, sourcePath := range c.SourcePaths {
 		paths, err := walkTopDown(sourcePath)
 		if err != nil && !os.IsNotExist(err) {
 			return nil, &diagnostics.Diagnostics{}, err
 		}
 		for _, path := range paths {
+			if strings.HasSuffix(path, ".macro") {
+				unsupported = append(unsupported, macroFileUnsupported(path))
+			}
 			if !strings.HasSuffix(path, "."+ext) {
 				continue
 			}
@@ -180,10 +187,11 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			if rerr != nil {
 				return nil, &diagnostics.Diagnostics{}, rerr
 			}
-			p := parser.NewScriptFileParser(string(content), path)
+			macros := &diagnostics.Diagnostics{}
+			p := parser.NewScriptFileParser(expandMacros(string(content), path, macros), path)
 			fd := &diagnostics.Diagnostics{}
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
-			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), diags: fd.List()})
+			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), macros: macros.List(), diags: fd.List()})
 		}
 	}
 
@@ -208,9 +216,12 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 	wg.Wait()
 
 	d := &diagnostics.Diagnostics{}
+	for _, diag := range unsupported {
+		d.Report(diag)
+	}
 	var files []*ast.ScriptFile
 	for _, f := range all {
-		for _, diag := range f.diags {
+		for _, diag := range slices.Concat(f.macros, f.diags) {
 			d.Report(diag)
 		}
 		if f.node != nil && len(f.diags) == 0 {
