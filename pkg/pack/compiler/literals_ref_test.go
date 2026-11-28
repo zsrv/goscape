@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -80,9 +79,8 @@ import (
 // `tree` after the verdict and are left to it.
 const literalsFixture = "testdata/literals254"
 
-// literalsShard names the environment variable that gives a copy of the test
-// binary its share of the vectors, "i/n" (see TestLiteralVectors_ReferenceTree).
-const literalsShard = "GOSCAPE_LITERALS_SHARD"
+// literalsCount is the number of vectors in the fixture.
+const literalsCount = 6800
 
 // literalsOnly names the environment variable that restricts both tests to
 // the vectors whose label matches a regular expression, for looking at one.
@@ -324,27 +322,43 @@ func indent(s string) string {
 	return b.String()
 }
 
-// runLiteralVectors compiles every vector in tree and reports the ones whose
-// result is not the reference's.
-func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript.CompilerTypeInfo, vectors []literalVector) {
+// runLiteralVectors compiles every vector and reports the ones whose result
+// is not the reference's. engine is the tree's scripts/engine.rs2; the
+// vectors are dealt out to workers, each compiling in a directory of its own
+// (scripts/engine.rs2, scripts/t.rs2, out/) with the one symbol set.
+func runLiteralVectors(t *testing.T, engine string, symbols map[string]*runescript.CompilerTypeInfo, vectors []literalVector) {
 	t.Helper()
 	only := regexp.MustCompile(os.Getenv(literalsOnly))
+	vectors = slices.DeleteFunc(slices.Clone(vectors), func(v literalVector) bool { return !only.MatchString(v.label) })
+	body, err := os.ReadFile(engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workers := min(runtime.GOMAXPROCS(0), 16)
+	msgs := make([]string, len(vectors))
+	var wg sync.WaitGroup
+	for w := range workers {
+		tree := t.TempDir()
+		writeFile(t, filepath.Join(tree, "scripts", "engine.rs2"), string(body))
+		wg.Go(func() {
+			for i := w; i < len(vectors); i += workers {
+				v := vectors[i]
+				verdict, got, err := compileLiteralVector(tree, symbols, v.src)
+				if err != nil {
+					msgs[i] = fmt.Sprintf("%s: %v", v.label, err)
+				} else {
+					msgs[i] = checkLiteralVector(v, verdict, got)
+				}
+			}
+		})
+	}
+	wg.Wait()
 	var failed []string
-	for _, v := range vectors {
-		if !only.MatchString(v.label) {
-			continue
-		}
-		verdict, got, err := compileLiteralVector(tree, symbols, v.src)
-		msg := ""
-		if err != nil {
-			msg = fmt.Sprintf("%s: %v", v.label, err)
-		} else {
-			msg = checkLiteralVector(v, verdict, got)
-		}
+	for i, msg := range msgs {
 		if msg == "" {
 			continue
 		}
-		if failed = append(failed, v.label); len(failed) <= 10 {
+		if failed = append(failed, vectors[i].label); len(failed) <= 10 {
 			t.Error(msg)
 		}
 	}
@@ -353,16 +367,10 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 	}
 }
 
-// TestLiteralVectors_ReferenceCompiler: goscape accepts and rejects what the
-// compiler this pin bundles does, with its diagnostics and its code, on the
-// fixture's cut of the reference symbols.
-func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
-	all := readLiteralVectors(t)
-	if len(all) != 6800 {
-		t.Fatalf("vectors.txt holds %d vectors, want 6800", len(all))
-	}
-	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
-
+// literalsTree copies the fixture's pack/ and scripts/ into a fresh
+// directory a compile can write its source and output into.
+func literalsTree(t *testing.T) string {
+	t.Helper()
 	tree := t.TempDir()
 	packs, err := os.ReadDir(filepath.Join(literalsFixture, "pack"))
 	if err != nil {
@@ -379,62 +387,36 @@ func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 		}
 		writeFile(t, filepath.Join(tree, f), string(b))
 	}
+	return tree
+}
+
+// TestLiteralVectors_ReferenceCompiler: goscape accepts and rejects what the
+// compiler this pin bundles does, with its diagnostics and its code, on the
+// fixture's cut of the reference symbols.
+func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
+	all := readLiteralVectors(t)
+	if len(all) != literalsCount {
+		t.Fatalf("vectors.txt holds %d vectors, want %d", len(all), literalsCount)
+	}
+	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
+
+	tree := literalsTree(t)
 	symbols, err := bridgedSymbolsCore(tree, emptyConfigLoaders())
 	if err != nil {
 		t.Fatal(err)
 	}
-	runLiteralVectors(t, tree, symbols, vectors)
+	runLiteralVectors(t, filepath.Join(tree, "scripts", "engine.rs2"), symbols, vectors)
 }
 
 // TestLiteralVectors_ReferenceTree: the same vectors, all of them, against
 // the symbols of the whole reference tree — the tree the reference compiler
 // was run on. Needs GOSCAPE_REF254_DIR (the reference `engine` directory).
-//
-// A compile with the whole symbol set takes a tenth of a second and
-// runescript.Compile cannot run twice at once in one process (Setup changes
-// options on the shared primitive types), so the vectors are dealt out to
-// copies of this test binary, one share each (literalsShard).
 func TestLiteralVectors_ReferenceTree(t *testing.T) {
 	ref := os.Getenv("GOSCAPE_REF254_DIR")
 	if ref == "" {
 		t.Skip("GOSCAPE_REF254_DIR not set")
 	}
 	vectors := readLiteralVectors(t)
-
-	share := os.Getenv(literalsShard)
-	if share == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		n := min(runtime.GOMAXPROCS(0), 16)
-		outs, errs := make([][]byte, n), make([]error, n)
-		var wg sync.WaitGroup
-		for i := range n {
-			wg.Go(func() {
-				cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestLiteralVectors_ReferenceTree$")
-				cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d/%d", literalsShard, i, n))
-				outs[i], errs[i] = cmd.CombinedOutput()
-			})
-		}
-		wg.Wait()
-		for i := range n {
-			if errs[i] != nil {
-				t.Errorf("share %d of %d: %v\n%s", i, n, errs[i], outs[i])
-			}
-		}
-		return
-	}
-	var share0, shares int
-	if _, err := fmt.Sscanf(share, "%d/%d", &share0, &shares); err != nil || shares <= 0 {
-		t.Fatalf("%s=%q", literalsShard, share)
-	}
-	var mine []literalVector
-	for k, v := range vectors {
-		if k%shares == share0 {
-			mine = append(mine, v)
-		}
-	}
 
 	// the reference content is read in place: a tree of links to it
 	content := filepath.Join(ref, "..", "content")
@@ -448,7 +430,8 @@ func TestLiteralVectors_ReferenceTree(t *testing.T) {
 	}
 	tree := t.TempDir()
 	writeFile(t, filepath.Join(tree, "scripts", "literals.constant"), string(constants))
-	links := map[string]string{filepath.Join(content, "scripts", "engine.rs2"): filepath.Join(tree, "scripts", "engine.rs2")}
+	engine := filepath.Join(content, "scripts", "engine.rs2")
+	links := map[string]string{engine: filepath.Join(tree, "scripts", "engine.rs2")}
 	for _, p := range packs {
 		if filepath.Base(p) != "script.pack" {
 			links[p] = filepath.Join(tree, "pack", filepath.Base(p))
@@ -466,5 +449,5 @@ func TestLiteralVectors_ReferenceTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runLiteralVectors(t, tree, symbols, mine)
+	runLiteralVectors(t, engine, symbols, vectors)
 }
