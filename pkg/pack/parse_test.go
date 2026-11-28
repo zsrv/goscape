@@ -102,11 +102,11 @@ func TestLoadFileFullUnclosedCommentErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "unclosed multi-line comment") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Fatalf("expected error to name line 2, got: %v", err)
+	// Engine-TS's words (tools/pack/Parse.ts:93; RUN under bun with the
+	// reference's own loadFileFull: "<path> has an unclosed multi-line
+	// comment! Line: 2")
+	if want := p + " has an unclosed multi-line comment! Line: 2"; err.Error() != want {
+		t.Fatalf("error %q, want %q", err, want)
 	}
 }
 

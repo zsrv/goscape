@@ -97,7 +97,8 @@ func LoadFileFull(path string) ([]string, error) {
 	}
 
 	if multiLineComments > 0 {
-		return nil, fmt.Errorf("%s has an unclosed multi-line comment starting at line %d", path, multiCommentStart)
+		// Engine-TS's words (tools/pack/Parse.ts:93)
+		return nil, fmt.Errorf("%s has an unclosed multi-line comment! Line: %d", path, multiCommentStart)
 	}
 	return lines, nil
 }
