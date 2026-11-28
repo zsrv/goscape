@@ -162,3 +162,60 @@ func TestProbe_TypeOfAnyPrintsItsInner(t *testing.T) {
 		}},
 	}, []string{"[command,enum]"}, probeSymbols())
 }
+
+// TestProbe_SwitchOverNoType: `switch_<name>` where the name is no type is a
+// diagnostic in the jar, "'<name>' is not a valid type." — not an exception
+// (the later TypeScript compilers die there with a TypeError). It is reported
+// by the first pass (PreTypeChecking.visitSwitchStatement), so it stands
+// before every diagnostic of the type checker, whatever the line; and the
+// switch then has the type `error`, with which the condition and every key
+// are hinted: a constant reference under it is `error` without a word, even
+// one that names no constant. goscape reported in the type checker, in
+// statement order, and hinted nothing ("Unable to infer type for '^name'.").
+// Vectors n-sw-00, -02, -05, -19, -20, -23, n-sw-two, n-sw-nested,
+// n-sw-string, o-sw-00, -02, -03, -04, -09, -11, -16, o-sw-order.
+func TestProbe_SwitchOverNoType(t *testing.T) {
+	const (
+		idk    = "2:1: ERROR: 'idk' is not a valid type."
+		nosuch = "2:13: ERROR: '$nosuch' cannot be resolved to a local variable."
+	)
+	sw := func(cond, body string) string {
+		return "[proc,t](int $i)\nswitch_idk (" + cond + ") {\n    " + body + "\n}\n"
+	}
+	checkProbes(t, []probeCase{
+		{sw("$nosuch", "case default : return;"), []string{idk, nosuch}},
+		{sw("$nosuch", "case foo : return;"), []string{idk, nosuch, "3:10: ERROR: 'foo' could not be resolved to a symbol."}},
+		{sw("$nosuch", "case $i : return;\n    case 1 : return;"), []string{idk, nosuch, "3:10: ERROR: Switch case value is not a constant expression."}},
+		{sw("$nosuch", "case ^myconst : return;"), []string{idk, nosuch}},
+		{sw("$nosuch", "case ^nosuch : return;"), []string{idk, nosuch}},
+		{sw("$nosuch", "case default : return;\n    case default : return;"), []string{idk, nosuch, "4:5: ERROR: Duplicate default label."}},
+		{sw("^myconst", "case default : return;"), []string{idk}},
+		{sw("$i", `case 1, ^myconst, "a", coins, ^nosuch : return;`), []string{idk}},
+		{sw("$i", "case foo : return;\n    case ^mystr : return;\n    case ^mybig : return;"), []string{idk, "3:10: ERROR: 'foo' could not be resolved to a symbol."}},
+		{sw("(^myconst)", "case (^myconst) : return;"), []string{idk, "3:10: ERROR: Switch case value is not a constant expression."}},
+		{"[proc,t](int $i)\nswitch_idk ($i) {\n    case default : return;\n}\nswitch_foo ($i) {\n    case default : return;\n}\n", []string{
+			idk, "5:1: ERROR: 'foo' is not a valid type.",
+		}},
+		{"[proc,t](int $i)\nswitch_int ($i) {\n    case ^myconst :\n        switch_idk (^myconst) {\n            case ^nosuch : return;\n        }\n}\n", []string{
+			"4:9: ERROR: 'idk' is not a valid type.",
+		}},
+		{"[proc,t](string $s)\nswitch_string ($s) {\n    case \"a\" : return;\n}\n", []string{
+			"2:1: ERROR: 'string' is not allowed within a switch statement.",
+		}},
+		// the first pass reports before the type checker does
+		{"[proc,t](int $i)\ndef_int $x = \"a\";\nswitch_idk ($i) {\n    case default : return;\n}\ndef_int $y = \"b\";\n", []string{
+			"3:1: ERROR: 'idk' is not a valid type.",
+			"2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+			"6:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+		}},
+		{"[proc,t](int $i)\ndef_idk $v = ^myconst;\nswitch_idk ($v) {\n    case default : return;\n}\n", []string{
+			"3:1: ERROR: 'idk' is not a valid type.",
+			"2:1: ERROR: 'idk' is not a valid type.",
+		}},
+		{"[proc,t](int $i)\ndef_int $x = \"a\";\n\n[proc,u](int $i)\nswitch_idk ($i) {\n    case default : return;\n}\n\n[proc,v](int $i)\ndef_int $x = \"a\";\n", []string{
+			"5:1: ERROR: 'idk' is not a valid type.",
+			"2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+			"10:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+		}},
+	}, nil, probeSymbols())
+}

@@ -236,8 +236,78 @@ func (sr *ScriptRegistration) visitScript(script *ast.Script) {
 		}
 	}
 
+	// The jar's PreTypeChecking.visitScript then visits the statements
+	// (`visit(script.statements)`, after the symbol is inserted), which in
+	// that pass does one thing: it resolves the type of every switch.
+	sr.visitSwitchTypes(script.Statements)
+
 	// L172: file-level block table assignment.
 	script.Block = sr.activeTable()
+}
+
+// visitSwitchTypes resolves the type of every switch statement under stmts,
+// in source order, and reports the ones that name no type or a type no switch
+// may be over.
+//
+// The jar this pin runs does this in its first pass, not in the type checker:
+// me.filby.neptune.runescript.compiler.semantics.PreTypeChecking.visitSwitchStatement
+// (bytecode) is
+//
+//	val typeName = switchStatement.typeToken.text.removePrefix("switch_")
+//	val type = typeManager.findOrNull(typeName)
+//	if (type == null) typeToken.reportError("'%s' is not a valid type.", typeName)
+//	else if (!type.options.allowSwitch) typeToken.reportError("'%s' is not allowed within a switch statement.", type.representation)
+//	switchStatement.condition.accept(this); visit(switchStatement.cases)
+//	switchStatement.type = type ?: MetaType.Error
+//
+// so (RUN, testdata/vectors244 o-sw-03, o-sw-order) the diagnostic stands
+// before every diagnostic of the type checker — `def_int $x = "a";` on the
+// line above a `switch_idk` is reported after it — and the switch's type is
+// `error`, never absent (see TypeChecker.visitSwitchStatement). goscape
+// resolved and reported in the type checker, in statement order.
+func (sr *ScriptRegistration) visitSwitchTypes(stmts []ast.Statement) {
+	for _, st := range stmts {
+		switch v := st.(type) {
+		case *ast.BlockStatement:
+			if v != nil {
+				sr.visitSwitchTypes(v.Statements)
+			}
+		case *ast.IfStatement:
+			if v != nil {
+				sr.visitSwitchTypes([]ast.Statement{v.ThenStatement, v.ElseStatement})
+			}
+		case *ast.WhileStatement:
+			if v != nil {
+				sr.visitSwitchTypes([]ast.Statement{v.ThenStatement})
+			}
+		case *ast.SwitchStatement:
+			if v == nil {
+				continue
+			}
+			v.Type = ResolveSwitchType(sr.typeManager, sr.diagnostics, v)
+			for _, c := range v.Cases {
+				if c != nil {
+					sr.visitSwitchTypes(c.Statements)
+				}
+			}
+		}
+	}
+}
+
+// ResolveSwitchType finds the type a `switch_<name>` names and reports a name
+// that is no type, or a type that may not be switched over; a switch over no
+// type has the type `error`.
+func ResolveSwitchType(tm *typ.TypeManager, d *diagnostics.Diagnostics, sw *ast.SwitchStatement) typ.Type {
+	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
+	t := tm.FindOrNil(typeName, false)
+	if t == nil {
+		diagnostics.ReportErrorAt(d, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
+		return typ.MetaError
+	}
+	if !t.Options().AllowSwitch {
+		diagnostics.ReportErrorAt(d, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
+	}
+	return t
 }
 
 // typeRefAsType unwraps an ast.TypeRef that this package wrote (always a
