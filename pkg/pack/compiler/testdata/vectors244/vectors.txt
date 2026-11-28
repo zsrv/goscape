@@ -86367,3 +86367,76 @@ mes("a\
 ");
 === reject
 2:7: SYNTAX_ERROR: token recognition error at: '\\n'
+### r-aidx-00
+[proc,a](int $x)
+def_int $a(5);
+$a(^myconst) = 1;
+=== reject
+3:4: ERROR: Unable to infer type for '^myconst'.
+### r-aidx-01
+[proc,a](int $x)
+def_int $a(5);
+def_int $y = $a(^myconst);
+=== reject
+3:17: ERROR: Unable to infer type for '^myconst'.
+### r-aidx-02
+[proc,a](int $x)
+def_int $a(5);
+$a(null) = 1;
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:-1 | 0:1 | 46:0 | 21:0
+### r-aidx-03
+[proc,a](int $x)
+def_int $a(5);
+def_int $y = $a(null);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:-1 | 45:0 | 34:1 | 21:0
+### r-aidx-04
+[proc,a](int $x)
+def_int $a(5);
+$a((^myconst)) = 1;
+=== reject
+3:5: ERROR: Unable to infer type for '^myconst'.
+### r-aidx-05
+[proc,a](int $x)
+def_int $a(5);
+$a(calc(^myconst)) = 1;
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 44:105 | 0:5 | 0:1 | 46:0 | 21:0
+### r-aidx-06
+[proc,a](int $x)
+def_int $a(5);
+$a(^myconst), $a(1) = 1, 2;
+=== reject
+3:4: ERROR: Unable to infer type for '^myconst'.
+3:1: ERROR: Arrays are not allowed in multi-assignment statements.
+### r-aidx-07
+[proc,a](int $x)
+def_int $a(5);
+def_int $y = $a(coins);
+=== reject
+3:17: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-aidx-08
+[proc,a](int $x)
+def_int $a(5);
+$a(coins) = 1;
+=== reject
+3:4: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-aidx-09
+[proc,a](int $x)
+def_int $a(5);
+$a(^mystr) = 1;
+=== reject
+3:4: ERROR: Unable to infer type for '^mystr'.
+### r-aidx-10
+[proc,a](int $x)
+def_int $a(5);
+def_int $y = calc($a(^myconst) + 1);
+=== reject
+3:22: ERROR: Unable to infer type for '^myconst'.
+### r-aidx-11
+[proc,a](int $x)
+def_int $a(5);
+$a(true) = 1;
+=== reject
+3:4: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
