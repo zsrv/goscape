@@ -88,11 +88,29 @@ func cmdGen(args []string) error {
 	seed := c.fs.Uint64("seed", 1, "seed of the batch")
 	n := c.fs.Int("n", 10000, "number of sources")
 	dir := c.fs.String("dir", "", "instead of generating: make a batch of the *.rs2 files of this directory, labelled <name>-<file>; a sub-directory is one source of several files")
+	pointers := c.fs.Bool("pointers", false, "instead of generating: the pointer batch — every command's pointer requirement, broken and met every way the symbols allow")
 	if err := c.parse(args); err != nil {
 		return err
 	}
 	if *dir != "" {
 		return genFromDir(c, *dir)
+	}
+	if *pointers {
+		ref, err := openRefTree()
+		if err != nil {
+			return err
+		}
+		fixture, err := filepath.Abs(c.fixture)
+		if err != nil {
+			return err
+		}
+		d, err := loadGenData(ref, filepath.Join(fixture, "scripts", "literals.constant"))
+		if err != nil {
+			return err
+		}
+		sources := pointerSources(d, c.name)
+		fmt.Fprintf(os.Stderr, "%s: %d pointer sources\n", c.name, len(sources))
+		return writeJSONL(c.file("src.jsonl"), sources)
 	}
 	return doGen(c, *seed, *n)
 }
