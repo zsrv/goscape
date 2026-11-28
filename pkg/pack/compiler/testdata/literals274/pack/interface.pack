@@ -10,6 +10,8 @@
 636=blurberry_cocktail_guide2:book_title
 679=tanner
 837=book
+840=book:page_left_button
+842=book:page_right_button
 843=book:page_left_text_1
 844=book:page_left_text_2
 845=book:page_left_text_3
@@ -33,6 +35,7 @@
 863=book:page_right_text_10
 864=book:page_right_text_11
 903=book:book_title
+904=options
 962=music
 994=smithing
 1105=smithing:com_110
@@ -45,6 +48,12 @@
 1786=giannes_cook_book:text_right
 1788=giannes_cook_book:rightarrow_layer
 2062=player_kit_hair_jaw:com_54
+2459=multi2
+2460=multi2:com_0
+2461=multi2:com_1
+2462=multi2:com_2
+2465=multi2:com_5
+2468=multi2:com_8
 2614=player_kit_hair_woman:com_108
 2658=player_kit_hair_man:com_4
 2795=player_kit_hair_man:com_141

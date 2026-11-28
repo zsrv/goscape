@@ -2,6 +2,7 @@
 9=beehive_free
 12=hemenster_comp_stage
 36=damagetype
+38=lastcombat
 40=eat_delay
 44=com_stabattack
 49=com_crushdef
@@ -33,6 +34,7 @@
 165=elenaquest
 178=vampire
 187=dragon_goblin
+188=heroquest
 191=varp_191
 196=desert
 198=desertrescue_map_mechanisms

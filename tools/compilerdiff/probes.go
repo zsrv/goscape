@@ -124,6 +124,21 @@ func probes() []vectors.Vector {
 	add("syn-eof-10", "// only a comment\n")
 	add("syn-eof-11", "mes(\"a\");\n")
 
+	// the macro pass: `#name` outside comments, strings and chars — as the
+	// pass, not the lexer, sees them
+	group("mac", "(int $i)", foo,
+		"#foo;", "foo(#x);", "# foo;", "#;", "// #foo\nfoo(1);", "/* #foo */ foo(1);", "mes(\"#foo\");", "mes(\"<#foo>\");", "def_char $c = '#';",
+		"mes(\"a<b\");\n#foo;", "mes(\"a<b\");\n#foo;\nmes(\">\");\n#bar;", "#foo(1, 2);", "#foo #bar;", "#1;", "#+;", "#a.b:c+d;", "#é;",
+		"mes(\"é\"); #foo;", "mes(\"\U0001F600\"); #foo;", "\t#foo;", "foo(1);\r#foo;", "foo(1);\r\n#foo;\r\n", "mes(\"a\\\"#x\");",
+		"mes(\"a\");#foo", "$i = #foo;", "if (#foo = 1) { }", "#foo\n#bar\n#baz", "'#foo;", "def_char $c = 'a'#foo;", "mes(\"a\n#foo\");\n#bar;",
+		"/* #a\n#b */\n#c;", "//\r#foo;\n#bar;", "#foo*(1)(2);", "foo(1); // #x\n", "mes(\"100# sure\");", "#", "#\n", "##foo;", "#_;", "x#y;")
+	add("mac-hdr-00", "[proc,#t]\n")
+	add("mac-hdr-01", "#x\n[proc,t]\n")
+	add("mac-hdr-02", "[proc,t](int #x)\n")
+	add("mac-crlf-00", "[proc,t]\r\nmes(\"a\r\nb\");\r\n#x;\r\n")
+	add("mac-crlf-01", "[proc,t]\r\nmes(\"a\");\r\nfoo(1);\r\n// #\r\n")
+	add("mac-crlf-02", "[proc,t]\r\nmes(\"a<\r\n\");\r\n// #\r\n")
+
 	_ = group
 	_ = foo
 	return vs

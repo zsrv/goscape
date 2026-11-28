@@ -1,6 +1,8 @@
 // the reference content's constants the fixture's sources name
 ^not_talked_to_shantay = 0
+^left = 0
 ^right = 1
+^lootdrop_duration = 200
 ^true = 1
 ^false = 0
 ^black_rgb = 0x0
@@ -11,6 +13,7 @@
 ^trail_sextant_frame_max = 14
 ^gender_female = 1
 ^attack = 1
+^strength = 2
 ^ranged = 3
 ^magic = 4
 ^defence = 5
@@ -29,6 +32,11 @@
 ^eadgar_pete_dialog_2 = 11
 ^fishingcompo_won_comp = 4
 ^grail_given_whistle = 9
+^hero_started = 1
+^hero_blackarm_gangmember_spoken = 7
+^hero_blackarm_looted_chest = 12
+^hero_blackarm_obtained_armband = 13
+^ikov_defeated_fire_warrior = 40
 ^cannon_decay_length = 2500
 ^tbwt_tamayu_received_poisoned_spear = 7
 ^tbwt_shaikahan_cutscene_spawn = 0_39_71_28_23

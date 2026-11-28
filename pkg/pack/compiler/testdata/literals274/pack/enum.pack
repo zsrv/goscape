@@ -16,11 +16,13 @@
 54=sextant_seq_enum
 57=trail_medium_enum
 62=stats
+63=stats_free
 71=phrin_shade_keys_low
 72=phrin_shade_keys_high
 76=asyn_shade_keys_high
 78=pyre_log_level
 84=alphabet
+86=fishing_movement_gnome_stronghold_enum
 90=fishing_movement_fisher_realm_enum
 92=fishing_movement_fishing_platform_enum
 95=fishing_movement_entrana2_enum

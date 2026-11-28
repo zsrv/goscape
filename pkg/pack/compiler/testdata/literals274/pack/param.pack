@@ -15,7 +15,11 @@
 123=rangeattack_sound
 129=saradominitem
 139=damagetype
+141=death_anim
+145=death_sound
+146=death_drop
 159=cocktail_message
+167=ingredient
 179=skill_anim
 187=processexp
 188=namedobj

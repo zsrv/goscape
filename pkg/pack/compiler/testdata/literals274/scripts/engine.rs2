@@ -22,6 +22,8 @@
 [command,projanim_map](coord $from, coord $to, spotanim $spotanim, int $fromHeight, int $toHeight, int $delay, int $duration, int $peak, int $arc)
 [command,map_findsquare](coord $coord, int $minradius, int $maxradius, int $type)(coord)
 [command,midi_length](midi $track)(int)
+[command,finduid](player_uid $player)(boolean)
+[command,.finduid](player_uid $player)(boolean)
 [command,p_finduid](player_uid $player)(boolean)
 [command,.p_finduid](player_uid $player)(boolean)
 [command,strongqueue](queue $queue, int $delay, int $arg)
@@ -50,6 +52,8 @@
 [command,p_arrivedelay]
 [command,p_delay](int $delay)
 [command,.p_delay](int $delay)
+[command,p_pausebutton]
+[command,.p_pausebutton]
 [command,p_walk](coord $dest)
 [command,.p_walk](coord $dest)
 [command,say](string $text)
@@ -68,6 +72,8 @@
 [command,.uid]()(player_uid)
 [command,p_preventlogout](string $message, int $duration)
 [command,.p_preventlogout](string $message, int $duration)
+[command,if_openchat](interface $interface)
+[command,.if_openchat](interface $interface)
 [command,if_sethide](component $component, boolean $hide)
 [command,.if_sethide](component $component, boolean $hide)
 [command,if_setobject](component $component, obj $obj, int $scale)
@@ -86,6 +92,7 @@
 [command,if_setnpchead](component $component, npc $npc)
 [command,if_setposition](component $component, int $x, int $y)
 [command,.if_setposition](component $component, int $x, int $y)
+[command,if_addresumebutton](component $button)
 [command,text_gender](string $male_text, string $female_text)(string)
 [command,.text_gender](string $male_text, string $female_text)(string)
 [command,hint_coord](int $offset, coord $coord, int $height)
@@ -116,8 +123,14 @@
 [command,runenergy]()(int)
 [command,playermember]()(int)
 [command,set_player_op](string $text, int $index, int $primary)
+[command,npc_anim](seq $seq, int $delay)
+[command,.npc_anim](seq $seq, int $delay)
 [command,npc_coord]()(coord)
 [command,.npc_coord]()(coord)
+[command,npc_del]
+[command,.npc_del]
+[command,npc_delay](int $delay)
+[command,.npc_delay](int $delay)
 [command,npc_facesquare](coord $coord)
 [command,.npc_facesquare](coord $coord)
 [command,npc_find](coord $coord, npc $npc, int $distance, int $checkvis)(boolean)
@@ -134,6 +147,7 @@
 [command,.npc_setmode](npc_mode $mode)
 [command,npc_basestat](npc_stat $stat)(int)
 [command,npc_stat](npc_stat $stat)(int)
+[command,npc_statsub](npc_stat $stat, int $constant, int $percent)
 [command,npc_type]()(npc)
 [command,.npc_type]()(npc)
 [command,npc_name]()(string)
@@ -141,6 +155,10 @@
 [command,npc_uid]()(npc_uid)
 [command,.npc_uid]()(npc_uid)
 [command,npc_changetype](npc $type, int $duration)
+[command,npc_getmode]()(npc_mode)
+[command,.npc_getmode]()(npc_mode)
+[command,npc_walk](coord $coord)
+[command,.npc_walk](coord $coord)
 [command,npc_arrivedelay]
 [command,loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
 [command,.loc_add](coord $coord, loc $loc, int $angle, locshape $shape, int $duration)
@@ -154,6 +172,8 @@
 [command,loc_param](param $param)(any)
 [command,loc_type]()(loc)
 [command,.loc_type]()(loc)
+[command,obj_add](coord $coord, namedobj $obj, int $count, int $duration)
+[command,.obj_add](coord $coord, namedobj $obj, int $count, int $duration)
 [command,obj_param](param $param)(any)
 [command,obj_del]
 [command,obj_type]()(obj)
