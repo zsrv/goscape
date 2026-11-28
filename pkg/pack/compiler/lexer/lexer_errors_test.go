@@ -1,6 +1,7 @@
 package lexer
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,5 +121,43 @@ func TestLex_CharLiteral_Unterminated(t *testing.T) {
 	_ = drainTokens(t, l)
 	if len(c.Errors) == 0 {
 		t.Errorf("no errors fired")
+	}
+}
+
+// TestLex_String_InvalidEscape_Position: a backslash that begins no string
+// escape is reported where it stands and dropped with the character after
+// it. Positions from a RUN of the bundled runescript 0.9.7 (fixture vectors
+// n-str-06, n-str-00, n-str-11, n-str-02): `mes("a\b\c");` is two errors, at
+// columns 7 and 9; `mes("a\'b");` one at 7; `mes("\<\b");` one at 8, the
+// valid escape before it being part of the text; after "😀", one character,
+// column 7.
+func TestLex_String_InvalidEscape_Position(t *testing.T) {
+	for _, tc := range []struct {
+		src     string
+		columns []int
+		texts   []string
+	}{
+		{`mes("a\b\c");`, []int{7, 9}, []string{"a"}},
+		{`mes("a\'b");`, []int{7}, []string{"a", "b"}},
+		{`mes("\<\b");`, []int{8}, []string{`\<`}},
+		{`mes("😀\b");`, []int{7}, []string{"😀"}},
+		{`mes("a\\b");`, nil, []string{`a\\b`}},
+	} {
+		l := NewLexer(tc.src, "ie.rs2")
+		c := &CollectingErrorListener{}
+		l.AddErrorListener(c)
+		var texts []string
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			if tok.Type == STRING_TEXT {
+				texts = append(texts, tok.Text)
+			}
+		}
+		var columns []int
+		for _, e := range c.Errors {
+			columns = append(columns, e.Column)
+		}
+		if !slices.Equal(columns, tc.columns) || !slices.Equal(texts, tc.texts) {
+			t.Errorf("%s: errors at columns %v, text tokens %q; want %v, %q", tc.src, columns, texts, tc.columns, tc.texts)
+		}
 	}
 }
