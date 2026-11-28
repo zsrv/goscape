@@ -2,40 +2,42 @@ package semantics
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
-	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
 
+// TestVisitSwitchStatement_InvalidType: the diagnostic of a switch over a name
+// that is no type is ScriptRegistration's, wherever the switch stands, and
+// leaves the switch with the type `error`; the type checker then says nothing
+// more of the type (PreTypeChecking.ts:418-437 / TypeChecking.ts:247-272 of
+// runescript 0.9.4; RUN: TestCompile_SwitchTypeIsThePrePass). This test held
+// that the type checker reported it.
 func TestVisitSwitchStatement_InvalidType(t *testing.T) {
-	tc := newBasicCheckingFixture(t)
-	cond := &ast.IntegerLiteral{Value: 0}
-	cond.Type = typ.PrimitiveInt
-	sw := &ast.SwitchStatement{
-		TypeToken: &ast.Token{Text: "switch_nonexistent"},
-		Condition: cond,
+	tm, trm, root, d := newTestFixture(t)
+	sr := NewScriptRegistration(tm, trm, root, d, StrictFeatureLevel{})
+	sw := &ast.SwitchStatement{TypeToken: &ast.Token{Text: "switch_nonexistent"}}
+	inner := &ast.SwitchStatement{TypeToken: &ast.Token{Text: "switch_alsonone"}}
+	sw.Cases = []*ast.SwitchCase{{Statements: []ast.Statement{&ast.WhileStatement{ThenStatement: &ast.BlockStatement{Statements: []ast.Statement{inner}}}}}}
+	sr.visitStatement(&ast.IfStatement{ThenStatement: sw})
+	var got []string
+	for _, diag := range d.List() {
+		got = append(got, fmt.Sprintf(diag.Message, diag.MessageArgs...))
 	}
+	if want := []string{"'nonexistent' is not a valid type.", "'alsonone' is not a valid type."}; !slices.Equal(got, want) {
+		t.Errorf("ScriptRegistration: %q, want %q", got, want)
+	}
+	if sw.Type != typ.Type(typ.MetaError) || inner.Type != typ.Type(typ.MetaError) {
+		t.Errorf("types %v, %v, want error", sw.Type, inner.Type)
+	}
+
+	tc := NewTypeChecker(tm, trm, root, map[string]DynamicCommandHandler{}, d, StrictFeatureLevel{})
 	tc.Visit(sw)
-	if got := len(tc.diagnostics.List()); got < 1 {
-		t.Fatal("expected at least 1 diagnostic for invalid switch type")
-	}
-	// MessageGenericInvalidType format string contains %s; MessageArgs[0] has the type name.
-	// Formatted message: "'nonexistent' is not a valid type."
-	found := false
-	for _, d := range tc.diagnostics.List() {
-		if d.Message == diagnostics.MessageGenericInvalidType {
-			formatted := fmt.Sprintf(d.Message, d.MessageArgs...)
-			if strings.Contains(formatted, "nonexistent") {
-				found = true
-				break
-			}
-		}
-	}
-	if !found {
-		t.Errorf("no GenericInvalidType diag mentioned 'nonexistent'; diags=%v", tc.diagnostics.List())
+	if n := len(d.List()); n != 2 {
+		t.Errorf("the type checker added %d diagnostics: %v", n-2, d.List()[2:])
 	}
 }
 

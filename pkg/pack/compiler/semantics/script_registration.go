@@ -22,10 +22,12 @@ import (
 //  2. TypeChecking (NAI-206) — walk expressions/statements, resolve
 //     references, type-check operands, populate the remaining AST fields.
 //
-// NAI-205-D-NO-VISIT-BLOCK: TS ScriptRegistration calls accept(this) on
-// Script.Statements (block walk; no-ops via AstVisitor base class).
-// Goscape skips the walk entirely since the no-op visit has no observable
-// effect on the seven AST fields ScriptRegistration writes.
+// NAI-205-D-NO-VISIT-BLOCK: the pass of the bundled @lostcityrs/runescript
+// 0.9.4 is PreTypeChecking (RuneScriptTS 497c0a3), which also walks each
+// script's statements. It gives blocks and switch cases their scopes —
+// that part goscape leaves out, its type checker making the scopes itself
+// with nothing to observe — and it resolves and reports the type of every
+// switch, which visitStatement does here.
 type ScriptRegistration struct {
 	typeManager    *typ.TypeManager
 	triggerManager *trigger.TriggerManager
@@ -236,8 +238,68 @@ func (sr *ScriptRegistration) visitScript(script *ast.Script) {
 		}
 	}
 
+	// The statements: `script.statements.forEach(stmt => stmt.accept(this))`
+	// (PreTypeChecking.ts:167 of the bundled runescript 0.9.4).
+	for _, st := range script.Statements {
+		sr.visitStatement(st)
+	}
+
 	// L172: file-level block table assignment.
 	script.Block = sr.activeTable()
+}
+
+// visitStatement walks a statement and the statements inside it for the one
+// kind this pass acts on, the switch. PreTypeChecking of the bundled
+// @lostcityrs/runescript 0.9.4 visits every node of a script (visitNode →
+// children) and, at a switch (PreTypeChecking.ts:418-437 at RuneScriptTS
+// 497c0a3):
+//
+//	const typeName = switchStatement.typeToken.text.replace(/^switch_/, '');
+//	const type = this.typeManager.findOrNull(typeName);
+//	if (!type) {
+//	    switchStatement.typeToken.reportError(this.diagnostics, DiagnosticMessage.GENERIC_INVALID_TYPE, typeName);
+//	} else if (!type?.options?.allowSwitch) {
+//	    switchStatement.typeToken.reportError(this.diagnostics, DiagnosticMessage.SWITCH_INVALID_TYPE, type.representation);
+//	}
+//	switchStatement.condition.accept(this);
+//	this.visit(switchStatement.cases);
+//	switchStatement.type = type ?? MetaType.Error;
+//
+// So the two diagnostics of a switch's type belong to this pass — they come
+// before every diagnostic of the type checker, which runs after this pass
+// has seen all files — and a switch over a name that is no type has the
+// type `error`, under which the type checker hints its condition and keys.
+// (The compiler's later versions do both in the type checker, which is
+// where goscape had them.)
+func (sr *ScriptRegistration) visitStatement(st ast.Statement) {
+	switch v := st.(type) {
+	case *ast.BlockStatement:
+		for _, inner := range v.Statements {
+			sr.visitStatement(inner)
+		}
+	case *ast.IfStatement:
+		sr.visitStatement(v.ThenStatement)
+		sr.visitStatement(v.ElseStatement)
+	case *ast.WhileStatement:
+		sr.visitStatement(v.ThenStatement)
+	case *ast.SwitchStatement:
+		typeName := strings.TrimPrefix(v.TypeToken.Text, "switch_")
+		t := sr.typeManager.FindOrNil(typeName, false)
+		if t == nil {
+			diagnostics.ReportErrorAt(sr.diagnostics, v.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
+		} else if !t.Options().AllowSwitch {
+			diagnostics.ReportErrorAt(sr.diagnostics, v.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
+		}
+		for _, c := range v.Cases {
+			for _, inner := range c.Statements {
+				sr.visitStatement(inner)
+			}
+		}
+		if t == nil {
+			t = typ.MetaError
+		}
+		v.Type = t
+	}
 }
 
 // typeRefAsType unwraps an ast.TypeRef that this package wrote (always a

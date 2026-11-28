@@ -678,3 +678,40 @@ func TestCompile_InvalidStringEscape(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_SwitchTypeIsThePrePass: the diagnostics of a switch's type —
+// a name that is no type, a type no switch may be over — are reported by the
+// pass that registers the scripts, before anything the type checker says of
+// any script, and a switch over no type has the type `error`: a constant as
+// its case key is not "Unable to infer type". The diagnostics, in their
+// order, are from a RUN of the bundled runescript 0.9.4 over the same
+// sources (fixture vectors n-sw-ord1, n-sw-ord2, n-sw-19). goscape reported
+// the type in the type checker, in source order, and the constant.
+func TestCompile_SwitchTypeIsThePrePass(t *testing.T) {
+	symbols := map[string]*CompilerTypeInfo{"constant": {Map: map[string]string{"myconst": "5"}}}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"[proc,t](int $i)\ndef_int $x = \"a\";\nswitch_idk ($i) {\n    case default : return;\n}\n", []string{
+			"3:1: ERROR: 'idk' is not a valid type.",
+			"2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+		}},
+		{"[proc,t](int $i)\ndef_int $x = \"a\";\n\n[proc,u](int $i)\nif ($i = 1) {\n    switch_idk ($i) {\n        case ^myconst :\n            switch_string ($i) {\n                case default : return;\n            }\n    }\n}\n$j = 1;\n", []string{
+			"6:5: ERROR: 'idk' is not a valid type.",
+			"8:13: ERROR: 'string' is not allowed within a switch statement.",
+			"2:14: ERROR: Type mismatch: 'string' was given but 'int' was expected.",
+			"8:28: ERROR: Type mismatch: 'int' was given but 'string' was expected.",
+			"13:1: ERROR: '$j' cannot be resolved to a local variable.",
+		}},
+		{"[proc,t](int $i)\nswitch_idk ($nosuch) {\n    case ^myconst : return;\n}\n\n[proc,two]()(int, int)\nreturn(1, 2);\n\n[proc,none]\n", []string{
+			"2:1: ERROR: 'idk' is not a valid type.",
+			"2:13: ERROR: '$nosuch' cannot be resolved to a local variable.",
+		}},
+	} {
+		got, err := compileOneSource(t, tc.src, nil, symbols)
+		if err == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, got, tc.want)
+		}
+	}
+}

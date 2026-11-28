@@ -135,27 +135,27 @@ func (tc *TypeChecker) visitWhileStatement(ws *ast.WhileStatement) {
 func (tc *TypeChecker) visitEmptyStatement(_ *ast.EmptyStatement) {
 }
 
-// visitSwitchStatement mirrors TS visitSwitchStatement (L278-313).
-// Resolves the switch_T type name (stripping "switch_" prefix), checks
-// it's allowed for switching, hints the condition, walks each case
-// (recording the first default; reporting Duplicate Default for any
-// subsequent default-case).
+// visitSwitchStatement mirrors TypeChecking.visitSwitchStatement of the
+// bundled runescript 0.9.4 (TypeChecking.ts:247-272 at RuneScriptTS 497c0a3):
+// the switch's type is the one ScriptRegistration set — the named type, or
+// `error` where the name is no type (the two diagnostics of the type are
+// that pass's). The condition is hinted with it and matched against it,
+// each case is walked (recording the first default; reporting Duplicate
+// Default for any later one).
+//
+// A switch that never went through ScriptRegistration (a hand-built tree)
+// has no type; it is checked as one of type `error`.
 func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
-	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
-	t := tc.typeManager.FindOrNil(typeName, false)
-	if t == nil {
-		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
-	} else if !t.Options().AllowSwitch {
-		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
+	t, ok := sw.Type.(typ.Type)
+	if !ok || t == nil {
+		t = typ.MetaError
+		sw.Type = t
 	}
-	sw.Type = t
 
 	if sw.Condition != nil {
 		setTypeHint(sw.Condition, t)
 		tc.Visit(sw.Condition)
-		if t != nil {
-			tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
-		}
+		tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
 	}
 
 	var defaultCase *ast.SwitchCase
@@ -183,9 +183,9 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 		diagnostics.ReportErrorAt(tc.diagnostics, sc, diagnostics.MessageCaseWithoutSwitch)
 		return
 	}
-	var switchType typ.Type
-	if t, ok := tc.currentSwitch.Type.(typ.Type); ok {
-		switchType = t
+	switchType, ok := tc.currentSwitch.Type.(typ.Type)
+	if !ok || switchType == nil {
+		switchType = typ.MetaError
 	}
 	for _, key := range sc.Keys {
 		setTypeHint(key, switchType)
@@ -194,9 +194,7 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 			diagnostics.ReportErrorAt(tc.diagnostics, key, diagnostics.MessageSwitchCaseNotConstant)
 			continue
 		}
-		if switchType != nil {
-			tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
-		}
+		tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
 	}
 	sub := tc.table.CreateSubTable()
 	tc.scoped(sub, func() {
