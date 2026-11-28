@@ -58,14 +58,13 @@ func TestDbFind_WithCount_MatchesRuneScriptKt(t *testing.T) {
 			t.Errorf("%s: withCount=false, want true (RuneScriptKt-26 parity: returns int, emits POP_INT_DISCARD in statement context)", name)
 		}
 	}
-	// verify that db_find_with_count / db_find_refine_with_count still use withCount=true.
+	// db_find_with_count / db_find_refine_with_count have no handler: the
+	// pinned jar's setup registers none (READ: javap; RUN: the vectors
+	// q-l-dbf-00, -02, r-dbfc-*), so engine.rs2's parameterless declaration
+	// is all there is to them.
 	for _, name := range []string{"db_find_with_count", "db_find_refine_with_count"} {
-		h := dbFindHandlerForName(name)
-		if h == nil {
-			t.Fatalf("%s: handler not registered", name)
-		}
-		if !h.withCount {
-			t.Errorf("%s: withCount=false, want true", name)
+		if h := dbFindHandlerForName(name); h != nil {
+			t.Errorf("%s: a db_find handler is registered, the pinned jar has none", name)
 		}
 	}
 }
