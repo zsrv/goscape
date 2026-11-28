@@ -22,14 +22,15 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// The literal-typing and symbol-lookup fixture, testdata/literals274.
+// The compiler fixture, testdata/literals274.
 //
-// vectors.txt holds 2100 one-file sources and what the compiler this pin
+// vectors.txt holds 6869 one-file sources and what the compiler this pin
 // bundles made of each: @lostcityrs/runescript 0.9.7, RUN through Engine-TS
 // 1d25566c's own tools/pack/Compiler.ts (runServerCompiler), under
 // node 24 with its tsx loader, on a content tree made of the reference's pack/*.pack
 // name tables, its engine.rs2, scripts/literals.constant and the one source
-// as t.rs2, with pack/script.pack numbering the source's scripts in order. A
+// as t.rs2, with pack/script.pack numbering the source's scripts in order (as the pack step's
+// regenScriptPack would). A
 // record is
 //
 //	### <label>
@@ -44,29 +45,48 @@ import (
 // `line:column: KIND: text`; for throw, the message of the Error that left
 // CompileServerScript.
 //
-// The sources are the ones the two older revisions were compared on (p-*,
-// k-*) and, beside them: integer literals in every radix and size under
-// every kind of hint (x-int-*, x-def-*, y-big-*), calc, long, conditions,
-// switch keys, assignments, returns, call arguments, joined strings, chars,
-// constants, names that are not symbols of the wanted kind (x-name-*),
-// interface and component names (y-if-*), and one name for each set of
-// symbol types that share a name in the 274 content (m-<types>-*).
+// The sources, by the first letter of the label:
+//
+//	p, k  the sources of the rev-225 and rev-244 comparisons
+//	x, y  integer literals in each radix and size under every hint, calc,
+//	      long, conditions, switch keys, assignments, returns, call
+//	      arguments, joined strings, chars, constants, names that are not
+//	      symbols of the wanted kind, interface and component names
+//	m     one name for each set of symbol types sharing a name in the 274
+//	      content, in every hint position
+//	z     commands and types: 21 literals as each kind of command argument,
+//	      44 names under 32 type hints, game variables, switch keys, long
+//	c     names in another letter case
+//	t     75 type names in each place a type is written
+//	u, d  where a type's character code is written (arrays, enum types,
+//	      queue / timer argument strings, a debugproc's parameters)
+//	s     the bytes of a string
+//	l     tokens more than one lexer rule matches, and names made of them
+//	n     probes of what the run of the above turned up: a switch over a
+//	      name that is no type, an enum without an input type, escapes and
+//	      columns in strings and chars, a `(` after a script's header, an
+//	      integer too long for a double
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
-// for a syntax error only to the position of the first one, the wording being
-// the parser generator's — to the message of a throw, and to the decoded
-// scripts.
+// for a syntax error only to the position of the first one, the wording and
+// the recovery being the parser generator's — to the message of a throw, and
+// to the decoded scripts.
 //
 // pack/ and scripts/engine.rs2 are cuts of the reference content's: the lines
 // whose name occurs in a source. TestLiteralVectors_ReferenceTree runs the same
 // vectors against the whole reference tree when GOSCAPE_REF274_DIR is set; the
-// vectors that need what only the packed configs know (a varp's type) carry
+// vectors that need what only the packed configs know (a variable's or a
+// param's type, a table's columns, which inventories are protected) carry
 // `tree` after the verdict and are left to it.
 const literalsFixture = "testdata/literals274"
 
 // literalsShard names the environment variable that gives a copy of the test
 // binary its share of the vectors, "i/n" (see TestLiteralVectors_ReferenceTree).
 const literalsShard = "GOSCAPE_LITERALS_SHARD"
+
+// literalsOnly names the environment variable that restricts both tests to
+// the vectors whose label matches a regular expression, for looking at one.
+const literalsOnly = "GOSCAPE_LITERALS_ONLY"
 
 type literalVector struct {
 	label, src, verdict string
@@ -105,7 +125,6 @@ func readLiteralVectors(t *testing.T) []literalVector {
 }
 
 var (
-	literalHeader     = regexp.MustCompile(`(?m)^\[[a-z_0-9]*,[a-z_0-9]*\]`)
 	literalDiagnostic = regexp.MustCompile(`(?m)^.*t\.rs2:(\d+:\d+: [A-Z_]+: .*)$`)
 	literalSyntaxPos  = regexp.MustCompile(`^\d+:\d+: SYNTAX_ERROR`)
 )
@@ -117,9 +136,21 @@ func compileLiteralVector(tree string, symbols map[string]*runescript.CompilerTy
 	if err := os.WriteFile(filepath.Join(tree, "scripts", "t.rs2"), []byte(src), 0o644); err != nil {
 		return "", nil, err
 	}
+	// script.pack as the pack step leaves it before the compiler runs
+	// (Engine-TS tools/pack/PackFile.ts regenScriptPack / crawlConfigNames):
+	// every line that starts with `[`, cut after its first `]`, numbered in
+	// order of first appearance
 	scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
-	for i, name := range literalHeader.FindAllString(src, -1) {
-		scripts.Map[strconv.Itoa(i)] = name
+	seen := map[string]bool{}
+	for line := range strings.Lines(src) {
+		if !strings.HasPrefix(line, "[") {
+			continue
+		}
+		name := line[:strings.Index(line, "]")+1]
+		if !seen[name] {
+			scripts.Map[strconv.Itoa(len(seen))] = name
+			seen[name] = true
+		}
 	}
 	symbols = maps.Clone(symbols)
 	symbols["runescript"] = scripts
@@ -185,10 +216,21 @@ func dumpLiteralScripts(outDir string) ([]string, error) {
 		for i := range s.PCs {
 			lines[i] = fmt.Sprintf("%d:%d", s.PCs[i], s.Lines[i])
 		}
-		code := make([]string, len(s.Opcodes))
-		for i, op := range s.Opcodes {
+		// script.Decode sizes its instruction arrays by the script's
+		// instruction count; Engine-TS's grow as it reads. They differ on a
+		// script that cannot be read back — the reference writes one for a
+		// string with a character outside the BMP (vectors s-str-28,
+		// s-ret-28, n-str-04), where fewer instructions come out than were
+		// counted. The unread tail (zero entries; no real script ends in
+		// `push_constant_int 0`) is dropped.
+		ops := s.Opcodes
+		for len(ops) > 0 && ops[len(ops)-1] == 0 && s.IntOperands[len(ops)-1] == 0 {
+			ops = ops[:len(ops)-1]
+		}
+		code := make([]string, len(ops))
+		for i, op := range ops {
 			if op == script.OpPushConstantString {
-				code[i] = fmt.Sprintf("%d:%s", op, strconv.Quote(s.StringOperands[i]))
+				code[i] = fmt.Sprintf("%d:%s", op, jsonQuoteBytes(s.StringOperands[i]))
 			} else {
 				code[i] = fmt.Sprintf("%d:%d", op, s.IntOperands[i])
 			}
@@ -211,6 +253,40 @@ func dumpLiteralScripts(outDir string) ([]string, error) {
 		out = append(out, line)
 	}
 	return out, nil
+}
+
+// jsonQuoteBytes prints a decoded string operand as the reference run's dump
+// did: Engine-TS reads a script's string one character per byte
+// (String.fromCharCode) and the dump is JSON.stringify of that.
+func jsonQuoteBytes(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := range len(s) {
+		switch c := s[i]; c {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if c < 0x20 {
+				fmt.Fprintf(&b, `\u%04x`, c)
+			} else {
+				b.WriteRune(rune(c))
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // checkLiteralVector reports how goscape's result for v differs from the
@@ -252,8 +328,12 @@ func indent(s string) string {
 // result is not the reference's.
 func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript.CompilerTypeInfo, vectors []literalVector) {
 	t.Helper()
+	only := regexp.MustCompile(os.Getenv(literalsOnly))
 	var failed []string
 	for _, v := range vectors {
+		if !only.MatchString(v.label) {
+			continue
+		}
 		verdict, got, err := compileLiteralVector(tree, symbols, v.src)
 		msg := ""
 		if err != nil {
@@ -278,8 +358,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 2100 {
-		t.Fatalf("vectors.txt holds %d vectors, want 2100", len(all))
+	if len(all) != 6869 {
+		t.Fatalf("vectors.txt holds %d vectors, want 6869", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
 

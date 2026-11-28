@@ -1,4 +1,5 @@
 6=coal_truck
+9=beehive_free
 36=damagetype
 67=hetty
 71=hunt
@@ -6,5 +7,10 @@
 102=poison
 103=stunned
 109=trawler
+163=open_book
 178=vampire
+209=macro_event_target_coord
+257=tradepartner
+258=tradestatus
+275=follower_obj
 293=chompybird
