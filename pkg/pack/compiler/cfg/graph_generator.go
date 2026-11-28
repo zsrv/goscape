@@ -127,7 +127,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 					case instIdx+1 < len(b.Instructions):
 						next = &b.Instructions[instIdx+1]
 					case blockIdx+1 < len(blocks):
-						next = &blocks[blockIdx+1].Instructions[0]
+						next = firstOrNil(blocks[blockIdx+1])
 					default:
 						panic("graph_generator: no next instruction (inversion disabled fallback)")
 					}
@@ -140,7 +140,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 				case instIdx+1 < len(b.Instructions):
 					next = &b.Instructions[instIdx+1]
 				case blockIdx+1 < len(blocks):
-					next = &blocks[blockIdx+1].Instructions[0]
+					next = firstOrNil(blocks[blockIdx+1])
 				default:
 					panic("graph_generator: no next instruction (fallthrough)")
 				}
@@ -258,6 +258,25 @@ func (g *GraphGenerator) firstInstruction(
 		}
 	}
 	panic("graph_generator: no instructions remaining")
+}
+
+// firstOrNil is the reference's `blocks[blockIdx + 1].instructions[0]`: the
+// block's first instruction, or — the block being empty — nothing.
+//
+// GraphGenerator.generate takes "the instruction after this one" from the
+// next block that way, and an empty block is no rarity: a switch case
+// without statements that is the last of its switch leaves one. JavaScript
+// reads `undefined` there and the generator makes a graph node for it, one
+// node for every such place (the node cache is keyed by instruction): a dead
+// end the paths through an empty block run into. goscape indexed the empty
+// slice and panicked — on a script the reference compiles (RUN: fixture
+// vectors r-empty-*, g2-01891). The dead end is kept: what the pointer
+// checker then sees, and misses, is the reference's.
+func firstOrNil(b *codegen.Block) *codegen.Instruction {
+	if len(b.Instructions) == 0 {
+		return nil
+	}
+	return &b.Instructions[0]
 }
 
 func firstValidInstruction(insts []codegen.Instruction) *codegen.Instruction {

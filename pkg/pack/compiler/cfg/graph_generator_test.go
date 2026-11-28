@@ -170,3 +170,37 @@ func TestGraphGenerator_PointerInversionRespectsDisable(t *testing.T) {
 		t.Fatalf("graph too small: %d", len(graph))
 	}
 }
+
+// TestGraphGenerator_EmptyNextBlock: an instruction that falls through into
+// an empty block — a switch's last case without statements leaves one —
+// gets the reference's dead end for a successor: GraphGenerator.generate
+// reads `blocks[blockIdx + 1].instructions[0]`, which is undefined there, and
+// makes one node for it. goscape indexed the empty slice and panicked. RUN
+// against the bundled runescript 0.9.6: fixture vectors r-empty-*, g2-01891.
+func TestGraphGenerator_EmptyNextBlock(t *testing.T) {
+	first := codegen.NewBlock(&codegen.Label{Name: "entry"})
+	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 0})
+	first.Add(codegen.Instruction{Opcode: codegen.Discard})
+	empty := codegen.NewBlock(&codegen.Label{Name: "empty"})
+	second := codegen.NewBlock(&codegen.Label{Name: "second"})
+	second.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 1})
+	second.Add(codegen.Instruction{Opcode: codegen.Discard})
+	last := codegen.NewBlock(&codegen.Label{Name: "last"})
+	third := codegen.NewBlock(&codegen.Label{Name: "third"})
+	third.Add(codegen.Instruction{Opcode: codegen.Return})
+
+	gg := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
+	graph := gg.Generate([]*codegen.Block{first, empty, second, last, third})
+
+	// start + the five instructions; the dead end is no instruction's node
+	if got := len(graph); got != 6 {
+		t.Fatalf("len(graph) = %d, want 6", got)
+	}
+	discard1, discard2 := graph[2], graph[4]
+	if len(discard1.Next) != 1 || discard1.Next[0].Instruction != nil || len(discard1.Next[0].Next) != 0 {
+		t.Errorf("the instruction before the empty block leads to %+v, want a dead end", discard1.Next)
+	}
+	if len(discard2.Next) != 1 || discard2.Next[0] != discard1.Next[0] {
+		t.Error("every fall into an empty block leads to the one dead end")
+	}
+}
