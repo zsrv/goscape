@@ -27,6 +27,7 @@ var scenarios = map[string]func(h *harness){
 	"social":         scenarioSocial,
 	"debugproc":      scenarioDebugproc,
 	"regen":          scenarioRegen,
+	"ontile":         scenarioOnTile,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
@@ -338,13 +339,11 @@ func scenarioFight(h *harness) {
 	if rat < 0 {
 		panic("the rat added by ::npcadd did not come into view")
 	}
-	// Step off the rat's tile before attacking it. At this pin a player
-	// standing ON its target takes one step in a random cardinal direction
-	// that Engine-TS gets from the @2004scape/rsmod-pathfinder WebAssembly
-	// module (PathingEntity.ts:467-468 findNaivePath), whose generator is
-	// seeded from the operating system and cannot be given the shared stream
-	// — attacked from the same tile, the two servers part on that step
-	// (Engine-TS north, goscape east in one run).
+	// Step off the rat's tile before attacking it: this scenario is the fight
+	// itself. Attacked from the rat's own tile, the player first takes a step
+	// in a random cardinal direction that Engine-TS draws inside its path
+	// finder wasm (PathingEntity.ts:467-468 findNaivePath); `ontile` plays
+	// that, with the wasm's generator keyed by the harness.
 	a.walk(a.px+1, a.pz, false)
 	h.idle(2)
 	a.opNpc(2, rat)

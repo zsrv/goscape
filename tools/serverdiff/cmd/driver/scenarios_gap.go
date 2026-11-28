@@ -424,3 +424,49 @@ func scenarioRegen(h *harness) {
 	}
 	h.idle(6)
 }
+
+// spawnRatHere types ::npcadd rat and returns the nid of the rat that appears
+// on the player's own tile.
+func (h *harness) spawnRatHere(s *session) int {
+	before := map[int]bool{}
+	for _, n := range s.npcs {
+		before[n.nid] = true
+	}
+	s.cheat("npcadd rat")
+	h.idle(1)
+	for _, n := range s.npcs {
+		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && n.x == s.px && n.z == s.pz {
+			return n.nid
+		}
+	}
+	panic("the rat added by ::npcadd did not come into view")
+}
+
+// `fight` WITHOUT the step off the rat's tile: six rats in turn are spawned
+// on the player's tile and attacked from it. A player standing on its target
+// steps off in a random cardinal direction (PathingEntity.ts:467-468
+// @9aadcec4), and so does the rat when it turns on a player standing on it
+// (Npc.ts:333). At this pin that direction is drawn inside the path finder
+// wasm, not from Math.random; the harness keys the wasm's generator
+// (ts/diffapp.ts) and gives goscape a replica of it (cmd/gosrv), so the step
+// is part of the comparison.
+func scenarioOnTile(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffontile")
+	h.leaveTutorial(a, 22, 22)
+	a.cheat("setstat attack 60")
+	h.idle(1)
+	a.cheat("setstat strength 60")
+	h.idle(1)
+	for round := range 6 {
+		rat := h.spawnRatHere(a)
+		h.logf("# round %d: rat nid %d on the player's tile %d,%d", round, rat, a.px, a.pz)
+		a.opNpc(2, rat)
+		h.idle(30)
+	}
+	h.idle(10)
+	if h.steps == 0 {
+		panic("no step off a target's tile was taken: the scenario compared nothing")
+	}
+	h.logf("# steps off a target's tile: %d", h.steps)
+}
