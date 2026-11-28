@@ -2,6 +2,7 @@ package script
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -46,94 +47,153 @@ func (p *Provider) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// Load reads script.dat and script.idx from cacheDir, validates the compiler
-// version, decodes every non-empty entry, and populates the lookup tables.
-// Returns the count of successfully-decoded scripts (mirrors TS
-// ScriptProvider.load return shape), or -1 with a non-nil error on
-// top-level file-read or version-mismatch failure. Per-script decode
-// failures are logged via the Provider's logger (NewProvider's optional
-// logger, else slog.Default()) and counted as a skipped entry (NOT
-// reflected in the returned count). NAI-190.
+// Errors Load and Parse return. Each names what Engine-TS does in the same
+// situation (ScriptProvider.ts:35-88 @e1dea19f), which is not always what
+// goscape does — see Parse.
+var (
+	// ErrNoServerCache: script.dat or script.idx is empty. Engine-TS prints
+	// "No server cache found. Please build the cache first." and EXITS.
+	ErrNoServerCache = errors.New("script: no server cache found (script.dat or script.idx is empty)")
+	// ErrCompilerVersion: script.dat was written by another compiler version.
+	// Engine-TS prints "Scripts were compiled with an incompatible RuneScript
+	// compiler" and EXITS.
+	ErrCompilerVersion = errors.New("script: scripts were compiled with an incompatible RuneScript compiler")
+	// ErrPackTruncated: the pack's own framing is broken — script.dat shorter
+	// than its 8-byte header, a negative entry count, or script.idx without a
+	// size for every entry. Engine-TS reads past the end of the file outside
+	// its try block and DIES of the uncaught RangeError.
+	ErrPackTruncated = errors.New("script: script.dat / script.idx are truncated")
+	// ErrScriptFailed: one script did not load. Engine-TS logs "Failed to
+	// load script <id>, something may have been partially written", loads
+	// NOTHING and returns -1.
+	ErrScriptFailed = errors.New("script: failed to load script")
+)
+
+// maxScriptSize bounds the size script.idx may claim for one script. See
+// Parse.
+const maxScriptSize = 1 << 24
+
+// Load reads script.dat and script.idx from cacheDir and hands them to Parse.
+// A file that cannot be read is an error (and -1); Engine-TS dies of the
+// exception fs.readFileSync throws.
 //
 // cacheDir is typically "data/pack/server" relative to the project root.
-//
-// The script.dat format is:
-//
-//	[u32 entryCount][u32 version][blob_0][blob_1]...
-//
-// The script.idx format is:
-//
-//	[u32 entryCount (ignored)][u32 size_0][u32 size_1]...
 func (p *Provider) Load(cacheDir string) (int, error) {
-	datPath := filepath.Join(cacheDir, "script.dat")
-	idxPath := filepath.Join(cacheDir, "script.idx")
-
-	dat, err := os.ReadFile(datPath)
+	dat, err := os.ReadFile(filepath.Join(cacheDir, "script.dat"))
 	if err != nil {
 		return -1, fmt.Errorf("script.Load: read dat: %w", err)
 	}
-	idx, err := os.ReadFile(idxPath)
+	idx, err := os.ReadFile(filepath.Join(cacheDir, "script.idx"))
 	if err != nil {
 		return -1, fmt.Errorf("script.Load: read idx: %w", err)
 	}
+	return p.Parse(dat, idx)
+}
 
+// Parse is ScriptProvider.parse (ScriptProvider.ts:41-88 @e1dea19f): it
+// decodes every script of a pack and, only if EVERY one decodes, replaces the
+// provider's tables and returns the number loaded. On any failure it returns
+// -1 and an error and leaves the tables exactly as they were — the scripts of
+// the last good load keep running; on a first load there are none.
+//
+// script.dat is [i32 entries][i32 compiler version][blob 0][blob 1]…, and
+// script.idx is [i32, ignored][i32 size 0][i32 size 1]…; a size of zero is an
+// empty slot.
+//
+// What the reference does, case by case (RUN: testdata/parse_fuzz.tsv.gz is
+// its output on 79 packs):
+//
+//   - A script that does not decode (Decode's errors), or a NEGATIVE size:
+//     the load is abandoned, nothing is replaced, -1. ErrScriptFailed.
+//     One bad script therefore costs the whole pack, not just itself.
+//   - A size that runs past the end of script.dat is not an error: the blob
+//     is the bytes that are there followed by ZEROS up to the size, and it is
+//     decoded like any other (a blob of zeros decodes — to a script with an
+//     empty name and one PUSH_CONSTANT_INT per six bytes). The scripts after
+//     it are all zeros.
+//   - Every script is filed under its lookup key, the key -1 of a script
+//     without a trigger included: the reference compares the signed key it
+//     read with 0xffffffff, which it never equals. Nothing looks -1 up.
+//   - A name or key used twice belongs to the later script.
+//   - Bytes after the last script, and the count at the head of script.idx,
+//     are ignored.
+//
+// DEVIATION (crash): where Engine-TS exits or dies, goscape returns an error
+// and keeps running on the tables it has.
+//   - ErrNoServerCache, ErrCompilerVersion: the reference calls
+//     printFatalError, which is process.exit(1) — on a content reload as much
+//     as at startup.
+//   - ErrPackTruncated: the reference's reads of the pack header and of each
+//     size are outside its try block; a short file is an uncaught RangeError
+//     ("Out of bounds access"), a negative entry count an uncaught "Array
+//     length must be a positive integer".
+//
+// DEVIATION (freeze): a size over maxScriptSize (16 MiB) fails the load
+// (ErrScriptFailed). The reference allocates whatever the size says — up to
+// 2 GiB — and decodes the zero padding one instruction per six bytes.
+func (p *Provider) Parse(dat, idx []byte) (int, error) {
+	if len(dat) == 0 || len(idx) == 0 {
+		return -1, ErrNoServerCache
+	}
 	if len(dat) < 8 {
-		return -1, fmt.Errorf("script.Load: dat file too short (%d bytes)", len(dat))
+		return -1, fmt.Errorf("%w: script.dat is %d bytes", ErrPackTruncated, len(dat))
 	}
-	if len(idx) < 4 {
-		return -1, fmt.Errorf("script.Load: idx file too short (%d bytes)", len(idx))
+	entries := int(int32(binary.BigEndian.Uint32(dat[0:4])))
+	if version := int(int32(binary.BigEndian.Uint32(dat[4:8]))); version != CompilerVersion {
+		return -1, fmt.Errorf("%w: got %d, want %d", ErrCompilerVersion, version, CompilerVersion)
 	}
-
-	entryCount := int(binary.BigEndian.Uint32(dat[0:4]))
-	version := int(binary.BigEndian.Uint32(dat[4:8]))
-	if version != CompilerVersion {
-		return -1, fmt.Errorf("script.Load: compiler version mismatch: got %d, want %d", version, CompilerVersion)
+	if entries < 0 {
+		return -1, fmt.Errorf("%w: %d entries", ErrPackTruncated, entries)
 	}
 
-	// idx: first 4 bytes = entryCount (skip), then u32 per entry.
+	// The slots are allocated as the sizes are read, not up front: the entry
+	// count is the file's word for it, and a count the idx cannot back fails
+	// below long before it could size anything.
+	scripts := make([]*ScriptFile, 0, min(entries, len(idx)/4))
+	byKey := make(map[uint32]*ScriptFile)
+	byName := make(map[string]*ScriptFile)
+
 	idxOffset := 4
 	datOffset := 8
-
-	p.scripts = make([]*ScriptFile, entryCount)
-
-	for id := range entryCount {
+	loaded := 0
+	for id := range entries {
 		if idxOffset+4 > len(idx) {
-			break
+			return -1, fmt.Errorf("%w: script.idx has no size for script %d of %d", ErrPackTruncated, id, entries)
 		}
-		size := int(binary.BigEndian.Uint32(idx[idxOffset : idxOffset+4]))
+		size := int(int32(binary.BigEndian.Uint32(idx[idxOffset : idxOffset+4])))
 		idxOffset += 4
-
 		if size == 0 {
+			scripts = append(scripts, nil)
 			continue
 		}
-		if datOffset+size > len(dat) {
-			p.logger().Warn("script.Load: dat truncated", "id", id, "need", size)
-			continue
+		if size < 0 || size > maxScriptSize {
+			p.logger().Warn("Failed to load script, something may have been partially written", "id", id, "size", size)
+			return -1, fmt.Errorf("%w %d: size %d", ErrScriptFailed, id, size)
 		}
 
-		blob := dat[datOffset : datOffset+size]
+		// Packet.gdata: what is there, then zeros; the position moves on by
+		// the full size either way.
+		blob := make([]byte, size)
+		if datOffset < len(dat) {
+			copy(blob, dat[datOffset:])
+		}
 		datOffset += size
 
 		f, err := Decode(blob)
 		if err != nil {
-			p.logger().Warn("script.Load: decode failed", "id", id, "err", err)
-			continue
+			p.logger().Warn("Failed to load script, something may have been partially written", "id", id, "err", err)
+			return -1, fmt.Errorf("%w %d: %w", ErrScriptFailed, id, err)
 		}
-
-		p.scripts[id] = f
-		p.byName[f.Name] = f
-		if f.LookupKey != 0xFFFFFFFF {
-			p.byKey[f.LookupKey] = f
-		}
+		scripts = append(scripts, f)
+		byName[f.Name] = f
+		byKey[f.LookupKey] = f
+		loaded++
 	}
 
-	count := 0
-	for _, f := range p.scripts {
-		if f != nil {
-			count++
-		}
-	}
-	return count, nil
+	p.scripts = scripts
+	p.byKey = byKey
+	p.byName = byName
+	return loaded, nil
 }
 
 // GetByTrigger performs the TS-standard three-step lookup for a trigger + type/category:

@@ -2,6 +2,7 @@ package script
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,13 +36,18 @@ func buildTrivialScript(name string, lookupKey uint32) []byte {
 	return buildScript(name, "test.rs2", lookupKey, 0, 0, 0, 0, instrs)
 }
 
+// (This test used to expect Load to SKIP a script whose bytes are missing,
+// log "script.Load: dat truncated" and succeed. The reference does neither:
+// the blob is the bytes that are there padded with zeros — here ten zeros,
+// too short to be a script — and one script that does not decode fails the
+// whole load. See Parse.)
 func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 	rec, lg := captureLogger()
 	p := NewProvider(lg)
 
 	dir := t.TempDir()
 	// entryCount=1 but the dat carries no blob bytes; idx declares size 10 for
-	// id 0, so Load takes the "dat truncated" diagnostic branch.
+	// id 0.
 	dat := buildFakeDat(CompilerVersion, [][]byte{{}})
 	idx := buildFakeIdx([]int{10})
 	if err := os.WriteFile(filepath.Join(dir, "script.dat"), dat, 0644); err != nil {
@@ -51,18 +57,19 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := p.Load(dir); err != nil {
-		t.Fatalf("Load: %v", err)
+	n, err := p.Load(dir)
+	if n != -1 || !errors.Is(err, ErrScriptFailed) || !errors.Is(err, ErrScriptMinimumLength) {
+		t.Fatalf("Load = %d, %v; want -1 and ErrScriptFailed wrapping ErrScriptMinimumLength", n, err)
 	}
 
 	found := false
 	for i := range rec.records {
-		if rec.records[i].Message == "script.Load: dat truncated" {
+		if rec.records[i].Message == "Failed to load script, something may have been partially written" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("want 'dat truncated' diagnostic on the injected logger; got %d records", len(rec.records))
+		t.Fatalf("want the 'Failed to load script' diagnostic on the injected logger; got %d records", len(rec.records))
 	}
 }
 
