@@ -497,7 +497,7 @@ func (sr *ScriptRegistration) visitParameter(p *ast.Parameter) {
 		ty = sr.typeManager.FindOrNil(typeText, true)
 		if ty != nil && ty != typ.MetaError {
 			// TS L426: non-command + non-AllowParameter type → error.
-			if !enclosingIsCommand() && !ty.Options().AllowParameter {
+			if !enclosingIsCommand() && !sr.typeManager.Options(ty).AllowParameter {
 				diagnostics.ReportErrorAt(sr.diagnostics, p.TypeToken,
 					diagnostics.MessageLocalParameterInvalidType, ty.Representation())
 			}

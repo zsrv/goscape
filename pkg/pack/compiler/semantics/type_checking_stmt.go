@@ -147,7 +147,7 @@ func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
 	t := tc.typeManager.FindOrNil(typeName, false)
 	if t == nil {
 		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
-	} else if !t.Options().AllowSwitch {
+	} else if !tc.typeManager.Options(t).AllowSwitch {
 		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
 	}
 	sw.Type = t
@@ -260,7 +260,7 @@ func (tc *TypeChecker) visitDeclarationStatement(d *ast.DeclarationStatement) {
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
 	}
 	sym := &symbol.LocalVariableSymbol{Name: name, Type: t}
@@ -297,9 +297,9 @@ func (tc *TypeChecker) visitArrayDeclarationStatement(d *ast.ArrayDeclarationSta
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
-	case t != typ.MetaError && !t.Options().AllowArray:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowArray:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalArrayInvalidType, t.Representation())
 	}
 	var wrapped typ.Type
