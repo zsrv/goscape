@@ -83,9 +83,10 @@ func (m *TypeManager) RegisterNew(name, code string, base BaseVarType, defaultVa
 // CAUTION: if t was registered by passing a package-level singleton pointer
 // (e.g. RegisterByRepresentation(PrimitiveInt)), this mutates the singleton
 // globally — every other TypeManager + every consumer that reads
-// PrimitiveInt.options() across the process sees the mutation. Only call
-// ChangeOptions on Types created via RegisterNew (which always allocates
-// a fresh *PrimitiveType).
+// PrimitiveInt.options() across the process sees the mutation, and two
+// compiles running at once race on it. Only call ChangeOptions on Types
+// created via RegisterNew (which always allocates a fresh *PrimitiveType);
+// the compiler's own Setup no longer calls it at all.
 //
 // Mirrors TS changeOptions L77-82 (which has the same hazard — TS callers
 // rely on the convention that registry-owned types are local instances).
