@@ -36,7 +36,13 @@ var (
 // cut to `line:column: KIND: text`, and Compile's error.
 func compileProbe(t *testing.T, src string, commands []string, symbols map[string]*CompilerTypeInfo) ([]string, error) {
 	t.Helper()
-	tmp := t.TempDir()
+	return compileProbeIn(t, t.TempDir(), src, commands, symbols)
+}
+
+// compileProbeIn is compileProbe in the given directory: the sources go to
+// tmp/scripts, script.dat and script.idx to tmp/pack.
+func compileProbeIn(t *testing.T, tmp, src string, commands []string, symbols map[string]*CompilerTypeInfo) ([]string, error) {
+	t.Helper()
 	scriptsDir := filepath.Join(tmp, "scripts")
 	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
 		t.Fatal(err)
