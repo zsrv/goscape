@@ -1,0 +1,152 @@
+// driver.ts — the reference side of tools/compilerdiff.
+//
+//   driver.ts <requests>
+//
+// Runs Engine-TS's own tools/pack/Compiler.ts (runServerCompiler, which builds
+// the symbols and calls the bundled @lostcityrs/runescript) once per request
+// and answers on stdout. It is started from a private `engine` directory of
+// links into the reference checkout (see ref.go), with BUILD_SRC_DIR=../content.
+//
+// <requests> is a file of JSON lines {label, src (base64), pack (script.pack's
+// lines)}. For each one: ../content/scripts/t.rs2 and ../content/pack/script.pack
+// are written, the compiler runs, and one JSON line {label, verdict, out} is
+// written to stdout:
+//
+//   accept   out = the compiler's diagnostics (warnings), then the scripts it
+//                  wrote to data/pack/server/script.dat, read back with
+//                  Engine-TS's ScriptFile.decode
+//   reject   out = its diagnostics (the compiler ended with process.exit(1))
+//   throw    out = the lines of the message of the Error that left it
+//
+// The compiler's own console output is captured, never forwarded. A request
+// file of one request gives the compiler a process of its own; more than one
+// runs them in the one process (the pack step's file cache is cleared between
+// two), which is what makes large batches affordable.
+import fs from 'fs';
+
+import Packet from '#/io/Packet.js';
+import ScriptFile from '#/engine/script/ScriptFile.js';
+import { runServerCompiler } from '#tools/pack/Compiler.js';
+
+class Exit {
+    constructor(readonly code: number) {}
+}
+
+const diagnostic = /^(?:[^\n]*\/)?([^/:\n]+\.rs2):(\d+:\d+: [A-Z_]+: [^\n]*)$/;
+
+function diagnostics(printed: string[]): string[] {
+    const out: string[] = [];
+    for (const line of printed.join('\n').split('\n')) {
+        const m = diagnostic.exec(line.replace(/\x1b\[[0-9;]*m/g, ''));
+        if (m) {
+            out.push(m[1] === 't.rs2' ? m[2] : `${m[1]}:${m[2]}`);
+        }
+    }
+    return out;
+}
+
+function dump(dir: string): string[] {
+    const lines: string[] = [];
+    const dat = Packet.load(`${dir}/server/script.dat`);
+    const idx = Packet.load(`${dir}/server/script.idx`);
+    const entries = dat.g4s();
+    idx.pos += 4;
+    dat.g4s();
+    for (let id = 0; id < entries; id++) {
+        const size = idx.g4s();
+        if (size === 0) {
+            continue;
+        }
+        const data = new Uint8Array(size);
+        dat.gdata(data, 0, size);
+        const s = ScriptFile.decode(id, new Packet(data));
+        if (s.info.scriptName.startsWith('[command')) {
+            continue;
+        }
+        const code: string[] = [];
+        for (let i = 0; i < s.opcodes.length; i++) {
+            const operand = typeof s.stringOperands[i] !== 'undefined' ? JSON.stringify(s.stringOperands[i]) : String(s.intOperands[i]);
+            code.push(s.opcodes[i] + ':' + operand);
+        }
+        const switches = s.switchTables
+            .map(
+                (t: any) =>
+                    '{' +
+                    Object.keys(t)
+                        .map(Number)
+                        .sort((a, b) => a - b)
+                        .map(k => `${k}->${t[k]}`)
+                        .join(',') +
+                    '}'
+            )
+            .join('');
+        lines.push(
+            `SCRIPT ${id} ${s.info.scriptName} key=${s.info.lookupKey} params=[${s.info.parameterTypes}] locals=${s.intLocalCount}/${s.stringLocalCount} args=${s.intArgCount}/${s.stringArgCount} lines=[${s.info.pcs.map((p: number, i: number) => p + ':' + s.info.lines[i])}] :: ` +
+                code.join(' | ') +
+                (switches ? ' SWITCH' + switches : '')
+        );
+    }
+    return lines;
+}
+
+let clearFsCache: (() => void) | undefined;
+try {
+    clearFsCache = (await import('#tools/pack/FsCache.js')).clearFsCache;
+} catch {
+    // this pin's pack step keeps no file cache
+}
+
+const realExit = process.exit;
+const realConsole = { log: console.log, error: console.error, warn: console.warn, info: console.info, debug: console.debug };
+const realWrite = { out: process.stdout.write, err: process.stderr.write };
+
+function compile(): { verdict: string; out: string[] } {
+    const printed: string[] = [];
+    const capture = (...args: any[]) => {
+        printed.push(args.map(a => (typeof a === 'string' ? a : String(a))).join(' '));
+    };
+    console.log = console.error = console.warn = console.info = console.debug = capture;
+    process.stdout.write = process.stderr.write = ((chunk: any) => {
+        printed.push(String(chunk).replace(/\n$/, ''));
+        return true;
+    }) as any;
+    process.exit = ((code?: number) => {
+        throw new Exit(code ?? 0);
+    }) as any;
+    try {
+        fs.rmSync('data/pack/server/script.dat', { force: true });
+        fs.rmSync('data/pack/server/script.idx', { force: true });
+        clearFsCache?.();
+        try {
+            runServerCompiler();
+        } catch (e: any) {
+            if (e instanceof Exit) {
+                return e.code === 1 ? { verdict: 'reject', out: diagnostics(printed) } : { verdict: `exit(${e.code})`, out: diagnostics(printed) };
+            }
+            return { verdict: 'throw', out: String(e?.message ?? e).split('\n').filter(l => l !== '') };
+        }
+        return { verdict: 'accept', out: diagnostics(printed).concat(dump('data/pack')) };
+    } finally {
+        Object.assign(console, realConsole);
+        process.stdout.write = realWrite.out;
+        process.stderr.write = realWrite.err;
+        process.exit = realExit;
+    }
+}
+
+for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n')) {
+    if (line === '') {
+        continue;
+    }
+    const req = JSON.parse(line);
+    fs.writeFileSync('../content/scripts/t.rs2', Buffer.from(req.src, 'base64'));
+    fs.writeFileSync('../content/pack/script.pack', (req.pack ?? []).map((name: string, i: number) => `${i}=${name}\n`).join(''));
+    let res: { verdict: string; out: string[] };
+    try {
+        res = compile();
+    } catch (e: any) {
+        res = { verdict: 'throw', out: ['DUMP: ' + String(e?.message ?? e).split('\n')[0]] };
+    }
+    fs.writeSync(1, JSON.stringify({ label: req.label, ...res }) + '\n');
+}
+realExit(0);

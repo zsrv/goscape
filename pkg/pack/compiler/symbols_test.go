@@ -728,23 +728,6 @@ func TestBuildSymbolsCore_CommandPopulated(t *testing.T) {
 	}
 }
 
-// emptyConfigLoaders returns a *configLoaders with every field set to an
-// empty (but non-nil) Configs slice — exercises the
-// inclusive-<=Max-with-presence-guard pattern for the case where no
-// entity-type data is available.
-func emptyConfigLoaders() *configLoaders {
-	return &configLoaders{
-		inv:     &objtype.InvTypeConfigs{Configs: []*objtype.InvType{}},
-		comp:    &objtype.ComponentTypeConfigs{Configs: []*objtype.ComponentType{}},
-		varp:    &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{}},
-		varbit:  &objtype.VarBitTypeConfigs{Configs: []*objtype.VarBitType{}},
-		varn:    &objtype.VarnTypeConfigs{Configs: []*objtype.VarNpcType{}},
-		varsCfg: &objtype.VarsTypeConfigs{Configs: []*objtype.VarSharedType{}},
-		param:   &objtype.ParamTypeConfigs{Configs: []*objtype.ParamType{}},
-		dbtable: &objtype.DbTableTypeConfigs{Configs: []*objtype.DbTableType{}},
-	}
-}
-
 // writePackFile writes content to <dir>/pack/<name> creating the pack/
 // subdir.
 func writePackFile(t *testing.T, dir, name, content string) {

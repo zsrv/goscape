@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
 // TestCompile_Concurrent: runescript.Compile keeps no state between or
@@ -13,14 +15,14 @@ import (
 // the options of the shared `long` primitive).
 func TestCompile_Concurrent(t *testing.T) {
 	all := readLiteralVectors(t)
-	vectors := slices.DeleteFunc(slices.Clone(all), func(v literalVector) bool { return v.treeOnly })
+	vs := slices.DeleteFunc(slices.Clone(all), func(v vectors.Vector) bool { return v.TreeOnly })
 	// every 40th vector: accepts, rejects in each phase, throws
-	var picked []literalVector
-	for i := 0; i < len(vectors); i += 40 {
-		picked = append(picked, vectors[i])
+	var picked []vectors.Vector
+	for i := 0; i < len(vs); i += 40 {
+		picked = append(picked, vs[i])
 	}
 
-	symbols, err := bridgedSymbolsCore(literalsTree(t), emptyConfigLoaders())
+	symbols, err := LoadSourceSymbols(literalsTree(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +33,9 @@ func TestCompile_Concurrent(t *testing.T) {
 	run := func(tree string) []result {
 		out := make([]result, len(picked))
 		for i, v := range picked {
-			verdict, got, err := compileLiteralVector(tree, symbols, v.src)
+			verdict, got, err := vectors.Compile(tree, symbols, v.Src)
 			if err != nil {
-				t.Errorf("%s: %v", v.label, err)
+				t.Errorf("%s: %v", v.Label, err)
 			}
 			out[i] = result{verdict, got}
 		}
@@ -55,9 +57,9 @@ func TestCompile_Concurrent(t *testing.T) {
 	for w, results := range together {
 		for i, r := range results {
 			if r.verdict != alone[i].verdict || !slices.Equal(r.got, alone[i].got) {
-				t.Errorf("worker %d, %s: %s %q, alone %s %q", w, picked[i].label, r.verdict, r.got, alone[i].verdict, alone[i].got)
+				t.Errorf("worker %d, %s: %s %q, alone %s %q", w, picked[i].Label, r.verdict, r.got, alone[i].verdict, alone[i].got)
 			}
-			if msg := checkLiteralVector(picked[i], r.verdict, r.got); msg != "" {
+			if msg := vectors.Differs(picked[i], r.verdict, r.got); msg != "" {
 				t.Errorf("worker %d: %s", w, msg)
 			}
 		}
