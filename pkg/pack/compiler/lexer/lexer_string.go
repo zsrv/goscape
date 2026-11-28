@@ -137,6 +137,21 @@ func (lx *Lexer) consumeStringText() Token {
 		return lx.NextToken()
 	}
 
+	// A line end inside a string: no rule of the jar's String mode matches a
+	// '\r' or a '\n', so its lexer reports "token recognition error at:
+	// '\n'", drops that ONE character and goes on IN STRING MODE — the string
+	// continues on the next line, up to the next `"`. RUN (testdata/vectors244
+	// r-strnl-*): `mes("abc⏎def"); def_int $x = 99999999999;` has no parser
+	// error, so the tree builder runs and the compile ends in the literal's
+	// NumberFormatException. goscape left the string at the line end, lexed
+	// the rest as code and rejected the source for the parser errors that
+	// follow.
+	if c := lx.input[lx.pos]; c == '\r' || c == '\n' {
+		lx.reportError(lx.line, lx.col+1, "unterminated string literal")
+		lx.advance(1)
+		return lx.NextToken()
+	}
+
 	// Branch B: run of non-special chars. Stops at the next escape
 	// (`\`), quote, expression-start `<`, or newline.
 	hitNewline := false
@@ -154,23 +169,8 @@ func (lx *Lexer) consumeStringText() Token {
 	stop := lx.pos - 1
 	endLn, endCol := lx.lineColAt(stop)
 	tok := lx.makeToken(STRING_TEXT, start, stop, lx.input[start:lx.pos], startLn, startCol+1, endLn, endCol+1)
-	if hitNewline {
-		// NAI-203-D-LEXER-ERROR-RECOVERY: unterminated string. Emit
-		// error and force-pop to modeDefault so subsequent tokens
-		// don't all parse as String-mode garbage.
-		//
-		// The error is placed at the line end the string runs into, where
-		// ANTLR's lexer reports the character it cannot match ("token
-		// recognition error at: '\n'"). RUN against the jar this pin runs
-		// (testdata/vectors244 e-s-str-18): `mes("<");` on line 2 is reported
-		// at 2:10, the newline. It used to be placed at the start of the
-		// string's text.
-		lx.reportError(lx.line, lx.col+1, "unterminated string literal")
-		if lx.currentMode() == modeString {
-			lx.popMode()
-			lx.depth--
-		}
-	}
+	// a run that stops at a line end: the line end is the next call's
+	_ = hitNewline
 	return tok
 }
 
