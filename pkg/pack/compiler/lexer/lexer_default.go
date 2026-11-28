@@ -1,6 +1,9 @@
 package lexer
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // nextDefault is the DEFAULT-mode token dispatcher. Returns the next
 // token (possibly hidden-channel). EOF when pos >= len(input).
@@ -141,8 +144,9 @@ func (lx *Lexer) nextDefault() Token {
 	// is consumed; lex restarts from the next byte. If at EOF after
 	// consumption, emit EOF.
 	startLn, startCol := lx.line, lx.col
-	lx.reportError(startLn, startCol+1, "unrecognized character: "+string(c))
-	lx.advance(1)
+	r, size := utf8.DecodeRuneInString(lx.input[lx.pos:])
+	lx.reportError(startLn, startCol+1, "unrecognized character: "+string(r))
+	lx.advance(size)
 	if lx.pos >= len(lx.input) {
 		return lx.makeToken(EOF, lx.pos, lx.pos-1, "", lx.line, lx.col+1, lx.line, lx.col+1)
 	}
@@ -268,7 +272,10 @@ func (lx *Lexer) consumeCharLiteral() Token {
 			lx.advance(1)
 		}
 	} else if c != '\'' && c != '\r' && c != '\n' {
-		lx.advance(1)
+		// one character, of however many bytes (`'é'` is a char literal in
+		// the reference: RUN, it compiles to PUSH_CONSTANT_INT 233)
+		_, size := utf8.DecodeRuneInString(lx.input[lx.pos:])
+		lx.advance(size)
 	}
 	if lx.pos < len(lx.input) && lx.input[lx.pos] == '\'' {
 		lx.advance(1)
@@ -619,9 +626,13 @@ func (lx *Lexer) consumeBlockComment() Token {
 
 // advance consumes n bytes from input, updating pos/line/col. Handles
 // \n (line++ / col=0), \r\n (treated as one line ending), bare \r
-// (line++ / col=0). All other bytes advance col by 1 regardless of
-// width (antlr's consume() does the same — tabs and multi-byte UTF8
-// count as 1).
+// (line++ / col=0). Every other character advances col by 1 whatever its
+// width: a tab is one column, and so is a character of several UTF-8 bytes
+// — the reference's lexer reads code points, so its columns count them
+// (RUN against the bundled runescript 0.9.6: in `mes("é");foo(1);` and in
+// `mes("😀");foo(1);` the unknown `foo` is reported at column 10). The
+// bytes that continue a character (10xxxxxx) therefore add nothing; col
+// used to count every byte.
 func (lx *Lexer) advance(n int) {
 	for i := 0; i < n && lx.pos < len(lx.input); i++ {
 		c := lx.input[lx.pos]
@@ -639,10 +650,18 @@ func (lx *Lexer) advance(n int) {
 			lx.col = 0
 			lx.pos++
 		default:
-			lx.col++
+			if !isUTF8Continuation(c) {
+				lx.col++
+			}
 			lx.pos++
 		}
 	}
+}
+
+// isUTF8Continuation reports whether c is a byte that continues a UTF-8
+// sequence rather than starting a character.
+func isUTF8Continuation(c byte) bool {
+	return c&0xC0 == 0x80
 }
 
 // lineColAt returns the 1-based line and (effectively 0-based-then-
@@ -669,7 +688,9 @@ func (lx *Lexer) lineColAt(at int) (line, col int) {
 			line++
 			col = 0
 		default:
-			col++
+			if !isUTF8Continuation(c) {
+				col++
+			}
 		}
 	}
 	if col > 0 {

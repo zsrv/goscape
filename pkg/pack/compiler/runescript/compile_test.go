@@ -538,3 +538,25 @@ func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_CharactersOutsideASCII: positions and char literals around
+// characters of more than one byte. From a RUN of the bundled runescript
+// 0.9.6 over the same sources (fixture vectors n-str-col1, n-str-col2,
+// n-chr-02, n-chr-03): a diagnostic's column counts characters; `'é'` is a
+// char; `'😀'` — two UTF-16 units — ends the compile in AstBuilder's throw.
+func TestCompile_CharactersOutsideASCII(t *testing.T) {
+	commands := []string{"[command,mes](string $text)"}
+	for _, src := range []string{"[proc,t]\nmes(\"é\");foo(1);\n", "[proc,t]\nmes(\"😀\");foo(1);\n"} {
+		got, err := compileOneSource(t, src, commands, nil)
+		if want := []string{"2:10: ERROR: 'foo' cannot be resolved to a command."}; err == nil || !slices.Equal(got, want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", src, err, got, want)
+		}
+	}
+	if got, err := compileOneSource(t, "[proc,t]\ndef_char $c = 'é';\n", commands, nil); err != nil {
+		t.Errorf("'é': %v %q, want it to compile", err, got)
+	}
+	_, err := compileOneSource(t, "[proc,t]\ndef_char $c = '😀';\n", commands, nil)
+	if internal, ok := errors.AsType[*InternalError](err); !ok || internal.Value != "invalid character literal: text='😀', cleaned=😀" {
+		t.Errorf("'😀': err %v, want the reference's throw", err)
+	}
+}
