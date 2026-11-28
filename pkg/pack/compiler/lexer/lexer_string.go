@@ -136,7 +136,14 @@ func (lx *Lexer) consumeStringText() Token {
 		// NAI-203-D-LEXER-ERROR-RECOVERY: unterminated string. Emit
 		// error and force-pop to modeDefault so subsequent tokens
 		// don't all parse as String-mode garbage.
-		lx.reportError(startLn, startCol+1, "unterminated string literal")
+		//
+		// The error is placed at the line end the string runs into, where
+		// ANTLR's lexer reports the character it cannot match ("token
+		// recognition error at: '\n'"). RUN against the jar this pin runs
+		// (testdata/vectors245.2 e-s-str-18): `mes("<");` on line 2 is reported
+		// at 2:10, the newline. It used to be placed at the start of the
+		// string's text.
+		lx.reportError(lx.line, lx.col+1, "unterminated string literal")
 		if lx.currentMode() == modeString {
 			lx.popMode()
 			lx.depth--
