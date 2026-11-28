@@ -2,13 +2,17 @@
 package trigger
 
 import (
+	"fmt"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
 )
 
 func TestServerTriggerTypeAll_Count(t *testing.T) {
-	const want = 156
+	const want = 151
 	if got := len(ServerTriggerTypeAll); got != want {
 		t.Errorf("ServerTriggerTypeAll length = %d, want %d", got, want)
 	}
@@ -86,6 +90,65 @@ func TestServerTriggers_ButtonTriggersListPActivePlayer(t *testing.T) {
 			if !tr.Pointers.Has(p) {
 				t.Errorf("%s does not list %s", tr.Identifier, p.Representation)
 			}
+		}
+	}
+}
+
+// TestServerTriggerTypeAll_Runescript094: the trigger table is the one of
+// the runescript 0.9.4 this pin bundles — every trigger's id, name, subject
+// mode, whether and which parameters and returns it has, and its pointers.
+// testdata/triggers094.txt is RUN: ServerTriggerType.ALL printed under bun
+// from the 0.9.4 sources.
+//
+// goscape's table was the later compilers': it had if_button1..5 and
+// if_buttond (aliases of the inv_button triggers that 0.9.4 does not know:
+// `[if_button1,…]` is "'if_button1' is not a valid trigger type.") and lacked
+// ai_walktrigger (id 156, which 0.9.4 compiles).
+func TestServerTriggerTypeAll_Runescript094(t *testing.T) {
+	b, err := os.ReadFile("testdata/triggers094.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for line := range strings.Lines(string(b)) {
+		if !strings.HasPrefix(line, "#") {
+			want = append(want, strings.TrimSuffix(line, "\n"))
+		}
+	}
+	rep := func(allowed bool, ty interface{ Representation() string }, isNil bool) string {
+		if isNil {
+			return fmt.Sprintf("%v/null", allowed)
+		}
+		return fmt.Sprintf("%v/%s", allowed, ty.Representation())
+	}
+	var got []string
+	for _, tr := range ServerTriggerTypeAll {
+		mode := "name"
+		if tr.SubjectMode == ModeNone {
+			mode = "none"
+		} else if m, ok := IsTypeMode(tr.SubjectMode); ok {
+			mode = fmt.Sprintf("type(%s,%v,%v)", m.Type.Representation(), m.Category, m.Global)
+		}
+		ptrs := "null"
+		if tr.Pointers != nil {
+			var names []string
+			for _, p := range tr.Pointers.All() {
+				names = append(names, p.Representation)
+			}
+			slices.Sort(names)
+			ptrs = strings.Join(names, ",")
+		}
+		got = append(got, fmt.Sprintf("%d %s %s params=%s returns=%s ptrs=%s", tr.ID, tr.Identifier, mode,
+			rep(tr.AllowParameters, tr.Parameters, tr.Parameters == nil), rep(tr.AllowReturns, tr.Returns, tr.Returns == nil), ptrs))
+	}
+	for i := range max(len(got), len(want)) {
+		switch {
+		case i >= len(got):
+			t.Errorf("missing: %s", want[i])
+		case i >= len(want):
+			t.Errorf("not a trigger of 0.9.4: %s", got[i])
+		case got[i] != want[i]:
+			t.Errorf("trigger %d:\n  goscape: %s\n  0.9.4:   %s", i, got[i], want[i])
 		}
 	}
 }

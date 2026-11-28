@@ -55856,3 +55856,49 @@ mes("x");
 %tutorial = 1;
 === reject tree
 2:1: ERROR: Attempt to access uninitialized pointer [ 'p_active_player' ].
+### r-trig-aiwalk-params
+[ai_walktrigger,foo](int $a)
+=== reject
+1:22: ERROR: The trigger type 'ai_walktrigger' is not allowed to have parameters defined.
+### r-trig-aiwalk-player
+[ai_walktrigger,foo]
+mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+### r-trig-aiwalk
+[ai_walktrigger,foo]
+npc_say("x");
+=== accept
+SCRIPT 0 [ai_walktrigger,foo] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"x" | 2532:0 | 21:0
+### r-trig-aiwalk-two
+[ai_walktrigger,foo]
+
+[ai_walktrigger,_]
+
+[ai_walktrigger,goblin]
+=== accept
+SCRIPT 0 [ai_walktrigger,foo] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 1 [ai_walktrigger,_] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 2 [ai_walktrigger,goblin] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-trig-ifbutton1
+[if_button1,bank_main:com_0]
+p_delay(0);
+=== reject
+1:2: ERROR: 'if_button1' is not a valid trigger type.
+### r-trig-ifbuttond
+[if_buttond,_]
+return;
+=== reject
+1:2: ERROR: 'if_buttond' is not a valid trigger type.
+### r-trig-ifbutton-overlay
+[if_button,bank_side:com_0]
+p_delay(0);
+
+[inv_button1,bank_side:inv]
+p_delay(0);
+
+[inv_buttond,bank_side:inv]
+p_delay(0);
+mes(tostring(last_targetslot));
+=== reject
+1:12: ERROR: 'bank_side:com_0' could not be resolved to a symbol.
