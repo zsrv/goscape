@@ -84299,3 +84299,81 @@ return($x);
 === reject
 2:27: ERROR: 'nosuch:column' could not be resolved to a symbol.
 2:1: ERROR: 'db_find_refine_with_count' is expected to have no arguments but has 'error,int'.
+### r-cr-00 quoted
+"[proc,a](int $x)\nmes(\"a\");\r\nmes(\"b\");\rmes(\"c\");\nmes(\"d\");\n"
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,6:4] :: 3:"a" | 2066:0 | 3:"b" | 2066:0 | 3:"c" | 2066:0 | 3:"d" | 2066:0 | 21:0
+### r-cr-01 quoted
+"[proc,a]\n// c\rmes(\"x\");\nmes(\"y\");\n"
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=0/0 args=0/0 lines=[0:3] :: 3:"y" | 2066:0 | 21:0
+### r-cr-02 quoted
+"[proc,a]\r\nmes(\"x\");\r\nfoo(1);\r\n"
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-03 quoted
+"[proc,a]\nmes(\"x\");\rfoo(1);\nfoo(2);\n"
+=== reject
+2:11: ERROR: 'foo' cannot be resolved to a command.
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-04 quoted
+"[proc,a]\nmes(\"x\ry\");\nfoo(2);\n"
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '\r'
+### r-cr-05 quoted
+"[proc,a]\ndef_int $x = \r\r 1;\r mes(tostring($x));\rfoo(3);\n"
+=== reject
+2:40: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-06 quoted
+"[proc,a]\n/* a\rb\r\nc */ foo(1);\rfoo(2);\n"
+=== reject
+3:6: ERROR: 'foo' cannot be resolved to a command.
+3:14: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-08 quoted
+"[proc,a]\nmes(\"x\"); // c\r\nfoo(1);\n"
+=== reject
+3:1: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-09 quoted
+"[proc,a]\ndef_char $c = '\r';\nfoo(1);\n"
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''\r'
+2:17: SYNTAX_ERROR: token recognition error at: '';\n'
+### r-cr-10 quoted
+"[proc,a]\nmes(\"x\");\nfoo("
+=== reject
+3:5: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cr-11
+[proc,a]
+mes("x");
+	if (1 = 1) {	foo(2); }
+=== reject
+3:15: ERROR: 'foo' cannot be resolved to a command.
+### r-cr-12
+[proc,a]
+mes("x");
+
+
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"x" | 2066:0 | 21:0
+### r-cr-13 quoted
+"[proc,a]\nmes(\"x\")"
+=== reject
+2:9: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-cr-14
+[proc,a]
+mes("x");
+}
+
+=== reject
+3:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+### r-cr-15
+[proc,a]
+mes("x"
+=== reject
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {')', ','}
+### r-cr-16
+[proc,a]
+if (1 = 1) {
+
+=== reject
+4:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
