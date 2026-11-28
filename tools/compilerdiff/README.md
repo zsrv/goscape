@@ -78,8 +78,9 @@ is killed and the source it was on recorded as `hang`, one that dies as
 `crash`, and the rest goes on. goscape's workers are copies of `compilerdiff`
 itself with their address space capped at 6 GB. The reference compiler ends a
 rejected compile with `process.exit(1)`; `refrun.ts` catches that so one bun
-process serves many sources (`ref -isolate` runs one process per source; the
-committed fixture was first made that way and is reproduced either way).
+process serves many sources. `ref -isolate` runs one process per source
+instead: the first 6,725 sources of the committed fixture were made that
+way, and the two ways give the same results.
 
 ## The generator
 
