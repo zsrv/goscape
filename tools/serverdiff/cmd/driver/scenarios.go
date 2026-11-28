@@ -30,6 +30,7 @@ var scenarios = map[string]func(h *harness){
 	"ontile":         scenarioOnTile,
 	"trackskip":      scenarioTrackSkip,
 	"witch":          scenarioWitch,
+	"itest":          scenarioItest,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
