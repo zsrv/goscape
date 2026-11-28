@@ -8,6 +8,7 @@
 //
 //	tick   -> "ok <tick just run> <total random draws so far>"
 //	draws  -> "ok <total random draws so far>"
+//	refusals -> "ok <scripts stopped by the run-time pointer guard so far>"
 //	quit   -> process exits
 package main
 
@@ -25,6 +26,7 @@ import (
 	"go.yaml.in/yaml/v2"
 
 	"github.com/zsrv/goscape/cmd/goscape/app"
+	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/util/random"
 )
@@ -127,6 +129,10 @@ func serve(conn net.Conn, clock *stepClock) {
 			clock.step <- struct{}{}
 			tick := <-clock.ran
 			fmt.Fprintf(conn, "ok %d %d\n", tick, random.Draws())
+		case "refusals":
+			// scripts the run-time pointer guard stopped (DEVIATION
+			// SYNC289-D5); Engine-TS has no such guard and no such command
+			fmt.Fprintf(conn, "ok %d\n", script.GuardRefusals())
 		case "draws":
 			fmt.Fprintf(conn, "ok %d\n", random.Draws())
 		case "quit":

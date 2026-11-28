@@ -109,6 +109,8 @@ type session struct {
 	seedCounter   uint32
 	npcs          []seenNpc // npcs in view, in the order NPC_INFO lists them
 	px, pz        int       // own position, from PLAYER_INFO
+	plevel        int       // own level, from PLAYER_INFO
+	tutFlash      int       // the tab a TUT_FLASH made flash, -1 for none
 	pid           int       // own player slot, from UPDATE_PID
 	invs          map[int][]invSlot
 	rc            realClient
@@ -129,7 +131,7 @@ func (h *harness) connect(name string) *session {
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
 	}
-	s := &session{h: h, name: name, conn: conn, last: time.Now()}
+	s := &session{h: h, name: name, conn: conn, last: time.Now(), tutFlash: -1}
 	h.sessions = append(h.sessions, s)
 	go s.readLoop(conn)
 	h.logf("%s> CONNECT", name)
@@ -449,6 +451,21 @@ func (h *harness) dbg(expr string) {
 		panic(err)
 	}
 	h.logf("# dbg %s => %s", expr, strings.TrimSpace(line))
+}
+
+// refusals records how many scripts goscape's run-time pointer guard stopped
+// during the scenario (pkg/script GuardRefusals; DEVIATION SYNC289-D5). The
+// guard has no counterpart in Engine-TS, which answers the command with an
+// error: every such script is one Engine-TS ran to its end. Must be 0.
+func (h *harness) refusals() {
+	fmt.Fprintln(h.ctrl, "refusals")
+	line, err := h.ctrlR.ReadString('\n')
+	if err != nil {
+		return
+	}
+	if n, ok := strings.CutPrefix(strings.TrimSpace(line), "ok "); ok {
+		h.logf("# pointer guard refusals: %s", n)
+	}
 }
 
 func (h *harness) quit() {

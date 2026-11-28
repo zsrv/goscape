@@ -7,6 +7,10 @@ func (s *session) describe(name string, payload []byte) string {
 	case "REBUILD_NORMAL":
 		s.rc.rebuild = true
 		return s.trackRebuild(payload)
+	case "TUT_FLASH":
+		if len(payload) >= 1 {
+			s.tutFlash = int(payload[0])
+		}
 	case "UPDATE_PID":
 		if len(payload) >= 2 {
 			s.pid = int(payload[0])<<8 | int(payload[1])
