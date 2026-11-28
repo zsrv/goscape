@@ -70939,6 +70939,24 @@ return($x);
 [softtimer,t0]
 === throw
 Unsupported opcode: [object Object].
+### r-syn-header-open
+[proc,a
+mes("x");
+=== reject
+2:1: SYNTAX_ERROR: mismatched input 'mes' expecting {']', '*'} []
+### r-syn-header-star-two
+[proc,a b*]
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'} []
+### r-syn-header-three
+[label,a b c](int $x)
+=== reject
+1:10: SYNTAX_ERROR: mismatched input 'b' expecting {']', '*'} []
+### r-syn-header-two
+[proc,a b]
+return;
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'} []
 ### r-trig-aiwalk-params
 [ai_walktrigger,foo](int $a)
 === reject

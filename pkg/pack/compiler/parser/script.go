@@ -1,8 +1,6 @@
 package parser
 
 import (
-	"strings"
-
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
@@ -142,39 +140,15 @@ func (p *Parser) parseScript() *ast.Script {
 	}
 }
 
-// parseScriptName parses `identifier (identifier)*`. Mirrors TS
-// AstBuilder.visitScriptName: a single identifier is returned as-is;
-// multiple identifiers concatenate text with single-space separator,
-// span the full range.
+// parseScriptName parses a script's name: one identifier, as the grammar of
+// the runescript 0.9.4 this pin bundles has it (RuneScriptParser.g4:
+// `LBRACK trigger=identifier COMMA name=identifier MUL? RBRACK`). The later
+// compilers read several words as one name and leave it to the trigger to
+// refuse the space; goscape did the same, so `[proc,a b]` was "Trigger 'proc'
+// does not allow spaces in subjects." where 0.9.4 has a syntax error at `b`,
+// and a header left open swallowed the first word of the next line.
 func (p *Parser) parseScriptName() *ast.Identifier {
-	first := p.parseIdentifier()
-	if first == nil {
-		return nil
-	}
-	if !isIdentifierStart(p.ts.LA(1)) {
-		return first
-	}
-	last := first
-	var text strings.Builder
-	text.WriteString(first.Text)
-	for isIdentifierStart(p.ts.LA(1)) {
-		nxt := p.parseIdentifier()
-		if nxt == nil {
-			return nil
-		}
-		text.WriteString(" " + nxt.Text)
-		last = nxt
-	}
-	return &ast.Identifier{
-		SrcLoc: lexer.NodeSourceLocation{
-			Name:      first.SrcLoc.Name,
-			Line:      first.SrcLoc.Line,
-			Column:    first.SrcLoc.Column,
-			EndLine:   last.SrcLoc.EndLine,
-			EndColumn: last.SrcLoc.EndColumn,
-		},
-		Text: text.String(),
-	}
+	return p.parseIdentifier()
 }
 
 // parseParameterList parses zero-or-more `parameter (COMMA parameter)*`
