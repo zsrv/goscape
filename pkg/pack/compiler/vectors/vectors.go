@@ -76,10 +76,12 @@ type Vector struct {
 	Out []string
 }
 
-// Parse reads a file of vectors.
+// Parse reads a file of vectors. A record without a `===` line is a source
+// alone (a hand-written file of sources); Format always writes the line.
 func Parse(b []byte) ([]Vector, error) {
 	var out []Vector
-	for rec := range strings.SplitSeq(string(b), "\n### ") {
+	recs := strings.Split(string(b), "\n### ")
+	for i, rec := range recs {
 		rec = strings.TrimPrefix(rec, "### ")
 		if strings.TrimSpace(rec) == "" {
 			continue
@@ -88,8 +90,12 @@ func Parse(b []byte) ([]Vector, error) {
 		v := Vector{Label: label}
 		src, result, ok := strings.Cut(rest, "\n=== ")
 		if !ok {
-			// sources only
-			v.Src = strings.TrimSuffix(rest, "\n") + "\n"
+			// a source alone: its last line end is the one the next
+			// record's `### ` was split at, unless this is the last record
+			v.Src = rest
+			if i < len(recs)-1 || !strings.HasSuffix(rest, "\n") {
+				v.Src += "\n"
+			}
 			out = append(out, v)
 			continue
 		}
@@ -123,14 +129,11 @@ func ValidSource(src string) bool {
 }
 
 // Format writes vectors in the form Parse reads. A vector without a verdict
-// is written as its source alone.
+// (a source not compiled yet) gets an empty one.
 func Format(vs []Vector) []byte {
 	var b bytes.Buffer
 	for _, v := range vs {
 		fmt.Fprintf(&b, "### %s\n%s", v.Label, v.Src)
-		if v.Verdict == "" {
-			continue
-		}
 		b.WriteString("=== " + v.Verdict)
 		if v.TreeOnly {
 			b.WriteString(" tree")
