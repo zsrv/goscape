@@ -22,16 +22,16 @@ func registerDefaultTypeCheckers(tm *typ.TypeManager) {
 		return left == typ.MetaAny
 	})
 
-	// 2) MetaNothing → anything (BOTTOM). The RuneScriptTS source has this
-	// commented out at ScriptCompiler.ts:134, but the published
-	// @lostcityrs/runescript@0.9.4 artifact (what Engine-TS bundles) ships
-	// with it enabled. Real content relies on it: jump-call expressions
-	// (e.g. `@head_wizard_nothing`) have call.type=MetaNothing, but get
-	// passed where `label` is expected (e.g. `@multi2("...", @head_wizard_nothing, ...)`).
-	// Without this axiom every dialogue-multi caller fails type-check.
-	tm.AddTypeChecker(func(_, right typ.Type) bool {
-		return right == typ.MetaNothing
-	})
+	// 2) There is no "nothing is assignable to anything" checker. The
+	// RuneScriptTS source has it commented out (ScriptCompiler.ts:134) and so
+	// has the published @lostcityrs/runescript 0.9.7 this pin bundles:
+	// setupDefaultTypeCheckers there registers Any, Error, identity, Script,
+	// Hook, wrapped, tuple and representation — READ in its dist/runescript.js
+	// — and a `nothing` where a value is expected is a type mismatch (RUN:
+	// `$i, $j = @l, 1;` in a label is "'nothing,int' was given but 'int,int'
+	// was expected."). The 0.9.4 of the older pins did ship the checker, and
+	// goscape carried it here; with it this pin's compiler accepted what the
+	// reference rejects.
 
 	// 3) Anything ↔ MetaError (propagation).
 	tm.AddTypeChecker(func(left, right typ.Type) bool {

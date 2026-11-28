@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
@@ -189,6 +190,101 @@ func probes() []vectors.Vector {
 		"def_obj $x = enum(int, obj);", "def_obj $x = enum(int, obj, cocktail_guide_title);", "def_obj $x = enum(int, obj, cocktail_guide_title, 1, 2);",
 		"def_obj $x = enum(int, obj, foo, 1);", "def_obj $x = enum(1, 2, 3, 4);", "def_obj $x = enum(int, obj, cocktail_guide_title, ~two);", "enum(int, obj, cocktail_guide_title, 1);",
 		"def_obj $x = enum(obj, int, cocktail_guide_title, coins);", "def_obj $x = enum(string, obj, cocktail_guide_title, \"a\");", "def_obj $x = enum(int, string, cocktail_guide_title, 1);")
+
+	// a `nothing`-typed expression (a jump), a `unit`-typed one (a command
+	// that returns nothing) and — a jump inside a proc — one left without a
+	// type, in every position a value is expected: in a label, a proc and a
+	// queue script
+	const helpers = `
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+`
+	ifc := func(c string) string { return "if (" + c + ") {\n    return;\n}" }
+	templates := []struct {
+		pos   string
+		forms []string
+	}{
+		{"decl", []string{"def_int $x = X;", "def_string $s = X;", "def_obj $o = X;", "def_boolean $b = X;", "def_long $g = X;"}},
+		{"asg", []string{"$i = X;", "def_int $j = 0;\n$i, $j = X, 1;", "def_int $j = 0;\n$i, $j = 1, X;", "def_int $j = 0;\n$i, $j = X;", "def_int $j = 0;\n$i, $j = X, X;"}},
+		{"cmd", []string{"mes(X);", "p_delay(X);", "def_int $x = add(X, 1);", "def_int $x = add(1, X);", "def_int $x = add(X, X);", "def_int $x = add(X);", "if_close(X);",
+			"def_int $x = map_clock(X);", "mes(tostring(X));", "def_int $x = inv_total(X, coins);", "def_int $x = coordx(X);"}},
+		{"proc", []string{"~foo(X);", "~foo2(X, 1);", "~foo2(1, X);", "~foo2(X);", "~foo2(X, X);", "~noarg(X);", "~foo(X, 1);"}},
+		{"jarg", []string{"@l1(X);", "@l(X);"}},
+		{"calc", []string{"def_int $x = calc(X + 1);", "def_int $x = calc(1 + X);", "def_int $x = calc(X);", "def_int $x = calc(X + X);", "def_int $x = calc((X) * 2);", "$i = calc(X);"}},
+		{"str", []string{"mes(\"a<X>\");", "def_string $s = \"<X>\";", "mes(\"<X><X>\");"}},
+		{"ret", []string{"return(X);", "return(X, 1);", "return(1, X);", "return(X, X);"}},
+		{"cond", []string{ifc("X = 1"), ifc("1 = X"), ifc("X = X"), ifc("X < 1"), ifc("1 > X"), ifc("X ! null"), ifc("X = true"), ifc("X"), ifc("X = 1 & $i = 2"),
+			ifc("$i = 1 | X = 2"), "while (X = 1) {\n    $i = 1;\n}", ifc("X = $nosuch"), ifc("X = \"a\""), ifc("\"a\" = X"), ifc("X = mes(\"a\")"), ifc("X = @l"), ifc("$nosuch = X")}},
+		{"sw", []string{"switch_int (X) {\n    case 1 : return;\n}", "switch_int ($i) {\n    case X : return;\n}",
+			"switch_int ($i) {\n    case 1, X : return;\n    case default : return;\n}", "switch_obj (X) {\n    case coins : return;\n}"}},
+		{"arr", []string{"def_int $a(5);\n$a(X) = 1;", "def_int $a(5);\n$i = $a(X);", "def_int $a(X);", "def_int $a(5);\n$a(0) = X;"}},
+		{"enum", []string{"def_obj $o = enum(int, obj, cocktail_guide_title, X);", "def_obj $o = enum(int, obj, X, 1);", "def_obj $o = enum(X, obj, cocktail_guide_title, 1);",
+			"def_obj $o = enum(int, X, cocktail_guide_title, 1);"}},
+		{"param", []string{"def_int $x = oc_param(X, broken);", "def_int $x = oc_param(coins, X);", "def_int $x = nc_param(X, broken);", "def_int $x = lc_param(X, broken);",
+			"def_int $x = struct_param(X, broken);", "def_int $x = npc_param(X);", "def_int $x = obj_param(X);"}},
+		{"que", []string{"queue(qq, X, 1);", "queue(qq, 0, X);", "queue(X, 0, 1);", "longqueue(qq, 0, X, 0);", "softtimer(tt, X, 1);", "softtimer(tt, 1, X);", "softtimer(X, 1, 1);",
+			"walktrigger(X);", "weakqueue*(qq, 0)(X);", "weakqueue*(q0, 0)(X);", "longqueue*(q0, 0, 0)(X);", "softtimer(t0, 1, X);"}},
+		{"dbg", []string{"mes(dump(X));", "mes(dump(1, X));", "mes(script(X));", "dump(X);"}},
+		{"db", []string{"def_int $x = db_getfield(X, levelup:stat, 0);", "def_int $x = db_getfield(levelup_magic, X, 0);", "def_int $x = db_getfield(levelup_magic, levelup:stat, X);",
+			"db_find(X, 1);", "db_find(levelup:stat, X);", "def_int $x = db_getfieldcount(levelup_magic, X);"}},
+		{"var", []string{"%tradestatus = X;", ifc("%tradestatus = X"), "$i, %tradestatus = X, X;"}},
+		{"stmt", []string{"X;", "(X);", "((X));"}},
+	}
+	heads := map[string]string{"l": "[label,t](int $i)", "p": "[proc,t](int $i)", "q": "[queue,t](int $i)", "p1": "[proc,t](int $i)(int)", "p2": "[proc,t](int $i)(int, int)"}
+	values := []struct{ name, text string }{{"n", "@l"}, {"u", "mes(\"a\")"}, {"n1", "@l1(1)"}, {"n2", "(@l)"}, {"u1", "~noarg"}, {"u2", "~noret(1)"}, {"u3", "(mes(\"a\"))"}, {"u4", "if_close"}}
+	for _, h := range []string{"l", "p", "q"} {
+		for vi, v := range values {
+			for _, t := range templates {
+				for n, form := range t.forms {
+					if vi >= 2 && (h != "l" || n > 0) {
+						continue // the other spellings of the two types: a label, the first form of each position
+					}
+					add(fmt.Sprintf("val-%s%s-%s-%02d", h, v.name, t.pos, n), heads[h]+"\n"+strings.ReplaceAll(form, "X", v.text)+"\n"+helpers)
+				}
+			}
+		}
+	}
+	for _, h := range []string{"p1", "p2"} {
+		for _, v := range values[:2] {
+			for n, form := range templates[7].forms {
+				add(fmt.Sprintf("val-%s%s-ret-%02d", h, v.name, n), heads[h]+"\n"+strings.ReplaceAll(form, "X", v.text)+"\n"+helpers)
+			}
+		}
+	}
+	// where `unit` is expected: a value, a name that does not resolve, nothing at all
+	for _, h := range []string{"l", "p", "q"} {
+		for n, st := range []string{"return(1);", "return($nosuch);", "return(null);", "return;", "~noarg($nosuch);", "~noarg(null);", "~noarg(1);", "if_close($nosuch);",
+			"if_close(null);", "return(~nosuch);", "return(1, $nosuch);", "return(~noarg);", "return(mes(\"a\"));", "return(@l);", "return(@nosuch);", "return(());"} {
+			add(fmt.Sprintf("val-%s-unit-%02d", h, n), heads[h]+"\n"+st+"\n"+helpers)
+		}
+	}
+	// a string, an obj, a long compared with a jump: branches the server's writer has no opcode for
+	for n, st := range []string{ifc("\"a\" ! @l"), "def_string $s = \"a\";\n" + ifc("$s = @l"), "while (\"a\" = @l) {\n    $i = 1;\n}", ifc("\"a\" = @l | $i = 1"), ifc("coins = @l"),
+		ifc("true = @l"), ifc("null = @l"), ifc("$i = @l"), ifc("$i ! @l"), ifc("$i <= @l")} {
+		add(fmt.Sprintf("val-ln-br-%02d", n), heads["l"]+"\n"+st+"\n"+helpers)
+	}
+	for n, st := range []string{ifc("$g = @l"), ifc("$g < @l"), ifc("@l = $g"), "dump($g);", "mes(dump($g));"} {
+		add(fmt.Sprintf("val-ln-long-%02d", n), "[label,t](long $g)\n"+st+"\n"+helpers)
+	}
 
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
