@@ -163,24 +163,31 @@ in the fixture as `r-<class>-<n>` (every one RUN on the jar with a fresh JVM).
 | `r-star2` | after `name*()` the second list is the call's arguments | kept the lists by their parentheses |
 | `r-asg` | a statement is an assignment once `,` or `=` follows its first variable | fell back to an expression statement |
 | `r-strnl` | a string that runs into a line end goes on in the next line | left the string |
+| `r-aidx` | an array index is typed without a hint: `$a(^c)` is "Unable to infer type" | hinted it `int` |
 
 ## What still differs
 
-A batch of 10,000 (seed 14) run after all of the above but the last two had
-26 differing sources; those two classes were 14 of them. What is left, per
-10,000 generated sources:
+The last two batches of 10,000 (seeds 31 and 32, every differing source
+rerun with a fresh JVM) are not clean. What is left, per 10,000 generated
+sources:
 
-* about 8: the position of the first syntax error where ANTLR reports "no
+* about 9: the position of the first syntax error where ANTLR reports "no
   viable alternative" one or two tokens after the token a hand-written parser
   stops at (`name* >`, `.queue* *(`): the jar's position is where its
   adaptive prediction gives up, not the first token that cannot continue the
   sentence;
-* 2: a source without a single script — the jar's writer dies in
+* about 6: the first syntax error is a lexer error ("token recognition error")
+  that lies AFTER the parser's error in the text: the jar's lexer had already
+  read that far ahead for the parser's prediction;
+* about 2: a compiled script whose line table has one entry one instruction
+  off, for a call written over two lines with a comment at the line end;
+* about 1: a source without a single script — the jar's writer dies in
   `java.util.NoSuchElementException`; goscape writes header-only files (a
-  recorded deviation, `JagFileScriptWriter.Close`);
-* 1: `$array(^constant) = …` — the jar reports "Unable to infer type" for the
-  index; goscape compiles it;
-* 1: a compiled script whose line table differs in one entry.
+  recorded deviation, `JagFileScriptWriter.Close`).
+
+All but the last are the parser generator's own behaviour: closing them for
+good means running the jar's grammar the way ANTLR runs it (its prediction
+and its token stream), not adding cases to a hand-written parser.
 
 Not compared at all: the order of diagnostics ACROSS files (the jar walks a
 directory in the order the file system lists it; goscape in name order), and

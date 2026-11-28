@@ -364,7 +364,14 @@ var writeContext = regexp.MustCompile(`^write: \[[^\n]*?\] \([^()\n]*\.rs2\): `)
 // of the writer as `write: <script> (<file>): <text>`.
 func goThrown(err string) string {
 	err = strings.TrimPrefix(err, "compiler: ")
-	return writeContext.ReplaceAllString(err, "")
+	err = writeContext.ReplaceAllString(err, "")
+	// rev-245.2 words the switch key failure as a sentence that ends in the
+	// jar's exception: "switch case key `true` cannot be written: … fails
+	// here with java.lang.IllegalStateException: true"
+	if _, carried, ok := strings.Cut(err, " fails here with "); ok && strings.HasPrefix(err, "switch case key ") {
+		return carried
+	}
+	return err
 }
 
 // buildDriver compiles java/Driver.java into the work directory.
