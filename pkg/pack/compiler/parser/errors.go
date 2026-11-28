@@ -10,6 +10,9 @@ import (
 // supplied token's source location and a formatted message, then bumps
 // numErrors.
 func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
+	if p.specDepth > 0 && p.specFail < 0 {
+		p.specFail = p.ts.Index()
+	}
 	msg := fmt.Sprintf(format, args...)
 	for _, l := range p.listeners {
 		l.SyntaxError(p.sourceName, tok.Source.Line, tok.Source.Column, msg)
