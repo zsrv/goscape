@@ -42,9 +42,18 @@ var (
 		o.AllowSwitch = false
 	})
 	PrimitiveChar = newPrimitiveType("CHAR", "z", BaseVarInteger, -1)
+	// LONG as the server compiler of the runescript 0.9.4 this pin bundles
+	// has it: PrimitiveType.ts:49-51 (no arrays, no switch) and
+	// ServerScriptCompiler.ts:51-53, which switches declarations off too
+	// (`def_long $x` is "'long' is not allowed to be declared as a local
+	// variable."). The reference changes the option on the type when a
+	// compiler is set up; goscape did the same, on this one object every
+	// compile shares, so two compiles at once raced on it. There is one
+	// compiler on this branch, and the option is the type's from the start.
 	PrimitiveLong = newPrimitiveType("LONG", "Ï", BaseVarLong, -1, func(o *TypeOptions) {
 		o.AllowArray = false
 		o.AllowSwitch = false
+		o.AllowDeclaration = false
 	})
 	PrimitiveMapzone  = newPrimitiveType("MAPZONE", "0", BaseVarInteger, -1)
 	PrimitiveCategory = newPrimitiveType("CATEGORY", "y", BaseVarInteger, -1)

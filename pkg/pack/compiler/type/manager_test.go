@@ -80,21 +80,6 @@ func TestTypeManager_AllowArray_RejectsForMissingBase(t *testing.T) {
 	}
 }
 
-func TestTypeManager_ChangeOptions_MutatesInPlace(t *testing.T) {
-	m := NewTypeManager()
-	custom := newPrimitiveType("CUSTOM", "x", BaseVarInteger, -1)
-	_ = m.RegisterByRepresentation(custom)
-	if err := m.ChangeOptions("custom", func(o *TypeOptions) {
-		o.AllowSwitch = false
-	}); err != nil {
-		t.Fatalf("ChangeOptions: %v", err)
-	}
-	got, _ := m.Find("custom", false)
-	if got.Options().AllowSwitch {
-		t.Fatalf("after ChangeOptions: AllowSwitch still true")
-	}
-}
-
 func TestTypeManager_RegisterNew_RoundTrip(t *testing.T) {
 	m := NewTypeManager()
 	got, err := m.RegisterNew("widget", "w", BaseVarInteger, -1, func(o *TypeOptions) {

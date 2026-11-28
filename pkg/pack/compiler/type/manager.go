@@ -10,7 +10,7 @@ import (
 // Mirrors TS TypeManager.ts L6.
 type TypeChecker func(left, right Type) bool
 
-// TypeBuilder mutates options as part of a registerNew/changeOptions call.
+// TypeBuilder sets options as part of a RegisterNew call.
 type TypeBuilder func(*TypeOptions)
 
 // TypeManager owns the type registry plus a chain of assignability checkers.
@@ -74,33 +74,10 @@ func (m *TypeManager) RegisterNew(name, code string, base BaseVarType, defaultVa
 	return t, nil
 }
 
-// ChangeOptions mutates the options of a previously-registered Type via the
-// builder fn. Errors if name is unknown OR the registered Type isn't a
-// *PrimitiveType (only PrimitiveType has mutable options in the current
-// type system; ArrayType/GameVarType/MetaType/TupleType all return
-// computed/derived options).
-//
-// CAUTION: if t was registered by passing a package-level singleton pointer
-// (e.g. RegisterByRepresentation(PrimitiveInt)), this mutates the singleton
-// globally — every other TypeManager + every consumer that reads
-// PrimitiveInt.options() across the process sees the mutation. Only call
-// ChangeOptions on Types created via RegisterNew (which always allocates
-// a fresh *PrimitiveType).
-//
-// Mirrors TS changeOptions L77-82 (which has the same hazard — TS callers
-// rely on the convention that registry-owned types are local instances).
-func (m *TypeManager) ChangeOptions(name string, build TypeBuilder) error {
-	t, ok := m.nameToType[name]
-	if !ok {
-		return fmt.Errorf("type %q not found", name)
-	}
-	switch concrete := t.(type) {
-	case *PrimitiveType:
-		build(&concrete.options)
-		return nil
-	}
-	return fmt.Errorf("type %q is not mutable", name)
-}
+// (TS changeOptions, TypeManager.ts:77-82, has no counterpart: it writes to
+// the type object, and the types a manager holds are the package's shared
+// singletons. The one option the reference changes that way is LONG's; see
+// PrimitiveLong.)
 
 // Find returns the named type or an error. AllowArray strips an "array"
 // suffix and wraps base in ArrayType. Mirrors TS find L89-95.
