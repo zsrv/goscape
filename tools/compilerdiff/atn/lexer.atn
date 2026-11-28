@@ -1,0 +1,519 @@
+modes: [DEFAULT_MODE, String]
+mode DEFAULT_MODE: LPAREN RPAREN COLON SEMICOLON COMMA LBRACK RBRACK LBRACE RBRACE PLUS MINUS MUL DIV DOTMOD MOD AND OR EQ EXCL DOLLAR CARET TILDE AT GT GTE LT LTE IF ELSE WHILE CASE DEFAULT RETURN CALC TYPE_ARRAY DEF_TYPE SWITCH_TYPE INTEGER_LITERAL HEX_LITERAL COORD_LITERAL MAPZONE_LITERAL BOOLEAN_LITERAL CHAR_LITERAL NULL_LITERAL LINE_COMMENT BLOCK_COMMENT QUOTE_OPEN IDENTIFIER WHITESPACE
+mode String: QUOTE_CLOSE STRING_TEXT STRING_TAG STRING_CLOSE_TAG STRING_PARTIAL_TAG STRING_P_TAG STRING_EXPR_START STRING_EXPR_END
+actions: [org.antlr.v4.runtime.atn.LexerCustomAction@9165fa7a, channel(1), org.antlr.v4.runtime.atn.LexerCustomAction@bd2bd99c, pushMode(1), org.antlr.v4.runtime.atn.LexerCustomAction@8ecf4c50, popMode, pushMode(0)]
+rule LPAREN -> token LPAREN
+  2 RULE_START: e->124
+  3 RULE_STOP:
+  124 BASIC: ['(']->125
+  125 BASIC: e->3
+rule RPAREN -> token RPAREN
+  4 RULE_START: e->126
+  5 RULE_STOP:
+  126 BASIC: [')']->127
+  127 BASIC: e->5
+rule COLON -> token COLON
+  6 RULE_START: e->128
+  7 RULE_STOP:
+  128 BASIC: [':']->129
+  129 BASIC: e->7
+rule SEMICOLON -> token SEMICOLON
+  8 RULE_START: e->130
+  9 RULE_STOP:
+  130 BASIC: [';']->131
+  131 BASIC: e->9
+rule COMMA -> token COMMA
+  10 RULE_START: e->132
+  11 RULE_STOP:
+  132 BASIC: [',']->133
+  133 BASIC: e->11
+rule LBRACK -> token LBRACK
+  12 RULE_START: e->134
+  13 RULE_STOP:
+  134 BASIC: ['[']->135
+  135 BASIC: e->13
+rule RBRACK -> token RBRACK
+  14 RULE_START: e->136
+  15 RULE_STOP:
+  136 BASIC: [']']->137
+  137 BASIC: e->15
+rule LBRACE -> token LBRACE
+  16 RULE_START: e->138
+  17 RULE_STOP:
+  138 BASIC: ['{']->139
+  139 BASIC: e->17
+rule RBRACE -> token RBRACE
+  18 RULE_START: e->140
+  19 RULE_STOP:
+  140 BASIC: ['}']->141
+  141 BASIC: e->19
+rule PLUS -> token PLUS
+  20 RULE_START: e->142
+  21 RULE_STOP:
+  142 BASIC: ['+']->143
+  143 BASIC: e->21
+rule MINUS -> token MINUS
+  22 RULE_START: e->144
+  23 RULE_STOP:
+  144 BASIC: ['-']->145
+  145 BASIC: e->23
+rule MUL -> token MUL
+  24 RULE_START: e->146
+  25 RULE_STOP:
+  146 BASIC: ['*']->147
+  147 BASIC: e->25
+rule DIV -> token DIV
+  26 RULE_START: e->148
+  27 RULE_STOP:
+  148 BASIC: ['/']->149
+  149 BASIC: e->27
+rule DOTMOD -> token DOTMOD
+  28 RULE_START: e->150
+  29 RULE_STOP:
+  150 BASIC: ['.']->151
+  151 BASIC: ['%']->152
+  152 BASIC: e->29
+rule MOD -> token MOD
+  30 RULE_START: e->153
+  31 RULE_STOP:
+  153 BASIC: ['%']->154
+  154 BASIC: e->31
+rule AND -> token AND
+  32 RULE_START: e->155
+  33 RULE_STOP:
+  155 BASIC: ['&']->156
+  156 BASIC: e->33
+rule OR -> token OR
+  34 RULE_START: e->157
+  35 RULE_STOP:
+  157 BASIC: ['|']->158
+  158 BASIC: e->35
+rule EQ -> token EQ
+  36 RULE_START: e->159
+  37 RULE_STOP:
+  159 BASIC: ['=']->160
+  160 BASIC: e->37
+rule EXCL -> token EXCL
+  38 RULE_START: e->161
+  39 RULE_STOP:
+  161 BASIC: ['!']->162
+  162 BASIC: e->39
+rule DOLLAR -> token DOLLAR
+  40 RULE_START: e->163
+  41 RULE_STOP:
+  163 BASIC: ['$']->164
+  164 BASIC: e->41
+rule CARET -> token CARET
+  42 RULE_START: e->165
+  43 RULE_STOP:
+  165 BASIC: ['^']->166
+  166 BASIC: e->43
+rule TILDE -> token TILDE
+  44 RULE_START: e->167
+  45 RULE_STOP:
+  167 BASIC: ['~']->168
+  168 BASIC: e->45
+rule AT -> token AT
+  46 RULE_START: e->169
+  47 RULE_STOP:
+  169 BASIC: ['@']->170
+  170 BASIC: e->47
+rule GT -> token GT
+  48 RULE_START: e->171
+  49 RULE_STOP:
+  171 BASIC: ['>']->172
+  172 BASIC: {act 0}->173
+  173 BASIC: e->49
+rule GTE -> token GTE
+  50 RULE_START: e->174
+  51 RULE_STOP:
+  174 BASIC: ['>']->175
+  175 BASIC: ['=']->176
+  176 BASIC: e->51
+rule LT -> token LT
+  52 RULE_START: e->177
+  53 RULE_STOP:
+  177 BASIC: ['<']->178
+  178 BASIC: e->53
+rule LTE -> token LTE
+  54 RULE_START: e->179
+  55 RULE_STOP:
+  179 BASIC: ['<']->180
+  180 BASIC: ['=']->181
+  181 BASIC: e->55
+rule IF -> token IF
+  56 RULE_START: e->182
+  57 RULE_STOP:
+  182 BASIC: ['i']->183
+  183 BASIC: ['f']->184
+  184 BASIC: e->57
+rule ELSE -> token ELSE
+  58 RULE_START: e->185
+  59 RULE_STOP:
+  185 BASIC: ['e']->186
+  186 BASIC: ['l']->187
+  187 BASIC: ['s']->188
+  188 BASIC: ['e']->189
+  189 BASIC: e->59
+rule WHILE -> token WHILE
+  60 RULE_START: e->190
+  61 RULE_STOP:
+  190 BASIC: ['w']->191
+  191 BASIC: ['h']->192
+  192 BASIC: ['i']->193
+  193 BASIC: ['l']->194
+  194 BASIC: ['e']->195
+  195 BASIC: e->61
+rule CASE -> token CASE
+  62 RULE_START: e->196
+  63 RULE_STOP:
+  196 BASIC: ['c']->197
+  197 BASIC: ['a']->198
+  198 BASIC: ['s']->199
+  199 BASIC: ['e']->200
+  200 BASIC: e->63
+rule DEFAULT -> token DEFAULT
+  64 RULE_START: e->201
+  65 RULE_STOP:
+  201 BASIC: ['d']->202
+  202 BASIC: ['e']->203
+  203 BASIC: ['f']->204
+  204 BASIC: ['a']->205
+  205 BASIC: ['u']->206
+  206 BASIC: ['l']->207
+  207 BASIC: ['t']->208
+  208 BASIC: e->65
+rule RETURN -> token RETURN
+  66 RULE_START: e->209
+  67 RULE_STOP:
+  209 BASIC: ['r']->210
+  210 BASIC: ['e']->211
+  211 BASIC: ['t']->212
+  212 BASIC: ['u']->213
+  213 BASIC: ['r']->214
+  214 BASIC: ['n']->215
+  215 BASIC: e->67
+rule CALC -> token CALC
+  68 RULE_START: e->216
+  69 RULE_STOP:
+  216 BASIC: ['c']->217
+  217 BASIC: ['a']->218
+  218 BASIC: ['l']->219
+  219 BASIC: ['c']->220
+  220 BASIC: e->69
+rule TYPE_ARRAY -> token TYPE_ARRAY
+  70 RULE_START: e->221
+  71 RULE_STOP:
+  221 BASIC: <IDENTIFIER>->222
+  222 BASIC: ['a']->223
+  223 BASIC: ['r']->224
+  224 BASIC: ['r']->225
+  225 BASIC: ['a']->226
+  226 BASIC: ['y']->227
+  227 BASIC: e->71
+rule DEF_TYPE -> token DEF_TYPE
+  72 RULE_START: e->228
+  73 RULE_STOP:
+  228 BASIC: ['d']->229
+  229 BASIC: ['e']->230
+  230 BASIC: ['f']->231
+  231 BASIC: ['_']->232
+  232 BASIC: e->233
+  233 BASIC: <IDENTIFIER>->234
+  234 BASIC: e->73
+rule SWITCH_TYPE -> token SWITCH_TYPE
+  74 RULE_START: e->235
+  75 RULE_STOP:
+  235 BASIC: ['s']->236
+  236 BASIC: ['w']->237
+  237 BASIC: ['i']->238
+  238 BASIC: ['t']->239
+  239 BASIC: ['c']->240
+  240 BASIC: ['h']->241
+  241 BASIC: ['_']->242
+  242 BASIC: e->243
+  243 BASIC: <IDENTIFIER>->244
+  244 BASIC: e->75
+rule INTEGER_LITERAL -> token INTEGER_LITERAL
+  76 RULE_START: e->246
+  77 RULE_STOP:
+  245 BASIC: ['-']->247
+  246 BLOCK_START d2: e->245 e->247
+  247 BLOCK_END: e->249
+  248 BASIC: <Digit>->250
+  249 PLUS_BLOCK_START d-1: e->248
+  250 BLOCK_END: e->251
+  251 PLUS_LOOP_BACK d3: e->249 e->252
+  252 LOOP_END: e->77
+rule HEX_LITERAL -> token HEX_LITERAL
+  78 RULE_START: e->253
+  79 RULE_STOP:
+  253 BASIC: ['0']->254
+  254 BASIC: ['X' 'x']->256
+  255 BASIC: ['0'-'9' 'A'-'F' 'a'-'f']->257
+  256 PLUS_BLOCK_START d-1: e->255
+  257 BLOCK_END: e->258
+  258 PLUS_LOOP_BACK d4: e->256 e->259
+  259 LOOP_END: e->79
+rule COORD_LITERAL -> token COORD_LITERAL
+  80 RULE_START: e->261
+  81 RULE_STOP:
+  260 BASIC: <Digit>->262
+  261 PLUS_BLOCK_START d-1: e->260
+  262 BLOCK_END: e->263
+  263 PLUS_LOOP_BACK d5: e->261 e->264
+  264 LOOP_END: e->265
+  265 BASIC: ['_']->267
+  266 BASIC: <Digit>->268
+  267 PLUS_BLOCK_START d-1: e->266
+  268 BLOCK_END: e->269
+  269 PLUS_LOOP_BACK d6: e->267 e->270
+  270 LOOP_END: e->271
+  271 BASIC: ['_']->273
+  272 BASIC: <Digit>->274
+  273 PLUS_BLOCK_START d-1: e->272
+  274 BLOCK_END: e->275
+  275 PLUS_LOOP_BACK d7: e->273 e->276
+  276 LOOP_END: e->277
+  277 BASIC: ['_']->279
+  278 BASIC: <Digit>->280
+  279 PLUS_BLOCK_START d-1: e->278
+  280 BLOCK_END: e->281
+  281 PLUS_LOOP_BACK d8: e->279 e->282
+  282 LOOP_END: e->283
+  283 BASIC: ['_']->285
+  284 BASIC: <Digit>->286
+  285 PLUS_BLOCK_START d-1: e->284
+  286 BLOCK_END: e->287
+  287 PLUS_LOOP_BACK d9: e->285 e->288
+  288 LOOP_END: e->81
+rule MAPZONE_LITERAL -> token MAPZONE_LITERAL
+  82 RULE_START: e->290
+  83 RULE_STOP:
+  289 BASIC: <Digit>->291
+  290 PLUS_BLOCK_START d-1: e->289
+  291 BLOCK_END: e->292
+  292 PLUS_LOOP_BACK d10: e->290 e->293
+  293 LOOP_END: e->294
+  294 BASIC: ['_']->296
+  295 BASIC: <Digit>->297
+  296 PLUS_BLOCK_START d-1: e->295
+  297 BLOCK_END: e->298
+  298 PLUS_LOOP_BACK d11: e->296 e->299
+  299 LOOP_END: e->300
+  300 BASIC: ['_']->302
+  301 BASIC: <Digit>->303
+  302 PLUS_BLOCK_START d-1: e->301
+  303 BLOCK_END: e->304
+  304 PLUS_LOOP_BACK d12: e->302 e->305
+  305 LOOP_END: e->83
+rule BOOLEAN_LITERAL -> token BOOLEAN_LITERAL
+  84 RULE_START: e->315
+  85 RULE_STOP:
+  306 BASIC: ['t']->307
+  307 BASIC: ['r']->308
+  308 BASIC: ['u']->309
+  309 BASIC: ['e']->316
+  310 BASIC: ['f']->311
+  311 BASIC: ['a']->312
+  312 BASIC: ['l']->313
+  313 BASIC: ['s']->314
+  314 BASIC: ['e']->316
+  315 BLOCK_START d13: e->306 e->310
+  316 BLOCK_END: e->85
+rule CHAR_LITERAL -> token CHAR_LITERAL
+  86 RULE_START: e->317
+  87 RULE_STOP:
+  317 BASIC: [''']->320
+  318 BASIC: <CharEscapeSequence>->321
+  319 BASIC: ~[U+a U+d ''' '\']->321
+  320 BLOCK_START d14: e->318 e->319
+  321 BLOCK_END: e->322
+  322 BASIC: [''']->323
+  323 BASIC: e->87
+rule NULL_LITERAL -> token NULL_LITERAL
+  88 RULE_START: e->324
+  89 RULE_STOP:
+  324 BASIC: ['n']->325
+  325 BASIC: ['u']->326
+  326 BASIC: ['l']->327
+  327 BASIC: ['l']->328
+  328 BASIC: e->89
+rule LINE_COMMENT -> token LINE_COMMENT
+  90 RULE_START: e->329
+  91 RULE_STOP:
+  329 BASIC: ['/']->330
+  330 BASIC: ['/']->331
+  331 BASIC: e->335
+  332 BASIC: .->334
+  333 STAR_BLOCK_START d-1: e->332
+  334 BLOCK_END: e->337
+  335 STAR_LOOP_ENTRY d15: e->336 e->333
+  336 LOOP_END: e->339
+  337 STAR_LOOP_BACK: e->335
+  338 BASIC: [U+ffffffff U+a]->340
+  339 BLOCK_START d16: e->338
+  340 BLOCK_END: e->341
+  341 BASIC: {act 1}->342
+  342 BASIC: e->91
+rule BLOCK_COMMENT -> token BLOCK_COMMENT
+  92 RULE_START: e->343
+  93 RULE_STOP:
+  343 BASIC: ['/']->344
+  344 BASIC: ['*']->345
+  345 BASIC: e->349
+  346 BASIC: .->348
+  347 STAR_BLOCK_START d-1: e->346
+  348 BLOCK_END: e->351
+  349 STAR_LOOP_ENTRY d17: e->350 e->347
+  350 LOOP_END: e->352
+  351 STAR_LOOP_BACK: e->349
+  352 BASIC: ['*']->353
+  353 BASIC: ['/']->354
+  354 BASIC: e->355
+  355 BASIC: {act 1}->356
+  356 BASIC: e->93
+rule Digit -> token null
+  94 RULE_START: e->357
+  95 RULE_STOP: e->250 e->262 e->268 e->274 e->280 e->286 e->291 e->297 e->303
+  357 BASIC: ['0'-'9']->358
+  358 BASIC: e->95
+rule CharEscapeSequence -> token null
+  96 RULE_START: e->359
+  97 RULE_STOP: e->321
+  359 BASIC: ['\']->360
+  360 BASIC: [''' '\']->361
+  361 BASIC: e->97
+rule QUOTE_OPEN -> token QUOTE_OPEN
+  98 RULE_START: e->362
+  99 RULE_STOP:
+  362 BASIC: ['"']->363
+  363 BASIC: {act 2}->364
+  364 BASIC: e->365
+  365 BASIC: {act 3}->366
+  366 BASIC: e->99
+rule IDENTIFIER -> token IDENTIFIER
+  100 RULE_START: e->368
+  101 RULE_STOP: e->222 e->234 e->244
+  367 BASIC: ['+' '.' '0'-':' 'A'-'Z' '_' 'a'-'z']->369
+  368 PLUS_BLOCK_START d-1: e->367
+  369 BLOCK_END: e->370
+  370 PLUS_LOOP_BACK d18: e->368 e->371
+  371 LOOP_END: e->101
+rule WHITESPACE -> token WHITESPACE
+  102 RULE_START: e->373
+  103 RULE_STOP:
+  372 BASIC: [U+9-U+a U+d U+20]->374
+  373 PLUS_BLOCK_START d-1: e->372
+  374 BLOCK_END: e->375
+  375 PLUS_LOOP_BACK d19: e->373 e->376
+  376 LOOP_END: e->377
+  377 BASIC: {act 1}->378
+  378 BASIC: e->103
+rule QUOTE_CLOSE -> token QUOTE_CLOSE
+  104 RULE_START: e->379
+  105 RULE_STOP:
+  379 BASIC: ['"']->380
+  380 BASIC: {act 4}->381
+  381 BASIC: e->382
+  382 BASIC: {act 5}->383
+  383 BASIC: e->105
+rule STRING_TEXT -> token STRING_TEXT
+  106 RULE_START: e->390
+  107 RULE_STOP:
+  384 BASIC: <StringEscapeSequence>->391
+  385 BASIC: ~[U+a U+d '"' '<' '\']->387
+  386 PLUS_BLOCK_START d-1: e->385
+  387 BLOCK_END: e->388
+  388 PLUS_LOOP_BACK d20: e->386 e->389
+  389 LOOP_END: e->391
+  390 BLOCK_START d21: e->384 e->386
+  391 BLOCK_END: e->107
+rule STRING_TAG -> token STRING_TAG
+  108 RULE_START: e->392
+  109 RULE_STOP:
+  392 BASIC: ['<']->393
+  393 BASIC: <Tag>->400
+  394 BASIC: ['=']->396
+  395 BASIC: ~['<' '>']->397
+  396 PLUS_BLOCK_START d-1: e->395
+  397 BLOCK_END: e->398
+  398 PLUS_LOOP_BACK d22: e->396 e->399
+  399 LOOP_END: e->401
+  400 BLOCK_START d23: e->394 e->401
+  401 BLOCK_END: e->402
+  402 BASIC: ['>']->403
+  403 BASIC: e->109
+rule STRING_CLOSE_TAG -> token STRING_CLOSE_TAG
+  110 RULE_START: e->404
+  111 RULE_STOP:
+  404 BASIC: ['<']->405
+  405 BASIC: ['/']->406
+  406 BASIC: e->407
+  407 BASIC: <Tag>->408
+  408 BASIC: ['>']->409
+  409 BASIC: e->111
+rule STRING_PARTIAL_TAG -> token STRING_PARTIAL_TAG
+  112 RULE_START: e->410
+  113 RULE_STOP:
+  410 BASIC: ['<']->411
+  411 BASIC: <Tag>->412
+  412 BASIC: ['=']->413
+  413 BASIC: e->113
+rule STRING_P_TAG -> token STRING_P_TAG
+  114 RULE_START: e->414
+  115 RULE_STOP:
+  414 BASIC: ['<']->415
+  415 BASIC: ['p']->416
+  416 BASIC: [',']->417
+  417 BASIC: e->419
+  418 BASIC: ~['<' '>']->420
+  419 PLUS_BLOCK_START d-1: e->418
+  420 BLOCK_END: e->421
+  421 PLUS_LOOP_BACK d24: e->419 e->422
+  422 LOOP_END: e->423
+  423 BASIC: ['>']->424
+  424 BASIC: e->115
+rule STRING_EXPR_START -> token STRING_EXPR_START
+  116 RULE_START: e->425
+  117 RULE_STOP:
+  425 BASIC: ['<']->426
+  426 BASIC: e->427
+  427 BASIC: {act 6}->428
+  428 BASIC: e->117
+rule STRING_EXPR_END -> token STRING_EXPR_END
+  118 RULE_START: e->429
+  119 RULE_STOP:
+  429 BASIC: ['>']->430
+  430 BASIC: e->119
+rule StringEscapeSequence -> token null
+  120 RULE_START: e->431
+  121 RULE_STOP: e->391
+  431 BASIC: ['\']->432
+  432 BASIC: ['"' '<' '\']->433
+  433 BASIC: e->121
+rule Tag -> token null
+  122 RULE_START: e->454
+  123 RULE_STOP: e->400 e->408 e->412
+  434 BASIC: ['b']->435
+  435 BASIC: ['r']->455
+  436 BASIC: ['c']->437
+  437 BASIC: ['o']->438
+  438 BASIC: ['l']->455
+  439 BASIC: ['s']->440
+  440 BASIC: ['t']->441
+  441 BASIC: ['r']->455
+  442 BASIC: ['s']->443
+  443 BASIC: ['h']->444
+  444 BASIC: ['a']->445
+  445 BASIC: ['d']->455
+  446 BASIC: ['u']->455
+  447 BASIC: ['i']->448
+  448 BASIC: ['m']->449
+  449 BASIC: ['g']->455
+  450 BASIC: ['g']->451
+  451 BASIC: ['t']->455
+  452 BASIC: ['l']->453
+  453 BASIC: ['t']->455
+  454 BLOCK_START d25: e->434 e->436 e->439 e->442 e->446 e->447 e->450 e->452
+  455 BLOCK_END: e->123
