@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -94,7 +95,14 @@ func (h *TimerCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 		}
 		typecode = sb.String()
 	}
-	cgc.Instruction(codegen.PushConstantString, typecode, cgc.Expression.Source())
+	// The type codes are pushed with no line of their own: the jar's handler
+	// emits `instruction(PushConstantString, …)` without a lineInstruction,
+	// so the push stays on the line of the last argument, and only the
+	// command (cgc.Command) goes back to the call's line. RUN
+	// (testdata/vectors244 r-ltab-*): in `softtimer(st⏎, 128, 5);` the line
+	// table returns to the call's line at the command, one instruction after
+	// where goscape, giving the push the call's line, returned to it.
+	cgc.Instruction(codegen.PushConstantString, typecode, lexer.NodeSourceLocation{})
 
 	// Emit the Command.
 	cgc.Command()

@@ -86440,3 +86440,782 @@ def_int $a(5);
 $a(true) = 1;
 === reject
 3:4: ERROR: Type mismatch: 'boolean' was given but 'int' was expected.
+### r-ltab-00
+[proc,a](int $x)
+mes("0");
+mes(tostring($x // c
+));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-01
+[proc,a](int $x)
+mes("0");
+mes(tostring($x) // c
+);
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-02
+[proc,a](int $x)
+mes("0");
+mes( // c
+tostring($x));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,4:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-03
+[proc,a](int $x)
+mes("0");
+mes // c
+(tostring($x));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,4:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-04
+[proc,a](int $x)
+mes("0");
+mes(tostring($x
+));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-05
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x, // c
+2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,7:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-06
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x // c
+, 2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,7:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-07
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x
+, 2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,7:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-08
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x,
+2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,7:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-09
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x, 2 // c
+)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,7:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-10
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f(1 // c
+, 2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,7:5] :: 3:"0" | 2066:0 | 0:1 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-11
+[proc,a](int $x)
+mes("0");
+def_int $y = ~f($x // c
+, 2);
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:4,4:3,6:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-12
+[proc,a](int $x)
+mes("0");
+def_int $y = ~f($x, /* c */
+2);
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:4,4:3,6:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-13
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f(calc($x + 1) // c
+, calc(2 // d
++ 3))));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:4,6:5,8:3,11:6] :: 3:"0" | 2066:0 | 33:0 | 0:1 | 4600:0 | 0:2 | 0:3 | 4600:0 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-14
+[proc,a](int $x)
+mes("0");
+if ($x = 1 // c
+) { mes("a"); }
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,6:4,9:5] :: 3:"0" | 2066:0 | 33:0 | 0:1 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-15
+[proc,a](int $x)
+mes("0");
+mes("a<tostring($x // c
+)>b");
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:4,6:3,8:5] :: 3:"0" | 2066:0 | 3:"a" | 33:0 | 4505:0 | 3:"b" | 37:3 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-16
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f($x // c
+
+
+, 2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:6,4:3,7:7] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-17
+[proc,a](int $x)
+mes("0");
+$x = ~f($x /* c */, 2 // c
+);
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,6:5] :: 3:"0" | 2066:0 | 33:0 | 0:2 | 40:1 | 34:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-18
+[proc,a](int $x)
+mes("0");
+mes(tostring(~f(~f($x // c
+, 1), 2)));
+mes("9");
+
+[proc,f](int $a, int $b)(int)
+return($a);
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:3,5:4,6:3,9:5] :: 3:"0" | 2066:0 | 33:0 | 0:1 | 40:1 | 0:2 | 40:1 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-19 quoted
+"[proc,a](int $x)\nmes(\"0\");\nmes(tostring($x // c\r\n));\nmes(\"9\");\n\n[proc,f](int $a, int $b)(int)\nreturn($a);\n"
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:5] :: 3:"0" | 2066:0 | 33:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [proc,f] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+### r-ltab-20
+[queue,a](int $x)
+mes("0");
+softtimer(st // c
+, 128, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,6:3,7:5] :: 3:"0" | 2066:0 | 0:2 | 0:128 | 0:5 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-21
+[queue,a](int $x)
+mes("0");
+softtimer(st, 128 // c
+, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4,6:3,7:5] :: 3:"0" | 2066:0 | 0:2 | 0:128 | 0:5 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-22
+[queue,a](int $x)
+mes("0");
+softtimer(st, 128, 5 // c
+);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,7:5] :: 3:"0" | 2066:0 | 0:2 | 0:128 | 0:5 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-23
+[queue,a](int $x)
+mes("0");
+softtimer(st,
+128,
+5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:5,6:3,7:6] :: 3:"0" | 2066:0 | 0:2 | 0:128 | 0:5 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-24
+[queue,a](int $x)
+mes("0");
+softtimer // c
+(st, 128, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,6:3,7:5] :: 3:"0" | 2066:0 | 0:2 | 0:128 | 0:5 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-25
+[queue,a](int $x)
+mes("0");
+queue(q // c
+, 1, 2);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,5:3,6:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:2 | 2093:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-26
+[queue,a](int $x)
+mes("0");
+queue*(q, 1)(3 // c
+, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:4,7:3,8:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:3 | 0:4 | 3:"ii" | 2131:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-27
+[queue,a](int $x)
+mes("0");
+queue* // c
+(q, 1)(3, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,7:3,8:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:3 | 0:4 | 3:"ii" | 2131:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-28
+[queue,a](int $x)
+mes("0");
+queue*(q, 1) // c
+(3, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4,7:3,8:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:3 | 0:4 | 3:"ii" | 2131:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-29
+[queue,a](int $x)
+mes("0");
+queue*(q // c
+, 1)(3, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,7:3,8:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:3 | 0:4 | 3:"ii" | 2131:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-30
+[queue,a](int $x)
+mes("0");
+longqueue*(q, 1, 2)(3,
+4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,6:4,8:3,9:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:2 | 0:3 | 0:4 | 3:"ii" | 2132:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-31
+[queue,a](int $x)
+mes("0");
+longqueue* // c
+(q, 1, 2)(3, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,8:3,9:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:2 | 0:3 | 0:4 | 3:"ii" | 2132:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-32
+[queue,a](int $x)
+mes("0");
+settimer(ti
+, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,5:3,6:5] :: 3:"0" | 2066:0 | 0:3 | 0:5 | 3:"" | 2096:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-33
+[queue,a](int $x)
+mes("0");
+def_int $y = enum(int, int, cocktail_guide_title // c
+, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,5:4,6:3,8:5] :: 3:"0" | 2066:0 | 0:105 | 0:105 | 0:0 | 0:5 | 4400:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-34
+[queue,a](int $x)
+mes("0");
+def_int $y = enum(int, int, cocktail_guide_title, 5 // c
+);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,8:5] :: 3:"0" | 2066:0 | 0:105 | 0:105 | 0:0 | 0:5 | 4400:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-35
+[queue,a](int $x)
+mes("0");
+def_int $y = enum(int // c
+, int, cocktail_guide_title, 5);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:4,6:3,8:5] :: 3:"0" | 2066:0 | 0:105 | 0:105 | 0:0 | 0:5 | 4400:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-36
+[queue,a](int $x)
+mes("0");
+def_int $y = oc_param(coins // c
+, weight);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject
+3:14: ERROR: Type mismatch: 'namedobj,int' was given but 'obj,param<any>' was expected.
+### r-ltab-37
+[queue,a](int $x)
+mes("0");
+def_int $y = oc_param(coins, weight // c
+);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject
+3:14: ERROR: Type mismatch: 'namedobj,int' was given but 'obj,param<any>' was expected.
+### r-ltab-38
+[queue,a](int $x)
+mes("0");
+longqueue(q, 1 // c
+, 2, 3);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4,6:3,7:5] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:2 | 0:3 | 2065:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-39
+[queue,a](int $x)
+mes("0");
+weakqueue*(q,
+1)(3,
+4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,5:5,7:3,8:6] :: 3:"0" | 2066:0 | 0:1 | 0:1 | 0:3 | 0:4 | 3:"ii" | 2133:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-40
+[queue,a](int $x)
+mes("0");
+db_find(levelup:stat // c
+, attack);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept tree
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,5:3,7:5] :: 3:"0" | 2066:0 | 0:8192 | 0:0 | 0:0 | 7508:0 | 38:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-41
+[queue,a](int $x)
+mes("0");
+db_find(levelup:stat, attack // c
+);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept tree
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,7:5] :: 3:"0" | 2066:0 | 0:8192 | 0:0 | 0:0 | 7508:0 | 38:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-42
+[queue,a](int $x)
+mes("0");
+def_int $y = db_getfield(db_findnext // c
+, drop_table:total, 0);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject tree
+3:26: ERROR: Attempt to access uninitialized pointer find_db.
+### r-ltab-43
+[queue,a](int $x)
+mes("0");
+def_int $y = db_getfield(db_findnext, drop_table:total // c
+, 0);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject tree
+3:26: ERROR: Attempt to access uninitialized pointer find_db.
+### r-ltab-44
+[queue,a](int $x)
+mes("0");
+db_find_refine(levelup:stat,
+attack);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject tree
+3:1: ERROR: Attempt to access uninitialized pointer find_db.
+### r-ltab-45
+[queue,a](int $x)
+mes("0");
+def_struct $s = oc_param(coins // c
+, woodcutting_struct);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept tree
+SCRIPT 0 [queue,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:4,4:3,6:5] :: 3:"0" | 2066:0 | 0:995 | 0:207 | 4209:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-46
+[queue,a](int $x)
+mes("0");
+def_struct $s = oc_param(coins, woodcutting_struct // c
+);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept tree
+SCRIPT 0 [queue,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,6:5] :: 3:"0" | 2066:0 | 0:995 | 0:207 | 4209:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-47
+[queue,a](int $x)
+mes("0");
+softtimer(st, 1 // c
+, calc(2 // d
++ 3));
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== accept
+SCRIPT 0 [queue,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:4,5:5,8:3,9:6] :: 3:"0" | 2066:0 | 0:2 | 0:1 | 0:2 | 0:3 | 4600:0 | 3:"i" | 2097:0 | 3:"9" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [softtimer,st] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 3 [timer,ti] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-ltab-48
+[queue,a](int $x)
+mes("0");
+.queue*(q,
+1)(tostring(3) // c
+, 4);
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject
+3:1: ERROR: Type mismatch: 'string,int' was given but 'int,int' was expected.
+### r-ltab-49
+[queue,a](int $x)
+mes("0");
+mes(dump($x // c
+, 5));
+mes("9");
+
+[queue,q](int $a, int $b)
+
+[softtimer,st](int $a)
+
+[timer,ti]
+=== reject
+3:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-ltab-50
+[proc,a](int $x)
+mes("0");
+def_int $y = db_getfield(db_findnext // c
+, drop_table:total, 0);
+mes("9");
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:4,5:3,7:5] :: 3:"0" | 2066:0 | 7501:0 | 0:0 | 0:0 | 7502:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+### r-ltab-51
+[proc,a](int $x)
+mes("0");
+def_int $y = db_getfield(db_findnext, drop_table:total // c
+, 0);
+mes("9");
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,4:4,5:3,7:5] :: 3:"0" | 2066:0 | 7501:0 | 0:0 | 0:0 | 7502:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+### r-ltab-52
+[proc,a](int $x)
+mes("0");
+db_find_refine(levelup:stat,
+attack);
+mes("9");
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,5:3,7:5] :: 3:"0" | 2066:0 | 0:8192 | 0:0 | 0:0 | 7509:0 | 38:0 | 3:"9" | 2066:0 | 21:0
+### r-ltab-53
+[proc,a](int $x)
+mes("0");
+def_int $n = db_find(levelup:stat
+,
+attack
+);
+mes("9");
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,3:5,5:3,7:7] :: 3:"0" | 2066:0 | 0:8192 | 0:0 | 0:0 | 7508:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+### r-ltab-54
+[proc,a](int $x)
+mes("0");
+mes(tostring(enum(int, int, cocktail_guide_title
+, 5)));
+mes("9");
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,5:4,6:3,9:5] :: 3:"0" | 2066:0 | 0:105 | 0:105 | 0:0 | 0:5 | 4400:0 | 4505:0 | 2066:0 | 3:"9" | 2066:0 | 21:0
+### r-ltab-55
+[proc,a](int $x)
+mes("0");
+def_namedobj $o = db_getfield(db_findnext, drop_table:drop:0
+, 0);
+mes("9");
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,4:4,5:3,7:5] :: 3:"0" | 2066:0 | 7501:0 | 0:17 | 0:0 | 7502:0 | 34:1 | 3:"9" | 2066:0 | 21:0
