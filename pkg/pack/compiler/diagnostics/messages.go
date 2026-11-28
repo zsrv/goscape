@@ -59,7 +59,9 @@ const (
 	// Assignment
 	MessageAssignMultiArray = "Arrays are not allowed in multi-assignment statements."
 
-	// Expression statement
+	// Expression statement. A message of the compiler's later versions
+	// (RuneScriptTS 4c2df97); the runescript 0.9.4 this pin bundles has no
+	// such warning and goscape reports none (TypeChecker.visitExpressionStatement).
 	MessageExpressionStatementNoSideEffect = "Value is discarded."
 
 	// Condition

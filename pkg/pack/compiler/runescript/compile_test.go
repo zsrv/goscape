@@ -607,3 +607,27 @@ func TestCompile_EnumExpectsTypeOfAny(t *testing.T) {
 		}
 	}
 }
+
+// TestCompile_DiscardedValueIsNoWarning: a statement whose value is discarded
+// compiles without a word. The warning "Value is discarded." came to the
+// compiler after the 0.9.4 this pin bundles (TypeChecking.ts:430-433 there
+// only visits the expression). RUN over the same sources (fixture vectors
+// n-discard, n-hdr-04, n-hdr-44): the first two are accepted and nothing is
+// printed; the third is rejected with its one error. goscape printed the
+// warning for each discarded value.
+func TestCompile_DiscardedValueIsNoWarning(t *testing.T) {
+	commands := []string{"[command,map_clock]()(int)", "[command,mes](string $text)"}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"[proc,t]\ncalc(1 + 1);\nmap_clock;\n(5);\n\"a\";\n~u;\n\n[proc,u]()(int)\nreturn(1);\n", nil},
+		{"[proc,t]()(5);\nmes(\"a\");\n", nil},
+		{"[proc,t](int $i)(foo)(1);\nmes(\"a\");\n", []string{"1:18: ERROR: 'foo' is not a valid type."}},
+	} {
+		got, err := compileOneSource(t, tc.src, commands, nil)
+		if (err == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
+			t.Errorf("%q:\n  err %v\n  got  %q\n  want %q", tc.src, err, got, tc.want)
+		}
+	}
+}

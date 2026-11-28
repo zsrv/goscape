@@ -528,9 +528,8 @@ func TestCodeGenerator_Assignment_SingleLocal(t *testing.T) {
 }
 
 // TestCodeGenerator_ExpressionStatement_DiscardsInt pins that a bare integer
-// expression statement emits PushConstantInt + Discard. The warning for
-// "no side effect" is a DiagnosticWarning (not an error) so compileForTest
-// does not fatal on it.
+// expression statement emits PushConstantInt + Discard (and, at this pin,
+// draws no warning).
 func TestCodeGenerator_ExpressionStatement_DiscardsInt(t *testing.T) {
 	src := "[proc,foo]\n42;\n"
 	rs := compileForTest(t, src)
