@@ -55,6 +55,7 @@ type gen struct {
 	avail  map[string]bool // the pointers the current script's trigger gives; nil: do not care
 	budget int             // statements left
 	wrong  int             // expression sites until one gets another type; < 0 never
+	plain  int             // > 0: where a constant has no type to be read as (no hint reaches it)
 }
 
 func (g *gen) n(n int) int    { return g.r.IntN(n) }
@@ -106,8 +107,11 @@ func render(tokens []tok) string {
 var (
 	plainNames = []string{"a", "b", "c", "i", "n", "x", "y", "count", "total", "msg", "ok", "tmp", "val", "last", "slot", "who"}
 	oddNames   = []string{"if", "else", "while", "return", "calc", "default", "true", "false", "null", "def_int", "switch_int", "intarray",
-		"0x1f", "1_2_3", "0_1_2_3_4", "a.b", "a:b", "a+b", "x1", "_", "case", "def_", "array", "int", "string", "007"}
-	scriptNames = []string{"alpha", "beta", "gamma", "delta", "util_a", "util_b", "helper", "check", "do_it", "next_step"}
+		"0x1f", "1_2_3", "0_1_2_3_4", "a.b", "a:b", "a+b", "x1", "_", "def_", "array", "int", "string"}
+	// identifiers of the grammar (`identifier`, without the keywords only
+	// `advancedIdentifier` has): what a script or a command may be called
+	oddScriptNames = []string{"default", "true", "false", "null", "def_int", "switch_int", "intarray", "0x1f", "1_2_3", "0_1_2_3_4", "a.b", "x1", "int"}
+	scriptNames    = []string{"alpha", "beta", "gamma", "delta", "util_a", "util_b", "helper", "check", "do_it", "next_step"}
 )
 
 func (g *gen) localName() string {
@@ -374,6 +378,9 @@ func (g *gen) expr(t string, depth int) {
 				return
 			}
 		case r < 60:
+			if g.plain > 0 && g.p(95) {
+				continue
+			}
 			var names []string
 			for _, c := range g.w.constants {
 				if c.typ == t {
@@ -416,7 +423,9 @@ func (g *gen) expr(t string, depth int) {
 				g.j(g.pick(arrays))
 				g.j("(")
 				g.glued = true
+				g.plain++
 				g.expr("int", depth-1)
+				g.plain--
 				g.j(")")
 				return
 			}
@@ -588,11 +597,21 @@ func (g *gen) cond(depth int) {
 		g.j(")")
 		return
 	}
+	// The left side of `=` / `!` is read without a hint and the right side
+	// as what the left turned out to be: no constant on the left, and for
+	// an obj a variable or a command there (a name is a namedobj, which an
+	// obj is not).
 	t := g.valueType()
-	for t == "string" {
+	for t == "string" || t == "obj" && len(g.localsOf("obj")) == 0 {
 		t = g.valueType()
 	}
-	g.expr(t, depth)
+	g.plain++
+	if t == "obj" {
+		g.local(g.pick(g.localsOf("obj")))
+	} else {
+		g.expr(t, depth)
+	}
+	g.plain--
 	if t == "int" {
 		g.t(g.pick([]string{"=", "!", "<", ">", "<=", ">="}))
 	} else {
@@ -687,8 +706,8 @@ func (g *gen) statement(depth int) {
 }
 
 func (g *gen) switchStmt(depth int) {
-	t := g.pick([]string{"int", "int", "int", "obj", "namedobj", "coord", "boolean", "string", "stat", "loc", "npc", "component", "char", "seq", "inv"})
-	if g.p(15) {
+	t := g.pick([]string{"int", "int", "int", "obj", "namedobj", "coord", "boolean", "stat", "loc", "npc", "component", "char", "seq", "inv"})
+	if g.p(8) {
 		t = g.valueType()
 	}
 	g.t("switch_" + t)
@@ -759,7 +778,10 @@ func (g *gen) simple() {
 			g.declare(name, t)
 			return
 		case r < 28: // array declaration
-			t := g.pick([]string{"int", "int", "obj", "coord", "boolean", "string", "npc"})
+			t := g.pick([]string{"int", "int", "int", "obj", "coord", "boolean", "npc", "loc"})
+			if g.p(4) {
+				t = "string"
+			}
 			name := g.localName()
 			if g.typeOf(name) != "" {
 				continue
@@ -796,8 +818,8 @@ func (g *gen) simple() {
 			g.j(";")
 			g.nl()
 			return
-		case r < 89: // jump
-			if len(g.labels) == 0 {
+		case r < 89: // jump (a proc may not: "Unable to jump to labels from within a proc.")
+			if len(g.labels) == 0 || g.cur.trigger == "proc" && g.p(85) {
 				continue
 			}
 			l := g.labels[g.n(len(g.labels))]
@@ -854,7 +876,9 @@ func (g *gen) assign() bool {
 				g.j(name)
 				g.j("(")
 				g.glued = true
+				g.plain++
 				g.expr("int", 1)
+				g.plain--
 				g.j(")")
 			}, elem})
 		} else {
@@ -936,7 +960,9 @@ func (g *gen) queueCall() bool {
 		g.expr("int", 1)
 		if len(q.params) > 0 {
 			g.j(",")
+			g.plain++
 			g.args(q.params, 2)
+			g.plain--
 		}
 		g.j(")")
 	default:
@@ -962,9 +988,12 @@ func (g *gen) queueCall() bool {
 		}
 		g.j(")")
 		if star {
+			// the second list is read without hints
 			g.j("(")
 			g.glued = true
+			g.plain++
 			g.args(q.params, 2)
+			g.plain--
 			g.j(")")
 		}
 	}
@@ -978,7 +1007,7 @@ func (g *gen) dbFind() bool {
 		return false
 	}
 	c := g.w.columns[g.n(len(g.w.columns))]
-	if strings.Count(c.name, ":") != 1 {
+	if strings.Count(c.name, ":") != 1 || len(c.types) != 1 && g.p(90) {
 		return false
 	}
 	name := g.pick([]string{"db_find", "db_find_refine", "db_find_with_count", "db_find_refine_with_count"})
@@ -1000,7 +1029,7 @@ func (g *gen) paramList() (types, names []string) {
 	for range g.n(4) {
 		t := g.valueType()
 		if g.p(6) {
-			t = g.pick([]string{"intarray", "objarray", "stringarray", "label", "proc"})
+			t = g.pick([]string{"intarray", "objarray", "coordarray", "label", "proc"})
 		}
 		name := g.localName()
 		if seen[name] {
@@ -1091,7 +1120,7 @@ func (g *gen) source() []tok {
 		for {
 			n := g.pick(scriptNames)
 			if g.p(5) {
-				n = g.pick(oddNames)
+				n = g.pick(oddScriptNames)
 			}
 			if !taken[n] {
 				taken[n] = true
@@ -1142,19 +1171,45 @@ func (g *gen) source() []tok {
 		}
 		scripts = append(scripts, s)
 	}
-	for _, s := range scripts {
-		g.cur = s
-		g.avail = nil
-		if g.p(75) {
-			// keep to the commands the trigger's pointers allow
-			g.avail = map[string]bool{}
-			for _, tr := range g.w.triggers {
-				if tr.Identifier == s.trigger && tr.Pointers != nil {
-					for _, p := range tr.Pointers.All() {
-						g.avail[p.Representation] = true
-					}
+	// The pointers a script may use: those its trigger gives. A proc or a
+	// label is called from the other scripts, so in most sources every
+	// script keeps to what all the triggers of the source give; in some each
+	// keeps to its own (and a call may then fail the caller); in some none
+	// is kept to.
+	pointers := func(trig string) map[string]bool {
+		out := map[string]bool{}
+		for _, tr := range g.w.triggers {
+			if tr.Identifier == trig && tr.Pointers != nil {
+				for _, p := range tr.Pointers.All() {
+					out[p.Representation] = true
 				}
 			}
+		}
+		return out
+	}
+	mode := g.n(100)
+	var common map[string]bool
+	for _, s := range scripts {
+		own := pointers(s.trigger)
+		if common == nil {
+			common = own
+			continue
+		}
+		for p := range common {
+			if !own[p] {
+				delete(common, p)
+			}
+		}
+	}
+	for _, s := range scripts {
+		g.cur = s
+		switch {
+		case mode < 65:
+			g.avail = common
+		case mode < 85:
+			g.avail = pointers(s.trigger)
+		default:
+			g.avail = nil
 		}
 		g.header(s)
 		g.scopes, g.order = nil, nil

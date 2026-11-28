@@ -101,11 +101,18 @@ func (e *env) loadWorld() (*world, error) {
 	if err != nil {
 		return nil, err
 	}
+	// what a command requires; its dot form (`.name`, the secondary
+	// pointers) requires the second list
 	requires := map[string][]string{}
 	if info := symbols["command"]; info != nil {
 		for id, name := range info.Map {
 			if req := info.Require[id]; req != "" {
 				requires[name] = strings.Split(req, ",")
+			}
+			if req := info.Require2[id]; req != "" {
+				requires["."+name] = strings.Split(req, ",")
+			} else if req := info.Require[id]; req != "" {
+				requires["."+name] = []string{"?"}
 			}
 		}
 	}
