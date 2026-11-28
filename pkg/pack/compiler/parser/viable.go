@@ -256,7 +256,7 @@ type syntaxStop struct {
 	// not for a token that cannot begin the next round of a loop:
 	// reportUnwantedToken from sync at the loop's end — a statement list
 	// after a finished statement, the list of scripts wherever a script may
-	// be over.
+	// be over, the list of a switch's cases wherever a case may be.
 	eager bool
 	// reach is the furthest token a prediction made before the error had
 	// already looked at.
@@ -343,7 +343,7 @@ func starAfterName(types []lexer.TokenType, i int) bool {
 // to the end of the complete match, or of types). groups, when given, is set
 // at every index where a parenthesized condition or arithmetic, or the
 // parentheses of a switch statement, may begin; scriptEnds at every index
-// before which a script may be over.
+// before which a script — or a switch's case — may be over.
 func recognize(rule string, types []lexer.TokenType, groups []bool, scriptEnds ...[]bool) (matched, dead int) {
 	g := parserGrammar()
 	start := g.rules[rule]
@@ -394,7 +394,7 @@ func recognize(rule string, types []lexer.TokenType, groups []bool, scriptEnds .
 				if it.origin == 0 && p.lhs == start {
 					return i, -1
 				}
-				if len(scriptEnds) > 0 && p.lhs == g.rules["script"] {
+				if len(scriptEnds) > 0 && (p.lhs == g.rules["script"] || p.lhs == g.rules["switchCase"]) {
 					scriptEnds[0][i] = true
 				}
 				for _, w := range sets[it.origin].waiting[p.lhs] {
@@ -501,9 +501,18 @@ func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches ma
 			case plainDead < callDead:
 				star = true
 			case plainDead > callDead && isLiteralToken(types[i-1]):
-				// the conflict of literal and identifier: the real context decides
-				_, trulyDead := recognize("scriptFile", out, nil)
-				star = trulyDead >= 0 && trulyDead < callDead
+				// the conflict of literal and identifier: the real context
+				// decides — can the file go on past this `*` read as a
+				// multiplication? (The `*`s before it are not decided yet
+				// and are read both ways.)
+				file := append([]lexer.TokenType(nil), out...)
+				for j := 1; j < i; j++ {
+					if file[j] == lexer.MUL && starAfterName(file, j) {
+						file[j] = starEither
+					}
+				}
+				_, trulyDead := recognize("scriptFile", file, nil)
+				star = trulyDead >= i && trulyDead < callDead
 			}
 		}
 		if star {
