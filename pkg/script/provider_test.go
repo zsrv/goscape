@@ -2,9 +2,11 @@ package script
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,13 +37,20 @@ func buildTrivialScript(name string, lookupKey uint32) []byte {
 	return buildScript(name, "test.rs2", lookupKey, 0, 0, 0, 0, instrs)
 }
 
+// A script that does not decode fails the whole load, and the diagnostic goes
+// to the injected logger (the reference prints "Failed to load script <id>,
+// something may have been partially written", ScriptProvider.ts:79-81
+// @9aadcec4). Here script.idx gives script 0 ten bytes that script.dat does
+// not have: the reference decodes ten zero bytes in their place, which is
+// under a script's minimum length.
+//
+// This test used to pin a "dat truncated" diagnostic for a script that was
+// skipped while the load went on and succeeded.
 func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 	rec, lg := captureLogger()
 	p := NewProvider(lg)
 
 	dir := t.TempDir()
-	// entryCount=1 but the dat carries no blob bytes; idx declares size 10 for
-	// id 0, so Load takes the "dat truncated" diagnostic branch.
 	dat := buildFakeDat(CompilerVersion, [][]byte{{}})
 	idx := buildFakeIdx([]int{10})
 	if err := os.WriteFile(filepath.Join(dir, "script.dat"), dat, 0644); err != nil {
@@ -51,18 +60,69 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := p.Load(dir); err != nil {
-		t.Fatalf("Load: %v", err)
+	if n, err := p.Load(dir); n != -1 || !errors.Is(err, ErrScriptPackDecode) || !errors.Is(err, ErrScriptMinLength) {
+		t.Fatalf("Load = %d, %v; want -1, ErrScriptPackDecode wrapping ErrScriptMinLength", n, err)
 	}
 
 	found := false
 	for i := range rec.records {
-		if rec.records[i].Message == "script.Load: dat truncated" {
+		if strings.HasPrefix(rec.records[i].Message, "script.Load: failed to load a script") && recordAttrs(rec.records[i])["id"] == int64(0) {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("want 'dat truncated' diagnostic on the injected logger; got %d records", len(rec.records))
+		t.Fatalf("want the failed script's diagnostic on the injected logger; got %d records", len(rec.records))
+	}
+}
+
+// A load replaces everything the Provider held: a script that is in the first
+// pack and not in the second is gone afterwards, by name, by key and by id
+// (ScriptProvider.parse builds new tables and assigns them,
+// ScriptProvider.ts:53-55,84-86 @9aadcec4). Load used to keep the name and key
+// tables of the previous load and add to them, so a ::reload after a script
+// was deleted or renamed left the old script callable.
+func TestProviderLoad_ReplacesThePreviousPack(t *testing.T) {
+	write := func(blobs ...[]byte) string {
+		dir := t.TempDir()
+		sizes := make([]int, len(blobs))
+		for i, b := range blobs {
+			sizes[i] = len(b)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "script.dat"), buildFakeDat(CompilerVersion, blobs), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "script.idx"), buildFakeIdx(sizes), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	first := write(buildTrivialScript("[proc,keep]", 0xFFFFFFFF), buildTrivialScript("[opnpc1,gone]", 0x1234), buildTrivialScript("[proc,third]", 0xFFFFFFFF))
+	second := write(buildTrivialScript("[proc,keep]", 0xFFFFFFFF))
+
+	p := NewProvider()
+	if n, err := p.Load(first); n != 3 || err != nil {
+		t.Fatalf("first load = %d, %v", n, err)
+	}
+	if n, err := p.Load(second); n != 1 || err != nil {
+		t.Fatalf("second load = %d, %v", n, err)
+	}
+	if p.GetByName("[proc,keep]") == nil {
+		t.Error("the script in both packs is gone")
+	}
+	if p.GetByName("[opnpc1,gone]") != nil || p.GetByLookupKey(0x1234) != nil || p.GetByID(1) != nil || p.GetByID(2) != nil {
+		t.Error("a script that is not in the reloaded pack can still be found")
+	}
+	if got := p.Count(); got != 1 {
+		t.Errorf("Count = %d, want 1", got)
+	}
+
+	// and a pack that fails to load leaves the provider as it was
+	bad := write(buildTrivialScript("[proc,new]", 0xFFFFFFFF), make([]byte, 10))
+	if n, err := p.Load(bad); n != -1 || err == nil {
+		t.Fatalf("load of a pack with a ten-byte script = %d, %v; want -1 and an error", n, err)
+	}
+	if p.GetByName("[proc,keep]") == nil || p.GetByName("[proc,new]") != nil || p.Count() != 1 {
+		t.Error("a failed load changed what the provider holds")
 	}
 }
 
