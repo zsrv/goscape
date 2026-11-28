@@ -49,25 +49,23 @@ func TestError_UnterminatedSwitch(t *testing.T) {
 	}
 }
 
+// TestError_InvalidEscapeInString: a backslash that begins no string escape
+// (`\\`, `\"`, `\<`) is an error of the lexer, at the backslash, and the
+// string is lexed on without it and the character after it — the jar this pin
+// runs reports "token recognition error at: '\n'" there and its parser still
+// sees a string (RUN: `mes("a\b");` on line 2 is one error, at 2:7, and
+// `mes("a\'b");` likewise; testdata/vectors244 n-str-06, n-str-00). The test
+// used to hold that the parser refused the file, and its comment listed `\'`
+// as an escape.
 func TestError_InvalidEscapeInString(t *testing.T) {
-	// `\n` is not in the allowed escape set (\\ \' \" \<).
-	p, cl := newTestParserCollecting(t, `[proc,t] "bad\n";`)
-	sf := p.ParseScriptFile()
-	if sf != nil {
-		t.Fatalf("ParseScriptFile() = %+v, want nil", sf)
-	}
-	if len(cl.Errors) == 0 {
-		t.Fatal("expected at least one error")
-	}
-	found := false
-	for _, e := range cl.Errors {
-		if strings.Contains(e.Msg, "escape") {
-			found = true
-			break
+	for _, src := range []string{`[proc,t] "bad\n";`, `[proc,t] "bad\'";`} {
+		p, cl := newTestParserCollecting(t, src)
+		if sf := p.ParseScriptFile(); sf == nil {
+			t.Fatalf("%s: ParseScriptFile() = nil, want the file", src)
 		}
-	}
-	if !found {
-		t.Errorf("expected escape error; got: %+v", cl.Errors)
+		if len(cl.Errors) != 1 || !strings.Contains(cl.Errors[0].Msg, "escape") || cl.Errors[0].Line != 1 || cl.Errors[0].Column != 14 {
+			t.Errorf("%s: errors %+v, want one escape error at 1:14", src, cl.Errors)
+		}
 	}
 }
 

@@ -390,7 +390,7 @@ func TestProbe_ColumnsCountCharacters(t *testing.T) {
 		{`mes("€");foo(1);`, foo("2:10")},
 		{`mes("😀");foo(1);`, foo("2:10")},
 		{"\tmes(\"é\");\tfoo(1);", foo("2:12")},
-		{"mes(\"é\");foo(1);", foo("2:11")},
+		{"mes(\"e\u0301\");foo(1);", foo("2:11")},
 		{`/* é😀 */ foo(1);`, foo("2:10")},
 		{"/* é\n é😀 */ foo(1);", foo("3:8")},
 		{`mes("é"); def_int $i = "x";`, []string{"2:24: ERROR: Type mismatch: 'string' was given but 'int' was expected."}},
@@ -424,7 +424,7 @@ func TestProbe_CharLiteralOutsideASCII(t *testing.T) {
 	checkProbes(t, []probeCase{
 		{"[proc,t]\ndef_char $c = 'é';\n", nil},
 		{"[proc,t]\ndef_char $c = '€';\n", nil},
-		{"[proc,t]\ndef_char $c = '￿';\n", nil},
+		{"[proc,t]\ndef_char $c = '\uffff';\n", nil},
 		{"[proc,t]\ndef_char $c = '😀';\n", thrown("😀")},
 		{"[proc,t]\ndef_char $c = '\U00010000';\n", thrown("\U00010000")},
 		{"[proc,t]\nmes('😀');\n", thrown("😀")},
@@ -433,4 +433,59 @@ func TestProbe_CharLiteralOutsideASCII(t *testing.T) {
 		{"[proc,t]\ndef_char $c = '😀';\nfoo(;\n", []string{"3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', …}"}},
 		{"[proc,t]\ndef_char $c = '😀';\n\n[proc,u]\nfoo(;\n", []string{"5:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', …}"}},
 	}, []string{"[command,mes](string $text)"}, probeSymbols())
+}
+
+// TestProbe_StringEscapes: the escapes of a string are `\\`, `\"` and `\<`.
+// Any other backslash — before `'`, a letter, a blank, a character outside
+// ASCII, the line end — is an error of the jar's lexer at the backslash,
+// which is the first error even when the string then runs into the line end;
+// the lexer drops the two characters and goes on, so a string whose line ends
+// in a backslash continues on the next line. Being an error of the lexer, it
+// does not keep the tree builder from throwing (see TestProbe_IntegerTooLong).
+// goscape accepted `\'`, reported the others from its parser — after the
+// lexer's own errors — and hung on a backslash at the line end. Vectors
+// n-str-00 … n-str-18, o-str-00 … o-str-25, o-str-two, o-str-then, o-prec-4,
+// -5.
+func TestProbe_StringEscapes(t *testing.T) {
+	bad := func(pos, text string) []string {
+		return []string{pos + ": SYNTAX_ERROR: token recognition error at: '" + text + "'"}
+	}
+	var cases []probeCase
+	for _, tc := range []struct {
+		body string
+		want []string
+	}{
+		{`mes("\\");`, nil},
+		{`mes("\"");`, nil},
+		{`mes("\<");`, nil},
+		{`mes("\<br>");`, nil},
+		{`mes("<col=\b>");`, nil}, // inside a tag nothing is an escape
+		{`mes("a\'b");`, bad("2:7", `\'`)},
+		{`mes("\b");`, bad("2:6", `\b`)},
+		{`mes("a\b\c");`, bad("2:7", `\b`)},
+		{`mes("\t");`, bad("2:6", `\t`)},
+		{`mes("\>");`, bad("2:6", `\>`)},
+		{`mes("\n");`, bad("2:6", `\n`)},
+		{`mes("\` + `u0041");`, bad("2:6", `\`+"u")},
+		{`mes("a\ b");`, bad("2:7", `\ `)},
+		{`mes("\é");`, bad("2:6", `\é`)},
+		{`mes("\😀");`, bad("2:6", `\😀`)},
+		{`mes("\\\b");`, bad("2:8", `\b`)},
+		{`mes("ab\<cd\e");`, bad("2:12", `\e`)},
+		{`mes("<tostring(5)>\b");`, bad("2:19", `\b`)},
+		{`mes("a\qb"); def_int $x = "a";`, bad("2:7", `\q`)},
+		// the string is left open after it: the escape is still the first error
+		{`mes("a\);`, bad("2:7", `\)`)},
+		{`mes("a\b<");`, bad("2:7", `\b`)},
+		{`mes("\);`, bad("2:6", `\)`)},
+		// a backslash at the line end
+		{"mes(\"a\\\nb\");", bad("2:7", `\\n`)},
+		{"mes(\"a\\\n\"););", bad("2:7", `\\n`)},
+		// a lexer error does not stop the tree builder
+		{"mes(999999999999999999999999999999);\nmes(\"a\\b\");", []string{`throw: java.lang.NumberFormatException: For input string: "999999999999999999999999999999"`}},
+		{"def_char $c = '😀';\nmes(\"a\\b\");", []string{"throw: java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀"}},
+	} {
+		cases = append(cases, probeCase{"[proc,t](int $i)\n" + tc.body + "\n", tc.want})
+	}
+	checkProbes(t, cases, []string{"[command,mes](string $text)", "[command,tostring](int $n)(string)"}, probeSymbols())
 }
