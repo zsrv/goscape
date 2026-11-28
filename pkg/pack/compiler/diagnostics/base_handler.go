@@ -70,11 +70,7 @@ func (h *BaseDiagnosticsHandler) handleShared(d *Diagnostics) {
 				fileLines[absPath] = nil // negative-cache; T3 covers display
 				continue
 			}
-			lines = strings.Split(string(b), "\n")
-			// Mirrors TS split(/\r?\n/) — also drop trailing \r from each line.
-			for i, ln := range lines {
-				lines[i] = strings.TrimSuffix(ln, "\r")
-			}
+			lines = javaLines(string(b))
 			fileLines[absPath] = lines
 		}
 		if lines == nil {
@@ -93,4 +89,36 @@ func (h *BaseDiagnosticsHandler) handleShared(d *Diagnostics) {
 		fmt.Fprintf(out, "    > %s\n", lineNoTabs)
 		fmt.Fprintf(out, "    > %s^\n", strings.Repeat(" ", caretOffset))
 	}
+}
+
+// javaLines splits text the way the jar reads a source for its excerpts —
+// java.nio.file.Files.readAllLines, i.e. BufferedReader.readLine
+// (DiagnosticsHandler.kt, handleShared): a line ends at "\n", at "\r" or at
+// "\r\n", and what follows the last line end is a line only if it is not
+// empty. This is NOT how the lexer counts lines (only "\n" ends one there):
+// after a carriage return on its own the excerpt printed under a diagnostic
+// is another line than the one the diagnostic is on, and a diagnostic on the
+// line after the file's last line end has no excerpt at all (RUN: the
+// sources r-cr-* of testdata/vectors244 and generated batches, with
+// tools/compilerdiff, which compares the excerpts).
+func javaLines(text string) []string {
+	var lines []string
+	start := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\n':
+			lines = append(lines, text[start:i])
+			start = i + 1
+		case '\r':
+			lines = append(lines, text[start:i])
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i++
+			}
+			start = i + 1
+		}
+	}
+	if start < len(text) {
+		lines = append(lines, text[start:])
+	}
+	return lines
 }

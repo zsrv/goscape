@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -201,4 +202,53 @@ func TestBaseDiagnosticsHandler_NoOsExit(t *testing.T) {
 	}
 	h.HandleParse(d) // would call os.Exit(1) if NAI-211-D-NO-PROCESS-EXIT regressed
 	// If we got here, the deviation is honored.
+}
+
+// TestBaseDiagnosticsHandler_ExcerptLinesAreJavas: the line printed under a
+// diagnostic is taken from the source split the way the jar splits it for
+// printing (Files.readAllLines: "\n", "\r" and "\r\n" each end a line, and no
+// line follows the file's last line end), not the way the lexer counts lines
+// (only "\n"). Every expected excerpt is what the pinned jar PRINTED for the
+// same source and position (RUN, the sources r-cr-* of testdata/vectors244):
+// nil is a diagnostic with no lines under it.
+func TestBaseDiagnosticsHandler_ExcerptLinesAreJavas(t *testing.T) {
+	cases := []struct {
+		src       string
+		line, col int
+		want      []string
+	}{
+		// r-cr-03: the lexer has `foo` on line 2, column 11; Java's line 2 ends at the '\r'
+		{"[proc,a]\nmes(\"x\");\rfoo(1);\nfoo(2);\n", 2, 11, []string{`    > mes("x");`, `    >           ^`}},
+		{"[proc,a]\nmes(\"x\");\rfoo(1);\nfoo(2);\n", 3, 1, []string{`    > foo(1);`, `    > ^`}},
+		// r-cr-05: three lone carriage returns before the reported column
+		{"[proc,a]\ndef_int $x = \r\r 1;\r mes(tostring($x));\rfoo(3);\n", 2, 40, []string{`    > def_int $x = `, `    >                                        ^`}},
+		// r-cr-06: a comment over a '\r' and a "\r\n"
+		{"[proc,a]\n/* a\rb\r\nc */ foo(1);\rfoo(2);\n", 3, 6, []string{`    > b`, `    >      ^`}},
+		// r-cr-02: "\r\n" is one line end to both
+		{"[proc,a]\r\nmes(\"x\");\r\nfoo(1);\r\n", 3, 1, []string{`    > foo(1);`, `    > ^`}},
+		// r-cr-10, -13: the last line has no line end
+		{"[proc,a]\nmes(\"x\");\nfoo(", 3, 5, []string{`    > foo(`, `    >     ^`}},
+		// r-cr-15, -16: a diagnostic at the end of a file that ends in a line end
+		{"[proc,a]\nmes(\"x\"\n", 3, 1, nil},
+		{"[proc,a]\nif (1 = 1) {\n\n", 4, 1, nil},
+		// r-cr-11: a tab is printed as four spaces and moves the caret by three more
+		{"[proc,a]\nmes(\"x\");\n\tif (1 = 1) {\tfoo(2); }\n", 3, 15, []string{`    >     if (1 = 1) {    foo(2); }`, `    >                     ^`}},
+	}
+	for _, tc := range cases {
+		tmp := filepath.Join(t.TempDir(), "t.rs2")
+		if err := writeFile(t, tmp, tc.src); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		d := &Diagnostics{}
+		d.Report(Diagnostic{Type: DiagnosticError, SourceLocation: lexer.NodeSourceLocation{Name: tmp, Line: tc.line, Column: tc.col}, Message: "m"})
+		(&BaseDiagnosticsHandler{Out: &buf}).HandleParse(d)
+		lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")[1:]
+		if len(lines) == 0 {
+			lines = nil
+		}
+		if !slices.Equal(lines, tc.want) {
+			t.Errorf("%q at %d:%d\n  goscape: %q\n  the jar: %q", tc.src, tc.line, tc.col, lines, tc.want)
+		}
+	}
 }
