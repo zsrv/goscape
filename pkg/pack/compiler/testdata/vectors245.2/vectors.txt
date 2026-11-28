@@ -84431,3 +84431,47 @@ return;
 ~c; [proc,c]
 === throw
 java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=c, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-hdr2-00
+[proc,a	b]
+return;
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'}
+### r-hdr2-01
+[opheld1,dragon leather]
+mes("a");
+=== reject
+1:17: SYNTAX_ERROR: extraneous input 'leather' expecting {']', '*'}
+### r-hdr2-02
+[timer, beer_glass targetscore ]
+if (1 = 2147483648) return;
+=== reject
+1:20: SYNTAX_ERROR: extraneous input 'targetscore' expecting {']', '*'}
+### r-hdr2-03
+[proc,a b *]
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'}
+### r-hdr2-04
+[label,a 5](int $x)
+=== reject
+1:10: SYNTAX_ERROR: extraneous input '5' expecting {']', '*'}
+### r-hdr2-05
+[proc,a
+ b]
+return;
+=== reject
+2:2: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'}
+### r-hdr2-06
+[proc,a null]
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'null' expecting {']', '*'}
+### r-hdr2-07
+[proc,a *]
+return;
+=== reject
+1:7: ERROR: Using a '*' is only allowed for commands.
+### r-hdr2-08
+[proc,a
+]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)

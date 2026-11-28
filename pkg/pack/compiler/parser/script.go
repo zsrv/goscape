@@ -1,8 +1,6 @@
 package parser
 
 import (
-	"strings"
-
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
@@ -33,7 +31,7 @@ func (p *Parser) parseScriptFileBody() *ast.ScriptFile {
 // parseScript parses one script. Grammar:
 //
 //	script
-//	    : LBRACK trigger=identifier COMMA name=scriptName MUL? RBRACK
+//	    : LBRACK trigger=identifier COMMA name=identifier MUL? RBRACK
 //	      ((LPAREN parameterList? RPAREN) (LPAREN typeList? RPAREN)?)?
 //	      statement*
 //	    ;
@@ -55,7 +53,14 @@ func (p *Parser) parseScript() *ast.Script {
 		p.reportError(p.ts.LT(1), "expected COMMA after script trigger but found %s", p.ts.LA(1))
 		return nil
 	}
-	name := p.parseScriptName()
+	// The name is ONE identifier: the jar's grammar is `'[' identifier ','
+	// identifier '*'? ']'` (tools/compilerdiff/atn/parser.atn, rule script).
+	// The later TypeScript compiler reads `identifier+` and joins the words
+	// with a space (a subject like `[opheld1,dragon leather]`, refused by
+	// the checker for most triggers); in the jar the second word is a syntax
+	// error — RUN, testdata/vectors245.2 r-hdr2-*: `[proc,a b]` is "extraneous
+	// input 'b' expecting {']', '*'}" at the `b`.
+	name := p.parseIdentifier()
 	if name == nil {
 		return nil
 	}
@@ -158,41 +163,6 @@ func (p *Parser) parseScript() *ast.Script {
 		Parameters:   parameters,
 		ReturnTokens: returnTokens,
 		Statements:   statements,
-	}
-}
-
-// parseScriptName parses `identifier (identifier)*`. Mirrors TS
-// AstBuilder.visitScriptName: a single identifier is returned as-is;
-// multiple identifiers concatenate text with single-space separator,
-// span the full range.
-func (p *Parser) parseScriptName() *ast.Identifier {
-	first := p.parseIdentifier()
-	if first == nil {
-		return nil
-	}
-	if !isIdentifierStart(p.ts.LA(1)) {
-		return first
-	}
-	last := first
-	var text strings.Builder
-	text.WriteString(first.Text)
-	for isIdentifierStart(p.ts.LA(1)) {
-		nxt := p.parseIdentifier()
-		if nxt == nil {
-			return nil
-		}
-		text.WriteString(" " + nxt.Text)
-		last = nxt
-	}
-	return &ast.Identifier{
-		SrcLoc: lexer.NodeSourceLocation{
-			Name:      first.SrcLoc.Name,
-			Line:      first.SrcLoc.Line,
-			Column:    first.SrcLoc.Column,
-			EndLine:   last.SrcLoc.EndLine,
-			EndColumn: last.SrcLoc.EndColumn,
-		},
-		Text: text.String(),
 	}
 }
 

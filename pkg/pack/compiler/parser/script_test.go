@@ -118,15 +118,17 @@ func TestParseScriptFile_TwoScripts(t *testing.T) {
 	}
 }
 
-func TestParseScriptFile_ScriptNameMultiIdentifier(t *testing.T) {
+// TestParseScriptFile_ScriptNameIsOneIdentifier: a script's name is one
+// identifier; a second word is a syntax error at that word, as in the jar
+// (RUN: testdata/vectors245.2 r-hdr2-00, `[proc,a\tb]` -> 1:9). The parser
+// used to join the words ("my hud"), as the later TypeScript compiler does.
+func TestParseScriptFile_ScriptNameIsOneIdentifier(t *testing.T) {
 	p, cl := newTestParserCollecting(t, `[label,my hud]`)
-	sf := p.ParseScriptFile()
-	if sf == nil {
-		t.Fatalf("ParseScriptFile() = nil; errors: %+v", cl.Errors)
+	if sf := p.ParseScriptFile(); sf != nil && len(cl.Errors) == 0 {
+		t.Fatalf("ParseScriptFile() parsed %+v without an error", sf.Scripts[0].Name)
 	}
-	s := sf.Scripts[0]
-	if s.Name.Text != "my hud" {
-		t.Errorf("Name.Text = %q, want %q", s.Name.Text, "my hud")
+	if len(cl.Errors) == 0 || cl.Errors[0].Line != 1 || cl.Errors[0].Column != 11 {
+		t.Errorf("errors = %+v, want the first at 1:11", cl.Errors)
 	}
 }
 
