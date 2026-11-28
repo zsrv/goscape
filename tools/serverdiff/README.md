@@ -215,6 +215,7 @@ that tick), and goscape with it:
 | `debugproc` | debugprocs given a stat parameter that names no stat, one that does, and none: Engine-TS files the missing stat with the string arguments, so the script's other ints move down a place (`::~stat_drain bogus 2 10` drains stat 2 by 10) |
 | `regen` | a level-1 player fights the Weaponsmaster across the npc's 101st and 201st turns, on which it regenerates: every hit's NPC_INFO carries its current hitpoints |
 | `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it. The player — and the rat, turning on a player that stands on it — steps off in a random cardinal direction drawn inside the path finder wasm, whose generator the harness keys (12 such steps with the default seed) |
+| `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc — an op with no route, which ends the player's turn in World.processClientsIn before its input tracking: the tracking window due around tick 200 opens when the clicking stops |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and

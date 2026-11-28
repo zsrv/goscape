@@ -45,7 +45,7 @@ const (
 	afkEventRate         = 500
 
 	// afkChance1 / afkChance2 are the 244 inline decimal literals from
-	// TS World.ts:638 (pin `9aadcec4`):
+	// TS World.ts:638 (pin `3c16994c`):
 	//
 	//   player.afkEventReady = Math.random() < (player.zonesAfk() ? 0.1666 : 0.0833);
 	//
@@ -1188,7 +1188,7 @@ func (p *Player) processIn(currentTick int) {
 	p.playtime++
 
 	if currentTick%afkEventRate == 0 {
-		// TS World.ts:638 (pin 9aadcec4) — players whose afk-zone tracker has
+		// TS World.ts:638 (pin 3c16994c) — players whose afk-zone tracker has
 		// saturated (zonesAfk()) roll against afkChance2 (0.1666); everyone
 		// else rolls against afkChance1 (0.0833). Both are 244 inline literals.
 		chance := afkChance1
@@ -1296,9 +1296,23 @@ func (p *Player) processIn(currentTick int) {
 	}
 	p.decodedThisTick = readAny // NAI-146 T1: TS decodeIn() return value
 
-	p.processPostDecode() // NAI-146 T3: TS World.ts:611-641
+	// TS World.ts:640-676 @3c16994c. The post-decode block has two `continue`
+	// statements — a delayed player that sent a walk or an op, and an op that
+	// came with no route (`player.pathToTarget(); continue;`) — and a
+	// `continue` skips what follows it in the player loop too: on such a tick
+	// the player's input tracking does not advance, so a tracking window that
+	// was due to open, close or be submitted does so a tick later.
+	//
+	// goscape ran the input tracking unconditionally. Found by the
+	// whole-server comparison (`regen`, seed 31337): the window was due on
+	// tick 199, the tick of an OPNPC2 sent with no route by a player already
+	// beside the npc; Engine-TS sent ENABLE_TRACKING on tick 200, goscape on
+	// 199.
+	if p.processPostDecode() {
+		return
+	}
 
-	// NAI-73: per-tick input-tracking dispatch. Mirrors TS World.ts:646
+	// NAI-73: per-tick input-tracking dispatch. Mirrors TS World.ts:676
 	// placement (last step of per-player client-input phase iteration).
 	p.processInputTracking(currentTick)
 }

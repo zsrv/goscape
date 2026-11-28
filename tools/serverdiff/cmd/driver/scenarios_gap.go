@@ -477,3 +477,30 @@ func scenarioOnTile(h *harness) {
 	}
 	h.logf("# steps off a target's tile: %d", h.steps)
 }
+
+// Input tracking on ticks whose op came with no route. The player stands
+// beside the Weaponsmaster and clicks Attack on EVERY tick from tick 170 to
+// tick 240: beside the npc the client finds no route, so each click is an
+// OPNPC2 alone, and World.processClientsIn leaves the player's iteration by
+// `continue` before it reaches the input tracking. The tracking window that
+// falls due some 200 ticks after the login (between 185 and 225) therefore
+// opens only on the first tick after the clicking stops.
+func scenarioTrackSkip(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "difftrskip", 22, 22)
+	h.cheatTick(a, "setstat defence 99")
+	h.cheatTick(a, "setstat hitpoints 99")
+	h.cheatTick(a, "tele 1,50,52,44,56")
+	h.idle(3)
+	target := a.npcOfType("weaponsmaster")
+	for h.tick < 250 {
+		if _, ok := a.npc(target.nid); !ok {
+			panic("the weaponsmaster died before the tracking window")
+		}
+		if h.tick < 170 && h.tick%12 == 0 || h.tick >= 170 && h.tick < 240 {
+			a.act(func() { a.clickNpc(2, target.nid) })
+		}
+		h.idle(1)
+	}
+	h.idle(4)
+}

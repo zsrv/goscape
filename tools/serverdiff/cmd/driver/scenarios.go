@@ -28,6 +28,7 @@ var scenarios = map[string]func(h *harness){
 	"debugproc":      scenarioDebugproc,
 	"regen":          scenarioRegen,
 	"ontile":         scenarioOnTile,
+	"trackskip":      scenarioTrackSkip,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its

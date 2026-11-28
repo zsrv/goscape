@@ -14,26 +14,32 @@ import (
 // also closes NAI-77-D-WALKTRIGGER-FALLBACK-PHASE-CHOICE by shifting
 // the fallback from after-processPathing to before-processPathing
 // (TS-faithful slot).
-func (p *Player) processPostDecode() {
+//
+// It reports whether the reference's block ended in a `continue`. There are
+// two (World.ts:644-647 and :660-663 @3c16994c), and a `continue` leaves the
+// whole iteration of the player loop: the steps AFTER this block —
+// processInputTracking (World.ts:676) and the public-chat log — do not run
+// for that player on that tick.
+func (p *Player) processPostDecode() (skippedRest bool) {
 	// TS L611: isClientConnected(player) && player.decodeIn()
 	if !p.decodedThisTick {
-		return
+		return false
 	}
 	// TS L613: userPath.length > 0 || opcalled
 	if len(p.userPath) == 0 && !p.opcalled {
-		return
+		return false
 	}
 
 	// (goscape defensive; TS skips this check) — server may be nil in
 	// fixtures that don't wire p.client.server. Bail safely.
 	if p.client == nil || p.client.server == nil {
-		return
+		return false
 	}
 
-	// TS L614-617: delayed → unsetMapFlag and skip the rest of the block.
+	// TS L614-617: delayed → unsetMapFlag and `continue`.
 	if p.delayed {
 		p.unsetMapFlag()
-		return
+		return true
 	}
 
 	// TS L619-622: faceEntity reset for non-PathingEntity targets.
@@ -73,7 +79,7 @@ func (p *Player) processPostDecode() {
 	if !followingPlayer && p.opcalled &&
 		(len(p.userPath) == 0 || !s.cfg.NodeClientRoutefinder) {
 		p.pathToTarget()
-		return
+		return true // `continue`
 	}
 
 	// TS L635-641: non-PLAYERPACKET re-path + PLAYERSETUP walktrigger.
@@ -87,4 +93,5 @@ func (p *Player) processPostDecode() {
 			p.processWalktrigger()
 		}
 	}
+	return false
 }
