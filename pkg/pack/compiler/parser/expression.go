@@ -204,6 +204,17 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 			return nil
 		}
 		endTok = rparen2
+		// The jar's tree builder takes the two lists by their index among
+		// the lists PRESENT in the parse tree (`expressionList(0)`,
+		// `expressionList(1)`), and an empty `()` has no list: after an
+		// empty first pair the second pair's list is list 0 — the call's
+		// arguments — and there is no second list. RUN (testdata/vectors244
+		// r-star2-*): `mes*()("a")` compiles to mes("a"), `add*()(1, 2)` to
+		// add(1, 2), and `queue*()(q, 1)` is the queue with no arguments for
+		// the queued script. goscape kept the lists by their parentheses.
+		if len(args) == 0 && len(args2) > 0 {
+			args, args2 = args2, args
+		}
 	}
 	startLoc := name.SrcLoc
 	return &ast.CommandCallExpression{

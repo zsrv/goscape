@@ -85860,3 +85860,303 @@ def_int $y = calc(true * (1) + (2));
 def_int $y = calc(0x1 * (1) (2) + 3);
 === reject
 2:19: ERROR: '0x1' cannot be resolved to a command.
+### r-star2-00
+[proc,a](int $x)
+mes*()($n1);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:8: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-01
+[proc,a](int $x)
+mes*($n1)($n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:6: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-02
+[proc,a](int $x)
+mes*("a")($n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-03
+[proc,a](int $x)
+mes*("a")(1);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-04
+[proc,a](int $x)
+mes*("a")();
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-05
+[proc,a](int $x)
+mes*()();
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-star2-06
+[proc,a](int $x)
+mes*(1)(2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+### r-star2-07
+[proc,a](int $x)
+def_int $y = add*($n1, 2)($n3);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:19: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-08
+[proc,a](int $x)
+queue*(q, $n1)($n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:11: ERROR: '$n1' cannot be resolved to a local variable.
+2:16: ERROR: '$n2' cannot be resolved to a local variable.
+2:1: ERROR: Type mismatch: 'error' was given but 'int,int' was expected.
+### r-star2-09
+[proc,a](int $x)
+queue*($n1, 1)($n2, $n3);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:8: ERROR: '$n1' cannot be resolved to a local variable.
+2:16: ERROR: '$n2' cannot be resolved to a local variable.
+2:21: ERROR: '$n3' cannot be resolved to a local variable.
+2:1: ERROR: Type mismatch: 'error,error' was given but 'unit' was expected.
+### r-star2-10
+[proc,a](int $x)
+queue*(q, 1)($n2, foo);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:14: ERROR: '$n2' cannot be resolved to a local variable.
+2:19: ERROR: 'foo' could not be resolved to a symbol.
+### r-star2-11
+[proc,a](int $x)
+~p*(1)(2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:3: SYNTAX_ERROR: mismatched input '*' expecting {'(', ';'}
+2:7: SYNTAX_ERROR: missing ';' at '('
+### r-star2-12
+[proc,a](int $x)
+nosuch*($n1)($n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: 'nosuch' cannot be resolved to a command.
+2:9: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-13
+[proc,a](int $x)
+mes*(calc($n1))(calc($n2));
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:11: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-14
+[proc,a](int $x)
+if (mes*()($n1) = 1) { }
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:12: ERROR: '$n1' cannot be resolved to a local variable.
+2:17: ERROR: Operator '=' cannot be applied to 'unit', 'int'.
+### r-star2-15
+[proc,a](int $x)
+mes*()(mes(1));
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:8: ERROR: Type mismatch: 'int' was given but 'string' was expected.
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-star2-16
+[proc,a](int $x)
+longqueue*(q, 1, $n1)($n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:18: ERROR: '$n1' cannot be resolved to a local variable.
+2:23: ERROR: '$n2' cannot be resolved to a local variable.
+2:1: ERROR: Type mismatch: 'error' was given but 'int,int' was expected.
+### r-star2-17
+[proc,a](int $x)
+weakqueue*(q, 1)("s", $n2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:23: ERROR: '$n2' cannot be resolved to a local variable.
+2:1: ERROR: Type mismatch: 'string,error' was given but 'int,int' was expected.
+### r-star2-18
+[proc,a](int $x)
+mes*()(@nolabel);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== throw
+java.lang.IllegalStateException: Property 'type' should be initialized before get.
+### r-star2-19
+[proc,a](int $x)
+mes*($n1)(@nolabel);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:6: ERROR: '$n1' cannot be resolved to a local variable.
+### r-star2-20
+[proc,a](int $x)
+mes*()("a");
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-21
+[proc,a](int $x)
+queue*()(q, 1);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'int,int' was expected.
+### r-star2-22
+[proc,a](int $x)
+queue*(q, 1)();
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'int,int' was expected.
+### r-star2-23
+[proc,a](int $x)
+queue*()(q, 1, 2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'queue,int,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: '<unit>' was given but 'int,int' was expected.
+### r-star2-24
+[proc,a](int $x)
+weakqueue*()();
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'queue,int' was expected.
+### r-star2-25
+[proc,a](int $x)
+def_int $y = add*()(1, 2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 4600:0 | 34:1 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-26
+[proc,a](int $x)
+def_int $y = add*(1, 2)();
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 4600:0 | 34:1 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-27
+[proc,a](int $x)
+mes*("a")(mes("b"));
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"a" | 2066:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-star2-28
+[proc,a](int $x)
+longqueue*()(q, 1, 2);
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'int,int' was expected.
+### r-star2-29
+[proc,a](int $x)
+if (add*()(1, 2) = 3) { mes("a"); }
+
+[queue,q](int $a, int $b)
+
+[proc,p](int $a)
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 4600:0 | 0:3 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
+SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
+SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
