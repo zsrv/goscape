@@ -56649,6 +56649,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:11: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:5 | 38:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -56703,6 +56704,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:11: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 3:"a" | 39:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -56725,6 +56727,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:17: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,3:2] :: 33:0 | 4505:0 | 39:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -56737,6 +56740,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:22: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,2:2] :: 0:5 | 38:0 | 3:"a" | 2063:0 | 0:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -56862,6 +56866,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:11: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 0:1 | 38:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -57041,6 +57046,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept
+1:9: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 3:"a" | 39:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -57108,6 +57114,7 @@ SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 2
 [proc,foo](int $x)(int)
 return($x);
 === accept
+2:1: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:5 | 38:0 | 0:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
@@ -57162,6 +57169,7 @@ mes("a");
 [proc,foo](int $x)(int)
 return($x);
 === accept tree
+1:11: WARNING: Value is discarded.
 SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,2:2] :: 1:258 | 38:0 | 3:"a" | 2063:0 | 21:0
 SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0

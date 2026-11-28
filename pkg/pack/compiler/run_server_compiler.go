@@ -145,6 +145,20 @@ func LoadCompilerSymbols(srcDir, dataPackDir string) (map[string]*runescript.Com
 	return bridged, nil
 }
 
+// LoadSourceSymbols is LoadCompilerSymbols for a source tree that has no
+// packed cache beside it: the symbols the pack/*.pack name tables, the
+// constants and the engine's own tables give, with nothing of what the packed
+// configs add (a variable's or a param's type, a table's columns, which
+// inventories are protected). It is what the compiler fixture's cut of the
+// reference tree is compiled with (testdata/literals*, tools/compilerdiff).
+func LoadSourceSymbols(srcDir string) (map[string]*runescript.CompilerTypeInfo, error) {
+	bridged, err := bridgedSymbolsCore(srcDir, emptyConfigLoaders())
+	if err != nil {
+		return nil, fmt.Errorf("LoadSourceSymbols: %w", err)
+	}
+	return bridged, nil
+}
+
 // bridgedSymbolsCore runs buildSymbolsCore and converts each entry into the
 // runescript.CompilerTypeInfo shape runescript.Compile consumes, applying
 // the NAI-212-D-POINTER-NAME-TRANSLATION rewrite to the "command" entry.

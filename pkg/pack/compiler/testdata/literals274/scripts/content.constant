@@ -1,0 +1,8 @@
+// the reference content's constants the fixture's sources name
+^not_talked_to_shantay = 0
+^true = 1
+^false = 0
+^attack = 1
+^ranged = 3
+^magic = 4
+^hitpoints = 6
