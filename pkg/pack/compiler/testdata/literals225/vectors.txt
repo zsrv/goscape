@@ -55797,6 +55797,99 @@ if (true = ($a > 1)) {
 }
 === throw
 Not implemented: J1
+### r-graph-if-else-return
+[proc,t](int $b)
+if ($b = 1) {
+return;
+} else {
+return;
+}
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3,6:5,8:7] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:2 | 21:0 | 6:0 | 3:"x" | 2062:0 | 21:0
+SCRIPT 1 [ai_queue1,_] key=117 params=[] locals=0/0 args=0/0 lines=[0:10] :: 0:1 | 40:0 | 21:0
+### r-graph-switch-case-empty
+[proc,t](int $b)
+switch_int ($b) {
+case 1 :
+case 2 :
+mes("y");
+}
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== reject
+10:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+5:1: HINT: [ 'active_player' ] required here.
+### r-graph-switch-default-only
+[proc,t](int $b)
+switch_int ($b) {
+case default :
+}
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== reject
+8:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+5:1: HINT: [ 'active_player' ] required here.
+### r-graph-switch-empty
+[proc,t](int $b)
+switch_int ($b) {
+}
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== reject
+7:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+4:1: HINT: [ 'active_player' ] required here.
+### r-graph-switch-if
+[proc,t](int $b)
+switch_int ($b) {
+case 1 :
+if ($b ! 1) {
+$b = 1;
+}
+}
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== reject
+11:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
+8:1: HINT: [ 'active_player' ] required here.
+### r-graph-switch-while
+[proc,t](int $b)
+switch_int ($b) {
+case default :
+while ($b ! 1) {
+$b = 1;
+}
+}
+$b = 2;
+mes("x");
+
+[ai_queue1,_]
+~t(1);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,6:5,10:8,12:9] :: 33:0 | 24:0 | 33:0 | 0:1 | 7:1 | 6:3 | 0:1 | 34:0 | 6:-7 | 6:0 | 0:2 | 34:0 | 3:"x" | 2062:0 | 21:0 SWITCH{}
+SCRIPT 1 [ai_queue1,_] key=117 params=[] locals=0/0 args=0/0 lines=[0:12] :: 0:1 | 40:0 | 21:0
+### r-graph-while-end
+[proc,t](int $b)
+while ($b ! 1) {
+$b = 1;
+}
+
+[ai_queue1,_]
+~t(1);
+mes("x");
+=== reject
+8:1: ERROR: Attempt to access uninitialized pointer [ 'active_player' ].
 ### r-idx-calc
 [proc,t]
 def_int $a(5);

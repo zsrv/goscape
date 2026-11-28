@@ -170,3 +170,30 @@ func TestGraphGenerator_PointerInversionRespectsDisable(t *testing.T) {
 		t.Fatalf("graph too small: %d", len(graph))
 	}
 }
+
+// TestGraphGenerator_NextBlockEmpty: the instruction after the last of a
+// block is the first of the next block, and where that block is empty it is
+// nothing — the reference links to a node for `undefined`
+// (GraphGenerator.ts:73-83 at runescript 0.9.4) and the flow ends there.
+// goscape indexed the empty block and panicked (found by
+// tools/compilerdiff's generator; RUN, fixture vector r-graph-switch-while).
+func TestGraphGenerator_NextBlockEmpty(t *testing.T) {
+	first := codegen.NewBlock(&codegen.Label{Name: "entry"})
+	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 1})
+	empty := codegen.NewBlock(&codegen.Label{Name: "while_end"})
+	last := codegen.NewBlock(&codegen.Label{Name: "after"})
+	last.Add(codegen.Instruction{Opcode: codegen.Return})
+
+	g := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
+	graph := g.Generate([]*codegen.Block{first, empty, last})
+	if len(graph) != 3 {
+		t.Fatalf("graph has %d nodes, want 3 (start, push, return)", len(graph))
+	}
+	push, ret := graph[1], graph[2]
+	if len(push.Next) != 1 || push.Next[0].Instruction != nil || push.Next[0] == graph[0] {
+		t.Errorf("the push leads to %v, want one node of no instruction that is not the start", push.Next)
+	}
+	if len(ret.Previous) != 0 {
+		t.Errorf("the return is reached from %v, want from nowhere", ret.Previous)
+	}
+}

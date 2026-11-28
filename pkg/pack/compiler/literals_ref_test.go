@@ -18,7 +18,7 @@ import (
 
 // The compiler fixture, testdata/literals225.
 //
-// vectors.txt holds 6762 one-file sources and what the compiler this pin
+// vectors.txt holds 6769 one-file sources and what the compiler this pin
 // bundles made of each: @lostcityrs/runescript 0.9.4, RUN through Engine-TS
 // e1dea19f's own tools/pack/Compiler.ts (runServerCompiler), under bun, on a
 // content tree made of the reference's pack/*.pack name tables, its
@@ -67,7 +67,7 @@ import (
 //	      one a command or a called proc corrupts, of scripts that call each
 //	      other; the trigger names the later compilers added and dropped;
 //	      what an array's index is read as; a condition as the operand of
-//	      a comparison
+//	      a comparison; code after a loop that ends a switch case
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // of syntax errors only to the position of the first one, the wording and
@@ -136,8 +136,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 6762 {
-		t.Fatalf("vectors.txt holds %d vectors, want 6762", len(all))
+	if len(all) != 6769 {
+		t.Fatalf("vectors.txt holds %d vectors, want 6769", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v difftest.Vector) bool { return v.TreeOnly })
 
