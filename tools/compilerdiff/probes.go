@@ -304,6 +304,24 @@ return($x);
 	add("line-ret-02", "[proc,t]()(string)\nreturn(\"a<tostring(\n    1)>\");\n")
 	add("line-hdr-00", "\n\n[proc,t]\n\n\nmes(\"a\");\n\n\n\n[proc,u]\nmes(\"b\");\n")
 
+	// a `*` after a name inside parentheses: a parenthesized condition or
+	// arithmetic is read to its end before anything inside it is decided
+	group("star-grp", "(int $i)", foo,
+		"if ((foo*bar) = 1) {\n    return;\n}", "if ((foo*(1)) = 1) {\n    return;\n}", "if ((foo*(1)(2)) = 1) {\n    return;\n}", "if (((foo*bar)) = 1) {\n    return;\n}",
+		"if ($i = (foo*bar)) {\n    return;\n}", "if ($i = 1 & (foo*bar) = 2) {\n    return;\n}", "while ((foo*bar) < 5) {\n    $i = 1;\n}", "if ((foo*bar = 1)) {\n    return;\n}",
+		"if ((foo* = 1)) {\n    return;\n}", "if ((foo*) = 1) {\n    return;\n}", "if ((foo*(1) + 2) = 1) {\n    return;\n}", "if ((null*(1)) = 1) {\n    return;\n}",
+		"$i = calc((foo*bar));", "$i = calc((foo*(1)));", "$i = calc((foo*(1)(2)));", "$i = calc((foo*) + 1);", "$i = calc(1 + (foo*bar));", "$i = calc(((foo*(1))));",
+		"$i = (foo*bar);", "$i = (foo*(1));", "$i = ((foo*bar));", "mes(tostring((foo*bar)));", "mes(tostring((foo*(1))));", "(foo*bar);", "((foo*(1)));",
+		"if (foo((bar*baz)) = 1) {\n    return;\n}", "if ((foo(bar*baz)) = 1) {\n    return;\n}", "if ((foo(bar*(1))) = 1) {\n    return;\n}", "if (($i*2) = 1) {\n    return;\n}",
+		"if ((foo*bar)) {\n    return;\n}", "if ((foo*bar) {\n    return;\n}", "if ((foo*", "if ((foo*bar", "$i = calc((foo*bar);", "$i = calc(foo*bar));",
+		"if ((1 = foo*bar)) {\n    return;\n}", "if ((foo = 1) & (bar*baz = 2)) {\n    return;\n}", "if (((foo) *bar) = 1) {\n    return;\n}", "if ((\"a<foo*bar>\") = \"x\") {\n    return;\n}")
+	// a zone's and a mapzone's subject, read with parseInt
+	for i, subject := range []string{"0_46_55", "0_46:_55", "0_46_55x", "1_46_55", "0_300_55", "0_-1_55", "x_46_55", "0_x_55", "0__55", "0_46", "0_46_55_1", "00_046_055",
+		"0_46_55_0_0", "0_46_55_8_16", "0_46_55_7_0", "0_46_55_64_0", "4_46_55_0_0", "0_46:_55_0_0", "0_46_55_x_0", "0_46_55_0_", "0_46_55_0", "-0_46_55_0_0", "0_4.6_55", "+0_46_55"} {
+		add(fmt.Sprintf("zone-m-%02d", i), "[mapzone,"+subject+"]\nmes(\"a\");\n")
+		add(fmt.Sprintf("zone-z-%02d", i), "[zone,"+subject+"]\nmes(\"a\");\n")
+	}
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

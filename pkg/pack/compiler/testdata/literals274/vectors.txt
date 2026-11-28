@@ -92017,3 +92017,254 @@ if (enum(int, int, fishing_movement_0_35_50_enum, 178) >= db_getfield(blue_dhide
 === accept tree
 SCRIPT 0 [softtimer,softtimer_1] key=-1 params=[] locals=1/1 args=1/0 lines=[0:2,2:1,4:2] :: 0:590 | 0:53328 | 3:"map_clock" | 0:2 | 7500:0 | 4004:0 | 36:0 | 21:0
 SCRIPT 1 [apnpc4,mountain_goat2] key=1120774 params=[] locals=2/0 args=0/0 lines=[0:5,12:6,16:8,18:9,25:10] :: 0:105 | 0:105 | 0:106 | 0:178 | 4400:0 | 0:1003 | 0:57360 | 0:117 | 4401:0 | 7502:0 | 32:1 | 6:4 | 0:4184 | 0:1 | 2041:0 | 6:12 | 0:-1 | 2099:1 | 0:295 | 0:65536 | 0:69 | 0:108 | 4330:0 | 7502:0 | 34:0 | 0:34 | 34:1 | 6:0 | 21:0
+### r-zone-m-00
+[mapzone,0_46_55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_46_55] key=-2143878495 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-00
+[zone,0_46_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-01
+[mapzone,0_46:_55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_46:_55] key=-2143878495 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-01
+[zone,0_46:_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-02
+[mapzone,0_46_55x]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_46_55x] key=-2143878495 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-02
+[zone,0_46_55x]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-03
+[mapzone,1_46_55]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone affect all level, just specify '0'.
+### r-zone-z-03
+[zone,1_46_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-04
+[mapzone,0_300_55]
+mes("a");
+=== reject
+1:10: ERROR: Invalid mapzone coord.
+### r-zone-z-04
+[zone,0_300_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-05
+[mapzone,0_-1_55]
+mes("a");
+=== reject
+1:12: SYNTAX_ERROR: mismatched input '-1' expecting {']', '*'} []
+### r-zone-z-05
+[zone,0_-1_55]
+mes("a");
+=== reject
+1:9: SYNTAX_ERROR: mismatched input '-1' expecting {']', '*'} []
+### r-zone-m-06
+[mapzone,x_46_55]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone affect all level, just specify '0'.
+### r-zone-z-06
+[zone,x_46_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-07
+[mapzone,0_x_55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_x_55] key=3605153 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-07
+[zone,0_x_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-08
+[mapzone,0__55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0__55] key=3605153 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-08
+[zone,0__55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-09
+[mapzone,0_46]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-09
+[zone,0_46]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-10
+[mapzone,0_46_55_1]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-10
+[zone,0_46_55_1]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-11
+[mapzone,00_046_055]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,00_046_055] key=-2143878495 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-11
+[zone,00_046_055]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-12
+[mapzone,0_46_55_0_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-12
+[zone,0_46_55_0_0]
+mes("a");
+=== accept
+SCRIPT 0 [zone,0_46_55_0_0] key=-2143878493 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-m-13
+[mapzone,0_46_55_8_16]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-13
+[zone,0_46_55_8_16]
+mes("a");
+=== accept
+SCRIPT 0 [zone,0_46_55_8_16] key=-2009644381 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-m-14
+[mapzone,0_46_55_7_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-14
+[zone,0_46_55_7_0]
+mes("a");
+=== reject
+1:7: ERROR: Local zone coord must be a multiple of 8
+### r-zone-m-15
+[mapzone,0_46_55_64_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-15
+[zone,0_46_55_64_0]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord.
+### r-zone-m-16
+[mapzone,4_46_55_0_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-16
+[zone,4_46_55_0_0]
+mes("a");
+=== reject
+1:7: ERROR: Invalid zone coord.
+### r-zone-m-17
+[mapzone,0_46:_55_0_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-17
+[zone,0_46:_55_0_0]
+mes("a");
+=== accept
+SCRIPT 0 [zone,0_46:_55_0_0] key=-2143878493 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-m-18
+[mapzone,0_46_55_x_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-18
+[zone,0_46_55_x_0]
+mes("a");
+=== reject
+1:7: ERROR: Local zone coord must be a multiple of 8
+### r-zone-m-19
+[mapzone,0_46_55_0_]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-19
+[zone,0_46_55_0_]
+mes("a");
+=== reject
+1:7: ERROR: Local zone coord must be a multiple of 8
+### r-zone-m-20
+[mapzone,0_46_55_0]
+mes("a");
+=== reject
+1:10: ERROR: Mapzone subject must be of the form: 'level_mx_mz'.
+### r-zone-z-20
+[zone,0_46_55_0]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-21
+[mapzone,-0_46_55_0_0]
+mes("a");
+=== reject
+1:10: SYNTAX_ERROR: extraneous input '-0' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-zone-z-21
+[zone,-0_46_55_0_0]
+mes("a");
+=== reject
+1:7: SYNTAX_ERROR: extraneous input '-0' expecting {'default', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER} []
+### r-zone-m-22
+[mapzone,0_4.6_55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,0_4.6_55] key=3605153 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-22
+[zone,0_4.6_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### r-zone-m-23
+[mapzone,+0_46_55]
+mes("a");
+=== accept
+SCRIPT 0 [mapzone,+0_46_55] key=-2143878495 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"a" | 2063:0 | 21:0
+### r-zone-z-23
+[zone,+0_46_55]
+mes("a");
+=== reject
+1:7: ERROR: Zone subject must be of the form: 'level_mx_mz_lx_lz'.
+### h10-02421
+[proc,wilderness_exit]
+if_openoverlay(null);
+set_player_op(null, 2, ^false);
+
+[mapzoneexit,0_46:_55]
+~wilderness_exit;
+
+=== accept
+SCRIPT 0 [proc,wilderness_exit] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,3:3] :: 0:-1 | 2037:0 | 3:"null" | 0:2 | 0:0 | 2103:0 | 21:0
+SCRIPT 1 [mapzoneexit,0_46:_55] key=-2143878494 params=[] locals=0/0 args=0/0 lines=[0:6] :: 40:0 | 21:0
