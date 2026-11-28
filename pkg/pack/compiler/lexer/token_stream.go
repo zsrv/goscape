@@ -123,3 +123,17 @@ func (s *TokenStream) prevOnChannel(start, channel int) int {
 	}
 	return -1
 }
+
+// After returns the default-channel token that follows t (the EOF token
+// when t is the last or the EOF itself). t must be a token of this stream.
+func (s *TokenStream) After(t *Token) *Token {
+	if i := s.nextOnChannel(t.Index+1, ChannelDefault); i < len(s.tokens) {
+		return &s.tokens[i]
+	}
+	return &s.tokens[len(s.tokens)-1]
+}
+
+// TokenAt returns the token with the given Index.
+func (s *TokenStream) TokenAt(i int) *Token {
+	return &s.tokens[min(max(i, 0), len(s.tokens)-1)]
+}

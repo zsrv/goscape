@@ -2,13 +2,11 @@
 package runescript
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -177,25 +175,12 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 				return nil, d, rerr
 			}
 			p := parser.NewScriptFileParser(string(content), path)
-			// A file's syntax errors are reported in source order. The
-			// reference's lexer runs on demand, a token ahead of its parser,
-			// so its errors come interleaved by position; goscape's lexer
-			// has read the whole file before the parser starts, which would
-			// put every lexer error first (`mes("<5");`: the reference
-			// reports the misplaced quote at column 8, then the line end at
-			// column 11). Over the 75 sources with syntax errors in the
-			// literal fixture the first error is at the reference's position
-			// this way; the later ones and the wording are goscape's own.
-			fd := &diagnostics.Diagnostics{}
-			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
+			// The parser hands over a file's syntax errors in the
+			// reference's order as far as the first error of its parser
+			// (parser.flushErrors): the lexer's errors up to where the
+			// parser had read, then the parser's.
+			p.AddErrorListener(diagnostics.NewParserErrorListener(path, d))
 			node := p.ParseScriptFile()
-			list := fd.List()
-			slices.SortStableFunc(list, func(a, b diagnostics.Diagnostic) int {
-				return cmp.Or(cmp.Compare(a.SourceLocation.Line, b.SourceLocation.Line), cmp.Compare(a.SourceLocation.Column, b.SourceLocation.Column))
-			})
-			for _, diag := range list {
-				d.Report(diag)
-			}
 			if node != nil {
 				files = append(files, node)
 			}

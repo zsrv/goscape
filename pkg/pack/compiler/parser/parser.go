@@ -25,6 +25,12 @@ type Parser struct {
 	sourceName string
 	listeners  []lexer.ErrorListener
 	numErrors  int
+
+	errors []syntaxError // the lexer's and the parser's, until flushErrors
+	spec   *speculation  // non-nil inside try
+
+	starCalls map[int]bool // starCallAhead's answers, by the name's token index
+	treeThrow string       // the reference's tree builder would throw this (see finish)
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
@@ -76,9 +82,9 @@ func (p *Parser) ensureStream() {
 	if p.ts != nil {
 		return
 	}
-	for _, l := range p.listeners {
-		p.lx.AddErrorListener(l)
-	}
+	// the lexer reports to the parser, which orders its errors among its
+	// own (flushErrors)
+	p.lx.AddErrorListener(p)
 	p.ts = lexer.NewTokenStream(p.lx)
 }
 
@@ -88,6 +94,7 @@ func (p *Parser) ensureStream() {
 func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 	p.ensureStream()
 	sf := p.parseScriptFileBody()
+	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -98,6 +105,7 @@ func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 func (p *Parser) ParseScript() *ast.Script {
 	p.ensureStream()
 	s := p.parseScript()
+	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -108,6 +116,7 @@ func (p *Parser) ParseScript() *ast.Script {
 func (p *Parser) ParseClientScript() *ast.ClientScriptExpression {
 	p.ensureStream()
 	c := p.parseClientScriptBody()
+	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -132,7 +141,7 @@ func (p *Parser) parseClientScriptBody() *ast.ClientScriptExpression {
 
 	var args []ast.Expression
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseExpressionList()
+		args = p.parseArgumentList()
 		if args == nil {
 			return nil
 		}
@@ -211,6 +220,7 @@ func NewSingleExpressionParserAt(input, sourceName string, lineBase, colBase int
 // syntax error and the function returns nil.
 func (p *Parser) ParseSingleExpression() ast.Expression {
 	p.ensureStream()
+	defer p.finish()
 	expr := p.parseExpression()
 	if expr == nil {
 		return nil

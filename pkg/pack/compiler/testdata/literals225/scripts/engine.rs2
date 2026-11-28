@@ -8,6 +8,10 @@
 [command,split_init](string $text, int $width, int $lines, fontmetrics $font)
 [command,struct_param]/*(struct $struct, param $param)(dynamic)*/
 [command,coordx](coord $coord)(int)
+[command,strongqueue](queue $queue, int $delay, int $arg)
+[command,.strongqueue](queue $queue, int $delay, int $arg)
+[command,strongqueue*](queue $queue, int $delay)
+[command,.strongqueue*](queue $queue, int $delay)
 [command,weakqueue](queue $queue, int $delay, int $arg)
 [command,.weakqueue](queue $queue, int $delay, int $arg)
 [command,weakqueue*](queue $queue, int $delay)

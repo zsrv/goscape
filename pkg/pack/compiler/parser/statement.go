@@ -22,8 +22,14 @@ func (p *Parser) parseStatement() ast.Statement {
 	case lexer.WHILE:
 		return stmtOrNil(p.parseWhileStatement())
 	case lexer.SWITCH_TYPE:
-		return stmtOrNil(p.parseSwitchStatement())
+		return p.parseSwitchOrExprStatement()
 	case lexer.DEF_TYPE:
+		// `def_int` is an identifier too (RuneScriptParser.g4, `identifier`):
+		// `def_int;` and `def_int(1);` are expression statements — a name,
+		// a command call. Only `def_int $…` is a declaration.
+		if la2 := p.ts.LA(2); la2 == lexer.SEMICOLON || la2 == lexer.LPAREN || la2 == lexer.MUL {
+			return p.parseAssignOrExprStatement()
+		}
 		return p.parseDeclOrArrayDecl()
 	case lexer.SEMICOLON:
 		return p.parseEmptyStatement()
@@ -111,7 +117,7 @@ func (p *Parser) parseReturnStatement() *ast.ReturnStatement {
 	p.ts.Consume() // RETURN
 	var exprs []ast.Expression
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		exprs = p.parseExpressionList()
+		exprs = p.parseArgumentList()
 		if exprs == nil {
 			return nil
 		}
@@ -211,13 +217,18 @@ func (p *Parser) parseWhileStatement() *ast.WhileStatement {
 	}
 }
 
-// parseExpressionList parses `expression (COMMA expression)*`. Returns
-// non-nil possibly-empty slice. Returns empty slice if LA(1) is RPAREN.
+// parseArgumentList parses the `expressionList?` of an argument list, up to
+// its RPAREN (not consumed): none, or `expression (COMMA expression)*`.
+func (p *Parser) parseArgumentList() []ast.Expression {
+	if p.ts.LA(1) == lexer.RPAREN {
+		return []ast.Expression{}
+	}
+	return p.parseExpressionList()
+}
+
+// parseExpressionList parses `expression (COMMA expression)*`.
 func (p *Parser) parseExpressionList() []ast.Expression {
 	out := []ast.Expression{}
-	if p.ts.LA(1) == lexer.RPAREN {
-		return out
-	}
 	first := p.parseExpression()
 	if first == nil {
 		return nil
@@ -236,23 +247,60 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 
 // parseSwitchStatement parses `SWITCH_TYPE parenthesis LBRACE switchCase* RBRACE`.
 // Mirrors TS AstBuilder.visitSwitchStatement.
-func (p *Parser) parseSwitchStatement() *ast.SwitchStatement {
-	startTok := p.ts.LT(1)
-	typeToken := p.consume() // SWITCH_TYPE
-	if _, ok := p.consumeIf(lexer.LPAREN); !ok {
-		p.reportError(p.ts.LT(1), "expected LPAREN after switch type but found %s", p.ts.LA(1))
+// parseSwitchOrExprStatement decides what a statement starting with
+// `switch_…` is. The token is an identifier as well (RuneScriptParser.g4,
+// `identifier`), so besides `SWITCH_TYPE parenthesis LBRACE …` the statement
+// can be an expression statement: `switch_int;`, `switch_int(1);`. The
+// reference's parser reads ahead until only one fits, and so does this: the
+// reading that gets further is taken — `switch_obj (coins) ;` is a call,
+// `switch_component ()last_com {` a call with its `;` missing at `last_com`.
+// Where both end at one token, no alternative is viable there.
+func (p *Parser) parseSwitchOrExprStatement() ast.Statement {
+	asSwitch, switchAt := p.try(func() bool {
+		_, _, ok := p.parseSwitchHead()
+		return ok
+	})
+	if asSwitch {
+		return stmtOrNil(p.parseSwitchStatement())
+	}
+	asExpr, exprAt := p.try(func() bool { return p.parseAssignOrExprStatement() != nil })
+	switch {
+	case asExpr || exprAt > switchAt:
+		return p.parseAssignOrExprStatement()
+	case exprAt == switchAt:
+		tok := p.ts.TokenAt(switchAt)
+		p.reportNoViable(tok, "expected a switch or an expression statement but found %s", tok.Type)
 		return nil
 	}
-	cond := p.parseExpression()
+	return stmtOrNil(p.parseSwitchStatement())
+}
+
+// parseSwitchHead parses `SWITCH_TYPE LPAREN expression RPAREN LBRACE`.
+func (p *Parser) parseSwitchHead() (typeToken lexer.Token, cond ast.Expression, ok bool) {
+	typeToken = p.consume() // SWITCH_TYPE
+	if _, ok := p.consumeIf(lexer.LPAREN); !ok {
+		p.reportError(p.ts.LT(1), "expected LPAREN after switch type but found %s", p.ts.LA(1))
+		return typeToken, nil, false
+	}
+	cond = p.parseExpression()
 	if cond == nil {
-		return nil
+		return typeToken, nil, false
 	}
 	if _, ok := p.consumeIf(lexer.RPAREN); !ok {
 		p.reportError(p.ts.LT(1), "expected RPAREN after switch condition but found %s", p.ts.LA(1))
-		return nil
+		return typeToken, nil, false
 	}
 	if _, ok := p.consumeIf(lexer.LBRACE); !ok {
 		p.reportError(p.ts.LT(1), "expected LBRACE to open switch body but found %s", p.ts.LA(1))
+		return typeToken, nil, false
+	}
+	return typeToken, cond, true
+}
+
+func (p *Parser) parseSwitchStatement() *ast.SwitchStatement {
+	startTok := p.ts.LT(1)
+	typeToken, cond, ok := p.parseSwitchHead()
+	if !ok {
 		return nil
 	}
 	cases := []*ast.SwitchCase{}
@@ -283,7 +331,11 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // CASE
 	var keys []ast.Expression
-	if _, ok := p.consumeIf(lexer.DEFAULT); ok {
+	// `CASE (DEFAULT | expressionList) COLON`: `default` is an identifier
+	// as well, so it is the default case only where the COLON follows;
+	// `case default(1) :` and `case default, 1 :` are keys.
+	if p.ts.LA(1) == lexer.DEFAULT && p.ts.LA(2) == lexer.COLON {
+		p.ts.Consume()
 		keys = []ast.Expression{}
 	} else {
 		keys = p.parseExpressionList()
@@ -346,14 +398,18 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 func (p *Parser) parseDeclOrArrayDecl() ast.Statement {
 	startTok := p.ts.LT(1)
 	typeToken := p.consume() // DEF_TYPE
+	// The reference's parser is still choosing between a declaration, an
+	// array declaration and an expression statement here: a token none of
+	// them can go on with is "no viable alternative".
 	if _, ok := p.consumeIf(lexer.DOLLAR); !ok {
-		p.reportError(p.ts.LT(1), "expected DOLLAR after type %q but found %s", typeToken.Text, p.ts.LA(1))
+		p.reportNoViable(p.ts.LT(1), "expected DOLLAR after type %q but found %s", typeToken.Text, p.ts.LA(1))
+		return nil
+	}
+	if !isAdvancedIdentifierStart(p.ts.LA(1)) {
+		p.reportNoViable(p.ts.LT(1), "expected (advanced) identifier but found %s", p.ts.LA(1))
 		return nil
 	}
 	name := p.parseAdvancedIdentifier()
-	if name == nil {
-		return nil
-	}
 	switch p.ts.LA(1) {
 	case lexer.LPAREN:
 		p.ts.Consume() // LPAREN
@@ -402,28 +458,49 @@ func (p *Parser) parseDeclOrArrayDecl() ast.Statement {
 			Initializer: nil,
 		}
 	}
-	p.reportError(p.ts.LT(1), "expected LPAREN/EQ/SEMICOLON after declaration name but found %s", p.ts.LA(1))
+	p.reportNoViable(p.ts.LT(1), "expected LPAREN/EQ/SEMICOLON after declaration name but found %s", p.ts.LA(1))
 	return nil
 }
 
-// parseAssignOrExprStatement disambiguates between:
+// parseAssignOrExprStatement parses an assignment or an expression
+// statement.
 //
-//	assignmentStatement : assignableVariableList EQ expressionList SEMICOLON
-//	expressionStatement : expression SEMICOLON
-//
-// Both can start with a $local, %game, or .%game variable. The parser
-// marks the current position, attempts to parse an assignable-variable
-// list with errors suppressed, and if LA(1) lands on EQ it's an
-// assignment — otherwise it rewinds and parses as an expression statement.
+// A statement that starts with a variable (`$x`, `$x(…)`, `%x`, `.%x`) is an
+// assignment as soon as a COMMA or an EQ follows the variable — nothing else
+// can go on that way — and from there it is held to
+// `assignableVariable (COMMA assignableVariable)* EQ expressionList SEMICOLON`:
+// `$a, $b $ $c = 1;` has its `=` missing at the third `$`, `$a, b = 1;` wants
+// a variable at `b`. (goscape tried the whole variable list first and, when
+// no `=` came after it, went back to an expression statement, whose error is
+// at the first comma.) A variable followed by something else is an expression
+// statement if a SEMICOLON follows, and no viable alternative if not.
 func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 	startTok := p.ts.LT(1)
-
 	la := p.ts.LA(1)
 	if la == lexer.DOLLAR || la == lexer.MOD || la == lexer.DOTMOD {
-		mark := p.ts.Mark()
-		vars := p.tryParseAssignableVariableList()
-		if vars != nil && p.ts.LA(1) == lexer.EQ {
-			p.ts.Consume() // EQ
+		first := p.tryParseAssignableVariable()
+		if first == nil {
+			return nil
+		}
+		switch p.ts.LA(1) {
+		case lexer.COMMA, lexer.EQ:
+			vars := []ast.VariableExpressionNode{first}
+			for p.ts.LA(1) == lexer.COMMA {
+				p.ts.Consume()
+				if la := p.ts.LA(1); la != lexer.DOLLAR && la != lexer.MOD && la != lexer.DOTMOD {
+					p.reportError(p.ts.LT(1), "expected a variable after COMMA in assignment but found %s", la)
+					return nil
+				}
+				nxt := p.tryParseAssignableVariable()
+				if nxt == nil {
+					return nil
+				}
+				vars = append(vars, nxt)
+			}
+			if _, ok := p.consumeIf(lexer.EQ); !ok {
+				p.reportError(p.ts.LT(1), "expected EQ after the variables of an assignment but found %s", p.ts.LA(1))
+				return nil
+			}
 			exprs := p.parseExpressionList()
 			if exprs == nil {
 				return nil
@@ -438,11 +515,16 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 				Vars:        vars,
 				Expressions: exprs,
 			}
+		case lexer.SEMICOLON:
+			semiTok := p.consume()
+			return &ast.ExpressionStatement{
+				SrcLoc:     spanOf(startTok, &semiTok),
+				Expression: first.(ast.Expression),
+			}
 		}
-		// Not an assignment — rewind and fall through.
-		p.ts.Rewind(mark)
+		p.reportNoViable(p.ts.LT(1), "expected SEMICOLON after expression but found %s", p.ts.LA(1))
+		return nil
 	}
-
 	expr := p.parseExpression()
 	if expr == nil {
 		return nil
@@ -456,31 +538,6 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 		SrcLoc:     spanOf(startTok, &semiTok),
 		Expression: expr,
 	}
-}
-
-// tryParseAssignableVariableList attempts to parse
-// `assignableVariable (COMMA assignableVariable)*` without reporting
-// any errors. Returns nil if the prefix doesn't match an assignable
-// variable shape.
-func (p *Parser) tryParseAssignableVariableList() []ast.VariableExpressionNode {
-	out := []ast.VariableExpressionNode{}
-	suppressed := p.suppressErrorsBegin()
-	defer p.suppressErrorsEnd(suppressed)
-
-	first := p.tryParseAssignableVariable()
-	if first == nil {
-		return nil
-	}
-	out = append(out, first)
-	for p.ts.LA(1) == lexer.COMMA {
-		p.ts.Consume()
-		nxt := p.tryParseAssignableVariable()
-		if nxt == nil {
-			return nil
-		}
-		out = append(out, nxt)
-	}
-	return out
 }
 
 // tryParseAssignableVariable parses one of:
@@ -498,24 +555,4 @@ func (p *Parser) tryParseAssignableVariable() ast.VariableExpressionNode {
 		return varOrNil(p.parseGameVariable())
 	}
 	return nil
-}
-
-// suppressedState saves listener+numErrors for backtracking.
-type suppressedState struct {
-	listeners []lexer.ErrorListener
-	numErrors int
-}
-
-// suppressErrorsBegin replaces listeners with nil and snapshots
-// numErrors so backtracking attempts can be silently undone.
-func (p *Parser) suppressErrorsBegin() suppressedState {
-	prev := suppressedState{listeners: p.listeners, numErrors: p.numErrors}
-	p.listeners = nil
-	return prev
-}
-
-// suppressErrorsEnd restores the previous listener + numErrors state.
-func (p *Parser) suppressErrorsEnd(prev suppressedState) {
-	p.listeners = prev.listeners
-	p.numErrors = prev.numErrors
 }

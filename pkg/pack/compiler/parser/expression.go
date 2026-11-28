@@ -16,8 +16,24 @@ import (
 // precedence-climber land in T9; T8 covers literals, variables, and
 // bare-identifier subset plus joined-string-collapse.
 func (p *Parser) parseExpression() ast.Expression {
+	// A call's name is an `identifier`, and so are the tokens of several
+	// literals and keywords (RuneScriptParser.g4: IDENTIFIER, HEX_LITERAL,
+	// BOOLEAN_LITERAL, NULL_LITERAL, COORD_LITERAL, MAPZONE_LITERAL,
+	// TYPE_ARRAY, SWITCH_TYPE, DEF_TYPE, DEFAULT): with a `(` after it,
+	// `true(1)`, `null(1)`, `0x1F(1)`, `0_1_2_3_4(1)`, `def_int(1)` are
+	// command calls — "'true' cannot be resolved to a command." — not a
+	// literal with something stray behind it.
+	if isIdentifierStart(p.ts.LA(1)) {
+		if p.ts.LA(2) == lexer.LPAREN {
+			return exprOrNil(p.parseCommandCallTail(p.parseIdentifier() /*star=*/, false))
+		}
+		if p.ts.LA(2) == lexer.MUL && p.ts.LA(3) == lexer.LPAREN && p.starCallAhead() {
+			name := p.parseIdentifier()
+			p.ts.Consume() // MUL
+			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
+		}
+	}
 	switch p.ts.LA(1) {
-	// Literals
 	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
 	case lexer.COORD_LITERAL:
@@ -30,76 +46,106 @@ func (p *Parser) parseExpression() ast.Expression {
 		return exprOrNil(p.parseNullLiteral())
 	case lexer.QUOTE_OPEN:
 		return p.parseStringLiteralOrJoined()
-
-	// Variables
 	case lexer.DOLLAR:
 		return exprOrNil(p.parseLocalVariableOrArray())
 	case lexer.MOD, lexer.DOTMOD:
 		return exprOrNil(p.parseGameVariable())
 	case lexer.CARET:
 		return exprOrNil(p.parseConstantVariable())
-
-	// Call shapes
 	case lexer.TILDE:
 		return exprOrNil(p.parseProcCall())
 	case lexer.AT:
 		return exprOrNil(p.parseJumpCall())
-
-	// Parenthesized expression or calc
 	case lexer.LPAREN:
 		return exprOrNil(p.parseParenthesizedExpression())
 	case lexer.CALC:
 		return exprOrNil(p.parseCalcExpression())
 	}
-
-	// Bare identifier — covers all identifier-start tokens per grammar
-	// `identifier` rule. May be followed by LPAREN for a command call.
 	if isIdentifierStart(p.ts.LA(1)) {
-		name := p.parseIdentifier()
-		if name == nil {
-			return nil
-		}
-		if p.ts.LA(1) == lexer.LPAREN {
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
-		}
-		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN && p.starCallAhead() {
-			p.ts.Consume() // MUL
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
-		}
-		return name
+		return exprOrNil(p.parseIdentifier())
 	}
-
+	// No alternative of `expression` starts with this token. The reference
+	// finds that before it predicts an alternative — the generated parser
+	// calls its error strategy's sync at the head of the rule — and that
+	// looks one token further ("mismatched input", "extraneous input").
 	p.reportError(p.ts.LT(1), "expected expression but found %s", p.ts.LA(1))
 	return nil
 }
 
-// starCallAhead reports whether the `*(` at LA(1), LA(2) begins the two
-// argument lists of a star command:
+// arithmeticFollow are the tokens that can follow an `arithmetic`
+// (RuneScriptParser.g4: the closing parenthesis of a calc or of a
+// parenthesised arithmetic, and the arithmetic operators).
+var arithmeticFollow = map[lexer.TokenType]bool{
+	lexer.RPAREN: true, lexer.MUL: true, lexer.DIV: true, lexer.MOD: true,
+	lexer.PLUS: true, lexer.MINUS: true, lexer.AND: true, lexer.OR: true,
+}
+
+// starCallAhead decides, at a name followed by `*(`, whether that is a star
+// command call — `name*(…)(…)` — or the name alone with a `*` after it, as
+// the reference's parser decides it.
 //
-//	identifier MUL LPAREN expressionList? RPAREN LPAREN expressionList? RPAREN
+// ANTLR predicts the alternative of `expression` by reading ahead with the
+// two readings side by side: the call, `identifier MUL LPAREN
+// expressionList? RPAREN LPAREN …`, and the bare identifier, after which —
+// the prediction not knowing where the expression stands — comes whatever
+// can follow an expression anywhere in the grammar: here the `*` of an
+// arithmetic, `MUL arithmetic`. The reading that survives the other is
+// taken. So:
 //
-// The reference's parser (ANTLR) takes that alternative only when the first
-// list is followed by the `(` of the second; otherwise the name is an
-// identifier and the `*` is what comes after it — an operator inside calc,
-// an error elsewhere. RUN against the bundled compiler: `def_int $x =
-// foo*(1);` is "mismatched input '*' expecting ';'" at the `*`, and
-// `calc(foo*(1))` is the type checker's "Operator '*' cannot be applied to
-// 'proc', 'int'."; goscape committed to the star command at `*(` and
-// reported the missing second list, at the token after the first.
+//   - `foo*(1)(2)`: the second `(` ends the arithmetic reading. A call.
+//   - `foo*(1, 2)…`: the comma ends the arithmetic reading. A call — whose
+//     second list is then missing wherever it is (`calc(foo*(1, 2))`: at
+//     the last `)`).
+//   - `foo*(1) + 2`: the `+` ends the call reading. The name.
+//   - `foo*(1);`, `foo*(return)()`, `foo*(a ^b)()`: both readings end at one
+//     token. ANTLR then takes an alternative that had completed the rule
+//     before the dead end — the name — and the statement fails at the `*`.
+//
+// The answer is kept per token: the readings nest (`a*(b*(c*(…`), and each
+// level would otherwise be read twice by the one above.
 func (p *Parser) starCallAhead() bool {
-	depth := 0
-	for k := 2; ; k++ {
-		switch p.ts.LA(k) {
-		case lexer.LPAREN:
-			depth++
-		case lexer.RPAREN:
-			if depth--; depth == 0 {
-				return p.ts.LA(k+1) == lexer.LPAREN
-			}
-		case lexer.EOF:
+	at := p.ts.LT(1).Index
+	if known, ok := p.starCalls[at]; ok {
+		return known
+	}
+	callOK, callAt := p.try(func() bool {
+		p.ts.Consume() // the name
+		p.ts.Consume() // MUL
+		p.ts.Consume() // LPAREN
+		if p.parseArgumentList() == nil {
 			return false
 		}
+		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
+			p.reportError(p.ts.LT(1), "expected RPAREN")
+			return false
+		}
+		if p.ts.LA(1) != lexer.LPAREN {
+			p.reportError(p.ts.LT(1), "expected LPAREN")
+			return false
+		}
+		return true
+	})
+	star := callOK
+	if !callOK {
+		arithOK, arithAt := p.try(func() bool {
+			p.ts.Consume() // the name
+			p.ts.Consume() // MUL
+			if p.parseArithmeticAtom() == nil {
+				return false
+			}
+			if !arithmeticFollow[p.ts.LA(1)] {
+				p.reportError(p.ts.LT(1), "expected an arithmetic operator or RPAREN")
+				return false
+			}
+			return true
+		})
+		star = !arithOK && callAt > arithAt
 	}
+	if p.starCalls == nil {
+		p.starCalls = map[int]bool{}
+	}
+	p.starCalls[at] = star
+	return star
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or
@@ -110,7 +156,7 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 		p.reportError(p.ts.LT(1), "expected LPAREN after command name but found %s", p.ts.LA(1))
 		return nil
 	}
-	args := p.parseExpressionList()
+	args := p.parseArgumentList()
 	if args == nil {
 		return nil
 	}
@@ -126,7 +172,7 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 			p.reportError(p.ts.LT(1), "expected LPAREN after `*` for star command but found %s", p.ts.LA(1))
 			return nil
 		}
-		args2 = p.parseExpressionList()
+		args2 = p.parseArgumentList()
 		if args2 == nil {
 			return nil
 		}
@@ -160,7 +206,7 @@ func (p *Parser) parseProcCall() *ast.ProcCallExpression {
 	var args []ast.Expression
 	endLoc := name.SrcLoc
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseExpressionList()
+		args = p.parseArgumentList()
 		if args == nil {
 			return nil
 		}
@@ -194,7 +240,7 @@ func (p *Parser) parseJumpCall() *ast.JumpCallExpression {
 	var args []ast.Expression
 	endLoc := name.SrcLoc
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseExpressionList()
+		args = p.parseArgumentList()
 		if args == nil {
 			return nil
 		}
@@ -413,10 +459,15 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 	// throw Error(`invalid character literal: text=${text},
 	// cleaned=${cleaned}`)`. The length is in UTF-16 units, so the one
 	// character the lexer lets through that fails here is one outside the
-	// BMP (RUN: `def_char $c = '😀';` ends the compile in that throw). The
-	// panic reaches the caller as an *InternalError.
-	if utf16.RuneLen(runes[0]) != 1 {
-		panic(fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned))
+	// BMP (RUN: `def_char $c = '😀';` ends the compile in that throw).
+	//
+	// The throw is the tree builder's, and the tree is only built from a
+	// file the parser found no syntax error in (ScriptParser.ts: `if
+	// (parser.numberOfSyntaxErrors > 0) return null`): with `mes(;` further
+	// down the same file the compile is rejected for that instead (RUN). So
+	// the throw is kept until the file is parsed (Parser.finish).
+	if utf16.RuneLen(runes[0]) != 1 && p.spec == nil && p.treeThrow == "" {
+		p.treeThrow = fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned)
 	}
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }
@@ -560,10 +611,12 @@ func (e errUnsupportedEscape) Error() string {
 func (p *Parser) parseLocalVariableOrArray() *ast.LocalVariableExpression {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // DOLLAR
-	name := p.parseAdvancedIdentifier()
-	if name == nil {
+	// the reference's parser is choosing between `$x` and `$x(…)` here
+	if !isAdvancedIdentifierStart(p.ts.LA(1)) {
+		p.reportNoViable(p.ts.LT(1), "expected (advanced) identifier but found %s", p.ts.LA(1))
 		return nil
 	}
+	name := p.parseAdvancedIdentifier()
 	if p.ts.LA(1) != lexer.LPAREN {
 		return &ast.LocalVariableExpression{
 			SrcLoc: lexer.NodeSourceLocation{

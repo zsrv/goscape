@@ -1,20 +1,150 @@
 package parser
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
 
-// reportError fires SyntaxError on every registered listener with the
-// supplied token's source location and a formatted message, then bumps
-// numErrors.
+// A syntaxError is one error of the lexer or the parser, held until the
+// parse is over (see flushErrors).
+type syntaxError struct {
+	line, column int
+	msg          string
+	parser       bool
+	// seenLine, seenColumn: for a parser error, where the lexer had got to
+	// when the reference's parser reports it — the start of the token the
+	// parser had looked at last.
+	seenLine, seenColumn int
+}
+
+// speculation is a parse that is tried and taken back: its errors are not
+// reported, only where the first one was.
+type speculation struct {
+	fail int // token index of the first error; -1: none
+}
+
+// SyntaxError collects the lexer's errors (the Parser is the lexer's
+// listener).
+func (p *Parser) SyntaxError(_ string, line, column int, msg string) {
+	p.errors = append(p.errors, syntaxError{line: line, column: column, msg: msg})
+}
+
+// reportError records a syntax error at tok and bumps numErrors.
+//
+// It is an error of the kind the reference's parser reports after looking
+// one token further — ANTLR's default error strategy, before it words a
+// mismatch, checks whether dropping the token would help (singleTokenDeletion
+// reads LA(2)) — so an error of the lexer in or before the token after tok
+// comes out first: `mes(mesKardia doesn't seem …` is "token recognition
+// error at: ”t '" (column 20) before the parser's complaint about `doesn`
+// (column 15). See reportNoViable for the other kind.
 func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	for _, l := range p.listeners {
-		l.SyntaxError(p.sourceName, tok.Source.Line, tok.Source.Column, msg)
-	}
+	p.report(tok, p.ts.After(tok), format, args...)
+}
+
+// reportNoViable records a syntax error at tok of the kind the reference's
+// parser reports without looking further: a token that could start an
+// alternative was followed by one at which every alternative of the decision
+// had failed (NoViableAltException: `$a 5;`, `$a, $= 1;`, `def_int 5;`),
+// tok being that last token. A token that can start no alternative at all is
+// caught before the prediction, and is of the other kind.
+func (p *Parser) reportNoViable(tok *lexer.Token, format string, args ...any) {
+	p.report(tok, tok, format, args...)
+}
+
+func (p *Parser) report(tok, seen *lexer.Token, format string, args ...any) {
 	p.numErrors++
+	if p.spec != nil {
+		if p.spec.fail < 0 {
+			p.spec.fail = tok.Index
+		}
+		return
+	}
+	p.errors = append(p.errors, syntaxError{
+		line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...), parser: true,
+		seenLine: seen.Source.Line, seenColumn: seen.Source.Column,
+	})
+}
+
+// try runs a parse that is taken back: the stream is where it was, nothing
+// is reported and numErrors is unchanged. It returns whether the parse went
+// through and, if not, the index of the token its first error is at;
+// otherwise the index of the token it stopped before.
+func (p *Parser) try(parse func() bool) (ok bool, at int) {
+	mark, errs, outer := p.ts.Mark(), p.numErrors, p.spec
+	p.spec = &speculation{fail: -1}
+	ok = parse()
+	if p.spec.fail >= 0 {
+		ok, at = false, p.spec.fail
+	} else {
+		at = p.ts.LT(1).Index
+	}
+	p.spec, p.numErrors = outer, errs
+	p.ts.Rewind(mark)
+	return ok, at
+}
+
+// finish ends a parse: the errors go to the listeners (flushErrors), and a
+// throw of the reference's tree builder that the parse came across is thrown
+// now, if the tree would have been built — the parser found no syntax error
+// (the lexer's do not count: ScriptParser.ts checks parser
+// .numberOfSyntaxErrors). The panic reaches the compiler's caller as an
+// *InternalError.
+func (p *Parser) finish() {
+	p.flushErrors()
+	if throw := p.treeThrow; throw != "" {
+		p.treeThrow = ""
+		if p.numErrors == 0 {
+			panic(throw)
+		}
+	}
+}
+
+// flushErrors hands the collected errors to the listeners, in the order the
+// reference reports them as far as the first error of the parser: its lexer
+// runs on demand, so the lexer's errors up to where the parser had looked
+// come first, then the parser's. What follows is in source order — the
+// reference's parser goes on in its own way after an error, and nothing is
+// held to it.
+func (p *Parser) flushErrors() {
+	errs := p.errors
+	p.errors = nil
+	// "up to": an error of the lexer at the very place of the token looked
+	// at last is the lexer's complaint about that token (goscape's lexer
+	// hands on a token for a char literal or string it could not finish;
+	// the reference's skips the text), and came before the token did.
+	before := func(e syntaxError, line, column int) bool {
+		return e.line < line || e.line == line && e.column <= column
+	}
+	first := slices.IndexFunc(errs, func(e syntaxError) bool { return e.parser })
+	var out []syntaxError
+	if first >= 0 {
+		pe := errs[first]
+		var rest []syntaxError
+		for i, e := range errs {
+			switch {
+			case i == first:
+			case !e.parser && before(e, pe.seenLine, pe.seenColumn):
+				out = append(out, e)
+			default:
+				rest = append(rest, e)
+			}
+		}
+		slices.SortStableFunc(rest, func(a, b syntaxError) int {
+			return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
+		})
+		out = append(append(out, pe), rest...)
+	} else {
+		out = errs
+	}
+	for _, e := range out {
+		for _, l := range p.listeners {
+			l.SyntaxError(p.sourceName, e.line, e.column, e.msg)
+		}
+	}
 }
 
 // expect consumes the current default-channel token if its type matches
