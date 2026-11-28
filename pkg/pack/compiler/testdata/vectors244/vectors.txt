@@ -86160,3 +86160,99 @@ if (add*()(1, 2) = 3) { mes("a"); }
 SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 4600:0 | 0:3 | 8:1 | 6:3 | 3:"a" | 2066:0 | 6:0 | 21:0
 SCRIPT 1 [queue,q] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
 SCRIPT 2 [proc,p] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-asg-00
+[proc,a](int $x)
+%mcannon, x = 1;
+=== reject
+2:11: SYNTAX_ERROR: mismatched input 'x' expecting {'.%', '%', '$'}
+### r-asg-01
+[proc,a](int $x)
+$x, $y;
+=== reject
+2:7: SYNTAX_ERROR: mismatched input ';' expecting {',', '='}
+### r-asg-02
+[proc,a](int $x)
+$x, $ 5(1) = 2;
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ 5'
+2:8: SYNTAX_ERROR: missing ';' at '('
+2:12: SYNTAX_ERROR: mismatched input '=' expecting ';'
+### r-asg-03
+[proc,a](int $x)
+$x, $y) = 1, 2;
+=== reject
+2:7: SYNTAX_ERROR: extraneous input ')' expecting '='
+### r-asg-04
+[proc,a](int $x)
+$x, $x = 1, 2;
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 34:0 | 34:0 | 21:0
+### r-asg-05
+[proc,a](int $x)
+$x, .%mcannon = 1, 2;
+=== accept tree
+SCRIPT 0 [proc,a] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 0:2 | 2:65536 | 34:0 | 21:0
+### r-asg-06
+[proc,a](int $x)
+$x, = 1;
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '=' expecting {'.%', '%', '$'}
+### r-asg-07
+[proc,a](int $x)
+$x, "a" = 1;
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '"' expecting {'.%', '%', '$'}
+2:9: SYNTAX_ERROR: mismatched input '=' expecting {';', ','}
+### r-asg-08
+[proc,a](int $x)
+$x = ;
+=== reject
+2:6: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-asg-09
+[proc,a](int $x)
+$x(1), $x = 1, 2;
+=== reject
+2:1: ERROR: Access of indexed value of non-array type variable '$x'.
+2:1: ERROR: Arrays are not allowed in multi-assignment statements.
+### r-asg-10
+[proc,a](int $x)
+%mcannon, %mcannon, $x 5 = 1;
+=== reject
+2:24: SYNTAX_ERROR: extraneous input '5' expecting '='
+### r-asg-11
+[proc,a](int $x)
+$x, $x
+=== reject
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {',', '='}
+### r-asg-12
+[proc,a](int $x)
+$x; , $x = 1;
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ',' expecting {<EOF>, '['}
+### r-asg-13
+[proc,a](int $x)
+$x, ~p = 1;
+=== reject
+2:5: SYNTAX_ERROR: mismatched input '~' expecting {'.%', '%', '$'}
+2:8: SYNTAX_ERROR: mismatched input '=' expecting {'(', ';', ','}
+### r-asg-14
+[proc,a](int $x)
+$x, $x = 1, 2
+=== reject
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-asg-15
+[proc,a](int $x)
+$x , calc(1) = 5;
+=== reject
+2:6: SYNTAX_ERROR: mismatched input 'calc' expecting {'.%', '%', '$'}
+2:14: SYNTAX_ERROR: mismatched input '=' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-asg-16
+[proc,a](int $x)
+$x(1) , $x(2) = 5 6;
+=== reject
+2:19: SYNTAX_ERROR: extraneous input '6' expecting ';'
+### r-asg-17
+[proc,a](int $x)
+$x = 1, ;
+=== reject
+2:9: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}

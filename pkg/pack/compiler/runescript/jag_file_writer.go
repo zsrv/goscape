@@ -59,6 +59,16 @@ func (w *JagFileScriptWriter) OutputScript(script *codegen.RuneScript, data []by
 
 // Close emits script.dat + script.idx. Mirrors TS L40-72.
 func (w *JagFileScriptWriter) Close() error {
+	// DEVIATION (goscape-only safety): with no script to write, the jar's
+	// close() dies before it creates a file — it sizes the index by
+	// `buffers.lastKey()`, and a TreeMap without a key throws
+	// (JagFileScriptWriter.kt:44). RUN with tools/compilerdiff: a source
+	// directory without a single script (every file empty, or comments only)
+	// ends the jar in java.util.NoSuchElementException, exit 1, nothing
+	// written. goscape writes the header-only script.dat / script.idx
+	// instead and succeeds: the server compiles in process, and a tree
+	// without scripts (a missing scripts directory, NAI-212) must not keep it
+	// from starting.
 	datPath := filepath.Join(w.output, "script.dat")
 	idxPath := filepath.Join(w.output, "script.idx")
 
