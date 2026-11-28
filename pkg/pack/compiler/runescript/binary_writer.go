@@ -351,7 +351,11 @@ func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 func (b *BinaryScriptWriter) WriteBranch(opcode codegen.Opcode, label *codegen.Label) {
 	op, ok := branchOpcode(opcode)
 	if !ok {
-		panic(fmt.Sprintf("BinaryScriptWriter: unsupported branch opcode %s", opcode.Name))
+		// BinaryScriptWriter.ts:277 at runescript 0.9.4, `${opcode}` of an object
+		// included. The server writer has no opcode for the obj and long
+		// branches; a comparison of strings reaches here when one side is a
+		// jump (`if ("a" = @l)`), which the type checker lets pass (RUN).
+		panic("Unsupported opcode: [object Object].")
 	}
 	jumpLocation, ok := b.ctx.JumpTable[label]
 	if !ok {
@@ -400,7 +404,8 @@ func (b *BinaryScriptWriter) WriteDiscard(baseType typ.BaseVarType) {
 	case typ.BaseVarString:
 		b.ctx.Instruction(writer.OpPopStringDiscard, 0)
 	default:
-		panic(fmt.Sprintf("BinaryScriptWriter: unsupported discard base type %v", baseType))
+		// BinaryScriptWriter.ts:303 at runescript 0.9.4
+		panic("Unsupported base type: " + typ.JSBaseType(baseType, true) + ".")
 	}
 }
 
@@ -435,7 +440,8 @@ func (b *BinaryScriptWriter) WriteReturn() {
 func (b *BinaryScriptWriter) WriteMath(opcode codegen.Opcode) {
 	op := mathOpcode(opcode)
 	if op == nil {
-		panic(fmt.Sprintf("BinaryScriptWriter: unsupported math opcode %s", opcode.Name))
+		// BinaryScriptWriter.ts:355 at runescript 0.9.4: `${opcode}` of an object
+		panic("Unsupported math opcode: [object Object]")
 	}
 	b.ctx.Instruction(op, 0)
 }

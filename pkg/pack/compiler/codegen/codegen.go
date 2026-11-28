@@ -3,8 +3,6 @@
 package codegen
 
 import (
-	"fmt"
-
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -319,7 +317,7 @@ func (g *CodeGenerator) generateDefaultReturns(s *ast.Script) {
 		}
 		base, ok := t.BaseType()
 		if !ok {
-			panic(fmt.Sprintf("generateDefaultReturns: type %v has no base type", t))
+			panic("Unsupported type in returns: [object Object]") // CodeGenerator.ts:227, `${type}` of an object
 		}
 		switch base {
 		case typ.BaseVarInteger:
@@ -329,7 +327,7 @@ func (g *CodeGenerator) generateDefaultReturns(s *ast.Script) {
 		case typ.BaseVarLong:
 			g.Instruction(PushConstantLong, int64(-1), lexer.NodeSourceLocation{})
 		default:
-			panic(fmt.Sprintf("generateDefaultReturns: unsupported BaseVarType %v for type %v", base, t))
+			panic("Unsupported type in returns: [object Object]") // CodeGenerator.ts:227
 		}
 	}
 	g.instructionUnit(Return, lexer.NodeSourceLocation{})

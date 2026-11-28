@@ -295,7 +295,7 @@ func (g *CodeGenerator) visitArith(ae *ast.ArithmeticExpression) {
 	}
 	base, ok := leftType.BaseType()
 	if !ok {
-		panic("visitArith: left operand type has no base type")
+		panic("No mapping for BaseType: " + typ.JSBaseType(base, false) + ".") // CodeGenerator.ts:558
 	}
 	var mappings map[string]Opcode
 	switch base {
@@ -304,11 +304,11 @@ func (g *CodeGenerator) visitArith(ae *ast.ArithmeticExpression) {
 	case typ.BaseVarLong:
 		mappings = longOperations
 	default:
-		panic(fmt.Sprintf("visitArith: no mapping for BaseVarType %d", base))
+		panic("No mapping for BaseType: " + typ.JSBaseType(base, true) + ".") // CodeGenerator.ts:558
 	}
 	op, ok := mappings[ae.Operator.Text]
 	if !ok {
-		panic("visitArith: no mapping for operator " + ae.Operator.Text)
+		panic("No mapping for operator: " + ae.Operator.Text + ".") // CodeGenerator.ts:563
 	}
 	g.VisitNodeOrNull(ae.Left)
 	g.VisitNodeOrNull(ae.Right)

@@ -119,11 +119,11 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	}
 	mappings := branchMappings(base)
 	if mappings == nil {
-		panic(fmt.Sprintf("generateCondition: no branch mapping for BaseVarType %d", base))
+		panic("No mappings for BaseType: " + typ.JSBaseType(base, true)) // CodeGenerator.ts:301
 	}
 	branchOp, ok := mappings[opText]
 	if !ok {
-		panic("generateCondition: no branch opcode for operator " + opText)
+		panic("No mappings for operator: " + opText) // CodeGenerator.ts:303
 	}
 
 	g.VisitNodeOrNull(left)

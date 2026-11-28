@@ -69,7 +69,10 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		} else {
 			base, ok := t.BaseType()
 			if ok && base != typ.BaseVarInteger && base != typ.BaseVarString {
-				diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType)
+				// DumpCommandHandler.ts:32: the type's name is passed to a
+				// message that has no place for it, and util.format appends
+				// what is left over: "... no return value. long".
+				diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType+" "+t.Representation())
 			}
 		}
 	}
@@ -138,7 +141,7 @@ func (h *DumpCommandHandler) typeToString(cgc *codegen.CodeGeneratorContext, t t
 	} else {
 		// Unsupported type: mirrors TS `throw new Error(...)`.
 		// In production this is a pre-validated path; panic preserves the contract.
-		panic(fmt.Sprintf("DumpCommandHandler.typeToString: unsupported type %v", t))
+		panic("Unsupported type conversion to string: [object Object]") // DumpCommandHandler.ts:80, `${type}` of an object
 	}
 
 	// Look up the conversion command in the root symbol table.

@@ -70451,6 +70451,454 @@ return($x);
 [softtimer,t0]
 === reject
 2:13: ERROR: Type mismatch: '<unit>' was given but 'int' was expected.
+### q-l-db0-00
+[label,t](int $i)
+db_find(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')
+### q-l-db3-00
+[label,t](int $i)
+def_int $x = db_getfield(db_findnext, @l, 0);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### q-l-db3-02
+[label,t](int $i)
+def_int $x = db_getfield(db_findnext, $nosuch, 0);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:39: ERROR: '$nosuch' cannot be resolved to a local variable.
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### q-l-db3-03
+[label,t](int $i)
+def_int $x = db_getfield(@l, @l, @l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:14: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### q-l-db3-04
+[label,t](int $i)
+mes(db_getfield(db_findnext, @l, 0));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign return type.
+### q-l-dbf-00
+[label,t](int $i)
+db_find_with_count(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')
+### q-l-dbf-01
+[label,t](int $i)
+db_find_refine(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')
+### q-l-dbf-02
+[label,t](int $i)
+db_find_refine_with_count(@l, 1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')
+### q-l-dbf-04
+[label,t](int $i)
+db_find(@l, @l);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')
+### q-l-dbg-long
+[label,t](long $g)
+dump($g);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:6: ERROR: Unable to debug expression with no return value. long
+2:1: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### q-ln-cond-13
+[label,t](int $i)
+if ("a" = @l) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
+### q-ln-objbr-00
+[label,t](int $i)
+if ("a" ! @l) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
+### q-ln-objbr-01
+[label,t](int $i)
+def_string $s = "a";
+if ($s = @l) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
+### q-ln-objbr-02
+[label,t](int $i)
+def_string $s = "a";
+if ($s ! @l) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
+### q-ln-objbr-03
+[label,t](int $i)
+while ("a" = @l) {
+    $i = 1;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
+### q-ln-objbr-04
+[label,t](int $i)
+if ("a" = @l | $i = 1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== throw
+Unsupported opcode: [object Object].
 ### r-trig-aiwalk-params
 [ai_walktrigger,foo](int $a)
 === reject
