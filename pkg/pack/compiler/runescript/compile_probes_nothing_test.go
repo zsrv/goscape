@@ -273,3 +273,23 @@ func TestProbe_NothingAndUnitAreOneType(t *testing.T) {
 		{label, `~noarg(1);`, []string{`2:1: ERROR: '~noarg' is expected to have no arguments but has 'int'.`}, ``},                                                                          // l-unit-06
 	})
 }
+
+// TestProbe_StringBranchThrowsInTheJarsWords: two strings may not be
+// compared ("Operator '=' cannot be applied to 'string', 'string'"), but a
+// string on the left takes a `nothing` on the right, and then the code
+// generator emits the branch for a string comparison — which the server's
+// writer has no opcode for: `else -> error(opcode)` (BinaryScriptWriter.kt:
+// 197), an IllegalStateException whose message is the opcode object's class
+// and identity hash (written `@*`; it differs from run to run). goscape
+// failed at the same place with "BinaryScriptWriter: unsupported branch
+// opcode ObjBranchEquals".
+func TestProbe_StringBranchThrowsInTheJarsWords(t *testing.T) {
+	checkValueProbes(t, []valueProbe{
+		{label, "if (\"a\" = @l) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchEquals@*`}, ``},                      // ln-cond-13
+		{label, "if (\"a\" ! @l) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchNot@*`}, ``},                         // ln-objbr-00
+		{label, "def_string $s = \"a\";\nif ($s = @l) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchEquals@*`}, ``}, // ln-objbr-01
+		{label, "def_string $s = \"a\";\nif ($s ! @l) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchNot@*`}, ``},    // ln-objbr-02
+		{label, "while (\"a\" = @l) {\n    $i = 1;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchEquals@*`}, ``},                   // ln-objbr-03
+		{label, "if (\"a\" = @l | $i = 1) {\n    return;\n}", []string{`throw: java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$ObjBranchEquals@*`}, ``},             // ln-objbr-04
+	})
+}
