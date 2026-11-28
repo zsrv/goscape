@@ -4,6 +4,7 @@
 package command
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -117,3 +118,17 @@ func RegisterAllDynCommands(
 	register("dump", &DumpCommandHandler{})
 	register("script", &ScriptCommandHandler{})
 }
+
+// noSource is the source location of the instructions a handler emits
+// itself — the type string of a queue or timer, db_find's stack type, the
+// pieces of a dump, a placeholder's value. The TS handlers call
+// `context.instruction(opcode, operand)` without the optional source, and
+// the writer's line table (BaseScriptWriter.generateLineNumberTable) only
+// starts an entry at an instruction that has one: such an instruction stays
+// on the line of the one before it, and the command that follows — emitted
+// with the expression's source — is where the line changes back. goscape
+// gave these instructions the expression's source, which moved the entry one
+// instruction up whenever the argument before it came from another line (an
+// argument list over several lines, a constant: its text is parsed as line
+// 1). RUN: fixture vectors g3-01249, r-line-*.
+var noSource lexer.NodeSourceLocation

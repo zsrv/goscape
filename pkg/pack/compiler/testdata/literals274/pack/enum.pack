@@ -33,12 +33,14 @@
 95=fishing_movement_entrana2_enum
 97=fishing_movement_rimmington_enum
 101=fishing_movement_lumbridge_river_enum
+106=fishing_movement_0_35_50_enum
 107=fishing_movement_0_33_51_enum
 108=fishing_movement_0_41_57_saltfish_enum
 109=fishing_movement_0_41_57_rarefish_enum
 111=fishing_movement_slimey_eel_east_enum
 112=fishing_movement_slimey_eel_west_enum
 114=potion_1strength
+117=potion_1defense
 118=potion_prayerrestore
 119=potion_2attack
 124=potion_antipoison

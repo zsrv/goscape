@@ -256,7 +256,11 @@ func (g *CodeGenerator) visitExpressionStatement(es *ast.ExpressionStatement) {
 			diagnostics.ReportErrorAt(g.diagnostics, es, diagnostics.MessageTypeHasNoBaseType, t)
 			return
 		}
-		g.Instruction(Discard, base, es.Source())
+		// TS: `this.instruction(Opcode.Discard, baseType)` — no source: the
+		// discard stays on the line of the instruction before it in the
+		// line table (a value computed over several lines and dropped keeps
+		// its last line; goscape gave it the statement's first).
+		g.Instruction(Discard, base, lexer.NodeSourceLocation{})
 	}
 }
 

@@ -102,7 +102,7 @@ func (h *LongQueueVarArgCommandHandler) GenerateCode(ctx semantics.CodeGenContex
 		}
 		typecode = sb.String()
 	}
-	cgc.Instruction(codegen.PushConstantString, typecode, cgc.Expression.Source())
+	cgc.Instruction(codegen.PushConstantString, typecode, noSource)
 
 	// Emit the Command.
 	cgc.Command()

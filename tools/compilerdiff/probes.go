@@ -286,6 +286,24 @@ return($x);
 		add(fmt.Sprintf("val-ln-long-%02d", n), "[label,t](long $g)\n"+st+"\n"+helpers)
 	}
 
+	// the line table of statements written over several lines, and of
+	// values that come from a constant (whose text is line 1 of its own)
+	group("line", "(int $i)", helpers,
+		"add(1,\n    2);", "calc(1 +\n    2);", "$i = calc(1 +\n    2 *\n    3);", "queue(qq, 0,\n    5);", "weakqueue*(qq, 0)(\n    5);", "softtimer(tt, 5,\n    6);",
+		"queue(qq, 0, ^myconst);", "weakqueue*(qq, ^myconst)(^myconst);", "softtimer(tt, ^myconst, ^myconst);", "longqueue(qq, 0,\n    5,\n    0);",
+		"mes(dump($i,\n    $i));", "mes(dump(^myconst));", "mes(dump(\n    $i));", "db_find(levelup:stat,\n    magic);", "db_find(levelup:unlocks_levels, ^myconst);",
+		"$i = db_find_with_count(levelup:stat,\n    magic);", "mes(\"a<tostring(\n    $i)>b\");", "mes(\"<^mystr>\");", "~foo(\n    1);", "~foo2(1,\n    ^myconst);",
+		"if ($i =\n    1) {\n    return;\n}", "if ($i = ^myconst) {\n    return;\n}", "while ($i <\n    5) {\n    $i = calc($i +\n        1);\n}",
+		"switch_int ($i) {\n    case 1,\n        2 :\n        return;\n    case ^myconst : mes(\"a\");\n}", "$i, $i = 1,\n    2;", "def_int $x =\n    5;",
+		"def_int $a(\n    5);", "def_int $a(5);\n$a(\n    1) = 2;", "return(\n    );", "inv_total(inv,\n    coins);", "map_clock\n;", "tostring(^myconst);",
+		"def_obj $o = enum(int, obj, cocktail_guide_title,\n    1);", "def_int $x = oc_param(coins,\n    broken);", "mes(script);", "mes(\n    script);",
+		"%tradestatus =\n    1;", "%tradestatus = ^myconst;", "mes(^mystr);\nmes(\"b\");", "def_string $s = ^mystr;\nmes($s);", "(add(1,\n    2));", "mes(tostring(\n    add(1,\n        2)));",
+		"walktrigger(\n    xw);", "@l1(\n    1);", "@l1(^myconst);", "~noret(\n    ^myconst);", "if_close\n    ;", "p_delay(^myconst);\nmes(\"a\");")
+	add("line-ret-00", "[proc,t]()(int, int)\nreturn(1,\n    2);\n")
+	add("line-ret-01", "[proc,t]()(int)\nreturn(^myconst);\n")
+	add("line-ret-02", "[proc,t]()(string)\nreturn(\"a<tostring(\n    1)>\");\n")
+	add("line-hdr-00", "\n\n[proc,t]\n\n\nmes(\"a\");\n\n\n\n[proc,u]\nmes(\"b\");\n")
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

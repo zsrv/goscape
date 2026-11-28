@@ -5,6 +5,7 @@ package codegen
 
 import (
 	"fmt"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
@@ -108,11 +109,11 @@ func (g *CodeGenerator) visitClientScript(cse *ast.ClientScriptExpression) {
 	if len(cse.TransmitList) > 0 {
 		g.visitExpressions(cse.TransmitList)
 		typecodes = append(typecodes, 'Y')
-		g.Instruction(PushConstantInt, len(cse.TransmitList), cse.Source())
+		g.Instruction(PushConstantInt, len(cse.TransmitList), lexer.NodeSourceLocation{}) // TS: no source
 	}
 
 	// 4. Emit the final typecode string.
-	g.Instruction(PushConstantString, string(typecodes), cse.Source())
+	g.Instruction(PushConstantString, string(typecodes), lexer.NodeSourceLocation{}) // TS: no source
 }
 
 // emitDynamicCommand looks up a DynamicCommandHandler by name and dispatches

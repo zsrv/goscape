@@ -90255,3 +90255,1765 @@ return($x);
 === reject
 2:10: ERROR: Unable to debug expression with no return value. long
 2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-00
+[proc,t](int $i)
+add(1,
+    2);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2] :: 0:1 | 0:2 | 4600:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-01
+[proc,t](int $i)
+calc(1 +
+    2);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3] :: 0:1 | 0:2 | 4600:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-02
+[proc,t](int $i)
+$i = calc(1 +
+    2 *
+    3);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:4,5:2] :: 0:1 | 0:2 | 0:3 | 4602:0 | 4600:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-03
+[proc,t](int $i)
+queue(qq, 0,
+    5);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:2] :: 0:7 | 0:0 | 0:5 | 2096:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-04
+[proc,t](int $i)
+weakqueue*(qq, 0)(
+    5);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:2] :: 0:7 | 0:0 | 0:5 | 3:"i" | 2136:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-05
+[proc,t](int $i)
+softtimer(tt, 5,
+    6);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,4:2] :: 0:8 | 0:5 | 0:6 | 3:"i" | 2109:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-06
+[proc,t](int $i)
+queue(qq, 0, ^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:7 | 0:0 | 0:5 | 2096:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-07
+[proc,t](int $i)
+weakqueue*(qq, ^myconst)(^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:26: ERROR: Unable to infer type for '^myconst'.
+### r-line-08
+[proc,t](int $i)
+softtimer(tt, ^myconst, ^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:25: ERROR: Unable to infer type for '^myconst'.
+### r-line-09
+[proc,t](int $i)
+longqueue(qq, 0,
+    5,
+    0);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3,3:4,4:2] :: 0:7 | 0:0 | 0:5 | 0:0 | 2060:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-10
+[proc,t](int $i)
+mes(dump($i,
+    $i));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-11
+[proc,t](int $i)
+mes(dump(^myconst));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:10: ERROR: '5' could not be resolved to a symbol.
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-12
+[proc,t](int $i)
+mes(dump(
+    $i));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-13
+[proc,t](int $i)
+db_find(levelup:stat,
+    magic);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,3:2] :: 0:8192 | 0:6 | 0:0 | 7508:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-14
+[proc,t](int $i)
+db_find(levelup:unlocks_levels, ^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject tree
+2:33: ERROR: '5' could not be resolved to a symbol.
+### r-line-15
+[proc,t](int $i)
+$i = db_find_with_count(levelup:stat,
+    magic);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,3:2] :: 0:8192 | 0:6 | 0:0 | 7500:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-16
+[proc,t](int $i)
+mes("a<tostring(
+    $i)>b");
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2,3:3,4:2] :: 3:"a" | 33:0 | 4505:0 | 3:"b" | 37:3 | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-17
+[proc,t](int $i)
+mes("<^mystr>");
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,1:2] :: 3:"hi" | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-18
+[proc,t](int $i)
+~foo(
+    1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,1:2] :: 0:1 | 40:1 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-19
+[proc,t](int $i)
+~foo2(1,
+    ^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2] :: 0:1 | 0:5 | 40:2 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-20
+[proc,t](int $i)
+if ($i =
+    1) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,4:4] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:11] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-21
+[proc,t](int $i)
+if ($i = ^myconst) {
+    return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:5 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-22
+[proc,t](int $i)
+while ($i <
+    5) {
+    $i = calc($i +
+        1);
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,4:4,5:5,7:4] :: 33:0 | 0:5 | 9:1 | 6:5 | 33:0 | 0:1 | 4600:0 | 34:0 | 6:-9 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:12] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-23
+[proc,t](int $i)
+switch_int ($i) {
+    case 1,
+        2 :
+        return;
+    case ^myconst : mes("a");
+}
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:5,5:6] :: 33:0 | 24:0 | 6:5 | 21:0 | 6:3 | 3:"a" | 2063:0 | 6:0 | 21:0 SWITCH{1->1,2->1,5->3}
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:13] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-24
+[proc,t](int $i)
+$i, $i = 1,
+    2;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2] :: 0:1 | 0:2 | 34:0 | 34:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-25
+[proc,t](int $i)
+def_int $x =
+    5;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:3,1:2] :: 0:5 | 34:1 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-26
+[proc,t](int $i)
+def_int $a(
+    5);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,1:2] :: 0:5 | 44:105 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-27
+[proc,t](int $i)
+def_int $a(5);
+$a(
+    1) = 2;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:4,4:3] :: 0:5 | 44:105 | 0:1 | 0:2 | 46:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-28
+[proc,t](int $i)
+return(
+    );
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 21:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-29
+[proc,t](int $i)
+inv_total(inv,
+    coins);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2] :: 0:93 | 0:995 | 4327:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-30
+[proc,t](int $i)
+map_clock
+;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 1008:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-31
+[proc,t](int $i)
+tostring(^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:5 | 4505:0 | 39:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-32
+[proc,t](int $i)
+def_obj $o = enum(int, obj, cocktail_guide_title,
+    1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,3:3,4:2] :: 0:105 | 0:111 | 0:0 | 0:1 | 4400:0 | 34:1 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-33
+[proc,t](int $i)
+def_int $x = oc_param(coins,
+    broken);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject tree
+2:14: ERROR: Type mismatch: 'namedobj' was given but 'int' was expected.
+### r-line-34
+[proc,t](int $i)
+mes(script);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-35
+[proc,t](int $i)
+mes(
+    script);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+3:5: ERROR: Internal compiler error: Custom command handler did not assign symbol.
+### r-line-36
+[proc,t](int $i)
+%tradestatus =
+    1;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,1:2] :: 0:1 | 2:258 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-37
+[proc,t](int $i)
+%tradestatus = ^myconst;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept tree
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:5 | 2:258 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:5] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:8] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-38
+[proc,t](int $i)
+mes(^mystr);
+mes("b");
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:1,1:2,2:3] :: 3:"hi" | 2063:0 | 3:"b" | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-39
+[proc,t](int $i)
+def_string $s = ^mystr;
+mes($s);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/1 args=1/0 lines=[0:1,1:2,2:3] :: 3:"hi" | 36:0 | 35:0 | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-40
+[proc,t](int $i)
+(add(1,
+    2));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+2:1: WARNING: Value is discarded.
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,1:3,2:2] :: 0:1 | 0:2 | 4600:0 | 38:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-41
+[proc,t](int $i)
+mes(tostring(
+    add(1,
+        2)));
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,1:4,2:3,3:2] :: 0:1 | 0:2 | 4600:0 | 4505:0 | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:7] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:10] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-42
+[proc,t](int $i)
+walktrigger(
+    xw);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+3:5: ERROR: 'xw' could not be resolved to a symbol.
+### r-line-43
+[proc,t](int $i)
+@l1(
+    1);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### r-line-44
+[proc,t](int $i)
+@l1(^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== reject
+2:1: ERROR: Unable to jump to labels from within a proc.
+### r-line-45
+[proc,t](int $i)
+~noret(
+    ^myconst);
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,1:2] :: 0:5 | 40:4 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-46
+[proc,t](int $i)
+if_close
+    ;
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 2033:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-47
+[proc,t](int $i)
+p_delay(^myconst);
+mes("a");
+
+[proc,foo](int $x)(int)
+return($x);
+
+[proc,foo2](int $x, int $y)(int)
+return($x);
+
+[proc,noarg]
+
+[proc,noret](int $x)
+
+[label,l]
+
+[label,l1](int $x)
+
+[queue,qq](int $a)
+
+[softtimer,tt](int $a)
+
+[queue,q0]
+
+[softtimer,t0]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:5 | 2073:0 | 3:"a" | 2063:0 | 21:0
+SCRIPT 1 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:6] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 2 [proc,foo2] key=-1 params=[] locals=2/0 args=2/0 lines=[0:9] :: 33:0 | 21:0 | 0:0 | 21:0
+SCRIPT 3 [proc,noarg] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 4 [proc,noret] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 5 [label,l] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 6 [label,l1] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 7 [queue,qq] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 8 [softtimer,tt] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 9 [queue,q0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+SCRIPT 10 [softtimer,t0] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-line-ret-00
+[proc,t]()(int, int)
+return(1,
+    2);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3,2:2] :: 0:1 | 0:2 | 21:0 | 0:0 | 0:0 | 21:0
+### r-line-ret-01
+[proc,t]()(int)
+return(^myconst);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:5 | 21:0 | 0:0 | 21:0
+### r-line-ret-02
+[proc,t]()(string)
+return("a<tostring(
+    1)>");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,1:3,2:2] :: 3:"a" | 0:1 | 4505:0 | 37:2 | 21:0 | 3:"" | 21:0
+### r-line-hdr-00
+
+
+[proc,t]
+
+
+mes("a");
+
+
+
+[proc,u]
+mes("b");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:6] :: 3:"a" | 2063:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:11] :: 3:"b" | 2063:0 | 21:0
+### g3-01249
+[softtimer,softtimer_1](int $p2)
+def_string $v3 = nc_op(aemad, db_find_with_count(gem_cutting_table:level_fail_name, ^mycmd));
+
+[apnpc4,mountain_goat2]()
+if (enum(int, int, fishing_movement_0_35_50_enum, 178) >= db_getfield(blue_dhide_interface_table, craft_leather_table:levelrequired, enum_getoutputcount(potion_1defense))) {
+    if_sethide(crafting_jewelry:com_22, true);
+} else {
+    .runanim(null);
+    def_obj $v4 = db_getfield(musicregion_35_74, fletch_bow_table:log, inv_totalparam(teashop, strengthbonus));
+    def_int $v5 = 34;
+}
+=== accept tree
+SCRIPT 0 [softtimer,softtimer_1] key=-1 params=[] locals=1/1 args=1/0 lines=[0:2,2:1,4:2] :: 0:590 | 0:53328 | 3:"map_clock" | 0:2 | 7500:0 | 4004:0 | 36:0 | 21:0
+SCRIPT 1 [apnpc4,mountain_goat2] key=1120774 params=[] locals=2/0 args=0/0 lines=[0:5,12:6,16:8,18:9,25:10] :: 0:105 | 0:105 | 0:106 | 0:178 | 4400:0 | 0:1003 | 0:57360 | 0:117 | 4401:0 | 7502:0 | 32:1 | 6:4 | 0:4184 | 0:1 | 2041:0 | 6:12 | 0:-1 | 2099:1 | 0:295 | 0:65536 | 0:69 | 0:108 | 4330:0 | 7502:0 | 34:0 | 0:34 | 34:1 | 6:0 | 21:0

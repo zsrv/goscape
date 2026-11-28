@@ -56,7 +56,7 @@ func (h *ScriptCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 	name := "[" + script.Trigger.Identifier + ", " + script.Name + "]"
 
 	cgc.LineInstruction(cgc.Expression)
-	cgc.Instruction(codegen.PushConstantString, name, cgc.Expression.Source())
+	cgc.Instruction(codegen.PushConstantString, name, noSource)
 
 	return true
 }

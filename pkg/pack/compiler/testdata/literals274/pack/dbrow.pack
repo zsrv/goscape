@@ -5,6 +5,7 @@
 28=duel_arena_zones
 30=gnomeball_zones
 287=musicregion_34_49
+295=musicregion_35_74
 306=musicregion_37_49
 339=musicregion_39_56
 346=musicregion_39_156
@@ -26,6 +27,7 @@
 883=magic_spell_earth_strike
 887=magic_spell_earth_bolt
 931=cooking_generic_apple_pie
+1003=blue_dhide_interface_table
 1007=party_room_zones
 1035=stringing_oak_longbow
 1051=magic_spell_teleport_falador
