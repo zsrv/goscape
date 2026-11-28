@@ -140,6 +140,54 @@ and `varn`, one source per way the requirement can be broken or met
 `branch`, `set`, `cond`, `condelse`, `condfalse`, `condafter`, `proccorrupt`,
 `procset`) — some 3,000 sources.
 
+## The classes it found
+
+Each class is a commit on this branch with a test, and a few small sources
+in the fixture as `r-<class>-<n>` (every one RUN on the jar with a fresh JVM).
+
+| vectors | the jar | goscape did |
+| --- | --- | --- |
+| `r-dbfc`, `q-l-dbf` | `db_find_with_count` / `db_find_refine_with_count` have no handler: plain commands without arguments | typed both with the db_find handler |
+| `r-cr` | only `\n` ends a line; a lone `\r` is a column, and does not end a `//` comment | started a new line at `\r` (diagnostic positions, line tables) |
+| (handler test) | the source line under a diagnostic is Java's (`\n`, `\r`, `\r\n` end a line; none after the last line end) | split at `\n`; an empty excerpt at the end of the file |
+| `r-noid` | a script or command without an id: `IllegalStateException: Unable to find id for ServerScriptSymbol(…)` | left the script out of `script.dat` |
+| (pack test) | Engine-TS: "… has an unclosed multi-line comment! Line: N" | its own wording |
+| `r-hdr2` | a script's name is one identifier | joined several words |
+| `r-trig` | a jump under an unknown trigger: `Property 'triggerType' should be initialized before get.` | the "not a valid trigger type" diagnostic |
+| `r-trg` | the trigger table: `ai_walktrigger`, no `if_button1…d` | the later compiler's table |
+| `r-ptrdot` | a command with one pointer list has it in its dot form too | no requirement for the dot form |
+| `r-ptr` | the pointer checker's order of questions, jumps, and `StackOverflowError` on a cyclic hint chain | the later compiler's kept analysis |
+| `r-zone` | mapzone / zone subjects: its texts, a `NumberFormatException` for a part that is no int | other texts, a diagnostic |
+| `r-cond` | a comparison inside a comparison is an operand; generating it throws `not implemented: ConditionExpression` | "Condition is not valid." |
+| `r-idcall` | a hex number, coord, `true`, `null`, `def_x`, `switch_x` before `(` names a command | a syntax error |
+| `r-star2` | after `name*()` the second list is the call's arguments | kept the lists by their parentheses |
+| `r-asg` | a statement is an assignment once `,` or `=` follows its first variable | fell back to an expression statement |
+| `r-strnl` | a string that runs into a line end goes on in the next line | left the string |
+
+## What still differs
+
+A batch of 10,000 (seed 14) run after all of the above but the last two had
+26 differing sources; those two classes were 14 of them. What is left, per
+10,000 generated sources:
+
+* about 8: the position of the first syntax error where ANTLR reports "no
+  viable alternative" one or two tokens after the token a hand-written parser
+  stops at (`name* >`, `.queue* *(`): the jar's position is where its
+  adaptive prediction gives up, not the first token that cannot continue the
+  sentence;
+* 2: a source without a single script — the jar's writer dies in
+  `java.util.NoSuchElementException`; goscape writes header-only files (a
+  recorded deviation, `JagFileScriptWriter.Close`);
+* 1: `$array(^constant) = …` — the jar reports "Unable to infer type" for the
+  index; goscape compiles it;
+* 1: a compiled script whose line table differs in one entry.
+
+Not compared at all: the order of diagnostics ACROSS files (the jar walks a
+directory in the order the file system lists it; goscape in name order), and
+what the jar leaves on disk when its writer throws (a `script.dat` holding
+the scripts written before the failure; goscape leaves the previous files —
+a recorded deviation, `writePhase`).
+
 ## Regenerating the tool's tables
 
 ```sh
