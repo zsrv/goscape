@@ -84,6 +84,9 @@ func (h *TimerCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 		var sb strings.Builder
 		for _, arg := range args[2:] {
 			if t := semantics.ExprType(arg); t != nil {
+				if thrown := typ.CodeGetterThrow(t); thrown != "" {
+					panic(thrown) // the jar's MetaType / ArrayType code getter throws
+				}
 				if code, ok := t.Code(); ok {
 					sb.WriteString(code)
 				}

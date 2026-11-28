@@ -422,6 +422,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 			{"[proc,t]\ndef_varp $v = null;\n", "java.lang.IllegalStateException: LocalVariableSymbol(name=v, type=VarPlayerType(inner=" + any + "))"},
 			{"[proc,t]\ndef_varp $a(5);\n", "java.lang.IllegalStateException: Type has no char code: ArrayType{inner=VarPlayerType(inner=" + any + ")}"},
 			{"[debugproc,t](intarray $a)\nreturn;\n", "java.lang.IllegalStateException: ArrayType has no character representation."},
+			{"[debugproc,t](queue $v)\nreturn;\n", "java.lang.IllegalStateException: MetaType has no character representation."},
 		} {
 			err, _ := compile(t, tc.src)
 			var internal *InternalError
