@@ -366,6 +366,55 @@ return($x);
 		add(fmt.Sprintf("hdr-%02d", i), h+"\n[proc,foo](int $x)(int)\nreturn($x);\n")
 	}
 
+	// a literal the tree builder cannot read — at this pin a char literal of
+	// a character outside the BMP, the one AstBuilder throw a source can
+	// reach — beside a parser syntax error (the tree is not built: the file
+	// is rejected for the syntax error) and beside a lexer error alone (the
+	// tree is built: the throw stands)
+	const bad = "def_char $c = '\U0001F600';"
+	for i, body := range []string{
+		bad,                                 // alone
+		"foo(;\n" + bad,                     // a parser error before it
+		bad + "\nfoo(;",                     // … after it
+		"mes(\"a\"); `\n" + bad,             // a lexer error before it
+		bad + "\nmes(\"a\"); `",             // … after it
+		"foo(; `\n" + bad,                   // both before
+		bad + "\nfoo(; `",                   // both after
+		"mes(\"a\"); `\n" + bad + "\nfoo(;", // lexer before, parser after
+		"foo(;\n" + bad + "\nmes(\"a\"); `", // parser before, lexer after
+		bad + "\n" + "def_char $d = '\U0001D11E';", // two of them
+		"def_char $d = '\U0001D11E';\n" + bad,
+		"def_char $c = '\U0001F600;", // not closed: the lexer's
+		"def_char $c = '\U0001F600' ';",
+		"mes(\"a\\q\");\n" + bad, // a backslash the lexer refuses
+		"#nosuch;\n" + bad,       // a macro error
+		bad + "\n#nosuch;",
+		"mes(\"a\"); // `\n" + bad, // no error at all: the backquote is in a comment
+		"if ($i = '\U0001F600') {\n}",
+		"if ($i = '\U0001F600' {\n}",
+		"switch_char ('\U0001F600') {\n    case 'a' : return;\n}",
+		"switch_char ('a') {\n    case '\U0001F600' : return;\n    case : return;\n}",
+		"mes(\"<'\U0001F600'>\");",
+		"mes(\"<'\U0001F600'\");",
+		"$i = calc('\U0001F600' +);",
+		"$i = calc('\U0001F600' + 1);",
+		bad + "\nfoo*(1);", // the short-sighted star
+		bad + "\nfoo*(1)(2);",
+		bad + "\ndef_int;",    // valid syntax, a semantic error
+		bad + "\n$i = \"x\";", // a type error
+	} {
+		add(fmt.Sprintf("tree-one-%02d", i), "[proc,t](int $i)\n"+body+"\n"+foo)
+	}
+	for i, pair := range [][2]string{
+		{bad, "foo(;"}, {"foo(;", bad}, {bad, "mes(\"a\"); `"}, {"mes(\"a\"); `", bad}, {bad, "foo(; `"}, {"foo(; `", bad},
+		{bad, "mes(\"a\");"}, {"mes(\"a\");", bad}, {bad, bad}, {bad, "#nosuch;"}, {"#nosuch;", bad}, {bad, "$i = \"x\";"},
+	} {
+		add(fmt.Sprintf("tree-two-%02d", i), "[proc,t](int $i)\n"+pair[0]+"\n\n[proc,u](int $i)\n"+pair[1]+"\n"+foo)
+	}
+	add("tree-hdr-00", "[proc,t](int $i)\n"+bad+"\n\n[proc,u\n")
+	add("tree-hdr-01", "[proc,t\n"+bad+"\n")
+	add("tree-hdr-02", bad+"\n[proc,t]\n")
+
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it
 	for i, body := range []string{

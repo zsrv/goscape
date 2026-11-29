@@ -346,9 +346,17 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 	// text=${text}, cleaned=${cleaned}`)`. The length is in UTF-16 units, so
 	// the one character the lexer lets through that fails here is one outside
 	// the BMP (RUN: `def_char $c = '😀';` ends the compile in that throw).
-	// The panic reaches the caller as an *InternalError.
-	if utf16.RuneLen(runes[0]) != 1 {
-		panic(fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned))
+	//
+	// The throw is the tree builder's, and the reference builds a file's tree
+	// only when its parser reported no syntax error (ScriptParser.invokeParser:
+	// `if (parser.numberOfSyntaxErrors > 0) return null`): beside a parser
+	// syntax error anywhere in the file the literal is never looked at and
+	// the file is rejected for the syntax error; beside a lexer error alone
+	// the tree is built and the throw stands. So it is only noted here
+	// (BuilderThrow); the parse phase raises it when the file has no parser
+	// syntax error. goscape used to panic on the spot.
+	if utf16.RuneLen(runes[0]) != 1 && p.builderThrow == "" {
+		p.builderThrow = fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned)
 	}
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }
