@@ -451,7 +451,16 @@ func (s *Server) processLogins() {
 		// Lives until logout/disconnect cancels p.friendsSubCancel.
 		s.startFriendsSubscriber(p)
 
-		p.masks |= MaskAppearance
+		// The APPEARANCE mask is NOT set here. processLogins sets only tele
+		// and moveClickRequest (World.ts:940-941 @1d25566c); the mask is
+		// buildAppearance's (Player.ts:1915-1918), which the [login] script
+		// calls through BUILDAPPEARANCE. goscape set it for every login, so
+		// a player whose login script does not build an appearance — or a
+		// world with no scripts at all — was sent an appearance block in its
+		// first PLAYER_INFO where the reference sends none (RUN: both servers
+		// started on a script pack with one damaged script, which leaves the
+		// reference with no scripts; `login-new`, first PLAYER_INFO
+		// `e3664000` against goscape's 61 bytes).
 
 		// L924-925: `player.tele = true; player.moveClickRequest = false;`.
 		// The first PLAYER_INFO places the local player with a teleport
@@ -1035,13 +1044,18 @@ func (s *Server) processInfo() {
 		p.buildArea.rebuildNormal()
 	}
 
-	// Regenerate appearance buffer for any player whose MaskAppearance is set
-	// (set on login, and when equipment changes). Without this pass, the client
-	// allocates a zero-length appearance buffer and throws
-	// ArrayIndexOutOfBoundsException when parsing gender/headicons/body slots.
+	// World.ts:1004 @1d25566c:
+	//
+	//	const appearance = player.masks & PlayerInfoProt.APPEARANCE ? player.generateAppearance()
+	//	    : (player.appearanceBuf ?? player.generateAppearance());
+	//
+	// The appearance is generated when its mask is set and, mask or no mask,
+	// when the player has none yet: rsbuf is always handed one, and puts it
+	// in the block of a player that is ADDED to someone's view whether or
+	// not the mask is set this tick.
 	if s.objTypes != nil && s.invTypes != nil {
 		for _, p := range players {
-			if p.masks&MaskAppearance != 0 {
+			if p.masks&MaskAppearance != 0 || p.appearanceBuf == nil {
 				p.generateAppearance(s.objTypes, s.invTypes, s.currentTick)
 			}
 		}

@@ -241,8 +241,10 @@ func (r *playerRenderer) cache(id int32, prot int, persists bool, msg []byte) in
 // PlayerRenderer.write (renderer.ts:108-114) throws when nothing is
 // cached, which ends that observer's session (World.ts:1124-1129); there
 // is nothing to catch a panic in goscape's client-out pass, so this writes
-// nothing instead. It cannot happen while masks and their data are set
-// together, as the world does.
+// nothing instead. Masks and their data are set together by the world, with
+// one exception, which no longer gets here: the appearance of a player whose
+// APPEARANCE mask was never set (introducesUnbuiltAppearance, DEVIATION
+// RSBUF-D1).
 func (r *playerRenderer) write(dst *packet.Packet, id int32, prot int) {
 	if msg := r.caches[playerProtIndex(prot)][id]; msg != nil {
 		dst.PData(msg)

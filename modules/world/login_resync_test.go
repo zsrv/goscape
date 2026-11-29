@@ -6,8 +6,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
+	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -238,6 +240,73 @@ func TestProcessLogins_FreshLogin_TeleWithoutJump(t *testing.T) {
 	}
 	if p.moveClickRequest {
 		t.Error("moveClickRequest: got true, want false")
+	}
+}
+
+// A login does not set the APPEARANCE mask: World.ts:940-941 @1d25566c sets
+// tele and moveClickRequest and nothing else; the mask belongs to
+// buildAppearance (Player.ts:1915-1918), which the [login] script reaches
+// through BUILDAPPEARANCE. This world has no scripts, so after the login the
+// mask is clear — goscape set it for every login, and sent the player an
+// appearance block the reference does not (RUN on both servers, on a pack
+// with one damaged script: first PLAYER_INFO `e3664000`).
+//
+// The appearance itself is still generated on the player's first info pass,
+// mask or no mask (World.ts:1004: `player.appearanceBuf ??
+// player.generateAppearance()`), and stamped with that tick.
+func TestProcessLogins_FreshLogin_NoAppearanceMaskButAnAppearance(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	freshLoginStream(t, s, p, cc)
+
+	if p.masks&MaskAppearance != 0 {
+		t.Errorf("masks after a login with no [login] script: %#x, want APPEARANCE clear", p.masks)
+	}
+	if p.appearanceBuf != nil {
+		t.Fatal("the appearance was generated before the info pass")
+	}
+
+	s.objTypes, s.invTypes = &objtype.ObjTypeConfigs{}, &objtype.InvTypeConfigs{}
+	s.currentTick = 77
+	s.processInfo()
+	if len(p.appearanceBuf) == 0 || p.lastAppearance != 77 {
+		t.Errorf("after the info pass: %d appearance bytes stamped %d, want an appearance stamped 77", len(p.appearanceBuf), p.lastAppearance)
+	}
+	if p.masks&MaskAppearance != 0 {
+		t.Errorf("generating the appearance set the mask: %#x", p.masks)
+	}
+
+	// and it is not generated again while the mask stays clear
+	first := &p.appearanceBuf[0]
+	s.currentTick = 78
+	s.processInfo()
+	if &p.appearanceBuf[0] != first || p.lastAppearance != 77 {
+		t.Errorf("the appearance was regenerated without the mask (stamp %d)", p.lastAppearance)
+	}
+}
+
+// The first PLAYER_INFO of a login on a world with no scripts, byte for byte.
+// The expected value is Engine-TS's, RUN at 1d25566c: both servers started on
+// a script pack with one damaged script (which leaves the reference with no
+// scripts at all), scenario `login-new` — the new player, at 3094,3106, is
+// sent `e3664000`: its own teleport block, no update block, nobody else.
+// goscape sent 61 bytes there, the same bits followed by an appearance block.
+func TestProcessLogins_FreshLogin_FirstPlayerInfoOnAScriptlessWorld(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.NodeMembers = true // a members world, as the run's: the player stays where the save has it
+	p.x, p.z, p.level = 3094, 3106, 0
+	freshLoginStream(t, s, p, cc)
+
+	s.objTypes, s.invTypes = &objtype.ObjTypeConfigs{}, &objtype.InvTypeConfigs{}
+	s.processInfo()
+	got := infoPayload(t, p, "PLAYER_INFO", p.updatePlayers)
+	if want := []byte{0xe3, 0x66, 0x40, 0x00}; !bytes.Equal(got, want) {
+		t.Errorf("first PLAYER_INFO % x, want % x (Engine-TS)", got, want)
 	}
 }
 

@@ -467,10 +467,16 @@ func TestPlayerInfo_LastAppearance_FreshGuardSkipsAppearance(t *testing.T) {
 	}
 }
 
+// The other player has an appearance, as every player the world computes has
+// (World.ts:1004). These two tests used to stamp a player that had none, for
+// which the port recorded an appearance as sent that it had not written; a
+// player with no appearance at all is now introduced without the bit and
+// without the stamp (DEVIATION RSBUF-D1).
 func TestPlayerInfo_LastAppearance_BuildSavesOnFirstSend(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
 	setupOtherPlayer(b, 2, func(p *Player) {
+		p.Appearance = []byte{1, 2, 3}
 		p.LastAppearance = 42
 	})
 
@@ -493,6 +499,7 @@ func TestPlayerInfo_LastAppearance_BuildResendsOnTickChange(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
 	setupOtherPlayer(b, 2, func(p *Player) {
+		p.Appearance = []byte{1, 2, 3}
 		p.LastAppearance = 42
 	})
 
@@ -676,5 +683,91 @@ func TestPlayerInfo_Encode_OutputBytesAreCopy(t *testing.T) {
 	// actually exercised a re-encode rather than a no-op).
 	if bytes.Equal(out1, out2) {
 		t.Errorf("out2 identical to out1 (expected different branch); both = %x", out1)
+	}
+}
+
+// DEVIATION RSBUF-D1: a player that has an appearance but whose APPEARANCE
+// mask was never set — its [login] script built none — is still introduced
+// to an observer with a well-formed block: mask header, the appearance, a
+// face coord. (The reference's rsbuf throws there and Engine-TS logs the
+// observer out; the port used to write the mask bit and no appearance.) The
+// player's own entry carries nothing, as in the reference: without the mask
+// a player is not sent its own appearance.
+func TestPlayerInfo_NeverBuiltAppearanceIsStillIntroduced(t *testing.T) {
+	b := New()
+	own := []byte{0xA1, 0xA2, 0xA3, 0xA4, 0xA5}
+	theirs := []byte{0xB1, 0xB2, 0xB3}
+	setupLocalPlayer(b, 1, func(p *Player) { p.Appearance, p.LastAppearance = own, 7 })
+	setupOtherPlayer(b, 2, func(p *Player) { p.Appearance, p.LastAppearance = theirs, 7 })
+	if b.players[1].Masks != 0 || b.players[2].Masks != 0 {
+		t.Fatal("the fixture players have masks set")
+	}
+
+	out := NewPlayerInfo().Encode(b, 0, 1, 0, 0, false)
+
+	intro := append([]byte{MaskAppearance | MaskFaceCoord, byte(len(theirs))}, theirs...)
+	at := bytes.Index(out, intro)
+	if at < 0 {
+		t.Fatalf("no introduction block [mask, length, appearance] for the other player in %x", out)
+	}
+	if rest := out[at+len(intro):]; len(rest) != 4 {
+		t.Errorf("%d bytes after the appearance, want the 4 of a face coord and nothing else: %x", len(rest), rest)
+	}
+	if bytes.Contains(out, own) {
+		t.Errorf("the observer was sent its own appearance without the mask: %x", out)
+	}
+	if got := b.playerRenderer.lows[2]; got != 0 {
+		t.Errorf("the renderer's allowance for the other player is %d, want it untouched (0)", got)
+	}
+
+	// once the mask is set, the appearance of that tick replaces the cached one
+	rebuilt := []byte{0xC1, 0xC2}
+	b.players[2].Appearance, b.players[2].Masks = rebuilt, MaskAppearance
+	b.playerRenderer.computeInfo(b.players[2])
+	if got := b.playerRenderer.caches[playerProtIndex(MaskAppearance)][2]; !bytes.Equal(got, append([]byte{byte(len(rebuilt))}, rebuilt...)) {
+		t.Errorf("cached appearance after a rebuild: %x", got)
+	}
+}
+
+// DEVIATION RSBUF-D1: the appearance written for a player whose appearance
+// was never built is charged against the packet's budget, although the
+// renderer has no allowance for it. Without the charge 250 such players, each
+// with a 200-byte appearance, would all be introduced in one PLAYER_INFO of
+// over 50,000 bytes; the client's buffer holds 5,000.
+func TestPlayerInfo_UnbuiltAppearancesRespectByteBudget(t *testing.T) {
+	b := New()
+	setupLocalPlayer(b, 1, nil)
+	for pid := int32(2); pid < 300; pid++ {
+		setupOtherPlayer(b, pid, func(p *Player) { p.Appearance, p.LastAppearance = make([]byte, 200), 7 })
+	}
+	out := NewPlayerInfo().Encode(b, 0, 1, 0, 0, false)
+	if len(out) > maxInfoBytes {
+		t.Fatalf("a PLAYER_INFO of %d bytes, over the budget of %d", len(out), maxInfoBytes)
+	}
+	if n := b.players[1].Build.Players.Len(); n < 10 || n > 30 {
+		t.Errorf("%d players introduced, want as many as fit (about 24 at 205 bytes each)", n)
+	}
+}
+
+// A player with a stamp and no appearance at all — which the world never
+// hands over — is introduced without the APPEARANCE bit, and the observer is
+// not recorded as having been sent an appearance (DEVIATION RSBUF-D1).
+func TestPlayerInfo_NoAppearanceAtAllLeavesTheBitOut(t *testing.T) {
+	b := New()
+	setupLocalPlayer(b, 1, nil)
+	setupOtherPlayer(b, 2, func(p *Player) { p.LastAppearance = 42 })
+
+	out := NewPlayerInfo().Encode(b, 0, 1, 0, 0, false)
+
+	if !b.players[1].Build.Players.Contains(2) {
+		t.Fatal("the other player was not introduced")
+	}
+	if b.players[1].Build.HasAppearance(2, 42) {
+		t.Error("an appearance that was not written is recorded as sent")
+	}
+	// the update section is the last five bytes: mask header (face coord
+	// only) and the face coord
+	if tail := out[len(out)-5:]; tail[0] != MaskFaceCoord {
+		t.Errorf("introduction block % x, want a mask of FACE_COORD alone", tail)
 	}
 }

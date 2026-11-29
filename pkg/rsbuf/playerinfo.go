@@ -190,6 +190,11 @@ func (pi *PlayerInfo) writeNewPlayers(b *Buf, player *Player, bytesStart int) {
 		}
 
 		length := b.playerRenderer.lows[pid] + b.playerRenderer.highs[pid]
+		if pi.introducesUnbuiltAppearance(b, player, other) {
+			// DEVIATION RSBUF-D1: charge the appearance lowdefinition is
+			// about to cache and write, which no allowance covers.
+			length += 1 + len(other.Appearance)
+		}
 		if !pi.fits(bytes+2, playerBitsAdd, length) {
 			return
 		}
@@ -305,7 +310,10 @@ func (pi *PlayerInfo) lowdefinition(b *Buf, player, other *Player) {
 	pid := other.PID
 	masks := other.Masks
 
-	if other.LastAppearance != -1 && !player.Build.HasAppearance(pid, uint32(other.LastAppearance)) {
+	if pi.introducesUnbuiltAppearance(b, player, other) {
+		renderer.cache(pid, MaskAppearance, true, msgAppearance(other.Appearance))
+	}
+	if other.LastAppearance != -1 && !player.Build.HasAppearance(pid, uint32(other.LastAppearance)) && renderer.has(pid, MaskAppearance) {
 		player.Build.SaveAppearance(pid, uint32(other.LastAppearance))
 		masks |= MaskAppearance
 	} else {
@@ -331,6 +339,36 @@ func (pi *PlayerInfo) lowdefinition(b *Buf, player, other *Player) {
 
 	masks |= MaskFaceCoord
 	pi.writeBlocks(b, player, other, masks)
+}
+
+// introducesUnbuiltAppearance reports whether introducing other to player
+// calls for an appearance that was never cached.
+//
+// DEVIATION RSBUF-D1 (both players thrown out; in the port, a malformed
+// packet): the appearance payload is cached only on a tick
+// when the player's APPEARANCE mask is set (computeInfo), and the block that
+// introduces a player carries it whenever the observer has not been sent the
+// player's current one. A player whose mask was never set — its [login]
+// script ran no BUILDAPPEARANCE — still has a current appearance (the world
+// generates one for every player, World.ts:1004), so the block calls for a
+// payload that does not exist. In the reference PlayerRenderer.write throws
+// there ("[PlayerRenderer] Tried to write a buf not cached!",
+// renderer.ts:108-114, out of lowdefinition's writeBlocks, info.ts:220,231);
+// World.processClientsOut catches it and logs the observer out
+// (World.ts:1124-1129). RUN at 1d25566c: two players in view of each other
+// on a world with no scripts are both logged out on the tick the second
+// arrives, and are not when buildAppearance is called for each first. The
+// port wrote the mask bit and no payload (playerRenderer.write) — a
+// PLAYER_INFO the client cannot parse.
+//
+// goscape caches the appearance the world handed it at that moment and writes
+// a well-formed block; with no appearance at all it leaves the bit out. A
+// player's OWN block is untouched: without the mask it is not sent its
+// appearance, as in the reference.
+func (pi *PlayerInfo) introducesUnbuiltAppearance(b *Buf, player, other *Player) bool {
+	return other.LastAppearance != -1 && other.Appearance != nil &&
+		!player.Build.HasAppearance(other.PID, uint32(other.LastAppearance)) &&
+		!b.playerRenderer.has(other.PID, MaskAppearance)
 }
 
 // writeBlocks appends a mask header and the payloads it names to updates,
