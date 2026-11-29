@@ -1,6 +1,7 @@
 package lexer
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -48,19 +49,28 @@ func TestLex_ErrorListener_MultipleListeners(t *testing.T) {
 	}
 }
 
+// TestLex_BlockComment_Unterminated: a `/*` that is never closed is no
+// comment and no error — BLOCK_COMMENT ('/*' .*? '*/') does not match, and
+// the jar's lexer takes DIV and then MUL. This test pinned goscape's own
+// recovery (one error, the rest of the input as a partial comment). RUN,
+// testdata vectors r-cmt-*: `$a = calc(1 /* 2);` is the parser's error at
+// the `*`, with no error of the lexer.
 func TestLex_BlockComment_Unterminated(t *testing.T) {
-	l := NewLexer("/* foo", "bcu.rs2")
+	l := NewLexer("/* foo */ /* bar /*x", "bcu.rs2")
 	c := &CollectingErrorListener{}
 	l.AddErrorListener(c)
-	tok := l.NextToken()
-	if tok.Type != BLOCK_COMMENT {
-		t.Errorf("type = %s, want BLOCK_COMMENT (partial)", tok.Type)
+	var got []TokenType
+	for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+		if tok.Type != WHITESPACE {
+			got = append(got, tok.Type)
+		}
 	}
-	if tok.Text != "/* foo" {
-		t.Errorf("text = %q, want %q", tok.Text, "/* foo")
+	want := []TokenType{BLOCK_COMMENT, DIV, MUL, IDENTIFIER, DIV, MUL, IDENTIFIER}
+	if !slices.Equal(got, want) {
+		t.Errorf("tokens = %v, want %v", got, want)
 	}
-	if len(c.Errors) != 1 {
-		t.Errorf("got %d errors, want 1", len(c.Errors))
+	if len(c.Errors) != 0 {
+		t.Errorf("got errors %v, want none", c.Errors)
 	}
 }
 
