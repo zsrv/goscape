@@ -319,14 +319,13 @@ func CompareDiags(ref, got []Diag, excerpts bool) string {
 	return ""
 }
 
-// UnreadableScripts: the vectors whose script the jar itself writes
-// unreadable — a string with a character outside the BMP, whose second byte
-// is a 0x00 that ends the string early. goscape writes the same bytes, but
-// what a decoder makes of the bytes after the early terminator is the
-// decoder's own: the fixture's record is Engine-TS ScriptFile.decode's
-// reading, and pkg/script.Decode reads one instruction more. For these only
-// the verdict is held.
-var UnreadableScripts = map[string]bool{"e-s-ret-28": true}
+// UnreadableScripts names vectors that are held to their verdict only. It is
+// empty: the one script the jar itself writes unreadable (a string with a
+// character outside the BMP, whose second byte is a 0x00 that ends the
+// string early — vector e-s-ret-28) is read by pkg/script.Decode exactly as
+// Engine-TS ScriptFile.decode reads it, so its decoded form is compared like
+// any other.
+var UnreadableScripts = map[string]bool{}
 
 // Record is one vector of the committed fixture: a source and what the
 // reference compiler made of it, in the fixture's reduced form. Want holds,
