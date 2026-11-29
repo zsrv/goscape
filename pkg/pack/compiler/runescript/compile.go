@@ -114,6 +114,9 @@ func Compile(cfg Config) error {
 
 	commandPointers := map[string]*pointer.PointerHolder{}
 	if err := LoadSpecialSymbols(cfg.Symbols["command"], cfg.Symbols["runescript"], mapper, commandPointers, checkPointers); err != nil {
+		if thrown, ok := errors.AsType[*InternalError](err); ok {
+			return thrown // the jar's exception, as a panic of the pipeline is reported
+		}
 		return fmt.Errorf("LoadSpecialSymbols: %w", err)
 	}
 

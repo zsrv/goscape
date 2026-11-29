@@ -90303,3 +90303,116 @@ mes("a");
 2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
 3:4: SYNTAX_ERROR: extraneous input '2' expecting ')'
 3:6: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-dupscript-00
+[ proc,a]
+return;
+
+[ proc,b]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-01
+[	proc,a]
+return;
+
+[	proc,b]
+return;
+=== throw
+java.lang.IllegalStateException: Duplicate script: [
+### r-dupscript-02
+[proc,a]
+return;
+
+[proc,a]
+return;
+=== reject
+4:1: ERROR: [proc,a] is already defined.
+### r-dupscript-03
+[proc, a]
+return;
+
+[proc, b]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-04
+[ proc,a]
+return;
+
+[proc,b]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-05
+[ proc,a]
+mes(1 2);
+
+[ proc,b]
+return;
+
+[ proc,c]
+=== reject
+2:7: SYNTAX_ERROR: extraneous input '2' expecting ')'
+### r-dupscript-06
+[proc,a b]
+return;
+
+[proc,a c]
+return;
+=== reject
+1:9: SYNTAX_ERROR: extraneous input 'b' expecting {']', '*'}
+4:9: SYNTAX_ERROR: extraneous input 'c' expecting {']', '*'}
+### r-dupscript-07
+[ proc,a] [ proc,b]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-08
+[proc,a]
+return;
+[
+proc,b]
+return;
+[
+proc,c]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=b, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-09
+[ label, s2 // c
+*]
+[ label, s3 // c
+*]
+=== reject
+1:10: ERROR: Using a '*' is only allowed for commands.
+3:10: ERROR: Using a '*' is only allowed for commands.
+### r-dupscript-10
+[proc,a	x]
+return;
+
+[proc,a	y]
+return;
+=== throw
+java.lang.IllegalStateException: Duplicate script: [proc,a
+### r-dupscript-11
+[proc,a]	
+return;
+
+[proc,b]	
+~a;
+=== accept
+SCRIPT 0 [proc,a] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 21:0 | 21:0
+SCRIPT 1 [proc,b] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 40:0 | 21:0
+### r-dupscript-12
+[	proc,a]
+return;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-dupscript-13
+[proc,	a]
+return;
+
+[proc,b]
+~a;
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
