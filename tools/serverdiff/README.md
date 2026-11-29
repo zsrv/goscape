@@ -289,9 +289,10 @@ another session, not the same one with other dice.
 - An input reaches a server's buffers a few milliseconds after the driver
   writes it, and the tick that should read it is asked for 3 ms later. On a
   loaded machine — five comparisons running side by side — an input can miss
-  its tick on one server: in 82 runs it happened twice (seed 777, the
-  character design of `fight` and of `minimap` read a tick late), and both
-  were identical when run alone, twice. A difference that begins at an INPUT
+  its tick on one server: in 82 runs it happened three times (seed 777: the
+  character design of `fight` and of `minimap`, and the logout button of
+  `routine`, each read a tick late by one server), and all three were
+  identical when run alone, twice each. A difference that begins at an INPUT
   being handled a tick late is that; rerun without company.
 - Two servers at once in ONE network namespace collide on their ports: run
   parallel comparisons from separate work directories AND, where every shell
