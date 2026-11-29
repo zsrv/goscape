@@ -66,7 +66,7 @@ func TestResumeOrFinishReleasesTerminalState(t *testing.T) {
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, false)
 
 	if state.Execution != script.Finished {
 		t.Fatalf("precondition: Execution = %v, want Finished", state.Execution)
@@ -108,7 +108,7 @@ func TestResumeOrFinishRetainsSuspendedBuffers(t *testing.T) {
 	state.LineValidator = s.scriptLineValidator()
 	state.Execution = script.Suspended // force suspend before dispatch
 
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, false)
 
 	if p.activeScript != state {
 		t.Fatalf("precondition: p.activeScript = %p, want %p (Suspended arm must store)", p.activeScript, state)
