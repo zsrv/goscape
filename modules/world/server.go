@@ -736,9 +736,23 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		return nil, fmt.Errorf("load wordenc: %w", err)
 	}
 
+	// Scripts (World.reload -> ScriptProvider.load, World.ts:297-309 and
+	// ScriptProvider.ts:35-88 @3c16994c):
+	//   - an empty script.dat / script.idx, or scripts from another compiler
+	//     version, stop the reference at start-up (printFatalError exits),
+	//     and stop goscape too;
+	//   - one script that does not decode costs the whole pack: the reference
+	//     says "There was an issue while reloading scripts." and runs with NO
+	//     scripts, and so does goscape;
+	//   - DEVIATION (crash): a missing file, or a pack whose framing is
+	//     truncated, kills the reference with an uncaught exception; goscape
+	//     starts, without scripts, and says so.
 	s.scriptProvider = script.NewProvider(s.log)
 	if count, err := s.scriptProvider.Load(filepath.Join(cfg.CachePath, "server")); err != nil {
-		s.log.Warn("script provider load failed; scripts will not run", "err", err)
+		if errors.Is(err, script.ErrScriptPackFatal) {
+			return nil, fmt.Errorf("load scripts: %w", err)
+		}
+		s.log.Warn("There was an issue while reloading scripts; no script will run", "err", err)
 		s.scriptProvider = nil
 	} else {
 		s.log.Info("script provider loaded", "count", count)

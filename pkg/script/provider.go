@@ -61,10 +61,24 @@ func (p *Provider) logger() *slog.Logger {
 //     below zero. These throw OUTSIDE parse's try/catch, so the exception
 //     leaves ScriptProvider.load.
 //
-// DEVIATION (crash): for the last two the reference process exits or lets an
-// exception escape World.reload. goscape reports a failed load instead, to
-// the same callers that handle ErrScriptPackDecode (the server starts without
-// scripts; a ::reload says "There was an issue while reloading scripts.").
+// What a caller does with them:
+//
+//   - At START-UP an ErrScriptPackFatal stops the server, as it stops the
+//     reference: printFatalError prints "No server cache found. Please build
+//     the cache first." or "Fatal: Scripts were compiled with an incompatible
+//     RuneScript compiler. ..." and exits with status 1 (RUN at the pin: the
+//     engine started on an empty script.dat and on one whose version word was
+//     changed).
+//   - DEVIATION (crash): the packs that kill the reference with an UNCAUGHT
+//     exception — a missing file (ENOENT out of Packet.load; RUN), a dat or
+//     idx too short for its header, an idx with fewer sizes than the dat's
+//     script count, a negative count — fail the load here like any bad
+//     script: (-1, ErrScriptPackRange or the read error), tables untouched.
+//     The server starts, without scripts, and says so.
+//   - DEVIATION (crash): on a RELOAD goscape survives all of them, the two the
+//     reference exits on included: the caller reports the issue ("There was
+//     an issue while reloading scripts.") and the scripts of the last good
+//     load stay.
 var (
 	ErrScriptPackDecode = errors.New("script.Load: a script could not be decoded")
 	ErrScriptPackFatal  = errors.New("script.Load: no script pack, or one from another compiler version")
