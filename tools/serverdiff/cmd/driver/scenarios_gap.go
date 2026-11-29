@@ -1,0 +1,81 @@
+package main
+
+// Scenarios carried from the comparison at the 244 pin: the content's own
+// interaction tests, the tick on which input tracking falls due while the
+// player clicks an npc it already stands beside, and two players who arrive
+// in view of each other.
+
+func init() {
+	scenarios["itest"] = scenarioItest
+	scenarios["trackskip"] = scenarioTrackSkip
+	scenarios["newpair"] = scenarioNewPair
+}
+
+// The content's own interaction tests: `::~itele` and then `::~itest 1` to
+// `::~itest 36` ([debugproc,itest], scripts/_test/scripts/cheats/
+// cheat_interactions.rs2), each left to run for 24 ticks. Every test sets a
+// scene with npcs, locs and objs and makes the player act on it with p_opnpc /
+// p_oploc / p_opobj; several go on after a world_delay, or change the npc's
+// mode or type under the player. The script is started by a cheat — without
+// protected access — takes it with p_finduid, loses it at each world_delay
+// and asks for it again.
+func scenarioItest(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffitest")
+	h.leaveTutorial(a, 22, 22)
+	a.cheat("~itele")
+	h.idle(3)
+	for test := 1; test <= 36; test++ {
+		h.logf("# itest %d", test)
+		a.cheat("~itest " + itoa(test))
+		h.idle(24)
+	}
+	h.idle(12)
+}
+
+// Input tracking on ticks whose op came with no route. The player stands
+// beside the Weaponsmaster and clicks Attack on EVERY tick from tick 170 to
+// tick 240: beside the npc the client finds no route, so each click is an
+// OPNPC2 alone, and World.processClientsIn leaves the player's iteration by
+// `continue` (World.ts:630-633 @e1dea19f) before it reaches the input
+// tracking (:646). The tracking window that falls due some 200 ticks after
+// the login (between 185 and 215) therefore opens only on the first tick
+// after the clicking stops.
+func scenarioTrackSkip(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "difftrskip", 22, 22)
+	h.cheatTick(a, "setstat defence 99")
+	h.cheatTick(a, "setstat hitpoints 99")
+	h.cheatTick(a, "tele 1,50,52,44,56")
+	h.idle(3)
+	target := a.npcOfType("weaponsmaster")
+	for h.tick < 250 {
+		if _, ok := a.npc(target.nid); !ok {
+			panic("the weaponsmaster died before the tracking window")
+		}
+		if h.tick < 170 && h.tick%12 == 0 || h.tick >= 170 && h.tick < 240 {
+			a.act(func() { a.clickNpc(2, target.nid) })
+		}
+		h.idle(1)
+	}
+	h.idle(4)
+}
+
+// Two new accounts arrive on the tile a new account starts on, one after the
+// other, and stay in the tutorial: what each is sent of the other from the
+// tick the second arrives, with nothing but the [login] script having run
+// for either. Then one walks round the other.
+//
+// This is also the scenario for a world WITHOUT scripts (README, "A world
+// without scripts"), where it is expected to differ: DEVIATION RSBUF-D1.
+func scenarioNewPair(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffpaira")
+	h.idle(2)
+	b := h.enter("B", "diffpairb")
+	h.idle(4)
+	b.walkPath(false, [2]int{b.px + 2, b.pz}, [2]int{b.px + 2, b.pz + 2}, [2]int{b.px, b.pz + 2}, [2]int{b.px, b.pz})
+	h.idle(10)
+	a.say(0, 0, "hello")
+	h.idle(3)
+}
