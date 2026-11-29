@@ -168,6 +168,7 @@ func (e *env) fixture(write, all bool, batch int, add, labels string) error {
 		for _, v := range more {
 			if re.MatchString(v.Label) && !have[v.Label] {
 				sources = append(sources, v)
+				have[v.Label] = true
 			}
 		}
 	}
