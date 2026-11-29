@@ -549,9 +549,8 @@ func (p *Player) hasWaypoints() bool {
 // via runScript with protect=true. Mirrors TS Player.processWalktrigger
 // at Player.ts:1057-1070.
 //
-// The !p.protectedScriptActive() gate mirrors TS L1062 !this.protect via
-// goscape's documented activeScript.Pointers&PtrProtectedActivePlayer
-// convergence (see CanAccess doc-comment in player_script.go).
+// The !p.protectedScriptActive() gate is TS L1062 !this.protect: the
+// player's own flag (see Player.protect).
 func (p *Player) processWalktrigger() {
 	if p.walktrigger == -1 || p.delayed || p.protectedScriptActive() {
 		return

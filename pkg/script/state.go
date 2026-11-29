@@ -373,6 +373,17 @@ type ScriptState struct {
 	// PlayerOps.ts:259-340,1026-1033.
 	Trigger ServerTriggerType
 
+	// OwnerPlayer / OwnerNpc are TS ScriptState.self — the entity the script
+	// was STARTED for (ScriptRunner.init's `self`), which never changes,
+	// unlike the active player and npc. The reference's error handling goes
+	// by it (ScriptRunner.execute's catch: `state.self instanceof Player` is
+	// told and, in production, logged out; `instanceof Npc` is, in
+	// production, removed) whoever happens to be running the script when it
+	// throws: the world queue, the npc, the player it was parked on.
+	// Init sets OwnerPlayer; the npc dispatcher sets OwnerNpc.
+	OwnerPlayer ActivePlayer
+	OwnerNpc    ActiveNpc
+
 	// LastInt is the int value injected by a resume event (e.g. the count
 	// from RESUME_P_COUNTDIALOG). Scripts read it via LAST_INT opcode.
 	LastInt int

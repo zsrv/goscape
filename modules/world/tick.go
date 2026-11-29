@@ -753,21 +753,18 @@ func (s *Server) resumePlayerScript(p *Player) {
 // adds ProtectedActivePlayer to the state and sets player.protect before the
 // script goes on — WHOEVER started the script.
 //
-// goscape went on with the state's pointers as the suspension left them. For
-// a script the player had started protected that is the same thing. For one
-// an NPC had started — which holds protected access only by p_finduid, and
-// loses the pointer when it suspends (resumeOrFinishNpc's tail, TS
-// Npc.executeScript) — the script came back without protected access, and
-// its next protected command failed the pointer check that the reference,
-// having put the pointer back, passes: the witch of Witch's House says
-// "Stop! Thief!" and the player is never thrown out ("P_DELAY: script not
-// protected"). RUN on both servers: tools/serverdiff scenario `witch`.
+// A suspended script holds no protected pointer (script.ReleaseProtected
+// after every run): this resume is what gives the primary one back. A script
+// an NPC had started, which holds protected access only by p_finduid, used
+// to come back without it, and its next protected command failed the pointer
+// check that the reference, having put the pointer back, passes: the witch
+// of Witch's House says "Stop! Thief!" and the player is never thrown out
+// ("P_DELAY: script not protected"). RUN on both servers: tools/serverdiff
+// scenario `witch`.
 func (s *Server) resumeSuspended(p *Player) {
 	state := p.activeScript
 	state.Execution = script.Running
-	state.Pointers |= script.PtrProtectedActivePlayer
-	p.protect = true
-	s.resumeOrFinish(state, p)
+	s.resumeOrFinish(state, p, true)
 }
 
 // processPlayerQueue walks the player's queue, decrementing delays and
@@ -1283,9 +1280,7 @@ func (s *Server) processCleanup() {
 		// at most one social/report packet per type per player.
 		//
 		// Deferred resetEntity fields now resolved by NAI-108:
-		//   - protect → activeScript.Pointers&PtrProtectedActivePlayer
-		//     (already-converged divergence; see interaction.go:308,
-		//     player_script.go:276,297-300).
+		//   - protect → cleared by ResetMasks (see Player.protect).
 		//   - chatColour/Effect/Rights → moved to ResetMasks per TS fidelity.
 		//   - chat msg field → dead field deleted (player.go:196 retired).
 		//   - logMessage → TS-only, no goscape consumer (YAGNI).

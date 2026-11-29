@@ -431,14 +431,9 @@ func (p *Player) RecipientSession() string {
 // guards on p.client / p.client.server tolerate the bare-Player test
 // fixtures that don't wire a server.
 //
-// The third branch reads activeScript.Pointers&PtrProtectedActivePlayer
-// to answer TS's `!this.protect` gate. The mapping holds because
-// goscape's StoreActiveScript (player_script.go:138-140) preserves
-// Pointers across suspensions — so "is a protected script stored on
-// the player?" and TS's persisted `this.protect` bool produce
-// identical observable behavior across the canAccess + walktrigger
-// gates. See DEVIATION-NAI-111-D1 on CloseModal for the full
-// narrowed-convergence rationale.
+// The third branch is TS's `!this.protect`: the player's own flag
+// (Player.protect, whose life is described at the field), not a reading of
+// a suspended script's pointers — a suspended script holds none.
 func (p *Player) CanAccess() bool {
 	if p.client != nil && p.client.server != nil && p.client.server.shutdown() {
 		return true

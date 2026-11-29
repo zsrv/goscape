@@ -140,7 +140,19 @@ func (s *Server) runScript(
 			p.protect = true
 		}
 	}
-	s.resumeOrFinish(state, self)
+	s.resumeOrFinish(state, self, protect)
+}
+
+// releaseProtected applies script.ReleaseProtected: the pointers go, and the
+// protect flag of each player they were held on is cleared.
+func releaseProtected(state *script.ScriptState) {
+	primary, secondary := state.ReleaseProtected()
+	if p, ok := primary.(*Player); ok {
+		p.protect = false
+	}
+	if p, ok := secondary.(*Player); ok {
+		p.protect = false
+	}
 }
 
 // runScriptDiscardingSuspend is TS Player.runScript(script, true)
@@ -169,6 +181,7 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 	}
 	// `if (protect) this.protect = false;` plus the pointer-driven clears.
 	p.protect = false
+	releaseProtected(state)
 	if state.Execution == script.Finished || state.Execution == script.Aborted {
 		script.Release(state)
 	}
@@ -179,7 +192,41 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // (from runScript) and resumed runs (from processActiveScripts). It
 // drives the state-store / state-clear decision in one place so the
 // tick loop doesn't need to type-assert back to *Player.
-func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer) {
+//
+// It is TS Player.executeScript(script, protect, force) from the point where
+// runScript has decided to run (Player.ts @3c16994c, runScript / executeScript):
+//
+//	if (protect) { script.pointerAdd(ProtectedActivePlayer); this.protect = true; }
+//	const state = ScriptRunner.execute(script);
+//	if (protect) { this.protect = false; }
+//	if (script.pointerGet(ProtectedActivePlayer) && script._activePlayer) {
+//	    script.pointerRemove(ProtectedActivePlayer); script._activePlayer.protect = false;
+//	}
+//	(the same for ProtectedActivePlayer2 / _activePlayer2)
+//	... and, suspended on a player:
+//	script.activePlayer.activeScript = script;
+//	script.activePlayer.protect = protect;
+//
+// protect is the caller's argument: what the trigger grants for a fresh run,
+// true for every resume of a script suspended on a player.
+//
+// goscape kept the protected pointers on a suspended state and derived the
+// player's protect flag from them. RUN against the reference
+// (tools/serverdiff/ts/lift/protect.ts) that is wrong wherever something
+// other than the player resumes the script: after world_delay or npc_delay a
+// protected varp or inv write aborts the script there ("pop_varp %mcannon
+// requires protected access") and went through here; p_finduid of the
+// script's own player takes the canAccess path there (0 while the player has
+// a modal open) and the short cut here (1); and the SECONDARY pointer does
+// not survive a p_delay there.
+func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer, protect bool) {
+	runner, _ := self.(*Player)
+	if protect {
+		state.Pointers |= script.PtrProtectedActivePlayer
+		if runner != nil {
+			runner.protect = true
+		}
+	}
 	if err := s.executeScript(state, self); err != nil {
 		// 244 delta: TS ScriptRunner.ts:187 adds pid+name to the player
 		// error console line: `printError("Player script error -
@@ -192,7 +239,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 			extra = []any{"pid", self.Slot(), "name", self.Username()}
 		}
 		s.logScriptExecuteError("script execute error", state, err, extra...)
-		s.handlePlayerScriptError(state, self, err)
+		s.reportScriptError(state, err, self, nil)
 		// NAI-55: fall through. script.Execute sets state.Execution =
 		// Aborted on every error path (pkg/script/runner.go:54-83),
 		// so the switch routes via OnScriptFinishedOrAborted —
@@ -202,13 +249,13 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// re-entering the (script === this.activeScript) guard
 		// (Player.ts:2143-2148). Closes NAI-54-F1.
 	}
-	// TS Player.ts:2110 — unconditional post-Execute clear of this.protect.
-	// The Suspended/PauseButton/CountDialog dispatch arm re-sets below
-	// when the script remains player-bound with PAP still set
-	// (TS Player.ts:2141). NAI-111-D1.
-	if p, ok := self.(*Player); ok {
-		p.protect = false
+	// `if (protect) this.protect = false;` — only then: an unprotected run
+	// (a soft timer, if_close, a debugproc) leaves the flag of a player who
+	// is waiting in a protected script alone.
+	if protect && runner != nil {
+		runner.protect = false
 	}
+	releaseProtected(state)
 	switch state.Execution {
 	case script.Finished, script.Aborted:
 		// NAI-54: TS Player.ts:2143-2148 — only nulls activeScript when
@@ -238,17 +285,11 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 			holder = self
 		}
 		holder.StoreActiveScript(state)
-		// TS Player.ts:2141 — `script.activePlayer.protect = protect` to
-		// preserve protected access across the suspend. Goscape derives
-		// from state.Pointers&PAP (which Init at runner.go:38 sets iff
-		// protect=true at script start, and StoreActiveScript preserves
-		// across suspends), exactly matching the TS preserve-when-delayed
-		// semantics. CloseModal still cleanly clears p.protect=false
-		// without re-deriving here (its clear persists until the next
-		// Execute cycle re-runs and re-evaluates this branch).
-		// NAI-111-D1.
-		if p, ok := holder.(*Player); ok && state.Pointers&script.PtrProtectedActivePlayer != 0 {
-			p.protect = true
+		// `script.activePlayer.protect = protect`: an assignment, of the
+		// run's own argument — false after an unprotected run that took
+		// the player with p_finduid and delayed them.
+		if p, ok := holder.(*Player); ok {
+			p.protect = protect
 		}
 	case script.WorldSuspended:
 		// NAI-37 T10 / NAI-155: player-bound script suspended to world
@@ -339,14 +380,7 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 		// branches on `state.self instanceof Player` /
 		// `state.self instanceof Npc` independently of where the script
 		// resumed from.
-		switch {
-		case state.Self != nil:
-			s.handlePlayerScriptError(state, state.Self, err)
-		case state.ActiveNpc != nil:
-			if realNpc, ok := state.ActiveNpc.(*Npc); ok {
-				s.handleNpcScriptError(state, realNpc, err)
-			}
-		}
+		s.reportScriptError(state, err, state.Self, state.ActiveNpc)
 		return
 	}
 	switch state.Execution {
@@ -469,6 +503,41 @@ func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlay
 // processLogouts) with the direct loggingOut field write (so visibility
 // and iteration filters drop the player on the same tick). TS does
 // logout() + loggingOut = true on the Player.
+// reportScriptError is the catch of TS ScriptRunner.execute
+// (ScriptRunner.ts @3c16994c): the error is the business of the entity the
+// script was STARTED for — `state.self` — whoever is running it now.
+//
+//	if (state.self instanceof Player)   told (and logged out in production)
+//	else if (state.self instanceof Npc) removed in production
+//
+// goscape went by who was running the script: the player whose tick resumed
+// it, the npc whose turn resumed it, the active player of a script the world
+// queue resumed. RUN (tools/serverdiff/ts/lift/protect.ts): a script a
+// player started that throws after npc_delay is the PLAYER's error ("script
+// error: pop_varp %mcannon requires protected access" — goscape told nobody,
+// and in production removed the npc); one an npc started that throws after
+// world_delay or after the player's p_delay is the NPC's (goscape told the
+// player, and in production logged them out).
+//
+// player and npc are who is running it now, for a state that has no owner (a
+// fixture's).
+func (s *Server) reportScriptError(state *script.ScriptState, err error, player script.ActivePlayer, npc script.ActiveNpc) {
+	switch {
+	case state.OwnerPlayer != nil:
+		s.handlePlayerScriptError(state, state.OwnerPlayer, err)
+	case state.OwnerNpc != nil:
+		if n, ok := state.OwnerNpc.(*Npc); ok {
+			s.handleNpcScriptError(state, n, err)
+		}
+	case player != nil:
+		s.handlePlayerScriptError(state, player, err)
+	case npc != nil:
+		if n, ok := npc.(*Npc); ok {
+			s.handleNpcScriptError(state, n, err)
+		}
+	}
+}
+
 func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.ActivePlayer, err error) {
 	if self == nil {
 		return
