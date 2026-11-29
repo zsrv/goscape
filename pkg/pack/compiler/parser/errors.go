@@ -69,7 +69,7 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	if p.specDepth > 0 || p.quiet > 0 {
 		return
 	}
-	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok)
+	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok) || slices.Contains(p.headerOpen, tok.Index)
 	if tok.Type == lexer.MUL {
 		undecided := p.inUndecidedPart(tok)
 		if end, literal, ok := p.starCallEnd(tok); ok && (literal || undecided) {

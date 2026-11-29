@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
@@ -103,6 +105,8 @@ func (p *Parser) parseScript() *ast.Script {
 	// is "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
 	// type token for a parameter list and a second `(` followed by an
 	// IDENTIFIER for a type list.
+	p.headerOpen = p.headerOpen[:0]
+	p.headerParen(lexer.IDENTIFIER, lexer.TYPE_ARRAY)
 	la2, la3 := p.ts.LA(2), p.ts.LA(3)
 	isParamList := p.ts.LA(1) == lexer.LPAREN &&
 		(la2 == lexer.RPAREN || (la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY) && la3 == lexer.DOLLAR)
@@ -124,6 +128,7 @@ func (p *Parser) parseScript() *ast.Script {
 		// 'return'" on the next line — the `(intarray)` was read as an
 		// expression statement (testdata/vectors244 t-intarray-ret,
 		// t-null-ret).
+		p.headerParen(lexer.IDENTIFIER)
 		la2, la3 = p.ts.LA(2), p.ts.LA(3)
 		isTypeList := p.ts.LA(1) == lexer.LPAREN &&
 			(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER && (la3 == lexer.COMMA || la3 == lexer.RPAREN))
@@ -163,6 +168,35 @@ func (p *Parser) parseScript() *ast.Script {
 		Parameters:   parameters,
 		ReturnTokens: returnTokens,
 		Statements:   statements,
+	}
+}
+
+// headerParen notes, for a `(` that may open a list of the script header
+// (first: the list's first token types) or the script's first statement, the
+// tokens at which the jar's parser is still looking ahead to tell the two
+// apart. An error there is "no viable alternative", and such a report comes
+// after every lexer error of the file (flushErrors):
+//
+//   - the token after the `(`: a list goes on with `)` or a type, a statement
+//     with an expression;
+//   - the token after `( type`: a parameter list goes on with `$`, a type
+//     list with `,` or `)`, a statement with `)`, `(` or `*`. A `*` there is
+//     the statement's, whatever follows it.
+//
+// One token further the choice is made, and an error is the chosen reading's
+// own. RUN (testdata/vectors244 r-hdrnv-*), each source with a `?` three
+// lines below: `[proc,a](foo = 1);`, `[proc,a](= 1);`, `[proc,a]()(foo = 1);`
+// report the `?` first and then "no viable alternative at input '(foo ='";
+// `[proc,a](1 = 1);`, `[proc,a](foo) = 1;`, `[proc,a](foo * 1);`,
+// `[proc,a]()(foo, = 1);`, `[proc,a]()(intarray = 1);` report their
+// mismatched token first.
+func (p *Parser) headerParen(first ...lexer.TokenType) {
+	if p.ts.LA(1) != lexer.LPAREN {
+		return
+	}
+	p.headerOpen = append(p.headerOpen, p.ts.LT(2).Index)
+	if slices.Contains(first, p.ts.LA(2)) && p.ts.LA(3) != lexer.MUL {
+		p.headerOpen = append(p.headerOpen, p.ts.LT(3).Index)
 	}
 }
 

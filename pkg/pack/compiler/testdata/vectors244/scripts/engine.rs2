@@ -1,6 +1,7 @@
 // the commands the literal fixture's sources name, as the 244 content declares them
 [command,jump](label $label)
 [command,map_clock]()(int)
+[command,map_members]()(int)
 [command,huntall](coord $source, int $distance, int $checkvis)
 [command,huntnext]()(boolean)
 [command,npc_hunt](coord $source, int $distance, int $checkvis)(boolean)

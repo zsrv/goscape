@@ -53,6 +53,9 @@ type Parser struct {
 	// the start of a statement read as an expression statement (0, 0: none)
 	undecidedFrom, undecidedTo int
 	specFailTok                int
+	// the tokens after a script header's `(` at which the jar's parser has
+	// not yet told a list from a statement (see headerParen)
+	headerOpen []int
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile

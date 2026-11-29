@@ -87911,3 +87911,338 @@ switch_boolean (true) {
 }
 === throw
 java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=me.filby.neptune.runescript.compiler.trigger.CommandTrigger@*, name=if_setrecol, parameters=TupleType{children=[COMPONENT, INT, INT]}, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-hdrnv-00
+[proc,a](foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:14: SYNTAX_ERROR: no viable alternative at input '(foo ='
+### r-hdrnv-01
+[proc,a](= 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:10: SYNTAX_ERROR: no viable alternative at input '(='
+### r-hdrnv-02
+[proc,a](intarray = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:19: SYNTAX_ERROR: no viable alternative at input '(intarray ='
+### r-hdrnv-03
+[proc,a](1 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:12: SYNTAX_ERROR: mismatched input '=' expecting ')'
+1:15: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-04
+[proc,a](foo) = 1;
+mes("a");
+mes("b");
+?
+=== reject
+1:15: SYNTAX_ERROR: mismatched input '=' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-05
+[proc,a]()(= 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:12: SYNTAX_ERROR: no viable alternative at input '(='
+### r-hdrnv-06
+[proc,a]()(foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:16: SYNTAX_ERROR: no viable alternative at input '(foo ='
+### r-hdrnv-07
+[proc,a]()(foo) = 1;
+mes("a");
+mes("b");
+?
+=== reject
+1:17: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-08
+[proc,a]()(foo, = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:17: SYNTAX_ERROR: mismatched input '=' expecting IDENTIFIER
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-09
+[proc,a]() = 1;
+mes("a");
+mes("b");
+?
+=== reject
+1:12: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-10
+[proc,a](int $x)(foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:22: SYNTAX_ERROR: no viable alternative at input '(foo ='
+### r-hdrnv-11
+[proc,a](int = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:14: SYNTAX_ERROR: no viable alternative at input '(int ='
+### r-hdrnv-12
+[proc,a](foo $ = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:16: SYNTAX_ERROR: mismatched input '=' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-13
+[proc,a](foo) mes("a");
+mes("a");
+mes("b");
+?
+=== reject
+1:15: SYNTAX_ERROR: missing ';' at 'mes'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-14
+[proc,a](int $x)(int) = 1;
+mes("a");
+mes("b");
+?
+=== reject
+1:23: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-15
+[proc,a](int $x)(= 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:18: SYNTAX_ERROR: no viable alternative at input '(='
+### r-hdrnv-16
+[proc,a]
+(map_members = ^true & 1 > 0) {
+}
+mes("a");
+mes("b");
+?
+=== reject
+6:1: SYNTAX_ERROR: token recognition error at: '?'
+2:14: SYNTAX_ERROR: no viable alternative at input '(map_members ='
+### r-hdrnv-17
+[proc,a](foo * 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:14: SYNTAX_ERROR: mismatched input '*' expecting ')'
+1:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-18
+[proc,a](foo, 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:13: SYNTAX_ERROR: no viable alternative at input '(foo,'
+### r-hdrnv-19
+[proc,a]()(foo * 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:16: SYNTAX_ERROR: mismatched input '*' expecting ')'
+1:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-20
+[proc,a]()(foo ( 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:20: SYNTAX_ERROR: missing ')' at ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-21
+[proc,a]()(1 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:14: SYNTAX_ERROR: mismatched input '=' expecting ')'
+1:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-22
+[proc,a](int $x, = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:18: SYNTAX_ERROR: mismatched input '=' expecting {TYPE_ARRAY, IDENTIFIER}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-23
+[proc,a](foo ;
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:14: SYNTAX_ERROR: no viable alternative at input '(foo ;'
+### r-hdrnv-24
+[proc,a](* 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:10: SYNTAX_ERROR: no viable alternative at input '(*'
+### r-hdrnv-25
+[proc,a](foo *);
+mes("a");
+mes("b");
+?
+=== reject
+1:14: SYNTAX_ERROR: extraneous input '*' expecting ')'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-26
+[proc,a]()(foo *);
+mes("a");
+mes("b");
+?
+=== reject
+1:16: SYNTAX_ERROR: extraneous input '*' expecting ')'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-27
+[proc,a]()(* 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:12: SYNTAX_ERROR: no viable alternative at input '(*'
+### r-hdrnv-28
+[proc,a]()(intarray = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:21: SYNTAX_ERROR: mismatched input '=' expecting ')'
+1:24: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-29
+[proc,a](intarray $ = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:21: SYNTAX_ERROR: mismatched input '=' expecting {'if', 'else', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, 'null', IDENTIFIER}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-30
+[proc,a](int $x)(foo ;
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:22: SYNTAX_ERROR: no viable alternative at input '(foo ;'
+### r-hdrnv-31
+[proc,a](
+mes("a");
+mes("b");
+?
+=== reject
+2:9: SYNTAX_ERROR: missing ')' at ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-32
+[proc,a]()(
+mes("a");
+mes("b");
+?
+=== reject
+2:9: SYNTAX_ERROR: missing ')' at ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-33
+[proc,a](foo
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+2:1: SYNTAX_ERROR: no viable alternative at input '(foo\nmes'
+### r-hdrnv-34
+[proc,a](intarray * = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:19: SYNTAX_ERROR: mismatched input '*' expecting ')'
+1:24: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-35
+[proc,a](int $x)(foo *()() = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:28: SYNTAX_ERROR: mismatched input '=' expecting ')'
+1:31: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-36
+[proc,a]
+(= 1);
+
+[proc,b](int $x)
+(= 1);
+mes("a");
+mes("b");
+?
+=== reject
+8:1: SYNTAX_ERROR: token recognition error at: '?'
+2:2: SYNTAX_ERROR: no viable alternative at input '(='
+5:2: SYNTAX_ERROR: no viable alternative at input '(='
+### r-hdrnv-37
+[proc,a] * (foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+1:10: SYNTAX_ERROR: extraneous input '*' expecting {<EOF>, '['}
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-hdrnv-38
+[proc,a*](foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+4:1: SYNTAX_ERROR: token recognition error at: '?'
+1:15: SYNTAX_ERROR: no viable alternative at input '(foo ='
+### r-hdrnv-39
+[proc,a]((foo = 1));
+mes("a");
+mes("b");
+?
+=== reject
+1:15: SYNTAX_ERROR: mismatched input '=' expecting ')'
+1:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '?'
