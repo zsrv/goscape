@@ -380,6 +380,12 @@ func scenarioSocial(h *harness) {
 	h.idle(2)
 	a.act(func() { a.send("CLOSE_MODAL", nil) })
 	h.idle(4)
+	// a report with a reason the client cannot send: an automated ban of the
+	// REPORTER, who is logged out there and then (ReportAbuseHandler.ts)
+	b.act(func() { b.reportAbuse("diffsociala", 99, true) })
+	h.idle(2)
+	h.waitShort()
+	h.idle(4)
 }
 
 // Debugprocs with a parameter of type stat that names no stat (and with one
