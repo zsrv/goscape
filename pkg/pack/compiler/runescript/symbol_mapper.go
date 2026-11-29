@@ -56,22 +56,27 @@ func (m *SymbolMapper) PutSymbol(id int, s symbol.Symbol) {
 	m.symbols[s] = id
 }
 
-// PutCommand maps name → id. Duplicate names are silently ignored
-// (TS has no diagnostics-context for the bare-name path: SymbolMapper.ts L42-48).
-func (m *SymbolMapper) PutCommand(id int, name string) {
+// PutCommand maps name → id. It reports false, and keeps the first mapping,
+// when the name has an id already: the jar's SymbolMapper.putCommand ends the
+// compile there (`error("Duplicate command: $name")`), which is the caller's
+// to do (LoadSpecialSymbols).
+func (m *SymbolMapper) PutCommand(id int, name string) bool {
 	if _, dup := m.commands[name]; dup {
-		return
+		return false
 	}
 	m.commands[name] = id
+	return true
 }
 
-// PutScript maps a "[ident,name]"-shaped key → id. Duplicates silently ignored
-// (TS L50-56).
-func (m *SymbolMapper) PutScript(id int, name string) {
+// PutScript maps a "[ident,name]"-shaped key → id. It reports false, and
+// keeps the first mapping, when the name has an id already (the jar:
+// `error("Duplicate script: $name")`, see PutCommand).
+func (m *SymbolMapper) PutScript(id int, name string) bool {
 	if _, dup := m.scripts[name]; dup {
-		return
+		return false
 	}
 	m.scripts[name] = id
+	return true
 }
 
 // Get returns the runtime ID for s. A script or a command that has none ends

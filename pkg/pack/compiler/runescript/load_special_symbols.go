@@ -76,7 +76,9 @@ func LoadSpecialSymbols(
 			}
 		}
 
-		mapper.PutCommand(id, name)
+		if !mapper.PutCommand(id, name) {
+			return &InternalError{Value: "java.lang.IllegalStateException: Duplicate command: " + name}
+		}
 	}
 
 	scriptKeys := sortedNumericKeys(scriptInfo.Map)
@@ -86,7 +88,21 @@ func LoadSpecialSymbols(
 		if err != nil {
 			return fmt.Errorf("LoadSpecialSymbols: invalid script id %q: %w", key, err)
 		}
-		mapper.PutScript(id, name)
+		// The jar numbers the scripts from runescript.sym and ends the
+		// compile at a name it has seen (SymbolMapper.putScript, called from
+		// loadSpecialSymbols before any source is read):
+		//
+		//	Exception in thread "main" java.lang.IllegalStateException: Duplicate script: [
+		//
+		// A line of runescript.sym is `id<TAB>name`, and the jar takes the
+		// name as far as the next tab (`line.split("\t")[1]`): the headers
+		// `[<TAB>proc,a]` and `[<TAB>proc,b]`, which Engine-TS packs under
+		// their whole text, are both the name `[` to it. RUN (testdata
+		// vectors r-dupscript-*). goscape kept the first id and compiled on.
+		name, _, _ = strings.Cut(name, "\t")
+		if !mapper.PutScript(id, name) {
+			return &InternalError{Value: "java.lang.IllegalStateException: Duplicate script: " + name}
+		}
 	}
 	return nil
 }
