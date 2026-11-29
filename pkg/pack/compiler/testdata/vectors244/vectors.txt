@@ -88246,3 +88246,622 @@ mes("b");
 1:15: SYNTAX_ERROR: mismatched input '=' expecting ')'
 1:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
 4:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litstar-00
+[proc,a](intarray $b)
+while($b(null *(calc ((1 | |(2)))) > 0) {}
+mes("a");
+=== reject
+2:28: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:36: SYNTAX_ERROR: mismatched input '>' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-litstar-01
+[proc,a](intarray $b)
+mes(null *(calc((1 | |(2)))));
+mes("a");
+=== reject
+2:22: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:29: SYNTAX_ERROR: missing '(' at ')'
+2:30: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-02
+[proc,a](intarray $b)
+mes(null *(1 +));
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '+' expecting ')'
+2:16: SYNTAX_ERROR: missing '(' at ')'
+2:17: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-03
+[proc,a](intarray $b)
+mes(null *(calc(1 +)));
+mes("a");
+=== reject
+2:20: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:22: SYNTAX_ERROR: missing '(' at ')'
+2:23: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-04
+[proc,a](intarray $b)
+mes(true *(1, 2 3));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:19: SYNTAX_ERROR: missing '(' at ')'
+2:20: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-05
+[proc,a](intarray $b)
+mes(true *(1)(2 3));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### r-litstar-06
+[proc,a](intarray $b)
+mes(0x10 *(1 2));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-07
+[proc,a](intarray $b)
+def_int $x = null *(calc((1 | |(2))));
+mes("a");
+=== reject
+2:31: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:38: SYNTAX_ERROR: mismatched input ';' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-litstar-08
+[proc,a](intarray $b)
+def_int $x = calc(null *(calc((1 | |(2)))));
+mes("a");
+=== reject
+2:36: SYNTAX_ERROR: no viable alternative at input 'null *(calc((1 | |'
+2:36: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:43: SYNTAX_ERROR: missing '(' at ')'
+### r-litstar-09
+[proc,a](intarray $b)
+def_int $x = calc(null *(1 + ));
+mes("a");
+=== reject
+2:30: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-litstar-10
+[proc,a](intarray $b)
+if (null *(calc((1 | |(2)))) = 1) {}
+mes("a");
+=== reject
+2:22: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:30: SYNTAX_ERROR: mismatched input '=' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-litstar-11
+[proc,a](intarray $b)
+mes(null *(1 2));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-12
+[proc,a](intarray $b)
+mes(null *((1 2)));
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:18: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-13
+[proc,a](intarray $b)
+mes(null * 5 +);
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: missing '(' at '5'
+2:14: SYNTAX_ERROR: extraneous input '+' expecting ')'
+2:16: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-litstar-14
+[proc,a](intarray $b)
+mes(null *(1) +);
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '+' expecting {')', ','}
+### r-litstar-15
+[proc,a](intarray $b)
+mes(null *(calc(1)) | );
+mes("a");
+=== reject
+2:21: SYNTAX_ERROR: mismatched input '|' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-litstar-16
+[proc,a](intarray $b)
+mes(foo *(calc((1 | |(2)))));
+mes("a");
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:21: SYNTAX_ERROR: extraneous input '|' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:28: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-17
+[proc,a](intarray $b)
+mes(null *(mes(1 2)));
+mes("a");
+=== reject
+2:18: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:21: SYNTAX_ERROR: missing '(' at ')'
+2:22: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-18
+[proc,a](intarray $b)
+mes(null *(1)(mes(1 2)));
+mes("a");
+=== reject
+2:21: SYNTAX_ERROR: extraneous input '2' expecting ')'
+### r-litstar-19
+[proc,a](intarray $b)
+mes(null * (1) (2) 3);
+mes("a");
+=== reject
+2:20: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### r-litstar-20
+[proc,a](intarray $b)
+mes(null * 1 2);
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: missing '(' at '1'
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:16: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-litstar-21
+[proc,a](intarray $b)
+mes(null * $b(1 2));
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: missing '(' at '$'
+2:17: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:20: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-litstar-22
+[proc,a](intarray $b)
+mes(null *($b(1 2)));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:20: SYNTAX_ERROR: missing '(' at ')'
+2:21: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-23
+[proc,a](intarray $b)
+mes(null *(~p(1 2)));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:20: SYNTAX_ERROR: missing '(' at ')'
+2:21: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-24
+[proc,a](intarray $b)
+mes(null *("a<b 1>"));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '1' expecting STRING_EXPR_END
+2:21: SYNTAX_ERROR: missing '(' at ')'
+2:22: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-25
+[proc,a](intarray $b)
+mes(null *((1)) 2);
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: missing '(' at '2'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-26
+[proc,a](intarray $b)
+mes(null *(foo(1 2)));
+mes("a");
+=== reject
+2:18: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:21: SYNTAX_ERROR: missing '(' at ')'
+2:22: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-27
+[proc,a](intarray $b)
+mes(null *(foo *(1)(2) 3));
+mes("a");
+=== reject
+2:24: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:26: SYNTAX_ERROR: missing '(' at ')'
+2:27: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-28
+[proc,a](intarray $b)
+mes(null *(foo * 1));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:20: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-29
+[proc,a](intarray $b)
+mes(null *(1) 2);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:15: SYNTAX_ERROR: missing ';' at '2'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-30
+[proc,a](intarray $b)
+mes(null *(1) (2 3));
+mes("a");
+=== reject
+2:18: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### r-litstar-31
+[proc,a](intarray $b)
+mes(true *(^c 1));
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '1' expecting ')'
+2:17: SYNTAX_ERROR: missing '(' at ')'
+2:18: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-32
+[proc,a](intarray $b)
+mes(0_1_2_3_4 *(%v 1));
+mes("a");
+=== reject
+2:20: SYNTAX_ERROR: extraneous input '1' expecting ')'
+2:22: SYNTAX_ERROR: missing '(' at ')'
+2:23: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-33
+[proc,a](intarray $b)
+mes(0x1F *(true) = 1);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:18: SYNTAX_ERROR: mismatched input '=' expecting ';'
+2:21: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-34
+[proc,a](intarray $b)
+mes(null *() 1);
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: missing '(' at '1'
+2:16: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-35
+[proc,a](intarray $b)
+mes(null *(,));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:12: SYNTAX_ERROR: mismatched input ',' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-36
+[proc,a](intarray $b)
+if (null *(1 2) = 1) {}
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ';'
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litstar-37
+[proc,a](intarray $b)
+if ((null *((1 2))) = 1) {}
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '(null *((1 2'
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:19: SYNTAX_ERROR: missing '(' at ')'
+2:21: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:24: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### r-litstar-38
+[proc,a](intarray $b)
+while (true *(calc(1 +)) > 0) {}
+mes("a");
+=== reject
+2:23: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:26: SYNTAX_ERROR: mismatched input '>' expecting {')', ','}
+### r-litstar-39
+[proc,a](intarray $b)
+def_int $x = calc(true *((1 2)));
+mes("a");
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input 'true *((1 2'
+2:29: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:32: SYNTAX_ERROR: missing '(' at ')'
+### r-litstar-40
+[proc,a](intarray $b)
+def_int $x = calc(1 + null *(1, 2 3));
+mes("a");
+=== reject
+2:35: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:37: SYNTAX_ERROR: missing '(' at ')'
+2:38: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-41
+[proc,a](intarray $b)
+$b(null *((1 2))) = 1;
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input '$b(null *((1 2'
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:17: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+### r-litstar-42
+[proc,a](intarray $b)
+switch_int (null *((1 2))) { case 1 : }
+mes("a");
+=== reject
+2:23: SYNTAX_ERROR: no viable alternative at input 'switch_int (null *((1 2'
+2:23: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:26: SYNTAX_ERROR: missing '(' at ')'
+2:28: SYNTAX_ERROR: mismatched input '{' expecting {')', ','}
+2:30: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:37: SYNTAX_ERROR: mismatched input ':' expecting ';'
+### r-litstar-43
+[proc,a](intarray $b)
+mes(null *(null *(1 2)));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:21: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litstar-44
+[proc,a](intarray $b)
+mes(null *(null 2));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:17: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-45
+[proc,a](intarray $b)
+mes(null *(mes 2));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:18: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-46
+[proc,a](intarray $b)
+mes(null *(default(1 2)));
+mes("a");
+=== reject
+2:22: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:25: SYNTAX_ERROR: missing '(' at ')'
+2:26: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-47
+[proc,a](intarray $b)
+mes(null *(coord) 3);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:19: SYNTAX_ERROR: missing ';' at '3'
+2:20: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-48
+[proc,a](intarray $b)
+mes(null *('a' 3));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:18: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-49
+[proc,a](intarray $b)
+mes(null *(-1 3));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:15: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-50
+[proc,a](intarray $b)
+mes(null *("a" 3));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:18: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-51
+[proc,a](intarray $b)
+mes(null *(def_int 3));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:20: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:22: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-52
+[proc,a](intarray $b)
+mes(null *(if 3));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input 'if' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-53
+[proc,a](intarray $b)
+mes(false *(~p 3));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:18: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-54
+[proc,a](intarray $b)
+mes(false *(@l 3));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:18: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-55
+[proc,a](intarray $b)
+mes(false *(.%v 3));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:19: SYNTAX_ERROR: missing '(' at ')'
+2:20: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-56
+[proc,a](intarray $b)
+mes(null *((1)(2) 3));
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: missing ')' at '('
+2:19: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:21: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-57
+[proc,a](intarray $b)
+mes(null * (1 | 2) 3);
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '|' expecting {')', ','}
+2:20: SYNTAX_ERROR: missing ';' at '3'
+2:21: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-58
+[proc,a](intarray $b)
+mes(null * ((1 | 2)) 3);
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '|' expecting ')'
+2:20: SYNTAX_ERROR: missing '(' at ')'
+2:22: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### r-litstar-59
+[proc,a](intarray $b)
+if ((null *(1 2)) = 1) {}
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: no viable alternative at input '(null *(1 2'
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:15: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';'
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litstar-60
+[proc,a](intarray $b)
+if ((null * 5 +) = 1) {}
+mes("a");
+=== reject
+2:13: SYNTAX_ERROR: no viable alternative at input '(null * 5'
+2:13: SYNTAX_ERROR: missing '(' at '5'
+2:15: SYNTAX_ERROR: extraneous input '+' expecting ')'
+2:18: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:23: SYNTAX_ERROR: missing ';' at '{'
+### r-litstar-61
+[proc,a](intarray $b)
+def_int $x = calc(null *(1 2));
+mes("a");
+=== reject
+2:28: SYNTAX_ERROR: no viable alternative at input '(1 2'
+2:28: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:30: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-62
+[proc,a](intarray $b)
+def_int $x = calc((null *((1 2))));
+mes("a");
+=== reject
+2:30: SYNTAX_ERROR: no viable alternative at input '(null *((1 2'
+2:30: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:33: SYNTAX_ERROR: missing '(' at ')'
+### r-litstar-63
+[proc,a](intarray $b)
+mes(null *(1 % 2));
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: mismatched input '%' expecting {')', ','}
+2:17: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### r-litstar-64
+[proc,a](intarray $b)
+mes(null *(foo *(1)));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:20: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litstar-65
+[proc,a](intarray $b)
+mes(null *(foo *));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:18: SYNTAX_ERROR: missing '(' at ')'
+2:19: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-66
+[proc,a](intarray $b)
+mes(null *(1) ;
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+### r-litstar-67
+[proc,a](intarray $b)
+mes(null *(1)));
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: missing '(' at ')'
+### r-litstar-68
+[proc,a](intarray $b)
+mes(null *(1), 2);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:14: SYNTAX_ERROR: mismatched input ',' expecting ';'
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-69
+[proc,a](intarray $b)
+mes(null *(1));
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: missing '(' at ')'
+2:15: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-70
+[proc,a](intarray $b)
+mes(true *(foo) $b);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:17: SYNTAX_ERROR: missing ';' at '$'
+2:19: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-71
+[proc,a](intarray $b)
+mes(true * 5 2);
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: missing '(' at '5'
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:16: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-litstar-72
+[proc,a](intarray $b)
+mes(true * (5) + 2 3);
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '+' expecting {')', ','}
+2:20: SYNTAX_ERROR: missing ';' at '3'
+2:21: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-73
+[proc,a](intarray $b)
+mes(true *(5) / );
+mes("a");
+=== reject
+2:15: SYNTAX_ERROR: mismatched input '/' expecting {')', ','}
+### r-litstar-74
+[proc,a](intarray $b)
+mes(0x10 *(1)(2));
+mes("a");
+=== reject
+2:5: ERROR: '0x10' cannot be resolved to a command.
+### r-litstar-75
+[proc,a](intarray $b)
+mes(null *((1)) + 2 3);
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: mismatched input '+' expecting {')', ','}
+2:21: SYNTAX_ERROR: missing ';' at '3'
+2:22: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litstar-76
+[proc,a](intarray $b)
+mes(null * foo(1) 2);
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: extraneous input 'foo' expecting '('
+2:19: SYNTAX_ERROR: missing '(' at '2'
+2:21: SYNTAX_ERROR: missing ')' at ';'
+### r-litstar-77
+[proc,a](intarray $b)
+mes(null * foo 2);
+mes("a");
+=== reject
+2:12: SYNTAX_ERROR: missing '(' at 'foo'
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:18: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-litstar-78
+[proc,a](intarray $b)
+if (null *(1) = 2) {}
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
+2:15: SYNTAX_ERROR: mismatched input '=' expecting ';'
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litstar-79
+[proc,a](intarray $b)
+if (null *(1) < 2) {}
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
+2:15: SYNTAX_ERROR: mismatched input '<' expecting ';'
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'

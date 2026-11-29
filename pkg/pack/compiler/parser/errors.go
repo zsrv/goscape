@@ -49,8 +49,8 @@ var noViableFormats = map[string]bool{
 //     the literal and the bare name are two readings ANTLR cannot tell
 //     apart, its full prediction is left with the star call alone, and the
 //     call's own mismatch is the error (`if (0x10 * 5)`: "missing '(' at
-//     '5'") — when an operand follows the `*`; `mes(true*)` is the literal
-//     and an extra `*`;
+//     '5'") — unless every reading fails at one token: `mes(true*)` is the
+//     literal and an extra `*` (literalStarCall);
 //   - the parser has not yet told what it is reading (inUndecidedPart):
 //     inside a `(` group of a condition before any operator of a condition,
 //     inside `switch_x (`, inside the index of a statement's first variable. The prediction follows every alternative and
@@ -112,22 +112,6 @@ func (p *Parser) starCallEnd(mul *lexer.Token) (end int, literal, ok bool) {
 			return 0, false, false
 		}
 	}
-	switch name.Type {
-	case lexer.HEX_LITERAL, lexer.COORD_LITERAL, lexer.BOOLEAN_LITERAL, lexer.NULL_LITERAL:
-		// the star call is what ANTLR's full prediction is left with only
-		// when the `*` could have been a multiplication: an operand follows
-		// it (`0x10 * 5`). Otherwise every reading fails at one token and
-		// the literal is taken, with the `*` as the error (`mes(true*)`).
-		operand := -1
-		at := p.ts.Mark()
-		p.ts.Rewind(mul.Index)
-		p.speculateTok(func() {
-			p.ts.Consume() // MUL
-			p.parseArithmeticAtom()
-		}, &operand)
-		p.ts.Rewind(at)
-		literal = operand < 0
-	}
 	mark := p.ts.Mark()
 	p.ts.Rewind(name.Index)
 	list := func(what string) bool {
@@ -153,7 +137,81 @@ func (p *Parser) starCallEnd(mul *lexer.Token) (end int, literal, ok bool) {
 		}
 	}, &failTok)
 	p.ts.Rewind(mark)
+	switch name.Type {
+	case lexer.HEX_LITERAL, lexer.COORD_LITERAL, lexer.BOOLEAN_LITERAL, lexer.NULL_LITERAL:
+		literal = failTok > mul.Index && p.literalStarCall(mul, failTok)
+	}
 	return failTok, literal, failTok > mul.Index
+}
+
+// literalStarCall reports whether the jar's parser reads `name * …` as a star
+// call although the name is a literal too (`null`, `true`, a hex number, a
+// coord) and the call fails at the token callFail.
+//
+// At such a name ANTLR follows three alternatives: the call, and the literal
+// and the identifier, which go on with whatever may follow an expression
+// anywhere — after `*`, the rest of an arithmetic. Its first, context-free
+// pass ends in one of two ways:
+//
+//   - every alternative fails at one token: it falls back on the literal,
+//     and the `*` after it is the error (`mes(true*)`, `mes(null*(1 2))`);
+//   - otherwise it starts again with the context, in which a `*` cannot
+//     follow the literal, and the call is all that is left — the error is the
+//     call's own. That is so when one reading fails before the other
+//     (`mes(null * 5 +)`: missing `(` at the `5`; `mes(null*(1 +))`: at the
+//     `+`), and when the two readings come to stand inside one and the same
+//     construct, which the pass takes for an ambiguity: a `(`, `calc`, a
+//     variable, a `~` or `@` call, a string, or a call's arguments inside
+//     the first parentheses (`mes(null*((1 2)))`, `mes(null*(calc(1 +)))`:
+//     the call's error, inside).
+//
+// RUN: testdata/vectors244 r-litstar-*.
+func (p *Parser) literalStarCall(mul *lexer.Token, callFail int) bool {
+	operand := -1
+	at := p.ts.Mark()
+	p.ts.Rewind(mul.Index)
+	p.speculateTok(func() {
+		p.ts.Consume() // MUL
+		if p.parseArithmeticAtom() == nil {
+			return
+		}
+		// after the operand the arithmetic goes on with an operator or ends
+		// at a `)`: `mes(null*(1) 2)` fails at the `2` in both readings
+		switch p.ts.LA(1) {
+		case lexer.MUL, lexer.DIV, lexer.MOD, lexer.PLUS, lexer.MINUS, lexer.AND, lexer.OR, lexer.RPAREN:
+		default:
+			p.reportError(p.ts.LT(1), "expected an operator or RPAREN after the operand but found %s", p.ts.LA(1))
+		}
+	}, &operand)
+	p.ts.Rewind(at)
+	if operand != callFail {
+		return true // one reading fails first, or the multiplication does not fail
+	}
+	// both fail at callFail: an ambiguity before it? Without one, the two
+	// readings share no more than `(`, one token and `)`.
+	var between []lexer.TokenType
+	for t := p.ts.After(mul); t != nil && t.Index < callFail && len(between) < 4; t = p.ts.After(t) {
+		between = append(between, t.Type)
+	}
+	switch len(between) {
+	case 0, 1:
+		return false
+	case 2:
+		return opensConstruct(between[1])
+	case 3:
+		return opensConstruct(between[1]) || between[2] != lexer.RPAREN
+	}
+	return true
+}
+
+// opensConstruct reports whether an expression that begins with t goes on
+// after it: a parenthesis, a calc, a variable, a proc or jump call, a string.
+func opensConstruct(t lexer.TokenType) bool {
+	switch t {
+	case lexer.LPAREN, lexer.CALC, lexer.DOLLAR, lexer.MOD, lexer.DOTMOD, lexer.CARET, lexer.TILDE, lexer.AT, lexer.QUOTE_OPEN:
+		return true
+	}
+	return false
 }
 
 // flushErrors hands the collected errors to the listeners, in the order the
