@@ -97,10 +97,8 @@ func TestOnReconnect_ResetsMoveSpeedToInstant(t *testing.T) {
 // TestOnReconnect_DoesNotOrEntityMaskIntoMasks pins TS 244 behaviour:
 // onReconnect must NOT set the entitymask bit in p.masks. At 225,
 // Player.onReconnect (Player.ts:554) did `this.masks |= this.entitymask`
-// for face_entity resync; that line was deleted at 244. The caller
-// (processLogins in tick.go) already sets p.masks |= MaskAppearance
-// unconditionally before branching, so onReconnect itself leaves masks
-// untouched. [rev-244 B3]
+// for face_entity resync; that line was deleted at 244, and onReconnect
+// leaves masks untouched. [rev-244 B3]
 func TestOnReconnect_DoesNotOrEntityMaskIntoMasks(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -122,10 +120,9 @@ func TestOnReconnect_DoesNotOrEntityMaskIntoMasks(t *testing.T) {
 // TestOnReconnect_DoesNotOrAppearanceMaskIntoMasks pins TS 244 behaviour:
 // onReconnect must NOT set MaskAppearance in p.masks. At 225,
 // Player.onReconnect (Player.ts:555) did `this.masks |=
-// PlayerInfoProt.APPEARANCE`; that line was deleted at 244.
-// The appearance resync is handled by the unconditional
-// `p.masks |= MaskAppearance` in processLogins (tick.go) before the
-// reconnect/fresh-login branch, so onReconnect itself must not touch it.
+// PlayerInfoProt.APPEARANCE`; that line was deleted at 244. Nothing on
+// the reconnect path sets the mask: the client is sent the player's cached
+// appearance again because its view was cleared (buildArea.clear).
 // [rev-244 B3]
 func TestOnReconnect_DoesNotOrAppearanceMaskIntoMasks(t *testing.T) {
 	p, cc := newTestPlayer(t)
