@@ -87817,3 +87817,59 @@ b");
 3:18: SYNTAX_ERROR: missing ';' at 'default'
 3:26: SYNTAX_ERROR: mismatched input ':' expecting ';'
 4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+### r-starthrow-00
+[proc,a](int $x)
+mes*(2147483648)(99999999999);
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-starthrow-01
+[proc,a](int $x)
+queue*(q, 99999999999)(2147483648);
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### r-starthrow-02
+[proc,a](int $x)
+mes*(mes*(-2147483649, $x)($x(99999999999)))();
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-starthrow-03
+[proc,a](int $x)
+mes*()(99999999999);
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "99999999999"
+### r-starthrow-04
+[proc,a](int $x)
+mes*(2147483648)();
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### r-starthrow-05
+[proc,a](int $x)
+def_int $y = 2147483648; mes*(1)(99999999999);
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### r-starthrow-06
+[proc,a](int $x)
+mes*(2147483648)(1); def_int $y = 99999999999;
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
+### r-starthrow-07
+[proc,a](int $x)
+mes(2147483648, 99999999999);
+
+[queue,q](int $a)
+=== throw
+java.lang.NumberFormatException: For input string: "2147483648"
