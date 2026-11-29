@@ -2,6 +2,7 @@ package script
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -213,15 +214,15 @@ func scriptOpcodePrefix(s *ScriptState, existingMsg string) string {
 // Source-line resolution uses ScriptFile.LineNumber, the PCs/Lines table
 // accessor added alongside this helper (script-core-5 closure).
 //
-// Safe on a partially-initialised state — a nil/empty Script.PCs degrades
-// to ":0" entries rather than panicking.
+// Safe on a partially-initialised state — a nil/empty Script.PCs gives
+// ":undefined" entries, as the reference's lineNumber does on an empty table.
 func Backtrace(s *ScriptState) []string {
 	if s == nil || s.Script == nil {
 		return nil
 	}
 	out := []string{"stack backtrace:"}
-	out = append(out, fmt.Sprintf("    1: %s - %s:%d",
-		s.Script.Name, s.Script.FileName, s.Script.LineNumber(s.PC)))
+	out = append(out, fmt.Sprintf("    1: %s - %s:%s",
+		s.Script.Name, s.Script.FileName, lineText(s.Script, s.PC)))
 	trace := 1
 	// 2e3bcf43: loop is i >= 0 again — frame 0 (oldest GOSUB frame) is
 	// included. Mirrors TS ScriptRunner.ts (both error paths) at the pin.
@@ -231,8 +232,18 @@ func Backtrace(s *ScriptState) []string {
 			continue
 		}
 		trace++
-		out = append(out, fmt.Sprintf("    %d: %s - %s:%d",
-			trace, f.Script.Name, f.Script.FileName, f.Script.LineNumber(f.PC)))
+		out = append(out, fmt.Sprintf("    %d: %s - %s:%s",
+			trace, f.Script.Name, f.Script.FileName, lineText(f.Script, f.PC)))
 	}
 	return out
+}
+
+// lineText is `${script.lineNumber(pc)}` (ScriptRunner.ts:195,200 and
+// :220,225 @1d25566c): the line, or "undefined" where the script's line
+// table has none for pc.
+func lineText(f *ScriptFile, pc int) string {
+	if line, ok := f.LineNumberOK(pc); ok {
+		return strconv.Itoa(line)
+	}
+	return "undefined"
 }
