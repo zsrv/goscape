@@ -37,6 +37,21 @@ type Parser struct {
 	specFail  int
 	// starAhead remembers starCallAhead's answer per `*` token.
 	starAhead map[int]bool
+
+	// errors holds the lexer's and the parser's errors until flushErrors;
+	// quiet > 0 while errors are suppressed, deciding > 0 while the parser
+	// reads a statement the jar's parser has not yet told from another (its
+	// errors are "no viable alternative"); specFailTok is the token of a
+	// speculative parse's first error.
+	errors    []syntaxError
+	quiet     int
+	deciding  int
+	undecided int    // > 0 inside the parentheses of `switch_x (` and of a statement's first variable
+	groups    []bool // the open `(` groups of a condition or a calc: still undecided? (see inUndecidedPart)
+	// the tokens of the parentheses that follow `switch_x` or a variable at
+	// the start of a statement read as an expression statement (0, 0: none)
+	undecidedFrom, undecidedTo int
+	specFailTok                int
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
@@ -88,9 +103,9 @@ func (p *Parser) ensureStream() {
 	if p.ts != nil {
 		return
 	}
-	for _, l := range p.listeners {
-		p.lx.AddErrorListener(l)
-	}
+	// the lexer's errors are collected with the parser's and handed to the
+	// listeners in the jar's order when the parse is over (flushErrors)
+	p.lx.AddErrorListener(lexerErrors{p})
 	p.ts = lexer.NewTokenStream(p.lx)
 }
 
@@ -100,6 +115,7 @@ func (p *Parser) ensureStream() {
 func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 	p.ensureStream()
 	sf := p.parseScriptFileBody()
+	p.flushErrors()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -111,6 +127,7 @@ func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 func (p *Parser) ParseScript() *ast.Script {
 	p.ensureStream()
 	s := p.parseScript()
+	p.flushErrors()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -122,6 +139,7 @@ func (p *Parser) ParseScript() *ast.Script {
 func (p *Parser) ParseClientScript() *ast.ClientScriptExpression {
 	p.ensureStream()
 	c := p.parseClientScriptBody()
+	p.flushErrors()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -227,6 +245,7 @@ func NewSingleExpressionParserAt(input, sourceName string, lineBase, colBase int
 func (p *Parser) ParseSingleExpression() ast.Expression {
 	p.ensureStream()
 	expr := p.parseExpression()
+	p.flushErrors()
 	if expr == nil {
 		return nil
 	}
@@ -335,6 +354,20 @@ func (p *Parser) throwPending() {
 // index of the token at which parse first reported an error, or -1 if it
 // reported none.
 func (p *Parser) speculate(parse func()) (failedAt int) {
+	return p.speculateTok(parse, nil)
+}
+
+// speculateTok is speculate; it also stores the index of the token the first
+// error was reported at (-1: none) in failTok.
+func (p *Parser) speculateTok(parse func(), failTok *int) (failedAt int) {
+	outerTok := p.specFailTok
+	p.specFailTok = -1
+	defer func() {
+		if failTok != nil {
+			*failTok = p.specFailTok
+		}
+		p.specFailTok = outerTok
+	}()
 	mark := p.ts.Mark()
 	listeners, numErrors, builderThrow, outerFail := p.listeners, p.numErrors, p.builderThrow, p.specFail
 	p.listeners, p.specFail = nil, -1

@@ -324,7 +324,11 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 		p.reportError(p.ts.LT(1), "expected LPAREN after calc but found %s", p.ts.LA(1))
 		return nil
 	}
+	// the calc's own parentheses are no open question: operators inside
+	// them say nothing about a `(` group around the calc
+	p.groups = append(p.groups, false)
 	arith := p.parseArithmetic()
+	p.groups = p.groups[:len(p.groups)-1]
 	if arith == nil {
 		return nil
 	}

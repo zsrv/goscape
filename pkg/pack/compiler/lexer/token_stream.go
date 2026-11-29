@@ -123,3 +123,45 @@ func (s *TokenStream) prevOnChannel(start, channel int) int {
 	}
 	return -1
 }
+
+// After returns the default-channel token that follows t (the EOF token when
+// t is the last or the EOF itself). t must be a token of this stream.
+func (s *TokenStream) After(t *Token) *Token {
+	if i := s.nextOnChannel(t.Index+1, ChannelDefault); i < len(s.tokens) {
+		return &s.tokens[i]
+	}
+	return &s.tokens[len(s.tokens)-1]
+}
+
+// Before returns the default-channel token before t, or nil.
+func (s *TokenStream) Before(t *Token) *Token {
+	if i := s.prevOnChannel(t.Index-1, ChannelDefault); i >= 0 {
+		return &s.tokens[i]
+	}
+	return nil
+}
+
+// TokenAt returns the token with the given Index.
+func (s *TokenStream) TokenAt(i int) *Token {
+	return &s.tokens[min(max(i, 0), len(s.tokens)-1)]
+}
+
+// MatchingParen returns the Index of the RPAREN that closes the LPAREN open,
+// or the Index of the last token when there is none.
+func (s *TokenStream) MatchingParen(open *Token) int {
+	depth := 0
+	for i := open.Index; i < len(s.tokens); i++ {
+		if s.tokens[i].Channel != ChannelDefault {
+			continue
+		}
+		switch s.tokens[i].Type {
+		case LPAREN:
+			depth++
+		case RPAREN:
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(s.tokens) - 1
+}

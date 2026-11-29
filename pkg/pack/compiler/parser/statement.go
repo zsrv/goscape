@@ -254,14 +254,19 @@ func (p *Parser) parseSwitchStatement() *ast.SwitchStatement {
 		p.reportError(p.ts.LT(1), "expected LPAREN after switch type but found %s", p.ts.LA(1))
 		return nil
 	}
+	// a switch or a call of a command named `switch_x`: undecided up to the `)`
+	p.undecided++
 	cond := p.parseExpression()
 	if cond == nil {
+		p.undecided--
 		return nil
 	}
 	if _, ok := p.consumeIf(lexer.RPAREN); !ok {
 		p.reportError(p.ts.LT(1), "expected RPAREN after switch condition but found %s", p.ts.LA(1))
+		p.undecided--
 		return nil
 	}
+	p.undecided--
 	if _, ok := p.consumeIf(lexer.LBRACE); !ok {
 		p.reportError(p.ts.LT(1), "expected LBRACE to open switch body but found %s", p.ts.LA(1))
 		return nil
@@ -453,7 +458,15 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 					p.reportError(p.ts.LT(1), "expected a variable to assign to but found %s", p.ts.LA(1))
 					return nil
 				}
+				// the first variable, with its index, is read before the
+				// jar's parser knows the statement for an assignment
+				if len(vars) == 0 {
+					p.undecided++
+				}
 				v := p.tryParseAssignableVariable()
+				if len(vars) == 0 {
+					p.undecided--
+				}
 				if v == nil {
 					return nil
 				}
@@ -484,6 +497,29 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 		}
 		// Not an assignment — rewind and fall through.
 		p.ts.Rewind(mark)
+	}
+
+	// A statement that begins with a variable, `def_x` or `switch_x` and
+	// turns out to be none of an assignment, a declaration, a switch: the
+	// jar's parser was still choosing between them and the expression
+	// statement when it failed — "no viable alternative" (see flushErrors).
+	if la == lexer.DOLLAR || la == lexer.MOD || la == lexer.DOTMOD || la == lexer.DEF_TYPE || la == lexer.SWITCH_TYPE {
+		p.deciding++
+		defer func() { p.deciding-- }()
+		// inside the parentheses of `switch_x (…)` and of `$x(…)` both
+		// readings of the statement are still open (inUndecidedPart)
+		var open *lexer.Token
+		switch {
+		case la == lexer.SWITCH_TYPE && p.ts.LA(2) == lexer.LPAREN:
+			open = p.ts.LT(2)
+		case la == lexer.DOLLAR && p.ts.LA(3) == lexer.LPAREN:
+			open = p.ts.LT(3)
+		}
+		if open != nil {
+			from, to := p.undecidedFrom, p.undecidedTo
+			p.undecidedFrom, p.undecidedTo = open.Index, p.ts.MatchingParen(open)
+			defer func() { p.undecidedFrom, p.undecidedTo = from, to }()
+		}
 	}
 
 	expr := p.parseExpression()
@@ -554,6 +590,7 @@ type suppressedState struct {
 func (p *Parser) suppressErrorsBegin() suppressedState {
 	prev := suppressedState{listeners: p.listeners, numErrors: p.numErrors}
 	p.listeners = nil
+	p.quiet++
 	return prev
 }
 
@@ -561,6 +598,7 @@ func (p *Parser) suppressErrorsBegin() suppressedState {
 func (p *Parser) suppressErrorsEnd(prev suppressedState) {
 	p.listeners = prev.listeners
 	p.numErrors = prev.numErrors
+	p.quiet--
 }
 
 // switchAhead reports whether the SWITCH_TYPE at LA(1) begins a switch

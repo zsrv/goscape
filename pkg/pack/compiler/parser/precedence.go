@@ -27,6 +27,7 @@ func (p *Parser) parseConditionOr() ast.Expression {
 	}
 	for p.ts.LA(1) == lexer.OR {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseConditionAnd()
 		if right == nil {
 			return nil
@@ -48,6 +49,7 @@ func (p *Parser) parseConditionAnd() ast.Expression {
 	}
 	for p.ts.LA(1) == lexer.AND {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseConditionEq()
 		if right == nil {
 			return nil
@@ -69,6 +71,7 @@ func (p *Parser) parseConditionEq() ast.Expression {
 	}
 	for la := p.ts.LA(1); la == lexer.EQ || la == lexer.EXCL; la = p.ts.LA(1) {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseConditionRel()
 		if right == nil {
 			return nil
@@ -94,6 +97,7 @@ func (p *Parser) parseConditionRel() ast.Expression {
 			break
 		}
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseConditionAtom()
 		if right == nil {
 			return nil
@@ -114,6 +118,13 @@ func (p *Parser) parseConditionAtom() ast.Expression {
 	if p.ts.LA(1) == lexer.LPAREN {
 		startTok := p.ts.LT(1)
 		p.ts.Consume() // LPAREN
+		// `(` in a condition opens a condition or an expression, and the
+		// jar's parser does not know which until well after the `)`
+		// — until an operator shows at the group's own level (an expression
+		// has none): p.groups holds, for each open group, whether it is
+		// still undecided
+		p.groups = append(p.groups, true)
+		defer func(n int) { p.groups = p.groups[:n] }(len(p.groups) - 1)
 		inner := p.parseCondition()
 		if inner == nil {
 			return nil
@@ -153,6 +164,7 @@ func (p *Parser) parseArithmeticOr() ast.Expression {
 	}
 	for p.ts.LA(1) == lexer.OR {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseArithmeticAnd()
 		if right == nil {
 			return nil
@@ -174,6 +186,7 @@ func (p *Parser) parseArithmeticAnd() ast.Expression {
 	}
 	for p.ts.LA(1) == lexer.AND {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseArithmeticAdd()
 		if right == nil {
 			return nil
@@ -195,6 +208,7 @@ func (p *Parser) parseArithmeticAdd() ast.Expression {
 	}
 	for la := p.ts.LA(1); la == lexer.PLUS || la == lexer.MINUS; la = p.ts.LA(1) {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseArithmeticMul()
 		if right == nil {
 			return nil
@@ -216,6 +230,7 @@ func (p *Parser) parseArithmeticMul() ast.Expression {
 	}
 	for la := p.ts.LA(1); la == lexer.MUL || la == lexer.DIV || la == lexer.MOD; la = p.ts.LA(1) {
 		opTok := p.consume()
+		p.groupDecided()
 		right := p.parseArithmeticAtom()
 		if right == nil {
 			return nil
@@ -236,6 +251,10 @@ func (p *Parser) parseArithmeticAtom() ast.Expression {
 	if p.ts.LA(1) == lexer.LPAREN {
 		startTok := p.ts.LT(1)
 		p.ts.Consume() // LPAREN
+		// arithmetic in parentheses or an expression in parentheses: the
+		// same open question as a `(` group of a condition
+		p.groups = append(p.groups, true)
+		defer func(n int) { p.groups = p.groups[:n] }(len(p.groups) - 1)
 		inner := p.parseArithmetic()
 		if inner == nil {
 			return nil
@@ -263,4 +282,21 @@ func spanOfNodes(start, stop ast.Node) lexer.NodeSourceLocation {
 		EndLine:   b.EndLine,
 		EndColumn: b.EndColumn,
 	}
+}
+
+// groupDecided notes that an operator was read at the level of the innermost
+// open `(` group: the group is a condition (or arithmetic) from here on.
+func (p *Parser) groupDecided() {
+	if n := len(p.groups); n > 0 {
+		p.groups[n-1] = false
+	}
+}
+
+// inUndecidedPart reports whether the parser is inside parentheses the jar's
+// parser reads with more than one alternative still open: a `(` group of a
+// condition or of a calc that has shown no operator yet, the parentheses of
+// `switch_x (`, the index of a statement's first variable.
+func (p *Parser) inUndecidedPart(tok *lexer.Token) bool {
+	return p.undecided > 0 || len(p.groups) > 0 && p.groups[len(p.groups)-1] ||
+		p.undecidedFrom < tok.Index && tok.Index <= p.undecidedTo
 }
