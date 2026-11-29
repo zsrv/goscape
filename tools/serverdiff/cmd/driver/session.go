@@ -425,6 +425,22 @@ func (s *session) drain() {
 		s.h.logf("%s< %s %s%s", s.name, p.Name, hex.EncodeToString(payload), s.describe(p.Name, payload))
 		s.buf = s.buf[hdr+size:]
 		s.havePendingOp = false
+		if p.Name == "LOGOUT" {
+			// The client's answer to LOGOUT is logout(): it closes its
+			// stream there and then and reads nothing more (Client.java).
+			// What a server writes after it never reaches anybody. At this
+			// pin Engine-TS does write more: client.close() ends the socket
+			// a second later, the player still counts as connected
+			// meanwhile, and removePlayer writes a second LOGOUT
+			// (World.ts:1634-1637) after the one notifyPlayerBan or a kick
+			// wrote; goscape writes nothing to a connection it has closed
+			// (DEVIATION SEC1-D3, modules/world logoutAndClose).
+			s.h.logf("%s> HANGUP", s.name)
+			s.buf = nil
+			s.dead = true
+			_ = s.conn.Close()
+			return
+		}
 	}
 	if s.closed {
 		s.h.logf("%s< CLOSED", s.name)

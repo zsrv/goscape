@@ -99,7 +99,15 @@ Left out of the TICKS pass (they are in the STREAM pass):
   generated between ticks, when its friend server answers; goscape applies
   friend-server answers at the start of the next tick.
 
-`CLOSED`, the end of the connection, IS in the TICKS pass. At this pin
+The driver hangs up at LOGOUT, as the client does (`A> HANGUP` in the
+transcript): what a server writes to a connection after that packet reaches
+nobody and is not compared. Engine-TS does write more — a banned or kicked
+client's socket stays open for a second and `removePlayer` sends a second
+LOGOUT into it; goscape writes nothing to a connection it has closed
+(DEVIATION SEC1-D3, `logoutAndClose`).
+
+`CLOSED`, the end of a connection the SERVER closes without a LOGOUT (a
+refused login, a dropped session), IS in the TICKS pass. At this pin
 `TcpClientSocket.close()` ends the socket from a one-second timer
 (`setTimeout(() => this.socket.end(), 1000)`, TcpClientSocket.ts:19-23); goscape
 waits the same second (`outboundWriter.closeDelay`), so with the driver
@@ -221,7 +229,7 @@ that tick), and goscape with it:
 | `items` | wield and remove, drag to another slot (INV_BUTTOND), eat, item on player / npc / item / ground obj (OPPLAYERU, OPNPCU, OPHELDU, OPOBJU — two fires lit), a spell on a player (OPPLAYERT), every ground-obj option |
 | `locs` | bucket on the fountain (OPLOCU), a door opened and walked through, a ladder up and down (a change of level), a tree chopped |
 | `magic` | alchemy on a held item (OPHELDT), telekinetic grab (OPOBJT), a combat spell on a rat until it dies (OPNPCT), the Varrock teleport (a scene rebuild) |
-| `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap) |
+| `social` | CHAT_SETMODE in four combinations with private and public messages and a trade request under them, friend and ignore deletes, REPORT_ABUSE, the controls panel (run, auto-retaliate, an emote, a prayer), TUTORIAL_CLICKSIDE, the bank rearranged by dragging (insert and swap), and a REPORT_ABUSE with a reason out of range — an automated ban, which logs the reporter out |
 | `debugproc` | debugprocs given a stat parameter that names no stat, one that does, and none: Engine-TS files the missing stat with the string arguments, so the script's other ints move down a place (`::~stat_drain bogus 2 10` drains stat 2 by 10) |
 | `regen` | a level-1 player fights the Weaponsmaster across the npc's 101st and 201st turns, on which it regenerates: every hit's NPC_INFO carries its current hitpoints. With seed 31337 the player's input tracking falls due on the tick of a click sent with no route, and starts a tick late (World.processClientsIn's `continue`) |
 | `ontile` | `fight` without the step aside: six rats in turn are spawned on the player's tile and attacked from it. The player — and the rat, turning on a player that stands on it — steps off in a random cardinal direction drawn inside the path finder wasm, whose generator the harness keys (13 such steps with the default seed) |
