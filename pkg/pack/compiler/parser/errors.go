@@ -18,6 +18,10 @@ type syntaxError struct {
 	// alternative"; tok: the index of the token a parser error is at.
 	noViable bool
 	tok      int
+	// readTo: the last token the jar's parser had looked at before it
+	// reported a mismatch at tok, where that is further than the token
+	// after tok (0: no further)
+	readTo int
 }
 
 // lexerErrors is the lexer's listener: the parser collects the lexer's
@@ -71,15 +75,23 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	}
 	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok) || slices.Contains(p.headerOpen, tok.Index) ||
 		p.followsLiteralName(tok)
+	readTo := 0
 	if tok.Type == lexer.MUL {
 		undecided := p.inUndecidedPart(tok)
 		if end, literal, ok := p.starCallEnd(tok); ok && (literal || undecided) {
 			tok, noViable = p.ts.TokenAt(end), undecided || !literal
+		} else if ok {
+			// the `*` is the error, but the jar's parser had read the star
+			// call as far as it goes before it fell back on the name, and
+			// its lexer with it: a lexer error up to there is reported
+			// first. RUN (testdata/vectors245.2 r-starlex-*):
+			// `mes(foo *(1 ? 2));` reports the `?`, then the `*`.
+			readTo = end
 		}
 	}
 	p.errors = append(p.errors, syntaxError{
 		line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...),
-		parser: true, noViable: noViable, tok: tok.Index,
+		parser: true, noViable: noViable, tok: tok.Index, readTo: readTo,
 	})
 }
 
@@ -274,6 +286,9 @@ func (p *Parser) flushErrors() {
 		limitLine, limitColumn := 1<<30, 0
 		if !pe.noViable && p.ts != nil {
 			seen := p.ts.After(p.ts.TokenAt(pe.tok))
+			if pe.readTo > seen.Index {
+				seen = p.ts.TokenAt(pe.readTo)
+			}
 			if seen.Type != lexer.EOF {
 				limitLine, limitColumn = seen.Source.Line, seen.Source.Column
 			}

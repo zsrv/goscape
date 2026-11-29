@@ -90156,3 +90156,150 @@ mes("b");
 5:1: SYNTAX_ERROR: token recognition error at: '?'
 2:10: SYNTAX_ERROR: no viable alternative at input 'null }'
 2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-00
+[proc,a](int $x)
+mes(foo *(1 ? 2));
+mes("a");
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:15: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-01
+[proc,a](int $x)
+mes(foo *(1, ? 2)(3) 4);
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '?'
+2:22: SYNTAX_ERROR: extraneous input '4' expecting ')'
+### r-starlex-02
+[proc,a](int $x)
+mes(foo * ? 2);
+mes("a");
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-03
+[proc,a](int $x)
+mes(foo *(1) ? 2);
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:16: SYNTAX_ERROR: missing ';' at '2'
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-04
+[proc,a](int $x)
+if ((foo *("<br=", $x(1), $y)() | 1) > 0) {}
+mes("a");
+=== reject
+2:45: SYNTAX_ERROR: token recognition error at: '\n'
+3:10: SYNTAX_ERROR: token recognition error at: '\n'
+3:6: SYNTAX_ERROR: no viable alternative at input '(foo *("<br=", $x(1), $y)() | 1) > 0) {}mes("a'
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')'
+3:6: SYNTAX_ERROR: mismatched input 'a' expecting ')'
+3:7: SYNTAX_ERROR: missing ';' at '"'
+### r-starlex-05
+[proc,a](int $x)
+mes(null *(1 ? 2));
+mes("a");
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:18: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-06
+[proc,a](int $x)
+mes(foo *(1)(2 ? 3));
+mes("a");
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '?'
+2:18: SYNTAX_ERROR: extraneous input '3' expecting ')'
+### r-starlex-07
+[proc,a](int $x)
+mes(foo * 1 ? 2);
+mes("a");
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:13: SYNTAX_ERROR: token recognition error at: '?'
+2:15: SYNTAX_ERROR: missing ';' at '2'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-08
+[proc,a](int $x)
+def_int $y = foo *(1 ? 2);
+mes("a");
+=== reject
+2:22: SYNTAX_ERROR: token recognition error at: '?'
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:24: SYNTAX_ERROR: extraneous input '2' expecting ')'
+### r-starlex-09
+[proc,a](int $x)
+mes(foo *(mes(1 ? 2) 3));
+mes("a");
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:19: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:22: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:24: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-10
+[proc,a](int $x)
+mes(foo *(1 2 ? 3));
+mes("a");
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:15: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: mismatched input '2' expecting ')'
+2:17: SYNTAX_ERROR: missing ';' at '3'
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-starlex-11
+[proc,a](int $x)
+mes(true *(1 2) ? 3);
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:17: SYNTAX_ERROR: token recognition error at: '?'
+2:19: SYNTAX_ERROR: missing ';' at '3'
+2:20: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-12
+[proc,a](int $x)
+mes(foo *(1 2));
+?
+mes("a");
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:13: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:15: SYNTAX_ERROR: extraneous input ')' expecting ';'
+3:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-starlex-13
+[proc,a](int $x)
+mes(~foo *(1 ? 2));
+mes("a");
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting {'(', ')', ','}
+2:14: SYNTAX_ERROR: token recognition error at: '?'
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:18: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-14
+[proc,a](int $x)
+mes(foo *(1 2), "a
+b");
+mes("a");
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:13: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:15: SYNTAX_ERROR: mismatched input ',' expecting ';'
+2:19: SYNTAX_ERROR: token recognition error at: '\n'
+3:3: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-starlex-15
+[proc,a](int $x)
+mes(foo *("a
+b" 2));
+mes("a");
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '\n'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+3:4: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:6: SYNTAX_ERROR: extraneous input ')' expecting ';'
