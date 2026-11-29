@@ -82,6 +82,21 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	})
 }
 
+// reportLexical records an error the parser finds in a token the jar's lexer
+// would not have made — a char literal with nothing, or more than one
+// character, between its quotes. To the jar it is an error of the lexer
+// ("token recognition error"), and it takes its place among those: in the
+// order of the text, before the parser's first error where the parser had
+// read that far (flushErrors).
+func (p *Parser) reportLexical(tok *lexer.Token, format string, args ...any) {
+	if p.specDepth > 0 || p.quiet > 0 {
+		p.reportError(tok, format, args...)
+		return
+	}
+	p.numErrors++
+	p.errors = append(p.errors, syntaxError{line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...)})
+}
+
 // starCallEnd reads `name * ( list? ) ( list? )` from the name before the
 // `*` at mul and returns the index of the token at which that reading fails,
 // if it fails after the `*`.
@@ -163,7 +178,12 @@ func (p *Parser) flushErrors() {
 	errs := p.errors
 	p.errors = nil
 	first := slices.IndexFunc(errs, func(e syntaxError) bool { return e.parser })
-	out := errs
+	// the lexer's errors alone are in the order of the text (goscape's lexer
+	// reports a char literal it cannot finish before the text ahead of it)
+	out := slices.Clone(errs)
+	slices.SortStableFunc(out, func(a, b syntaxError) int {
+		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
+	})
 	if first >= 0 {
 		pe := errs[first]
 		limitLine, limitColumn := 1<<30, 0

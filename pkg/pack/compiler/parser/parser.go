@@ -16,6 +16,7 @@ package parser
 import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+	"slices"
 )
 
 // Parser holds one source's parse state. One Parser = one goroutine.
@@ -47,7 +48,7 @@ type Parser struct {
 	quiet     int
 	deciding  int
 	undecided int    // > 0 inside the parentheses of `switch_x (` and of a statement's first variable
-	groups    []bool // the open `(` groups of a condition or a calc: still undecided? (see inUndecidedPart)
+	groups    []int8 // the open `(` groups of a condition or a calc: still undecided? (see inUndecidedPart)
 	// the tokens of the parentheses that follow `switch_x` or a variable at
 	// the start of a statement read as an expression statement (0, 0: none)
 	undecidedFrom, undecidedTo int
@@ -362,7 +363,11 @@ func (p *Parser) speculate(parse func()) (failedAt int) {
 func (p *Parser) speculateTok(parse func(), failTok *int) (failedAt int) {
 	outerTok := p.specFailTok
 	p.specFailTok = -1
+	// what a speculative parse learns about the open `(` groups is taken
+	// back with it
+	groups := slices.Clone(p.groups)
 	defer func() {
+		p.groups = groups
 		if failTok != nil {
 			*failTok = p.specFailTok
 		}
