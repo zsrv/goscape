@@ -19,6 +19,7 @@ package command
 import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -129,7 +130,10 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	// Emit the stack type as an integer constant. Mirrors TS L57:
 	// context.instruction(Opcode.PushConstantInt, stackType).
-	cgc.Instruction(codegen.PushConstantInt, int(stackType), cgc.Expression.Source())
+	// pushed with no line of its own, as the vararg handlers' type codes are
+	// (the jar's handler has no lineInstruction before it; RUN:
+	// testdata/vectors245.2 r-ltab-40, -50 …)
+	cgc.Instruction(codegen.PushConstantInt, int(stackType), lexer.NodeSourceLocation{})
 
 	// Emit the Command.
 	cgc.Command()

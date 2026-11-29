@@ -37,6 +37,7 @@
 [command,walktrigger](walktrigger $trigger)
 [command,clearqueue](queue $queue)
 [command,setidkit](idkit $kit, int $color)
+[command,weight]()(int)
 [command,npc_finduid](npc_uid $uid)(boolean)
 [command,npc_param]/*(param $param)(dynamic)*/
 [command,npc_say](string $text)
