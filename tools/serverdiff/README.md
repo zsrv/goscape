@@ -241,9 +241,18 @@ enabled, the EVENT_TRACKING reports.
 
 Every scenario is run with seeds 12345 (the default) and 777; `combat`,
 `fight`, `death`, `shop`, `walk` and the scenarios from `anticheat` down also
-with 31337. At this pin all of them are byte-identical in STREAM and
-TICKS with every seed, except `linger-overlap` (DEVIATION C01-D2), which
-differs with every seed in the same way.
+with 31337, and `combat` with 4242. At this pin all of them are byte-identical
+in STREAM and TICKS with every seed, except `linger-overlap` (DEVIATION
+C01-D2), which differs with every seed in the same way.
+
+On a busy machine a run can differ for a reason that is the harness's own.
+Each server is given 3 ms to read what the driver has just sent before the
+tick is run; a packet that one of them reads a tick late changes that run from
+there on — the first difference is then a click's effect one tick apart,
+usually with equal packet counts. With three suites running side by side at a
+load average above 50 it happened in about one run in twenty-five, to a
+different scenario each time. Run the scenario again, alone, before believing
+a difference.
 
 ## Limits
 
