@@ -322,6 +322,15 @@ return($x);
 		add(fmt.Sprintf("zone-z-%02d", i), "[zone,"+subject+"]\nmes(\"a\");\n")
 	}
 
+	// a `*` after a name with no `(` behind it: a literal name still makes
+	// it a call where nothing can be multiplied
+	group("star-lit", "(int $i)", foo,
+		"%tradestatus = null*\ndef_int $a(37);", "def_int $x = null*\nmes(\"a\");", "0_50_50_0_0* a block comment */", "$i = null* 5;", "$i = true*foo;",
+		"$i = 0x1F*bar;", "$i = calc(null*5);", "$i = calc(true*foo);", "mes(tostring(null*bar));", "null*;", "null*)", "$i = null*;", "$i = null*);",
+		"if (null*foo = 1) {\n}", "if ((null*foo) = 1) {\n}", "$i = foo* 5;", "$i = foo*bar;", "foo*;", "$i = 5*bar;", "$i = default*bar;", "$i = intarray*bar;",
+		"$i = def_int*bar;", "$i = 0_50_50*bar;", "$i = null * \"a\";", "$i = null*$i;", "$i = null*~foo(1);", "$i = null*-5;", "$i = null*,;", "$i = null**foo;",
+		"$i = calc(1 + null*);", "$i = calc(null*) ;", "return(null*foo);", "~foo(null*bar);", "mes(\"<null*bar>\");", "switch_int (null*bar) {\n}")
+
 	// which error is printed first when the lexer and the parser both have
 	// one: the parser's look past the offending token, the reach of its
 	// predictions, the parentheses after switch_<type>
@@ -336,6 +345,26 @@ return($x);
 		"$i = calc((1 `) + 2);", "$i = calc((1 + `) + 2);", "{\n    mes(\"a\");\n    ) `\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    ) `\n}",
 		"switch_int ($i) {\n    ) `\n}", "return(1 `);", "return `;", "def_int $x ` = 1;", "def_int ` $x = 1;", "~foo(`);", "~foo `;", "@foo ` ;", "$i, ` $i = 1, 2;",
 		"mes(\"a<`>\");", "mes(\"a<$i `>\");", "mes(\"a\" `);", "mes(` \"a\");", "foo(1,` 2);", "foo(1 `, 2);", "$i = foo*bar;", "$i = foo*(1);", "$i, $i = 1, foo*bar;")
+
+	// more of the same: a token no statement begins with right after a
+	// `case … :`, and a literal times a literal with star calls around it
+	group("ord2", "(int $i)", helpers,
+		"switch_int ($i) {\n    case default :\n        /` x\n}", "switch_int ($i) {\n    case 1 :\n        ) `\n}", "switch_int ($i) {\n    case 1 : ` )\n}",
+		"switch_int ($i) {\n    case 1 :\n    case 2 :\n        = `\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    case 2 :\n        / `\n    case 3 :\n}",
+		"weakqueue*(qq, 0)(1);\n$i = calc(0x84C7 * 0x3AB6);\nweakqueue*(qq, 0)(1);", "$i = calc(0x84C7 * 0x3AB6);", "weakqueue*(qq, 0)(calc(true * null));",
+		"$i = calc(0x1 * 0x2 * 0x3);\nweakqueue*(qq, 0)(1);", "weakqueue*(qq, 0)(1);\n$i = calc(null * (1));", "weakqueue*(qq, 0)(1);\n$i = null * (1);",
+		"weakqueue*(qq, 0)(1);\n$i = calc(0_1_2_3_4 * 2);")
+
+	// a script's header: its parentheses are parameter list, return list or
+	// a statement until one reading stops; its name may end in a `*`
+	for i, h := range []string{"[proc,u](coord $c, int $a)(boolean\"\nmes(\"a\");", "[proc,u](int $a \"\nmes(\"a\");", "[proc,u](int \"\nmes(\"a\");",
+		"[proc,u](\"\nmes(\"a\");", "[proc,u](boolean `\nmes(\"a\");", "[proc,u](int $a)(int `)\nmes(\"a\");", "[proc,u](int $a)(int, `)\nmes(\"a\");",
+		"[proc,u](int $a, `)\nmes(\"a\");", "[proc,u](int $a)(5 `);\nmes(\"a\");", "[proc,u](5 `);\nmes(\"a\");", "[proc,u](foo `);\nmes(\"a\");",
+		"[proc,u](foo*bar);\nmes(\"a\");", "[proc,u](int $a)(foo*bar);\nmes(\"a\");", "[proc,u*()\nmes(\"a\");", "[proc,u\n.weakqueue*(q, 1)();\n",
+		"[proc,u v*(1)(2)\n", "[proc,u*](int $a)\nmes(\"a\");", "[proc,u*\nmes(\"a\");", "[proc,u*(1)(2)]\nmes(\"a\");", "[proc,u **]\nmes(\"a\");",
+		"[proc,u](int $a `\nmes(\"a\");", "[proc,u](int $a)(`\nmes(\"a\");", "[proc,u](int $a)(\nmes(\"a\");", "[proc,u](int $a)(int\nmes(\"a\");"} {
+		add(fmt.Sprintf("hdr-%02d", i), h+"\n[proc,foo](int $x)(int)\nreturn($x);\n")
+	}
 
 	// an empty block — a case, a branch or a loop without statements — and
 	// what the pointer checker sees behind it

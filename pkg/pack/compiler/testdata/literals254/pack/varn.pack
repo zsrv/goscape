@@ -1,1 +1,6 @@
 0=npc_action_delay
+1=npc_attacking_uid
+2=npc_aggressive_player
+9=npc_int
+11=npc_macro_event_target
+15=npc_start_coord

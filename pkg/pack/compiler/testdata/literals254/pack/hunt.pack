@@ -1,3 +1,8 @@
 0=ranged
+1=constant_melee
+5=notbusy_range
+12=ap2_trigger_constant
+17=op2_trigger
+48=queue16_trigger_constant
 70=king_dragon
 73=chompybird
