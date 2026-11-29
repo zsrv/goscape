@@ -41,6 +41,7 @@ func (p *Parser) parseExpression() ast.Expression {
 			p.ts.Consume() // MUL
 			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
 		}
+		p.afterLiteralName = p.ts.LT(2).Index // see followsLiteralName
 	}
 	switch p.ts.LA(1) {
 	// Literals

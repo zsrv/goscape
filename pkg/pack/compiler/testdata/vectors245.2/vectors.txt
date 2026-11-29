@@ -89544,3 +89544,615 @@ mes("b");
 === reject
 5:1: SYNTAX_ERROR: token recognition error at: '?'
 2:26: SYNTAX_ERROR: no viable alternative at input 'def_int $)'
+### r-litnv-00
+[proc,a](int $x)
+mes(null = 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null ='
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-01
+[proc,a](int $x)
+mes(null;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: no viable alternative at input 'null;'
+### r-litnv-02
+[proc,a](int $x)
+mes(true < 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'true <'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-03
+[proc,a](int $x)
+mes(0x1 > 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: no viable alternative at input '0x1 >'
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-04
+[proc,a](int $x)
+mes(null 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '1' expecting ')'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-05
+[proc,a](int $x)
+mes(foo = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-06
+[proc,a](int $x)
+def_int $x = null = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:19: SYNTAX_ERROR: no viable alternative at input 'null ='
+### r-litnv-07
+[proc,a](int $x)
+mes("a<null<>");
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:12: SYNTAX_ERROR: no viable alternative at input 'null<'
+### r-litnv-08
+[proc,a](int $x)
+mes("a<null=1>");
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:12: SYNTAX_ERROR: no viable alternative at input 'null='
+2:14: SYNTAX_ERROR: mismatched input '>' expecting ';'
+### r-litnv-09
+[proc,a](int $x)
+mes(null :);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null :'
+### r-litnv-10
+[proc,a](int $x)
+mes(null {);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '{' expecting ')'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-11
+[proc,a](int $x)
+mes(null});
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: no viable alternative at input 'null}'
+### r-litnv-12
+[proc,a](int $x)
+if (null ; ) {}
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null ;'
+2:12: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### r-litnv-13
+[proc,a](int $x)
+mes(null &);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null &'
+### r-litnv-14
+[proc,a](int $x)
+mes(0_0_0_0_0 !);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:15: SYNTAX_ERROR: no viable alternative at input '0_0_0_0_0 !'
+### r-litnv-15
+[proc,a](int $x)
+mes(null + 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null +'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-16
+[proc,a](int $x)
+mes(null / 2);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null /'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-17
+[proc,a](int $x)
+mes(null % 2);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null %'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-18
+[proc,a](int $x)
+mes(null $x);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '$' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-19
+[proc,a](int $x)
+mes(null null);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: extraneous input 'null' expecting ')'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-20
+[proc,a](int $x)
+mes(null "a");
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '"' expecting {')', ','}
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-21
+[proc,a](int $x)
+mes(null ~p);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '~' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-22
+[proc,a](int $x)
+mes(null [);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '[' expecting ')'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-23
+[proc,a](int $x)
+mes(1 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:7: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:10: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-24
+[proc,a](int $x)
+mes($x = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:11: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-25
+[proc,a](int $x)
+mes(~p = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '=' expecting {'(', ')', ','}
+2:11: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-26
+[proc,a](int $x)
+mes(null() = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:15: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-27
+[proc,a](int $x)
+mes(def_int = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-28
+[proc,a](int $x)
+mes(coord = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-29
+[proc,a](int $x)
+mes(default = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-30
+[proc,a](int $x)
+mes(intarray = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:14: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:17: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-31
+[proc,a](int $x)
+def_int $x = true;;= 1;
+mes("a");
+mes("b");
+?
+=== reject
+2:20: SYNTAX_ERROR: extraneous input '=' expecting {<EOF>, '['}
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-32
+[proc,a](int $x)
+mes(null .%v);
+mes("a");
+mes("b");
+?
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '.%' expecting {')', ','}
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-33
+[proc,a](int $x)
+def_int $x = null);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:18: SYNTAX_ERROR: no viable alternative at input 'null)'
+### r-litnv-34
+[proc,a](int $x)
+def_int $x = null, 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:18: SYNTAX_ERROR: no viable alternative at input 'null,'
+### r-litnv-35
+[proc,a](int $x)
+mes(null >= 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null >='
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-36
+[proc,a](int $x)
+mes(true <= 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'true <='
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-37
+[proc,a](int $x)
+mes(null | 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null |'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-38
+[proc,a](int $x)
+mes(null - 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null -'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-39
+[proc,a](int $x)
+mes(1, 0x10 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: no viable alternative at input '0x10 ='
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-40
+[proc,a](int $x)
+mes(~p(null = 1));
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: no viable alternative at input 'null ='
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litnv-41
+[proc,a](int $x)
+mes($x(null = 1));
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: no viable alternative at input 'null ='
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-litnv-42
+[proc,a](int $x)
+return(null = 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: no viable alternative at input 'null ='
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-43
+[proc,a](int $x)
+switch_int ($x) { case null = 1 : }
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:29: SYNTAX_ERROR: no viable alternative at input 'null ='
+2:33: SYNTAX_ERROR: mismatched input ':' expecting ';'
+### r-litnv-44
+[proc,a](int $x)
+switch_int ($x) { case 1, true ; }
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:32: SYNTAX_ERROR: no viable alternative at input 'true ;'
+### r-litnv-45
+[proc,a](int $x)
+mes("a<true;>");
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:12: SYNTAX_ERROR: no viable alternative at input 'true;'
+2:13: SYNTAX_ERROR: extraneous input '>' expecting {<EOF>, '['}
+### r-litnv-46
+[proc,a](int $x)
+if (null ;) {}
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null ;'
+2:11: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### r-litnv-47
+[proc,a](int $x)
+if ($x = null ;) {}
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:15: SYNTAX_ERROR: no viable alternative at input 'null ;'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### r-litnv-48
+[proc,a](int $x)
+while (true :) {}
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:13: SYNTAX_ERROR: no viable alternative at input 'true :'
+### r-litnv-49
+[proc,a](int $x)
+def_int $y = calc(null ;);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:24: SYNTAX_ERROR: no viable alternative at input 'null ;'
+2:25: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+### r-litnv-50
+[proc,a](int $x)
+def_int $y = calc(1 + null =);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:28: SYNTAX_ERROR: no viable alternative at input 'null ='
+### r-litnv-51
+[proc,a](int $x)
+mes(^null = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-52
+[proc,a](int $x)
+mes($null = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-53
+[proc,a](int $x)
+mes(%true = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-54
+[proc,a](int $x)
+mes(~null = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {'(', ')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-55
+[proc,a](int $x)
+mes(null(1) = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:16: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-56
+[proc,a](int $x)
+mes(-1 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:11: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-57
+[proc,a](int $x)
+mes('a' = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:12: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-58
+[proc,a](int $x)
+mes(0_1_2 = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-59
+[proc,a](int $x)
+mes(nullx = 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-litnv-60
+[proc,a](int $x)
+mes(null > );
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null >'
+### r-litnv-61
+[proc,a](int $x)
+mes(false ! 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:11: SYNTAX_ERROR: no viable alternative at input 'false !'
+2:14: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-litnv-62
+[proc,a](int $x)
+mes(null } 1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'null }'
+2:13: SYNTAX_ERROR: extraneous input ')' expecting ';'

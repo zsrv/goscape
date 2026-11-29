@@ -56,6 +56,9 @@ type Parser struct {
 	// the tokens after a script header's `(` at which the jar's parser has
 	// not yet told a list from a statement (see headerParen)
 	headerOpen []int
+	// the token after the last hex number, coord, true / false or null read
+	// as an expression (0: none): see followsLiteralName
+	afterLiteralName int
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
