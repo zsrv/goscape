@@ -270,7 +270,7 @@ well-formed block and keeps both (170 and 179).
 | `useon` | an item used on a player, a spell cast on one, an item used on a door and on an obj on the ground |
 | `itest` | the content's own interaction tests, `::~itele` and then `::~itest 1` to `36` ([debugproc,itest], `scripts/_test/scripts/cheats/cheat_interactions.rs2`), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc — an op with no route, which ends the player's turn in `World.processClientsIn` before its input tracking (World.ts:630-633, :646): the tracking window due around tick 200 opens on the first tick without a click (ENABLE_TRACKING on tick 241 with the default seed) |
-| `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (below), where it is expected to differ |
+| `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (see "A world without scripts"), where it is expected to differ |
 | `probe-protect` | not in `-list`: needs a script pack with probe scripts in it, see "Probing with scripts of your own" |
 
 Scenarios from `combat` down run their sessions as "real clients"
