@@ -158,8 +158,21 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 		s.logScriptExecuteError("script execute error", state, err)
 		s.handlePlayerScriptError(state, p, err)
 	}
-	// `if (protect) this.protect = false;` plus the pointer-driven clears.
+	// `if (protect) this.protect = false;` plus the pointer-driven clears
+	// (Player.ts:2108-2120): the players the state held protected access to
+	// — its own, and a secondary one taken with .p_finduid — are released.
 	p.protect = false
+	if state.Pointers&script.PtrProtectedActivePlayer != 0 {
+		if q, ok := state.Self.(*Player); ok {
+			q.protect = false
+		}
+	}
+	if state.Pointers&script.PtrProtectedActivePlayer2 != 0 {
+		if q, ok := state.Self2.(*Player); ok {
+			q.protect = false
+		}
+	}
+	state.Pointers &^= script.PtrProtectedActivePlayer | script.PtrProtectedActivePlayer2
 	if state.Execution == script.Finished || state.Execution == script.Aborted {
 		script.Release(state)
 	}
