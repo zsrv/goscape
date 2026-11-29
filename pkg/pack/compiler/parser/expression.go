@@ -178,9 +178,24 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 		p.reportError(p.ts.LT(1), "expected LPAREN after command name but found %s", p.ts.LA(1))
 		return nil
 	}
+	// The jar's tree builder reads a star call's SECOND list first: of two
+	// literals it cannot read, one in each list, the second list's is the
+	// one it throws on. RUN (testdata/vectors245.2 r-starthrow-*):
+	// `foo*(2147483648)(99999999999)` ends in NumberFormatException: For
+	// input string: "99999999999".
+	thrownBefore := p.builderThrow
 	args := p.parseExpressionList()
 	if args == nil {
 		return nil
+	}
+	thrownInFirst := p.builderThrow
+	if star && thrownBefore == nil {
+		p.builderThrow = nil
+		defer func() {
+			if p.builderThrow == nil {
+				p.builderThrow = thrownInFirst
+			}
+		}()
 	}
 	rparen1, ok := p.consumeIf(lexer.RPAREN)
 	if !ok {
