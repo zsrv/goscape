@@ -69,7 +69,8 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	if p.specDepth > 0 || p.quiet > 0 {
 		return
 	}
-	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok) || slices.Contains(p.headerOpen, tok.Index)
+	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok) || slices.Contains(p.headerOpen, tok.Index) ||
+		p.followsLiteralName(tok)
 	if tok.Type == lexer.MUL {
 		undecided := p.inUndecidedPart(tok)
 		if end, literal, ok := p.starCallEnd(tok); ok && (literal || undecided) {
@@ -80,6 +81,32 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 		line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...),
 		parser: true, noViable: noViable, tok: tok.Index,
 	})
+}
+
+// followsLiteralName reports whether tok comes right after a hex number, a
+// coord, true / false or null that was read as an expression, and is a token
+// that may follow an expression somewhere in the grammar. An error at such a
+// token is "no viable alternative" in the jar: the literal and the bare name
+// are two alternatives its first, context-free pass cannot tell apart while
+// the input goes on in some context, so it starts again with the context —
+// and there none goes on. After a token that follows an expression nowhere
+// (a name, a `$`, a `{`) the pass fails at once, falls back on the literal,
+// and the error is the plain mismatch it is after any other expression. RUN
+// (testdata/vectors244 r-litnv-*), each with a `?` three lines below:
+// `mes(null = 1);`, `mes(true < 1);`, `mes(null;` report the `?` first;
+// `mes(null 1);`, `mes(null $x);`, `mes(foo = 1);`, `mes(1 = 1);` their own
+// token.
+func (p *Parser) followsLiteralName(tok *lexer.Token) bool {
+	if p.afterLiteralName == 0 || tok.Index != p.afterLiteralName {
+		return false
+	}
+	switch tok.Type {
+	case lexer.RPAREN, lexer.COMMA, lexer.SEMICOLON, lexer.COLON, lexer.RBRACE,
+		lexer.EQ, lexer.EXCL, lexer.LT, lexer.GT, lexer.LTE, lexer.GTE, lexer.AND, lexer.OR,
+		lexer.DIV, lexer.MOD, lexer.PLUS, lexer.MINUS:
+		return true
+	}
+	return false
 }
 
 // reportLexical records an error the parser finds in a token the jar's lexer
