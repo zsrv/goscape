@@ -97,6 +97,12 @@ guard — at this pin a command's pointer requirements are checked by the
 compiler only — so every one of them is a script Engine-TS ran to its end.
 It must be 0; `all.sh` prints it with each scenario's summary.
 
+Seed 12345 with `itest`, `trackskip` and `newpair` added (36 scenarios): 35
+identical, 49 connections, 45,249 packets over 5,460 ticks, no pointer-guard
+refusal; `linger-overlap` differs as described next. (`combat` showed one
+packet's effect a tick late on goscape in the first run, on a loaded machine,
+and is identical run alone — see Limits.)
+
 One scenario is EXPECTED to differ on this branch:
 
 - `linger-overlap` — DEVIATION C01-D2: Engine-TS stops serving a reconnected
@@ -122,6 +128,34 @@ tick):
 | 4 × MOVE_GAMECLICK, 3 × `::getcoord` | 1@0, 2@1 |
 | 8 × CLOSE_MODAL, 2 × `::getcoord` | 2@1 — CLOSE_MODAL is a user event |
 | 19 camera, 4 `::getcoord`, 3 camera, 2 `::getcoord` | 4@0, 2@1 |
+
+## A world without scripts
+
+`ScriptProvider.parse` installs nothing if one script of the pack does not
+decode, and the world then runs with no scripts at all: no [login] script, no
+interface buttons, no ops. goscape does the same. `scriptless.sh` builds a
+second work area whose pack has one damaged script; everything the engine
+does by itself is compared there with nothing of the content's in the way:
+
+```bash
+tools/serverdiff/scriptless.sh            # after setup.sh: "$SERVERDIFF_WORK.scriptless"
+SERVERDIFF_WORK=$SERVERDIFF_WORK.scriptless tools/serverdiff/both.sh login-new
+```
+
+At 1d25566c, default seed: `login-new` (168 packets), `relog` (235) and `walk`
+(232) are identical, STREAM and TICKS. (`relog` cannot log out there — the
+logout button is a script — so it is a login, cheats and further logins that
+are refused with reply 5.) They differed before "fix(world,rsbuf): a login
+sets no APPEARANCE mask; a never-built appearance is still introduced whole
+(DEVIATION RSBUF-D1)" (this branch): the first PLAYER_INFO is `e3664000` and
+goscape's had an appearance block.
+
+`newpair` is EXPECTED to differ there — DEVIATION RSBUF-D1. No [login] script
+has built either player's appearance, the reference's rsbuf has no appearance
+to put in the block that introduces one player to the other,
+`PlayerRenderer.write` throws ("Tried to write a buf not cached!") and both
+players are logged out on the tick the second arrives (158 and 79 packets). goscape introduces each to the other with a well-formed block and
+keeps both (192 and 201).
 
 ## When the servers disagree
 
@@ -162,6 +196,8 @@ tick):
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
 | `cmd/driver/scenarios2.go` | the scenarios from `anticheat` down |
+| `cmd/driver/scenarios_gap.go` | `itest`, `trackskip`, `newpair` |
+| `scriptless.sh` | a second work area on a pack with one damaged script: both servers with no scripts at all |
 | `cmd/driver/realclient.go` | the background traffic of a real client |
 | `cmd/driver/anticheat.go` | the client's ANTICHEAT_* packets: what each is, when it is sent |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK / MOVE_MINIMAPCLICK, and the clicks that send them |
@@ -204,6 +240,9 @@ tick):
 | `debugproc` | debugprocs with a STAT parameter given names that are no stat (`~minstat nosuchstat`, `~stat_drain nosuchstat 1 50`, ...): the parameter is no int argument and the later ints move down |
 | `ontile` | six rats spawned on the player's tile and attacked from there: the step off the target's tile, in a random direction |
 | `useon` | an item used on a player (OPPLAYERU), a spell cast on one outside the wilderness (OPPLAYERT), items used on a loc (OPLOCU) and on a ground obj (OPOBJU) |
+| `itest` | the content's own interaction tests, `::~itele` and then `::~itest 1` to `36` ([debugproc,itest], `scripts/_test/scripts/cheats/cheat_interactions.rs2`), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
+| `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc. At the 225 and 244 pins such a click ends the player's turn in `World.processClientsIn` before its input tracking and holds an ENABLE_TRACKING back; at this pin the tracking runs before the client's packets are read (World.ts:615) and sends the client nothing (there is no ENABLE_TRACKING: `InputTracking` only buffers the client's EVENT_* packets for the logger), so what is compared here is 70 ticks of an op on an npc one tile away |
+| `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (below), where it is expected to differ |
 
 Scenarios from `combat` down (except `social`) run their sessions as "real
 clients" (`realclient.go`): every click is preceded by the mouse packets a
