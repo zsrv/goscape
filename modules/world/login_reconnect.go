@@ -191,6 +191,20 @@ func (s *Server) startFriendsSubscriber(p *Player) {
 // the CLIENT is told to log out and its socket is closed at once. The player
 // entity is a separate matter — it stays in the world until processLogouts
 // lets it go.
+//
+// DEVIATION SEC1-D3 (deliberate): nothing is written to the connection after
+// this. In Engine-TS at this pin client.close() only marks the socket and
+// ends it a second later (TcpClientSocket.ts:19-23 @e1dea19f), the player
+// still counts as connected meanwhile, and what the world writes in that
+// second is delivered — in particular removePlayer's own LOGOUT, so a banned
+// or kicked client is sent LOGOUT twice (RUN: tools/serverdiff `social`,
+// seed 12345, tick 62, connection B: Engine-TS LOGOUT, LOGOUT; goscape
+// LOGOUT). closeConn stops accepting writes at once and hands the socket to
+// the bounded drain (outbound.go), which is what guarantees that this LOGOUT
+// is delivered and that a closed connection cannot be made to queue more;
+// reopening it for writes during the linger would undo that. A client closes
+// its stream on the first LOGOUT and never reads a second one, and the
+// comparison's driver hangs up there as the client does.
 func logoutAndClose(p *Player) {
 	if !isClientConnected(p) {
 		return
