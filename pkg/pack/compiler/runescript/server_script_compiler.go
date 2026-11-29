@@ -2,13 +2,11 @@
 package runescript
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -189,11 +187,9 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			fd := &diagnostics.Diagnostics{}
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
 			node := p.ParseScriptFile()
-			list := fd.List()
-			slices.SortStableFunc(list, func(a, b diagnostics.Diagnostic) int {
-				return cmp.Or(cmp.Compare(a.SourceLocation.Line, b.SourceLocation.Line), cmp.Compare(a.SourceLocation.Column, b.SourceLocation.Column))
-			})
-			for _, diag := range list {
+			// the parser hands the file's errors over in the jar's order
+			// (Parser.flushErrors)
+			for _, diag := range fd.List() {
 				d.Report(diag)
 			}
 			if node != nil {

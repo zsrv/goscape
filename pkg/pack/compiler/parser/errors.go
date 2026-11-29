@@ -1,23 +1,202 @@
 package parser
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
 
-// reportError fires SyntaxError on every registered listener with the
-// supplied token's source location and a formatted message, then bumps
-// numErrors.
+// A syntaxError is one error of the lexer or of the parser, held until the
+// parse is over (see flushErrors).
+type syntaxError struct {
+	line, column int
+	msg          string
+	parser       bool
+	// noViable: a parser error of the kind the jar reports as "no viable
+	// alternative"; tok: the index of the token a parser error is at.
+	noViable bool
+	tok      int
+}
+
+// lexerErrors is the lexer's listener: the parser collects the lexer's
+// errors with its own.
+type lexerErrors struct{ p *Parser }
+
+func (l lexerErrors) SyntaxError(_ string, line, column int, msg string) {
+	l.p.errors = append(l.p.errors, syntaxError{line: line, column: column, msg: msg})
+}
+
+// noViableFormats: the errors that are always of the "no viable alternative"
+// kind — every alternative of a statement that began well has failed.
+var noViableFormats = map[string]bool{
+	"expected LPAREN/EQ/SEMICOLON after declaration name but found %s": true,
+	"expected LPAREN after switch type but found %s":                   true,
+}
+
+// reportError records a syntax error at tok and bumps numErrors. Inside a
+// speculative or suppressed parse only the place of the first one is kept.
+//
+// One position is the jar's own. A `*` right after a name is, to the jar's
+// parser, the beginning of a star call `name*(…)(…)` for as long as that
+// reading goes on. Where goscape has no use for the `*` (outside a calc) the
+// jar's first error is where the star call ends — the token after the `*`
+// when no `(` follows it, else the token at which `(list)(list)` breaks off
+// — in two cases:
+//
+//   - the name is also a literal (a hex number, a coord, true / false, null):
+//     the literal and the bare name are two readings ANTLR cannot tell
+//     apart, its full prediction is left with the star call alone, and the
+//     call's own mismatch is the error (`if (0x10 * 5)`: "missing '(' at
+//     '5'") — when an operand follows the `*`; `mes(true*)` is the literal
+//     and an extra `*`;
+//   - the parser has not yet told what it is reading (inUndecidedPart):
+//     inside a `(` group of a condition before any operator of a condition,
+//     inside `switch_x (`, inside the index of a statement's first variable. The prediction follows every alternative and
+//     fails where the last of them does — "no viable alternative" at the end
+//     of the star call (`if ((foo* = 1))`: at the `=`).
+//
+// Elsewhere the name alone is the reading ANTLR falls back on, and the `*`
+// is the error (`def_int $x = foo*;`), as before. RUN: testdata/vectors245.2
+// r-syn-*, and the star vectors n-star-*, o-star-* for the fallback.
 func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	if p.specDepth > 0 && p.specFail < 0 {
 		p.specFail = p.ts.Index()
-	}
-	msg := fmt.Sprintf(format, args...)
-	for _, l := range p.listeners {
-		l.SyntaxError(p.sourceName, tok.Source.Line, tok.Source.Column, msg)
+		p.specFailTok = tok.Index
 	}
 	p.numErrors++
+	if p.specDepth > 0 || p.quiet > 0 {
+		return
+	}
+	noViable := noViableFormats[format] || p.deciding > 0 || p.inUndecidedPart(tok)
+	if tok.Type == lexer.MUL {
+		undecided := p.inUndecidedPart(tok)
+		if end, literal, ok := p.starCallEnd(tok); ok && (literal || undecided) {
+			tok, noViable = p.ts.TokenAt(end), undecided || !literal
+		}
+	}
+	p.errors = append(p.errors, syntaxError{
+		line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...),
+		parser: true, noViable: noViable, tok: tok.Index,
+	})
+}
+
+// starCallEnd reads `name * ( list? ) ( list? )` from the name before the
+// `*` at mul and returns the index of the token at which that reading fails,
+// if it fails after the `*`.
+func (p *Parser) starCallEnd(mul *lexer.Token) (end int, literal, ok bool) {
+	name := p.ts.Before(mul)
+	if name == nil || !isIdentifierStart(name.Type) {
+		return 0, false, false
+	}
+	// `~name`, `@name`, `$name`, `%name`, `^name` are no command's name
+	if sigil := p.ts.Before(name); sigil != nil {
+		switch sigil.Type {
+		case lexer.TILDE, lexer.AT, lexer.DOLLAR, lexer.CARET, lexer.MOD, lexer.DOTMOD:
+			return 0, false, false
+		}
+	}
+	switch name.Type {
+	case lexer.HEX_LITERAL, lexer.COORD_LITERAL, lexer.BOOLEAN_LITERAL, lexer.NULL_LITERAL:
+		// the star call is what ANTLR's full prediction is left with only
+		// when the `*` could have been a multiplication: an operand follows
+		// it (`0x10 * 5`). Otherwise every reading fails at one token and
+		// the literal is taken, with the `*` as the error (`mes(true*)`).
+		operand := -1
+		at := p.ts.Mark()
+		p.ts.Rewind(mul.Index)
+		p.speculateTok(func() {
+			p.ts.Consume() // MUL
+			p.parseArithmeticAtom()
+		}, &operand)
+		p.ts.Rewind(at)
+		literal = operand < 0
+	}
+	mark := p.ts.Mark()
+	p.ts.Rewind(name.Index)
+	list := func(what string) bool {
+		if _, ok := p.consumeIf(lexer.LPAREN); !ok {
+			p.reportError(p.ts.LT(1), "expected LPAREN of the star call's "+what+" list but found %s", p.ts.LA(1))
+			return false
+		}
+		if p.ts.LA(1) != lexer.RPAREN && p.parseExpressionList() == nil {
+			return false
+		}
+		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
+			p.reportError(p.ts.LT(1), "expected RPAREN of the star call's "+what+" list but found %s", p.ts.LA(1))
+			return false
+		}
+		return true
+	}
+	failTok := -1
+	p.speculateTok(func() {
+		p.ts.Consume() // the name
+		p.ts.Consume() // MUL
+		if list("first") {
+			list("second")
+		}
+	}, &failTok)
+	p.ts.Rewind(mark)
+	return failTok, literal, failTok > mul.Index
+}
+
+// flushErrors hands the collected errors to the listeners, in the order the
+// jar reports them as far as the parser's first error. The jar lexes on
+// demand, so what its lexer reports before the parser's first error depends
+// on how far the parser had read by then:
+//
+//   - before it reports a mismatch (a missing or an extra token) its error
+//     strategy looks at the token after (singleTokenDeletion reads LA(2)):
+//     the lexer's errors up to that token come first;
+//   - to word "no viable alternative at input '…'" it asks the token stream
+//     for the text, and BufferedTokenStream.getText fills the stream to the
+//     end of the file first: ALL the lexer's errors come first.
+//
+// RUN (testdata/vectors245.2 r-syn-*): `def_int $v "= null;⏎mes("a⏎b");` — a
+// declaration with a string where `=` or `;` should be — is reported as the
+// two line ends inside the strings (2:21, 3:7) and then the `"` (2:12); `$x =
+// (1)"abc"; mes("a⏎b");` as the `"` (missing `;`) and then the line end.
+// What follows the parser's first error is in source order — the jar's
+// parser goes on in its own way after an error, and nothing is held to it.
+func (p *Parser) flushErrors() {
+	errs := p.errors
+	p.errors = nil
+	first := slices.IndexFunc(errs, func(e syntaxError) bool { return e.parser })
+	out := errs
+	if first >= 0 {
+		pe := errs[first]
+		limitLine, limitColumn := 1<<30, 0
+		if !pe.noViable && p.ts != nil {
+			seen := p.ts.After(p.ts.TokenAt(pe.tok))
+			if seen.Type != lexer.EOF {
+				limitLine, limitColumn = seen.Source.Line, seen.Source.Column
+			}
+		}
+		out = nil
+		var rest []syntaxError
+		for i, e := range errs {
+			switch {
+			case i == first:
+			case !e.parser && (e.line < limitLine || e.line == limitLine && e.column <= limitColumn):
+				out = append(out, e)
+			default:
+				rest = append(rest, e)
+			}
+		}
+		slices.SortStableFunc(out, func(a, b syntaxError) int {
+			return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
+		})
+		slices.SortStableFunc(rest, func(a, b syntaxError) int {
+			return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
+		})
+		out = append(append(out, pe), rest...)
+	}
+	for _, e := range out {
+		for _, l := range p.listeners {
+			l.SyntaxError(p.sourceName, e.line, e.column, e.msg)
+		}
+	}
 }
 
 // expect consumes the current default-channel token if its type matches

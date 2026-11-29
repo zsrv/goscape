@@ -87648,3 +87648,322 @@ def_namedobj $o = db_getfield(db_findnext, drop_table:drop:0
 mes("9");
 === accept tree
 SCRIPT 0 [proc,a] key=-1 params=[] locals=2/0 args=1/0 lines=[0:2,2:3,4:4,5:3,7:5] :: 3:"0" | 2066:0 | 7501:0 | 0:17 | 0:0 | 7502:0 | 34:1 | 3:"9" | 2066:0 | 21:0
+### r-syn-00
+[proc,a](int $x)
+if ((foo* = 1)) { }
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '(foo* ='
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:14: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-01
+[proc,a](int $x)
+if (!(foo*) | $x = 1) { }
+=== reject
+2:5: SYNTAX_ERROR: extraneous input '!' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:11: SYNTAX_ERROR: no viable alternative at input '(foo*)'
+2:10: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:13: SYNTAX_ERROR: mismatched input '|' expecting ';'
+2:21: SYNTAX_ERROR: mismatched input ')' expecting {';', ','}
+### r-syn-02
+[proc,a](int $x)
+switch_int (foo* +*()(null)) { }
+=== reject
+2:18: SYNTAX_ERROR: no viable alternative at input 'switch_int (foo* +'
+2:16: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:21: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:30: SYNTAX_ERROR: missing ';' at '{'
+### r-syn-03
+[proc,a](int $x)
+if ($x >= (.queue*) | $x = 1) { }
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input '(.queue*)'
+2:18: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:21: SYNTAX_ERROR: mismatched input '|' expecting ';'
+2:29: SYNTAX_ERROR: mismatched input ')' expecting {';', ','}
+### r-syn-04
+[proc,a](int $x)
+if ($x = 1 & (intarray *(~p *() )(1))) { }
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input '(intarray *(~p *'
+2:24: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:29: SYNTAX_ERROR: mismatched input '*' expecting {'(', ')'}
+2:31: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:33: SYNTAX_ERROR: mismatched input ')' expecting {'(', ')'}
+2:37: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-05
+[proc,a](int $x)
+$x( foo*);
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x( foo*)'
+2:8: SYNTAX_ERROR: extraneous input '*' expecting ')'
+### r-syn-06
+[proc,a](int $x)
+while ((foo *}() ( calc(-1)))) { }
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input '(foo *}'
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:16: SYNTAX_ERROR: extraneous input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:30: SYNTAX_ERROR: mismatched input ')' expecting {')', '+', '-', '*', '/', '%', '&', '|'}
+### r-syn-07
+[proc,a](int $x)
+switch_string(queue*) {
+case default : return;
+}
+=== reject
+2:21: SYNTAX_ERROR: no viable alternative at input 'switch_string(queue*)'
+2:20: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:23: SYNTAX_ERROR: missing ';' at '{'
+3:1: SYNTAX_ERROR: extraneous input 'case' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+3:14: SYNTAX_ERROR: mismatched input ':' expecting ';'
+### r-syn-08
+[proc,a](int $x)
+$x($x (foo*)), $x
+= 1, 2;
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input '$x($x (foo*)'
+2:11: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:14: SYNTAX_ERROR: mismatched input ',' expecting {')', ','}
+### r-syn-09
+[proc,a](int $x)
+switch_int( null* {
+}
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int( null* {'
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ')'
+### r-syn-10
+[proc,a](int $x)
+if ((1 & (( .foo*) | 2)) = 1) { }
+=== reject
+2:18: SYNTAX_ERROR: no viable alternative at input '(( .foo*)'
+2:17: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:20: SYNTAX_ERROR: mismatched input '|' expecting ')'
+2:23: SYNTAX_ERROR: mismatched input ')' expecting ';'
+2:29: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-11
+[proc,a](int $x)
+if ((null *(("Hello "))()) & 1 = 1) { }
+=== reject
+2:6: ERROR: Conditions are only allowed to be binary expressions.
+### r-syn-12
+[proc,a](int $x)
+if (0xDB88 * 10) {
+}
+=== reject
+2:14: SYNTAX_ERROR: missing '(' at '10'
+2:18: SYNTAX_ERROR: mismatched input '{' expecting {')', ','}
+### r-syn-13
+[proc,a](int $x)
+def_int $y = 0x10 * 5;
+=== reject
+2:21: SYNTAX_ERROR: missing '(' at '5'
+2:22: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+### r-syn-14
+[proc,a](int $x)
+mes(true*);
+=== reject
+2:9: SYNTAX_ERROR: extraneous input '*' expecting ')'
+### r-syn-15
+[proc,a](int $x)
+def_int $y = foo*;
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '*' expecting ';'
+### r-syn-16
+[proc,a](int $x)
+if (foo*(1) = 1) { }
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
+2:13: SYNTAX_ERROR: mismatched input '=' expecting ';'
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-17
+[proc,a](int $x)
+if ((foo*(1)) = 1) { }
+=== reject
+2:13: SYNTAX_ERROR: no viable alternative at input '(foo*(1))'
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';'
+2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-18
+[proc,a](int $x)
+if ((foo*(1)(2) 3) = 1) { }
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input '(foo*(1)(2) 3'
+2:17: SYNTAX_ERROR: extraneous input '3' expecting ')'
+2:20: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+2:23: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### r-syn-19
+[proc,a](int $x)
+$x(foo*(1)) = 1;
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$x(foo*(1))'
+2:7: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:11: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-20
+[proc,a](int $x)
+switch_int ((foo * 0)) {
+}
+=== reject
+2:20: SYNTAX_ERROR: no viable alternative at input 'switch_int ((foo * 0'
+2:18: SYNTAX_ERROR: mismatched input '*' expecting ')'
+2:22: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-syn-21
+[proc,a](int $x)
+def_locshape $v15 "= null;
+~pr4(1);
+=== reject
+2:27: SYNTAX_ERROR: token recognition error at: '\n'
+3:9: SYNTAX_ERROR: token recognition error at: '\n'
+2:19: SYNTAX_ERROR: no viable alternative at input 'def_locshape $v15 "'
+2:19: SYNTAX_ERROR: missing ';' at '"'
+### r-syn-22
+[proc,a](int $x)
+def_int $v15 "= null";
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:14: SYNTAX_ERROR: no viable alternative at input 'def_int $v15 "'
+2:14: SYNTAX_ERROR: missing ';' at '"'
+### r-syn-23
+[proc,a](int $x)
+$x = (min(0, 1))"
+
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '\n'
+3:1: SYNTAX_ERROR: token recognition error at: '\n'
+2:17: SYNTAX_ERROR: missing ';' at '"'
+### r-syn-24
+[proc,a](int $x)
+$x = (min(0, 1))"abc";
+mes("a
+b");
+=== reject
+2:17: SYNTAX_ERROR: missing ';' at '"'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-25
+[proc,a](int $x)
+$x = 1 2 "
+;
+=== reject
+2:8: SYNTAX_ERROR: missing ';' at '2'
+2:11: SYNTAX_ERROR: token recognition error at: '\n'
+2:10: SYNTAX_ERROR: missing ';' at '"'
+3:2: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-26
+[proc,a](int $x)
+$x 5;
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:4: SYNTAX_ERROR: no viable alternative at input '$x 5'
+2:4: SYNTAX_ERROR: extraneous input '5' expecting ';'
+### r-syn-27
+[proc,a](int $x)
+def_int 5;
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int 5'
+### r-syn-28
+[proc,a](int $x)
+mes("a") 5;
+mes("a
+b");
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '5' expecting ';'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-29
+[proc,a](int $x)
+if ($x = 1 2) { }
+mes("a
+b");
+=== reject
+2:12: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-30
+[proc,a](int $x)
+if (($x = 1 2)) { }
+mes("a
+b");
+=== reject
+2:13: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-31
+[proc,a](int $x)
+switch_int ($x 2) { }
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:16: SYNTAX_ERROR: no viable alternative at input 'switch_int ($x 2'
+2:16: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:19: SYNTAX_ERROR: missing ';' at '{'
+### r-syn-32
+[proc,a](int $x)
+mes(1 2);
+mes("a
+b");
+=== reject
+2:7: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-33
+[proc,a](int $x)
+def_int $y = calc(1 + ) ;
+mes("a
+b");
+=== reject
+2:23: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-34
+[proc,a](int $x)
+def_int $y = calc((1 2)) ;
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:22: SYNTAX_ERROR: no viable alternative at input '(1 2'
+2:22: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:24: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-syn-35
+[proc,a](int $x)
+$x = ~p(1 2);
+mes("a
+b");
+=== reject
+2:11: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-36
+[proc,a](int $x)
+return(1 2);
+mes("a
+b");
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '2' expecting ')'
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-37
+[proc,a](int $x)
+$x(1 2) = 3;
+mes("a
+b");
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 2'
+2:6: SYNTAX_ERROR: extraneous input '2' expecting ')'
+2:9: SYNTAX_ERROR: mismatched input '=' expecting {')', ','}
+### r-syn-38
+[proc,a](int $x)
+while ($x < ) { }
+mes("a
+b");
+=== reject
+2:13: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-syn-39
+[proc,a](int $x)
+mes("<$x 5>");
+mes("a
+b");
+=== reject
+2:10: SYNTAX_ERROR: extraneous input '5' expecting STRING_EXPR_END
+3:7: SYNTAX_ERROR: token recognition error at: '\n'
