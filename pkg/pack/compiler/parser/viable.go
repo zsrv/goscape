@@ -591,9 +591,9 @@ func isIdentifierToken(t lexer.TokenType) bool {
 // first lexer error up to and including the reading of the furthest token
 // asked for, or else the parser's.
 func (p *Parser) FirstSyntaxError() (line, column int, ok bool) {
-	seen, types := p.seenTokens()
+	seen, _ := p.seenTokens()
 	lexErrors := p.lx.Errors()
-	stop := firstStop(types)
+	stop := p.syntaxStop()
 	if stop.at < 0 {
 		if len(lexErrors) == 0 {
 			return 0, 0, false

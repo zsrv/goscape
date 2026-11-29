@@ -215,6 +215,16 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 	close(work)
 	wg.Wait()
 
+	// A literal the reference's tree builder throws on ends the compile —
+	// at the first file, in order, whose tree is built: one without a parser
+	// syntax error. (The reference parses and builds file by file and the
+	// Error leaves CompileServerScript before any diagnostic is printed.)
+	for _, f := range all {
+		if text := f.p.BuilderThrow(); text != "" && !f.p.HasParserSyntaxError() {
+			panic(text)
+		}
+	}
+
 	d := &diagnostics.Diagnostics{}
 	for _, diag := range unsupported {
 		d.Report(diag)

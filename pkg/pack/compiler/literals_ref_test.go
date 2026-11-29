@@ -71,7 +71,7 @@ import (
 const literalsFixture = "testdata/literals254"
 
 // literalsCount is the number of vectors in the fixture.
-const literalsCount = 8772
+const literalsCount = 8816
 
 // literalsOnly names the environment variable that restricts both tests to
 // the vectors whose label matches a regular expression, for looking at one.

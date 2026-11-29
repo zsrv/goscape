@@ -28,6 +28,32 @@ type Parser struct {
 	// starCalls holds the Index of every MUL token that is the `*` of a star
 	// command's call; nil until starCallAt first asks.
 	starCalls map[int]bool
+	// builderThrow is the message of the first Error the reference's tree
+	// builder would throw for this file, "" for none; see BuilderThrow.
+	builderThrow string
+	// stop caches firstStop for the file's tokens.
+	stop *syntaxStop
+}
+
+// BuilderThrow returns the message of the Error the reference's tree builder
+// (AstBuilder) throws for this file, or "" — the first one in source order,
+// after the file has been parsed. It is thrown only when the tree is built,
+// which is when the parser reported no syntax error (HasParserSyntaxError);
+// the lexer's errors do not count.
+func (p *Parser) BuilderThrow() string { return p.builderThrow }
+
+// HasParserSyntaxError reports whether the reference's parser — not its
+// lexer — has a syntax error in this file: whether there is a token its
+// grammar cannot take.
+func (p *Parser) HasParserSyntaxError() bool { return p.syntaxStop().at >= 0 }
+
+func (p *Parser) syntaxStop() syntaxStop {
+	if p.stop == nil {
+		_, types := p.seenTokens()
+		stop := firstStop(types)
+		p.stop = &stop
+	}
+	return *p.stop
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile

@@ -94459,3 +94459,432 @@ return;
 [queue,xqueue_9]
 === reject
 16:17: SYNTAX_ERROR: missing ']' at '(' []
+### r-tree-one-00
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-01
+[proc,t](int $i)
+foo(;
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:10: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+### r-tree-one-02
+[proc,t](int $i)
+def_char $c = '😀';
+foo(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-one-03
+[proc,t](int $i)
+mes("a"); `
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-04
+[proc,t](int $i)
+def_char $c = '😀';
+mes("a"); `
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-05
+[proc,t](int $i)
+foo(; `
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '`' []
+2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:10: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+### r-tree-one-06
+[proc,t](int $i)
+def_char $c = '😀';
+foo(; `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:7: SYNTAX_ERROR: token recognition error at: '`' []
+3:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-one-07
+[proc,t](int $i)
+mes("a"); `
+def_char $c = '😀';
+foo(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '`' []
+4:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-one-08
+[proc,t](int $i)
+foo(;
+def_char $c = '😀';
+mes("a"); `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: extraneous input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:10: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:11: SYNTAX_ERROR: token recognition error at: '`' []
+### r-tree-one-09
+[proc,t](int $i)
+def_char $c = '😀';
+def_char $d = '𝄞';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-10
+[proc,t](int $i)
+def_char $d = '𝄞';
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='𝄞', cleaned=𝄞
+### r-tree-one-11
+[proc,t](int $i)
+def_char $c = '😀;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: ''😀;' []
+4:1: SYNTAX_ERROR: extraneous input '[' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+4:6: SYNTAX_ERROR: mismatched input ',' expecting ';' []
+4:10: SYNTAX_ERROR: mismatched input ']' expecting ';' []
+4:16: SYNTAX_ERROR: mismatched input '$' expecting ')' []
+4:18: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+5:1: SYNTAX_ERROR: missing ';' at 'return' []
+### r-tree-one-12
+[proc,t](int $i)
+def_char $c = '😀' ';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:19: SYNTAX_ERROR: token recognition error at: '';
+4:1: SYNTAX_ERROR: missing ';' at '[' []
+### r-tree-one-13
+[proc,t](int $i)
+mes("a\q");
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-14
+[proc,t](int $i)
+#nosuch;
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-15
+[proc,t](int $i)
+def_char $c = '😀';
+#nosuch;
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-16
+[proc,t](int $i)
+mes("a"); // `
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-17
+[proc,t](int $i)
+if ($i = '😀') {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-18
+[proc,t](int $i)
+if ($i = '😀' {
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:14: SYNTAX_ERROR: missing ')' at '{' []
+### r-tree-one-19
+[proc,t](int $i)
+switch_char ('😀') {
+    case 'a' : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-20
+[proc,t](int $i)
+switch_char ('a') {
+    case '😀' : return;
+    case : return;
+}
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+4:10: SYNTAX_ERROR: mismatched input ':' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+5:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['} []
+### r-tree-one-21
+[proc,t](int $i)
+mes("<'😀'>");
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-22
+[proc,t](int $i)
+mes("<'😀'");
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '"' expecting STRING_EXPR_END []
+2:13: SYNTAX_ERROR: token recognition error at: '
+3:1: SYNTAX_ERROR: token recognition error at: '
+4:24: SYNTAX_ERROR: token recognition error at: '
+5:12: SYNTAX_ERROR: token recognition error at: '
+### r-tree-one-23
+[proc,t](int $i)
+$i = calc('😀' +);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:16: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-one-24
+[proc,t](int $i)
+$i = calc('😀' + 1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-25
+[proc,t](int $i)
+def_char $c = '😀';
+foo*(1);
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+3:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-tree-one-26
+[proc,t](int $i)
+def_char $c = '😀';
+foo*(1)(2);
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-27
+[proc,t](int $i)
+def_char $c = '😀';
+def_int;
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-one-28
+[proc,t](int $i)
+def_char $c = '😀';
+$i = "x";
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-00
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+foo(;
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+5:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-two-01
+[proc,t](int $i)
+foo(;
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-two-02
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+mes("a"); `
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-03
+[proc,t](int $i)
+mes("a"); `
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-04
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+foo(; `
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '`' []
+5:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-two-05
+[proc,t](int $i)
+foo(; `
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '`' []
+2:5: SYNTAX_ERROR: mismatched input ';' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-tree-two-06
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+mes("a");
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-07
+[proc,t](int $i)
+mes("a");
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-08
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-09
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+#nosuch;
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-10
+[proc,t](int $i)
+#nosuch;
+
+[proc,u](int $i)
+def_char $c = '😀';
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-two-11
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u](int $i)
+$i = "x";
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+invalid character literal: text='😀', cleaned=😀
+### r-tree-hdr-00
+[proc,t](int $i)
+def_char $c = '😀';
+
+[proc,u
+=== reject
+5:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {']', '*'} []
+### r-tree-hdr-01
+[proc,t
+def_char $c = '😀';
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '$' expecting {']', '*'} []
+### r-tree-hdr-02
+def_char $c = '😀';
+[proc,t]
+=== reject
+1:1: SYNTAX_ERROR: mismatched input 'def_char' expecting {<EOF>, '['} []
