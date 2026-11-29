@@ -247,6 +247,14 @@ func (s *Server) Reload(clearInvs bool) error {
 	if s.scriptProvider == nil {
 		s.scriptProvider = script.NewProvider(s.log)
 	}
+	// A pack with one script that does not decode loads NOTHING and the
+	// scripts of the last good load keep running (ScriptProvider.parse
+	// returns -1 before it replaces its tables; script.Provider.Load does
+	// the same).
+	// DEVIATION (crash): an empty or other-version pack makes the reference
+	// EXIT here (printFatalError), and a truncated one kills it with an
+	// uncaught exception; goscape reports the issue and keeps running on the
+	// scripts it has.
 	count, scriptErr := s.scriptProvider.Load(serverDir)
 	if s.cfg.NodeDebug {
 		if scriptErr != nil {
