@@ -1,0 +1,21 @@
+[debugproc,zznpcvar]
+if (p_finduid(uid) = false) {
+    return;
+}
+npc_add(coord, rat, 50);
+mes("zznpcvar: before npc_delay");
+npc_delay(1);
+mes("zznpcvar: resumed by the npc");
+%cookquest = 3;
+mes("zznpcvar: wrote the varp");
+
+[debugproc,zznpcdelay]
+if (p_finduid(uid) = false) {
+    return;
+}
+npc_add(coord, rat, 50);
+mes("zznpcdelay: before npc_delay");
+npc_delay(1);
+mes("zznpcdelay: resumed by the npc");
+p_delay(0);
+mes("zznpcdelay: after p_delay");

@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/pathfinder/routefinder"
 )
 
 // Clicks as the revision-225 client makes them (the reference Java client,
@@ -96,6 +97,57 @@ func (s *session) forget(l *entity.Loc) {
 	}
 }
 
+// routeToLoc is the route interactWithLoc asks tryMove for: to the loc's
+// footprint for a centrepiece (shapes 10, 11, 22), turned by its angle, with
+// its forceapproach flags turned the same way; to the wall or decoration
+// otherwise.
+func (s *session) routeToLoc(l *entity.Loc) routefinder.Route {
+	w := s.h.clientMap()
+	width, length, force := 1, 1, 0
+	if t := w.locTypes.Configs[l.Type()]; t != nil {
+		width, length, force = t.Width, t.Length, t.ForceApproach
+	}
+	angle := l.Angle()
+	if angle == 1 || angle == 3 {
+		width, length = length, width
+	}
+	if angle != 0 {
+		force = (force<<angle)&0xf + force>>(4-angle)
+	}
+	return w.gm.Pathfinder.FindPathToLoc(s.level, s.px, s.pz, l.X, l.Z, 1, width, length, angle, l.Shape(), force)
+}
+
+// locWithOp finds the static loc nearest to the player, on its level, whose
+// menu option op (1..5) reads text — and whose name is named, when given —
+// and which the client's route reaches (or which is within two tiles).
+func (s *session) locWithOp(op int, text string, named ...string) *entity.Loc {
+	w := s.h.clientMap()
+	var best *entity.Loc
+	bestDist := 1 << 30
+	for _, l := range w.gm.StaticLocs() {
+		if l.Level != s.level {
+			continue
+		}
+		d := max(abs(l.X-s.px), abs(l.Z-s.pz))
+		if d >= bestDist || d > 40 {
+			continue
+		}
+		lt := w.locTypes.Configs[l.Type()]
+		if lt == nil || len(lt.Op) < op || lt.Op[op-1] != text || (len(named) > 0 && lt.Name != named[0]) {
+			continue
+		}
+		// a loc the player stands on or against needs no route
+		if r := s.routeToLoc(l); d > 2 && (!r.Success || r.Alternative) {
+			continue
+		}
+		best, bestDist = l, d
+	}
+	if best == nil {
+		panic("no reachable loc with op" + itoa(op) + " " + text + " near " + s.name)
+	}
+	return best
+}
+
 // clickLoc is a menu option on a loc (interactWithLoc): the client's route to
 // it in MOVE_OPCLICK, then OPLOC<op> (OpLocDecoder: g2 x, g2 z, g2 loc).
 func (s *session) clickLoc(op int, l *entity.Loc) {
@@ -105,13 +157,7 @@ func (s *session) clickLoc(op int, l *entity.Loc) {
 	case 5:
 		s.oplogic(6, s.baseZ, "ANTICHEAT_OPLOGIC6", p4(0))
 	}
-	w := s.h.clientMap()
-	force := 0
-	if t := w.locTypes.Configs[l.Type()]; t != nil {
-		force = t.ForceApproach
-	}
-	r := w.gm.Pathfinder.FindPathToLoc(s.level, s.px, s.pz, l.X, l.Z, 1, l.Width, l.Length, l.Angle(), l.Shape(), force)
-	if len(r.Waypoints) > 0 {
+	if r := s.routeToLoc(l); len(r.Waypoints) > 0 {
 		s.send("MOVE_OPCLICK", routePacket(false, r))
 	}
 	s.send("OPLOC"+string(rune('0'+op)), cat(p2(l.X), p2(l.Z), p2(l.Type())))
@@ -120,13 +166,25 @@ func (s *session) clickLoc(op int, l *entity.Loc) {
 // useOnLoc is a held item used on a loc: the route, then OPLOCU (OpLocUDecoder:
 // g2 x, g2 z, g2 loc, g2 useObj, g2 useSlot, g2 useCom).
 func (s *session) useOnLoc(l *entity.Loc, obj string, slot int, com string) {
-	w := s.h.clientMap()
-	r := w.gm.Pathfinder.FindPathToLoc(s.level, s.px, s.pz, l.X, l.Z, 1, l.Width, l.Length, l.Angle(), l.Shape(), 0)
-	if len(r.Waypoints) > 0 {
+	if r := s.routeToLoc(l); len(r.Waypoints) > 0 {
 		s.send("MOVE_OPCLICK", routePacket(false, r))
 	}
 	s.send("OPLOCU", cat(p2(l.X), p2(l.Z), p2(l.Type()), p2(s.h.names.id("obj", obj)), p2(slot), p2(s.h.names.id("interface", com))))
 }
+
+// castOnObj is a spell cast on an obj on the ground: the route, then OPOBJT
+// (OpObjTDecoder: g2 x, g2 z, g2 obj, g2 spellCom).
+func (s *session) castOnObj(x, z int, ground, spell string) {
+	r := s.h.clientMap().gm.Pathfinder.FindPathPlain(s.level, s.px, s.pz, x, z)
+	if len(r.Waypoints) > 0 {
+		s.send("MOVE_OPCLICK", routePacket(false, r))
+	}
+	s.send("OPOBJT", cat(p2(x), p2(z), p2(s.h.names.id("obj", ground)), p2(s.h.names.id("interface", spell))))
+}
+
+// resumeCount answers a count dialog: RESUME_P_COUNTDIALOG
+// (ResumePCountDialogDecoder: g4s).
+func (s *session) resumeCount(n int) { s.send("RESUME_P_COUNTDIALOG", p4(n)) }
 
 // routeToNpc is the client's route to an npc in view, as MOVE_OPCLICK.
 func (s *session) routeToNpc(nid int) {

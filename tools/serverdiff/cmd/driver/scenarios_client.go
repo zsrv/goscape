@@ -13,6 +13,8 @@ func init() {
 	scenarios["tracking"] = scenarioTracking
 	scenarios["routine"] = scenarioRoutine
 	scenarios["debugproc"] = scenarioDebugproc
+	scenarios["witch"] = scenarioWitch
+	scenarios["probe-protect"] = scenarioProbeProtect
 }
 
 // actTick queues one click and runs n ticks.
@@ -344,5 +346,64 @@ func scenarioDebugproc(h *harness) {
 		h.cheatTick(a, cheat)
 		h.idle(1)
 	}
+	h.idle(4)
+}
+
+// An NPC's script that takes protected access to a player and suspends ON
+// THE PLAYER: the witch of Witch's House ([ai_timer,nora_t_hagg]) sees the
+// player in her garden, p_finduid, "Stop! Thief!", p_delay(1), the curse,
+// p_delay(3), and teleports them out. The script is started by the npc and
+// resumed, twice, by the player.
+func scenarioWitch(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffwitch", 22, 22)
+	h.cheatTick(a, "tele 0,45,54,37,7") // her garden; she patrols it
+	h.idle(2)
+	witch := a.npcOfType("nora_t_hagg")
+	h.logf("# witch nid %d at %d,%d; player at %d,%d", witch.nid, witch.x, witch.z, a.px, a.pz)
+	x, z := a.px, a.pz
+	out := false
+	for tick := 0; tick < 150 && !out; tick++ {
+		if abs(a.px-x)+abs(a.pz-z) > 10 {
+			h.logf("# thrown out, to %d,%d", a.px, a.pz)
+			out = true
+			break
+		}
+		// walk after her until she notices
+		if n, ok := a.npc(witch.nid); ok && tick%5 == 0 && max(abs(n.x-a.px), abs(n.z-a.pz)) > 2 {
+			a.act(func() { a.clickTile(n.x, n.z+1, false) })
+		}
+		h.idle(1)
+	}
+	if !out {
+		h.logf("# NOT thrown out in 150 ticks; still at %d,%d", a.px, a.pz)
+	}
+	h.idle(6)
+	a.act(func() { a.clickTile(a.px+1, a.pz, false) })
+	h.idle(4)
+}
+
+// probe-protect needs a script pack built with tools/serverdiff/probe/
+// zz_probe.rs2 in it (README, "Probing with scripts of your own"); on the
+// ordinary pack its cheats name no script and nothing happens. It plays
+// scripts a player starts with protected access (p_finduid) that are then
+// resumed by someone else — the world queue after world_delay, an npc after
+// npc_delay — or by the player after p_delay with a SECONDARY protected
+// player, and goes on to do something that needs protected access.
+func scenarioProbeProtect(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffprobe", 22, 22)
+	for _, cheat := range []string{"~zzpdelay", "~zzworld", "~zzworldinv", "~zznpc", "~zzsec", "~zznpcvar", "~zznpcdelay"} {
+		h.cheatTick(a, cheat)
+		h.idle(5)
+	}
+	// p_finduid after world_delay: with the player free ...
+	h.cheatTick(a, "~zzworldfind")
+	h.idle(6)
+	// ... and with the player busy (a modal open) when the world resumes it
+	h.cheatTick(a, "~zzworldfind")
+	h.cheatTick(a, "~bank")
+	h.idle(5)
+	a.act(func() { a.send("CLOSE_MODAL", nil) })
 	h.idle(4)
 }

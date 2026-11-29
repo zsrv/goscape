@@ -112,6 +112,7 @@ type session struct {
 	px, pz        int       // own position, from PLAYER_INFO
 	level         int       // own level, from PLAYER_INFO
 	finishSeen    int       // FINISH_TRACKING packets received
+	tutFlash      int       // the tab a TUT_FLASH made flash, -1 for none
 	pid           int       // own player slot, from UPDATE_PID
 	invs          map[int][]invSlot
 	rc            realClient
@@ -132,7 +133,7 @@ func (h *harness) connect(name string) *session {
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
 	}
-	s := &session{h: h, name: name, conn: conn, last: time.Now()}
+	s := &session{h: h, name: name, conn: conn, last: time.Now(), tutFlash: -1}
 	h.sessions = append(h.sessions, s)
 	go s.readLoop(conn)
 	h.logf("%s> CONNECT", name)
@@ -437,6 +438,24 @@ func (s *session) drain() {
 		s.h.logf("%s< %s %s%s", s.name, p.Name, hex.EncodeToString(payload), s.describe(p.Name, payload))
 		s.buf = s.buf[hdr+size:]
 		s.havePendingOp = false
+		if p.Name == "LOGOUT" {
+			// The client's answer to LOGOUT is logout(): it closes its
+			// stream there and then and reads nothing more (client.java).
+			// What a server writes after it never reaches anybody. At this
+			// pin Engine-TS does write more after an automated ban:
+			// notifyPlayerBan writes LOGOUT and calls client.close()
+			// (World.ts:2268-2272 @e1dea19f), which ends the socket a second
+			// later (TcpClientSocket.ts:19-23); the player still counts as
+			// connected meanwhile, and removePlayer writes LOGOUT again.
+			// goscape writes nothing to a connection it has closed. The
+			// driver hangs up as the client does, so the comparison does not
+			// see past a LOGOUT (found by `social`: tick 62, connection B).
+			s.h.logf("%s> HANGUP", s.name)
+			s.buf = nil
+			s.dead = true
+			_ = s.conn.Close()
+			return
+		}
 	}
 	if s.closed {
 		s.h.logf("%s< CLOSED", s.name)

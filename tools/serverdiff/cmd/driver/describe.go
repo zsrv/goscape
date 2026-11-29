@@ -8,6 +8,10 @@ func (s *session) describe(name string, payload []byte) string {
 		s.rc.rebuild = true
 		s.rc.mapRequest = mapRequestFor(payload)
 		return s.trackRebuild(payload)
+	case "TUT_FLASH":
+		if len(payload) >= 1 {
+			s.tutFlash = int(payload[0])
+		}
 	case "ENABLE_TRACKING":
 		s.rc.enableTracking()
 	case "FINISH_TRACKING":

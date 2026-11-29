@@ -1,0 +1,67 @@
+[debugproc,zzworld]
+if (p_finduid(uid) = false) {
+    return;
+}
+mes("zzworld: before world_delay");
+world_delay(1);
+mes("zzworld: resumed by the world");
+%cookquest = 1;
+mes("zzworld: wrote the varp");
+
+[debugproc,zzworldinv]
+if (p_finduid(uid) = false) {
+    return;
+}
+mes("zzworldinv: before world_delay");
+world_delay(1);
+inv_add(inv, coins, 1);
+mes("zzworldinv: added a coin");
+
+[debugproc,zzworldfind]
+if (p_finduid(uid) = false) {
+    return;
+}
+mes("zzworldfind: before world_delay");
+world_delay(3);
+if (p_finduid(uid) = true) {
+    mes("zzworldfind: p_finduid is true after world_delay");
+    %cookquest = 2;
+    mes("zzworldfind: wrote the varp");
+} else {
+    mes("zzworldfind: p_finduid is false after world_delay");
+}
+
+[debugproc,zznpc]
+if (p_finduid(uid) = false) {
+    return;
+}
+npc_add(coord, rat, 50);
+mes("zznpc: before npc_delay");
+npc_delay(1);
+mes("zznpc: resumed by the npc");
+inv_add(inv, coins, 1);
+mes("zznpc: added a coin");
+
+[debugproc,zzpdelay]
+if (p_finduid(uid) = false) {
+    return;
+}
+mes("zzpdelay: before p_delay");
+p_delay(1);
+%cookquest = 4;
+mes("zzpdelay: wrote the varp");
+
+[debugproc,zzsec]
+if (p_finduid(uid) = false) {
+    return;
+}
+if (.p_finduid(uid) = false) {
+    mes("zzsec: no secondary");
+    return;
+}
+.%cookquest = 5;
+mes("zzsec: wrote the secondary's varp before p_delay");
+p_delay(1);
+mes("zzsec: resumed by the player");
+.%cookquest = 6;
+mes("zzsec: wrote the secondary's varp after p_delay");

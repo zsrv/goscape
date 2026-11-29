@@ -96,7 +96,13 @@ Left out of the TICKS pass (they are in the STREAM pass):
   generated between ticks, when its friend server answers; goscape applies
   friend-server answers at the start of the next tick.
 
-`CLOSED`, the end of a connection, IS compared: at this pin
+The driver hangs up at LOGOUT, as the client does (`A> HANGUP`): nothing a
+server writes to a connection after a LOGOUT is compared. Engine-TS does
+write more after an automated ban — a second LOGOUT, from `removePlayer`,
+within the second its closed socket stays open — and goscape writes nothing
+to a connection it has closed (found by `social`; a recorded difference).
+
+`CLOSED`, the end of any other connection, IS compared: at this pin
 `TcpClientSocket.close()` ends the socket from a one-second timer
 (`setTimeout(() => this.socket.end(), 1000)`), goscape keeps a connection it
 has closed open for the same second (`outboundWriter.closeDelay`), and the
@@ -119,8 +125,8 @@ One scenario is EXPECTED to differ on this branch:
   pin the engine itself closes the superseded socket one second after the
   reconnect (the timer above), so the reconnected client is cut off whatever
   the old client does: from the second tick after the reconnect Engine-TS
-  sends it nothing (694 packets against goscape's 851 in the recorded run).
-  The bystander's stream differs too (the same 666 packets, 31 of them with
+  sends it nothing (693 packets against goscape's 850 in the recorded run).
+  The bystander's stream differs too (the same 665 packets, 31 of them with
   other bytes: 25 PLAYER_INFO and 6 NPC_INFO), because the reconnected
   player's walks are not acted on — the player is somewhere else, and an npc
   walking past it steps differently. The random draws per tick stay equal.
@@ -175,7 +181,7 @@ that tick), and goscape with it:
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
 | `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, routes JavaRandom through it, keys the path finder wasm's generator and counts its steps, fixes the map load order, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network) |
-| `ts/lift/` | pieces of reference logic lifted to run alone: `worldqueue.ts`, `modalopen.ts`, `npcregen.ts` (Npc.processRegen), `debugprocstat.ts` (a debugproc's STAT argument), `scriptdecode.ts` + `scriptdecode_inputs.py` (ScriptFile.decode and ScriptProvider.parse on malformed bytes: the corpus of `pkg/script`'s differential tests) |
+| `ts/lift/` | pieces of reference logic lifted to run alone: `worldqueue.ts`, `modalopen.ts`, `npcregen.ts` (Npc.processRegen), `debugprocstat.ts` (a debugproc's STAT argument), `protect.ts` (the life of the protected-access pointers: `modules/world/testdata/ts225_protect.txt`), `scriptdecode.ts` + `scriptdecode_inputs.py` (ScriptFile.decode and ScriptProvider.parse on malformed bytes: the corpus of `pkg/script`'s differential tests) |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock, the random stream and the wasm generator's replica installed |
 | `cmd/driver` | the scripted client and the comparison |
 | `cmd/driver/scenarios.go` | the scenarios |
@@ -184,6 +190,8 @@ that tick), and goscape with it:
 | `cmd/driver/realclient.go` | the background traffic of a real client, its input report and its op counters |
 | `cmd/driver/clicks.go` | clicks as the client makes them: the route, the ANTICHEAT_OPLOGIC packet when it is due, the op; the minimap click and its trailer |
 | `cmd/driver/scenarios_client.go` | the scenarios for what a real client sends that the first seventeen did not |
+| `cmd/driver/scenarios_more.go` | ten more of them: locs, items, tabs, social, bankx, magic, ranged, wild, tutorial, useon |
+| `probe/` | probe scripts and the build of a pack that has them |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK |
 | `tracecmp.py` | compares two random-draw traces |
 
@@ -215,6 +223,18 @@ that tick), and goscape with it:
 | `tracking` | a whole input-tracking session: ENABLE_TRACKING, the client's EVENT_TRACKING reports, FINISH_TRACKING, the 16-tick close — next to a client that never reports |
 | `routine` | the everyday packets: Eat, Wield, an item dragged, tinderbox on logs, a spell on an item, an npc and a player, an item used on an npc, a loc, a player and a ground obj, a tree chopped down and growing back, a door, a ladder up and down, chat settings, a friend and an ignore removed, a report, a side tab clicked on tutorial island |
 | `debugproc` | debugprocs with typed parameters, given a stat name that is no stat |
+| `witch` | an npc's script that takes the player with `p_finduid` and suspends ON the player: the witch of Witch's House sees the player in her garden, `p_delay`s twice and teleports them out |
+| `locs` | a door opened, the castle stairs up and down by every option, a tree chopped down and its regrowth |
+| `items` | held items: eat, wield and take off, drag, empty, tinderbox on logs twice, a trade request; the fires burn out |
+| `tabs` | the side tabs: run, auto-retaliate, emotes, attack styles, prayers without and with the level, options, the music player; chat modes, a tutorial tab click, the idle timer |
+| `social` | friends and ignores added, removed and removed again, private chat set to friends and off, a private message to nobody, reports — one with a reason out of range, which is an automated ban |
+| `bankx` | the bank's count dialog (deposit X, withdraw X, 0, a negative count, a count nobody asked for), notes, drags inside the bank |
+| `magic` | low alchemy, telekinetic grab, an item used on an npc, wind strike at a rat until it dies, a teleport |
+| `ranged` | a bow and arrows wielded, a rat shot dead, the arrows on the ground |
+| `wild` | two players in the wilderness: one kills the other; the skull, the respawn, the drop, a logout refused |
+| `tutorial` | a new account as a client plays it: the guide, the door, the survival expert, the flashing tab clicked, a tree |
+| `useon` | an item used on a player, a spell cast on one, an item used on a door and on an obj on the ground |
+| `probe-protect` | not in `-list`: needs a script pack with probe scripts in it, see "Probing with scripts of your own" |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route, and
@@ -227,8 +247,8 @@ session only reaches after 47 and 60 ticks. This revision has no mouse or
 focus packets.
 
 Every scenario has been run with seeds 12345 and 777, and `combat`, `fight`,
-`death`, `shop`, `walk` and the seven from `ontile` down with 4242 as well:
-60 runs, identical but for `linger-overlap`. A scenario's clicks follow what
+`death`, `shop`, `walk` and the seven from `ontile` to `debugproc` with 4242
+as well: 82 runs, identical but for `linger-overlap`. A scenario's clicks follow what
 the server sent (which npc is nearest, where it died), so another seed is
 another session, not the same one with other dice.
 
@@ -266,6 +286,13 @@ another session, not the same one with other dice.
   are three per login, all on the connection path while no tick runs: the two
   login-seed words, and the input-tracking jitter drawn when the login is
   answered (Player construction).
+- An input reaches a server's buffers a few milliseconds after the driver
+  writes it, and the tick that should read it is asked for 3 ms later. On a
+  loaded machine — five comparisons running side by side — an input can miss
+  its tick on one server: in 82 runs it happened twice (seed 777, the
+  character design of `fight` and of `minimap` read a tick late), and both
+  were identical when run alone, twice. A difference that begins at an INPUT
+  being handled a tick late is that; rerun without company.
 - Two servers at once in ONE network namespace collide on their ports: run
   parallel comparisons from separate work directories AND, where every shell
   command has its own namespace, from separate commands.
@@ -280,14 +307,18 @@ another session, not the same one with other dice.
   harness runs both servers with debug on, which every scenario's `::` cheats
   need.
 - More than two players in view of each other (three in `routine`, one of
-  them on tutorial island); player-against-player combat, the duel arena, the
-  wilderness; a trade or a fight interrupted by a logout.
-- Ranged combat and prayers, emotes, the run toggle and most IF_BUTTONs,
-  level-up interfaces, music and jingles by region, members' content.
-- Client packets no scenario sends: OPLOCT, OPOBJT, OPNPC4, OPOBJ1/2/4/5,
-  OPHELD3, OPPLAYER1, and a real OPLOC4 / OPLOC5 / OPNPC5 (the content has
-  them only at the duel arena and on pets; `anticheat` sends them to targets
-  without the option, which both servers refuse).
+  them on tutorial island); the duel arena; a trade or a fight interrupted
+  by a logout.
+- Level-up interfaces, music and jingles by region, members' content, most
+  quests' own interfaces.
+- Client packets no scenario sends: OPLOCT, OPNPC4, OPOBJ1/2/4/5, OPHELD3,
+  OPPLAYER1, and a real OPLOC4 / OPLOC5 / OPNPC5 (the content has them only
+  at the duel arena and on pets; `anticheat` sends them to targets without
+  the option, which both servers refuse).
+- What a server writes after a LOGOUT (above).
+- The WORDING of script errors other than the two the engine now words as
+  the reference does (a missing protected pointer, a protected varp): on a
+  debug world a client sees goscape's own.
 - Public chat that the word filter rewrites.
 - What a script does with the `undefined` string a debugproc's unknown STAT
   leaves behind (`debugproc` has no string parameter after one).
@@ -299,6 +330,28 @@ another session, not the same one with other dice.
   (the replica is tested across two changes).
 - The reference's own map load order, saves written to disk byte for byte,
   the login and friend servers themselves, and the web and management ports.
+
+## Probing with scripts of your own
+
+A question about the script runtime that no script of the content asks can be
+put to both servers with a script written for it: `probe/build.sh` turns a
+work directory into one whose pack was built — by the REFERENCE's own packer
+— from a private copy of the content with `probe/*.rs2` added, and points
+goscape at the same pack. `probe-protect` plays `zz_probe.rs2` and
+`zz_probe_npc.rs2`: debugprocs that take protected access and are then
+resumed by the world queue (`world_delay`), an npc (`npc_delay`) or the
+player (`p_delay`, with a secondary protected player), and go on to need it.
+
+```bash
+export SERVERDIFF_WORK=<a work directory used for nothing else>
+tools/serverdiff/setup.sh && tools/serverdiff/probe/build.sh
+SERVERDIFF_CONTENT=$SERVERDIFF_WORK/probe-content tools/serverdiff/both.sh probe-protect
+```
+
+The reference's compiler refuses protected access after `npc_delay`
+("Attempt to access corrupted pointer [ 'p_active_player' ]"), so
+`probe/probebuild.ts` packs with that one entry of the compiler's pointer
+table relaxed; everything else about the build is the reference's.
 
 ## Carrying this to another revision
 
