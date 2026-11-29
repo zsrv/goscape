@@ -193,35 +193,40 @@ func Decode(data []byte) (f *ScriptFile, err error) {
 	return f, nil
 }
 
-// LineNumber returns the source line for the instruction at pc by walking
-// the PCs / Lines tables decoded from the script's line table. Mirrors
-// TS ScriptFile.lineNumber (Engine-TS/.../ScriptFile.ts:141-149) — scan
-// PCs for the first threshold strictly greater than pc and return the
-// preceding line. When pc is at or past the last recorded PC, the final
-// line is returned (TS's terminal fall-through).
-//
-// Defensive deviations from TS:
-//   - Empty line table returns 0 (TS would index undefined).
-//   - pc preceding the first recorded PC (PCs[0] > pc with i==0) returns
-//     0 rather than TS's lines[-1] = undefined; in practice the compiler
-//     always emits PCs[0] = 0, so this branch only fires on malformed
-//     blobs or pc < 0.
-//
-// Used by the script-error backtrace path (script-core-1) to map a frame
-// PC back to a source line. Closes script-core-5 (the audit-ledger flag
-// "PCs/Lines decoded but never read").
+// LineNumber returns the source line for the instruction at pc, and 0 where
+// the reference's lineNumber has no line to give (see LineNumberOK).
 func (f *ScriptFile) LineNumber(pc int) int {
-	if len(f.PCs) == 0 || len(f.Lines) == 0 {
-		return 0
-	}
-	for i, threshold := range f.PCs {
-		if int(int32(threshold)) > pc { // the table is read with g4s
+	line, _ := f.LineNumberOK(pc)
+	return line
+}
 
+// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @2e3bcf43):
+//
+//	for (let i = 0; i < this.info.pcs.length; i++) {
+//	    if (this.info.pcs[i] > pc) return this.info.lines[i - 1];
+//	}
+//	return this.info.lines[this.info.lines.length - 1];
+//
+// The line of the entry before the first whose pc is above pc. ok is false
+// where that expression is `undefined`: an empty table, or a first entry
+// already above pc (lines[-1]) — which the compiler never writes (its first
+// entry is pc 0) and a malformed script can. Both columns of the table are
+// signed (g4s): an entry of 0xFFFFFFFF is pc -1, not a pc past every other,
+// and a line of 0xFFFFFFFF is -1.
+//
+// Used by the script-error backtrace (Backtrace), which prints "undefined"
+// for a missing line as the reference's template string does.
+func (f *ScriptFile) LineNumberOK(pc int) (line int, ok bool) {
+	for i, threshold := range f.PCs {
+		if int(int32(threshold)) > pc {
 			if i == 0 {
-				return 0
+				return 0, false
 			}
-			return int(f.Lines[i-1])
+			return int(int32(f.Lines[i-1])), true
 		}
 	}
-	return int(f.Lines[len(f.Lines)-1])
+	if len(f.Lines) == 0 {
+		return 0, false
+	}
+	return int(int32(f.Lines[len(f.Lines)-1])), true
 }
