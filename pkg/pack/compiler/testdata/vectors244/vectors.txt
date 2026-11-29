@@ -88865,3 +88865,117 @@ mes("a");
 2:10: SYNTAX_ERROR: mismatched input '*' expecting {')', '&', '|', '=', '!', GT, '>=', LT, '<='}
 2:15: SYNTAX_ERROR: mismatched input '<' expecting ';'
 2:18: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-cmt-02
+[proc,t](int $a)
+$a = calc(4 /*/ 2);
+=== reject
+2:14: SYNTAX_ERROR: mismatched input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:15: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-03
+[proc,t](int $a)
+$a = calc(4 /**/ + 2);
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:4 | 0:2 | 4600:0 | 34:0 | 21:0
+### r-cmt-04
+[proc,t](int $a)
+$a = calc(4 /* a */ + 2 */ 3);
+=== reject
+2:26: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-05
+[proc,t](int $a)
+/* two
+lines */ $a = 1; // done
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3] :: 0:1 | 34:0 | 21:0
+### r-cmt-06
+[proc,t](int $a)
+$a = 1; // /* not open
+$a = 2;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,2:3] :: 0:1 | 34:0 | 0:2 | 34:0 | 21:0
+### r-cmt-08
+[proc,t](int $a)
+$a = calc(4 / * 2);
+=== reject
+2:15: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-09
+[proc,t](int $a)
+$a = calc((~p /* c */ + 1) & (~p/*) /($a)));
+=== reject
+2:34: SYNTAX_ERROR: mismatched input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:35: SYNTAX_ERROR: mismatched input ')' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:43: SYNTAX_ERROR: extraneous input ')' expecting ';'
+### r-cmt-11
+[proc,t](int $a)
+$a = 1; /* a */ $a = 2; /* b
+$a = 3;
+=== reject
+2:25: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['}
+### r-cmt-15
+/* before the header */
+[proc,t]
+// and after
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-cmt-17
+[proc,t](int $a)
+$a = calc(1 /* c */ + 2 /* 3);
+=== reject
+2:26: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-18
+[proc,t](int $a)
+mes("a"); /* c */ /* x
+=== reject
+2:19: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['}
+### r-cmt-19
+[proc,t](int $a)
+mes("/* c */ /* in a string");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"/* c */ /* in a string" | 2066:0 | 21:0
+### r-cmt-20
+[proc,t](int $a)
+$a = calc(1 */ 2 /* 3);
+=== reject
+2:14: SYNTAX_ERROR: extraneous input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:19: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-21
+[proc,t](int $a)
+$a = calc(1 /* c */ + 2 /* 3);
+mes("a");
+mes("b");
+?
+=== reject
+2:26: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-cmt-22
+[proc,t](int $a)
+if ($a /* c */ = 1 & (~p/*) > 0) {
+}
+=== reject
+2:25: SYNTAX_ERROR: no viable alternative at input '(~p/'
+2:25: SYNTAX_ERROR: mismatched input '/' expecting {'(', ')'}
+2:32: SYNTAX_ERROR: mismatched input ')' expecting {'(', ')'}
+### r-cmt-23
+[proc,t](int $a)
+$a = calc(1 /* c */ /* /* 3);
+=== reject
+2:22: SYNTAX_ERROR: mismatched input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:24: SYNTAX_ERROR: mismatched input '/' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:25: SYNTAX_ERROR: extraneous input '*' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-cmt-24
+[proc,t](int $a)
+$a = /* c */ 1 /*;
+$a = 2; */ $a = 3;
+=== reject
+3:12: SYNTAX_ERROR: missing ';' at '$'
+### r-cmt-25
+[proc,t](int $a)
+mes("a /* c */ <tostring($a /* 2)>");
+=== reject
+2:29: SYNTAX_ERROR: mismatched input '/' expecting {')', ','}
+2:34: SYNTAX_ERROR: mismatched input '>' expecting {')', ','}
+### r-cmt-26
+[proc,t](int $a)
+$a = 1; /* c */ /*
+=== reject
+2:17: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['}
