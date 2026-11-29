@@ -88979,3 +88979,139 @@ mes("a /* c */ <tostring($a /* 2)>");
 $a = 1; /* c */ /*
 === reject
 2:17: SYNTAX_ERROR: extraneous input '/' expecting {<EOF>, '['}
+### r-declnv-00
+[proc,a](int $x)
+def_int $<= 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'def_int $<='
+### r-declnv-01
+[proc,a](int $x)
+def_int $ = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:11: SYNTAX_ERROR: no viable alternative at input 'def_int $ ='
+### r-declnv-02
+[proc,a](int $x)
+def_int $;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'def_int $;'
+### r-declnv-03
+[proc,a](int $x)
+def_int $(1);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'def_int $('
+### r-declnv-04
+[proc,a](int $x)
+def_int = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int ='
+### r-declnv-05
+[proc,a](int $x)
+def_int $x <= 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x <='
+2:12: SYNTAX_ERROR: mismatched input '<=' expecting ';'
+### r-declnv-06
+[proc,a](int $x)
+def_int $1 = 2;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'def_int $1'
+2:12: SYNTAX_ERROR: mismatched input '=' expecting ';'
+### r-declnv-07
+[proc,a](int $x)
+def_int $x(= 1);
+mes("a");
+mes("b");
+?
+=== reject
+2:12: SYNTAX_ERROR: extraneous input '=' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-declnv-08
+[proc,a](int $x)
+def_int $if = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-declnv-09
+[proc,a](int $x)
+def_int $calc(1) = 2;
+mes("a");
+mes("b");
+?
+=== reject
+2:18: SYNTAX_ERROR: mismatched input '=' expecting ';'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-declnv-10
+[proc,a](int $x)
+def_int $, = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:10: SYNTAX_ERROR: no viable alternative at input 'def_int $,'
+### r-declnv-11
+[proc,a](int $x)
+def_int $ $x = 1;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:11: SYNTAX_ERROR: no viable alternative at input 'def_int $ $'
+### r-declnv-12
+[proc,a](int $x)
+def_intarray $<= 1;
+mes("a");
+mes("b");
+?
+=== reject
+2:14: SYNTAX_ERROR: missing ';' at '$'
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+### r-declnv-13
+[proc,a](int $x)
+if ($x = 1) def_int $= 2;
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:22: SYNTAX_ERROR: no viable alternative at input 'def_int $='
+### r-declnv-14
+[proc,a](int $x)
+def_int $x = 1; def_int $);
+mes("a");
+mes("b");
+?
+=== reject
+5:1: SYNTAX_ERROR: token recognition error at: '?'
+2:26: SYNTAX_ERROR: no viable alternative at input 'def_int $)'
