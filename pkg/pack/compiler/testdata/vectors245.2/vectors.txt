@@ -88302,3 +88302,41 @@ mes(2147483648, 99999999999);
 [queue,q](int $a)
 === throw
 java.lang.NumberFormatException: For input string: "2147483648"
+### r-wthrow-00
+[proc,a]
+return;
+[
+label,l](int $x)
+switch_boolean (true) {
+    case false : ;
+}
+@l(1);
+=== throw
+java.lang.IllegalStateException: false
+### r-wthrow-01
+[proc,a]
+return;
+[
+label,l](int $x)
+@l(1);
+switch_boolean (true) {
+    case false : ;
+}
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=LABEL, name=l, parameters=INT, returns=me.filby.neptune.runescript.compiler.type.MetaType$Nothing@*)
+### r-wthrow-02
+[proc,a]
+switch_boolean (true) {
+    case true : ;
+}
+if_setrecol(null, 1, 2);
+=== throw
+java.lang.IllegalStateException: true
+### r-wthrow-03
+[proc,a]
+if_setrecol(null, 1, 2);
+switch_boolean (true) {
+    case true : ;
+}
+=== throw
+java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=me.filby.neptune.runescript.compiler.trigger.CommandTrigger@*, name=if_setrecol, parameters=TupleType{children=[COMPONENT, INT, INT]}, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
