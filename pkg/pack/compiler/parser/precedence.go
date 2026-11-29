@@ -3,6 +3,7 @@ package parser
 import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+	"slices"
 )
 
 // parseCondition climbs the condition operator precedence ladder.
@@ -123,7 +124,7 @@ func (p *Parser) parseConditionAtom() ast.Expression {
 		// — until an operator shows at the group's own level (an expression
 		// has none): p.groups holds, for each open group, whether it is
 		// still undecided
-		p.groups = append(p.groups, true)
+		p.groups = append(p.groups, groupOpen)
 		defer func(n int) { p.groups = p.groups[:n] }(len(p.groups) - 1)
 		inner := p.parseCondition()
 		if inner == nil {
@@ -253,7 +254,7 @@ func (p *Parser) parseArithmeticAtom() ast.Expression {
 		p.ts.Consume() // LPAREN
 		// arithmetic in parentheses or an expression in parentheses: the
 		// same open question as a `(` group of a condition
-		p.groups = append(p.groups, true)
+		p.groups = append(p.groups, groupOpen)
 		defer func(n int) { p.groups = p.groups[:n] }(len(p.groups) - 1)
 		inner := p.parseArithmetic()
 		if inner == nil {
@@ -284,19 +285,29 @@ func spanOfNodes(start, stop ast.Node) lexer.NodeSourceLocation {
 	}
 }
 
+// The states of an open `(` group (Parser.groups).
+const (
+	groupDecided int8 = iota // an operator showed: a condition, or arithmetic
+	groupOpen                // nothing but one expression so far: either reading still stands
+	groupCalc                // the parentheses of a calc: no open question, and operators inside say nothing about the groups around
+)
+
 // groupDecided notes that an operator was read at the level of the innermost
-// open `(` group: the group is a condition (or arithmetic) from here on.
+// open `(` group. That group is a condition (or arithmetic) from here on —
+// and so is every group around it up to the nearest calc: a `(` group that
+// is an expression in parentheses can only hold expressions in parentheses.
 func (p *Parser) groupDecided() {
-	if n := len(p.groups); n > 0 {
-		p.groups[n-1] = false
+	for i := len(p.groups) - 1; i >= 0 && p.groups[i] != groupCalc; i-- {
+		p.groups[i] = groupDecided
 	}
 }
 
-// inUndecidedPart reports whether the parser is inside parentheses the jar's
+// inUndecidedPart reports whether the token is inside parentheses the jar's
 // parser reads with more than one alternative still open: a `(` group of a
-// condition or of a calc that has shown no operator yet, the parentheses of
-// `switch_x (`, the index of a statement's first variable.
+// condition or of a calc that has shown no operator yet (however deep inside
+// it), the parentheses of `switch_x (`, the index of a statement's first
+// variable.
 func (p *Parser) inUndecidedPart(tok *lexer.Token) bool {
-	return p.undecided > 0 || len(p.groups) > 0 && p.groups[len(p.groups)-1] ||
+	return p.undecided > 0 || slices.Contains(p.groups, groupOpen) ||
 		p.undecidedFrom < tok.Index && tok.Index <= p.undecidedTo
 }

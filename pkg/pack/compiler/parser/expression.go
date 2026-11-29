@@ -326,7 +326,7 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 	// the calc's own parentheses are no open question: operators inside
 	// them say nothing about a `(` group around the calc
-	p.groups = append(p.groups, false)
+	p.groups = append(p.groups, groupCalc)
 	arith := p.parseArithmetic()
 	p.groups = p.groups[:len(p.groups)-1]
 	if arith == nil {
@@ -482,20 +482,20 @@ func (p *Parser) parseBooleanLiteral() *ast.BooleanLiteral {
 func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 	tok := p.consume()
 	if len(tok.Text) < 2 {
-		p.reportError(&tok, "invalid character literal %q: too short", tok.Text)
+		p.reportLexical(&tok, "invalid character literal %q: too short", tok.Text)
 		return nil
 	}
 	inner := tok.Text[1 : len(tok.Text)-1]
 	cleaned, err := unescapeStringPart(inner)
 	if err != nil {
-		p.reportError(&tok, "invalid character literal %q: %v", tok.Text, err)
+		p.reportLexical(&tok, "invalid character literal %q: %v", tok.Text, err)
 		return nil
 	}
 	runes := []rune(cleaned)
 	if len(runes) != 1 {
 		// a token the lexer already reported (no closing quote, or nothing
 		// between the quotes); the jar's lexer makes no token of it
-		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
+		p.reportLexical(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
 	}
 	// The jar's AstBuilder.visitCharacterLiteral throws unless the cleaned
