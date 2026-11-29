@@ -242,7 +242,7 @@ and keeps both (179 and 188).
 | `useon` | an item used on a player (OPPLAYERU), a spell cast on one outside the wilderness (OPPLAYERT), items used on a loc (OPLOCU) and on a ground obj (OPOBJU) |
 | `itest` | the content's own interaction tests, `::~itele` and then `::~itest 1` to `36` ([debugproc,itest], `scripts/_test/scripts/cheats/cheat_interactions.rs2`), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc. At the 225 and 244 pins such a click ends the player's turn in `World.processClientsIn` before its input tracking and holds an ENABLE_TRACKING back; at this pin the tracking runs before the client's packets are read (World.ts:612) and sends the client nothing (there is no ENABLE_TRACKING: `InputTracking` only buffers the client's EVENT_* packets for the logger), so what is compared here is 70 ticks of an op on an npc one tile away |
-| `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (below), where it is expected to differ |
+| `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (see "A world without scripts"), where it is expected to differ |
 
 Scenarios from `combat` down (except `social`) run their sessions as "real
 clients" (`realclient.go`): every click is preceded by the mouse packets a
