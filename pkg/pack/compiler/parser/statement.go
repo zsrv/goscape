@@ -299,9 +299,23 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // CASE
 	var keys []ast.Expression
-	if _, ok := p.consumeIf(lexer.DEFAULT); ok {
+	// `default` is a token of the grammar's `identifier` rule too: `case
+	// default :` is the default case, and `case default(1) :`, `case
+	// default*(1)(2), $x :` are keys that begin with a name `default`. RUN
+	// (testdata/vectors244 r-casedef-*): `case default (⏎loc_anim(x);` is a
+	// call whose `)` is missing at the `;`. After `case default` anything
+	// else is "no viable alternative" at that token. goscape took every
+	// `case default` for the default case.
+	switch la2 := p.ts.LA(2); {
+	case p.ts.LA(1) == lexer.DEFAULT && la2 == lexer.COLON:
+		p.ts.Consume()
 		keys = []ast.Expression{}
-	} else {
+	case p.ts.LA(1) == lexer.DEFAULT && la2 != lexer.LPAREN && la2 != lexer.MUL && la2 != lexer.COMMA:
+		p.deciding++
+		p.reportError(p.ts.LT(2), "expected COLON after case keys but found %s", la2)
+		p.deciding--
+		return nil
+	default:
 		keys = p.parseExpressionList()
 		if keys == nil {
 			return nil
