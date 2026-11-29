@@ -35,7 +35,13 @@ func (lx *Lexer) nextDefault() Token {
 		if next == '/' {
 			return lx.consumeLineComment()
 		}
-		if next == '*' {
+		// BLOCK_COMMENT : '/*' .*? '*/' — only with its end. A `/*` that is
+		// never closed matches no comment, and the jar's lexer then takes
+		// what does match: DIV, and MUL after it. No error of the lexer:
+		// `calc(1 /* 2)` is a syntax error of the parser at the `*` (RUN,
+		// testdata/vectors245.2 r-cmt-*). goscape reported "unterminated block
+		// comment" and took the rest of the file with it.
+		if next == '*' && strings.LastIndex(lx.input, "*/") >= lx.pos+2 {
 			return lx.consumeBlockComment()
 		}
 	}
@@ -559,32 +565,20 @@ func (lx *Lexer) consumeLineComment() Token {
 }
 
 // consumeBlockComment consumes /* ... */ (non-greedy) and emits one
-// BLOCK_COMMENT token on the hidden channel. Unterminated comment
-// (EOF before */) emits SyntaxError and emits the partial range
-// (NAI-203-D-LEXER-ERROR-RECOVERY — formalized in T11).
+// BLOCK_COMMENT token on the hidden channel. The caller has made sure the
+// comment ends.
 func (lx *Lexer) consumeBlockComment() Token {
 	start := lx.pos
 	startLn, startCol := lx.line, lx.col
 	// Consume `/*`
 	lx.advance(2)
 	// Scan for `*/`
-	closed := false
 	for lx.pos+1 < len(lx.input) {
 		if lx.input[lx.pos] == '*' && lx.input[lx.pos+1] == '/' {
 			lx.advance(2)
-			closed = true
 			break
 		}
 		lx.advance(1)
-	}
-	if !closed {
-		// NAI-203-D-LEXER-ERROR-RECOVERY: consume the tail to EOF,
-		// emit SyntaxError, and emit the partial BLOCK_COMMENT on
-		// hidden channel.
-		for lx.pos < len(lx.input) {
-			lx.advance(1)
-		}
-		lx.reportError(startLn, startCol+1, "unterminated block comment")
 	}
 	stop := lx.pos - 1
 	endLn, endCol := lx.lineColAt(stop)
