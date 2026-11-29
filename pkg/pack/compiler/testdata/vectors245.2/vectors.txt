@@ -88122,3 +88122,127 @@ return;
 2:15: SYNTAX_ERROR: token recognition error at: ''''
 2:17: SYNTAX_ERROR: token recognition error at: ''''
 2:19: SYNTAX_ERROR: mismatched input ';' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-casedef-00
+[proc,a](int $x)
+switch_int ($x) {
+    case default :
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-01
+[proc,a](int $x)
+switch_int ($x) {
+    case default (
+            mes("a");
+}
+mes("a
+b");
+=== reject
+4:21: SYNTAX_ERROR: mismatched input ';' expecting {')', ','}
+6:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-02
+[proc,a](int $x)
+switch_int ($x) {
+    case default(1) : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-03
+[proc,a](int $x)
+switch_int ($x) {
+    case default * ()  () , $x : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-04
+[proc,a](int $x)
+switch_int ($x) {
+    case default, 1 : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-05
+[proc,a](int $x)
+switch_int ($x) {
+    case default 1 : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:18: SYNTAX_ERROR: no viable alternative at input 'default 1'
+3:18: SYNTAX_ERROR: missing ';' at '1'
+3:20: SYNTAX_ERROR: mismatched input ':' expecting ';'
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+### r-casedef-06
+[proc,a](int $x)
+switch_int ($x) {
+    case default ;
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:18: SYNTAX_ERROR: no viable alternative at input 'default ;'
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+### r-casedef-07
+[proc,a](int $x)
+switch_int ($x) {
+    case default*(1)(2) : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-08
+[proc,a](int $x)
+switch_int ($x) {
+    case default* : mes("a");
+}
+mes("a
+b");
+=== reject
+3:17: SYNTAX_ERROR: extraneous input '*' expecting ':'
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-09
+[proc,a](int $x)
+switch_int ($x) {
+    case 1, default : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+### r-casedef-10
+[proc,a](int $x)
+switch_int ($x) {
+    case default
+}
+}
+mes("a
+b");
+=== reject
+6:7: SYNTAX_ERROR: token recognition error at: '\n'
+4:1: SYNTAX_ERROR: no viable alternative at input 'default\n}'
+5:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+### r-casedef-11
+[proc,a](int $x)
+switch_int ($x) {
+    case default default : mes("a");
+}
+mes("a
+b");
+=== reject
+5:7: SYNTAX_ERROR: token recognition error at: '\n'
+3:18: SYNTAX_ERROR: no viable alternative at input 'default default'
+3:18: SYNTAX_ERROR: missing ';' at 'default'
+3:26: SYNTAX_ERROR: mismatched input ':' expecting ';'
+4:1: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
