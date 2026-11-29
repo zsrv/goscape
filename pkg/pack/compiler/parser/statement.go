@@ -380,7 +380,15 @@ func (p *Parser) parseDeclOrArrayDecl() ast.Statement {
 		p.reportError(p.ts.LT(1), "expected DOLLAR after type %q but found %s", typeToken.Text, p.ts.LA(1))
 		return nil
 	}
+	// `def_x $` is the beginning of a declaration and of an array
+	// declaration, and the jar's parser is still telling the two apart at
+	// the name: a token that is no name there is "no viable alternative",
+	// as the token after the name is (noViableFormats). RUN
+	// (testdata/vectors245.2 r-declnv-*): `def_int $<= 1;` with a `?` three
+	// lines below reports the `?` first.
+	p.deciding++
 	name := p.parseAdvancedIdentifier()
+	p.deciding--
 	if name == nil {
 		return nil
 	}
