@@ -526,3 +526,78 @@ func TestProcessPostDecode_Op3OnNonPlayerIsNotAFollow(t *testing.T) {
 		t.Errorf("waypoint: got %#x, want the loc's tile %#x (the walk fallback would have queued the userPath tile)", got, want)
 	}
 }
+
+// processPostDecode reports the reference's two `continue` statements
+// (World.ts:614-617, :630-633 @e1dea19f), after which the player's iteration
+// of the client-input loop is over: no input tracking that tick
+// (World.ts:646). Every other way through the block falls out of its end and
+// the tracking runs. (READ; the run is the test below.)
+func TestProcessPostDecode_ReportsTheReferencesContinues(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(p *Player, s *Server)
+		want  bool
+	}{
+		{"nothing decoded", func(p *Player, _ *Server) { p.decodedThisTick = false; p.opcalled = true }, false},
+		{"no walk and no op", func(p *Player, _ *Server) {}, false},
+		{"delayed, with a walk", func(p *Player, _ *Server) { p.delayed = true; p.userPath = []int{1} }, true},
+		{"delayed, with an op", func(p *Player, _ *Server) { p.delayed = true; p.opcalled = true }, true},
+		{"an op with no route", func(p *Player, _ *Server) { p.opcalled = true }, true},
+		{"an op with a route, client route finder on", func(p *Player, s *Server) {
+			p.opcalled = true
+			p.userPath = []int{1}
+			s.cfg.NodeClientRoutefinder = true
+		}, false},
+		{"an op with a route, client route finder off", func(p *Player, s *Server) {
+			p.opcalled = true
+			p.userPath = []int{1}
+			s.cfg.NodeClientRoutefinder = false
+		}, true},
+		{"a walk alone", func(p *Player, s *Server) { p.userPath = []int{1}; s.cfg.NodeClientRoutefinder = true }, false},
+	} {
+		p, s := newPostDecodeTestPlayer(t)
+		p.decodedThisTick = true
+		p.userPath, p.opcalled, p.delayed = nil, false, false
+		tc.setup(p, s)
+		if got := p.processPostDecode(); got != tc.want {
+			t.Errorf("%s: processPostDecode reported %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An op that comes with no route ends the player's turn in the client-input
+// loop before its input tracking, tick after tick, so a tracking window that
+// falls due meanwhile opens on the first tick without such an op.
+//
+// The shape and the expected values are those of a RUN on both servers at
+// e1dea19f (tools/serverdiff `trackskip`, seed 12345): a player beside an
+// npc clicks Attack on every tick up to 240 — the client finds no route, so
+// each click is an OPNPC2 alone — and the window scheduled at login falls due
+// during the clicking. Engine-TS sent ENABLE_TRACKING on tick 241, the first
+// tick without a click; goscape sent it on tick 212, the tick it fell due.
+// Here: due on tick 12, clicks on ticks 10 to 14, so tick 15.
+func TestProcessIn_OpsWithNoRouteHoldTheTrackingWindowBack(t *testing.T) {
+	s, p, _ := makeOpNpcFixture(t)
+	enc, dec := isaacPair([4]uint32{10, 20, 30, 40})
+	p.client.decryptor = dec
+	p.input = &InputTracking{player: p, startTrackingAt: 12, endTrackingAt: 12 + inputTrackingTime}
+
+	var enabledOn []int
+	for tick := 10; tick <= 17; tick++ {
+		s.currentTick = tick
+		if tick <= 14 {
+			p.client.in.Write(append([]byte{encryptOpcode(enc, 8)}, p2Payload(1)...)) // OPNPC2, no MOVE_OPCLICK before it
+		}
+		was := p.input.enabled
+		p.processIn(tick)
+		if tick <= 14 && !p.opcalled {
+			t.Fatalf("tick %d: the OPNPC2 was not taken as an op", tick)
+		}
+		if p.input.enabled && !was {
+			enabledOn = append(enabledOn, tick)
+		}
+	}
+	if len(enabledOn) != 1 || enabledOn[0] != 15 {
+		t.Errorf("tracking enabled on ticks %v, want [15]: the first tick without an op", enabledOn)
+	}
+}
