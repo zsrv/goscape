@@ -84,10 +84,24 @@ func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinarySc
 // It returns an error, and emits nothing for the script, when the script
 // cannot be encoded: the one such case is an UnsupportedSwitchKeyError. The
 // caller stops there, as the jar's exception stops its write loop.
-func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) error {
+func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) (err error) {
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
 	b.err = nil
+	// The jar throws at the first instruction it cannot write. A switch key
+	// without an encoding is recorded here (b.err) and the script written
+	// on, so a later instruction that throws — a jump to a label without an
+	// id — must not get ahead of it: RUN (tools/compilerdiff), a label with
+	// `switch_boolean … case false :` and then `@l` for a label that has no
+	// id ends in "java.lang.IllegalStateException: false".
+	defer func() {
+		if r := recover(); r != nil {
+			if b.err == nil {
+				panic(r)
+			}
+			err = fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
+		}
+	}()
 	writer.WriteScript(b, b.ctx.BaseContext, script)
 	if b.err != nil {
 		return fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
