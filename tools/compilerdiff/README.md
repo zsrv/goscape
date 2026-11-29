@@ -164,30 +164,38 @@ in the fixture as `r-<class>-<n>` (every one RUN on the jar with a fresh JVM).
 | `r-asg` | a statement is an assignment once `,` or `=` follows its first variable | fell back to an expression statement |
 | `r-strnl` | a string that runs into a line end goes on in the next line | left the string |
 | `r-aidx` | an array index is typed without a hint: `$a(^c)` is "Unable to infer type" | hinted it `int` |
+| `r-ltab` | a value a handler pushes before its command (a timer's or queue's type string, db_find's type) has no line of its own | gave it the argument's line (line tables) |
+| `r-syn`, `r-syn2`, `r-chr` | the first syntax error where ANTLR had read ahead: a `*` after a name opens a star call, and in a part it is still deciding on (an open `(` group of a condition or calc, `switch_x (`, a statement's first variable) the error is where that reading ends; lexer errors come before a "no viable alternative", before a mismatch only as far as the token after it; a malformed char literal is the lexer's error | reported the `*`; its errors in the order of the text |
+| `r-casedef` | `case default` is the default case only before `:`; otherwise `default` is a name | every `case default` the default case |
+| `r-starthrow` | of two literals it cannot read in `name*(…)(…)` the second list's is thrown | the first list's |
+| `r-wthrow` | the writer's first failure in a script is the one thrown | on rev-244, a later instruction's got ahead of a switch key's |
+| `r-hdrnv` | an error where a header's `(` is still a list or a statement is "no viable alternative" | a mismatch (its place among the lexer's errors) |
+| `r-litstar` | `null*(…)`, `true*(…)`: the star call's own error unless every reading fails at one token | only when a whole operand followed the `*` |
+| `r-cmt` | a block comment that is never closed is a `/` and a `*`, and no error of the lexer | "unterminated block comment", the rest of the file unseen |
+| `r-declnv` | `def_x $` followed by no name is "no viable alternative" | a mismatch |
+| `r-litnv` | an error right after `null`, `true`, a hex number or a coord, at a token that follows an expression somewhere, is "no viable alternative" | a mismatch |
+| `r-starlex` | a lexer error inside a star call the parser gave up on comes before the error at the `*` | after it |
+| `r-dupscript` | two scripts under one name in runescript.sym (a name ends at a tab): `IllegalStateException: Duplicate script: …` | kept the first id |
 
 ## What still differs
 
-The last two batches of 10,000 (seeds 31 and 32, every differing source
-rerun with a fresh JVM) are not clean. What is left, per 10,000 generated
-sources:
+One thing, by decision: a source without a single script. The jar's writer
+dies in `java.util.NoSuchElementException`; goscape writes header-only files
+(a recorded deviation, `JagFileScriptWriter.Close`). The generator makes
+such a source now and then — 5 of the 120,000 below — and `cmp` counts it as
+a difference.
 
-* about 9: the position of the first syntax error where ANTLR reports "no
-  viable alternative" one or two tokens after the token a hand-written parser
-  stops at (`name* >`, `.queue* *(`): the jar's position is where its
-  adaptive prediction gives up, not the first token that cannot continue the
-  sentence;
-* about 6: the first syntax error is a lexer error ("token recognition error")
-  that lies AFTER the parser's error in the text: the jar's lexer had already
-  read that far ahead for the parser's prediction;
-* about 2: a compiled script whose line table has one entry one instruction
-  off, for a call written over two lines with a comment at the line end;
-* about 1: a source without a single script — the jar's writer dies in
-  `java.util.NoSuchElementException`; goscape writes header-only files (a
-  recorded deviation, `JagFileScriptWriter.Close`).
+Nothing else in the last batches: seeds 49 and 50 fresh (10,000 each, every
+differing source rerun with a fresh JVM), and goscape's side run again over
+the ten batches before them (seeds 31, 32, 41 … 48) — 120,000 sources.
 
-All but the last are the parser generator's own behaviour: closing them for
-good means running the jar's grammar the way ANTLR runs it (its prediction
-and its token stream), not adding cases to a hand-written parser.
+The first syntax error's position is matched by rules, not by running the
+jar's grammar the way ANTLR runs it: where its prediction reads ahead (a
+star call, a header's `(`, a literal that is a name too, a declaration) the
+parser follows what was RUN on the jar and READ in ANTLR 4.9.2's
+ParserATNSimulator. Each rule came out of a batch; a shape no batch has made
+yet may still differ. Such shapes turned up in about one source of 10,000
+while the batches of seeds 31 … 46 were run, and in none of seeds 47 … 50.
 
 Not compared at all: the order of diagnostics ACROSS files (the jar walks a
 directory in the order the file system lists it; goscape in name order), and
