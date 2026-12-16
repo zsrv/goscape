@@ -255,6 +255,16 @@ func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 	}
 }
 
+// waitFor polls cond until it holds. Returns false after d.
+func waitFor(d time.Duration, cond func() bool) bool {
+	for deadline := time.Now().Add(d); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if cond() {
+			return true
+		}
+	}
+	return cond()
+}
+
 // waitForFriendlistEntry polls disp for any FriendlistUpdate that
 // includes target. Returns true within d.
 func waitForFriendlistEntry(t *testing.T, disp *recordingFriendsDispatcher, d time.Duration, target uint64) bool {
@@ -359,6 +369,11 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 	subCtx, subCancel := context.WithCancel(ctx)
 	t.Cleanup(subCancel)
 	go sub.run(subCtx)
+	// The server registers the stream before it sends the friend list, and
+	// drops a message for a player without one.
+	if !waitFor(10*time.Second, func() bool { return len(disp.friendCalls()) > 0 }) {
+		t.Fatal("the recipient's update stream did not open")
+	}
 
 	// Sender (1111) logs in.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
@@ -617,30 +632,9 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 		<-doneB
 	}()
 
-	// Give the streams a moment to register on the server side. The
-	// subscriber installs its registry entry as soon as
-	// SubscribeWorldEvents returns the stream; the RPC itself is
-	// asynchronous, so wait until both worlds appear in the registry.
-	// We can't observe the server's registry directly from the test, so
-	// poll via a probe Relay*: issue a no-target probe first and check
-	// for arrival.
-	//
-	// Simpler: issue RelayKick(target=2) and wait for dispB.kick. Retry
-	// up to 2s.
-	probeDelivered := false
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && !probeDelivered {
-		client.RelayKick(context.Background(), &friendspb.RelayKickRequest{TargetWorldId: 2, Username37: 9999, Profile: "main"})
-		select {
-		case <-dispB.kick:
-			probeDelivered = true
-		case <-time.After(50 * time.Millisecond):
-			// retry
-		}
-	}
-	if !probeDelivered {
-		t.Fatal("timeout waiting for initial RelayKick probe to reach world B")
-	}
+	// Both worlds: the last check below relays to world A, once.
+	awaitWorldStream(t, client, 1, dispA.kick)
+	awaitWorldStream(t, client, 2, dispB.kick)
 
 	// Now issue cross-world events targeting world B and assert they arrive.
 	client.RelayMute(context.Background(), &friendspb.RelayMuteRequest{
@@ -706,6 +700,52 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	}
 }
 
+// kickProbeDispatcher forwards every relay event to the dispatcher it wraps
+// except kicks, which it reports on kick: the events awaitWorldStream sends.
+type kickProbeDispatcher struct {
+	WorldEventsDispatcher
+	kick chan uint64
+}
+
+func (d kickProbeDispatcher) OnKick(username37 uint64) {
+	select {
+	case d.kick <- username37:
+	default:
+	}
+}
+
+// awaitWorldStream returns once the friends server delivers relay events to
+// worldID. An event for a world whose SubscribeWorldEvents stream is not
+// registered yet is dropped, and opening the stream is asynchronous, so a
+// test that relays something once has to wait for this first. It relays kicks
+// until one arrives on kick, then takes out the ones still under way.
+func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-chan uint64) {
+	t.Helper()
+	const last = 1
+	deadline := time.After(10 * time.Second)
+	for registered := false; !registered; {
+		client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Profile: "main", Username37: 9999})
+		select {
+		case <-kick:
+			registered = true
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("world %d's event stream did not register within 10s", worldID)
+		}
+	}
+	client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Profile: "main", Username37: last})
+	for {
+		select {
+		case u := <-kick:
+			if u == last {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("world %d's event stream went quiet", worldID)
+		}
+	}
+}
+
 // TestFriendsClient_E2E_RelayShutdownAppliesAction pins the slice-5b
 // integration: a real friends-server fanouts RelayShutdown to a world
 // whose actionWorldEventsDispatcher routes through WorldStateOps to
@@ -751,7 +791,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	s := newTestServer(t)
 	s.currentTick = 100
 	inner := newSlogWorldEventsDispatcher(log)
-	dispatcher := newActionWorldEventsDispatcher(inner, s)
+	dispatcher := kickProbeDispatcher{newActionWorldEventsDispatcher(inner, s), make(chan uint64, 64)}
 	const targetWorldID = 7
 	sub := newWorldEventsSubscriber(client, targetWorldID, "main", dispatcher, log)
 	subCtx, subCancel := context.WithCancel(context.Background())
@@ -762,13 +802,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 		<-subDone
 	}()
 
-	// Give the SubscribeWorldEvents stream a moment to register on the
-	// server's per-world subscriptions table. Slice-5a established that
-	// stream handshake completes within a few hundred ms; use a fixed
-	// settle wait rather than a probe loop (the action-routing chain
-	// makes a probe-based readiness check awkward — drainRelayActions
-	// has no visible side-effect on lookup-miss closures).
-	time.Sleep(300 * time.Millisecond)
+	awaitWorldStream(t, client, targetWorldID, dispatcher.kick)
 
 	// Issue RelayShutdown(duration=50) and assert shutdownTick advances.
 	wantTick := s.currentTick + 50
@@ -1023,8 +1057,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	go func() {
 		buf := make([]byte, 4096)
 		for {
-			cc.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-			n, err := cc.Read(buf)
+			n, err := cc.Read(buf) // ends when the fixture closes the pipe
 			if n > 0 {
 				chunk := make([]byte, n)
 				copy(chunk, buf[:n])
@@ -1035,6 +1068,35 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 			}
 		}
 	}()
+
+	// The dispatcher enqueues on s.relayActionQueue, which is drained from
+	// the tick-goroutine seat (the test goroutine here) before the write.
+	//
+	// Wire layout (OpUpdateIgnoreList.PayloadSize == -2):
+	//   got[0] = encrypted OpUpdateIgnoreList opcode (ISAAC advance #1)
+	//   got[1:3] = 2-byte length = 0 (empty ignorelist)
+	//   got[3] = encrypted OpMessagePrivate opcode (ISAAC advance #2)
+	const pmOpcodeOffset = 3 // byte index of PM opcode in accumulated bytes
+	var got []byte
+	receive := func(n int) bool {
+		return waitFor(10*time.Second, func() bool {
+			s.drainRelayActions()
+			p.client.flushWrite()
+			for {
+				select {
+				case chunk := <-accumulated:
+					got = append(got, chunk...)
+				default:
+					return len(got) >= n
+				}
+			}
+		})
+	}
+	// The ignore list first: it is sent after the server has registered the
+	// stream, and a message for a player without one is dropped.
+	if !receive(pmOpcodeOffset) {
+		t.Fatalf("recipient wire received only %d bytes; want the ignore list", len(got))
+	}
 
 	// Sender PMs recipient.
 	client.PrivateMessage(ctx, &friendspb.PrivateMessageRequest{
@@ -1047,39 +1109,8 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 		Chat:             "e2e",
 		Coord:            0,
 	})
-
-	// Poll: dispatcher enqueues on s.relayActionQueue; we must drain
-	// from the tick-goroutine seat (the test goroutine here) before
-	// writeOut runs. Accumulate all wire bytes until we have both the
-	// initial ignorelist packet (3 bytes) and the PM opcode byte (byte 3).
-	//
-	// Wire layout (OpUpdateIgnoreList.PayloadSize == -2):
-	//   got[0] = encrypted OpUpdateIgnoreList opcode (ISAAC advance #1)
-	//   got[1:3] = 2-byte length = 0 (empty ignorelist)
-	//   got[3] = encrypted OpMessagePrivate opcode (ISAAC advance #2)
-	const pmOpcodeOffset = 3 // byte index of PM opcode in accumulated bytes
-	deadline := time.Now().Add(2 * time.Second)
-	var got []byte
-	for time.Now().Before(deadline) {
-		s.drainRelayActions()
-		p.client.flushWrite()
-		// Drain all pending chunks from the reader goroutine.
-	drainLoop:
-		for {
-			select {
-			case chunk := <-accumulated:
-				got = append(got, chunk...)
-			default:
-				break drainLoop
-			}
-		}
-		if len(got) > pmOpcodeOffset {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if len(got) <= pmOpcodeOffset {
-		t.Fatalf("recipient wire received only %d bytes within 2s (need > %d for PM opcode)", len(got), pmOpcodeOffset)
+	if !receive(pmOpcodeOffset + 1) {
+		t.Fatalf("recipient wire received only %d bytes (need > %d for PM opcode)", len(got), pmOpcodeOffset)
 	}
 
 	// Advance enc past ISAAC advance #1 (the UPDATE_IGNORELIST opcode).
@@ -1143,7 +1174,7 @@ func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 	u37 := jstring.ToBase37("alice")
 
 	inner := newSlogWorldEventsDispatcher(log)
-	dispatcher := newActionWorldEventsDispatcher(inner, s)
+	dispatcher := kickProbeDispatcher{newActionWorldEventsDispatcher(inner, s), make(chan uint64, 64)}
 	const targetWorldID = 7
 	sub := newWorldEventsSubscriber(client, targetWorldID, "main", dispatcher, log)
 	subCtx, subCancel := context.WithCancel(context.Background())
@@ -1154,9 +1185,7 @@ func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 		<-subDone
 	}()
 
-	// Allow the SubscribeWorldEvents stream to register on the friends
-	// server (same wait as TestFriendsClient_E2E_RelayShutdownAppliesAction).
-	time.Sleep(300 * time.Millisecond)
+	awaitWorldStream(t, client, targetWorldID, dispatcher.kick)
 
 	// Issue RelayQueueScript and poll for the closure to land.
 	client.RelayQueueScript(context.Background(), &friendspb.RelayQueueScriptRequest{
