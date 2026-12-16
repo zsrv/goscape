@@ -18,6 +18,9 @@ type syntaxError struct {
 	// alternative"; tok: the index of the token a parser error is at.
 	noViable bool
 	tok      int
+	// unwanted: the token cannot begin the next round of a list — of
+	// statements, scripts, a switch's cases — where the list may be over
+	unwanted bool
 	// readTo: the last token the jar's parser had looked at before it
 	// reported a mismatch at tok, where that is further than the token
 	// after tok (0: no further)
@@ -91,8 +94,17 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	}
 	p.errors = append(p.errors, syntaxError{
 		line: tok.Source.Line, column: tok.Source.Column, msg: fmt.Sprintf(format, args...),
-		parser: true, noViable: noViable, tok: tok.Index, readTo: readTo,
+		parser: true, noViable: noViable, tok: tok.Index, readTo: readTo, unwanted: p.atListRound(tok),
 	})
+}
+
+// atListRound reports whether tok stands where a round of a list of
+// statements, scripts or cases is over and the next one may begin: after a
+// finished statement, or where a script or a case may end without one. Not
+// the start of the file: no round is over there.
+func (p *Parser) atListRound(tok *lexer.Token) bool {
+	prev := p.ts.Before(tok)
+	return prev != nil && (prev.Type == lexer.SEMICOLON || prev.Type == lexer.RBRACE || p.listAfter > 0 && prev.Index == p.listAfter)
 }
 
 // followsLiteralName reports whether tok comes right after a hex number, a
@@ -261,6 +273,11 @@ func opensConstruct(t lexer.TokenType) bool {
 //   - before it reports a mismatch (a missing or an extra token) its error
 //     strategy looks at the token after (singleTokenDeletion reads LA(2)):
 //     the lexer's errors up to that token come first;
+//   - not so for a token that cannot begin the next round of a list, where
+//     the list's loop finds it (sync's reportUnwantedToken, "extraneous input
+//     '}' expecting {<EOF>, '['"): only the lexer's errors up to the token
+//     itself come first (atListRound). RUN (testdata/vectors245.2
+//     r-hashord-*): `x; } #`, `[proc,t]() } #` report the `}`, then the `#`;
 //   - to word "no viable alternative at input '…'" it asks the token stream
 //     for the text, and BufferedTokenStream.getText fills the stream to the
 //     end of the file first: ALL the lexer's errors come first.
@@ -286,6 +303,9 @@ func (p *Parser) flushErrors() {
 		limitLine, limitColumn := 1<<30, 0
 		if !pe.noViable && p.ts != nil {
 			seen := p.ts.After(p.ts.TokenAt(pe.tok))
+			if pe.unwanted {
+				seen = p.ts.TokenAt(pe.tok)
+			}
 			if pe.readTo > seen.Index {
 				seen = p.ts.TokenAt(pe.readTo)
 			}

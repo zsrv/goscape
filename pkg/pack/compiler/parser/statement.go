@@ -245,6 +245,31 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 	return out
 }
 
+// switchParenthesis returns how far the parentheses that open at open, after a
+// `switch_x`, can be a switch's condition as well as a call's arguments: to
+// the `)` that closes them — parenthesis is true then — or to the token that
+// makes them a call's, a `)` with nothing before it or a `,`.
+func (p *Parser) switchParenthesis(open *lexer.Token) (to int, parenthesis bool) {
+	end := p.ts.MatchingParen(open)
+	tok := p.ts.After(open)
+	if tok.Index >= end {
+		return tok.Index, false
+	}
+	for depth := 0; tok.Index < end; tok = p.ts.After(tok) {
+		switch tok.Type {
+		case lexer.LPAREN:
+			depth++
+		case lexer.RPAREN:
+			depth--
+		case lexer.COMMA:
+			if depth == 0 {
+				return tok.Index, false
+			}
+		}
+	}
+	return end, p.ts.TokenAt(end).Type == lexer.RPAREN
+}
+
 // parseSwitchStatement parses `SWITCH_TYPE parenthesis LBRACE switchCase* RBRACE`.
 // Mirrors TS AstBuilder.visitSwitchStatement.
 func (p *Parser) parseSwitchStatement() *ast.SwitchStatement {
@@ -326,6 +351,7 @@ func (p *Parser) parseSwitchCase() *ast.SwitchCase {
 		return nil
 	}
 	stmts := []ast.Statement{}
+	p.listAfter = p.ts.Before(p.ts.LT(1)).Index
 	// Exit on LBRACK too, as parseBlockStatement does: a script header
 	// inside a case means the switch was never closed, and the enclosing
 	// parseSwitchStatement reports the missing RBRACE.
@@ -525,22 +551,38 @@ func (p *Parser) parseAssignOrExprStatement() ast.Statement {
 	// turns out to be none of an assignment, a declaration, a switch: the
 	// jar's parser was still choosing between them and the expression
 	// statement when it failed — "no viable alternative" (see flushErrors).
-	if la == lexer.DOLLAR || la == lexer.MOD || la == lexer.DOTMOD || la == lexer.DEF_TYPE || la == lexer.SWITCH_TYPE {
+	//
+	// A name is told from a declaration or a switch by what follows it: a `*`,
+	// or a `(` after `def_x`, is the expression's alone, and so is a `switch_x
+	// (` list that is empty or has a second argument — from there on the error
+	// is the expression statement's own. RUN (testdata/vectors245.2
+	// r-hashord-*): `def_int * } #`, `switch_int () $y #` report the `*` and
+	// the `$` before the `#`, `def_int } #` and `switch_int (1) $y #` after it.
+	undecided := func(open *lexer.Token, to int) func() {
+		oldFrom, oldTo := p.undecidedFrom, p.undecidedTo
+		p.undecidedFrom, p.undecidedTo = open.Index, to
+		return func() { p.undecidedFrom, p.undecidedTo = oldFrom, oldTo }
+	}
+	switch la {
+	case lexer.DOLLAR, lexer.MOD, lexer.DOTMOD:
 		p.deciding++
 		defer func() { p.deciding-- }()
 		// inside the parentheses of `switch_x (…)` and of `$x(…)` both
 		// readings of the statement are still open (inUndecidedPart)
-		var open *lexer.Token
-		switch {
-		case la == lexer.SWITCH_TYPE && p.ts.LA(2) == lexer.LPAREN:
-			open = p.ts.LT(2)
-		case la == lexer.DOLLAR && p.ts.LA(3) == lexer.LPAREN:
-			open = p.ts.LT(3)
+		if la == lexer.DOLLAR && p.ts.LA(3) == lexer.LPAREN {
+			defer undecided(p.ts.LT(3), p.ts.MatchingParen(p.ts.LT(3)))()
 		}
-		if open != nil {
-			from, to := p.undecidedFrom, p.undecidedTo
-			p.undecidedFrom, p.undecidedTo = open.Index, p.ts.MatchingParen(open)
-			defer func() { p.undecidedFrom, p.undecidedTo = from, to }()
+	case lexer.DEF_TYPE, lexer.SWITCH_TYPE:
+		next := p.ts.LT(2)
+		switch {
+		case la == lexer.SWITCH_TYPE && next.Type == lexer.LPAREN:
+			to, parenthesis := p.switchParenthesis(next)
+			defer undecided(next, to)()
+			if parenthesis {
+				p.headerOpen = append(p.headerOpen, p.ts.After(p.ts.TokenAt(to)).Index)
+			}
+		case next.Type != lexer.MUL && next.Type != lexer.LPAREN:
+			p.headerOpen = append(p.headerOpen, next.Index)
 		}
 	}
 

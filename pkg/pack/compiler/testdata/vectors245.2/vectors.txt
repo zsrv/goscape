@@ -90416,3 +90416,839 @@ return;
 ~a;
 === throw
 java.lang.IllegalStateException: Unable to find id for ServerScriptSymbol(trigger=PROC, name=a, parameters=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*, returns=me.filby.neptune.runescript.compiler.type.MetaType$Unit@*)
+### r-hash-00
+[proc,t](int $i)
+#name;
+mes("a");
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-01
+[proc,t](int $i)
+#two("a", "b");
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-02
+[proc,t](int $i)
+mes("#name"); // #name
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 3:"#name" | 2066:0 | 21:0
+### r-hash-03
+[proc,t](int $i)
+mes(tostring(calc($i + #one)));
+=== reject
+2:24: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-04
+[proc,t](int $i)
+mes("a"); # mes("b");
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-05
+[proc,t](int $i)
+/* #name */
+mes("<tostring($i)>#");
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3] :: 33:0 | 4505:0 | 3:"#" | 37:2 | 2066:0 | 21:0
+### r-hash-06
+[proc,t](int $i)
+def_int $x = #one;
+mes(tostring($x));
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-07
+[proc,t](int $i)
+#define hello,
+mes("a");
+#enddef
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: missing ';' at 'hello'
+2:14: SYNTAX_ERROR: mismatched input ',' expecting ';'
+4:1: SYNTAX_ERROR: token recognition error at: '#'
+5:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hash-08
+[proc,t](int $i)
+if (#one = 1) {
+    #name
+}
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '#'
+3:5: SYNTAX_ERROR: token recognition error at: '#'
+4:1: SYNTAX_ERROR: missing ';' at '}'
+### r-hash-09
+[proc,t](int $i)
+##name;
+=== reject
+2:1: SYNTAX_ERROR: token recognition error at: '#'
+2:2: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-10
+[proc,#name]
+mes("a");
+=== reject
+1:7: SYNTAX_ERROR: token recognition error at: '#'
+### r-hash-11
+#name
+[proc,t]
+mes("a");
+=== reject
+1:1: SYNTAX_ERROR: token recognition error at: '#'
+1:2: SYNTAX_ERROR: extraneous input 'name' expecting {<EOF>, '['}
+### r-hash-12
+[proc,t]#name
+mes("a");
+=== reject
+1:9: SYNTAX_ERROR: token recognition error at: '#'
+2:1: SYNTAX_ERROR: missing ';' at 'mes'
+### r-hashord-000
+[proc,t](int $i)
+ } #
+=== reject
+2:2: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+2:4: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-001
+[proc,t](int $i)
+ ) #
+=== reject
+2:2: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+2:4: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-002
+[proc,t](int $i)
+ $y #
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-003
+[proc,t](int $i)
+ ; #
+=== reject
+2:4: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-004
+[proc,t](int $i)
+x; } #
+=== reject
+2:4: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+2:6: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-005
+[proc,t](int $i)
+x; ) #
+=== reject
+2:4: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+2:6: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-006
+[proc,t](int $i)
+x; $y #
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-007
+[proc,t](int $i)
+x; ; #
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-008
+[proc,t](int $i)
+x; {  } } #
+=== reject
+2:9: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-009
+[proc,t](int $i)
+x; {  } ) #
+=== reject
+2:9: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-010
+[proc,t](int $i)
+x; {  } $y #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-011
+[proc,t](int $i)
+x; {  } ; #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-012
+[proc,t](int $i)
+{ x; } #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-013
+[proc,t](int $i)
+{ x; ) #
+=== reject
+2:6: SYNTAX_ERROR: extraneous input ')' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+2:8: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-014
+[proc,t](int $i)
+{ x; $y #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';'
+### r-hashord-015
+[proc,t](int $i)
+{ x; ; #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'(', ';', '{', '}', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-hashord-016
+[proc,t](int $i)
+if (1 = 1) { x; } } #
+=== reject
+2:19: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-017
+[proc,t](int $i)
+if (1 = 1) { x; } ) #
+=== reject
+2:19: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-018
+[proc,t](int $i)
+if (1 = 1) { x; } $y #
+=== reject
+2:22: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-019
+[proc,t](int $i)
+if (1 = 1) { x; } ; #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-020
+[proc,t](int $i)
+switch_int ($i) { case 1 : } #
+=== reject
+2:30: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-021
+[proc,t](int $i)
+switch_int ($i) { case 1 : ) #
+=== reject
+2:28: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'}
+2:30: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-022
+[proc,t](int $i)
+switch_int ($i) { case 1 : $y #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';'
+### r-hashord-023
+[proc,t](int $i)
+switch_int ($i) { case 1 : ; #
+=== reject
+2:30: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'}', 'case'}
+### r-hashord-024
+[proc,t](int $i)
+switch_int ($i) { case default : x; } #
+=== reject
+2:39: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-025
+[proc,t](int $i)
+switch_int ($i) { case default : x; ) #
+=== reject
+2:37: SYNTAX_ERROR: extraneous input ')' expecting {'}', 'case'}
+2:39: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-026
+[proc,t](int $i)
+switch_int ($i) { case default : x; $y #
+=== reject
+2:40: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input '$y \n'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';'
+### r-hashord-027
+[proc,t](int $i)
+switch_int ($i) { case default : x; ; #
+=== reject
+2:39: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'}', 'case'}
+### r-hashord-028
+[proc,t](int $i)
+def_int * } #
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-029
+[proc,t](int $i)
+def_int * ) #
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-030
+[proc,t](int $i)
+def_int * $y #
+=== reject
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-031
+[proc,t](int $i)
+def_int * ; #
+=== reject
+2:9: SYNTAX_ERROR: extraneous input '*' expecting ';'
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-032
+[proc,t](int $i)
+def_int*(1) } #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+2:13: SYNTAX_ERROR: mismatched input '}' expecting ';'
+### r-hashord-033
+[proc,t](int $i)
+def_int*(1) ) #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+2:13: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-hashord-034
+[proc,t](int $i)
+def_int*(1) $y #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:13: SYNTAX_ERROR: missing ';' at '$'
+2:16: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-035
+[proc,t](int $i)
+def_int*(1) ; #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-036
+[proc,t](int $i)
+def_int (1 } #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: mismatched input '}' expecting {')', ','}
+### r-hashord-037
+[proc,t](int $i)
+def_int (1 ) #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-038
+[proc,t](int $i)
+def_int (1 $y #
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '$' expecting {')', ','}
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-039
+[proc,t](int $i)
+def_int (1 ; #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: missing ')' at ';'
+### r-hashord-040
+[proc,t](int $i)
+def_int () } #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: mismatched input '}' expecting ';'
+### r-hashord-041
+[proc,t](int $i)
+def_int () ) #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-hashord-042
+[proc,t](int $i)
+def_int () $y #
+=== reject
+2:12: SYNTAX_ERROR: missing ';' at '$'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-043
+[proc,t](int $i)
+def_int () ; #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-044
+[proc,t](int $i)
+def_int (1) } #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+2:13: SYNTAX_ERROR: mismatched input '}' expecting {')', ','}
+### r-hashord-045
+[proc,t](int $i)
+def_int (1) ) #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+2:13: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### r-hashord-046
+[proc,t](int $i)
+def_int (1) $y #
+=== reject
+2:13: SYNTAX_ERROR: missing ';' at '$'
+2:16: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-047
+[proc,t](int $i)
+def_int (1) ; #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-048
+[proc,t](int $i)
+def_int } #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int }'
+### r-hashord-049
+[proc,t](int $i)
+def_int ) #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int )'
+### r-hashord-050
+[proc,t](int $i)
+def_int $y #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input 'def_int $y \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-051
+[proc,t](int $i)
+def_int ; #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-052
+[proc,t](int $i)
+switch_int* } #
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-053
+[proc,t](int $i)
+switch_int* ) #
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-054
+[proc,t](int $i)
+switch_int* $y #
+=== reject
+2:11: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:16: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-055
+[proc,t](int $i)
+switch_int* ; #
+=== reject
+2:11: SYNTAX_ERROR: extraneous input '*' expecting ';'
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-056
+[proc,t](int $i)
+switch_int *(1) } #
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:19: SYNTAX_ERROR: token recognition error at: '#'
+2:17: SYNTAX_ERROR: mismatched input '}' expecting ';'
+### r-hashord-057
+[proc,t](int $i)
+switch_int *(1) ) #
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:19: SYNTAX_ERROR: token recognition error at: '#'
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-hashord-058
+[proc,t](int $i)
+switch_int *(1) $y #
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:17: SYNTAX_ERROR: missing ';' at '$'
+2:20: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-059
+[proc,t](int $i)
+switch_int *(1) ; #
+=== reject
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';'
+2:19: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-060
+[proc,t](int $i)
+switch_int () } #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#'
+2:15: SYNTAX_ERROR: mismatched input '}' expecting ';'
+### r-hashord-061
+[proc,t](int $i)
+switch_int () ) #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#'
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-hashord-062
+[proc,t](int $i)
+switch_int () $y #
+=== reject
+2:15: SYNTAX_ERROR: missing ';' at '$'
+2:18: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-063
+[proc,t](int $i)
+switch_int () ; #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-064
+[proc,t](int $i)
+switch_int (1, 2) } #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+2:19: SYNTAX_ERROR: mismatched input '}' expecting {')', ','}
+### r-hashord-065
+[proc,t](int $i)
+switch_int (1, 2) ) #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+2:19: SYNTAX_ERROR: mismatched input ')' expecting {')', ','}
+### r-hashord-066
+[proc,t](int $i)
+switch_int (1, 2) $y #
+=== reject
+2:19: SYNTAX_ERROR: missing ';' at '$'
+2:22: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-067
+[proc,t](int $i)
+switch_int (1, 2) ; #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-068
+[proc,t](int $i)
+switch_int (1) } #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#'
+2:16: SYNTAX_ERROR: no viable alternative at input 'switch_int (1) }'
+2:16: SYNTAX_ERROR: mismatched input '}' expecting ';'
+### r-hashord-069
+[proc,t](int $i)
+switch_int (1) ) #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#'
+2:16: SYNTAX_ERROR: no viable alternative at input 'switch_int (1) )'
+2:16: SYNTAX_ERROR: mismatched input ')' expecting ';'
+### r-hashord-070
+[proc,t](int $i)
+switch_int (1) $y #
+=== reject
+2:19: SYNTAX_ERROR: token recognition error at: '#'
+2:16: SYNTAX_ERROR: no viable alternative at input 'switch_int (1) $'
+2:16: SYNTAX_ERROR: missing ';' at '$'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-071
+[proc,t](int $i)
+switch_int (1) ; #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-072
+[proc,t](int $i)
+switch_int(a, b* } #
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:20: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-073
+[proc,t](int $i)
+switch_int(a, b* ) #
+=== reject
+2:16: SYNTAX_ERROR: extraneous input '*' expecting ')'
+2:20: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-074
+[proc,t](int $i)
+switch_int(a, b* $y #
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:21: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-075
+[proc,t](int $i)
+switch_int(a, b* ; #
+=== reject
+2:16: SYNTAX_ERROR: mismatched input '*' expecting {')', ','}
+2:20: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-076
+[proc,t](int $i)
+switch_int (f(1, 2) } #
+=== reject
+2:23: SYNTAX_ERROR: token recognition error at: '#'
+2:21: SYNTAX_ERROR: no viable alternative at input 'switch_int (f(1, 2) }'
+2:21: SYNTAX_ERROR: mismatched input '}' expecting {')', ','}
+### r-hashord-077
+[proc,t](int $i)
+switch_int (f(1, 2) ) #
+=== reject
+2:23: SYNTAX_ERROR: token recognition error at: '#'
+3:1: SYNTAX_ERROR: no viable alternative at input 'switch_int (f(1, 2) ) \n'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-078
+[proc,t](int $i)
+switch_int (f(1, 2) $y #
+=== reject
+2:24: SYNTAX_ERROR: token recognition error at: '#'
+2:21: SYNTAX_ERROR: no viable alternative at input 'switch_int (f(1, 2) $'
+2:21: SYNTAX_ERROR: mismatched input '$' expecting {')', ','}
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-079
+[proc,t](int $i)
+switch_int (f(1, 2) ; #
+=== reject
+2:23: SYNTAX_ERROR: token recognition error at: '#'
+2:21: SYNTAX_ERROR: no viable alternative at input 'switch_int (f(1, 2) ;'
+2:21: SYNTAX_ERROR: missing ')' at ';'
+### r-hashord-080
+[proc,t](int $i)
+switch_int } #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int }'
+### r-hashord-081
+[proc,t](int $i)
+switch_int ) #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int )'
+### r-hashord-082
+[proc,t](int $i)
+switch_int $y #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#'
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-083
+[proc,t](int $i)
+switch_int ; #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-084
+[proc,t](int $i)
+mes($ } #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-085
+[proc,t](int $i)
+mes($ ) #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ )'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-086
+[proc,t](int $i)
+mes($ $y #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-087
+[proc,t](int $i)
+mes($ ; #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-088
+[proc,t](int $i)
+mes(1, $ } #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+2:10: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-089
+[proc,t](int $i)
+mes(1, $ ) #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+2:10: SYNTAX_ERROR: no viable alternative at input '$ )'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-090
+[proc,t](int $i)
+mes(1, $ $y #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+2:10: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-091
+[proc,t](int $i)
+mes(1, $ ; #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+2:10: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-092
+[proc,t](int $i)
+$x, $ } #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-093
+[proc,t](int $i)
+$x, $ ) #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ )'
+### r-hashord-094
+[proc,t](int $i)
+$x, $ $y #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-095
+[proc,t](int $i)
+$x, $ ; #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-096
+[proc,t](int $i)
+$x = $ } #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:8: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-097
+[proc,t](int $i)
+$x = $ ) #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:8: SYNTAX_ERROR: no viable alternative at input '$ )'
+### r-hashord-098
+[proc,t](int $i)
+$x = $ $y #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:8: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-099
+[proc,t](int $i)
+$x = $ ; #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:8: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-100
+[proc,t](int $i)
+if ($ } #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-101
+[proc,t](int $i)
+if ($ ) #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ )'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER}
+### r-hashord-102
+[proc,t](int $i)
+if ($ $y #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-103
+[proc,t](int $i)
+if ($ ; #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#'
+2:7: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-104
+[proc,t](int $i)
+return ($ } #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+2:11: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-105
+[proc,t](int $i)
+return ($ ) #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+2:11: SYNTAX_ERROR: no viable alternative at input '$ )'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-106
+[proc,t](int $i)
+return ($ $y #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#'
+2:11: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-107
+[proc,t](int $i)
+return ($ ; #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#'
+2:11: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-108
+[proc,t](int $i)
+mes("<$ } #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-109
+[proc,t](int $i)
+mes("<$ ) #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input '$ )'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-110
+[proc,t](int $i)
+mes("<$ $y #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>'
+### r-hashord-111
+[proc,t](int $i)
+mes("<$ ; #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#'
+2:9: SYNTAX_ERROR: no viable alternative at input '$ ;'
+### r-hashord-112
+[proc,t](int $i)
+switch_int ($i) { case $ } #
+=== reject
+2:28: SYNTAX_ERROR: token recognition error at: '#'
+2:26: SYNTAX_ERROR: no viable alternative at input '$ }'
+### r-hashord-113
+[proc,t](int $i)
+switch_int ($i) { case $ ) #
+=== reject
+2:28: SYNTAX_ERROR: token recognition error at: '#'
+2:26: SYNTAX_ERROR: no viable alternative at input '$ )'
+### r-hashord-114
+[proc,t](int $i)
+switch_int ($i) { case $ $y #
+=== reject
+2:29: SYNTAX_ERROR: token recognition error at: '#'
+2:26: SYNTAX_ERROR: no viable alternative at input '$ $'
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';'
+### r-hashord-115
+[proc,t](int $i)
+switch_int ($i) { case $ ; #
+=== reject
+2:28: SYNTAX_ERROR: token recognition error at: '#'
+2:26: SYNTAX_ERROR: no viable alternative at input '$ ;'
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'}', 'case'}
+### r-hashord-116
+[proc,t]() } #
+=== reject
+1:12: SYNTAX_ERROR: extraneous input '}' expecting {<EOF>, '['}
+1:14: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-117
+[proc,t]()(int) ) #
+=== reject
+1:17: SYNTAX_ERROR: extraneous input ')' expecting {<EOF>, '['}
+1:19: SYNTAX_ERROR: token recognition error at: '#'
+### r-hashord-118
+/#_ comment
+[proc,t]
+mes("a");
+=== reject
+1:2: SYNTAX_ERROR: token recognition error at: '#'
+1:1: SYNTAX_ERROR: mismatched input '/' expecting {<EOF>, '['}
+### r-hashord-119
+[proc,t]($ $y #
+=== reject
+1:15: SYNTAX_ERROR: token recognition error at: '#'
+1:12: SYNTAX_ERROR: no viable alternative at input '$ $'
+2:1: SYNTAX_ERROR: missing ';' at '<EOF>'
