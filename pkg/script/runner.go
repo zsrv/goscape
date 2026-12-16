@@ -197,6 +197,8 @@ var opcodeNames = func() map[Opcode]struct{} {
 // frame, so a backtrace shows the scripts that were jumped away from
 // (ScriptState.DebugFrames).
 //
+// It lists at most maxDebugFrames of them (DEVIATION BACKTRACE-CAP).
+//
 // Safe on a partially-initialised state — a nil/empty Script.PCs gives
 // ":undefined" entries, as the reference's lineNumber does on an empty table.
 func Backtrace(s *ScriptState) []string {
@@ -207,7 +209,7 @@ func Backtrace(s *ScriptState) []string {
 	out = append(out, fmt.Sprintf("    1: %s - %s:%s",
 		s.Script.Name, s.Script.FileName, lineText(s.Script, s.PC)))
 	trace := 1
-	for i := s.DebugFP - 1; i > 0; i-- {
+	for i := s.DebugFP - 1; i > max(0, s.DebugFP-1-maxDebugFrames); i-- {
 		f := s.DebugFrames[i]
 		trace++
 		out = append(out, fmt.Sprintf("    %d: %s - %s:%s",
