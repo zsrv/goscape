@@ -74,6 +74,24 @@ Every run starts both servers from empty account databases and no saves
 wall-clock waits for the login servers (bcrypt): `-settle`, 2.5 s by default.
 Transcripts and server logs go to `$SERVERDIFF_WORK/out/`.
 
+## Scripts of your own
+
+`probe/build.sh` turns a work directory into one whose script pack also has
+the scripts of `probe/*.rs2`, compiled by the reference's own compiler
+(`RuneScriptCompiler.jar`, so it needs java); it checks that every script of
+the content comes out as in the reference's pack. Both servers then run on
+that pack. Use a work directory for nothing else:
+
+```bash
+export SERVERDIFF_WORK=<another private scratch directory>
+tools/serverdiff/setup.sh && tools/serverdiff/probe/build.sh
+tools/serverdiff/both.sh probe-error
+```
+
+The compiler refuses a script that uses a pointer it does not have. For the
+commands a probe has to call without one, `build.sh` drops the requirement
+from its private copy of the command list (`RELAXED`); add to it as needed.
+
 ## Reading the result
 
 ```
@@ -83,6 +101,9 @@ connection A: TICKS identical
 
 - **STREAM**: the packets the connection received, in order, ignoring tick
   boundaries. This is what a client observes; it decides same or different.
+- **script errors logged** (`errlog.py`): what the two servers wrote to their
+  logs for each script error — whose script it was, the error, the file, the
+  backtrace — compared word for word and in order.
 - **TICKS**: the same with the tick headers (and each tick's count of random
   draws) left in. A difference only here is a packet on a different tick, or
   the two servers drawing a different number of random numbers in a tick.
@@ -197,11 +218,13 @@ that tick), and goscape with it:
 | `ts/lift/` | pieces of reference logic lifted to run alone |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock and the random stream installed |
 | `cmd/driver` | the scripted client and the comparison |
-| `cmd/driver/scenarios.go`, `scenarios_gap.go` | the scenarios |
+| `cmd/driver/scenarios.go`, `scenarios_gap.go`, `scenarios_error.go` | the scenarios |
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
 | `cmd/driver/realclient.go` | the background traffic of a real client |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_MINIMAPCLICK / MOVE_OPCLICK |
+| `errlog.py` | compares the script errors in the two server logs |
+| `probe/` | probe scripts and the build of a pack that has them |
 | `tracecmp.py` | compares two random-draw traces |
 
 ## Scenarios
@@ -238,6 +261,8 @@ that tick), and goscape with it:
 | `witch` | an NPC's script that takes a player with `p_finduid` and suspends on that player: the witch of Witch's House catches the player in her garden — "Stop! Thief!", `p_delay(1)`, the curse, `p_delay(3)`, and the player is thrown out |
 | `itest` | the content's own interaction tests, `::~itest 1` to `36` (cheat_interactions.rs2), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 
+| `scripterr` | script errors from the content's own debugprocs, given arguments their commands refuse: eight of them, each told to the player in four or more MESSAGE_GAME (the error, the file, the backtrace, wrapped at the chat box's width) |
+| `probe-error` | not in `-list`: needs a script pack with probe scripts in it, see "Scripts of your own". 48 scripts that fail, one for every class of error a compiled script can reach (an explicit error, validators, protected access, missing pointers, the npc queue's range, errors of the JavaScript engine, commands' own words, gosub and jump backtraces, the frame and instruction limits), four npc scripts that do, and two that do not |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc — an op with no route, which ends the player's turn in World.processClientsIn before its input tracking: the tracking window due around tick 200 opens when the clicking stops |
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route and

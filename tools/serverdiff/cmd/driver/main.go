@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -34,7 +35,10 @@ func main() {
 	if *list {
 		names := make([]string, 0, len(scenarios))
 		for n := range scenarios {
-			names = append(names, n)
+			// probe-* scenarios need a script pack of their own (README)
+			if !strings.HasPrefix(n, "probe-") {
+				names = append(names, n)
+			}
 		}
 		sort.Strings(names)
 		for _, n := range names {

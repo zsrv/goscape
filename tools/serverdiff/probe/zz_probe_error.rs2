@@ -1,0 +1,128 @@
+// Scripts that fail on purpose, for the scenario `probe-error`: ::~err <case>.
+// Each ends in a script error, and the two servers must tell the player — and
+// their own log — the same thing, line for line.
+// Some use a pointer they do not have, which is the point: probe/build.sh
+// takes the requirement out of the compiler's command list for those.
+[debugproc,err](int $which)
+def_obj $obj = null;
+def_npc $npc = null;
+def_inv $inv = null;
+def_coord $coord = null;
+switch_int ($which) {
+    // an explicit error, short, empty, too long for a line, with one long word
+    case 1 : error("boom");
+    case 2 : error("");
+    case 3 : error("the quick brown fox jumps over the lazy dog and keeps on running until the chat box has no more room for it on the line");
+    case 4 : error("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+    // validators: a config type, a range, null, negative, an empty string
+    case 10 : mes(oc_name($obj));
+    case 11 : mes(nc_name($npc));
+    case 12 : mes(tostring(inv_size($inv)));
+    case 13 : mes(tostring(coordx($coord)));
+    case 14 : if (p_finduid(uid) = true) { p_delay(-1); }
+    case 15 : mes(tostring(coordx(map_findsquare(coord, -1, 3, 0))));
+    case 16 : midi_song("");
+    case 17 : if (p_finduid(uid) = true) { setgender(7); }
+    case 18 : obj_add(coord, bones, 0, 100);
+    case 19 : npc_add(coord, man, 0);
+    // protected access, after world_delay took it away
+    case 20 : if (p_finduid(uid) = true) { world_delay(0); %mcannon = 1; }
+    case 21 : if (p_finduid(uid) = true) { world_delay(0); p_delay(0); }
+    case 22 : if (p_finduid(uid) = true) { world_delay(0); inv_clear(worn); }
+    case 23 : if (p_finduid(uid) = true) { world_delay(0); inv_add(worn, bones, 1); }
+    // pointers that are not there
+    case 30 : mes(npc_name);
+    case 31 : mes(tostring(coordx(loc_coord)));
+    case 32 : mes(tostring(coordx(obj_coord)));
+    case 33 : .mes("x");
+    case 34 : mes(tostring(coordx(.npc_coord)));
+    case 35 : mes(oc_name(last_item));
+    case 36 : if (.finduid(uid) = true) { .p_delay(0); }
+    // the npc queue's range
+    case 40 : npc_add(coord, man, 5); npc_queue(20, 0, 0);
+    case 41 : npc_add(coord, man, 5); npc_queue(0, 0, 0); mes("npc_queue(0) is accepted");
+    case 42 : npc_add(coord, man, 5); npc_walktrigger(20, 0);
+    case 43 : npc_add(coord, man, 5); npc_queue(-1, 0, 0);
+    case 44 : npc_add(coord, man, 5); .npc_walktrigger(2, 0);
+    // what the JavaScript engine itself throws
+    case 50 : split_init("one|two", 400, 1, p12); mes(split_get(5, 0));
+    case 51 : mes(tostring(split_linecount(0)));
+    case 52 : split_init("<p,neutral>one", 400, 1, p12); anim(split_getanim(-1), 0);
+    // other commands' own words
+    case 60 : inv_add(inv, ice_arrow_4, 1);
+    case 61 : mes(oc_name(inv_getobj(inv, 99)));
+    case 62 : inv_dropslot(inv, coord, 27, 100);
+    case 63 : mes(tostring(randominc(2147483647)));
+    case 64 : inv_movetoslot(inv, inv, 0, 99);
+    case 65 : ~err_db;
+    case 66 : if (p_finduid(uid) = true) { npc_add(coord, man, 5); p_opnpc(9); }
+    // the backtrace: gosubs, jumps, both, the same proc over and over
+    case 70 : ~err_one;
+    case 71 : ~err_two;
+    case 72 : @err_jump_one;
+    case 74 : ~err_forever(0);
+    case 75 : ~err_returned; error("after a proc returned");
+    // the instruction limit
+    case 80 : while (1 = 1) { $which = 1; }
+    case 81 : ~err_loop;
+    case default : mes("no such case");
+}
+mes("the script went on");
+
+[proc,err_db]
+def_dbrow $row = db_findnext;
+if ($row = null) {
+    mes("none");
+}
+
+[proc,err_one]
+error("one deep");
+
+[proc,err_two]
+def_int $x = 1;
+~err_three($x);
+
+[proc,err_three](int $x)
+
+if ($x = 1) {
+    ~err_one;
+}
+
+[label,err_jump_one]
+def_int $x = 1;
+if ($x = 1) {
+    @err_jump_two;
+}
+
+[label,err_jump_two]
+~err_one;
+
+[proc,err_forever](int $n)
+~err_forever(add($n, 1));
+
+[proc,err_returned]
+~err_returned_too;
+
+[proc,err_returned_too]
+return;
+
+[proc,err_loop]
+def_int $n = 0;
+while ($n >= 0) {
+    $n = add($n, 1);
+    $n = sub($n, 1);
+}
+
+// an npc's script that fails: nobody is told, the log is. The npc is the one
+// the player added; its queue runs on the npc's own turn.
+[debugproc,npcerr](int $which)
+npc_add(coord, rat, 20);
+npc_queue(19, $which, 0);
+
+[ai_queue19,rat]
+switch_int (last_int) {
+    case 1 : error("the npc's own");
+    case 2 : npc_changetype(null, 5);
+    case 3 : mes("x");
+    case 4 : ~err_two;
+}
