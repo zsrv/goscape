@@ -594,6 +594,15 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			}
 			return handleNpcFindNext
 		},
+		"NPC_FINDNEXT after NPC_FINDALLANY": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
+			w := newLiveNpcWorld()
+			w.add("a")
+			s.npcIterator = NewDistanceNpcIterator(w, nil, tick, 0, liveX, liveZ, 5, objtype.HuntVisOff, -1)
+			if exhausted {
+				drainAll(func() bool { _, ok, _ := s.npcIterator.Next(tick); return ok })
+			}
+			return handleNpcFindNext
+		},
 		"NPC_FINDNEXT after NPC_HUNTALL": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
 			w := newLiveNpcWorld()
 			w.add("a")

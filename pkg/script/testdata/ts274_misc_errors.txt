@@ -1,4 +1,5 @@
 NPC_FINDNEXT	NPC_FINDALLZONE, one tick later	[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	NPC_FINDALLANY, one tick later	[NpcIterator] tried to use an old iterator. Create a new iterator instead.
 NPC_FINDNEXT	NPC_HUNTALL, one tick later	[HuntIterator] tried to use an old iterator. Create a new iterator instead.
 HUNTNEXT	HUNTALL, one tick later	[HuntIterator] tried to use an old iterator. Create a new iterator instead.
 LOC_FINDNEXT	LOC_FINDALLZONE, one tick later	[LocIterator] tried to use an old iterator. Create a new iterator instead.

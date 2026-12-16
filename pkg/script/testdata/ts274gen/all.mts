@@ -1,4 +1,5 @@
 // node --import tsx gen/all.mts <output directory> [suite,suite,...]
+import { report } from './sites.mts'; // first: it watches every Error made
 import { init } from './harness.mts';
 import * as pure from './pure.mts';
 import { coreOps } from './core.mts';
@@ -35,4 +36,5 @@ const suites: Record<string, (d: string) => void> = {
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);
 }
+if (!only) report();
 process.exit(0);
