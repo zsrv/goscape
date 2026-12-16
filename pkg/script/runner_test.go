@@ -1,6 +1,8 @@
 package script
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -1024,4 +1026,64 @@ func (m *mockNpcLookup) FindNpcByUID(uid int) ActiveNpc {
 		return nil
 	}
 	return m.byUID[uid]
+}
+
+// TestBacktrace_Cap pins DEVIATION BACKTRACE-CAP: a label that jumps to itself
+// until the instruction limit. The reference lists every jump but the first (500,004 lines
+// with the four around them, RUN); goscape the newest maxDebugFrames.
+func TestBacktrace_Cap(t *testing.T) {
+	a := &ScriptFile{
+		Name: "[label,a]", FileName: "a.rs2", PCs: []uint32{0}, Lines: []uint32{3},
+		Opcodes: []Opcode{OpJumpWithParams, OpReturn}, IntOperands: []int32{1, 0}, StringOperands: []string{"", ""},
+	}
+	s := Init(a, nil, false, nil, nil)
+	s.Provider = NewProvider()
+	s.Provider.RegisterAt(1, a)
+	err := Execute(s)
+	if err == nil || !strings.Contains(err.Error(), "Too many instructions") {
+		t.Fatalf("got %v", err)
+	}
+	if n := len(s.DebugFrames); n > 2*maxDebugFrames+1 {
+		t.Errorf("%d debug frames kept", n)
+	}
+	got := Backtrace(s)
+	if len(got) != 2+maxDebugFrames {
+		t.Fatalf("%d lines, want %d", len(got), 2+maxDebugFrames)
+	}
+	if last, want := got[len(got)-1], "    1001: [label,a] - a.rs2:3"; last != want {
+		t.Errorf("last line %q, want %q", last, want)
+	}
+}
+
+// TestBacktrace_CapBoundary: up to maxDebugFrames listed frames nothing is
+// missing, and past that, also after older frames were dropped, the listed
+// ones are the newest, in order.
+func TestBacktrace_CapBoundary(t *testing.T) {
+	const unlisted = 1 // frames the reference itself leaves out
+	for _, listed := range []int{1, 999, 1000, 1001, 1999, 2000, 2001, 3500} {
+		n := listed + unlisted
+		lines := make([]uint32, n+1)
+		pcs := make([]uint32, n+1)
+		for i := range lines {
+			pcs[i], lines[i] = uint32(i), uint32(i)
+		}
+		a := &ScriptFile{Name: "a", FileName: "a.rs2", PCs: pcs, Lines: lines}
+		s := &ScriptState{Script: a}
+		for pc := range n {
+			s.PC = pc
+			s.JumpCall(a, nil, nil)
+		}
+		s.PC = n
+		got := Backtrace(s)[1:]
+		if want := 1 + min(listed, maxDebugFrames); len(got) != want {
+			t.Errorf("%d frames: %d lines, want %d", listed, len(got), want)
+			continue
+		}
+		for i, line := range got {
+			if want := fmt.Sprintf("    %d: a - a.rs2:%s", i+1, lineText(a, n-i)); line != want {
+				t.Errorf("%d frames: line %q, want %q", listed, line, want)
+				break
+			}
+		}
+	}
 }

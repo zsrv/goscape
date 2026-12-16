@@ -640,9 +640,31 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 	s.StringLocals = stringLocals
 }
 
+// maxDebugFrames is how many debug frames a script-error backtrace lists, the
+// newest ones.
+//
+// DEVIATION BACKTRACE-CAP: the reference keeps and lists all of them. A label
+// that jumps to itself until "Too many instructions" has 500,001 there, and
+// its catch block sends the player 500,004 messages, 21 MB (RUN on the pin's
+// ScriptRunner). goscape bounds what it queues for a connection (1 MB,
+// modules/world/outbound.go) and would close the player's. A backtrace of up
+// to 1000 frames is the reference's, line for line; a longer one stops there.
+//
+// Frame 0 stays in its place: Backtrace never prints it.
+const maxDebugFrames = 1000
+
 // pushDebugFrame is `this.debugFrames[this.debugFp++] = { script, pc }`
 // (ScriptState.ts:352-355, 367-370).
+//
+// It drops the older half when there are twice as many as a backtrace lists,
+// so a loop of jumps keeps a bounded number.
 func (s *ScriptState) pushDebugFrame() {
+	if s.DebugFP > 2*maxDebugFrames {
+		n := 1 + copy(s.DebugFrames[1:], s.DebugFrames[s.DebugFP-maxDebugFrames:s.DebugFP])
+		clear(s.DebugFrames[n:])
+		s.DebugFrames = s.DebugFrames[:n]
+		s.DebugFP = n
+	}
 	f := DebugFrame{Script: s.Script, PC: s.PC}
 	if s.DebugFP >= 0 && s.DebugFP < len(s.DebugFrames) {
 		s.DebugFrames[s.DebugFP] = f
