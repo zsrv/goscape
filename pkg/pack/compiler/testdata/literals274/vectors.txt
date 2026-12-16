@@ -95167,3 +95167,2574 @@ def_char $c = '😀';
 [proc,t]
 === reject
 1:1: SYNTAX_ERROR: mismatched input 'def_char' expecting {<EOF>, '['} []
+### r-open-00-0
+[proc,t](int $i)
+def_int } #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int }' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-00-1
+[proc,t](int $i)
+def_int ) #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int )' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-00-2
+[proc,t](int $i)
+def_int = #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int =' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-00-3
+[proc,t](int $i)
+def_int ( #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-00-4
+[proc,t](int $i)
+def_int : #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int :' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-00-5
+[proc,t](int $i)
+def_int 1 #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int 1' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-00-6
+[proc,t](int $i)
+def_int x #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int x' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-00-7
+[proc,t](int $i)
+def_int + #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int +' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-00-8
+[proc,t](int $i)
+def_int * #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-00-9
+[proc,t](int $i)
+def_int return #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input 'def_int return' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-01-0
+[proc,t](int $i)
+def_int $x } #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x }' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-01-1
+[proc,t](int $i)
+def_int $x ) #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x )' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-01-2
+[proc,t](int $i)
+def_int $x = #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-01-3
+[proc,t](int $i)
+def_int $x ( #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-01-4
+[proc,t](int $i)
+def_int $x : #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x :' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-01-5
+[proc,t](int $i)
+def_int $x 1 #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x 1' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-01-6
+[proc,t](int $i)
+def_int $x x #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x x' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-01-7
+[proc,t](int $i)
+def_int $x + #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x +' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-01-8
+[proc,t](int $i)
+def_int $x * #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x *' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-01-9
+[proc,t](int $i)
+def_int $x return #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'def_int $x return' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-02-0
+[proc,t](int $i)
+def_int $x(1) } #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-02-1
+[proc,t](int $i)
+def_int $x(1) ) #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-02-2
+[proc,t](int $i)
+def_int $x(1) = #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-open-02-3
+[proc,t](int $i)
+def_int $x(1) ( #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: missing ';' at '(' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-02-4
+[proc,t](int $i)
+def_int $x(1) : #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-02-5
+[proc,t](int $i)
+def_int $x(1) 1 #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-02-6
+[proc,t](int $i)
+def_int $x(1) x #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-02-7
+[proc,t](int $i)
+def_int $x(1) + #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-02-8
+[proc,t](int $i)
+def_int $x(1) * #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-02-9
+[proc,t](int $i)
+def_int $x(1) return #
+=== reject
+2:22: SYNTAX_ERROR: token recognition error at: '#' []
+2:15: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-03-0
+[proc,t](int $i)
+def_int $x(a* } #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-03-1
+[proc,t](int $i)
+def_int $x(a* ) #
+=== reject
+2:13: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-03-2
+[proc,t](int $i)
+def_int $x(a* = #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-03-3
+[proc,t](int $i)
+def_int $x(a* ( #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-03-4
+[proc,t](int $i)
+def_int $x(a* : #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-03-5
+[proc,t](int $i)
+def_int $x(a* 1 #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-03-6
+[proc,t](int $i)
+def_int $x(a* x #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-03-7
+[proc,t](int $i)
+def_int $x(a* + #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-03-8
+[proc,t](int $i)
+def_int $x(a* * #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-03-9
+[proc,t](int $i)
+def_int $x(a* return #
+=== reject
+2:13: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:22: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-04-0
+[proc,t](int $i)
+def_int* } #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-1
+[proc,t](int $i)
+def_int* ) #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-2
+[proc,t](int $i)
+def_int* = #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-3
+[proc,t](int $i)
+def_int* ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-04-4
+[proc,t](int $i)
+def_int* : #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-5
+[proc,t](int $i)
+def_int* 1 #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-04-6
+[proc,t](int $i)
+def_int* x #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-04-7
+[proc,t](int $i)
+def_int* + #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-8
+[proc,t](int $i)
+def_int* * #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-04-9
+[proc,t](int $i)
+def_int* return #
+=== reject
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-05-0
+[proc,t](int $i)
+switch_int } #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int }' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-05-1
+[proc,t](int $i)
+switch_int ) #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int )' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-05-2
+[proc,t](int $i)
+switch_int = #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int =' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-05-3
+[proc,t](int $i)
+switch_int ( #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input 'switch_int ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-05-4
+[proc,t](int $i)
+switch_int : #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int :' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-05-5
+[proc,t](int $i)
+switch_int 1 #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int 1' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-05-6
+[proc,t](int $i)
+switch_int x #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int x' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-05-7
+[proc,t](int $i)
+switch_int + #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int +' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-05-8
+[proc,t](int $i)
+switch_int * #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-05-9
+[proc,t](int $i)
+switch_int return #
+=== reject
+2:12: SYNTAX_ERROR: no viable alternative at input 'switch_int return' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-06-0
+[proc,t](int $i)
+switch_int ($i) } #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) }' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-06-1
+[proc,t](int $i)
+switch_int ($i) ) #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) )' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-06-2
+[proc,t](int $i)
+switch_int ($i) = #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) =' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-open-06-3
+[proc,t](int $i)
+switch_int ($i) ( #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) (' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: missing ';' at '(' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-06-4
+[proc,t](int $i)
+switch_int ($i) : #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) :' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-06-5
+[proc,t](int $i)
+switch_int ($i) 1 #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) 1' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-06-6
+[proc,t](int $i)
+switch_int ($i) x #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) x' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-06-7
+[proc,t](int $i)
+switch_int ($i) + #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) +' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-06-8
+[proc,t](int $i)
+switch_int ($i) * #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) *' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-06-9
+[proc,t](int $i)
+switch_int ($i) return #
+=== reject
+2:17: SYNTAX_ERROR: no viable alternative at input 'switch_int ($i) return' []
+2:24: SYNTAX_ERROR: token recognition error at: '#' []
+2:17: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-07-0
+[proc,t](int $i)
+switch_int (a*(1) } #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) }' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-07-1
+[proc,t](int $i)
+switch_int (a*(1) ) #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) )' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-07-2
+[proc,t](int $i)
+switch_int (a*(1) = #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) =' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-open-07-3
+[proc,t](int $i)
+switch_int (a*(1) ( #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-07-4
+[proc,t](int $i)
+switch_int (a*(1) : #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) :' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-07-5
+[proc,t](int $i)
+switch_int (a*(1) 1 #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) 1' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-07-6
+[proc,t](int $i)
+switch_int (a*(1) x #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) x' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-07-7
+[proc,t](int $i)
+switch_int (a*(1) + #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) +' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-07-8
+[proc,t](int $i)
+switch_int (a*(1) * #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) *' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-07-9
+[proc,t](int $i)
+switch_int (a*(1) return #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'switch_int (a*(1) return' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:26: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-08-0
+[proc,t](int $i)
+switch_int ($i) { case default } #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default }' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-08-1
+[proc,t](int $i)
+switch_int ($i) { case default ) #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default )' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-08-2
+[proc,t](int $i)
+switch_int ($i) { case default = #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default =' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-open-08-3
+[proc,t](int $i)
+switch_int ($i) { case default ( #
+=== reject
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-08-4
+[proc,t](int $i)
+switch_int ($i) { case default : #
+=== reject
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'}', 'case'} []
+### r-open-08-5
+[proc,t](int $i)
+switch_int ($i) { case default 1 #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default 1' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-08-6
+[proc,t](int $i)
+switch_int ($i) { case default x #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default x' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-08-7
+[proc,t](int $i)
+switch_int ($i) { case default + #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default +' []
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-08-8
+[proc,t](int $i)
+switch_int ($i) { case default * #
+=== reject
+2:34: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: mismatched input '*' expecting ':' []
+### r-open-08-9
+[proc,t](int $i)
+switch_int ($i) { case default return #
+=== reject
+2:32: SYNTAX_ERROR: no viable alternative at input 'default return' []
+2:39: SYNTAX_ERROR: token recognition error at: '#' []
+2:32: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-09-0
+[proc,t](int $i)
+switch_int ($i) { case null } #
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-09-1
+[proc,t](int $i)
+switch_int ($i) { case null ) #
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input 'null )' []
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-09-2
+[proc,t](int $i)
+switch_int ($i) { case null = #
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input 'null =' []
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-09-3
+[proc,t](int $i)
+switch_int ($i) { case null ( #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-09-4
+[proc,t](int $i)
+switch_int ($i) { case null : #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: extraneous input '<EOF>' expecting {'}', 'case'} []
+### r-open-09-5
+[proc,t](int $i)
+switch_int ($i) { case null 1 #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+2:29: SYNTAX_ERROR: missing ':' at '1' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';' []
+### r-open-09-6
+[proc,t](int $i)
+switch_int ($i) { case null x #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+2:29: SYNTAX_ERROR: missing ':' at 'x' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';' []
+### r-open-09-7
+[proc,t](int $i)
+switch_int ($i) { case null + #
+=== reject
+2:29: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-09-8
+[proc,t](int $i)
+switch_int ($i) { case null * #
+=== reject
+2:31: SYNTAX_ERROR: token recognition error at: '#' []
+2:29: SYNTAX_ERROR: mismatched input '*' expecting ':' []
+### r-open-09-9
+[proc,t](int $i)
+switch_int ($i) { case null return #
+=== reject
+2:36: SYNTAX_ERROR: token recognition error at: '#' []
+2:29: SYNTAX_ERROR: missing ':' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-10-0
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x } #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x }' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: missing ';' at '}' []
+### r-open-10-1
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x ) #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x )' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-10-2
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x = #
+=== reject
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-10-3
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x ( #
+=== reject
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-10-4
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x : #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x :' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-10-5
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x 1 #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x 1' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';' []
+### r-open-10-6
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x x #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x x' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ';' []
+### r-open-10-7
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x + #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x +' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-10-8
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x * #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x *' []
+2:33: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-10-9
+[proc,t](int $i)
+switch_int ($i) { case 1 : $x return #
+=== reject
+2:31: SYNTAX_ERROR: no viable alternative at input '$x return' []
+2:38: SYNTAX_ERROR: token recognition error at: '#' []
+2:31: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-11-0
+[proc,t](int $i)
+$ } #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ }' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-1
+[proc,t](int $i)
+$ ) #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ )' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-2
+[proc,t](int $i)
+$ = #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ =' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-3
+[proc,t](int $i)
+$ ( #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ (' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-11-4
+[proc,t](int $i)
+$ : #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ :' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-5
+[proc,t](int $i)
+$ 1 #
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$ 1 \n' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-11-6
+[proc,t](int $i)
+$ x #
+=== reject
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$ x \n' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-11-7
+[proc,t](int $i)
+$ + #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ +' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-8
+[proc,t](int $i)
+$ * #
+=== reject
+2:3: SYNTAX_ERROR: no viable alternative at input '$ *' []
+2:5: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-11-9
+[proc,t](int $i)
+$ return #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$ return \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-12-0
+[proc,t](int $i)
+$x } #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x }' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-12-1
+[proc,t](int $i)
+$x ) #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x )' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-12-2
+[proc,t](int $i)
+$x = #
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-12-3
+[proc,t](int $i)
+$x ( #
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-12-4
+[proc,t](int $i)
+$x : #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x :' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-12-5
+[proc,t](int $i)
+$x 1 #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x 1' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-12-6
+[proc,t](int $i)
+$x x #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x x' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-12-7
+[proc,t](int $i)
+$x + #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x +' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-12-8
+[proc,t](int $i)
+$x * #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x *' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-12-9
+[proc,t](int $i)
+$x return #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '$x return' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-13-0
+[proc,t](int $i)
+$x( } #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( }' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '}' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-1
+[proc,t](int $i)
+$x( ) #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( )' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-13-2
+[proc,t](int $i)
+$x( = #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( =' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '=' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-3
+[proc,t](int $i)
+$x( ( #
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x( ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-4
+[proc,t](int $i)
+$x( : #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( :' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input ':' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-5
+[proc,t](int $i)
+$x( 1 #
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x( 1 \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-13-6
+[proc,t](int $i)
+$x( x #
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x( x \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-13-7
+[proc,t](int $i)
+$x( + #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( +' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '+' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-8
+[proc,t](int $i)
+$x( * #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( *' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-13-9
+[proc,t](int $i)
+$x( return #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '$x( return' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input 'return' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-14-0
+[proc,t](int $i)
+$x(1 } #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 }' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '}' expecting ')' []
+### r-open-14-1
+[proc,t](int $i)
+$x(1 ) #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(1 ) \n' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-14-2
+[proc,t](int $i)
+$x(1 = #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 =' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+### r-open-14-3
+[proc,t](int $i)
+$x(1 ( #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 (' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '(' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-14-4
+[proc,t](int $i)
+$x(1 : #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 :' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input ':' expecting ')' []
+### r-open-14-5
+[proc,t](int $i)
+$x(1 1 #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 1' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-14-6
+[proc,t](int $i)
+$x(1 x #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 x' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-14-7
+[proc,t](int $i)
+$x(1 + #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 +' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+### r-open-14-8
+[proc,t](int $i)
+$x(1 * #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 *' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-14-9
+[proc,t](int $i)
+$x(1 return #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input '$x(1 return' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-15-0
+[proc,t](int $i)
+$x(1) } #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) }' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-15-1
+[proc,t](int $i)
+$x(1) ) #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) )' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-15-2
+[proc,t](int $i)
+$x(1) = #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-15-3
+[proc,t](int $i)
+$x(1) ( #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) (' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: missing ';' at '(' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-15-4
+[proc,t](int $i)
+$x(1) : #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) :' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-15-5
+[proc,t](int $i)
+$x(1) 1 #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) 1' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-15-6
+[proc,t](int $i)
+$x(1) x #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) x' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-15-7
+[proc,t](int $i)
+$x(1) + #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) +' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-15-8
+[proc,t](int $i)
+$x(1) * #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) *' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-15-9
+[proc,t](int $i)
+$x(1) return #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(1) return' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-16-0
+[proc,t](int $i)
+$x(null } #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null }' []
+2:9: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-16-1
+[proc,t](int $i)
+$x(null ) #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(null ) \n' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-16-2
+[proc,t](int $i)
+$x(null = #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null =' []
+2:9: SYNTAX_ERROR: no viable alternative at input 'null =' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-16-3
+[proc,t](int $i)
+$x(null ( #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(null ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-16-4
+[proc,t](int $i)
+$x(null : #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null :' []
+2:9: SYNTAX_ERROR: no viable alternative at input 'null :' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-16-5
+[proc,t](int $i)
+$x(null 1 #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null 1' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+2:9: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-16-6
+[proc,t](int $i)
+$x(null x #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null x' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+2:9: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-16-7
+[proc,t](int $i)
+$x(null + #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null +' []
+2:9: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-16-8
+[proc,t](int $i)
+$x(null * #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(null * \n' []
+2:9: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-16-9
+[proc,t](int $i)
+$x(null return #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(null return' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+2:9: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-17-0
+[proc,t](int $i)
+$x(a* } #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* }' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-17-1
+[proc,t](int $i)
+$x(a* ) #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* )' []
+2:5: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-17-2
+[proc,t](int $i)
+$x(a* = #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* =' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-17-3
+[proc,t](int $i)
+$x(a* ( #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(a* ( \n' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-17-4
+[proc,t](int $i)
+$x(a* : #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* :' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-17-5
+[proc,t](int $i)
+$x(a* 1 #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* 1' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-17-6
+[proc,t](int $i)
+$x(a* x #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* x' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-17-7
+[proc,t](int $i)
+$x(a* + #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* +' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-17-8
+[proc,t](int $i)
+$x(a* * #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* *' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-17-9
+[proc,t](int $i)
+$x(a* return #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$x(a* return' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-18-0
+[proc,t](int $i)
+$x(a*(1) } #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) }' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-18-1
+[proc,t](int $i)
+$x(a*(1) ) #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) )' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-18-2
+[proc,t](int $i)
+$x(a*(1) = #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) =' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '=' expecting ';' []
+### r-open-18-3
+[proc,t](int $i)
+$x(a*(1) ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) ( \n' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-18-4
+[proc,t](int $i)
+$x(a*(1) : #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) :' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-18-5
+[proc,t](int $i)
+$x(a*(1) 1 #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) 1' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-18-6
+[proc,t](int $i)
+$x(a*(1) x #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) x' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-18-7
+[proc,t](int $i)
+$x(a*(1) + #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) +' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-18-8
+[proc,t](int $i)
+$x(a*(1) * #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) *' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-18-9
+[proc,t](int $i)
+$x(a*(1) return #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(a*(1) return' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-19-0
+[proc,t](int $i)
+$x(null* } #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* }' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-19-1
+[proc,t](int $i)
+$x(null* ) #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* )' []
+2:8: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-19-2
+[proc,t](int $i)
+$x(null* = #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* =' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-19-3
+[proc,t](int $i)
+$x(null* ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(null* ( \n' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-19-4
+[proc,t](int $i)
+$x(null* : #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* :' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-19-5
+[proc,t](int $i)
+$x(null* 1 #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* 1' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing '(' at '1' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-19-6
+[proc,t](int $i)
+$x(null* x #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* x' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing '(' at 'x' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-19-7
+[proc,t](int $i)
+$x(null* + #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* +' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-19-8
+[proc,t](int $i)
+$x(null* * #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* *' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-19-9
+[proc,t](int $i)
+$x(null* return #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '$x(null* return' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-20-0
+[proc,t](int $i)
+$x(f(a* } #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* }' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-20-1
+[proc,t](int $i)
+$x(f(a* ) #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* )' []
+2:7: SYNTAX_ERROR: extraneous input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-20-2
+[proc,t](int $i)
+$x(f(a* = #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* =' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-20-3
+[proc,t](int $i)
+$x(f(a* ( #
+=== reject
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: no viable alternative at input '$x(f(a* ( \n' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-20-4
+[proc,t](int $i)
+$x(f(a* : #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* :' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-20-5
+[proc,t](int $i)
+$x(f(a* 1 #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* 1' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-20-6
+[proc,t](int $i)
+$x(f(a* x #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* x' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-20-7
+[proc,t](int $i)
+$x(f(a* + #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* +' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-20-8
+[proc,t](int $i)
+$x(f(a* * #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* *' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-20-9
+[proc,t](int $i)
+$x(f(a* return #
+=== reject
+2:9: SYNTAX_ERROR: no viable alternative at input '$x(f(a* return' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-21-0
+[proc,t](int $i)
+$x, $ } #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ }' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-21-1
+[proc,t](int $i)
+$x, $ ) #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ )' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-21-2
+[proc,t](int $i)
+$x, $ = #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ =' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-21-3
+[proc,t](int $i)
+$x, $ ( #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ (' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-21-4
+[proc,t](int $i)
+$x, $ : #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ :' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-21-5
+[proc,t](int $i)
+$x, $ 1 #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting '=' []
+### r-open-21-6
+[proc,t](int $i)
+$x, $ x #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting '=' []
+### r-open-21-7
+[proc,t](int $i)
+$x, $ + #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ +' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-21-8
+[proc,t](int $i)
+$x, $ * #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ *' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-21-9
+[proc,t](int $i)
+$x, $ return #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting '=' []
+### r-open-22-0
+[proc,t](int $i)
+$x, $y } #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '}' expecting '=' []
+### r-open-22-1
+[proc,t](int $i)
+$x, $y ) #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input ')' expecting '=' []
+### r-open-22-2
+[proc,t](int $i)
+$x, $y = #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-22-3
+[proc,t](int $i)
+$x, $y ( #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-22-4
+[proc,t](int $i)
+$x, $y : #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input ':' expecting '=' []
+### r-open-22-5
+[proc,t](int $i)
+$x, $y 1 #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: missing '=' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-22-6
+[proc,t](int $i)
+$x, $y x #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: missing '=' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-22-7
+[proc,t](int $i)
+$x, $y + #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '+' expecting '=' []
+### r-open-22-8
+[proc,t](int $i)
+$x, $y * #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting '=' []
+### r-open-22-9
+[proc,t](int $i)
+$x, $y return #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input 'return' expecting '=' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-23-0
+[proc,t](int $i)
+$x, $y(1) } #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input '}' expecting '=' []
+### r-open-23-1
+[proc,t](int $i)
+$x, $y(1) ) #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input ')' expecting '=' []
+### r-open-23-2
+[proc,t](int $i)
+$x, $y(1) = #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-23-3
+[proc,t](int $i)
+$x, $y(1) ( #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: missing '=' at '(' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-23-4
+[proc,t](int $i)
+$x, $y(1) : #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input ':' expecting '=' []
+### r-open-23-5
+[proc,t](int $i)
+$x, $y(1) 1 #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: missing '=' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-23-6
+[proc,t](int $i)
+$x, $y(1) x #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: missing '=' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-23-7
+[proc,t](int $i)
+$x, $y(1) + #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input '+' expecting '=' []
+### r-open-23-8
+[proc,t](int $i)
+$x, $y(1) * #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input '*' expecting '=' []
+### r-open-23-9
+[proc,t](int $i)
+$x, $y(1) return #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+2:11: SYNTAX_ERROR: mismatched input 'return' expecting '=' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-24-0
+[proc,t](int $i)
+%x } #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x }' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-24-1
+[proc,t](int $i)
+%x ) #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x )' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-24-2
+[proc,t](int $i)
+%x = #
+=== reject
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-24-3
+[proc,t](int $i)
+%x ( #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x (' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-24-4
+[proc,t](int $i)
+%x : #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x :' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-24-5
+[proc,t](int $i)
+%x 1 #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x 1' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-24-6
+[proc,t](int $i)
+%x x #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x x' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-24-7
+[proc,t](int $i)
+%x + #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x +' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-24-8
+[proc,t](int $i)
+%x * #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x *' []
+2:6: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-24-9
+[proc,t](int $i)
+%x return #
+=== reject
+2:4: SYNTAX_ERROR: no viable alternative at input '%x return' []
+2:11: SYNTAX_ERROR: token recognition error at: '#' []
+2:4: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-25-0
+[proc,t](int $i)
+.%x } #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x }' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '}' expecting ';' []
+### r-open-25-1
+[proc,t](int $i)
+.%x ) #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x )' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input ')' expecting ';' []
+### r-open-25-2
+[proc,t](int $i)
+.%x = #
+=== reject
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-25-3
+[proc,t](int $i)
+.%x ( #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x (' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-25-4
+[proc,t](int $i)
+.%x : #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x :' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input ':' expecting ';' []
+### r-open-25-5
+[proc,t](int $i)
+.%x 1 #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x 1' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-25-6
+[proc,t](int $i)
+.%x x #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x x' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-25-7
+[proc,t](int $i)
+.%x + #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x +' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '+' expecting ';' []
+### r-open-25-8
+[proc,t](int $i)
+.%x * #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x *' []
+2:7: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-25-9
+[proc,t](int $i)
+.%x return #
+=== reject
+2:5: SYNTAX_ERROR: no viable alternative at input '.%x return' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:5: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-26-0
+[proc,t](int $i)
+null } #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-26-1
+[proc,t](int $i)
+null ) #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input 'null )' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-26-2
+[proc,t](int $i)
+null = #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input 'null =' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-26-3
+[proc,t](int $i)
+null ( #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-26-4
+[proc,t](int $i)
+null : #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input 'null :' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-26-5
+[proc,t](int $i)
+null 1 #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-26-6
+[proc,t](int $i)
+null x #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-26-7
+[proc,t](int $i)
+null + #
+=== reject
+2:6: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-26-8
+[proc,t](int $i)
+null * #
+=== reject
+2:8: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-26-9
+[proc,t](int $i)
+null return #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+2:6: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-27-0
+[proc,t](int $i)
+mes(null } #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-27-1
+[proc,t](int $i)
+mes(null ) #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-27-2
+[proc,t](int $i)
+mes(null = #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null =' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-27-3
+[proc,t](int $i)
+mes(null ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-27-4
+[proc,t](int $i)
+mes(null : #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null :' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-27-5
+[proc,t](int $i)
+mes(null 1 #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-27-6
+[proc,t](int $i)
+mes(null x #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-27-7
+[proc,t](int $i)
+mes(null + #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-27-8
+[proc,t](int $i)
+mes(null * #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-27-9
+[proc,t](int $i)
+mes(null return #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-28-0
+[proc,t](int $i)
+mes(0x1f } #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '0x1f }' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-28-1
+[proc,t](int $i)
+mes(0x1f ) #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-28-2
+[proc,t](int $i)
+mes(0x1f = #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '0x1f =' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-28-3
+[proc,t](int $i)
+mes(0x1f ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-28-4
+[proc,t](int $i)
+mes(0x1f : #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '0x1f :' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-28-5
+[proc,t](int $i)
+mes(0x1f 1 #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-28-6
+[proc,t](int $i)
+mes(0x1f x #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-28-7
+[proc,t](int $i)
+mes(0x1f + #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input '0x1f +' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-28-8
+[proc,t](int $i)
+mes(0x1f * #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-28-9
+[proc,t](int $i)
+mes(0x1f return #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-29-0
+[proc,t](int $i)
+mes(a } #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '}' expecting ')' []
+### r-open-29-1
+[proc,t](int $i)
+mes(a ) #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-29-2
+[proc,t](int $i)
+mes(a = #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+### r-open-29-3
+[proc,t](int $i)
+mes(a ( #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-29-4
+[proc,t](int $i)
+mes(a : #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input ':' expecting ')' []
+### r-open-29-5
+[proc,t](int $i)
+mes(a 1 #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-29-6
+[proc,t](int $i)
+mes(a x #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-29-7
+[proc,t](int $i)
+mes(a + #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+### r-open-29-8
+[proc,t](int $i)
+mes(a * #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-29-9
+[proc,t](int $i)
+mes(a return #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:7: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-30-0
+[proc,t](int $i)
+mes($ } #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ }' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-30-1
+[proc,t](int $i)
+mes($ ) #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ )' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-30-2
+[proc,t](int $i)
+mes($ = #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ =' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-30-3
+[proc,t](int $i)
+mes($ ( #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ (' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-30-4
+[proc,t](int $i)
+mes($ : #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ :' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-30-5
+[proc,t](int $i)
+mes($ 1 #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-30-6
+[proc,t](int $i)
+mes($ x #
+=== reject
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-30-7
+[proc,t](int $i)
+mes($ + #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ +' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-30-8
+[proc,t](int $i)
+mes($ * #
+=== reject
+2:7: SYNTAX_ERROR: no viable alternative at input '$ *' []
+2:9: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-30-9
+[proc,t](int $i)
+mes($ return #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-31-0
+[proc,t](int $i)
+mes($x } #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '}' expecting ')' []
+### r-open-31-1
+[proc,t](int $i)
+mes($x ) #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-31-2
+[proc,t](int $i)
+mes($x = #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '=' expecting ')' []
+### r-open-31-3
+[proc,t](int $i)
+mes($x ( #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-31-4
+[proc,t](int $i)
+mes($x : #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input ':' expecting ')' []
+### r-open-31-5
+[proc,t](int $i)
+mes($x 1 #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-31-6
+[proc,t](int $i)
+mes($x x #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-31-7
+[proc,t](int $i)
+mes($x + #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '+' expecting ')' []
+### r-open-31-8
+[proc,t](int $i)
+mes($x * #
+=== reject
+2:10: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-31-9
+[proc,t](int $i)
+mes($x return #
+=== reject
+2:15: SYNTAX_ERROR: token recognition error at: '#' []
+2:8: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-32-0
+[proc,t](int $i)
+def_int $x = null } #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-32-1
+[proc,t](int $i)
+def_int $x = null ) #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'null )' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-32-2
+[proc,t](int $i)
+def_int $x = null = #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'null =' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-32-3
+[proc,t](int $i)
+def_int $x = null ( #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-32-4
+[proc,t](int $i)
+def_int $x = null : #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'null :' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-32-5
+[proc,t](int $i)
+def_int $x = null 1 #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-32-6
+[proc,t](int $i)
+def_int $x = null x #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-32-7
+[proc,t](int $i)
+def_int $x = null + #
+=== reject
+2:19: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-32-8
+[proc,t](int $i)
+def_int $x = null * #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+### r-open-32-9
+[proc,t](int $i)
+def_int $x = null return #
+=== reject
+2:26: SYNTAX_ERROR: token recognition error at: '#' []
+2:19: SYNTAX_ERROR: missing ';' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-33-0
+[proc,t](int $i)
+def_int $x = $ } #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ }' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-1
+[proc,t](int $i)
+def_int $x = $ ) #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ )' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-2
+[proc,t](int $i)
+def_int $x = $ = #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ =' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-3
+[proc,t](int $i)
+def_int $x = $ ( #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ (' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-33-4
+[proc,t](int $i)
+def_int $x = $ : #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ :' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-5
+[proc,t](int $i)
+def_int $x = $ 1 #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-33-6
+[proc,t](int $i)
+def_int $x = $ x #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-33-7
+[proc,t](int $i)
+def_int $x = $ + #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ +' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-8
+[proc,t](int $i)
+def_int $x = $ * #
+=== reject
+2:16: SYNTAX_ERROR: no viable alternative at input '$ *' []
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-33-9
+[proc,t](int $i)
+def_int $x = $ return #
+=== reject
+2:23: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-34-0
+[proc,t](int $i)
+$x = null* } #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-1
+[proc,t](int $i)
+$x = null* ) #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-2
+[proc,t](int $i)
+$x = null* = #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-3
+[proc,t](int $i)
+$x = null* ( #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-34-4
+[proc,t](int $i)
+$x = null* : #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-5
+[proc,t](int $i)
+$x = null* 1 #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: missing '(' at '1' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-34-6
+[proc,t](int $i)
+$x = null* x #
+=== reject
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+2:12: SYNTAX_ERROR: missing '(' at 'x' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-34-7
+[proc,t](int $i)
+$x = null* + #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-8
+[proc,t](int $i)
+$x = null* * #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:14: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-34-9
+[proc,t](int $i)
+$x = null* return #
+=== reject
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ';' []
+2:19: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-35-0
+[proc,t](int $i)
+if (null } #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null }' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-35-1
+[proc,t](int $i)
+if (null ) #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-35-2
+[proc,t](int $i)
+if (null = #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-35-3
+[proc,t](int $i)
+if (null ( #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-35-4
+[proc,t](int $i)
+if (null : #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null :' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-35-5
+[proc,t](int $i)
+if (null 1 #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ')' at '1' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-35-6
+[proc,t](int $i)
+if (null x #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ')' at 'x' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-35-7
+[proc,t](int $i)
+if (null + #
+=== reject
+2:10: SYNTAX_ERROR: no viable alternative at input 'null +' []
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-35-8
+[proc,t](int $i)
+if (null * #
+=== reject
+2:12: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-35-9
+[proc,t](int $i)
+if (null return #
+=== reject
+2:17: SYNTAX_ERROR: token recognition error at: '#' []
+2:10: SYNTAX_ERROR: missing ')' at 'return' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []
+### r-open-36-0
+[proc,t](int $i)
+if (a = $ } #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ }' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-36-1
+[proc,t](int $i)
+if (a = $ ) #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ )' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';', '{', '.%', '%', '$', '^', '~', '@', 'if', 'while', 'default', 'return', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-36-2
+[proc,t](int $i)
+if (a = $ = #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ =' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-36-3
+[proc,t](int $i)
+if (a = $ ( #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ (' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-36-4
+[proc,t](int $i)
+if (a = $ : #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ :' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-36-5
+[proc,t](int $i)
+if (a = $ 1 #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-36-6
+[proc,t](int $i)
+if (a = $ x #
+=== reject
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-36-7
+[proc,t](int $i)
+if (a = $ + #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ +' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-36-8
+[proc,t](int $i)
+if (a = $ * #
+=== reject
+2:11: SYNTAX_ERROR: no viable alternative at input '$ *' []
+2:13: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-36-9
+[proc,t](int $i)
+if (a = $ return #
+=== reject
+2:18: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting ')' []
+### r-open-37-0
+[proc,t](int $i)
+return (true } #
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input 'true }' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-37-1
+[proc,t](int $i)
+return (true ) #
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-37-2
+[proc,t](int $i)
+return (true = #
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input 'true =' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-37-3
+[proc,t](int $i)
+return (true ( #
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ')', '.%', '%', '$', '^', '~', '@', 'default', 'calc', TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE, INTEGER_LITERAL, HEX_LITERAL, BIN_LITERAL, COORD_LITERAL, MAPZONE_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, 'null', QUOTE_OPEN, IDENTIFIER} []
+### r-open-37-4
+[proc,t](int $i)
+return (true : #
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input 'true :' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-37-5
+[proc,t](int $i)
+return (true 1 #
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+2:14: SYNTAX_ERROR: mismatched input '1' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-37-6
+[proc,t](int $i)
+return (true x #
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+2:14: SYNTAX_ERROR: mismatched input 'x' expecting ')' []
+3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-open-37-7
+[proc,t](int $i)
+return (true + #
+=== reject
+2:14: SYNTAX_ERROR: no viable alternative at input 'true +' []
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+### r-open-37-8
+[proc,t](int $i)
+return (true * #
+=== reject
+2:16: SYNTAX_ERROR: token recognition error at: '#' []
+2:14: SYNTAX_ERROR: mismatched input '*' expecting ')' []
+### r-open-37-9
+[proc,t](int $i)
+return (true return #
+=== reject
+2:21: SYNTAX_ERROR: token recognition error at: '#' []
+2:14: SYNTAX_ERROR: mismatched input 'return' expecting ')' []
+3:1: SYNTAX_ERROR: mismatched input '<EOF>' expecting {'(', ';'} []

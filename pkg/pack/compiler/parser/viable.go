@@ -120,6 +120,8 @@ type grammar struct {
 	group []bool
 	// switchStatement is the production of the switch statement.
 	switchStatement int
+	// the rules recognize notes the places of (parseMarks)
+	statement, expression, localArrayVariable int
 	// starts[p] is the set of token types a match of production p can
 	// begin with, one bit per type.
 	starts []uint64
@@ -184,6 +186,7 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 			g.group[i] = true
 		}
 	}
+	g.statement, g.expression, g.localArrayVariable = rules["statement"], rules["expression"], rules["localArrayVariable"]
 	g.switchStatement = g.byRule[rules["switchStatement"]-ruleBase][0]
 	// the tokens each production can begin with
 	first := make([]uint64, len(lines))
@@ -242,7 +245,8 @@ type earleySet struct {
 // group the grammar cannot get through therefore fails where the grammar
 // stops, not at a `*` on the way: `if ((a*b) = 1)` reports the `b`, where
 // `if (a*b = 1)` and `if ((1 = a*b))` report the `*` (RUN: fixture vectors
-// h10-08114, r-star-grp-*).
+// h10-08114, r-star-grp-*). The same goes for a statement that can still be an
+// assignment and an expression: `$x(a* 1)` reports the `1` (r-open-*).
 func firstNonViable(types []lexer.TokenType) int {
 	return firstStop(types).at
 }
@@ -267,8 +271,8 @@ type syntaxStop struct {
 
 func firstStop(types []lexer.TokenType) syntaxStop {
 	tagged, reaches := tagStarCalls(types)
-	groups, scriptEnds := make([]groupKind, len(tagged)), make([]bool, len(tagged))
-	_, dead := recognize("scriptFile", tagged, groups, scriptEnds)
+	marks := newParseMarks(len(tagged))
+	_, dead := recognize("scriptFile", tagged, marks)
 	stop := syntaxStop{at: dead}
 	if dead < 0 {
 		return stop
@@ -282,12 +286,13 @@ func firstStop(types []lexer.TokenType) syntaxStop {
 				either[i] = starEither
 			}
 		}
-		eitherGroups, eitherEnds := make([]groupKind, len(either)), make([]bool, len(either))
-		if _, grammarDead := recognize("scriptFile", either, eitherGroups, eitherEnds); grammarDead > dead && inOpenGroup(either, eitherGroups, grammarDead) {
-			stop.at, reading, groups, scriptEnds = grammarDead, either, eitherGroups, eitherEnds
+		eitherMarks := newParseMarks(len(either))
+		if _, grammarDead := recognize("scriptFile", either, eitherMarks); grammarDead > dead &&
+			(inOpenGroup(either, eitherMarks.groups, grammarDead) || inOpenDecision(either, eitherMarks, grammarDead)) {
+			stop.at, reading, marks = grammarDead, either, eitherMarks
 		}
 	}
-	stop.eager = inOpenGroup(reading, groups, stop.at) || scriptEnds[stop.at] ||
+	stop.eager = inOpenGroup(reading, marks.groups, stop.at) || inOpenDecision(reading, marks, stop.at) || marks.scriptEnds[stop.at] ||
 		stop.at > 0 && (reading[stop.at-1] == lexer.SEMICOLON || reading[stop.at-1] == lexer.RBRACE)
 	for i, reach := range reaches {
 		if i <= stop.at {
@@ -351,6 +356,81 @@ func inOpenGroup(types []lexer.TokenType, groups []groupKind, at int) bool {
 	return false
 }
 
+// inOpenDecision reports whether the token at index at is where a statement,
+// an expression or a switch's case stops while ANTLR still has two readings
+// of it in hand — where it reports "no viable alternative":
+//
+//   - a statement, while two of its alternatives go on to the same token: a
+//     `def_<type>` may begin a declaration, an array's declaration and an
+//     expression (it is an identifier too), a `switch_<type>` a switch and an
+//     expression, a variable an assignment and an expression;
+//   - `case default`, which may be the default case and an expression;
+//   - `$` in an expression or a list of variables: a local or an array;
+//   - a `null`, `true`, hex or coord literal alone as an expression — a
+//     literal and an identifier — before a token that can follow an expression
+//     somewhere in the grammar but not here. Without the context the two
+//     readings go on in the same places; ANTLR predicts again with the
+//     context, and nothing is left. (A token that can follow no expression
+//     ends the first prediction, which then settles for the reading that had
+//     come to its end: the report is made later, after a look at the next
+//     token.)
+//
+// RUN against the bundled runescript 0.9.7: fixture vectors r-open-*, every
+// prefix of those and of the other statements and expressions before 33
+// tokens.
+func inOpenDecision(types []lexer.TokenType, marks *parseMarks, at int) bool {
+	if at == 0 {
+		return false
+	}
+	last := types[at-1]
+	switch {
+	case last == lexer.DEFAULT && at >= 2 && types[at-2] == lexer.CASE,
+		last == lexer.DOLLAR && marks.variables[at-1],
+		isLiteralToken(last) && marks.expressions[at-1] && followsExpression(types[at]):
+		return true
+	}
+	for start := at - 1; start >= 0; start-- {
+		if !marks.statements[start] {
+			continue
+		}
+		var readings []string
+		switch types[start] {
+		case lexer.DEF_TYPE:
+			readings = []string{"expressionStatement", "declarationStatement", "arrayDeclarationStatement"}
+		case lexer.SWITCH_TYPE:
+			readings = []string{"expressionStatement", "switchStatement"}
+		case lexer.DOLLAR, lexer.MOD, lexer.DOTMOD:
+			readings = []string{"expressionStatement", "assignmentStatement"}
+		}
+		open := 0
+		for i, rule := range readings {
+			if open+len(readings)-i < 2 {
+				break // two can no longer be open
+			}
+			if _, stopped := recognize(rule, types[start:at+1], nil); stopped == at-start {
+				open++
+			}
+		}
+		if open >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
+// followsExpression reports whether t can come after an expression anywhere
+// in the grammar, its entry rules for a constant (singleExpression) and for
+// a script reference in a string (clientScript) included.
+func followsExpression(t lexer.TokenType) bool {
+	switch t {
+	case lexer.RPAREN, lexer.COMMA, lexer.SEMICOLON, lexer.COLON, lexer.RBRACE, lexer.STRING_EXPR_END, lexer.EOF,
+		lexer.LT, lexer.GT, lexer.LTE, lexer.GTE, lexer.EQ, lexer.EXCL, lexer.AND, lexer.OR,
+		lexer.MUL, starEither, lexer.DIV, lexer.MOD, lexer.PLUS, lexer.MINUS:
+		return true
+	}
+	return false
+}
+
 // starAfterName reports whether the MUL at types[i] follows a name that can
 // be a command's: an identifier token that is not a variable's, a constant's
 // or a script's name.
@@ -367,14 +447,29 @@ func starAfterName(types []lexer.TokenType, i int) bool {
 	return true
 }
 
+// parseMarks is what recognize notes of a sequence of tokens, an entry per
+// token.
+type parseMarks struct {
+	// groups: a parenthesized condition or arithmetic, the parentheses of a
+	// switch statement or a list of a script's header may begin here.
+	groups []groupKind
+	// scriptEnds: a script — or a switch's case — may be over before this.
+	scriptEnds []bool
+	// statements, expressions, variables: a statement, an expression, a local
+	// variable that may be an array's element may begin here.
+	statements, expressions, variables []bool
+}
+
+func newParseMarks(n int) *parseMarks {
+	return &parseMarks{groups: make([]groupKind, n), scriptEnds: make([]bool, n), statements: make([]bool, n), expressions: make([]bool, n), variables: make([]bool, n)}
+}
+
 // recognize reads types as the start of a match of rule. It returns the
 // number of tokens of the first complete match (-1: none) and the index of
 // the first token no match can have after the ones before it (-1: none up
-// to the end of the complete match, or of types). groups, when given, is set
-// at every index where a parenthesized condition or arithmetic, or the
-// parentheses of a switch statement, may begin; scriptEnds at every index
-// before which a script — or a switch's case — may be over.
-func recognize(rule string, types []lexer.TokenType, groups []groupKind, scriptEnds ...[]bool) (matched, dead int) {
+// to the end of the complete match, or of types). marks, when given, is
+// filled in.
+func recognize(rule string, types []lexer.TokenType, marks *parseMarks) (matched, dead int) {
 	g := parserGrammar()
 	start := g.rules[rule]
 	sets := make([]*earleySet, 0, len(types)+1)
@@ -424,34 +519,44 @@ func recognize(rule string, types []lexer.TokenType, groups []groupKind, scriptE
 				if it.origin == 0 && p.lhs == start {
 					return i, -1
 				}
-				if len(scriptEnds) > 0 && (p.lhs == g.rules["script"] || p.lhs == g.rules["switchCase"]) {
-					scriptEnds[0][i] = true
+				if marks != nil && (p.lhs == g.rules["script"] || p.lhs == g.rules["switchCase"]) {
+					marks.scriptEnds[i] = true
 				}
 				for _, w := range sets[it.origin].waiting[p.lhs] {
 					w.dot++
 					add(current, w)
 				}
 			case p.rhs[it.dot] >= ruleBase:
+				if marks != nil {
+					switch p.rhs[it.dot] {
+					case g.statement:
+						marks.statements[i] = true
+					case g.expression:
+						marks.expressions[i] = true
+					case g.localArrayVariable:
+						marks.variables[i] = true
+					}
+				}
 				for _, q := range g.byRule[p.rhs[it.dot]-ruleBase] {
 					// only the productions that can begin with this token:
 					// the others match nothing here, or the empty sequence,
 					// which the item waiting for the rule already allows for
 					if g.starts[q]&(1<<tok) != 0 {
 						add(current, earleyItem{production: int32(q), origin: int32(i)})
-						if groups != nil && g.group[q] {
-							groups[i] = groupOperand
+						if marks != nil && g.group[q] {
+							marks.groups[i] = groupOperand
 						}
-						if groups != nil && g.switchStatement == q && i+1 < len(groups) {
-							groups[i+1] = groupSwitch
+						if marks != nil && g.switchStatement == q && i+1 < len(types) {
+							marks.groups[i+1] = groupSwitch
 						}
-						if groups != nil && p.lhs == g.rules["script"] && p.rhs[it.dot] == g.rules["header"] && tok == lexer.LPAREN {
-							groups[i] = groupParameters
+						if marks != nil && p.lhs == g.rules["script"] && p.rhs[it.dot] == g.rules["header"] && tok == lexer.LPAREN {
+							marks.groups[i] = groupParameters
 						}
 					}
 				}
 			case p.rhs[it.dot] == int(tok):
-				if groups != nil && it.dot == 3 && p.lhs == g.rules["header"] {
-					groups[i] = groupTypes // the `(` of a header's second list
+				if marks != nil && it.dot == 3 && p.lhs == g.rules["header"] {
+					marks.groups[i] = groupTypes // the `(` of a header's second list
 				}
 				it.dot++
 				add(next, it)
@@ -501,7 +606,7 @@ func recognize(rule string, types []lexer.TokenType, groups []groupKind, scriptE
 func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches map[int]int) {
 	out := types
 	reaches = map[int]int{}
-	for i := len(types) - 3; i >= 1; i-- {
+	for i := len(types) - 2; i >= 1; i-- {
 		// Any `*` after a name is such a decision, whatever follows it:
 		// without a `(` behind it the call reading stops at once, and still
 		// wins over two plain readings of a literal name that the context
