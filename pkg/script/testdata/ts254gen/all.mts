@@ -7,6 +7,7 @@ import { playerOps } from './player.mts';
 import { npcOps, locOps } from './npcloc.mts';
 import { objInvOps } from './objinv.mts';
 import { miscErrors } from './misc.mts';
+import { runnerErrors } from './runner.mts';
 
 const dir = process.argv[2];
 const only = process.argv[3];
@@ -26,7 +27,8 @@ const suites: Record<string, (d: string) => void> = {
     npc: npcOps,
     loc: locOps,
     objinv: objInvOps,
-    misc: miscErrors
+    misc: miscErrors,
+    runner: runnerErrors
 };
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);
