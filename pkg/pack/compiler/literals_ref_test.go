@@ -49,11 +49,15 @@ import (
 //	        name that is no type, an enum without an input type, escapes and
 //	        columns in strings and chars, a `(` after a script's header, an
 //	        integer too long for a double
-//	r-      the probes of tools/compilerdiff/probes.go
+//	r-      the probes of tools/compilerdiff/probes.go and macroprobes.go
 //	g<seed>-, w<seed>-, m<seed>-, c<seed>-, d<seed>-, h<seed>-
 //	        sources of compilerdiff's random batches (grammar, wrong type,
 //	        token mutation, reference content, mutated content, character
 //	        mutation) on which goscape once differed from the reference
+//	x<seed>-  sources of its macro batches: one in forty of x2, and x2-05076
+//
+// The r-md- and x<seed>- sources have macro files beside them (a `+++ <path>`
+// line begins one, vectors.Files).
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
 // the errors of a rejected source and the warnings of an accepted one; for a
@@ -71,7 +75,7 @@ import (
 const literalsFixture = "testdata/literals274"
 
 // literalsCount is the number of vectors in the fixture.
-const literalsCount = 9265
+const literalsCount = 9782
 
 // literalsOnly names the environment variable that restricts both tests to
 // the vectors whose label matches a regular expression, for looking at one.

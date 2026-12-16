@@ -138,6 +138,62 @@ function compile(): { verdict: string; out: string[] } {
     }
 }
 
+type File = { name: string; text: string };
+
+// byName is the order goscape walks a tree in: a directory's entries by name.
+function byName(a: string, b: string): number {
+    const [x, y] = [a.split('/'), b.split('/')];
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+        if (x[i] !== y[i]) {
+            return Buffer.compare(Buffer.from(x[i]), Buffer.from(y[i]));
+        }
+    }
+    return x.length - y.length;
+}
+
+// listed is the order the compiler finds the given files in (its walkTopDown).
+function listed(names: string[]): string[] {
+    const walk = (dir: string): string[] => fs.readdirSync(`../content/scripts/${dir}`, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${dir}${e.name}/`) : [`${dir}${e.name}`]));
+    return walk('').filter(name => names.includes(name));
+}
+
+// placeFiles writes a request's other files below ../content/scripts and
+// returns their names. The compiler reads the macro files in the order the
+// runtime lists them: by name under node, as the file system has them under
+// bun. They are written in an order that makes the two the same — file
+// systems list the oldest entry first (btrfs) or the newest (tmpfs) — so that
+// a request has one answer, and it is the one for goscape's order.
+function placeFiles(files: File[]): string[] {
+    const sorted = files.toSorted((a, b) => byName(a.name, b.name));
+    const names = sorted.map(f => f.name);
+    for (const order of [sorted, sorted.toReversed()]) {
+        for (const f of order) {
+            const file = `../content/scripts/${f.name}`;
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, Buffer.from(f.text, 'base64'));
+        }
+        if (listed(names).join('\n') === names.join('\n')) {
+            return names;
+        }
+        removeFiles(names);
+    }
+    throw new Error(`the work directory's file system does not list ${names.join(', ')} by name, in whichever order they are made`);
+}
+
+// removeFiles removes the files and the directories made for them.
+function removeFiles(names: string[]) {
+    for (const name of names) {
+        fs.rmSync(`../content/scripts/${name}`, { force: true });
+        for (let dir = path.dirname(name); dir !== '.'; dir = path.dirname(dir)) {
+            try {
+                fs.rmdirSync(`../content/scripts/${dir}`);
+            } catch {
+                // another file of the request is still in it
+            }
+        }
+    }
+}
+
 // answer writes a line to stdout, all of it: one write to a pipe takes what
 // the pipe has room for, and a script of a few thousand instructions is more.
 function answer(line: string) {
@@ -159,12 +215,7 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n')) {
     }
     const req = JSON.parse(line);
     fs.writeFileSync('../content/scripts/t.rs2', Buffer.from(req.src, 'base64'));
-    const files: string[] = (req.files ?? []).map((f: any) => {
-        const file = `../content/scripts/${f.name}`;
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, Buffer.from(f.text, 'base64'));
-        return f.name;
-    });
+    const files = placeFiles(req.files ?? []);
     fs.writeFileSync('../content/pack/script.pack', (req.pack ?? []).map((name: string, i: number) => `${i}=${name}\n`).join(''));
     let res: { verdict: string; out: string[] };
     try {
@@ -172,17 +223,7 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n')) {
     } catch (e: any) {
         res = { verdict: 'throw', out: ['DUMP: ' + String(e?.message ?? e).split('\n')[0]] };
     }
-    for (const name of files) {
-        // the file, and the directories made for it
-        fs.rmSync(`../content/scripts/${name}`, { force: true });
-        for (let dir = path.dirname(name); dir !== '.'; dir = path.dirname(dir)) {
-            try {
-                fs.rmdirSync(`../content/scripts/${dir}`);
-            } catch {
-                // another file of the request is still in it
-            }
-        }
-    }
+    removeFiles(files);
     answer(JSON.stringify({ label: req.label, ...res }) + '\n');
 }
 realExit(0);

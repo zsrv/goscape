@@ -212,8 +212,8 @@ func panicOf(f func()) (text string) {
 }
 
 // TestExpandMacros_Bounds: where the reference gives up, goscape gives up
-// with the same words — RUN on the bundled runescript 0.9.7 under node:
-// macros nested 2314 deep compile and 2315 deep end in "Maximum call stack
+// with the same words — RUN on the bundled runescript 0.9.7, a fresh node
+// process for each: macros nested 2314 deep compile and 2315 deep end in "Maximum call stack
 // size exceeded"; 26 macros that each use the next twice, the last a
 // 16-character comment, end in "Invalid string length" (2^25 * 17 UTF-16
 // units, more than V8's longest string), with one macro less in "Invalid

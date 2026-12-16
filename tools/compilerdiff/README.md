@@ -2,7 +2,8 @@
 
 Engine-TS compiles its content with the `@lostcityrs/runescript` release it
 bundles; goscape ports that compiler to Go (`pkg/pack/compiler`). This tool
-runs both over the same one-file sources and compares, for each source,
+runs both over the same sources — one script file each, or a script file and
+the `.macro` files beside it — and compares, for each source,
 
 - the **verdict**: accepted, rejected with diagnostics, or ended by a thrown
   `Error`;
@@ -16,7 +17,8 @@ runs both over the same one-file sources and compares, for each source,
 One thing is left out on purpose. A syntax error's wording and the syntax
 errors that follow a file's first one are the parser generator's (ANTLR's
 token names and error recovery; goscape's parser is written by hand): of the
-syntax errors, only the position of the first is compared.
+syntax errors, only the position of the first is compared (and the `NOTE` that
+says which macro it was expanded from).
 
 The committed fixture `pkg/pack/compiler/testdata/literals<pin>` is this
 tool's output — sources, the reference's results, and a cut of the reference
@@ -49,6 +51,7 @@ cd=$COMPILERDIFF_WORK/compilerdiff
 $cd run -kind mix -seed 7 -n 10000     # a fresh batch: generate, run both, print the differences by class
 $cd run -kind probes                    # the hand-written probes
 $cd run -kind valid -seed 3 -n 500 -examples 3
+$cd run -kind macro -seed 5 -n 10000    # sources with macros only
 $cd run -in some-sources.txt -name mine # your own sources (### label / source records)
 
 $cd fixture                             # is the committed fixture what the tool makes? (new sources only)
@@ -92,9 +95,31 @@ tables.
 | `content` | `c` | a script of the reference content together with every script it refers to |
 | `contentmut` | `d` | the same with one token mutation |
 | `chars` | `h` | a grammar or content source with one character replaced, dropped or put in |
-| `mix` | | all of the above (`gen.go`: `mix`) |
-| `probes` | `r-` | the hand-written sources of `probes.go` |
+| `macro` | `x` | a grammar or content source with parts of it moved into macros, beside it the `.macro` files (`macrogen.go`) |
+| `mix` | | all of the above (`gen.go`: `mix`; macro sources are 12%) |
+| `probes` | `r-` | the hand-written sources of `probes.go` and `macroprobes.go` |
 | `fixture` | | the committed fixture's sources |
+
+**Macro sources.** A source goes on after a line `+++ <path>` with another file
+of its tree, at that path below the scripts directory (`vectors.Files`):
+
+```
+### a-label
+[proc,t]
+#say("a");
++++ m.macro
+#define say, x
+mes(x);
+#enddef
+```
+
+`macrogen.go` moves one to four parts of a source — whole lines, runs of
+tokens, so statements, expressions, headers, halves of either — into macros,
+turns some of the names in them into parameters, puts one macro through
+another, and then mostly does one thing the macro pass has an answer to: a
+wrong number of arguments, an unknown name, a macro that uses itself, a
+definition written twice or not closed, a use in a string or a comment, other
+line ends, a token or a character changed on either side.
 
 About one source in thirty has its line ends turned into `\r\n` and about as
 many (never a `valid` or `content` one) get a lone `\r`.
@@ -113,7 +138,13 @@ carriage returns, `r-ptr-` pointer diagnostics, `r-subj-` trigger subjects,
 char literals and comments, `r-empty-` empty blocks, `r-db-`, `r-dump-`,
 `r-param-` the commands typed from their arguments, `r-val-` `nothing` and
 `unit` where a value is expected, `r-line-` line tables, `r-zone-` zone
-subjects).
+subjects, `r-open-` a syntax error where the parser has two readings in hand).
+`macroprobes.go` holds those with macro definitions: `r-md-use-` and
+`r-md-notuse-` what a use is, `r-md-head-` macros in headers, `r-md-arity-`,
+`r-md-name-`, `r-md-def-` the definition syntax, `r-md-param-`, `r-md-body-`
+bodies and recursion, `r-md-files-` several macro files, `r-md-diag-` where
+diagnostics are, `r-md-line-` line tables, `r-md-deep-` a macro nested as deep as a fresh
+reference process takes.
 
 ## How the two compilers are run
 
@@ -121,8 +152,9 @@ subjects).
 `tools/pack/Compiler.ts` (`runServerCompiler`), unmodified, on a content tree
 made of links to the reference content's `pack/*.pack` name tables, its
 `engine.rs2`, every `.constant` file of the content, the fixture's
-`literals.constant`, the source as `t.rs2`, and a `script.pack` numbering the
-source's scripts as the pack step would. `-batch n` sets how many sources one
+`literals.constant`, the source as `t.rs2` (its other files, for that source
+only, where it names them), and a `script.pack` numbering the source's scripts
+as the pack step would — from the text as written, before any macro. `-batch n` sets how many sources one
 reference process compiles (default 100; the pack step's file cache is cleared
 between two). `-batch 1` gives every source a process of its own, which is how
 the fixture was first made; `fixture -all` shows the two give the same
@@ -149,13 +181,13 @@ labels and (`-examples n`) the sources and both results. No difference prints
 
 - the wording of a syntax error, and the syntax errors after a file's first
   (see above);
-- macros: a source is one `.rs2` file, so no source can define one — the
-  reference reads definitions from `.macro` files; goscape refuses a tree
-  that has one (`runescript.macroFileUnsupported`);
-- trees of more than one source file (diagnostics across files, the order of
+- what macros can make the reference do without end: the generator writes no
+  macros that grow (`pkg/pack/compiler/runescript/macro.go` says where each
+  compiler gives up);
+- trees of more than one script (diagnostics across files, the order of
   files);
 - sources that do not end in a line end, or that hold a line starting with
-  `### ` or `=== ` (the record format's limits);
+  `### `, `=== ` or `+++ ` (the record format's limits);
 - the compiler's feature switches (`features`): the pack step sets none;
 - the `js5` writer.
 

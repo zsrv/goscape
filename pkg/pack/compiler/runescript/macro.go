@@ -3,7 +3,6 @@ package runescript
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -53,6 +52,47 @@ type macro struct {
 	file string
 	line int
 	args []string
+	// index numbers the macros of a compile, for macroSet.
+	index int
+}
+
+// A macroSet is a set of a compile's macros, a bit for each.
+type macroSet []uint64
+
+// add returns the set with m in it.
+func (s macroSet) add(m *macro) macroSet {
+	if grow := m.index/64 + 1 - len(s); grow > 0 {
+		s = append(s, make(macroSet, grow)...)
+	}
+	s[m.index/64] |= 1 << (m.index % 64)
+	return s
+}
+
+// union returns the set with the macros of t in it.
+func (s macroSet) union(t macroSet) macroSet {
+	if grow := len(t) - len(s); grow > 0 {
+		s = append(s, make(macroSet, grow)...)
+	}
+	for i, bits := range t {
+		s[i] |= bits
+	}
+	return s
+}
+
+func (s macroSet) remove(m *macro) { s[m.index/64] &^= 1 << (m.index % 64) }
+
+func (s macroSet) has(m *macro) bool {
+	return m.index/64 < len(s) && s[m.index/64]&(1<<(m.index%64)) != 0
+}
+
+// meets reports whether the two sets have a macro in common.
+func (s macroSet) meets(t macroSet) bool {
+	for i := range min(len(s), len(t)) {
+		if s[i]&t[i] != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // macroTable is the macros of a compile, by name.
@@ -196,7 +236,7 @@ func parseMacroFile(path string, table *macroTable, d *diagnostics.Diagnostics) 
 						args = append(args, arg)
 					}
 				}
-				table.macros[name] = &macro{name: name, body: strings.Join(body, "\n"), file: path, line: defineLine, args: args}
+				table.macros[name] = &macro{name: name, body: strings.Join(body, "\n"), file: path, line: defineLine, args: args, index: len(table.macros)}
 			}
 			inDefine, body = false, nil
 			continue
@@ -240,9 +280,12 @@ type macroSpan struct {
 //     compile, to one more throw; and so does V8's Array.prototype.push on
 //     its own). This holds for a file without macros as well;
 //   - macros nested deeper than V8's stack: RangeError "Maximum call stack
-//     size exceeded" (RUN: a chain of macros each using the next compiles at
-//     2314 deep and throws at 2315, under Engine-TS's pack step on node with
-//     the default stack size; the figure moves with the frames below).
+//     size exceeded". This place is not fixed: the stack holds more levels
+//     once V8 has compiled the function. goscape's is the one of a fresh
+//     process (RUN: a chain of macros each using the next compiles at 2314
+//     deep and throws at 2315, under Engine-TS's pack step on node with the
+//     default stack size; in a process that had compiled 90 sources with
+//     macros before, 3001 deep compiles and 4001 deep throws).
 //
 // Where V8 has no fixed place, goscape's bounds are its own:
 //
@@ -284,7 +327,7 @@ const (
 	macroMaxBody = 1 << 24
 	// macroMaxTokens is how many tokens a file that uses macros may be.
 	macroMaxTokens = 1 << 21
-	// macroMemoText is how much expanded text is kept for repeats, in bytes.
+	// macroMemoText is how much is kept for repeats, in bytes.
 	macroMemoText = 64 << 20
 )
 
@@ -296,17 +339,17 @@ type macroExpander struct {
 
 	// stack is the macros being expanded, outermost first.
 	stack   []string
-	onStack map[string]bool
+	onStack macroSet
 	// work is the expansions made for the file so far, repeats not counted.
 	work int
 	// memo holds what a macro with given arguments expanded to, when that
-	// took no diagnostic; memoText is the text kept in it.
+	// took no diagnostic; memoText is the size of what is kept in it.
 	memo     map[string]*macroExpansion
 	memoText int
 }
 
 func newMacroExpander(table *macroTable) *macroExpander {
-	return &macroExpander{table: table, onStack: map[string]bool{}, memo: map[string]*macroExpansion{}}
+	return &macroExpander{table: table, memo: map[string]*macroExpansion{}}
 }
 
 // A macroExpansion is what a text — a file, or a macro's body with its
@@ -324,7 +367,7 @@ type macroExpansion struct {
 	spans []macroSpan
 	// uses is the macros expanded in a body, at any depth, and depth how
 	// deep they nest.
-	uses  map[string]struct{}
+	uses  macroSet
 	depth int
 }
 
@@ -353,16 +396,6 @@ func (x *macroExpander) expandFile(source, file string, d *diagnostics.Diagnosti
 	return e.text, e.spans
 }
 
-// expanding reports whether one of the macros named is being expanded.
-func (x *macroExpander) expanding(names map[string]struct{}) bool {
-	for name := range names {
-		if x.onStack[name] {
-			return true
-		}
-	}
-	return false
-}
-
 // expandUse expands one use of m: its body with the arguments in place, the
 // macros used in that expanded in turn.
 func (x *macroExpander) expandUse(m *macro, values []string, file string) *macroExpansion {
@@ -371,7 +404,7 @@ func (x *macroExpander) expandUse(m *macro, values []string, file string) *macro
 	for _, v := range values {
 		fmt.Fprintf(&key, "\x00%d\x00%s", len(v), v)
 	}
-	if e, ok := x.memo[key.String()]; ok && !x.expanding(e.uses) {
+	if e, ok := x.memo[key.String()]; ok && !x.onStack.meets(e.uses) {
 		if len(x.stack)+1+e.depth > macroMaxDepth {
 			panic(errMacroStack)
 		}
@@ -392,13 +425,13 @@ func (x *macroExpander) expandUse(m *macro, values []string, file string) *macro
 	}
 	diagnosed := len(x.d.List())
 	x.stack = append(x.stack, m.name)
-	x.onStack[m.name] = true
+	x.onStack = x.onStack.add(m)
 	e := x.expand(applied, m.file, true)
 	x.stack = x.stack[:len(x.stack)-1]
-	delete(x.onStack, m.name)
-	if len(x.d.List()) == diagnosed && x.memoText+len(e.text) <= macroMemoText {
+	x.onStack.remove(m)
+	if size := len(e.text) + 8*len(e.uses); len(x.d.List()) == diagnosed && x.memoText+size <= macroMemoText {
 		x.memo[key.String()] = e
-		x.memoText += len(e.text)
+		x.memoText += size
 	}
 	return e
 }
@@ -614,7 +647,7 @@ func (x *macroExpander) expand(source, file string, nested bool) *macroExpansion
 				i = takeTo(i, nameEnd)
 				break
 			}
-			if x.onStack[name] {
+			if x.onStack.has(m) {
 				report("Macro expansion is cyclic: %s", strings.Join(append(slices.Clone(x.stack), name), " -> "))
 				i = takeTo(i, nameEnd)
 				break
@@ -651,11 +684,7 @@ func (x *macroExpander) expand(source, file string, nested bool) *macroExpansion
 			use := x.expandUse(m, values, file)
 			if nested {
 				// what a repeat of this body depends on
-				if e.uses == nil {
-					e.uses = map[string]struct{}{}
-				}
-				e.uses[name] = struct{}{}
-				maps.Copy(e.uses, use.uses)
+				e.uses = e.uses.union(use.uses).add(m)
 				e.depth = max(e.depth, 1+use.depth)
 			}
 			span := macroSpan{startLine: outLine, startColumn: outColumn, callSiteLine: useLine, callSiteColumn: useColumn, argValues: values, macro: m}

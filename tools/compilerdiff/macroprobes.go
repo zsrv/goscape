@@ -343,16 +343,16 @@ func macroProbes(add func(label, src string)) {
 		"[proc,t]\n#bad\r#bad\n",
 	)
 
-	// how deep macros nest: 2314 deep compiles, 2315 deep is more than the
-	// stack takes
-	for i, n := range []int{2313, 2314} {
-		var chain strings.Builder
-		for k := range n {
-			fmt.Fprintf(&chain, "#define m%d,\n#m%d\n#enddef\n", k, k+1)
-		}
-		fmt.Fprintf(&chain, "#define m%d,\nmes(\"a\");\n#enddef\n", n)
-		add(fmt.Sprintf("md-deep-%02d", i), with("[proc,t]\n#m0\n", "m.macro", chain.String()))
+	// how deep macros nest: a chain of 2314, each using the next, is the
+	// longest a fresh reference process compiles (one that has compiled
+	// other sources takes more, so a longer one has no one answer)
+	var chain strings.Builder
+	const deep = 2314
+	for k := range deep - 1 {
+		fmt.Fprintf(&chain, "#define m%d,\n#m%d\n#enddef\n", k, k+1)
 	}
+	fmt.Fprintf(&chain, "#define m%d,\nmes(\"a\");\n#enddef\n", deep-1)
+	add("md-deep-00", with("[proc,t]\n#m0\n", "m.macro", chain.String()))
 
 	// the line table of a compiled script
 	group("md-line", hello+two+lines+"#define block,\nif (1 = 1) {\n    mes(\"a\");\n} else {\n    mes(\"b\");\n}\n#enddef\n",
