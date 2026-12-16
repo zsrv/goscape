@@ -1,0 +1,190 @@
+# Which throw sites of Engine-TS 9aadcec4 the handler vectors reach, written by
+# testdata/ts244gen (harness.mts writeSites) from the same run that wrote the
+# vector files. Tab-separated:
+#   throw      File.ts:line  calls  the throw statement
+#   engine     File.ts:line  calls  an error the JavaScript engine raised there
+#   validator  name          calls  a validator of ScriptValidators.ts, by the name in its message
+# "calls" is the number of recorded calls that threw there; 0 means no vector
+# reaches the site (pkg/script/throw_sites_test.go lists why, site by site).
+throw	Inventory.ts:54	0	throw new Error('Invalid inventory type');
+throw	EntityList.ts:34	4	throw new Error('[EntityList] no space for new entities');
+throw	EntityList.ts:61	0	throw new Error('[EntityList] cannot find available entities slot.');
+throw	Player.ts:1488	0	throw new Error('invGetSlot: Invalid inventory type: ' + inv);
+throw	Player.ts:1492	19	throw new Error('invGetSlot: Invalid slot: ' + slot);
+throw	Player.ts:1501	0	throw new Error('invClear: Invalid inventory type: ' + inv);
+throw	Player.ts:1510	0	throw new Error('invAdd: Invalid inventory type: ' + inv);
+throw	Player.ts:1520	0	throw new Error('invSet: Invalid inventory type: ' + inv);
+throw	Player.ts:1524	6	throw new Error('invSet: Invalid slot: ' + slot);
+throw	Player.ts:1533	0	throw new Error('invDel: Invalid inventory type: ' + inv);
+throw	Player.ts:1538	0	throw new Error('invDel: Invalid beginSlot: ' + beginSlot);
+throw	Player.ts:1548	0	throw new Error('invDelSlot: Invalid inventory type: ' + inv);
+throw	Player.ts:1552	0	throw new Error('invDelSlot: Invalid slot: ' + slot);
+throw	Player.ts:1561	0	throw new Error('invSize: Invalid inventory type: ' + inv);
+throw	Player.ts:1570	0	throw new Error('invTotal: Invalid inventory type: ' + inv);
+throw	Player.ts:1579	0	throw new Error('invFreeSpace: Invalid inventory type: ' + inv);
+throw	Player.ts:1588	0	throw new Error('invItemSpace: Invalid inventory type: ' + inv);
+throw	Player.ts:1611	0	throw new Error('invMoveToSlot: Invalid inventory type: ' + fromInv);
+throw	Player.ts:1615	6	throw new Error('invMoveToSlot: Invalid from slot: ' + fromSlot);
+throw	Player.ts:1620	0	throw new Error('invMoveToSlot: Invalid inventory type: ' + toInv);
+throw	Player.ts:1624	6	throw new Error('invMoveToSlot: Invalid to slot: ' + toSlot);
+throw	Player.ts:1645	0	throw new Error('invMoveFromSlot: Invalid inventory type: ' + fromInv);
+throw	Player.ts:1650	0	throw new Error('invMoveFromSlot: Invalid inventory type: ' + toInv);
+throw	Player.ts:1654	5	throw new Error('invMoveFromSlot: Invalid from slot: ' + fromSlot);
+throw	Player.ts:1659	16	throw new Error(`invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: ${fromSlot}`);
+throw	Player.ts:1673	0	throw new Error('invTotalCat: Invalid inventory type: ' + inv);
+throw	Player.ts:1682	16	throw new Error('invTotalParam: Invalid inventory type: ' + inv);
+throw	Player.ts:1754	3	throw new Error(`Invalid xp parameter for addXp call: Stat was: ${stat}, Exp was: ${xp}`);
+throw	ScriptFile.ts:62	0	throw new Error('Invalid script file (minimum length)');
+throw	ScriptFile.ts:71	0	throw new Error('Invalid script file (bad trailer pos)');
+throw	ScriptIterators.ts:80	6	throw new Error('[HuntIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:100	0	throw new Error('[HuntIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:124	0	throw new Error('[HuntIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:147	0	throw new Error('[HuntIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:214	6	throw new Error('[HuntIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:274	4	throw new Error('[NpcIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:285	4	throw new Error('[NpcIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:322	4	throw new Error('[LocIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptIterators.ts:344	2	throw new Error('[ObjIterator] tried to use an old iterator. Create a new iterator instead.');
+throw	ScriptRunner.ts:139	5	throw new Error('Invalid program counter: ' + state.pc + ', max expected: ' + opcodes.length);
+throw	ScriptRunner.ts:143	5	throw new Error('Too many instructions');
+throw	ScriptRunner.ts:151	21	throw new Error(`Unknown opcode ${opcode}`);
+throw	ScriptState.ts:191	6956	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
+throw	ScriptState.ts:217	816	throw new Error('Attempt to access null active_player');
+throw	ScriptState.ts:240	35	throw new Error('Attempt to access null active_npc');
+throw	ScriptState.ts:263	20	throw new Error('Attempt to access null active_loc');
+throw	ScriptState.ts:283	48	throw new Error('Attempt to access null active_obj');
+throw	ScriptValidators.ts:39	903	throw Error('An input number was null(-1).');
+throw	ScriptValidators.ts:46	20	throw Error('An input number was negative.');
+throw	ScriptValidators.ts:53	84	throw Error('An input string was null(-1).');
+throw	ScriptValidators.ts:70	1555	throw new Error(`An input for a ${this.name} type was not valid to use. Input was ${input}.`);
+throw	ScriptValidators.ts:89	1458	throw new Error(`An input for a ${this.name} was out of range. Range should be: ${this.min} to ${this.max}. Input was ${input}.`);
+throw	ScriptValidators.ts:98	681	throw new Error(`An input for a ${this.name} was out of range. Range should be: ${this.min} to ${this.max}. Input was ${input}.`);
+throw	CoreOps.ts:30	56	throw new Error(`No ${secondary ? 'secondary' : 'primary'} active_player.`);
+throw	CoreOps.ts:46	216	throw new Error(`No ${secondary ? 'secondary' : 'primary'} active_player.`);
+throw	CoreOps.ts:51	48	throw new Error(`%${varpType.debugname} requires protected access`);
+throw	CoreOps.ts:66	20	throw new Error(`No ${secondary ? 'secondary' : 'primary'} active_npc.`);
+throw	CoreOps.ts:82	42	throw new Error(`No ${secondary ? 'secondary' : 'primary'} active_npc.`);
+throw	CoreOps.ts:196	5	throw new Error('stack overflow');
+throw	CoreOps.ts:200	9	throw new Error(`unable to find proc ${proc}`);
+throw	CoreOps.ts:207	5	throw new Error('stack overflow');
+throw	CoreOps.ts:211	9	throw new Error(`unable to find proc ${proc}`);
+throw	CoreOps.ts:219	10	throw new Error(`unable to find proc ${label}`);
+throw	CoreOps.ts:227	11	throw new Error(`unable to find proc ${label}`);
+throw	CoreOps.ts:233	3	throw new Error('unimplemented');
+throw	CoreOps.ts:237	3	throw new Error('unimplemented');
+throw	CoreOps.ts:241	2	throw new Error('unimplemented');
+throw	DbOps.ts:84	1	throw new Error('No table selected');
+throw	DbOps.ts:142	6	throw new Error('No table selected');
+throw	DebugOps.ts:9	24	throw new Error(state.popString());
+throw	EnumOps.ts:14	4	throw new Error(`Type validation error: ${enumType.debugname} key: ${key}. Expected input: ${inputType} got: ${enumType.inputtype}. Expected output: ${outputType} got: ${enumType.outputtype}`);
+throw	InvOps.ts:66	2	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:70	5	throw new Error(`dummyitem in non-dummyinv: ${objType.debugname} -> ${invType.debugname}`);
+throw	InvOps.ts:93	4	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:101	0	throw new Error('inv is null');
+throw	InvOps.ts:121	1	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:138	1	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:151	3	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:174	1	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:199	1	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:222	3	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:227	10	throw new Error('$slot is empty');
+throw	InvOps.ts:300	6	throw new Error(`$count is out of range: ${count}`);
+throw	InvOps.ts:331	3	throw new Error(`$inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:335	5	throw new Error(`$inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:361	2	throw new Error(`$inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:365	4	throw new Error(`$inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:391	10	throw new Error('player is null');
+throw	InvOps.ts:395	6	throw new Error(`$from_inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:399	6	throw new Error(`$to_inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:406	0	throw new Error('inv is null');
+throw	InvOps.ts:512	1	throw new Error(`$inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:516	2	throw new Error(`$inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:548	1	throw new Error(`$inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:552	2	throw new Error(`$inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:583	1	throw new Error(`$inv requires protected access: ${fromInvType.debugname}`);
+throw	InvOps.ts:587	2	throw new Error(`$inv requires protected access: ${toInvType.debugname}`);
+throw	InvOps.ts:612	2	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:616	6	throw new Error(`dummyitem in non-dummyinv: ${objType.debugname} -> ${invType.debugname}`);
+throw	InvOps.ts:693	8	throw new Error('player is null');
+throw	InvOps.ts:697	6	throw new Error(`inv requires protected access: ${invType.debugname}`);
+throw	InvOps.ts:702	13	throw new Error('$slot is empty');
+throw	InvOps.ts:739	1	throw new Error(`$inv requires protected access: ${invType.debugname}`);
+throw	ObjOps.ts:33	8	throw new Error(`attempted to add dummy item: ${objType.debugname}`);
+throw	ObjOps.ts:71	8	throw new Error(`attempted to add dummy item: ${objType.debugname}`);
+throw	PlayerOps.ts:100	30	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:112	30	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:124	18	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:136	30	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:149	18	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:161	30	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:172	12	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:184	12	throw new Error(`Unable to find queue script: ${scriptId}`);
+throw	PlayerOps.ts:278	48	throw new Error('is not safe to use in this trigger');
+throw	PlayerOps.ts:301	36	throw new Error('is not safe to use in this trigger');
+throw	PlayerOps.ts:320	48	throw new Error('is not safe to use in this trigger');
+throw	PlayerOps.ts:339	48	throw new Error('is not safe to use in this trigger');
+throw	PlayerOps.ts:385	4	throw new Error('unimplemented');
+throw	PlayerOps.ts:392	18	throw new Error(`Invalid oploc: ${type + 1}`);
+throw	PlayerOps.ts:409	18	throw new Error(`Invalid opnpc: ${type + 1}`);
+throw	PlayerOps.ts:815	30	throw new Error(`Unable to find timer script: ${timerId}`);
+throw	PlayerOps.ts:831	30	throw new Error(`Unable to find timer script: ${timerId}`);
+throw	PlayerOps.ts:844	24	throw new Error(`Unable to find timer script: ${timerId}`);
+throw	PlayerOps.ts:989	18	throw new Error(`Invalid opobj: ${type + 1}`);
+throw	PlayerOps.ts:1006	15	throw new Error(`Invalid opplayer: ${type + 1}`);
+throw	PlayerOps.ts:1023	36	throw new Error('is not safe to use in this trigger');
+throw	PlayerOps.ts:1158	4	throw new Error('player is null');
+throw	ServerOps.ts:71	2	throw new Error('[ServerOps] huntnext command must result instance of Player.');
+throw	ServerOps.ts:132	2	throw new Error('[ServerOps] npc_huntnext command must result instance of Npc.');
+throw	ServerOps.ts:328	16	throw new Error(`attempted to use invalid player uid: ${uid}`);
+throw	ServerOps.ts:345	10	throw new Error(`attempted to use invalid npc uid: ${npcUid}`);
+engine	DbOps.ts:137	2	
+engine	DbRowType.ts:96	2	
+engine	DbTableIndex.ts:84	20	
+engine	DbTableType.ts:116	2	
+engine	InvOps.ts:235	2	
+engine	InvOps.ts:246	2	
+engine	InvOps.ts:424	2	
+engine	InvOps.ts:710	2	
+engine	InvOps.ts:722	2	
+engine	InvOps.ts:765	1	
+engine	InvOps.ts:773	1	
+engine	Inventory.ts:161	2	
+engine	JavaRandom.ts:60	1	
+engine	Player.ts:1676	2	
+engine	Player.ts:1695	6	
+engine	ServerOps.ts:231	12	
+engine	ServerOps.ts:241	6	
+engine	ServerOps.ts:251	8	
+validator	Loc type	135	
+validator	LocAngle	36	
+validator	LocShape	36	
+validator	Duration	126	
+validator	Coord	681	
+validator	Param type	95	
+validator	Npc type	215	
+validator	NpcStat	216	
+validator	PlayerStat	288	
+validator	AIQueue	16	
+validator	Hunt type	8	
+validator	NpcMode	336	
+validator	Hit	32	
+validator	Spotanim type	29	
+validator	Enum type	8	
+validator	Obj type	243	
+validator	ObjStack	74	
+validator	Inv type	269	
+validator	Cat type	38	
+validator	Idk type	48	
+validator	HuntVis	178	
+validator	FindSquare	12	
+validator	Seq type	135	
+validator	Varp type	180	
+validator	Varn type	36	
+validator	Vars type	12	
+validator	Font type	42	
+validator	Mesanim type	4	
+validator	Struct type	15	
+validator	Dbrow type	17	
+validator	Dbtable type	24	
+validator	Gender	48	
+validator	SkinColour	60	

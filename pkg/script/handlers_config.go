@@ -196,7 +196,7 @@ func handleEnum(s *ScriptState) error {
 	if int(et.InputType) != inputType || int(et.OutputType) != outputType {
 		// EnumOps.ts:14
 		return fmt.Errorf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
-			et.DebugName, key, inputType, int(et.InputType), outputType, int(et.OutputType))
+			nameText(et.DebugName), key, inputType, int(et.InputType), outputType, int(et.OutputType))
 	}
 
 	// TS EnumOps.ts:17-22 dispatches by the VALUE's runtime type:

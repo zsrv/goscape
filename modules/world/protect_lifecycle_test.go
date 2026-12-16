@@ -72,8 +72,8 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 				state = fx.s.buildPlayerScriptState(sf, fx.p, fx.npc, script.TriggerOpNpc1, protect, nil, nil)
 				fx.s.resumeOrFinish(state, fx.p, protect)
 			}
-			if got := fx.observe(state); got != protectComparable(wantFirst) {
-				t.Errorf("after the first run:\n  got  %s\n  want %s", got, protectComparable(wantFirst))
+			if got := fx.observe(state); got != wantFirst {
+				t.Errorf("after the first run:\n  got  %s\n  want %s", got, wantFirst)
 			}
 			if wantSecond == "-" {
 				if state.Execution != script.Finished && state.Execution != script.Aborted {
@@ -88,8 +88,8 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 				fx.q.modalState = modalStateMain
 			}
 			fx.resume(state)
-			if got := fx.observe(state); got != protectComparable(wantSecond) {
-				t.Errorf("after the resume:\n  got  %s\n  want %s", got, protectComparable(wantSecond))
+			if got := fx.observe(state); got != wantSecond {
+				t.Errorf("after the resume:\n  got  %s\n  want %s", got, wantSecond)
 			}
 		})
 	}
@@ -97,11 +97,6 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 		t.Errorf("%d cases, want 39", cases)
 	}
 }
-
-// protectComparable is the reference's state line as it is: the first
-// message the player was told — `told "<first message>"` — included, since a
-// script error's text is the reference's.
-func protectComparable(state string) string { return state }
 
 type protectFixture struct {
 	s          *Server

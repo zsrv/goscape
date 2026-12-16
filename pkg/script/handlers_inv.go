@@ -579,13 +579,13 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
 	// TS InvOps.ts:68-70 — dummyitem-in-non-dummyinv gate.
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
+		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", nameText(objType.DebugName), nameText(invType.DebugName))
 	}
 
 	inv, err := resolveInvOrErr(s, typeID, op)
@@ -668,7 +668,7 @@ func handleInvDel(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -708,7 +708,7 @@ func handleInvDelSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -765,12 +765,12 @@ func handleInvSetSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
+		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", nameText(objType.DebugName), nameText(invType.DebugName))
 	}
 
 	inv := resolveInv(s, typeID)
@@ -805,7 +805,7 @@ func handleInvClear(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -862,7 +862,7 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// TS InvOps.ts:511-513 — to-protect gate ALSO uses fromInv.scope (DEVIATION-NAI-131-D1).
@@ -872,7 +872,7 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -955,7 +955,7 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared {
@@ -964,7 +964,7 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1161,7 +1161,7 @@ func handleInvDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1297,7 +1297,7 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// TS InvOps.ts:363-365 — to-protect gate ALSO uses fromInvType.Scope (DEVIATION-NAI-131-D1).
@@ -1307,7 +1307,7 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1378,7 +1378,7 @@ func handleInvChangeSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1452,7 +1452,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope (mirrors TS; goscape defensive label).
@@ -1462,7 +1462,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1543,7 +1543,7 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope.
@@ -1553,7 +1553,7 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1633,7 +1633,7 @@ func handleInvDropItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1782,12 +1782,12 @@ func handleBothMoveInv(s *ScriptState) error {
 
 	if fromInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&fromProtectedFlag == 0 {
-		return fmt.Errorf("$from_inv requires protected access: %s", fromInvType.DebugName)
+		return fmt.Errorf("$from_inv requires protected access: %s", nameText(fromInvType.DebugName))
 	}
 	// TS quirk preserved (InvOps.ts:397): to-gate gates on FROM scope.
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&toProtectedFlag == 0 {
-		return fmt.Errorf("$to_inv requires protected access: %s", toInvType.DebugName)
+		return fmt.Errorf("$to_inv requires protected access: %s", nameText(toInvType.DebugName))
 	}
 
 	if s.Inv == nil {
@@ -2046,7 +2046,7 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 	}
 	invType := s.Configs.InvType(invID)
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+		return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 	}
 
 	inv := resolveInv(s, invID)
@@ -2217,7 +2217,7 @@ func handleBothDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -2355,7 +2355,7 @@ func handleInvDropAll(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 

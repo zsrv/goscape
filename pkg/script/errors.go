@@ -105,6 +105,15 @@ func refErrf(class error, format string, a ...any) error {
 	return &refError{msg: fmt.Sprintf(format, a...), class: class}
 }
 
+// nameText is a config's debugname in a message: `${type.debugname}` is
+// "null" for one that has none (ConfigType.ts:6), which goscape holds as "".
+func nameText(debugName string) string {
+	if debugName == "" {
+		return "null"
+	}
+	return debugName
+}
+
 // errConfigType is ScriptInputConfigTypeValidator's throw
 // (ScriptValidators.ts:75): name is the validator's ('Obj', 'Npc', 'Varp', ...).
 func errConfigType(name string, input int) error {

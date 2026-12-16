@@ -102,7 +102,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 
 	objType := s.Configs.ObjType(objId)
 	if objType.DummyItem != 0 {
-		return fmt.Errorf("attempted to add dummy item: %s", objType.DebugName) // ObjOps.ts:33, 71
+		return fmt.Errorf("attempted to add dummy item: %s", nameText(objType.DebugName)) // ObjOps.ts:33, 71
 	}
 	if objType.Members && s.World.MapMembers() == 0 {
 		return nil
