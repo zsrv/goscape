@@ -302,6 +302,14 @@ type Frame struct {
 	StringLocals []string
 }
 
+// DebugFrame is one entry of the reference's debugFrames: a script and the
+// pc it was left at by a GOSUB or a JUMP (DebugStackFrame, ScriptState.ts
+// @1d25566c).
+type DebugFrame struct {
+	Script *ScriptFile
+	PC     int
+}
+
 // ScriptState is the mutable execution context for one running script.
 type ScriptState struct {
 	Script   *ScriptFile
@@ -405,6 +413,15 @@ type ScriptState struct {
 
 	Frames  []Frame
 	FrameSP int // frame stack pointer: next free slot
+
+	// DebugFrames is the reference's debugFrames / debugFp
+	// (ScriptState.ts:47-48 @1d25566c): where each GOSUB and each JUMP came
+	// from, for the backtrace of a script error. It is not the call stack —
+	// a JUMP empties Frames (the script it left is never returned to) but
+	// ADDS a debug frame, so the backtrace of an error behind a jump still
+	// lists the scripts that led there; a RETURN to a caller drops the top
+	// one. Only Backtrace reads it.
+	DebugFrames []DebugFrame
 
 	Pointers Pointer
 	Self     ActivePlayer
@@ -595,7 +612,8 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
-	// Save current frame.
+	// Save current frame (gosubFrame: the debug frame first, ScriptState.ts:334-346).
+	s.pushDebugFrame()
 	s.Frames[s.FrameSP] = Frame{
 		Script:       s.Script,
 		PC:           s.PC,
@@ -618,10 +636,42 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 	s.StringLocals = stringLocals
 }
 
+// maxDebugFrames is how many debug frames a script keeps, the newest ones.
+//
+// DEVIATION BACKTRACE-CAP: the reference keeps all of them. A label that jumps
+// to itself until "Too many instructions" has 500,001 there, and its catch
+// block sends the player 500,005 messages, 21 MB (RUN on the pin's
+// ScriptRunner). goscape bounds what it queues for a connection (1 MB,
+// modules/world/outbound.go) and would close the player's. A backtrace of up
+// to 1000 frames is the reference's, line for line; a longer one stops there.
+const maxDebugFrames = 1000
+
+// pushDebugFrame records where the script is about to be left from. Frames
+// are dropped from the old end only, and only beyond maxDebugFrames: a RETURN
+// takes back at most the FrameCapacity newest.
+func (s *ScriptState) pushDebugFrame() {
+	if len(s.DebugFrames) >= 2*maxDebugFrames {
+		n := copy(s.DebugFrames, s.DebugFrames[len(s.DebugFrames)-maxDebugFrames:])
+		clear(s.DebugFrames[n:])
+		s.DebugFrames = s.DebugFrames[:n]
+	}
+	s.DebugFrames = append(s.DebugFrames, DebugFrame{Script: s.Script, PC: s.PC})
+}
+
 // JumpCall performs a tail-call to target, discarding all saved frames.
 // Distinct from GosubCall which saves the caller frame. TS reference:
 // ScriptState.gotoFrame → setupNewScript.
+//
+//	gotoFrame(label) {
+//	    this.debugFrames[this.debugFp++] = { script: this.script, pc: this.pc };
+//	    this.fp = 0;
+//	    this.frames.length = 0;
+//	    this.setupNewScript(label);
+//	}
+//
+// (ScriptState.ts:349-357 @1d25566c): the frames go, the debug frames grow.
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
+	s.pushDebugFrame()
 	s.FrameSP = 0
 
 	intLocals := make([]int, max(int(target.IntLocalCount), len(intArgs)))
@@ -643,6 +693,10 @@ func (s *ScriptState) Return() error {
 		return nil
 	}
 
+	// popFrame: `this.debugFp--` (ScriptState.ts:324-331 @1d25566c)
+	if n := len(s.DebugFrames); n > 0 {
+		s.DebugFrames = s.DebugFrames[:n-1]
+	}
 	s.FrameSP--
 	frame := s.Frames[s.FrameSP]
 	s.Script = frame.Script

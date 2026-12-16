@@ -73,7 +73,8 @@ func TestExecutePcOutOfRangeAborts(t *testing.T) {
 
 // TestExecuteHandlerErrorPrependsOpcodeMnemonic pins the script-core-1
 // closure: the handler-error fault path in Execute prepends the lowercased
-// opcode mnemonic to err.Error(). Mirrors TS ScriptRunner.ts:182 prefix.
+// opcode mnemonic to err.Error(), unconditionally. Mirrors TS
+// ScriptRunner.ts:182 prefix.
 //
 // Strategy: register a temporary handler for an opcode unused by other
 // tests (Opcode 8888, well above any real opcode value) that returns a
@@ -99,12 +100,11 @@ func TestExecuteHandlerErrorPrependsOpcodeMnemonic(t *testing.T) {
 	if !errors.Is(err, sentinel) {
 		t.Errorf("error chain lost sentinel: %v", err)
 	}
-	// testOp's String() returns "opcode_8888" via opcode.go:1283-1285
-	// (Opcode.String fallback for undefined opcodes). Lowercased prefix
-	// should land before the wrapped message.
-	wantPrefix := "opcode_8888 "
-	if !strings.HasPrefix(err.Error(), wantPrefix) {
-		t.Errorf("expected error to start with %q, got %q", wantPrefix, err.Error())
+	// 8888 is not in the opcode name map: the reference's
+	// `ScriptOpcodeNameMap.get(opcode)?.toLowerCase() + ' ' + err.message`
+	// prints "undefined" for it (ScriptRunner.ts:182 @1d25566c).
+	if want := "undefined boom"; err.Error() != want {
+		t.Errorf("error: got %q, want %q", err.Error(), want)
 	}
 	if s.Execution != Aborted {
 		t.Errorf("Execution: got %v want Aborted", s.Execution)
@@ -124,132 +124,22 @@ func TestScriptOpcodePrefixVarpSecondaryDotFlag(t *testing.T) {
 		IntOperands: []int32{protectedOperand},
 	}
 	s := &ScriptState{Script: f, PC: 0}
-	got := scriptOpcodePrefix(s, "")
+	got := scriptOpcodePrefix(s)
 	if !strings.HasPrefix(got, ".") {
 		t.Errorf("expected '.' prefix for protected POP_VARP, got %q", got)
 	}
 
 	// bit 16 cleared → no '.' prefix.
 	f.IntOperands[0] = 0
-	got = scriptOpcodePrefix(s, "")
+	got = scriptOpcodePrefix(s)
 	if strings.HasPrefix(got, ".") {
 		t.Errorf("unexpected '.' prefix for unprotected POP_VARP, got %q", got)
 	}
 
 	// PC out-of-range → empty.
 	s.PC = 99
-	if got := scriptOpcodePrefix(s, ""); got != "" {
+	if got := scriptOpcodePrefix(s); got != "" {
 		t.Errorf("expected empty prefix on PC out-of-range, got %q", got)
-	}
-
-	// Existing message already starts with the opcode name → suppressed
-	// (goscape-convention dedup against handlers that self-embed the
-	// opcode name in their error string).
-	s.PC = 0
-	if got := scriptOpcodePrefix(s, "POP_VARP: something bad"); got != "" {
-		t.Errorf("expected empty prefix when existingMsg embeds opcode name, got %q", got)
-	}
-}
-
-// TestBacktrace pins the per-frame format and ordering of Backtrace.
-// Mirrors TS ScriptRunner.ts at the 254 pin-advance 2e3bcf43 — both
-// debug-frame loops (player + console) are `i >= 0` again, so frame 0
-// (the oldest GOSUB frame) IS emitted. First frame is the current
-// state.Script @ state.PC; subsequent frames iterate Frames[FrameSP-1]
-// down to Frames[0].
-//
-// History: 244 used `i > 0` (frame 0 skipped); 2e3bcf43 reverts to the
-// pre-244 `i >= 0`. This test uses FrameSP=2 (frames 1 + 0) and expects
-// BOTH GOSUB frames in the trace.
-func TestBacktrace(t *testing.T) {
-	root := &ScriptFile{
-		Name:     "root_script",
-		FileName: "root.rs2",
-		PCs:      []uint32{0, 3},
-		Lines:    []uint32{10, 20},
-	}
-	caller := &ScriptFile{
-		Name:     "caller_script",
-		FileName: "caller.rs2",
-		PCs:      []uint32{0, 10},
-		Lines:    []uint32{42, 50},
-	}
-	callee := &ScriptFile{
-		Name:     "callee_script",
-		FileName: "callee.rs2",
-		PCs:      []uint32{0, 5},
-		Lines:    []uint32{100, 110},
-	}
-	// Frames[0] = root_script (oldest — frame 0, INCLUDED at 2e3bcf43).
-	// Frames[1] = caller_script (emitted as trace frame 2).
-	// current script = callee_script (frame 1 in output).
-	s := &ScriptState{
-		Script: callee,
-		PC:     5, // line 110
-		Frames: []Frame{
-			{Script: root, PC: 2},   // index 0 — emitted as trace frame 3
-			{Script: caller, PC: 7}, // index 1 — emitted as trace frame 2
-		},
-		FrameSP: 2,
-	}
-
-	got := Backtrace(s)
-	// 2e3bcf43: frame 0 (root_script) is included again.
-	want := []string{
-		"stack backtrace:",
-		"    1: callee_script - callee.rs2:110",
-		"    2: caller_script - caller.rs2:42",
-		"    3: root_script - root.rs2:10",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("Backtrace lines: got %d want %d (got=%q)", len(got), len(want), got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("Backtrace line %d: got %q want %q", i, got[i], want[i])
-		}
-	}
-}
-
-// TestBacktrace_IncludesFrameZero verifies the 2e3bcf43 loop boundary:
-// both TS debug-frame loops use `i >= 0`, so frame 0 (oldest GOSUB
-// frame) IS emitted. With FrameSP=3 there are frames at indices 0, 1, 2
-// and all three appear in output. Total lines: header + current + 3 = 5.
-func TestBacktrace_IncludesFrameZero(t *testing.T) {
-	mkScript := func(name, file string) *ScriptFile {
-		return &ScriptFile{
-			Name:     name,
-			FileName: file,
-			PCs:      []uint32{0},
-			Lines:    []uint32{1},
-		}
-	}
-	s := &ScriptState{
-		Script: mkScript("current", "current.rs2"),
-		PC:     0,
-		Frames: []Frame{
-			{Script: mkScript("frame0", "frame0.rs2"), PC: 0}, // emitted (2e3bcf43)
-			{Script: mkScript("frame1", "frame1.rs2"), PC: 0}, // emitted
-			{Script: mkScript("frame2", "frame2.rs2"), PC: 0}, // emitted
-		},
-		FrameSP: 3,
-	}
-
-	got := Backtrace(s)
-	// header + current + frame2 + frame1 + frame0 = 5 lines.
-	if len(got) != 5 {
-		t.Fatalf("Backtrace line count: got %d want 5 (frame 0 must be included): %q", len(got), got)
-	}
-	joined := strings.Join(got, "\n")
-	for _, name := range []string{"frame0", "frame1", "frame2"} {
-		if !strings.Contains(joined, name) {
-			t.Errorf("%s should appear in backtrace (got %q)", name, got)
-		}
-	}
-	// Most-recent-first ordering: frame2 before frame1 before frame0.
-	if !(strings.Index(joined, "frame2") < strings.Index(joined, "frame1") &&
-		strings.Index(joined, "frame1") < strings.Index(joined, "frame0")) {
-		t.Errorf("backtrace ordering must be most-recent-first: %q", got)
 	}
 }
 

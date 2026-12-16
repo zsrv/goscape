@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/script"
@@ -424,11 +425,28 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 	}
 }
 
+// scriptErrorReport is what the catch block of ScriptRunner.execute prints:
+// printError's line about the entity the script was STARTED on — nothing for
+// a script of nobody — then the console.error lines (ScriptRunner.ts:188-226
+// @1d25566c).
+func scriptErrorReport(state *script.ScriptState, err error) []string {
+	var out []string
+	switch {
+	case state.OwnerPlayer != nil:
+		out = append(out, "Player script error - username:"+state.OwnerPlayer.Username())
+	case state.OwnerNpc != nil:
+		if n, ok := state.OwnerNpc.(*Npc); ok {
+			out = append(out, fmt.Sprintf("NPC script error - nid:%d type:%d", n.nid, n.typeId))
+		}
+	}
+	return append(out, script.ConsoleErrorLines(state, err)...)
+}
+
 // logScriptExecuteError emits a structured warn log for a script.Execute
 // fault. The Message string is the legacy "[…] script execute error" key
 // that existing tests pin (e.g. modules/world/nai128_rat_loot_test.go);
-// extending with the file / pc / backtrace fields is purely additive.
-// Mirrors TS ScriptRunner.ts:215-226 console.error block (file + backtrace).
+// extending with further fields is purely additive. "report" is what the
+// reference prints, line for line (scriptErrorReport).
 //
 // extra is a variadic slog attr list (key, value, key, value …). The
 // player call sites (resumeOrFinish / resumeOrFinishWorld) pass "username"
@@ -442,7 +460,7 @@ func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, er
 		"file", state.Script.FileName,
 		"pc", state.PC,
 		"err", err,
-		"backtrace", script.Backtrace(state),
+		"report", strings.Join(scriptErrorReport(state, err), "\n"),
 	}
 	attrs = append(attrs, extra...)
 	s.logScript.Warn(msg, attrs...)
@@ -549,9 +567,7 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 	if p, ok := self.(*Player); ok {
 		mes = p.wrappedMessageGame
 	}
-	mes(fmt.Sprintf("script error: %s", err))
-	mes(fmt.Sprintf("file: %s", state.Script.FileName))
-	for _, line := range script.Backtrace(state) {
+	for _, line := range script.PlayerErrorLines(state, err) {
 		mes(line)
 	}
 	if s.cfg.NodeProduction {
