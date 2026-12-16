@@ -3,6 +3,7 @@ package script
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"strconv"
@@ -148,7 +149,10 @@ var vecEntityTranslate = map[string]func(*vecFixture, vecCall) []string{
 		return []string{fmt.Sprintf("%s setInteraction(0,%s,%d)", c.recv, fx.rec.render(c.args[0]), c.args[1])}
 	},
 	// World.addNpc(new Npc(level, x, z, ..., type, ...), duration)
-	"W.AddNpcAt": func(_ *vecFixture, c vecCall) []string {
+	"W.AddNpcAt": func(fx *vecFixture, c vecCall) []string {
+		if fx.npcsFull { // World.getNextNid() throws before the npc is made
+			return nil
+		}
 		return []string{fmt.Sprintf("W addNpc(Npc(%d,%d,%d,%d),%d)", c.args[3], c.args[1], c.args[2], c.args[0], c.args[4])}
 	},
 	// World.addLoc(new Loc(level, x, z, ..., type, shape, angle), duration)
@@ -190,9 +194,17 @@ func vecEntitySetup(fx *vecFixture) {
 func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps := vecEntityPreps(t)
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
+	preps["found"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllAny, 0, vecX<<14|vecZ, 5, 0) }
+	// the world's own error for a full npc list: modules/world errNpcsFull
+	preps["npcsfull"] = func(fx *vecFixture, _ string) {
+		fx.npcsFull = true
+		fx.world.addNpcAtFn = func(_, _, _, _, _ int) (ActiveNpc, error) {
+			return nil, errors.New("[EntityList] no space for new entities")
+		}
+	}
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5206,
+		rows:      5232,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,

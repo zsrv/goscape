@@ -10,7 +10,10 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-var errNpcsFull = errors.New("npc registry full")
+// errNpcsFull: every npc slot is taken. For NPC_ADD the text is what the
+// script's error says — the throw of World.getNextNid()
+// (EntityList.next, EntityList.ts:34 @3c16994c).
+var errNpcsFull = errors.New("[EntityList] no space for new entities")
 
 // spawnBootNpc is the single-spawn step for the boot-time NPC pass. It
 // mirrors TS GameMap.loadNpcs (GameMap.ts:131-134 @3c16994c):

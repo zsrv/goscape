@@ -436,7 +436,7 @@ func invTotalParam(s *ScriptState, typeID, param int, stack bool, op string) (in
 		}
 		if pt == nil {
 			// TS: TypeError reading `paramType.id` (Player.ts:1696).
-			return 0, errConfigType("Param", param)
+			return 0, errTypeErrorUndefined("paramType.id")
 		}
 		// ParamHelper.getIntParam (ParamHelper.ts:18-24): the obj's value when
 		// it is a number, else the param's default. Params hold the raw wire
@@ -494,8 +494,8 @@ func handleInvTotalCat(s *ScriptState) error {
 			continue
 		}
 		ot := s.Configs.ObjType(it.Id)
-		if ot == nil {
-			continue
+		if ot == nil { // an obj the content no longer has (Player.ts:1676)
+			return errTypeErrorUndefined("ObjType.get(obj.id).category")
 		}
 		if ot.Category == category {
 			total += it.Count
@@ -580,13 +580,13 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
 	// TS InvOps.ts:68-70 — dummyitem-in-non-dummyinv gate.
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
+		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", nameText(objType.DebugName), nameText(invType.DebugName))
 	}
 
 	inv, err := resolveInvOrErr(s, typeID, op)
@@ -669,7 +669,7 @@ func handleInvDel(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -709,7 +709,7 @@ func handleInvDelSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -766,12 +766,12 @@ func handleInvSetSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
+		return fmt.Errorf("dummyitem in non-dummyinv: %s -> %s", nameText(objType.DebugName), nameText(invType.DebugName))
 	}
 
 	inv := resolveInv(s, typeID)
@@ -806,7 +806,7 @@ func handleInvClear(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -863,7 +863,7 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// TS InvOps.ts:511-513 — to-protect gate ALSO uses fromInv.scope (DEVIATION-NAI-131-D1).
@@ -873,7 +873,7 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -956,7 +956,7 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared {
@@ -965,7 +965,7 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -987,6 +987,13 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 		return fmt.Errorf("invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
 	}
 	id, cnt := it.Id, it.Count
+	if s.Configs != nil && s.Configs.ObjType(id) == nil {
+		// An obj the content no longer has: TS dies adding it to the other
+		// inventory (Inventory.add reads `type.stackable`). DEVIATION (save
+		// loss): it has deleted the obj from its slot by then (Player.ts:
+		// 1662); here it stays.
+		return errTypeErrorUndefined("type.stackable")
+	}
 	fromInv.Delete(fromSlot)
 	stackable := lookupStackable(s, id)
 	addTx := toInv.Add(id, cnt, inventory.AddOpts{
@@ -1153,7 +1160,7 @@ func handleInvDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1181,9 +1188,15 @@ func handleInvDropSlot(s *ScriptState) error {
 	objID := it.Id
 	count := it.Count
 
-	// Validate obj config (mirrors TS ObjType.get after slot lookup).
+	// An obj the content no longer has (an old save's): ObjType.get answers
+	// undefined and TS dies reading its debugname — or, in an inv that is not
+	// SCOPE_PERM, its stackable (InvOps.ts:235, 248). DEVIATION (save loss):
+	// by then TS has taken the second kind out of the slot; here it stays.
 	if s.Configs.ObjType(objID) == nil {
-		return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errTypeErrorUndefined("objType.debugname")
+		}
+		return errTypeErrorUndefined("objType.stackable")
 	}
 	objType := s.Configs.ObjType(objID)
 
@@ -1283,7 +1296,7 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// TS InvOps.ts:363-365 — to-protect gate ALSO uses fromInvType.Scope (DEVIATION-NAI-131-D1).
@@ -1293,7 +1306,7 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1364,7 +1377,7 @@ func handleInvChangeSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1438,7 +1451,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope (mirrors TS; goscape defensive label).
@@ -1448,7 +1461,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1529,7 +1542,7 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", fromInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(fromInvType.DebugName))
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope.
@@ -1539,7 +1552,7 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", toInvType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(toInvType.DebugName))
 		}
 	}
 
@@ -1619,7 +1632,7 @@ func handleInvDropItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -1768,12 +1781,12 @@ func handleBothMoveInv(s *ScriptState) error {
 
 	if fromInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&fromProtectedFlag == 0 {
-		return fmt.Errorf("$from_inv requires protected access: %s", fromInvType.DebugName)
+		return fmt.Errorf("$from_inv requires protected access: %s", nameText(fromInvType.DebugName))
 	}
 	// TS quirk preserved (InvOps.ts:397): to-gate gates on FROM scope.
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&toProtectedFlag == 0 {
-		return fmt.Errorf("$to_inv requires protected access: %s", toInvType.DebugName)
+		return fmt.Errorf("$to_inv requires protected access: %s", nameText(toInvType.DebugName))
 	}
 
 	if s.Inv == nil {
@@ -1807,7 +1820,9 @@ func handleBothMoveInv(s *ScriptState) error {
 
 		objType := s.Configs.ObjType(objID)
 		if objType == nil {
-			return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
+			// An obj the content no longer has. DEVIATION (save loss): TS has
+			// deleted it from its slot by now (InvOps.ts:421-424); here it stays.
+			return errTypeErrorUndefined("type.id")
 		}
 
 		fromInv.Delete(slot)
@@ -2030,7 +2045,7 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 	}
 	invType := s.Configs.InvType(invID)
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+		return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 	}
 
 	inv := resolveInv(s, invID)
@@ -2201,7 +2216,7 @@ func handleBothDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -2231,7 +2246,11 @@ func handleBothDropSlot(s *ScriptState) error {
 	// Validate obj config.
 	objType := s.Configs.ObjType(objID)
 	if objType == nil {
-		return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
+		// An obj the content no longer has; see handleInvDropSlot.
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errTypeErrorUndefined("objType.debugname")
+		}
+		return errTypeErrorUndefined("objType.tradeable")
 	}
 
 	// SCOPE_PERM → PVP WealthEvent on state.activePlayer (Self).
@@ -2335,7 +2354,7 @@ func handleInvDropAll(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("$inv requires protected access: %s", invType.DebugName)
+			return fmt.Errorf("$inv requires protected access: %s", nameText(invType.DebugName))
 		}
 	}
 
@@ -2376,14 +2395,18 @@ func handleInvDropAll(s *ScriptState) error {
 		count := it.Count
 
 		objType := s.Configs.ObjType(objID)
-		cost := 0
-		debugName := ""
-		tradeable := false
-		if objType != nil {
-			cost = objType.Cost
-			debugName = objType.DebugName
-			tradeable = objType.Tradeable
+		if objType == nil {
+			// An obj the content no longer has: the script dies here, with
+			// what came before it already dropped (InvOps.ts:756-773). What
+			// TS reads first depends on the inv's scope. DEVIATION (save
+			// loss): an obj that is not in a SCOPE_PERM inv has left its slot
+			// by then in TS; here it stays.
+			if invType.Scope == objtype.InvTypeScopePerm {
+				return errTypeErrorUndefined("objType.debugname")
+			}
+			return errTypeErrorUndefined("objType.tradeable")
 		}
+		cost, debugName, tradeable := objType.Cost, objType.DebugName, objType.Tradeable
 
 		// Accumulate wealth log for SCOPE_PERM (death-drop scenario).
 		if invType.Scope == objtype.InvTypeScopePerm {

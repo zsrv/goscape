@@ -104,7 +104,7 @@ func TestExecute_ReferenceVectors(t *testing.T) {
 			t.Errorf("%s: PC after the abort %d, want the reference's pc %d", v.Name, s.PC, v.PCAfter)
 		}
 	}
-	if ran != 69 {
-		t.Errorf("replayed %d cases, want 69", ran)
+	if ran != 70 {
+		t.Errorf("replayed %d cases, want 70", ran)
 	}
 }

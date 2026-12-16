@@ -8,6 +8,7 @@
 // To run: copy this directory into an Engine-TS checkout at the pin as
 // `gen/` (the `#/` imports resolve against that tree's package.json), then
 //
+//     cp .../testdata/ts245_objinv_vectors.txt <output directory>   # its rows are its inputs
 //     bun run gen/all.mts <output directory>
 //
 // (at this pin the engine runs under bun). The checkout needs its packed
@@ -189,6 +190,86 @@ function wrapWorld() {
             }
         };
     }
+}
+
+// ---------------------------------------------------------------------------
+// which throw sites of the reference the calls reach
+
+/** every throw recorded so far: "File.ts:line" -> how many calls threw there */
+export const SITES = new Map<string, number>();
+/** the validators that have rejected an input: their name in the message ("Loc type", "Coord", ...) */
+export const VALIDATORS = new Map<string, number>();
+
+/**
+ * The place in the reference's own source an error came from: the first frame
+ * of its stack under src/, as "File.ts:line". For an explicit `throw` that is
+ * the throw statement; for an error the JavaScript engine raises (a TypeError
+ * reading a property of undefined) it is the expression that raised it.
+ */
+export function siteOf(e: any): string {
+    const stack: string = String(e?.stack ?? '');
+    for (const line of stack.split('\n')) {
+        const m = /\/src\/(?:[\w.-]+\/)*([\w.-]+\.ts):(\d+):\d+\)?$/.exec(line);
+        if (m) return `${m[1]}:${m[2]}`;
+    }
+    return '?';
+}
+
+export function noteThrow(e: any): string {
+    const at = siteOf(e);
+    SITES.set(at, (SITES.get(at) ?? 0) + 1);
+    const msg = String(e?.message ?? e);
+    const m = /^An input for an? (\w+(?: type)?) was /.exec(msg);
+    if (m) VALIDATORS.set(m[1], (VALIDATORS.get(m[1]) ?? 0) + 1);
+    return at;
+}
+
+/**
+ * Writes the coverage of the reference's throw sites by the vectors: every
+ * `throw` statement of the script runtime and of the entity code the handlers
+ * call into, with the number of recorded calls that threw there (0 = no vector
+ * reaches it), then the places where the JavaScript engine raised an error of
+ * its own, then every validator of ScriptValidators.ts.
+ */
+export function writeSites(dir: string, file: string) {
+    const sources = [
+        ...fs.readdirSync('src/engine/script').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/' + f),
+        ...fs.readdirSync('src/engine/script/handlers').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/handlers/' + f),
+        'src/engine/entity/Player.ts',
+        'src/engine/Inventory.ts',
+        'src/engine/entity/EntityList.ts'
+    ].sort();
+    const out: string[] = [
+        '# Which throw sites of Engine-TS 3c16994c the handler vectors reach, written by',
+        '# testdata/ts245gen (harness.mts writeSites) from the same run that wrote the',
+        '# vector files. Tab-separated:',
+        '#   throw      File.ts:line  calls  the throw statement',
+        '#   engine     File.ts:line  calls  an error the JavaScript engine raised there',
+        '#   validator  name          calls  a validator of ScriptValidators.ts, by the name in its message',
+        '# "calls" is the number of recorded calls that threw there; 0 means no vector',
+        '# reaches the site (pkg/script/throw_sites_test.go lists why, site by site).'
+    ];
+    const seen = new Set<string>();
+    for (const src of sources) {
+        const base = src.substring(src.lastIndexOf('/') + 1);
+        const lines = fs.readFileSync(src, 'utf8').split('\n');
+        lines.forEach((text, i) => {
+            if (!/\bthrow\b/.test(text)) return;
+            const at = `${base}:${i + 1}`;
+            seen.add(at);
+            out.push(['throw', at, String(SITES.get(at) ?? 0), text.trim()].join('\t'));
+        });
+    }
+    for (const at of [...SITES.keys()].sort()) {
+        if (!seen.has(at)) out.push(['engine', at, String(SITES.get(at)), ''].join('\t'));
+    }
+    const validators = fs.readFileSync('src/engine/script/ScriptValidators.ts', 'utf8');
+    for (const m of validators.matchAll(/new ScriptInput(ConfigType|Range|Coord)Validator\((?:.*), '(\w+)'\)/g)) {
+        const name = m[1] === 'ConfigType' ? m[2] + ' type' : m[2];
+        out.push(['validator', name, String(VALIDATORS.get(name) ?? 0), ''].join('\t'));
+    }
+    fs.writeFileSync(`${dir}/${file}`, out.join('\n') + '\n');
+    console.log(`${file}: ${out.filter(l => l.startsWith('throw\t')).length} throw statements, ${out.filter(l => /^throw\t\S+\t0\t/.test(l)).length} not reached`);
 }
 
 // ---------------------------------------------------------------------------
@@ -489,6 +570,7 @@ export function runCase(handlers: any, c: Case): string {
         handlers[(ScriptOpcode as any)[c.op]](state);
     } catch (e: any) {
         outcome = 'throw:' + kind(e);
+        noteThrow(e);
         raw = String(e?.message ?? e);
     } finally {
         console.log = realLog;

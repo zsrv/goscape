@@ -739,6 +739,7 @@ type vecFixture struct {
 
 	// scriptIDs names the scripts the fixture knows, as the provider does.
 	scriptIDs map[*ScriptFile]int
+	npcsFull  bool // prep npcsfull: every npc slot is taken
 }
 
 // vecOptions is what one handler file's test adds to the common replay.
