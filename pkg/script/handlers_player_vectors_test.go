@@ -297,7 +297,7 @@ func TestPlayerOps_ReferenceVectors(t *testing.T) {
 			"SYNC289-D5 protected access": 119, "SYNC289-D5 p_pausebutton": 8,
 			"partial-before-throw": 8, "idk-past-array": 45,
 		},
-		rows:      10478,
+		rows:      10574,
 		preps:     vecPlayerPreps(t),
 		translate: vecPlayerTranslate,
 		setup: func(fx *vecFixture) {

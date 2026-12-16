@@ -48,7 +48,7 @@ engine/script/ScriptIterators.ts:402	1	throw new Error('[ObjIterator] tried to u
 engine/script/ScriptRunner.ts:141	2	throw new Error('Invalid program counter: ' + state.pc + ', max expected: ' + opcodes.length);
 engine/script/ScriptRunner.ts:145	4	throw new Error('Too many instructions');
 engine/script/ScriptRunner.ts:153	6	throw new Error(`Unhandled command ${ScriptOpcodeNameMap.get(opcode) ?? opcode}`);
-engine/script/ScriptState.ts:188	3711	throw new Error('Attempt to access null active_player');
+engine/script/ScriptState.ts:188	3771	throw new Error('Attempt to access null active_player');
 engine/script/ScriptState.ts:197	4	throw new Error('Attempt to access null active_player');
 engine/script/ScriptState.ts:220	1432	throw new Error('Attempt to access null active_npc');
 engine/script/ScriptState.ts:243	117	throw new Error('Attempt to access null active_loc');

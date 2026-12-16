@@ -717,17 +717,10 @@ func statRandomThreshold(low, high, level int) int {
 //	chance = floor(random * 256)          // [0, 255]
 //	pushInt(value > chance ? 1 : 0)
 //
-// TS does NOT gate the op on a checkStatID-style abort: it indexes
-// `player.stats[id]` directly. An out-of-range id yields undefined →
-// NaN propagation → value=NaN → `value > chance` is false → pushes 0.
-// Goscape's pre-fix `checkStatID` aborted the whole script with
-// "STAT_RANDOM: stat id out of range" instead. Remove the abort; rely
-// on (*Player).Stat returning 0 for OOB ids (player_script.go:687) so
-// the formula evaluates safely. The residual delta (Go pushes 0 or 1
-// based on `chance` vs the NaN-derived value=−98 with level=0 low=10
-// high=10; TS pushes 0 deterministically via NaN) is left as
-// documented behaviour — the audit row is explicit that the gate is
-// the bug, not the NaN propagation tail.
+// The reference does not validate the id (PlayerOps.ts:591-600@1d25566c). `levels[stat]` of
+// an id outside 0..20 is undefined, which makes value NaN, and `NaN > chance`
+// is false: 0 whatever low and high are, with the random number drawn all the
+// same.
 //
 // probability tuning TBD — revisit once we have authentic RNG seeds.
 func handleStatRandom(s *ScriptState) error {
@@ -740,7 +733,8 @@ func handleStatRandom(s *ScriptState) error {
 	level := s.activePlayer().Stat(id)
 	value := statRandomThreshold(low, high, level)
 	chance := random.IntN(256)
-	if value > chance {
+	// The level of an id that is no stat is undefined, and value NaN.
+	if id >= 0 && id < NumStats && value > chance {
 		s.PushInt(1)
 	} else {
 		s.PushInt(0)
