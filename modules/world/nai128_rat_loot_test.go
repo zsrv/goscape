@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
@@ -195,7 +196,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	//
 	// The component loggers are derived from the base logger once
 	// (initChildLoggers), so replacing s.log alone leaves s.logScript on the
-	// old one. The G4 queuefire probe and the "npc script execute error"
+	// old one. The G4 queuefire probe and the "NPC script error"
 	// warning are both written to s.logScript - they moved there in the
 	// logging sweep (cd7bcc22) and this test was not re-pointed, so from then
 	// on it could see neither.
@@ -320,13 +321,14 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			t.Logf("ai_queue3 script resolved: %q", sf.Name)
 		}
 
-		// Recorder readout: any warn-level "npc script execute error"
-		// frames identify a script.Execute error during cascade. The err
+		// Recorder readout: any warn-level "NPC script error - ..." /
+		// "Player script error - ..." record (Server.logScriptError)
+		// identifies a script.Execute error during cascade. The err
 		// attr names the failing opcode.
 		records := rec.snapshot()
 		var execErrors []slog.Record
 		for _, r := range records {
-			if r.Level == slog.LevelWarn && r.Message == "npc script execute error" {
+			if r.Level == slog.LevelWarn && strings.Contains(r.Message, "script error") {
 				execErrors = append(execErrors, r)
 			}
 		}

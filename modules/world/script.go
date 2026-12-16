@@ -176,8 +176,7 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 	state := s.buildPlayerScriptState(sf, p, nil, trigger, true, nil, nil)
 	p.protect = true
 	if err := s.executeScript(state, p); err != nil {
-		s.logScriptExecuteError("script execute error", state, err, "username", p.Username())
-		s.handlePlayerScriptError(state, p, err)
+		s.reportScriptError(state, err, p, nil)
 	}
 	// `if (protect) this.protect = false;` plus the pointer-driven clears.
 	p.protect = false
@@ -228,17 +227,8 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		}
 	}
 	if err := s.executeScript(state, self); err != nil {
-		// 244 delta: TS ScriptRunner.ts:187 adds pid+name to the player
-		// error console line: `printError("Player script error -
-		// pid:${pid} name:${username}")`. Goscape folds these into the
-		// structured warn log attrs via the variadic extra path. Nil
-		// guard mirrors handlePlayerScriptError's (production callers
-		// always pass a live player; defensive only).
-		var extra []any
-		if self != nil {
-			extra = []any{"pid", self.Slot(), "name", self.Username()}
-		}
-		s.logScriptExecuteError("script execute error", state, err, extra...)
+		// The catch of ScriptRunner.execute: logged, and reported to the
+		// entity the script was started for (reportScriptError).
 		s.reportScriptError(state, err, self, nil)
 		// NAI-55: fall through. script.Execute sets state.Execution =
 		// Aborted on every error path (pkg/script/runner.go:54-83),
@@ -365,14 +355,6 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 // NAI-44 closure of NAI-37-D-WORLDQUEUE-CROSS-CONTEXT-DROP.
 func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 	if err := s.executeScript(state, state.Self); err != nil {
-		// 244 delta: TS's pid+name printError (ScriptRunner.ts:187) sits
-		// in the SHARED catch and fires for any player-anchored script —
-		// including world-queue resumes routed through here.
-		var extra []any
-		if state.Self != nil {
-			extra = []any{"pid", state.Self.Slot(), "name", state.Self.Username()}
-		}
-		s.logScriptExecuteError("world script execute error", state, err, extra...)
 		// World-queue scripts can be either player- or npc-anchored
 		// (resumeOrFinishWorld is the shared post-Execute path for both
 		// suspension classes). Route the side-effects on the anchor
@@ -422,27 +404,38 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 	}
 }
 
-// logScriptExecuteError emits a structured warn log for a script.Execute
-// fault. The Message string is the legacy "[…] script execute error" key
-// that existing tests pin (e.g. modules/world/nai128_rat_loot_test.go);
-// extending with the file / pc / backtrace fields is purely additive.
-// Mirrors TS ScriptRunner.ts:215-226 console.error block (file + backtrace).
+// logScriptError is the console half of the catch of TS ScriptRunner.execute
+// (ScriptRunner.ts:186-226 @3c16994c):
 //
-// extra is a variadic slog attr list (key, value, key, value …). The
-// player call site (resumeOrFinish) passes "pid" + "name" to mirror
-// TS ScriptRunner.ts:187: `printError("Player script error - pid:…
-// name:…")`. NPC and world call sites pass nothing extra (TS does not
-// add pid/name for those paths).
-func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, err error, extra ...any) {
-	attrs := []any{
-		"script", state.Script.Name,
-		"file", state.Script.FileName,
-		"pc", state.PC,
-		"err", err,
-		"backtrace", script.Backtrace(state),
+//	printError(`Player script error - pid:${pid} name:${username}`)   // state.self is a Player
+//	printError(`NPC script error - nid:${nid} type:${type}`)          // state.self is an Npc
+//	console.error(`script error: ${err.message}`);
+//	console.error(`file: ${state.script.fileName}`);
+//	console.error('');
+//	console.error('stack backtrace:');
+//	console.error(`    1: ${name} - ${fileName}:${line}`); ...
+//
+// as ONE structured record: the message is the reference's first line (plain
+// "script error" for a script with no owner, where the reference prints
+// none), `err` is its err.message, `file` its file line's path and
+// `backtrace` its backtrace lines, header included, each exactly as the
+// reference prints it. tools/serverdiff `scripterr` compares the three
+// against the reference's console output.
+func (s *Server) logScriptError(state *script.ScriptState, err error, player script.ActivePlayer, npc script.ActiveNpc) {
+	msg := "script error"
+	switch {
+	case player != nil:
+		msg = fmt.Sprintf("Player script error - pid:%d name:%s", player.Slot(), player.Username())
+	case npc != nil:
+		msg = fmt.Sprintf("NPC script error - nid:%d type:%d", npc.Nid(), npc.NpcType())
 	}
-	attrs = append(attrs, extra...)
-	s.logScript.Warn(msg, attrs...)
+	s.logScript.Warn(msg,
+		"err", err,
+		"file", state.Script.FileName,
+		"backtrace", script.Backtrace(state),
+		"script", state.Script.Name,
+		"pc", state.PC,
+	)
 }
 
 // scriptCPUWarnThreshold is the run time above which a debug-profile world
@@ -524,11 +517,14 @@ func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlay
 func (s *Server) reportScriptError(state *script.ScriptState, err error, player script.ActivePlayer, npc script.ActiveNpc) {
 	switch {
 	case state.OwnerPlayer != nil:
-		s.handlePlayerScriptError(state, state.OwnerPlayer, err)
+		player, npc = state.OwnerPlayer, nil
 	case state.OwnerNpc != nil:
-		if n, ok := state.OwnerNpc.(*Npc); ok {
-			s.handleNpcScriptError(state, n, err)
-		}
+		player, npc = nil, state.OwnerNpc
+	case player != nil:
+		npc = nil
+	}
+	s.logScriptError(state, err, player, npc)
+	switch {
 	case player != nil:
 		s.handlePlayerScriptError(state, player, err)
 	case npc != nil:
@@ -546,6 +542,8 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 	if p, ok := self.(*Player); ok {
 		mes = p.wrappedMessageGame
 	}
+	// err's text is the reference's err.message: the thrown message with
+	// the instruction's name in front (script.Execute).
 	mes(fmt.Sprintf("script error: %s", err))
 	mes(fmt.Sprintf("file: %s", state.Script.FileName))
 	for _, line := range script.Backtrace(state) {
@@ -568,9 +566,8 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 // npc-anchored script: in NodeProduction the npc is despawned immediately
 // (duration=0). Mirrors TS ScriptRunner.ts:207-213 (the
 // `state.self instanceof Npc` branch). Non-production runs are a structured
-// log-only no-op — the logging happens at the caller via
-// logScriptExecuteError so the despawn site stays focused on the
-// production-only side-effect.
+// log-only no-op — the logging is reportScriptError's (logScriptError), so
+// the despawn site stays focused on the production-only side-effect.
 //
 // script-core-1 closure (NPC arm).
 func (s *Server) handleNpcScriptError(_ *script.ScriptState, n *Npc, _ error) {

@@ -435,7 +435,6 @@ func (s *Server) runNpcScript(
 // but routes via the ActiveNpc interface instead of ActivePlayer.
 func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveNpc) {
 	if err := s.executeScript(state, nil); err != nil {
-		s.logScriptExecuteError("npc script execute error", state, err)
 		s.reportScriptError(state, err, nil, npc)
 		// NAI-55: fall through. Symmetric to resumeOrFinish; routes
 		// Aborted via (*Npc).OnScriptFinishedOrAborted (NPCs have no

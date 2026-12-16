@@ -19,7 +19,8 @@ import (
 // handlers (Engine-TS 3c16994c, tools/serverdiff/ts/lift/protect.ts), each
 // with the state it left after its first run and after its resume — the
 // execution, the two protected pointers, player.protect of both players, the
-// probe varps, and whether the script's player was told of a script error.
+// probe varps, and the first message the script's player was told (a script
+// error's first line, word for word).
 // goscape must leave the same.
 //
 // What the table says of the reference:
@@ -97,13 +98,10 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 	}
 }
 
-// protectComparable reduces the reference's `told "<first message>"` to
-// whether the player was told of a script error: the wording is each
-// server's own.
-func protectComparable(state string) string {
-	head, told, _ := strings.Cut(state, " told ")
-	return head + " told " + strconv.FormatBool(strings.Contains(told, "script error"))
-}
+// protectComparable is the reference's state line as it is: the first
+// message the player was told — `told "<first message>"` — included, since a
+// script error's text is the reference's.
+func protectComparable(state string) string { return state }
 
 type protectFixture struct {
 	s          *Server
@@ -127,9 +125,9 @@ func newProtectFixture(t *testing.T) *protectFixture {
 	s.varpTypes = &objtype.VarpTypeConfigs{
 		Configs: []*objtype.VarPlayerType{
 			{ID: protectFreeVarp, DebugName: "free", Protect: false},
-			{ID: protectProtVarp, DebugName: "prot", Protect: true},
+			{ID: protectProtVarp, DebugName: "mcannon", Protect: true}, // the reference's protected probe varp, named in its error
 		},
-		ConfigNames: map[string]int{"free": protectFreeVarp, "prot": protectProtVarp},
+		ConfigNames: map[string]int{"free": protectFreeVarp, "mcannon": protectProtVarp},
 	}
 	s.invTypes = &objtype.InvTypeConfigs{
 		Configs:     []*objtype.InvType{{ID: protectInv, DebugName: "worn", Protect: true, Size: 4}},
@@ -232,8 +230,14 @@ func (fx *protectFixture) observe(state *script.ScriptState) string {
 		return "-"
 	}
 	_ = fx.p.client.flushWrite()
-	told := bytes.Contains(fx.pOut.Bytes(), []byte("script error"))
-	return fmt.Sprintf("%s ptr %s%s protect %s%s varp %d/%d %d/%d told %v", exec,
+	// the first game message the player was sent: a script error's first
+	// line (no font is loaded here, so it is not wrapped), newline-terminated
+	told := ""
+	if out := fx.pOut.Bytes(); bytes.Contains(out, []byte("script error")) {
+		told = string(out[bytes.Index(out, []byte("script error")):])
+		told, _, _ = strings.Cut(told, "\n")
+	}
+	return fmt.Sprintf("%s ptr %s%s protect %s%s varp %d/%d %d/%d told %q", exec,
 		flag(state.Pointers&script.PtrProtectedActivePlayer != 0, "P"), flag(state.Pointers&script.PtrProtectedActivePlayer2 != 0, "Q"),
 		flag(fx.p.protect, "P"), flag(fx.q.protect, "Q"),
 		fx.p.varps[protectProtVarp], fx.p.varps[protectFreeVarp], fx.q.varps[protectProtVarp], fx.q.varps[protectFreeVarp], told)
