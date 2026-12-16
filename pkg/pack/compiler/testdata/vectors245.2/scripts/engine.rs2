@@ -1,4 +1,5 @@
 // the commands the literal fixture's sources name, as the 245.2 content declares them
+[command,gosub](proc $proc)
 [command,jump](label $label)
 [command,map_clock]()(int)
 [command,map_members]()(int)
