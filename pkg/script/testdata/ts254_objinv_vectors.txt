@@ -8,7 +8,9 @@
 # fixture: obj — an active_obj is bound; held — the player's inv P holds 3
 # of G; badobj — slot 0 of the player's invs P and R holds 2 of obj 99999,
 # which no config has; badobj2 — slot 0 of the second player's P does;
-# - — none of these.
+# - — none of these. A badobj row ends with one more field: how many of
+# obj 99999 are left in the player's P and R, the second player's P and R,
+# and S.
 #
 # The sections differ in what is bound to the state:
 #   mode none           no player, no protected access
@@ -1664,29 +1666,29 @@ OBJ_FINDALLZONE|N|-|bad:coord|An input for a Coord was out of range. Range shoul
 OBJ_FINDALLZONE|N|obj|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
 OBJ_FINDNEXT||-|ok|
 OBJ_FINDNEXT||obj|ok|
-INV_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.stackable')
-INV_DROPALL|P,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')
-INV_GETOBJ|P,0|badobj|ok|
-INV_GETNUM|P,0|badobj|ok|
-INV_MOVEFROMSLOT|P,S,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')
-INV_MOVETOSLOT|P,S,0,0|badobj|ok|
-INV_DELSLOT|P,0|badobj|ok|
-INV_CLEAR|P|badobj|ok|
-INV_TOTALCAT|P,0|badobj|typeerror|undefined is not an object (evaluating 'ObjType.get(obj.id).category')
-INV_TOTALPARAM|P,A|badobj|ok|
-INV_TOTALPARAM|P,X|badobj|ok|
-INV_TOTALPARAM_STACK|P,A|badobj|ok|
-BOTH_MOVEINV|P,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')
-BOTH_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')
-INV_CHANGESLOT|P,G,G,1|badobj|ok|
-INV_FREESPACE|P|badobj|ok|
-INV_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')
-INV_DROPALL|R,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')
-INV_MOVEFROMSLOT|R,P,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')
-BOTH_MOVEINV|R,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')
-BOTH_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')
-BOTH_MOVEINV|P,S|badobj2|typeerror|undefined is not an object (evaluating 'type.id')
-BOTH_MOVEINV|P,P|badobj2|typeerror|undefined is not an object (evaluating 'type.id')
+INV_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.stackable')|0,2,0,0,0
+INV_DROPALL|P,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|0,2,0,0,0
+INV_GETOBJ|P,0|badobj|ok||2,2,0,0,0
+INV_GETNUM|P,0|badobj|ok||2,2,0,0,0
+INV_MOVEFROMSLOT|P,S,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|0,2,0,0,0
+INV_MOVETOSLOT|P,S,0,0|badobj|ok||0,2,0,0,2
+INV_DELSLOT|P,0|badobj|ok||0,2,0,0,0
+INV_CLEAR|P|badobj|ok||0,2,0,0,0
+INV_TOTALCAT|P,0|badobj|typeerror|undefined is not an object (evaluating 'ObjType.get(obj.id).category')|2,2,0,0,0
+INV_TOTALPARAM|P,A|badobj|ok||2,2,0,0,0
+INV_TOTALPARAM|P,X|badobj|ok||2,2,0,0,0
+INV_TOTALPARAM_STACK|P,A|badobj|ok||2,2,0,0,0
+BOTH_MOVEINV|P,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|0,2,0,0,0
+BOTH_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|0,2,0,0,0
+INV_CHANGESLOT|P,G,G,1|badobj|ok||2,2,0,0,0
+INV_FREESPACE|P|badobj|ok||2,2,0,0,0
+INV_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
+INV_DROPALL|R,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
+INV_MOVEFROMSLOT|R,P,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|2,0,0,0,0
+BOTH_MOVEINV|R,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|2,0,0,0,0
+BOTH_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
+BOTH_MOVEINV|P,S|badobj2|typeerror|undefined is not an object (evaluating 'type.id')|0,0,2,0,0
+BOTH_MOVEINV|P,P|badobj2|typeerror|undefined is not an object (evaluating 'type.id')|0,0,2,0,0
 # world members false
 OBJ_ADD|C,M,1,100|-|ok|
 OBJ_ADDALL|C,M,1,100|-|ok|
