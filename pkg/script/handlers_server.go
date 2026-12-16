@@ -1,8 +1,6 @@
 package script
 
 import (
-	"fmt"
-
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
@@ -10,7 +8,7 @@ import (
 // state.pushInt(World.currentTick).
 func handleMapClock(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_CLOCK: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.CurrentTick())
 	return nil
@@ -20,7 +18,7 @@ func handleMapClock(s *ScriptState) error {
 // TS: state.pushInt(World.getTotalPlayers()).
 func handlePlayerCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("PLAYERCOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.PlayerCount())
 	return nil
@@ -30,7 +28,7 @@ func handlePlayerCount(s *ScriptState) error {
 // TS: state.pushInt(Environment.NODE_MEMBERS ? 1 : 0).
 func handleMapMembers(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_MEMBERS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.MapMembers())
 	return nil
@@ -48,7 +46,7 @@ func handleMapMembers(s *ScriptState) error {
 // WorldVars surface keeps its Go-side MapProduction() name.
 func handleMapLive(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_LIVE: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.MapProduction())
 	return nil
@@ -70,7 +68,7 @@ func handleMapLive(s *ScriptState) error {
 func handleMidiLength(s *ScriptState) error {
 	track := s.PopInt()
 	if s.World == nil {
-		return fmt.Errorf("MIDI_LENGTH: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.MidiTickLength(track))
 	return nil
@@ -162,7 +160,7 @@ func handleSeqLength(s *ScriptState) error {
 //	}
 func handleMapIndoors(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_INDOORS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	coord := s.PopInt()
 	level, x, z, err := checkCoord(coord, "MAP_INDOORS")

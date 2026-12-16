@@ -278,7 +278,7 @@ func TestInvAddThenTotal(t *testing.T) {
 func TestInvTotal_UnknownInv_ObjNeg1_RejectsRegistry(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvTotal, []int{9999, -1}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvTotal, []int{9999, -1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvDel(t *testing.T) {
@@ -448,25 +448,25 @@ func TestInvItemSpace_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	// obj id 9999 is not registered in newTestInvConfigs.
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE: no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE: invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 func TestInvItemSpace2_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "INV_ITEMSPACE2: no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace2_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "INV_ITEMSPACE2: invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 // -- Mutations --
@@ -601,19 +601,19 @@ func TestInvMoveToSlot(t *testing.T) {
 func TestInvMoveToSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "INV_MOVETOSLOT: no active player")
+	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "inv_movetoslot Required pointer: ActivePlayer, current: ")
 }
 
 func TestInvMoveToSlot_FromInvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{9999, testInvBank, 0, 0}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{9999, testInvBank, 0, 0}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveToSlot_ToInvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, 9999, 0, 0}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, 9999, 0, 0}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveToSlot_FromProtectedRejectsUnprotected(t *testing.T) {
@@ -621,7 +621,7 @@ func TestInvMoveToSlot_FromProtectedRejectsUnprotected(t *testing.T) {
 	mc.invs[testInvMain].Protect = true
 	mc.invs[testInvMain].Scope = objtype.InvTypeScopePerm
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "INV_MOVETOSLOT: $inv requires protected access")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "$inv requires protected access")
 }
 
 func TestInvMoveToSlot_ToProtectedAsymmetricD1(t *testing.T) {
@@ -645,7 +645,7 @@ func TestInvMoveToSlot_ToProtectedSamefromScopePerm(t *testing.T) {
 	mc.invs[testInvBank].Protect = true
 	mc.invs[testInvBank].Scope = objtype.InvTypeScopeShared // ignored — gate uses from's scope
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "INV_MOVETOSLOT: $inv requires protected access")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "$inv requires protected access")
 }
 
 func TestInvTotalParam(t *testing.T) {
@@ -686,7 +686,7 @@ func TestInvTotalCat(t *testing.T) {
 func TestInvTotalCat_RejectsNullCategory(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvTotalCat, []int{testInvMain, -1}, lookup, mc, "INV_TOTALCAT: no CategoryType with value (-1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvTotalCat, []int{testInvMain, -1}, lookup, mc, "An input for a Cat type was not valid to use. Input was -1.")
 }
 
 // TestInvTotalCat_OOBCategoryRejects pins TS InvOps.ts:638 with the
@@ -700,7 +700,7 @@ func TestInvTotalCat_OOBCategoryRejects(t *testing.T) {
 	// 999999 is far above the seeded category range (0..31) in
 	// newTestInvConfigs.
 	runInvOpExpectErrAsPlayer(t, OpInvTotalCat, []int{testInvMain, 999999}, lookup, mc,
-		"INV_TOTALCAT: no CategoryType with value (999999) found")
+		"An input for a Cat type was not valid to use. Input was 999999.")
 }
 
 // -- Negative paths --
@@ -711,9 +711,9 @@ func TestInvLookupNilReturnsError(t *testing.T) {
 	// INV_* mutation / read stops in TS's checkedHandler(ActivePlayer, ...)
 	// wrapper. INV_TOTAL used to get past that point and report the missing
 	// lookup.
-	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "no active player")
-	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "no active player")
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "no active player")
+	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Required pointer: ActivePlayer, current: ")
 }
 
 // TestInvTransmitRegistersListener runs a script pushing (inv, com) then
@@ -763,8 +763,8 @@ func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "INV_TRANSMIT: no active player" {
-		t.Errorf("expected 'INV_TRANSMIT: no active player' error, got %v", err)
+	if err == nil || err.Error() != "inv_transmit Required pointer: ActivePlayer, current: " {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_transmit Required pointer: ActivePlayer, current: ")
 	}
 }
 
@@ -844,8 +844,8 @@ func TestInvStopTransmitNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "INV_STOPTRANSMIT: no active player" {
-		t.Errorf("expected 'INV_STOPTRANSMIT: no active player' error, got %v", err)
+	if err == nil || err.Error() != "inv_stoptransmit Required pointer: ActivePlayer, current: " {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_stoptransmit Required pointer: ActivePlayer, current: ")
 	}
 }
 
@@ -889,8 +889,8 @@ func TestInvOtherTransmitNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(149) // com
 
 	err := Execute(state)
-	if err == nil || err.Error() != "INVOTHER_TRANSMIT: no active player" {
-		t.Errorf("expected 'INVOTHER_TRANSMIT: no active player', got %v", err)
+	if err == nil || err.Error() != "invother_transmit Required pointer: ActivePlayer, current: " {
+		t.Errorf("error: got %q, want %q", err.Error(), "invother_transmit Required pointer: ActivePlayer, current: ")
 	}
 }
 
@@ -926,7 +926,7 @@ func TestHandleInvTransmitNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "INV_TRANSMIT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -956,7 +956,7 @@ func TestHandleInvStopTransmitNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "INV_STOPTRANSMIT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -984,14 +984,14 @@ func TestHandleInvOtherTransmitNullRejected(t *testing.T) {
 			uid:        42,
 			invType:    testInvMain,
 			com:        -1,
-			wantSubstr: "INVOTHER_TRANSMIT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_uid",
 			uid:        -1,
 			invType:    testInvMain,
 			com:        149,
-			wantSubstr: "INVOTHER_TRANSMIT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 
@@ -1048,7 +1048,7 @@ func TestHandleInvTransmitInvalidInvRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for unregistered invType=9999, got nil")
 	}
-	want := "INV_TRANSMIT: no InvType with value (9999) found"
+	want := "An input for a Inv type was not valid to use. Input was 9999."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1082,7 +1082,7 @@ func TestHandleInvOtherTransmitInvalidInvRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for unregistered invType=9999, got nil")
 	}
-	want := "INVOTHER_TRANSMIT: no InvType with value (9999) found"
+	want := "An input for a Inv type was not valid to use. Input was 9999."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1453,7 +1453,7 @@ func TestInvAdd_InvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 // (T1.2) ObjTypeValid: passing an obj id not registered triggers
@@ -1462,21 +1462,21 @@ func TestInvAdd_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.objs, testObjCoin)
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, lookup, mc, "no ObjType with value (995) found")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 995.")
 }
 
 // (T1.3) ObjStackValid: count == 0 (TS: ScriptInputRangeValidator min=1).
 func TestInvAdd_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 0}, lookup, mc, "invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 // (T1.4) ObjStackValid: count == -1 (TS rejects below min=1).
 func TestInvAdd_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, -1}, lookup, mc, "invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 // (T1.5) Protect+TEMP scope rejects unprotected script. The fixture
@@ -1514,26 +1514,26 @@ func TestInvSetSlot_InvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 1}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvSetSlot_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.objs, testObjCoin)
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 1}, lookup, mc, "no ObjType with value (995) found")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 995.")
 }
 
 func TestInvSetSlot_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 0}, lookup, mc, "invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvSetSlot_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, -1}, lookup, mc, "invalid count (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 func TestInvSetSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1564,20 +1564,20 @@ func TestInvDel_InvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvDel_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.objs, testObjCoin)
-	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, lookup, mc, "no ObjType with value (995) found")
+	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 995.")
 }
 
 func TestInvDel_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 0}, lookup, mc, "invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvDel_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1589,7 +1589,7 @@ func TestInvDel_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDel_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "INV_DEL: no active player")
+	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "inv_del Required pointer: ActivePlayer, current: ")
 }
 
 // (T3.B) INV_DELSLOT — InvTypeValid + protect/scope only.
@@ -1597,7 +1597,7 @@ func TestInvDelSlot_InvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvDelSlot, []int{testInvMain, 0}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvDelSlot, []int{testInvMain, 0}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvDelSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1609,7 +1609,7 @@ func TestInvDelSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDelSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "INV_DELSLOT: no active player")
+	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "inv_delslot Required pointer: ActivePlayer, current: ")
 }
 
 // (T3.C) INV_CLEAR — InvTypeValid + protect/scope only.
@@ -1617,7 +1617,7 @@ func TestInvClear_InvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvClear, []int{testInvMain}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvClear, []int{testInvMain}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvClear_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1629,7 +1629,7 @@ func TestInvClear_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvClear_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "INV_CLEAR: no active player")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "inv_clear Required pointer: ActivePlayer, current: ")
 }
 
 // -- NAI-131 INV_MOVEITEM / INV_MOVEFROMSLOT validator tests --
@@ -1639,27 +1639,27 @@ func TestInvMoveItem_FromInvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvMoveItem_ToInvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvBank)
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "no InvType with value (2) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 2.")
 }
 
 func TestInvMoveItem_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.objs, testObjCoin)
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "no ObjType with value (995) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 995.")
 }
 
 func TestInvMoveItem_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 // Protect gate fires on the FROM inv (TS InvOps.ts:507-509).
@@ -1698,7 +1698,7 @@ func TestInvMoveItem_TSAsymmetry_FromSharedSkipsBothGates(t *testing.T) {
 
 func TestInvMoveItem_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "INV_MOVEITEM: no active player")
+	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "inv_moveitem Required pointer: ActivePlayer, current: ")
 }
 
 // (T4.B) INV_MOVEFROMSLOT — 2 inv gates + 2 protect gates only.
@@ -1706,14 +1706,14 @@ func TestInvMoveFromSlot_FromInvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvMain)
-	runInvOpExpectErrAsPlayer(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, lookup, mc, "no InvType with value (1) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, lookup, mc, "An input for a Inv type was not valid to use. Input was 1.")
 }
 
 func TestInvMoveFromSlot_ToInvTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	delete(mc.invs, testInvBank)
-	runInvOpExpectErrAsPlayer(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, lookup, mc, "no InvType with value (2) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, lookup, mc, "An input for a Inv type was not valid to use. Input was 2.")
 }
 
 func TestInvMoveFromSlot_FromProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1727,7 +1727,7 @@ func TestInvMoveFromSlot_FromProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvMoveFromSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "INV_MOVEFROMSLOT: no active player")
+	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "inv_movefromslot Required pointer: ActivePlayer, current: ")
 }
 
 // (T5) checkObjStack upper-bound: count > Inventory.StackLimit
@@ -1742,19 +1742,19 @@ func TestInvAdd_ObjStackValid_CountAboveStackLimit(t *testing.T) {
 	mc := newTestInvConfigs()
 	overLimit := int(inventory.StackLimit) + 1 // 0x80000000 = 2147483648
 	postCast := int(int32(overLimit))          // -2147483648 (toInt32 parity)
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, overLimit}, lookup, mc, fmt.Sprintf("invalid count (%d)", postCast))
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, overLimit}, lookup, mc, fmt.Sprintf("An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was %d.", postCast))
 }
 
 func TestInvChangeSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "INV_CHANGESLOT: no active player")
+	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "inv_changeslot Required pointer: ActivePlayer, current: ")
 }
 
 func TestInvChangeSlot_InvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{9999, testObjCoin, testObjArr, 1}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{9999, testObjCoin, testObjArr, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvChangeSlot_ProtectedRejectsUnprotected(t *testing.T) {
@@ -1762,19 +1762,19 @@ func TestInvChangeSlot_ProtectedRejectsUnprotected(t *testing.T) {
 	mc.invs[testInvMain].Protect = true
 	mc.invs[testInvMain].Scope = objtype.InvTypeScopePerm
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "INV_CHANGESLOT: $inv requires protected access")
+	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "$inv requires protected access")
 }
 
 func TestInvChangeSlot_FindObjTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, 9999, testObjArr, 1}, lookup, mc, "no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, 9999, testObjArr, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvChangeSlot_ReplaceObjTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, 9999, 1}, lookup, mc, "no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, 9999, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvChangeSlot_HitOnFirstMatch(t *testing.T) {
@@ -1822,31 +1822,31 @@ func TestInvChangeSlot_ReplaceCountZeroAbsencePin(t *testing.T) {
 func TestInvMoveItemUncert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "INV_MOVEITEM_UNCERT: no active player")
+	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "inv_moveitem_uncert Required pointer: ActivePlayer, current: ")
 }
 
 func TestInvMoveItemUncert_FromInvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{9999, testInvBank, testObjCoin, 1}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{9999, testInvBank, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveItemUncert_ToInvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, 9999, testObjCoin, 1}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, 9999, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveItemUncert_ObjTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, 9999, 1}, lookup, mc, "no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, 9999, 1}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveItemUncert_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "INV_MOVEITEM_UNCERT: invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvMoveItemUncert_NonCertObjMovesAsIs(t *testing.T) {
@@ -1929,19 +1929,19 @@ func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
 func TestInvMoveItemCert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "INV_MOVEITEM_CERT: no active player")
+	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "inv_moveitem_cert Required pointer: ActivePlayer, current: ")
 }
 
 func TestInvMoveItemCert_FromInvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{9999, testInvBank, testObjCoin, 1}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{9999, testInvBank, testObjCoin, 1}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvMoveItemCert_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "INV_MOVEITEM_CERT: invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvMoveItemCert_NonCertObjMovesAsIs(t *testing.T) {
@@ -2017,37 +2017,37 @@ func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
 func TestInvDropItem_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "INV_DROPITEM: no active player")
+	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "inv_dropitem Required pointer: ActivePlayer, current: ")
 }
 
 func TestInvDropItem_InvTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{9999, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "no InvType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{9999, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "An input for a Inv type was not valid to use. Input was 9999.")
 }
 
 func TestInvDropItem_CoordInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, -1, testObjCoin, 1, 100}, lookup, mc, "INV_DROPITEM: coord out of range (-1)")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, -1, testObjCoin, 1, 100}, lookup, mc, "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 }
 
 func TestInvDropItem_ObjTypeInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), 9999, 1, 100}, lookup, mc, "no ObjType with value (9999) found")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), 9999, 1, 100}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvDropItem_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 0, 100}, lookup, mc, "INV_DROPITEM: invalid count (0)")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 0, 100}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvDropItem_DurationInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 0}, lookup, mc, "INV_DROPITEM: duration out of range")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 0}, lookup, mc, "An input for a Duration was out of range.")
 }
 
 func TestInvDropItem_StackableSpawnsSingleStackedObj(t *testing.T) {
@@ -2423,7 +2423,7 @@ func TestBothMoveInv_FromProtectGate_FiresWhenSlotUnprotected(t *testing.T) {
 	state.PushInt(testInvMain)
 
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "BOTH_MOVEINV: $from_inv requires protected access: main") {
+	if err == nil || !strings.Contains(err.Error(), "$from_inv requires protected access: main") {
 		t.Errorf("expected from-gate error, got %v", err)
 	}
 }
@@ -2443,7 +2443,7 @@ func TestBothMoveInv_ToProtectGate_UsesFromInvScope_Fires(t *testing.T) {
 		self, self2,
 		true,  // slot-0 protected
 		false, // slot-1 NOT protected
-		"BOTH_MOVEINV: $to_inv requires protected access: bank",
+		"$to_inv requires protected access: bank",
 	)
 }
 
@@ -2534,7 +2534,7 @@ func TestBothMoveInv_FromInvNil_Errors(t *testing.T) {
 
 	runBothMoveInvExpectErr(t, 0, []int{testInvMain, testInvBank}, lookup, mc, world,
 		self, self2, true, false,
-		"BOTH_MOVEINV: inv is null",
+		"both_moveinv inv is null",
 	)
 }
 
@@ -2547,7 +2547,7 @@ func TestBothMoveInv_ToInvNil_Errors(t *testing.T) {
 
 	runBothMoveInvExpectErr(t, 0, []int{testInvMain, testInvBank}, lookup, mc, world,
 		self, self2, true, false,
-		"BOTH_MOVEINV: inv is null",
+		"both_moveinv inv is null",
 	)
 }
 
@@ -2559,7 +2559,7 @@ func TestBothMoveInv_InvalidOperand_Errors(t *testing.T) {
 
 	runBothMoveInvExpectErr(t, 2, []int{testInvMain, testInvMain}, lookup, mc, world,
 		self, self2, true, false,
-		"BOTH_MOVEINV: invalid intOperand 2",
+		"invalid intOperand 2",
 	)
 }
 
@@ -2727,8 +2727,8 @@ func TestInvDropItemDelayed_NoActivePlayer_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no active player") {
-		t.Errorf("err: got %q, want substring \"no active player\"", err)
+	if err.Error() != "Required pointer: ActivePlayer, current: " {
+		t.Errorf("error: got %q, want %q", err.Error(), "Required pointer: ActivePlayer, current: ")
 	}
 	if got := len(world.enqueueObjDelayedCalls); got != 0 {
 		t.Errorf("error path: expected 0 enqueue calls, got %d", got)
@@ -2809,8 +2809,8 @@ func TestInvDropItemDelayed_BadInv_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error for invID=-1")
 	}
-	if !strings.Contains(err.Error(), "INV_DROPITEM_DELAYED") {
-		t.Errorf("err: got %q, want INV_DROPITEM_DELAYED prefix", err)
+	if err.Error() != "An input for a Inv type was not valid to use. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Inv type was not valid to use. Input was -1.")
 	}
 	if got := len(world.enqueueObjDelayedCalls); got != 0 {
 		t.Errorf("error path: expected 0 enqueue, got %d", got)
@@ -2827,8 +2827,8 @@ func TestInvDropItemDelayed_BadCoord_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error for coord=-1")
 	}
-	if !strings.Contains(err.Error(), "coord") {
-		t.Errorf("err: got %q, want substring \"coord\"", err)
+	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -3206,8 +3206,8 @@ func TestInvAllStockInvalidType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want INV_ALLSTOCK <type-error>")
 	}
-	if got := err.Error(); !strings.Contains(got, "INV_ALLSTOCK") {
-		t.Errorf("err: got %q, want 'INV_ALLSTOCK' substring", got)
+	if got := err.Error(); got != "inv_allstock An input for a Inv type was not valid to use. Input was 99." {
+		t.Errorf("error: got %q, want %q", got, "inv_allstock An input for a Inv type was not valid to use. Input was 99.")
 	}
 }
 
@@ -3811,7 +3811,7 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected no-active-player error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no active player") {
+	if !strings.Contains(err.Error(), "both_dropslot Required pointer: ActivePlayer, current: ") {
 		t.Errorf("expected 'no active player', got: %v", err)
 	}
 }
@@ -4049,8 +4049,8 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no active player") {
-		t.Errorf("expected 'no active player', got: %v", err)
+	if !strings.Contains(err.Error(), "inv_dropall Required pointer: ActivePlayer, current: ") {
+		t.Errorf("expected 'Attempt to access null active_player', got: %v", err)
 	}
 }
 

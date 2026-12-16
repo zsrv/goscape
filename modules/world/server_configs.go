@@ -200,6 +200,15 @@ func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) 
 	return cfg.Type, cfg.Protect, true
 }
 
+// VarpName implements script.Configs.VarpName: the varp's debugname, which
+// POP_VARP's protected-access error names (CoreOps.ts:51 @2e3bcf43).
+func (c serverConfigsView) VarpName(id int) string {
+	if c.s == nil || c.s.varpTypes == nil || id < 0 || id >= len(c.s.varpTypes.Configs) || c.s.varpTypes.Configs[id] == nil {
+		return ""
+	}
+	return c.s.varpTypes.Configs[id].DebugName
+}
+
 // VarBitType implements script.Configs.VarBitType. Surfaces the full
 // varbit config (POP_VARBIT needs Basevar + DebugName). Nil when the
 // server/registry is uninitialized or id is out of range — the Go

@@ -1,7 +1,5 @@
 package script
 
-import "fmt"
-
 // MapFindSquareType selects the line-of-walk / line-of-sight gate for
 // MAP_FINDSQUARE (opcode 1015). Mirrors TS MapFindSquareType enum at
 // Engine-TS/src/engine/entity/MapFindSquareType.ts. NAI-35-T6.
@@ -20,7 +18,7 @@ func checkFindSquareType(v int, op string) error {
 	case MapFindSquareNone, MapFindSquareLineOfWalk, MapFindSquareLineOfSight:
 		return nil
 	default:
-		return fmt.Errorf("%s: invalid find-square type %d", op, v)
+		return errRangeInput("FindSquare", 0, 2, v)
 	}
 }
 
@@ -29,7 +27,7 @@ func checkFindSquareType(v int, op string) error {
 // name (it really validates non-negative).
 func checkNumberPositive(v int, op string) error {
 	if v < 0 {
-		return fmt.Errorf("%s: input number was negative (%d)", op, v)
+		return errNumberNegative()
 	}
 	return nil
 }

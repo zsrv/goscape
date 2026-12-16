@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"uuid"
 
@@ -45,7 +46,7 @@ func resolveInv(s *ScriptState, typeID int) *inventory.Inventory {
 func resolveInvOrErr(s *ScriptState, typeID int, op string) (*inventory.Inventory, error) {
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return nil, fmt.Errorf("%s: no inv for type %d", op, typeID)
+		return nil, fmt.Errorf("no inv for type %d", typeID)
 	}
 	return inv, nil
 }
@@ -60,7 +61,7 @@ func resolveInvOrErr(s *ScriptState, typeID int, op string) (*inventory.Inventor
 // answer -1 / 0 and INV_DELSLOT used to succeed where TS aborts.
 func invGetSlot(inv *inventory.Inventory, slot int, op string) (*inventory.Item, error) {
 	if !inv.ValidSlot(slot) {
-		return nil, fmt.Errorf("%s: invGetSlot: Invalid slot: %d", op, slot)
+		return nil, throwf("invGetSlot: Invalid slot: %d", slot)
 	}
 	return inv.Get(slot), nil
 }
@@ -93,7 +94,7 @@ func selectProtectedActivePlayerSlot(s *ScriptState, op string) (Pointer, error)
 	case 1:
 		return PtrProtectedActivePlayer2, nil
 	default:
-		return 0, fmt.Errorf("%s: invalid intOperand %d", op, operand)
+		return 0, fmt.Errorf("invalid intOperand %d", operand)
 	}
 }
 
@@ -123,7 +124,7 @@ func handleInvTotal(s *ScriptState) error {
 	if inv == nil {
 		// Defensive: unreachable post-checkInvType for valid configs;
 		// retained for the InvLookup-unset case (s.Inv == nil → resolveInv returns nil).
-		return fmt.Errorf("INV_TOTAL: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 	s.PushInt(inv.GetItemCount(obj))
 	return nil
@@ -325,7 +326,9 @@ func handleInvItemSpace(s *ScriptState) error {
 		return err
 	}
 	if size < 0 || size > inv.Capacity {
-		return fmt.Errorf("INV_ITEMSPACE: size %d out of range for inv %d", size, typeID)
+		// the message says "$count" and prints the COUNT, though it is the
+		// size that is out of range (InvOps.ts:299 @2e3bcf43)
+		return throwf("$count is out of range: %d", count)
 	}
 	if invItemSpaceRemaining(s, inv, obj, count, size) == 0 {
 		s.PushInt(1)
@@ -414,7 +417,7 @@ func invTotalParam(s *ScriptState, typeID, param int, stack bool, op string) (in
 		return 0, err
 	}
 	if s.Configs == nil || s.Configs.InvType(typeID) == nil {
-		return 0, fmt.Errorf("%s: invTotalParam: Invalid inventory type: %d", op, typeID)
+		return 0, throwf("invTotalParam: Invalid inventory type: %d", typeID)
 	}
 	inv, err := resolveInvOrErr(s, typeID, op)
 	if err != nil {
@@ -435,7 +438,7 @@ func invTotalParam(s *ScriptState, typeID, param int, stack bool, op string) (in
 		}
 		if pt == nil {
 			// TS: TypeError reading `paramType.id` (Player.ts:1733).
-			return 0, fmt.Errorf("%s: no ParamType with value (%d) found", op, param)
+			return 0, errConfigInput("Param", param)
 		}
 		// ParamHelper.getIntParam (ParamHelper.ts:18-24): the obj's value when
 		// it is a number, else the param's default. Params hold the raw wire
@@ -485,7 +488,7 @@ func handleInvTotalCat(s *ScriptState) error {
 		return err
 	}
 	if s.Configs == nil {
-		return fmt.Errorf("INV_TOTALCAT: Configs not set on ScriptState")
+		return errors.New("Configs not set on ScriptState")
 	}
 	total := 0
 	for _, it := range inv.Items {
@@ -580,13 +583,13 @@ func performInvAdd(s *ScriptState, typeID, obj, count int, op string) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("%s: $inv requires protected access: %s", op, invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	// TS InvOps.ts:68-70 — dummyitem-in-non-dummyinv gate.
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("%s: dummyitem in non-dummyinv: %s -> %s", op, objType.DebugName, invType.DebugName)
+		return throwf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
 	}
 
 	inv, err := resolveInvOrErr(s, typeID, op)
@@ -669,13 +672,13 @@ func handleInvDel(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_DEL: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return fmt.Errorf("INV_DEL: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 	inv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
 	return nil
@@ -709,13 +712,13 @@ func handleInvDelSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_DELSLOT: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return fmt.Errorf("INV_DELSLOT: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 	it, err := invGetSlot(inv, slot, "INV_DELSLOT")
 	if err != nil {
@@ -766,20 +769,20 @@ func handleInvSetSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_SETSLOT: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	if !invType.DummyInv && objType.DummyItem != 0 {
-		return fmt.Errorf("INV_SETSLOT: dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
+		return throwf("dummyitem in non-dummyinv: %s -> %s", objType.DebugName, invType.DebugName)
 	}
 
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return fmt.Errorf("INV_SETSLOT: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 	if !inv.ValidSlot(slot) {
-		return fmt.Errorf("INV_SETSLOT: invSet: Invalid slot: %d", slot)
+		return throwf("invSet: Invalid slot: %d", slot)
 	}
 	inv.Set(slot, &inventory.Item{Id: obj, Count: count})
 	return nil
@@ -806,13 +809,13 @@ func handleInvClear(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_CLEAR: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return fmt.Errorf("INV_CLEAR: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 	inv.Clear()
 	return nil
@@ -863,7 +866,7 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM: $inv requires protected access: %s", fromInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", fromInvType.DebugName)
 		}
 	}
 	// TS InvOps.ts:511-513 — to-protect gate ALSO uses fromInv.scope (DEVIATION-NAI-131-D1).
@@ -873,17 +876,17 @@ func handleInvMoveItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM: $inv requires protected access: %s", toInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", toInvType.DebugName)
 		}
 	}
 
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
-		return fmt.Errorf("INV_MOVEITEM: no inv for from-type %d", fromTypeID)
+		return fmt.Errorf("no inv for from-type %d", fromTypeID)
 	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
-		return fmt.Errorf("INV_MOVEITEM: no inv for to-type %d", toTypeID)
+		return fmt.Errorf("no inv for to-type %d", toTypeID)
 	}
 	tx := fromInv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
 	if tx.Completed == 0 {
@@ -956,7 +959,7 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEFROMSLOT: $inv requires protected access: %s", fromInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", fromInvType.DebugName)
 		}
 	}
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared {
@@ -965,26 +968,26 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEFROMSLOT: $inv requires protected access: %s", toInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", toInvType.DebugName)
 		}
 	}
 
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
-		return fmt.Errorf("INV_MOVEFROMSLOT: no inv for from-type %d", fromTypeID)
+		return fmt.Errorf("no inv for from-type %d", fromTypeID)
 	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
-		return fmt.Errorf("INV_MOVEFROMSLOT: no inv for to-type %d", toTypeID)
+		return fmt.Errorf("no inv for to-type %d", toTypeID)
 	}
 	// TS Player.invMoveFromSlot (Player.ts:1690-1697): both inventories are
 	// resolved first, then the slot is range-checked, then an empty slot throws.
 	if !fromInv.ValidSlot(fromSlot) {
-		return fmt.Errorf("INV_MOVEFROMSLOT: invMoveFromSlot: Invalid from slot: %d", fromSlot)
+		return throwf("invMoveFromSlot: Invalid from slot: %d", fromSlot)
 	}
 	it := fromInv.Get(fromSlot)
 	if it == nil {
-		return fmt.Errorf("INV_MOVEFROMSLOT: invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
+		return throwf("invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
 	}
 	id, cnt := it.Id, it.Count
 	fromInv.Delete(fromSlot)
@@ -1119,7 +1122,7 @@ func handleInvDropSlot(s *ScriptState) error {
 	invID := s.PopInt()
 
 	if s.Configs == nil {
-		return fmt.Errorf("INV_DROPSLOT: no configs")
+		return errors.New("no configs")
 	}
 
 	// InvTypeValid: registry-presence check via canonical validator.
@@ -1130,7 +1133,7 @@ func handleInvDropSlot(s *ScriptState) error {
 
 	// DurationValid.
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("INV_DROPSLOT: %w", err)
+		return err
 	}
 
 	// CoordValid.
@@ -1153,18 +1156,18 @@ func handleInvDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_DROPSLOT: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	if s.World == nil {
-		return fmt.Errorf("INV_DROPSLOT: no world surface")
+		return errors.New("no world surface")
 	}
 
 	// Resolve inventory and get slot contents.
 	inv := resolveInv(s, invID)
 	if inv == nil {
-		return fmt.Errorf("INV_DROPSLOT: inv unresolved (id=%d)", invID)
+		return fmt.Errorf("inv unresolved (id=%d)", invID)
 	}
 	// TS InvOps.ts:224-227 — Player.invGetSlot throws 'Invalid slot' for a
 	// slot outside the container; only an in-range empty slot is '$slot is
@@ -1175,15 +1178,20 @@ func handleInvDropSlot(s *ScriptState) error {
 		return err
 	}
 	if it == nil {
-		return fmt.Errorf("INV_DROPSLOT: $slot is empty (slot=%d)", slot)
+		return throwf("$slot is empty")
 	}
 
 	objID := it.Id
 	count := it.Count
 
-	// Validate obj config (mirrors TS ObjType.get after slot lookup).
 	if s.Configs.ObjType(objID) == nil {
-		return fmt.Errorf("INV_DROPSLOT: invalid obj id at slot (id=%d)", objID)
+		// `ObjType.get(obj.id)` is undefined and the reference dies reading
+		// its first property (InvOps.ts:228-241 @2e3bcf43, READ: no command can
+		// put an obj without a config into an inventory).
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errUndefined("objType.debugname")
+		}
+		return errUndefined("objType.stackable")
 	}
 	objType := s.Configs.ObjType(objID)
 
@@ -1283,7 +1291,7 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVETOSLOT: $inv requires protected access: %s", fromInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", fromInvType.DebugName)
 		}
 	}
 	// TS InvOps.ts:363-365 — to-protect gate ALSO uses fromInvType.Scope (DEVIATION-NAI-131-D1).
@@ -1293,24 +1301,24 @@ func handleInvMoveToSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVETOSLOT: $inv requires protected access: %s", toInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", toInvType.DebugName)
 		}
 	}
 
 	// Order as in TS: from inventory, from slot, to inventory, to slot.
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
-		return fmt.Errorf("INV_MOVETOSLOT: no inv for from-type %d", fromTypeID)
+		return fmt.Errorf("no inv for from-type %d", fromTypeID)
 	}
 	if !fromInv.ValidSlot(fromSlot) {
-		return fmt.Errorf("INV_MOVETOSLOT: invMoveToSlot: Invalid from slot: %d", fromSlot)
+		return throwf("invMoveToSlot: Invalid from slot: %d", fromSlot)
 	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
-		return fmt.Errorf("INV_MOVETOSLOT: no inv for to-type %d", toTypeID)
+		return fmt.Errorf("no inv for to-type %d", toTypeID)
 	}
 	if !toInv.ValidSlot(toSlot) {
-		return fmt.Errorf("INV_MOVETOSLOT: invMoveToSlot: Invalid to slot: %d", toSlot)
+		return throwf("invMoveToSlot: Invalid to slot: %d", toSlot)
 	}
 	// Snapshot both ends; Set/Delete may rewrite the original slot when
 	// from == to, so copy the item fields out first.
@@ -1364,7 +1372,7 @@ func handleInvChangeSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_CHANGESLOT: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
@@ -1377,7 +1385,7 @@ func handleInvChangeSlot(s *ScriptState) error {
 
 	inv := resolveInv(s, typeID)
 	if inv == nil {
-		return fmt.Errorf("INV_CHANGESLOT: no inv for type %d", typeID)
+		return fmt.Errorf("no inv for type %d", typeID)
 	}
 
 	findObj := s.Configs.ObjType(find)
@@ -1438,7 +1446,7 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM_CERT: $inv requires protected access: %s", fromInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", fromInvType.DebugName)
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope (mirrors TS; goscape defensive label).
@@ -1448,17 +1456,17 @@ func handleInvMoveItemCert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM_CERT: $inv requires protected access: %s", toInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", toInvType.DebugName)
 		}
 	}
 
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
-		return fmt.Errorf("INV_MOVEITEM_CERT: no inv for from-type %d", fromTypeID)
+		return fmt.Errorf("no inv for from-type %d", fromTypeID)
 	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
-		return fmt.Errorf("INV_MOVEITEM_CERT: no inv for to-type %d", toTypeID)
+		return fmt.Errorf("no inv for to-type %d", toTypeID)
 	}
 
 	tx := fromInv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
@@ -1529,7 +1537,7 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM_UNCERT: $inv requires protected access: %s", fromInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", fromInvType.DebugName)
 		}
 	}
 	// DEVIATION-NAI-131-D1: to-gate uses fromInvType.Scope.
@@ -1539,17 +1547,17 @@ func handleInvMoveItemUncert(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_MOVEITEM_UNCERT: $inv requires protected access: %s", toInvType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", toInvType.DebugName)
 		}
 	}
 
 	fromInv := resolveInv(s, fromTypeID)
 	if fromInv == nil {
-		return fmt.Errorf("INV_MOVEITEM_UNCERT: no inv for from-type %d", fromTypeID)
+		return fmt.Errorf("no inv for from-type %d", fromTypeID)
 	}
 	toInv := resolveInv(s, toTypeID)
 	if toInv == nil {
-		return fmt.Errorf("INV_MOVEITEM_UNCERT: no inv for to-type %d", toTypeID)
+		return fmt.Errorf("no inv for to-type %d", toTypeID)
 	}
 
 	tx := fromInv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
@@ -1609,7 +1617,7 @@ func handleInvDropItem(s *ScriptState) error {
 		return err
 	}
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("INV_DROPITEM: %w", err)
+		return err
 	}
 
 	invType := s.Configs.InvType(invID)
@@ -1619,13 +1627,13 @@ func handleInvDropItem(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_DROPITEM: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	inv := resolveInv(s, invID)
 	if inv == nil {
-		return fmt.Errorf("INV_DROPITEM: inv unresolved (id=%d)", invID)
+		return fmt.Errorf("inv unresolved (id=%d)", invID)
 	}
 	tx := inv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
 	completed := tx.Completed
@@ -1633,7 +1641,7 @@ func handleInvDropItem(s *ScriptState) error {
 		return nil
 	}
 	if s.World == nil {
-		return fmt.Errorf("INV_DROPITEM: no world surface")
+		return errors.New("no world surface")
 	}
 	receiverID := s.activePlayer().Hash64()
 	o := s.World.AddObj(level, x, z, obj, completed, duration, receiverID, s.activePlayer().AccountID())
@@ -1723,7 +1731,7 @@ func handleInvDropItem(s *ScriptState) error {
 func handleBothMoveInv(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
-		return fmt.Errorf("BOTH_MOVEINV: invalid intOperand %d", operand)
+		return fmt.Errorf("invalid intOperand %d", operand)
 	}
 	secondary := operand == 1
 
@@ -1764,26 +1772,26 @@ func handleBothMoveInv(s *ScriptState) error {
 	// TS InvOps.ts:389 — null-check after slot selection. Catches the case
 	// where secondary mode references Self2 but PtrActivePlayer2 is unset.
 	if fromPlayer == nil || toPlayer == nil {
-		return fmt.Errorf("BOTH_MOVEINV: player is null")
+		return throwAs(ErrNoActivePlayer, "player is null")
 	}
 
 	if fromInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&fromProtectedFlag == 0 {
-		return fmt.Errorf("BOTH_MOVEINV: $from_inv requires protected access: %s", fromInvType.DebugName)
+		return throwAs(ErrScriptNotProtected, "$from_inv requires protected access: %s", fromInvType.DebugName)
 	}
 	// TS quirk preserved (InvOps.ts:397): to-gate gates on FROM scope.
 	if toInvType.Protect && fromInvType.Scope != objtype.InvTypeScopeShared &&
 		s.Pointers&toProtectedFlag == 0 {
-		return fmt.Errorf("BOTH_MOVEINV: $to_inv requires protected access: %s", toInvType.DebugName)
+		return throwAs(ErrScriptNotProtected, "$to_inv requires protected access: %s", toInvType.DebugName)
 	}
 
 	if s.Inv == nil {
-		return fmt.Errorf("BOTH_MOVEINV: no inv lookup")
+		return errors.New("no inv lookup")
 	}
 	fromInv := s.Inv.Get(fromPlayer, from)
 	toInv := s.Inv.Get(toPlayer, to)
 	if fromInv == nil || toInv == nil {
-		return fmt.Errorf("BOTH_MOVEINV: inv is null")
+		return throwf("inv is null")
 	}
 
 	// fromLogs accumulates per-obj item counts for wealth event emission.
@@ -1808,7 +1816,11 @@ func handleBothMoveInv(s *ScriptState) error {
 
 		objType := s.Configs.ObjType(objID)
 		if objType == nil {
-			return fmt.Errorf("BOTH_MOVEINV: invalid obj id at slot (id=%d)", objID)
+			// `ObjType.get(obj.id)` is undefined and the reference dies reading
+			// its id (InvOps.ts:420-423 @2e3bcf43, READ: no command can
+			// put an obj without a config into an inventory). goscape stops before
+			// the slot is emptied.
+			return errUndefined("type.id")
 		}
 
 		fromInv.Delete(slot)
@@ -2015,13 +2027,13 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 		return err
 	}
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("INV_DROPITEM_DELAYED: %w", err)
+		return err
 	}
 
 	// Operand-aware protect gate (NAI-133 slot routing).
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
-		return fmt.Errorf("INV_DROPITEM_DELAYED: invalid intOperand %d", operand)
+		return fmt.Errorf("invalid intOperand %d", operand)
 	}
 	protectFlag := PtrProtectedActivePlayer
 	if operand == 1 {
@@ -2029,12 +2041,12 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 	}
 	invType := s.Configs.InvType(invID)
 	if invType.Protect && invType.Scope != objtype.InvTypeScopeShared && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("INV_DROPITEM_DELAYED: $inv requires protected access: %s", invType.DebugName)
+		return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 	}
 
 	inv := resolveInv(s, invID)
 	if inv == nil {
-		return fmt.Errorf("INV_DROPITEM_DELAYED: inv unresolved (id=%d)", invID)
+		return fmt.Errorf("inv unresolved (id=%d)", invID)
 	}
 	tx := inv.Remove(obj, count, inventory.RemoveOpts{BeginSlot: -1})
 	completed := tx.Completed
@@ -2042,7 +2054,7 @@ func handleInvDropItemDelayed(s *ScriptState) error {
 		return nil
 	}
 	if s.World == nil {
-		return fmt.Errorf("INV_DROPITEM_DELAYED: no world surface")
+		return errors.New("no world surface")
 	}
 	s.World.EnqueueObjDelayed(level, x, z, obj, completed, duration, delay, s.activePlayer().Hash64(), s.activePlayer().AccountID())
 	return nil
@@ -2145,10 +2157,10 @@ func handleBothDropSlot(s *ScriptState) error {
 		return err
 	}
 	if s.Configs == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: no configs")
+		return errors.New("no configs")
 	}
 	if s.World == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: no world surface")
+		return errors.New("no world surface")
 	}
 
 	duration := s.PopInt()
@@ -2164,7 +2176,7 @@ func handleBothDropSlot(s *ScriptState) error {
 
 	// DurationValid.
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("BOTH_DROPSLOT: %w", err)
+		return err
 	}
 
 	// CoordValid.
@@ -2185,7 +2197,7 @@ func handleBothDropSlot(s *ScriptState) error {
 		toPlayer = s.Self2
 	}
 	if fromPlayer == nil || toPlayer == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: player is null")
+		return throwAs(ErrNoActivePlayer, "player is null")
 	}
 
 	// Protect gate: conditional on invType.Protect + scope, slot-routed by
@@ -2199,18 +2211,18 @@ func handleBothDropSlot(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("BOTH_DROPSLOT: inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "inv requires protected access: %s", invType.DebugName)
 		}
 	}
 
 	if s.Inv == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: no inv lookup")
+		return errors.New("no inv lookup")
 	}
 
 	// Resolve fromPlayer's inventory.
 	inv := s.Inv.Get(fromPlayer, invID)
 	if inv == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: fromPlayer inv missing")
+		return errors.New("fromPlayer inv missing")
 	}
 
 	// TS InvOps.ts:696-699 — fromPlayer.invGetSlot throws 'Invalid slot' for a
@@ -2220,16 +2232,21 @@ func handleBothDropSlot(s *ScriptState) error {
 		return err
 	}
 	if it == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: $slot is empty (slot=%d)", slot)
+		return throwf("$slot is empty")
 	}
 
 	objID := it.Id
 	count := it.Count
 
-	// Validate obj config.
 	objType := s.Configs.ObjType(objID)
 	if objType == nil {
-		return fmt.Errorf("BOTH_DROPSLOT: invalid obj id at slot (id=%d)", objID)
+		// `ObjType.get(obj.id)` is undefined and the reference dies reading
+		// its first property (InvOps.ts:698-715 @2e3bcf43, READ: no command can
+		// put an obj without a config into an inventory).
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errUndefined("objType.debugname")
+		}
+		return errUndefined("objType.tradeable")
 	}
 
 	// SCOPE_PERM → PVP WealthEvent on state.activePlayer (Self).
@@ -2307,10 +2324,10 @@ func handleInvDropAll(s *ScriptState) error {
 		return err
 	}
 	if s.Configs == nil {
-		return fmt.Errorf("INV_DROPALL: no configs")
+		return errors.New("no configs")
 	}
 	if s.World == nil {
-		return fmt.Errorf("INV_DROPALL: no world surface")
+		return errors.New("no world surface")
 	}
 
 	duration := s.PopInt()
@@ -2325,7 +2342,7 @@ func handleInvDropAll(s *ScriptState) error {
 
 	// DurationValid.
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("INV_DROPALL: %w", err)
+		return err
 	}
 
 	// CoordValid.
@@ -2341,7 +2358,7 @@ func handleInvDropAll(s *ScriptState) error {
 			return err
 		}
 		if s.Pointers&protectFlag == 0 {
-			return fmt.Errorf("INV_DROPALL: $inv requires protected access: %s", invType.DebugName)
+			return throwAs(ErrScriptNotProtected, "$inv requires protected access: %s", invType.DebugName)
 		}
 	}
 

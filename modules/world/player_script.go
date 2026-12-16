@@ -1,7 +1,6 @@
 package world
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"time"
@@ -221,7 +220,7 @@ func (p *Player) EnqueueScriptArgs(scriptID uint32, delay int, intArgs []int, st
 		// :175-177 (LONGQUEUE) — all four queue handlers throw
 		// `Unable to find queue script: ${scriptId}` when the
 		// scriptProvider lookup fails.
-		return fmt.Errorf("unable to find queue script: %d", scriptID)
+		return script.NoScriptError("queue", scriptID)
 	}
 	p.EnqueueScriptFile(sf, delay, intArgs, stringArgs, qtype)
 	return nil

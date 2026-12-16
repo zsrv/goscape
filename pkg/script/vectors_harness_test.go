@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
 	"net/url"
@@ -15,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/fonttype"
@@ -26,7 +27,7 @@ import (
 // real ScriptState by testdata/ts254gen, one call per line. Each file starts
 // with a description of its columns. For every line the Go handler is given
 // the same operand, the same bound entities, the same stacks, and must leave
-// the same stacks, throw the same class of error, make the same requests of
+// the same stacks, throw an error with the same message, make the same requests of
 // the entities and the world, and change the script state the same way.
 //
 // The entities are this package's mocks wrapped by the generated recorders
@@ -1007,54 +1008,90 @@ func (fx *vecFixture) stateDiff(a, b vecSnapshot) []string {
 	return out
 }
 
-// vecClassify names the class of a handler error the way the generator names
-// the class of a TS throw (harness.mts kind()). The wording of goscape's
-// errors is its own; only the class is compared.
+// vecClassify names the class of a handler error exactly as the generator
+// names the class of a TS throw (harness.mts kind()), from the same message:
+// a handler's error carries the reference's text (RefError), and the replay
+// compares that text itself; the class is only the label the deliberate
+// differences are keyed on.
 func vecClassify(err error) string {
 	msg := err.Error()
-	has := func(sub string) bool { return strings.Contains(msg, sub) }
-	switch {
-	case errors.Is(err, ErrReferenceTypeError):
+	if errors.Is(err, ErrReferenceTypeError) {
 		return "typeerror"
-	case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), has("no active player"), has("player is null"):
-		return "player"
-	case errors.Is(err, ErrNoActiveNpc), has("no active npc"):
-		return "npc"
-	case has("no active loc"):
-		return "loc"
-	case has("no active obj"):
-		return "obj"
-	case errors.Is(err, ErrScriptNotProtected), has("requires protected access"):
-		return "protect"
-	case errors.Is(err, ErrTriggerUnsafe):
-		return "trigger"
 	}
-	for _, m := range [][2]string{
-		{"no ObjType", "bad:obj"}, {"no NpcType", "bad:npc"}, {"no LocType", "bad:loc"}, {"no InvType", "bad:inv"},
-		{"no ParamType", "bad:param"}, {"no EnumType", "bad:enum"}, {"no StructType", "bad:struct"}, {"no SeqType", "bad:seq"}, {"unknown seq id", "bad:seq"},
-		{"no IdkType", "bad:idk"}, {"no HuntType", "bad:hunt"}, {"no FontType", "bad:font"}, {"no MesanimType", "bad:mesanim"},
-		{"no DbTableType", "bad:dbtable"}, {"no DbRowType", "bad:dbrow"}, {"no CategoryType", "bad:cat"}, {"no VarBit", "bad:varbit"},
-		{"no VarPlayerType", "bad:varp"}, {"no VarNpcType", "bad:varn"}, {"no VarSharedType", "bad:vars"},
-		{"no SpotanimType", "bad:spotanim"}, {"invalid spotanim id", "bad:spotanim"},
-		{"coord out of range", "bad:coord"}, {"duration out of range", "bad:duration"}, {"LocShape out of range", "bad:locshape"},
-		{"LocAngle out of range", "bad:locangle"}, {"invalid count", "bad:objstack"}, {"queue id out of range", "bad:aiqueue"},
-		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
-		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"},
-		{"skin colour out of range", "bad:skincolour"},
-		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
-		{"invalid find-square type", "bad:findsquare"},
-		{"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
-		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
-		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
-		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
-		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
-	} {
-		if has(m[0]) {
-			return m[1]
+	if _, ok := errors.AsType[*RefError](err); !ok {
+		// a condition only goscape raises: its wording is goscape's own
+		switch {
+		case errors.Is(err, ErrScriptNotProtected):
+			return "protect"
+		case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2):
+			return "player"
+		case errors.Is(err, ErrNoActiveNpc):
+			return "npc"
+		}
+	}
+	if req := vecRequired.FindStringSubmatch(msg); req != nil {
+		need, have := req[1], strings.Split(req[2], ", ")
+		if plain, ok := strings.CutPrefix(need, "Protected"); ok {
+			if slices.Contains(have, plain) {
+				return "protect"
+			}
+			return "player"
+		}
+		return strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(need, "Active"), "2"))
+	}
+	for _, c := range vecKinds {
+		if m := c.re.FindStringSubmatch(msg); m != nil {
+			if len(m) > 1 {
+				return c.kind + strings.ToLower(m[1])
+			}
+			return c.kind
 		}
 	}
 	return "other"
 }
+
+// vecRequired is checkedHandler's message (ScriptState.pointerCheck @2e3bcf43).
+var vecRequired = regexp.MustCompile(`^Required pointer: (\w+), current: (.*)$`)
+
+var vecKinds = func() []struct {
+	re   *regexp.Regexp
+	kind string
+} {
+	var out []struct {
+		re   *regexp.Regexp
+		kind string
+	}
+	for _, c := range [][2]string{
+		{`null active_player|player is null|No (?:primary|secondary) active_player`, "player"},
+		{`null active_npc|No (?:primary|secondary) active_npc`, "npc"},
+		{`null active_loc`, "loc"},
+		{`null active_obj`, "obj"},
+		{`requires protected access`, "protect"},
+		{`An input for an? (\w+) type was not valid`, "bad:"},
+		{`An input for an? (\w+) was out of range`, "bad:"},
+		{`input number was null`, "null"},
+		{`input number was negative`, "negative"},
+		{`input string was null`, "strnull"},
+		{`is not safe to use in this trigger`, "trigger"},
+		{`^unimplemented$`, "unimplemented"},
+		{`Unable to find (?:queue|timer) script|unable to find proc`, "noscript"},
+		{`^stack overflow$`, "overflow"},
+		{`No table selected`, "notable"},
+		{`Tuple index out-of-bounds`, "tuple"},
+		{`Type validation error`, "enumtype"},
+		{`attempted to use invalid (?:player|npc) uid`, "baduid"},
+		{`^Invalid op(?:loc|npc|obj|player)`, "badop"},
+		{`^Invalid npc\.$`, "badnpc"},
+		{`^Invalid idk slot`, "badslot"},
+		{`tried to use an old iterator`, "olditer"},
+	} {
+		out = append(out, struct {
+			re   *regexp.Regexp
+			kind string
+		}{regexp.MustCompile(c[0]), c[1]})
+	}
+	return out
+}()
 
 // vecEffectsWithResult are the interface calls that return something and
 // are requests all the same.
@@ -1167,10 +1204,8 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 				}
 			}()
 			if err := handler(fx.s); err != nil {
-				outcome = "throw:" + vecClassify(err)
-				if outcome == "throw:other" && row.outcome != "throw:other" {
-					outcome += " (" + err.Error() + ")"
-				}
+				// the class, then the message itself, word for word
+				outcome = "throw:" + vecClassify(err) + " " + strconv.Quote(err.Error())
 			} else {
 				outcome = "ok"
 			}
@@ -1198,7 +1233,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		if wantStrs == nil {
 			wantStrs = []string{}
 		}
-		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", row.outcome, wantInts, wantStrs, vecCanonAll(wantEffects))
+		wantOutcome := row.outcome
+		if strings.HasPrefix(wantOutcome, "throw:") {
+			wantOutcome += " " + strconv.Quote(vecToLatin1(t, row.raw))
+		}
+		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", wantOutcome, wantInts, wantStrs, vecCanonAll(wantEffects))
 		if got == want {
 			continue
 		}
@@ -1210,7 +1249,7 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		}
 		fails++
 		if fails <= 40 {
-			t.Errorf("%s\n   got  %s\n   want %s   (TS: %s)", row, got, want, row.raw)
+			t.Errorf("%s\n   got  %s\n   want %s", row, got, want)
 		}
 	}
 	if fails > 40 {

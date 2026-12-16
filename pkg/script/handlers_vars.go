@@ -1,8 +1,6 @@
 package script
 
 import (
-	"fmt"
-
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -25,7 +23,7 @@ func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error)
 	}
 	typ, ok := s.Configs.VarnType(id)
 	if !ok {
-		return typ, fmt.Errorf("%s: no VarNpcType with value (%d) found", op, id)
+		return typ, errConfigInput("Varn", id)
 	}
 	return typ, nil
 }
@@ -36,7 +34,7 @@ func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, 
 	}
 	typ, protect, ok := s.Configs.VarpType(id)
 	if !ok {
-		return typ, false, fmt.Errorf("%s: no VarPlayerType with value (%d) found", op, id)
+		return typ, false, errConfigInput("Varp", id)
 	}
 	return typ, protect, nil
 }
@@ -47,7 +45,7 @@ func (s *ScriptState) varsType(id int, op string) (objtype.ScriptVarType, error)
 	}
 	typ, ok := s.Configs.VarsType(id)
 	if !ok {
-		return typ, fmt.Errorf("%s: no VarSharedType with value (%d) found", op, id)
+		return typ, errConfigInput("Vars", id)
 	}
 	return typ, nil
 }
@@ -62,6 +60,24 @@ func varSecondary(s *ScriptState) bool {
 	return (s.intOperand()>>16)&0x1 == 1
 }
 
+// errNoVarPlayer and errNoVarNpc are the var opcodes' own throws for an
+// unbound player / npc — they read state._activePlayer / _activeNpc
+// themselves, not through the getters (CoreOps.ts:30, :46, :66, :78, :97,
+// :113 @2e3bcf43).
+func errNoVarPlayer(secondary bool) error {
+	if secondary {
+		return throwAs(ErrNoActivePlayer2, "No secondary active_player.")
+	}
+	return throwAs(ErrNoActivePlayer, "No primary active_player.")
+}
+
+func errNoVarNpc(secondary bool) error {
+	if secondary {
+		return throwAs(ErrNoActiveNpc, "No secondary active_npc.")
+	}
+	return throwAs(ErrNoActiveNpc, "No primary active_npc.")
+}
+
 // handlePushVarp reads per-player variable `id` from the active player
 // (Self, or Self2 when the secondary bit is set) and pushes it. Dispatches on
 // Configs.VarpType(id): STRING calls PushString, else PushInt.
@@ -71,10 +87,7 @@ func handlePushVarp(s *ScriptState) error {
 		player = s.Self2
 	}
 	if player == nil {
-		if varSecondary(s) {
-			return fmt.Errorf("PUSH_VARP: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("PUSH_VARP: %w", ErrNoActivePlayer)
+		return errNoVarPlayer(varSecondary(s))
 	}
 	id := varOperandID(s)
 	typ, _, err := s.varpType(id, "PUSH_VARP")
@@ -108,10 +121,7 @@ func handlePopVarp(s *ScriptState) error {
 		protectFlag = PtrProtectedActivePlayer2
 	}
 	if player == nil {
-		if secondary {
-			return fmt.Errorf("POP_VARP: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("POP_VARP: %w", ErrNoActivePlayer)
+		return errNoVarPlayer(secondary)
 	}
 	id := varOperandID(s)
 	typ, protect, err := s.varpType(id, "POP_VARP")
@@ -119,7 +129,9 @@ func handlePopVarp(s *ScriptState) error {
 		return err
 	}
 	if protect && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("POP_VARP: %%%d requires protected access", id)
+		// `%${varpType.debugname} requires protected access`
+		// (CoreOps.ts:51 @2e3bcf43)
+		return throwAs(ErrScriptNotProtected, "%%%s requires protected access", s.Configs.VarpName(id))
 	}
 	if typ == objtype.ScriptVarTypeString {
 		player.SetVarpString(id, s.PopString())
@@ -135,11 +147,11 @@ func handlePopVarp(s *ScriptState) error {
 // rev-254.
 func checkVarBitType(s *ScriptState, id int, op string) (*objtype.VarBitType, error) {
 	if s.Configs == nil {
-		return nil, fmt.Errorf("%s: no VarBit with value (%d) found", op, id)
+		return nil, errConfigInput("VarBit", id)
 	}
 	vb := s.Configs.VarBitType(id)
 	if vb == nil {
-		return nil, fmt.Errorf("%s: no VarBit with value (%d) found", op, id)
+		return nil, errConfigInput("VarBit", id)
 	}
 	return vb, nil
 }
@@ -155,10 +167,7 @@ func handlePushVarbit(s *ScriptState) error {
 		player = s.Self2
 	}
 	if player == nil {
-		if varSecondary(s) {
-			return fmt.Errorf("PUSH_VARBIT: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("PUSH_VARBIT: %w", ErrNoActivePlayer)
+		return errNoVarPlayer(varSecondary(s))
 	}
 	id := varOperandID(s)
 	vb, err := checkVarBitType(s, id, "PUSH_VARBIT")
@@ -187,10 +196,7 @@ func handlePopVarbit(s *ScriptState) error {
 		protectFlag = PtrProtectedActivePlayer2
 	}
 	if player == nil {
-		if secondary {
-			return fmt.Errorf("POP_VARBIT: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("POP_VARBIT: %w", ErrNoActivePlayer)
+		return errNoVarPlayer(secondary)
 	}
 	id := varOperandID(s)
 	vb, err := checkVarBitType(s, id, "POP_VARBIT")
@@ -202,7 +208,7 @@ func handlePopVarbit(s *ScriptState) error {
 	// as unprotected here.
 	_, protect, _ := s.Configs.VarpType(vb.Basevar)
 	if protect && s.Pointers&protectFlag == 0 {
-		return fmt.Errorf("POP_VARBIT: %%%s requires protected access", vb.DebugName)
+		return throwAs(ErrScriptNotProtected, "%%%s requires protected access", vb.DebugName)
 	}
 	player.SetVarBit(vb.ID, int32(s.PopInt()))
 	return nil
@@ -225,7 +231,7 @@ func handlePopVarbit(s *ScriptState) error {
 // vars config has aborts the script (it used to push 0).
 func handlePushVars(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("PUSH_VARS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	id := varOperandID(s)
 	typ, err := s.varsType(id, "PUSH_VARS")
@@ -247,7 +253,7 @@ func handlePushVars(s *ScriptState) error {
 // See handlePushVars for the pre-h-core-3 always-int divergence note.
 func handlePopVars(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("POP_VARS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	id := varOperandID(s)
 	typ, err := s.varsType(id, "POP_VARS")
@@ -271,7 +277,7 @@ func handlePushVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return fmt.Errorf("PUSH_VARN: %w", ErrNoActiveNpc)
+		return errNoVarNpc(varSecondary(s))
 	}
 	id := varOperandID(s)
 	typ, err := s.varnType(id, "PUSH_VARN")
@@ -295,7 +301,7 @@ func handlePopVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return fmt.Errorf("POP_VARN: %w", ErrNoActiveNpc)
+		return errNoVarNpc(varSecondary(s))
 	}
 	id := varOperandID(s)
 	typ, err := s.varnType(id, "POP_VARN")

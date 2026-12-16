@@ -1,5 +1,7 @@
 package script
 
+import "strings"
+
 // Pointer is a bitmask of active-entity slot flags. Handlers assert the required
 // pointer is set before accessing the corresponding active entity.
 type Pointer uint32
@@ -71,4 +73,40 @@ func (s *ScriptState) ReleaseProtected() (primary, secondary ActivePlayer) {
 		secondary = s.Self2
 	}
 	return primary, secondary
+}
+
+// pointerNames are the names TS prints for each pointer, in ordinal order
+// (ScriptPointerNameMap, ScriptPointer.ts:22-34 @2e3bcf43).
+var pointerNames = [...]string{
+	"ActivePlayer", "ActivePlayer2", "ProtectedActivePlayer", "ProtectedActivePlayer2",
+	"ActiveNpc", "ActiveNpc2", "ActiveLoc", "ActiveLoc2", "ActiveObj", "ActiveObj2",
+}
+
+// pointerPrint is ScriptState.pointerPrint (ScriptState.ts @2e3bcf43): the
+// names of the set pointers, ", " between them, in ordinal order.
+func pointerPrint(flags Pointer) string {
+	var names []string
+	for i, name := range pointerNames {
+		if flags&(1<<i) != 0 {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// errRequiredPointer is pointerCheck's throw, what checkedHandler makes of a
+// missing pointer before the handler runs:
+//
+//	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
+func errRequiredPointer(s *ScriptState, required Pointer, class error) error {
+	return throwAs(class, "Required pointer: %s, current: %s", pointerPrint(required), pointerPrint(s.Pointers))
+}
+
+// slotPointer is `pointer[state.intOperand]` for the pair primary and the one
+// after it.
+func (s *ScriptState) slotPointer(primary Pointer) Pointer {
+	if s.intOperand() != 0 {
+		return primary << 1
+	}
+	return primary
 }

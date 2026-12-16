@@ -2,7 +2,6 @@ package world
 
 import (
 	"cmp"
-	"errors"
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -10,7 +9,10 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-var errNpcsFull = errors.New("npc registry full")
+// errNpcsFull: every npc id is taken. It is the error a script's NPC_ADD
+// aborts with, so it carries the reference's words for that
+// (script.ErrEntityListFull: EntityList.next(), EntityList.ts:33 @2e3bcf43).
+var errNpcsFull = script.ErrEntityListFull
 
 // spawnBootNpc is the single-spawn step for the boot-time NPC pass. It
 // mirrors TS GameMap.loadNpcs at the 254 pin (GameMap.ts:132-136

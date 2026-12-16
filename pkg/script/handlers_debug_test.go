@@ -220,7 +220,7 @@ func TestMidiLength_NilWorldReject(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want ErrNoWorld error, got nil")
 	}
-	if got := err.Error(); !strings.Contains(got, "MIDI_LENGTH") {
-		t.Errorf("error = %q, want it to contain MIDI_LENGTH", got)
+	if got := err.Error(); got != "midi_length no world" {
+		t.Errorf("error: got %q, want %q", got, "midi_length no world")
 	}
 }

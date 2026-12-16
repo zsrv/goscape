@@ -472,7 +472,7 @@ func TestIfCloseNoActivePlayer(t *testing.T) {
 	// nil Self → Pointers never get PtrActivePlayer set.
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_CLOSE with no active player, got nil")
+		t.Fatal("expected error from IF_CLOSE with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -489,7 +489,7 @@ func TestIfOpenMainNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_OPENMAIN with no active player, got nil")
+		t.Fatal("expected error from IF_OPENMAIN with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -509,7 +509,7 @@ func TestIfAddResumeButtonNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_ADDRESUMEBUTTON with no active player, got nil")
+		t.Fatal("expected error from IF_ADDRESUMEBUTTON with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -541,7 +541,7 @@ func TestHandleIfOpenMainNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENMAIN: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -569,7 +569,7 @@ func TestHandleIfOpenChatNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENCHAT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -597,7 +597,7 @@ func TestHandleIfOpenSideNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENSIDE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -619,13 +619,13 @@ func TestHandleIfOpenMainSideNullRejected(t *testing.T) {
 			name:       "null_main",
 			main:       -1,
 			side:       200,
-			wantSubstr: "IF_OPENMAIN_SIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_side",
 			main:       100,
 			side:       -1,
-			wantSubstr: "IF_OPENMAIN_SIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -678,7 +678,7 @@ func TestHandleIfSetTextNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETTEXT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -702,13 +702,13 @@ func TestHandleIfSetModelNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			model:      20,
-			wantSubstr: "IF_SETMODEL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_model",
 			com:        10,
 			model:      -1,
-			wantSubstr: "IF_SETMODEL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -761,7 +761,7 @@ func TestHandleIfSetNpcHeadNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETNPCHEAD: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -789,7 +789,7 @@ func TestHandleIfSetPlayerHeadNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETPLAYERHEAD: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -819,7 +819,7 @@ func TestHandleIfSetAnimNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETANIM: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -840,13 +840,13 @@ func TestHandleIfSetHideNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			hide:       1,
-			wantSubstr: "IF_SETHIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_hide",
 			com:        8,
 			hide:       -1,
-			wantSubstr: "IF_SETHIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -902,7 +902,7 @@ func TestHandleIfSetTabNullTabRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "IF_SETTAB: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -925,14 +925,14 @@ func TestHandleIfSetObjectNullRejected(t *testing.T) {
 			com:        -1,
 			obj:        2,
 			scale:      3,
-			wantSubstr: "IF_SETOBJECT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_scale",
 			com:        1,
 			obj:        2,
 			scale:      -1,
-			wantSubstr: "IF_SETOBJECT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -978,13 +978,13 @@ func TestHandleIfSetColourNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			colour:     0xff0000,
-			wantSubstr: "IF_SETCOLOUR: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_colour",
 			com:        12,
 			colour:     -1,
-			wantSubstr: "IF_SETCOLOUR: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -1038,7 +1038,7 @@ func TestHandleIfSetPositionNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETPOSITION: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1068,7 +1068,7 @@ func TestHandleIfSetTabActiveNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "IF_SETTABACTIVE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1120,7 +1120,7 @@ func TestHandleTutOpenNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "TUT_OPEN: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1139,7 +1139,7 @@ func TestTutOpenNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from TUT_OPEN with no active player, got nil")
+		t.Fatal("expected error from TUT_OPEN with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -1182,9 +1182,9 @@ func TestTutCloseNoActivePlayer(t *testing.T) {
 	state := Init(sf, nil, false, nil, nil)
 	err := Execute(state)
 	if err == nil {
-		t.Fatal("expected error from TUT_CLOSE with no active player, got nil")
+		t.Fatal("expected error from TUT_CLOSE with Attempt to access null active_player, got nil")
 	}
-	want := "TUT_CLOSE: no active player"
+	want := "Attempt to access null active_player"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1242,7 +1242,7 @@ func TestHandleTutFlashNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "TUT_FLASH: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1262,7 +1262,7 @@ func TestTutFlashNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from TUT_FLASH with no active player, got nil")
+		t.Fatal("expected error from TUT_FLASH with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -1327,7 +1327,7 @@ func TestIfOpenOverlayNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_OPENOVERLAY with no active player, got nil")
+		t.Fatal("expected error from IF_OPENOVERLAY with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -1382,7 +1382,7 @@ func TestHandleIfSetScrollPosNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETSCROLLPOS: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1407,7 +1407,7 @@ func TestIfSetScrollPosNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_SETSCROLLPOS with no active player, got nil")
+		t.Fatal("expected error from IF_SETSCROLLPOS with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)

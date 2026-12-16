@@ -527,8 +527,8 @@ func TestVarnRequireActiveNpc(t *testing.T) {
 		op   Opcode
 		want string
 	}{
-		{"PUSH_VARN", OpPushVarn, "PUSH_VARN: no active npc"},
-		{"POP_VARN", OpPopVarn, "POP_VARN: no active npc"},
+		{"PUSH_VARN", OpPushVarn, "push_varn No primary active_npc."},
+		{"POP_VARN", OpPopVarn, "pop_varn No primary active_npc."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -901,7 +901,7 @@ func TestPushVarbit_UnknownIDRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want VarBit validator error")
 	}
-	if !strings.Contains(err.Error(), "no VarBit with value (999) found") {
+	if !strings.Contains(err.Error(), "An input for a VarBit type was not valid to use. Input was 999.") {
 		t.Errorf("error: got %q, want VarBit validator message", err.Error())
 	}
 }
@@ -1031,7 +1031,7 @@ func TestPopVarbit_UnknownIDRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want VarBit validator error")
 	}
-	if !strings.Contains(err.Error(), "no VarBit with value (999) found") {
+	if !strings.Contains(err.Error(), "An input for a VarBit type was not valid to use. Input was 999.") {
 		t.Errorf("error: got %q, want VarBit validator message", err.Error())
 	}
 }

@@ -1,9 +1,5 @@
 package script
 
-import (
-	"fmt"
-)
-
 // enqueueTimer is the shared body for SETTIMER / SOFTTIMER.
 //
 // NAI-27 Bundle 2: activates popScriptArgs (mirrors TS PlayerOps.ts:826,834);
@@ -67,10 +63,10 @@ func handleGetTimer(s *ScriptState) error {
 	}
 	scriptID := uint32(s.PopInt())
 	if s.Provider == nil {
-		return fmt.Errorf("GETTIMER: Provider not set on ScriptState")
+		return ErrNoProvider
 	}
 	if s.Provider.GetByID(scriptID) == nil {
-		return fmt.Errorf("GETTIMER: unable to find timer script: %d", scriptID)
+		return NoScriptError("timer", uint32(scriptID))
 	}
 	s.PushInt(s.activePlayer().GetTimer(scriptID))
 	return nil

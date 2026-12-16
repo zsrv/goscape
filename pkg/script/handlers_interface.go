@@ -121,7 +121,7 @@ func handleTutOpen(s *ScriptState) error {
 // s.Self==nil guard is goscape defensive (TS skips this check; pointer
 // bit and entity reference are always coupled in TS ScriptState).
 func handleTutClose(s *ScriptState) error {
-	if err := requireActivePlayer(s, "TUT_CLOSE"); err != nil {
+	if err := readActivePlayer(s); err != nil {
 		return err
 	}
 	s.activePlayer().CloseTutorial()
