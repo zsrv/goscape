@@ -109,3 +109,31 @@ func TestTokenStream_Release(t *testing.T) {
 		t.Errorf("after Release, LT(1) = %q, want b", ts.LT(1).Text)
 	}
 }
+
+// NewTokenStreamLimit: an input of more tokens than the limit is not read to
+// its end; the stream is closed by an EOF where the reading stopped.
+func TestNewTokenStreamLimit(t *testing.T) {
+	const src = "a b c d e"
+	all := NewTokenStream(NewLexer(src, "<source>")).Tokens()
+	for limit := range len(all) + 2 {
+		ts, ok := NewTokenStreamLimit(NewLexer(src, "<source>"), limit)
+		got := ts.Tokens()
+		if within := limit == 0 || limit >= len(all); ok != within {
+			t.Fatalf("limit %d of %d tokens: ok = %v", limit, len(all), ok)
+		}
+		if ok {
+			if len(got) != len(all) {
+				t.Errorf("limit %d: %d tokens, want all %d", limit, len(got), len(all))
+			}
+			continue
+		}
+		if len(got) != limit || got[len(got)-1].Type != EOF {
+			t.Errorf("limit %d: %d tokens, the last a %v; want %d closed by EOF", limit, len(got), got[len(got)-1].Type, limit)
+		}
+		for i, tok := range got[:len(got)-1] {
+			if tok.Type != all[i].Type || tok.Text != all[i].Text {
+				t.Errorf("limit %d: token %d is %q, want %q", limit, i, tok.Text, all[i].Text)
+			}
+		}
+	}
+}

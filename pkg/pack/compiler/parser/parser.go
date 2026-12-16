@@ -33,6 +33,10 @@ type Parser struct {
 	builderThrow string
 	// stop caches firstStop for the file's tokens.
 	stop *syntaxStop
+	// tokenLimit bounds the input's tokens (0: no bound); tokenOverflow says
+	// the input has more. See SetTokenLimit.
+	tokenLimit    int
+	tokenOverflow bool
 }
 
 // BuilderThrow returns the message of the Error the reference's tree builder
@@ -108,7 +112,22 @@ func (p *Parser) ensureStream() {
 	for _, l := range p.listeners {
 		p.lx.AddErrorListener(l)
 	}
-	p.ts = lexer.NewTokenStream(p.lx)
+	var ok bool
+	p.ts, ok = lexer.NewTokenStreamLimit(p.lx, p.tokenLimit)
+	p.tokenOverflow = !ok
+}
+
+// SetTokenLimit bounds the tokens of the input, all channels counted (0: no
+// bound). It has to be called before anything is parsed; TokenLimitExceeded
+// then tells whether the input is longer, in which case it was not read to
+// its end and what the parser makes of it means nothing.
+func (p *Parser) SetTokenLimit(limit int) { p.tokenLimit = limit }
+
+// TokenLimitExceeded reports whether the input has more tokens than
+// SetTokenLimit allows.
+func (p *Parser) TokenLimitExceeded() bool {
+	p.ensureStream()
+	return p.tokenOverflow
 }
 
 // ParseScriptFile parses the input as a full scriptFile production.

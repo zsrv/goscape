@@ -202,3 +202,52 @@ func TestBaseDiagnosticsHandler_NoOsExit(t *testing.T) {
 	h.HandleParse(d) // would call os.Exit(1) if NAI-211-D-NO-PROCESS-EXIT regressed
 	// If we got here, the deviation is honored.
 }
+
+// TestBaseDiagnosticsHandler_MacroLookup: a diagnostic the macro lookup
+// places inside an expansion is printed at the macro's use — the header and
+// the source line — and followed by a NOTE at the place in the macro's
+// file, with that line; a column below 1 is printed as 1, and an empty
+// line is not printed. Mirrors TS handleShared L84-90 and L112-141; the
+// printed form as a whole is RUN in pkg/pack/compiler/runescript
+// (TestCompile_MacroDiagnosticsPrinted).
+func TestBaseDiagnosticsHandler_MacroLookup(t *testing.T) {
+	dir := t.TempDir()
+	src, mac := filepath.Join(dir, "f.rs2"), filepath.Join(dir, "m.macro")
+	if err := writeFile(t, src, "line1\n  #use\nline3\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(t, mac, "#define use,\n\tbody\n\n#enddef\n"); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	h := &BaseDiagnosticsHandler{Out: &buf}
+	h.SetMacroLookup(func(name string, line, column int) *MacroExpansion {
+		switch {
+		case name != src || line != 2:
+			return nil
+		case column == 9:
+			return &MacroExpansion{CallSiteLine: 2, CallSiteColumn: 3, Name: "use", File: mac, Line: 3, Column: 0}
+		}
+		return &MacroExpansion{CallSiteLine: 2, CallSiteColumn: 3, Name: "use", File: mac, Line: 2, Column: 2}
+	})
+	d := &Diagnostics{}
+	for _, at := range [][2]int{{2, 5}, {2, 9}, {3, 1}} {
+		d.Report(Diagnostic{Type: DiagnosticError, SourceLocation: lexer.NodeSourceLocation{Name: src, Line: at[0], Column: at[1]}, Message: "boom"})
+	}
+	h.HandleTypeChecking(d)
+	want := src + ":2:3: ERROR: boom\n    >   #use\n    >   ^\n" +
+		mac + ":2:2: NOTE: expanded from macro 'use'\n    >     body\n    >     ^\n" +
+		src + ":2:3: ERROR: boom\n    >   #use\n    >   ^\n" +
+		mac + ":3:1: NOTE: expanded from macro 'use'\n" +
+		src + ":3:1: ERROR: boom\n    > line3\n    > ^\n"
+	if got := buf.String(); got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+	// without a lookup the positions are printed as they are
+	buf.Reset()
+	h.SetMacroLookup(nil)
+	h.HandleTypeChecking(d)
+	if got := buf.String(); !strings.HasPrefix(got, src+":2:5: ERROR: boom\n") || strings.Contains(got, "NOTE") {
+		t.Errorf("without a lookup:\n%s", got)
+	}
+}

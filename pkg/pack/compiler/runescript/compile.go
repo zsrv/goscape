@@ -22,7 +22,8 @@ type Config struct {
 	// made relative to (see BinaryScriptWriter.SourceRoots). Empty means
 	// SourcePaths. Set it when SourcePaths is narrower or wider than the
 	// tree's scripts directory and the names must still be the ones a
-	// compile of that directory records.
+	// compile of that directory records. The macro definitions (`.macro`
+	// files) of these directories are then read too, before SourcePaths'.
 	SourceRoots   []string
 	ExcludePaths  []string
 	Symbols       map[string]*CompilerTypeInfo
@@ -138,7 +139,9 @@ func Compile(cfg Config) error {
 	c.Setup()
 	c.BinaryWriter = NewBinaryScriptWriter(mapper, c.Writer)
 	// Record script paths relative to the roots they were found under; see
-	// BinaryScriptWriter.SourceRoots.
+	// BinaryScriptWriter.SourceRoots. The roots are also where the macro
+	// definitions are read from: a compile of one file or one directory of
+	// the tree expands it with the macros of the whole tree.
 	c.BinaryWriter.SourceRoots = c.SourcePaths
 	if len(cfg.SourceRoots) > 0 {
 		roots, err := absAll(cfg.SourceRoots)
@@ -146,6 +149,7 @@ func Compile(cfg Config) error {
 			return err
 		}
 		c.BinaryWriter.SourceRoots = roots
+		c.MacroPaths = roots
 	}
 
 	return c.Run("rs2")
