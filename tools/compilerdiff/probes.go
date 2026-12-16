@@ -444,5 +444,20 @@ return($x);
 		}
 	}
 
+	// a statement or an expression that stops while the parser still has two
+	// readings of it in hand is reported without a look at the next token: the
+	// `#` after the offending token is then the second error, else the first
+	for i, start := range []string{
+		"def_int", "def_int $x", "def_int $x(1)", "def_int $x(a*", "def_int*", "switch_int", "switch_int ($i)", "switch_int (a*(1)",
+		"switch_int ($i) { case default", "switch_int ($i) { case null", "switch_int ($i) { case 1 : $x",
+		"$", "$x", "$x(", "$x(1", "$x(1)", "$x(null", "$x(a*", "$x(a*(1)", "$x(null*", "$x(f(a*", "$x, $", "$x, $y", "$x, $y(1)", "%x", ".%x",
+		"null", "mes(null", "mes(0x1f", "mes(a", "mes($", "mes($x", "def_int $x = null", "def_int $x = $", "$x = null*", "if (null", "if (a = $", "return (true",
+	} {
+		for j, token := range []string{"}", ")", "=", "(", ":", "1", "x", "+", "*", "return"} {
+			add(fmt.Sprintf("open-%02d-%d", i, j), "[proc,t](int $i)\n"+start+" "+token+" #\n")
+		}
+	}
+
+	macroProbes(add)
 	return vs
 }

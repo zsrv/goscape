@@ -119,9 +119,17 @@ func (e *env) refWorker(i int) (string, error) {
 }
 
 type refRequest struct {
-	Label string   `json:"label"`
-	Src   string   `json:"src"`
-	Pack  []string `json:"pack"`
+	Label string    `json:"label"`
+	Src   string    `json:"src"`
+	Pack  []string  `json:"pack"`
+	Files []refFile `json:"files,omitzero"`
+}
+
+// refFile is a file of a vector's tree other than its source: the path
+// below the scripts directory and the text, base64.
+type refFile struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 
 type refResponse struct {
@@ -138,7 +146,15 @@ func runDriver(engine string, chunk []vectors.Vector) (done int, stopped string,
 	var reqs strings.Builder
 	enc := json.NewEncoder(&reqs)
 	for _, v := range chunk {
-		if err := enc.Encode(refRequest{Label: v.Label, Src: base64.StdEncoding.EncodeToString([]byte(v.Src)), Pack: vectors.ScriptPack(v.Src)}); err != nil {
+		source, files, err := vectors.Files(v.Src)
+		if err != nil {
+			return 0, "", fmt.Errorf("%s: %w", v.Label, err)
+		}
+		req := refRequest{Label: v.Label, Src: base64.StdEncoding.EncodeToString([]byte(source)), Pack: vectors.ScriptPack(v.Src)}
+		for _, f := range files {
+			req.Files = append(req.Files, refFile{Name: f.Name, Text: base64.StdEncoding.EncodeToString([]byte(f.Text))})
+		}
+		if err := enc.Encode(req); err != nil {
 			return 0, "", err
 		}
 	}
