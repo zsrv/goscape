@@ -92258,3 +92258,333 @@ $b = $a(0);
 1:10: ERROR: 'procarray' is not a valid type.
 2:1: ERROR: Access of indexed value of non-array type variable '$a'.
 3:6: ERROR: Access of indexed value of non-array type variable '$a'.
+### r-dotcmd-000
+[opnpc1,hans]
+.midi_jingle("x", 1);
+=== reject
+2:1: ERROR: '.midi_jingle' cannot be resolved to a command.
+### r-dotcmd-001
+[opnpc1,hans]
+.midi_jingle;
+=== reject
+2:1: ERROR: '.midi_jingle' could not be resolved to a symbol.
+### r-dotcmd-002
+[opnpc1,hans]
+mes("<.midi_jingle("x", 1)>");
+=== reject
+2:7: ERROR: '.midi_jingle' cannot be resolved to a command.
+### r-dotcmd-003
+[opnpc1,hans]
+.allowdesign(true);
+=== reject
+2:1: ERROR: '.allowdesign' cannot be resolved to a command.
+### r-dotcmd-004
+[opnpc1,hans]
+.allowdesign;
+=== reject
+2:1: ERROR: '.allowdesign' could not be resolved to a symbol.
+### r-dotcmd-005
+[opnpc1,hans]
+mes("<.allowdesign(true)>");
+=== reject
+2:7: ERROR: '.allowdesign' cannot be resolved to a command.
+### r-dotcmd-006
+[opnpc1,hans]
+.both_heropoints(1);
+=== reject
+2:1: ERROR: '.both_heropoints' cannot be resolved to a command.
+### r-dotcmd-007
+[opnpc1,hans]
+.both_heropoints;
+=== reject
+2:1: ERROR: '.both_heropoints' could not be resolved to a symbol.
+### r-dotcmd-008
+[opnpc1,hans]
+mes("<.both_heropoints(1)>");
+=== reject
+2:7: ERROR: '.both_heropoints' cannot be resolved to a command.
+### r-dotcmd-009
+[opnpc1,hans]
+.npc_arrivedelay();
+=== reject
+2:1: ERROR: '.npc_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-010
+[opnpc1,hans]
+.npc_arrivedelay;
+=== reject
+2:1: ERROR: '.npc_arrivedelay' could not be resolved to a symbol.
+### r-dotcmd-011
+[opnpc1,hans]
+mes("<.npc_arrivedelay()>");
+=== reject
+2:7: ERROR: '.npc_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-012
+[opnpc1,hans]
+.npc_basestat(null);
+=== reject
+2:1: ERROR: '.npc_basestat' cannot be resolved to a command.
+### r-dotcmd-013
+[opnpc1,hans]
+.npc_basestat;
+=== reject
+2:1: ERROR: '.npc_basestat' could not be resolved to a symbol.
+### r-dotcmd-014
+[opnpc1,hans]
+mes("<.npc_basestat(null)>");
+=== reject
+2:7: ERROR: '.npc_basestat' cannot be resolved to a command.
+### r-dotcmd-015
+[opnpc1,hans]
+.obj_coord();
+=== reject
+2:1: ERROR: '.obj_coord' cannot be resolved to a command.
+### r-dotcmd-016
+[opnpc1,hans]
+.obj_coord;
+=== reject
+2:1: ERROR: '.obj_coord' could not be resolved to a symbol.
+### r-dotcmd-017
+[opnpc1,hans]
+mes("<.obj_coord()>");
+=== reject
+2:7: ERROR: '.obj_coord' cannot be resolved to a command.
+### r-dotcmd-018
+[opnpc1,hans]
+.loc_name();
+=== reject
+2:1: ERROR: '.loc_name' cannot be resolved to a command.
+### r-dotcmd-019
+[opnpc1,hans]
+.loc_name;
+=== reject
+2:1: ERROR: '.loc_name' could not be resolved to a symbol.
+### r-dotcmd-020
+[opnpc1,hans]
+mes("<.loc_name()>");
+=== reject
+2:7: ERROR: '.loc_name' cannot be resolved to a command.
+### r-dotcmd-021
+[opnpc1,hans]
+.db_find();
+=== reject
+2:1: ERROR: '.db_find' cannot be resolved to a command.
+### r-dotcmd-022
+[opnpc1,hans]
+.db_find;
+=== reject
+2:1: ERROR: '.db_find' could not be resolved to a symbol.
+### r-dotcmd-023
+[opnpc1,hans]
+mes("<.db_find()>");
+=== reject
+2:7: ERROR: '.db_find' cannot be resolved to a command.
+### r-dotcmd-024
+[opnpc1,hans]
+.p_arrivedelay();
+=== reject
+2:1: ERROR: '.p_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-025
+[opnpc1,hans]
+.p_arrivedelay;
+=== reject
+2:1: ERROR: '.p_arrivedelay' could not be resolved to a symbol.
+### r-dotcmd-026
+[opnpc1,hans]
+mes("<.p_arrivedelay()>");
+=== reject
+2:7: ERROR: '.p_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-027
+[opnpc1,hans]
+.obj_find(coord, null);
+=== reject
+2:1: ERROR: '.obj_find' cannot be resolved to a command.
+### r-dotcmd-028
+[opnpc1,hans]
+.obj_find;
+=== reject
+2:1: ERROR: '.obj_find' could not be resolved to a symbol.
+### r-dotcmd-029
+[opnpc1,hans]
+mes("<.obj_find(coord, null)>");
+=== reject
+2:7: ERROR: '.obj_find' cannot be resolved to a command.
+### r-dotcmd-030
+[opnpc1,hans]
+.loc_findallzone(coord);
+=== reject
+2:1: ERROR: '.loc_findallzone' cannot be resolved to a command.
+### r-dotcmd-031
+[opnpc1,hans]
+.loc_findallzone;
+=== reject
+2:1: ERROR: '.loc_findallzone' could not be resolved to a symbol.
+### r-dotcmd-032
+[opnpc1,hans]
+mes("<.loc_findallzone(coord)>");
+=== reject
+2:7: ERROR: '.loc_findallzone' cannot be resolved to a command.
+### r-dotcmd-033
+[opnpc1,hans]
+.gettimer(null);
+=== reject
+2:1: ERROR: '.gettimer' cannot be resolved to a command.
+### r-dotcmd-034
+[opnpc1,hans]
+.gettimer;
+=== reject
+2:1: ERROR: '.gettimer' could not be resolved to a symbol.
+### r-dotcmd-035
+[opnpc1,hans]
+mes("<.gettimer(null)>");
+=== reject
+2:7: ERROR: '.gettimer' cannot be resolved to a command.
+### r-dotcmd-036
+[opnpc1,hans]
+.weight();
+=== reject
+2:1: ERROR: '.weight' cannot be resolved to a command.
+### r-dotcmd-037
+[opnpc1,hans]
+.weight;
+=== reject
+2:1: ERROR: '.weight' could not be resolved to a symbol.
+### r-dotcmd-038
+[opnpc1,hans]
+mes("<.weight()>");
+=== reject
+2:7: ERROR: '.weight' cannot be resolved to a command.
+### r-dotcmd-039
+[opnpc1,hans]
+.coord();
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-dotcmd-040
+[opnpc1,hans]
+.coord;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-dotcmd-041
+[opnpc1,hans]
+mes("<.coord()>");
+=== reject
+2:7: ERROR: Type mismatch: 'coord' was given but 'string' was expected.
+### r-dotcmd-042
+[opnpc1,hans]
+.npc_say("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_npc.
+### r-dotcmd-043
+[opnpc1,hans]
+.npc_say;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-044
+[opnpc1,hans]
+mes("<.npc_say("x")>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-045
+[opnpc1,hans]
+.npc_find(coord, null, 1, 1);
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 2020:0 | 0:-1 | 0:1 | 0:1 | 2511:1 | 38:0 | 21:0
+### r-dotcmd-046
+[opnpc1,hans]
+.npc_find;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'coord,npc,int,int' was expected.
+### r-dotcmd-047
+[opnpc1,hans]
+mes("<.npc_find(coord, null, 1, 1)>");
+=== reject
+2:7: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+### r-dotcmd-048
+[opnpc1,hans]
+.queue(null, 1, 1);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-dotcmd-049
+[opnpc1,hans]
+.queue;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'queue,int,int' was expected.
+### r-dotcmd-050
+[opnpc1,hans]
+mes("<.queue(null, 1, 1)>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-051
+[opnpc1,hans]
+.mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer .active_player.
+### r-dotcmd-052
+[opnpc1,hans]
+.mes;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-053
+[opnpc1,hans]
+mes("<.mes("x")>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-054
+[opnpc1,hans]
+.runenergy();
+=== reject
+2:1: ERROR: '.runenergy' cannot be resolved to a command.
+### r-dotcmd-055
+[opnpc1,hans]
+.runenergy;
+=== reject
+2:1: ERROR: '.runenergy' could not be resolved to a symbol.
+### r-dotcmd-056
+[opnpc1,hans]
+mes("<.runenergy()>");
+=== reject
+2:7: ERROR: '.runenergy' cannot be resolved to a command.
+### r-dotcmd-057
+[opnpc1,hans]
+.nosuch(1);
+.nosuch;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.nosuch' cannot be resolved to a command.
+3:1: ERROR: '.nosuch' could not be resolved to a symbol.
+### r-dotcmd-058
+[opnpc1,hans]
+..coord(1);
+..coord;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '..coord' cannot be resolved to a command.
+3:1: ERROR: '..coord' could not be resolved to a symbol.
+### r-dotcmd-059
+[opnpc1,hans]
+.(1);
+.;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.' cannot be resolved to a command.
+3:1: ERROR: '.' could not be resolved to a symbol.
+### r-dotcmd-060
+[opnpc1,hans]
+.t(1);
+.t;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.t' cannot be resolved to a command.
+3:1: ERROR: '.t' could not be resolved to a symbol.
+### r-dotcmd-061
+[opnpc1,hans]
+.proc(1);
+.proc;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.proc' cannot be resolved to a command.
+3:1: ERROR: '.proc' could not be resolved to a symbol.

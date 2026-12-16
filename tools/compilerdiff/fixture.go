@@ -186,6 +186,7 @@ func fixtureAdd(c *common, recs []vectors.Record, labelsFile string) error {
 		for _, t := range nameToken.FindAllString(text, -1) {
 			tokens[t] = true
 			tokens[strings.ToLower(t)] = true
+			tokens[strings.TrimPrefix(t, ".")] = true // a command's dot form
 		}
 	}
 	for _, r := range recs {
@@ -230,9 +231,9 @@ func fixtureAdd(c *common, recs []vectors.Record, labelsFile string) error {
 			}
 		}
 	}
-	// a starred command (`weakqueue*`) goes with its plain one: the sources
-	// name it, and `*` is no part of a token
-	command := regexp.MustCompile(`^\[command,([a-z0-9_]+)\*?\]`)
+	// a starred command (`weakqueue*`) and a dot form (`.npc_find`) go with the
+	// plain one: the sources name it, and `*` is no part of a token
+	command := regexp.MustCompile(`^\[command,\.?([a-z0-9_]+)\*?\]`)
 	eng, err := os.ReadFile(filepath.Join(ref.content, "scripts", "engine.rs2"))
 	if err != nil {
 		return err
