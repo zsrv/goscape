@@ -116,28 +116,20 @@ func checkHitType(v int, op string) error {
 	return nil
 }
 
-// checkQueue validates an AI-queue identifier against the corrected
-// closed range [1, 20] inclusive. Deliberate deviation from TS
-// ScriptValidators.ts:114 (which uses [0, 19]) — TS's range combined
-// with the call-site `+queueId-1` arithmetic at NPC_QUEUE /
-// NPC_WALKTRIGGER admitted queueId=0 producing `TriggerAiQueue1 - 1`
-// (a garbage trigger one below AI_QUEUE1). The corrected range
-// matches actual LostCityRS/Content script usage (real first-args
-// ∈ {1..7, 10, 11, 12} for npc_queue, {8} for npc_walktrigger; no
-// script uses 0 or 20) and admits the previously-unreachable
-// queueId=20 → TriggerAiQueue20.
+// checkQueue is QueueValid, ScriptInputRangeValidator(0, 19, 'AIQueue')
+// (ScriptValidators.ts:115 @1d25566c).
 //
-// Per goscape convention (cf. Player.Damage negative-amount clamp at
-// modules/world/player_masks.go), deliberate-deviation-for-correctness
-// is documented inline; no formal NAI-XXX-D-* pin is opened.
-//
-// PORTING-EXCEPTION (M14, queue-range): KEEP [1,20]. The audit's ⚠verify is
-// resolved — Content npc_queue first-args are {1..7,10,11,12} and
-// npc_walktrigger {8} (re-confirmed 2026-05-24); neither 0 nor 20 is used. TS's
-// [0,19] leaves TriggerAiQueue20 unreachable and admits a garbage AI_QUEUE0, so
-// matching it would reintroduce a bug. Do NOT regress to [0,19]. See docs/PORTING.md.
+// REVIEW (M14, queue-range): matches TS by the owner's decision of 2026-12-16;
+// goscape accepted 1..20 until then. TS checks 0..19 and then uses the number
+// as 1..20 (`AI_QUEUE1 + queueId - 1`, `walktrigger = queueId - 1`), which
+// looks like an upstream off-by-one: neither command can reach [ai_queue20] —
+// only a hunt with find_newmode=queue20 can (Npc.ts:971-973) — and 0 is
+// accepted and does nothing: npc_queue(0) queues trigger 116, under which no
+// script can be looked up, and npc_walktrigger(0) stores -1, "no walktrigger"
+// (RUN: testdata/ts274_aiqueue.txt). The reference content uses ids 1..14 only.
+// To be revisited.
 func checkQueue(v int, op string) error {
-	if v < 1 || v > 20 {
+	if v < 0 || v > 19 {
 		return errRangeInput("AIQueue", 0, 19, v)
 	}
 	return nil
@@ -553,8 +545,8 @@ func handleNpcArriveDelay(s *ScriptState) error {
 
 // handleNpcQueue (NPC_QUEUE, opcode 2524) enqueues an ai_queueN
 // dispatch on the active NPC. Pop order: delay (top), arg, queueId
-// (bottom). queueId ∈ [1, 20] (goscape deviation from TS-literal —
-// see checkQueue doc) maps to TriggerAiQueue1..20 via arithmetic:
+// (bottom). queueId ∈ [0, 19] (REVIEW M14, see checkQueue); the
+// trigger is AI_QUEUE1 + queueId - 1, so 0 queues a trigger no script has:
 // trigger = TriggerAiQueue1 + queueId - 1. Mirrors TS NpcOps.ts:144-150,
 // including the NumberNotNull check on delay (closed in NAI-20). The
 // arg pop is unwrapped per TS.
@@ -631,22 +623,17 @@ func handleNpcWalk(s *ScriptState) error {
 // handleNpcWalkTrigger (NPC_WALKTRIGGER, opcode 2533) sets a deferred
 // AI-queue trigger and arg on the active NPC; the trigger fires when
 // the NPC completes a walk step. Pop order: arg (top), queueID
-// (bottom). queueId ∈ [1, 20] (goscape deviation from TS-literal —
-// see checkQueue doc); then queueId-1 mirrors TS NpcOps.ts:488 storage
-// (walktrigger = queueId - 1, so the stored field is 0-indexed
-// 0..19). Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
+// (bottom). queueId ∈ [0, 19] (REVIEW M14, see checkQueue);
+// then queueId-1 mirrors TS NpcOps.ts:488 storage
+// (walktrigger = queueId - 1: -1, none, for 0). Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
 // fires from (*Npc).updateMovement (modules/world/npc_interaction.go,
 // NAI-51 T2.1).
 func handleNpcWalkTrigger(s *ScriptState) error {
 	// `const [queueId, arg] = state.popInts(2); check(queueId, QueueValid);`
-	// — 0 is in TS's range (walktrigger -1: none); 20 is in goscape's (the
-	// M14 queue-range exception, see checkQueue).
 	arg := s.PopInt()
 	queueID := s.PopInt()
-	if queueID != 0 {
-		if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
-			return err
-		}
+	if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
+		return err
 	}
 	if err := requireActiveNpc(s, "NPC_WALKTRIGGER"); err != nil {
 		return err

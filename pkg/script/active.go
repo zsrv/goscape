@@ -1077,7 +1077,7 @@ type ActiveNpc interface {
 
 	// SetWalkTrigger sets the deferred AI-queue trigger index for the
 	// active NPC. Called by NPC_WALKTRIGGER (opcode 2533). Range
-	// validation [1, 20] happens in the handler before -1 transform;
+	// validation [0, 19] happens in the handler before -1 transform;
 	// this method just writes the field. Mirrors TS Npc.walktrigger
 	// at NpcOps.ts:488.
 	SetWalkTrigger(queueID int)

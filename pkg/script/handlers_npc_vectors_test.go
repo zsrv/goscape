@@ -172,13 +172,6 @@ func vecEntitySetup(fx *vecFixture) {
 // `npc.delayed = true` before the validator of its argument throws on -1, so
 // in TS the aborted script leaves the flag set; goscape makes the request in
 // one call after validating. (P_DELAY is the same; see the player file.)
-//
-// DELIBERATE DIFFERENCE (M14 queue-range, 24 rows): TS's QueueValid is
-// ScriptInputRangeValidator(0, 19, 'AIQueue') (ScriptValidators.ts:115), so
-// npc_queue(0, ..) passes and enqueues trigger AI_QUEUE1 - 1, and
-// npc_queue(20, ..) / npc_walktrigger(20, ..) throw, leaving ai_queue20
-// unreachable. goscape accepts 1..20 — the recorded PORTING-EXCEPTION M14
-// ("Do NOT regress to [0,19]", checkQueue). No content uses 0 or 20.
 func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps := vecEntityPreps(t)
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
@@ -192,11 +185,8 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
 				return "partial-before-throw"
 			}
-			if q := fx.row.ints; (fx.row.op == "NPC_QUEUE" && (q[0] == 0 || q[0] == 20)) || (fx.row.op == "NPC_WALKTRIGGER" && q[0] == 20) {
-				return "M14 queue-range"
-			}
 			return ""
 		},
-		want: map[string]int{"partial-before-throw": 4, "M14 queue-range": 24},
+		want: map[string]int{"partial-before-throw": 4},
 	})
 }
