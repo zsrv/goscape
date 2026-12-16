@@ -15,7 +15,6 @@ import (
 func TestDeviationPinsLive_NAI211(t *testing.T) {
 	tags := []struct{ Tag, Why string }{
 		{"NAI-211-D-NO-PROCESS-EXIT", "BaseDiagnosticsHandler is print-only; Run() returns error instead of process.exit(1)"},
-		{"NAI-211-D-MACRO-LOOKUP-DEFERRED", "TS BaseDiagnosticsHandler.macroLookup omitted; macros not yet ported"},
 		{"NAI-211-D-PHASE-DIAGNOSTICS-FRESH", "Each phase allocates its own *Diagnostics; pre-NAI-211 shared accumulator retired"},
 	}
 

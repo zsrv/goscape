@@ -16,15 +16,28 @@ type TokenStream struct {
 // NewTokenStream drains the Lexer into a token slice and constructs
 // a TokenStream positioned at index 0.
 func NewTokenStream(l *Lexer) *TokenStream {
-	ts := &TokenStream{}
+	ts, _ := NewTokenStreamLimit(l, 0)
+	return ts
+}
+
+// NewTokenStreamLimit is NewTokenStream for an input that may be at most
+// limit tokens, all channels and EOF counted (0: no limit). An input of
+// more is not read to its end: the stream is what was read, closed by an
+// EOF token where the reading stopped, and ok is false.
+func NewTokenStreamLimit(l *Lexer, limit int) (ts *TokenStream, ok bool) {
+	ts = &TokenStream{}
 	for {
 		t := l.NextToken()
+		if limit > 0 && len(ts.tokens) == limit-1 && t.Type != EOF {
+			t.Type, t.Channel, t.Text, t.Stop = EOF, ChannelDefault, "<EOF>", t.Start-1
+			ts.tokens = append(ts.tokens, t)
+			return ts, false
+		}
 		ts.tokens = append(ts.tokens, t)
 		if t.Type == EOF {
-			break
+			return ts, true
 		}
 	}
-	return ts
 }
 
 // Tokens returns every token of the stream, all channels, EOF last.

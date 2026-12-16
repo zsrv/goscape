@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
@@ -36,11 +37,17 @@ type ServerScriptCompiler struct {
 	SourcePaths  []string
 	ExcludePaths []string
 
-	TypeManager     *typ.TypeManager
-	Triggers        *trigger.TriggerManager
-	RootTable       *symbol.SymbolTable
-	DynHandlers     map[string]semantics.DynamicCommandHandler
-	SymbolLoaders   []symbol.SymbolLoader
+	TypeManager   *typ.TypeManager
+	Triggers      *trigger.TriggerManager
+	RootTable     *symbol.SymbolTable
+	DynHandlers   map[string]semantics.DynamicCommandHandler
+	SymbolLoaders []symbol.SymbolLoader
+	// MacroPaths are trees whose macro definitions (`.macro` files) are
+	// read before those of SourcePaths. The reference has SourcePaths only;
+	// set this when SourcePaths is narrower than the tree's scripts
+	// directory and the sources must still be expanded as a compile of that
+	// directory expands them.
+	MacroPaths      []string
 	CompilerSymbols map[string]*CompilerTypeInfo
 	Mapper          *SymbolMapper
 	CommandPointers map[string]*pointer.PointerHolder
@@ -157,9 +164,13 @@ func (c *ServerScriptCompiler) loadSymbols() error {
 
 // parsePhase walks SourcePaths recursively, parses every file with the given
 // extension, and returns the resulting ScriptFile nodes. Mirrors TS
-// ScriptCompiler.parse L270-337. Of the macro pass, what a tree without
-// macro definitions goes through is ported (expandMacros); definitions and
-// expansion are not.
+// ScriptCompiler.parse L270-337.
+//
+// Unless the macros feature is off, the macro definitions of every file
+// whose name ends in `.macro` are read first — of all the trees, before any
+// source — and each source is then lexed as the macro pass leaves it
+// (macro.go). The diagnostics come in that order: the macro files', then
+// file by file the macro pass's and the syntax errors.
 func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagnostics.Diagnostics, error) {
 	type parsed struct {
 		path string
@@ -170,16 +181,45 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 		macros, diags []diagnostics.Diagnostic
 	}
 	var all []*parsed
-	var unsupported []diagnostics.Diagnostic
+	var trees [][]string
 	for _, sourcePath := range c.SourcePaths {
 		paths, err := walkTopDown(sourcePath)
 		if err != nil && !os.IsNotExist(err) {
 			return nil, &diagnostics.Diagnostics{}, err
 		}
-		for _, path := range paths {
-			if strings.HasSuffix(path, ".macro") {
-				unsupported = append(unsupported, macroFileUnsupported(path))
+		trees = append(trees, paths)
+	}
+	macros := !c.Features.DisableMacros
+	d := &diagnostics.Diagnostics{}
+	expander := newMacroExpander(newMacroTable())
+	spans := macroSpans{}
+	if macros {
+		c.attachMacroLookup(spans)
+		// the macro files: those of MacroPaths, then what else the source
+		// trees hold
+		var macroTrees [][]string
+		for _, macroPath := range c.MacroPaths {
+			paths, err := walkTopDown(macroPath)
+			if err != nil && !os.IsNotExist(err) {
+				return nil, &diagnostics.Diagnostics{}, err
 			}
+			macroTrees = append(macroTrees, paths)
+		}
+		read := map[string]bool{}
+		for _, paths := range slices.Concat(macroTrees, trees) {
+			for _, path := range paths {
+				if !strings.HasSuffix(path, ".macro") || read[path] {
+					continue
+				}
+				read[path] = true
+				if err := parseMacroFile(path, expander.table, d); err != nil {
+					return nil, &diagnostics.Diagnostics{}, err
+				}
+			}
+		}
+	}
+	for _, paths := range trees {
+		for _, path := range paths {
 			if !strings.HasSuffix(path, "."+ext) {
 				continue
 			}
@@ -187,11 +227,24 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 			if rerr != nil {
 				return nil, &diagnostics.Diagnostics{}, rerr
 			}
-			macros := &diagnostics.Diagnostics{}
-			p := parser.NewScriptFileParser(expandMacros(string(content), path, macros), path)
+			text := string(content)
+			macroDiags := &diagnostics.Diagnostics{}
+			if macros {
+				text, spans[path] = expander.expandFile(text, path, macroDiags)
+			} else if utf8.RuneCountInString(text) > maxSourcePoints {
+				panic(errSourceArray)
+			}
+			p := parser.NewScriptFileParser(text, path)
 			fd := &diagnostics.Diagnostics{}
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
-			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), macros: macros.List(), diags: fd.List()})
+			if len(spans[path]) > 0 {
+				// DEVIATION: what macros made of a file is bounded; see
+				// macroMaxTokens.
+				if p.SetTokenLimit(macroMaxTokens); p.TokenLimitExceeded() {
+					panic(fmt.Sprintf("%s: with its macros expanded the file is more than %d tokens", path, macroMaxTokens))
+				}
+			}
+			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), macros: macroDiags.List(), diags: fd.List()})
 		}
 	}
 
@@ -225,10 +278,6 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 		}
 	}
 
-	d := &diagnostics.Diagnostics{}
-	for _, diag := range unsupported {
-		d.Report(diag)
-	}
 	var files []*ast.ScriptFile
 	for _, f := range all {
 		for _, diag := range slices.Concat(f.macros, f.diags) {
@@ -239,6 +288,16 @@ func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagn
 		}
 	}
 	return files, d, nil
+}
+
+// attachMacroLookup tells the diagnostics handler where the macro expansions
+// of this compile are, so that it prints a diagnostic inside one at the
+// macro's use. Mirrors TS ScriptCompiler.attachMacroLookup: the handlers
+// that take one are the BaseDiagnosticsHandler and what is built on it.
+func (c *ServerScriptCompiler) attachMacroLookup(spans macroSpans) {
+	if h, ok := c.Handler.(diagnostics.MacroLookupSetter); ok {
+		h.SetMacroLookup(spans.lookup)
+	}
 }
 
 // orderSyntaxErrors puts a file's syntax errors — the lexer's and the
