@@ -126,8 +126,8 @@ func TestExecute_ReferenceErrorReports(t *testing.T) {
 			}
 		})
 	}
-	if n != 26 {
-		t.Errorf("%d cases, want 26", n)
+	if n != 30 {
+		t.Errorf("%d cases, want 30", n)
 	}
 }
 

@@ -59,6 +59,10 @@ const CASES: Case[] = [
     one('... of a secondary command', [['MAP_CLOCK', 1], ['POP_INT_DISCARD', 0], ['PUSH_CONSTANT_INT', 6], ['POP_INT_DISCARD', 0], ['BRANCH', -5], ['RETURN', 0]]),
     one('a missing proc', [['GOSUB_WITH_PARAMS', 999999], ['RETURN', 0]]),
     one('a long message is wrapped', [['PUSH_CONSTANT_STRING', 0, LONG], ['ERROR', 0], ['RETURN', 0]]),
+    one('a message with a word wider than the box', [['PUSH_CONSTANT_STRING', 0, 'x'.repeat(260)], ['ERROR', 0], ['RETURN', 0]]),
+    one('a command the reference has no handler for', [['LC_OP', 0], ['RETURN', 0]]),
+    one('OC_IOP has none either', [['OC_IOP', 0], ['RETURN', 0]]),
+    one('nor has OC_OP, here with an operand', [['OC_OP', 1], ['RETURN', 0]]),
     one('an npc script', [['PUSH_CONSTANT_STRING', 0, 'boom'], ['ERROR', 0], ['RETURN', 0]], 'npc'),
     one('a script of nobody', [['PUSH_CONSTANT_STRING', 0, 'boom'], ['ERROR', 0], ['RETURN', 0]], 'none'),
     {
