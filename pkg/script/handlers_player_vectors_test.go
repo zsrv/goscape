@@ -271,7 +271,7 @@ func TestPlayerOps_ReferenceVectors(t *testing.T) {
 			return ""
 		},
 		want:      map[string]int{"partial-before-throw": 8, "idk-past-array": 39},
-		rows:      10346,
+		rows:      10442,
 		preps:     vecPlayerPreps(t),
 		translate: vecPlayerTranslate,
 		setup: func(fx *vecFixture) {

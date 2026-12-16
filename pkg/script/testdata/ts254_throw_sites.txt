@@ -47,7 +47,7 @@ engine/script/ScriptIterators.ts:402	1	throw new Error('[ObjIterator] tried to u
 engine/script/ScriptRunner.ts:141	2	throw new Error('Invalid program counter: ' + state.pc + ', max expected: ' + opcodes.length);
 engine/script/ScriptRunner.ts:145	4	throw new Error('Too many instructions');
 engine/script/ScriptRunner.ts:153	6	throw new Error(`Unhandled command ${ScriptOpcodeNameMap.get(opcode) ?? opcode}`);
-engine/script/ScriptState.ts:191	7069	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
+engine/script/ScriptState.ts:191	7129	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
 engine/script/ScriptState.ts:217	843	throw new Error('Attempt to access null active_player');
 engine/script/ScriptState.ts:226	4	throw new Error('Attempt to access null active_player');
 engine/script/ScriptState.ts:249	40	throw new Error('Attempt to access null active_npc');
