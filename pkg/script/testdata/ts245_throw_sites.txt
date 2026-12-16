@@ -48,7 +48,7 @@ throw	ScriptIterators.ts:344	2	throw new Error('[ObjIterator] tried to use an ol
 throw	ScriptRunner.ts:139	5	throw new Error('Invalid program counter: ' + state.pc + ', max expected: ' + opcodes.length);
 throw	ScriptRunner.ts:143	5	throw new Error('Too many instructions');
 throw	ScriptRunner.ts:151	21	throw new Error(`Unknown opcode ${opcode}`);
-throw	ScriptState.ts:191	6974	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
+throw	ScriptState.ts:191	7034	throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
 throw	ScriptState.ts:217	822	throw new Error('Attempt to access null active_player');
 throw	ScriptState.ts:240	35	throw new Error('Attempt to access null active_npc');
 throw	ScriptState.ts:263	20	throw new Error('Attempt to access null active_loc');
