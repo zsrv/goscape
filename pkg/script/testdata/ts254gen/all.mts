@@ -6,6 +6,7 @@ import { serverOps } from './server.mts';
 import { playerOps } from './player.mts';
 import { npcOps, locOps } from './npcloc.mts';
 import { objInvOps } from './objinv.mts';
+import { aiQueue } from './aiqueue.mts';
 import { miscErrors } from './misc.mts';
 import { runnerErrors } from './runner.mts';
 
@@ -28,6 +29,7 @@ const suites: Record<string, (d: string) => void> = {
     loc: locOps,
     objinv: objInvOps,
     misc: miscErrors,
+    aiqueue: aiQueue,
     runner: runnerErrors
 };
 for (const [name, fn] of Object.entries(suites)) {
