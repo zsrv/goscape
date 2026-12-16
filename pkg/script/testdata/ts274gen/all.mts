@@ -36,5 +36,5 @@ const suites: Record<string, (d: string) => void> = {
 for (const [name, fn] of Object.entries(suites)) {
     if (!only || only.split(',').includes(name)) fn(dir);
 }
-if (!only) report();
+if (!only) report(dir);
 process.exit(0);
