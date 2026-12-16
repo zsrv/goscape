@@ -20,17 +20,23 @@ var kindLetters = map[string]string{
 	"content":    "c", // a script of the reference content with the scripts it refers to
 	"contentmut": "d", // the same with one token mutation
 	"chars":      "h", // a grammar or content source with one character changed, dropped or inserted
+	"macro":      "x", // a grammar or content source with parts of it moved into macros (macrogen.go)
 }
 
 func kinds() []string {
-	return []string{"mix", "valid", "wrong", "mutate", "content", "contentmut", "chars", "probes", "fixture"}
+	return []string{"mix", "valid", "wrong", "mutate", "content", "contentmut", "chars", "macro", "probes", "fixture"}
 }
 
-// mix is the make-up of a mixed batch, in percent.
+// mix is the make-up of a mixed batch, in percent — of the sources that are
+// not macro sources: those are macroShare percent of the batch, drawn first
+// and on their own, so that the other numbers of a batch are the sources
+// they were before there were macro sources.
 var mix = []struct {
 	kind  string
 	share int
 }{{"valid", 28}, {"wrong", 14}, {"mutate", 22}, {"content", 4}, {"contentmut", 22}, {"chars", 10}}
+
+const macroShare = 12
 
 // generate makes a batch of n sources of the given kind from the seed.
 func (e *env) generate(kind string, seed uint64, n int) ([]vectors.Vector, error) {
@@ -64,6 +70,9 @@ func (e *env) generate(kind string, seed uint64, n int) ([]vectors.Vector, error
 					break
 				}
 				at -= m.share
+			}
+			if rand.New(rand.NewPCG(seed^0x6d6163726f, uint64(i))).IntN(100) < macroShare {
+				k = "macro"
 			}
 		}
 		vs = append(vs, vectors.Vector{Label: fmt.Sprintf("%s%d-%05d", kindLetters[k], seed, i), Src: w.make(k, seed, uint64(i))})
@@ -109,6 +118,17 @@ func (w *world) make(kind string, seed, i uint64) string {
 				src = content(r)
 			}
 			src = mutateChar(r, src)
+		case "macro":
+			if r.IntN(3) > 0 {
+				src, _ = grammar(0)
+			} else {
+				src = content(r)
+			}
+			// its line ends are its own business
+			if src = w.macroSource(r, src); vectors.ValidSource(src) {
+				return src
+			}
+			continue
 		}
 		// now and then, other line ends
 		switch r.IntN(60) {

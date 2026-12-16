@@ -18,7 +18,7 @@ type difference struct {
 }
 
 var (
-	position = regexp.MustCompile(`^(?:[^/:]+\.rs2:)?\d+:\d+: `)
+	position = regexp.MustCompile(`^(?:[^/:]+\.(?:rs2|macro):)?\d+:\d+: `)
 	quoted   = regexp.MustCompile(`'[^']*'`)
 	number   = regexp.MustCompile(`\d+`)
 )

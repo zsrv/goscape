@@ -28,6 +28,11 @@
 //
 // A source always ends in a line end, and no line of it starts with `### `
 // or `=== `.
+//
+// A vector's tree may hold more than the one source: a line `+++ <path>` in
+// the source ends it (or the file before) and starts another file of the
+// tree, at that path below the scripts directory — a `.macro` file beside
+// the source, say. Files splits a source at those lines.
 package vectors
 
 import (
@@ -43,6 +48,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
@@ -59,6 +65,11 @@ const (
 // SourceName is the file a vector's source is compiled as.
 const SourceName = "t.rs2"
 
+// treeNames are the files and directories of the scripts directory every
+// vector's tree has (tools/compilerdiff: contentTree): no file of a vector
+// may take their place.
+var treeNames = []string{SourceName, "engine.rs2", "literals.constant", "content.constant", "content"}
+
 // Vector is one source and what a compiler made of it.
 type Vector struct {
 	Label string
@@ -74,6 +85,49 @@ type Vector struct {
 	TreeOnly bool
 	// Out is what followed the verdict, a line per element.
 	Out []string
+}
+
+// FileMark starts the line that begins another file of a vector's tree.
+const FileMark = "+++ "
+
+// A File is a file of a vector's tree other than the source.
+type File struct {
+	// Name is the file's path below the scripts directory, slashes between
+	// its elements.
+	Name string
+	Text string
+}
+
+// Files splits a vector's source into the source proper — what is compiled
+// as t.rs2 — and the other files of its tree, in the order they are written
+// in. A name that is not a local path (absolute, or leaving the scripts
+// directory), or that is the source's own or another file's of every
+// vector's tree, is an error.
+func Files(src string) (source string, files []File, err error) {
+	source = src
+	rest := ""
+	if after, ok := strings.CutPrefix(src, FileMark); ok {
+		source, rest = "", after
+	} else if at := strings.Index(src, "\n"+FileMark); at >= 0 {
+		source, rest = src[:at+1], src[at+1+len(FileMark):]
+	} else {
+		return src, nil, nil
+	}
+	parts := strings.Split(rest, "\n"+FileMark)
+	for i, part := range parts {
+		name, text, more := strings.Cut(part, "\n")
+		top, _, _ := strings.Cut(name, "/")
+		if !filepath.IsLocal(name) || filepath.ToSlash(filepath.Clean(name)) != name || slices.Contains(treeNames, top) ||
+			strings.TrimSpace(name) != name || strings.ContainsFunc(name, unicode.IsControl) ||
+			slices.ContainsFunc(files, func(f File) bool { return f.Name == name }) {
+			return "", nil, fmt.Errorf("a vector's file is named %q", name)
+		}
+		if more && i < len(parts)-1 {
+			text += "\n" // the line end the next mark was split at
+		}
+		files = append(files, File{Name: name, Text: text})
+	}
+	return source, files, nil
 }
 
 // Parse reads a file of vectors. A record without a `===` line is a source
@@ -122,8 +176,12 @@ func Read(path string) ([]Vector, error) {
 }
 
 // ValidSource reports whether src can be a vector's source: it ends in a
-// line end and no line of it would be read as a record's boundary.
+// line end, no line of it would be read as a record's boundary, and its
+// `+++ ` lines name files (Files).
 func ValidSource(src string) bool {
+	if _, _, err := Files(src); err != nil {
+		return false
+	}
 	return strings.HasSuffix(src, "\n") && !strings.HasPrefix(src, "### ") && !strings.HasPrefix(src, "=== ") &&
 		!strings.Contains(src, "\n### ") && !strings.Contains(src, "\n=== ")
 }
@@ -150,8 +208,12 @@ func Format(vs []Vector) []byte {
 // compiler runs on a tree whose only scripts are src's (Engine-TS
 // tools/pack/PackFile.ts regenScriptPack / crawlConfigNames): every line that
 // starts with `[`, cut after its first `]`, numbered in order of first
-// appearance.
+// appearance. The lines are those of the source file as written — the pack
+// step knows nothing of macros — and of no other file of the vector's tree.
 func ScriptPack(src string) []string {
+	if source, _, err := Files(src); err == nil {
+		src = source
+	}
 	var names []string
 	seen := map[string]bool{}
 	for line := range strings.Lines(src) {
@@ -167,11 +229,14 @@ func ScriptPack(src string) []string {
 	return names
 }
 
-var diagnosticLine = regexp.MustCompile(`(?m)^(?:.*/)?([^/:\n]+\.rs2):(\d+:\d+: [A-Z_]+: .*)$`)
+var diagnosticLine = regexp.MustCompile(`(?m)^(?:.*/)?([^/:\n]+\.(?:rs2|macro)):(\d+:\d+: [A-Z_]+: .*)$`)
 
 // Diagnostics picks the diagnostics out of what a compiler printed: the
 // `<path>:line:column: KIND: text` lines, the path cut to nothing for the
-// source itself and to the file name for any other file.
+// source itself and to the file name for any other file — a script or a
+// macro file. The NOTE that follows a diagnostic inside a macro's expansion
+// (`<macro file>:line:column: NOTE: expanded from macro 'name'`) is such a
+// line too.
 func Diagnostics(printed string) []string {
 	var diags []string
 	for _, m := range diagnosticLine.FindAllStringSubmatch(printed, -1) {
@@ -194,8 +259,29 @@ const GoPanic = "panic"
 // the output below dir/out — with the given symbols, and returns goscape's
 // verdict and what followed, in a Vector's form.
 func Compile(dir string, symbols map[string]*runescript.CompilerTypeInfo, src string) (verdict string, out []string, err error) {
-	if err := os.WriteFile(filepath.Join(dir, "scripts", SourceName), []byte(src), 0o644); err != nil {
+	source, files, err := Files(src)
+	if err != nil {
 		return "", nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "scripts", SourceName), []byte(source), 0o644); err != nil {
+		return "", nil, err
+	}
+	// the vector's other files are there for this compile only
+	for _, f := range files {
+		path := filepath.Join(dir, "scripts", filepath.FromSlash(f.Name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", nil, err
+		}
+		if err := os.WriteFile(path, []byte(f.Text), 0o644); err != nil {
+			return "", nil, err
+		}
+		defer func() {
+			// the file, and the directories made for it
+			os.Remove(path)
+			for d := filepath.Dir(f.Name); d != "."; d = filepath.Dir(d) {
+				os.Remove(filepath.Join(dir, "scripts", d))
+			}
+		}()
 	}
 	scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
 	for i, name := range ScriptPack(src) {
@@ -447,27 +533,38 @@ func jsonQuoteBytes(s string) string {
 	return b.String()
 }
 
-var syntaxError = regexp.MustCompile(`^((?:[^/:]+\.rs2:)?\d+:\d+: SYNTAX_ERROR): `)
+var (
+	syntaxError = regexp.MustCompile(`^((?:[^/:]+\.rs2:)?\d+:\d+: SYNTAX_ERROR): `)
+	macroNote   = regexp.MustCompile(`^[^/:]+\.macro:\d+:\d+: NOTE: `)
+)
 
 // Comparable is what of a result two compilers are held to. A syntax error's
 // wording, and which further syntax errors follow a file's first, are the
 // parser generator's (its token names, its recovery), so of the syntax
-// errors only the first one's position stays; every other line — the other
-// diagnostics, the text of a throw, the decoded scripts — stays whole.
+// errors only the first one's position stays — and of the NOTEs that say
+// which macro a syntax error was expanded from, the first one's; every other
+// line — the other diagnostics and their NOTEs, the text of a throw, the
+// decoded scripts — stays whole.
 func Comparable(verdict string, out []string) []string {
 	if verdict == Throw {
 		return out
 	}
 	kept := make([]string, 0, len(out))
-	seen := false
+	seen, dropped := false, false
 	for _, line := range out {
 		m := syntaxError.FindStringSubmatch(line)
 		switch {
 		case m == nil:
-			kept = append(kept, line)
+			// the NOTE of a syntax error that is not compared goes with it
+			if !dropped || !macroNote.MatchString(line) {
+				kept = append(kept, line)
+			}
+			dropped = false
 		case !seen:
 			kept = append(kept, m[1])
-			seen = true
+			seen, dropped = true, false
+		default:
+			dropped = true
 		}
 	}
 	return kept

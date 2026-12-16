@@ -53,3 +53,61 @@ func TestComparable(t *testing.T) {
 		t.Errorf("a throw's text was cut: %q", got)
 	}
 }
+
+// A vector's tree may hold more files than its source: `+++ <path>` lines
+// divide them.
+func TestFiles(t *testing.T) {
+	source, files, err := Files("[proc,t]\n#m\n+++ m.macro\n#define m,\n\n#enddef\n\n+++ sub/n.macro\n+++ empty.macro\n+++ last.macro\nx\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []File{{"m.macro", "#define m,\n\n#enddef\n\n"}, {"sub/n.macro", ""}, {"empty.macro", ""}, {"last.macro", "x\n"}}
+	if source != "[proc,t]\n#m\n" || !reflect.DeepEqual(files, want) {
+		t.Errorf("Files = %q, %q; want %q", source, files, want)
+	}
+	if source, files, err := Files("[proc,t]\nx +++ y\n"); source != "[proc,t]\nx +++ y\n" || files != nil || err != nil {
+		t.Errorf("a source alone: %q, %q, %v", source, files, err)
+	}
+	if source, files, err := Files("+++ m.macro\nx\n"); source != "" || len(files) != 1 || err != nil {
+		t.Errorf("an empty source: %q, %q, %v", source, files, err)
+	}
+	for _, src := range []string{"x\n+++ ../m.macro\n", "x\n+++ /m.macro\n", "x\n+++ t.rs2\n", "x\n+++ engine.rs2\n", "x\n+++ content/m.macro\n",
+		"x\n+++ a/../m.macro\n", "x\n+++ \n", "x\n+++ m.macro\n+++ m.macro\n", "x\n+++ m.macro\r\n"} {
+		if _, _, err := Files(src); err == nil || ValidSource(src) {
+			t.Errorf("%q is a vector's source", src)
+		}
+	}
+	// the pack step numbers the scripts of the source as written, and of
+	// no other file
+	if got := ScriptPack("[proc,a]\n#m\n[proc,#n]\n+++ m.macro\n#define m,\n[proc,b]\n#enddef\n"); !reflect.DeepEqual(got, []string{"[proc,a]", "[proc,#n]"}) {
+		t.Errorf("ScriptPack = %q", got)
+	}
+}
+
+// The NOTE that follows a diagnostic inside a macro's expansion is a
+// diagnostic line; the NOTE of a syntax error that is not compared goes
+// with it.
+func TestComparable_MacroNotes(t *testing.T) {
+	printed := "/tree/scripts/t.rs2:2:1: ERROR: Type mismatch.\n    > #bad\n    > ^\n/tree/scripts/sub/m.macro:2:14: NOTE: expanded from macro 'bad'\n" +
+		"    > def_int $b = \"a\";\n/tree/scripts/m.macro:4:1: ERROR: Encountered #enddef without a matching #define.\n"
+	diags := Diagnostics(printed)
+	if want := []string{"2:1: ERROR: Type mismatch.", "m.macro:2:14: NOTE: expanded from macro 'bad'", "m.macro:4:1: ERROR: Encountered #enddef without a matching #define."}; !reflect.DeepEqual(diags, want) {
+		t.Errorf("Diagnostics = %q, want %q", diags, want)
+	}
+	got := Comparable(Reject, []string{
+		"2:1: ERROR: Type mismatch.",
+		"m.macro:2:14: NOTE: expanded from macro 'bad'",
+		"2:1: SYNTAX_ERROR: token recognition error at: '#'",
+		"m.macro:3:1: NOTE: expanded from macro 'm'",
+		"2:1: SYNTAX_ERROR: missing ';' at 'n'",
+		"m.macro:3:9: NOTE: expanded from macro 'm'",
+		"3:1: SYNTAX_ERROR: missing ';' at 'x'",
+		"3:4: WARNING: Value is discarded.",
+		"m.macro:5:1: NOTE: expanded from macro 'w'",
+	})
+	want := []string{"2:1: ERROR: Type mismatch.", "m.macro:2:14: NOTE: expanded from macro 'bad'", "2:1: SYNTAX_ERROR", "m.macro:3:1: NOTE: expanded from macro 'm'",
+		"3:4: WARNING: Value is discarded.", "m.macro:5:1: NOTE: expanded from macro 'w'"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Comparable = %q, want %q", got, want)
+	}
+}
