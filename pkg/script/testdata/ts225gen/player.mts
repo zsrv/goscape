@@ -261,7 +261,7 @@ export function playerOps(dir: string) {
     for (const op of ['STAT', 'STAT_BASE']) P(op, '3', { noalts: true, extra: STATS, prep: [['stats=60:50']] });
     const SA = ['3,5,0', '3,0,10', '3,5,10', '3,0,0', '0,5,0', '20,5,0', '21,5,0', 'N,5,0', '3,N,0', '3,5,N', '3,300,0', '3,-5,0', '3,0,-10', '3,0,1000', 'N,N,N', '21,N,N'];
     for (const op of ['STAT_ADD', 'STAT_SUB', 'STAT_BOOST', 'STAT_DRAIN', 'STAT_HEAL']) P(op, SA[0], { noalts: true, extra: SA, setups: ['-', 'p', 'pP', 'qQ'], prep: [['stats=60:50'], ['stats=60:60'], ['stats=60:70'], ['stats=1:0']] });
-    P('STAT_RANDOM', '3,10,200', { noalts: true, extra: ['3,0,0', '3,255,255', '3,128,128', '21,10,200', 'N,10,200', '3,N,N', '3,13000,13000'], setups: ['-', 'p', 'pP', 'qQ'], prep: [['stats=60:50'], ['stats=99:120'], ['stats=1:1']] });
+    P('STAT_RANDOM', '3,10,200', { noalts: true, extra: ['3,0,0', '3,255,255', '3,128,128', '21,10,200', 'N,10,200', '3,N,N', '3,13000,13000', '21,255,255', '21,13000,13000', 'N,2147483647,2147483647', '99999,-5,65535'], setups: ['-', 'p', 'pP', 'qQ'], prep: [['stats=60:50'], ['stats=99:120'], ['stats=1:1']] });
     P('STAT_ADVANCE', '3,100', { noalts: true, extra: ['3,0', '3,N', 'N,100', '21,100', '-2,100', '3,-5', 'N,N'], setups: ['-', 'p', 'pP', 'qQ'] });
     P('SPOTANIM_PL', 'SPOT,50,0', { noalts: true, extra: ['SPOT,50,N', 'X,50,0', 'N,N,0', 'SPOT,N,5'] });
     P('P_PREVENTLOGOUT', '10', { noalts: true, extra: ['0', 'N'], strs: ['You cannot log out.'], strAlts: [['']] });
