@@ -3,7 +3,7 @@
 //
 // The INPUTS are the rows of the vector file itself, which must be in the
 // output directory — the sections ("# mode ...",
-// "# world members false", "# stock ...", "# zoned N") and the first three fields of every
+// "# world members false", "# stock ...", "# stock2 ...", "# zoned N") and the first three fields of every
 // line (COMMAND|arguments|obj or -). Each is run again on the real handler
 // and written back with what it did: the outcome class and, for a throw, the
 // thrown message. To add a case, add its row (outcome left empty) and
@@ -47,6 +47,7 @@ export function objInvOps(dir: string) {
     let mode = '';
     let members = true;
     let stock: [string, number, string, number][] = []; // inv token, slot, obj token, count — of active_player
+    let stock2: [string, number, string, number][] = []; // and of active_player2
     const out: string[] = [];
     let ran = 0;
     let zoned = 0; // "# zoned N": OBJ_FINDALLZONE has run on a zone with one obj in it, N ticks ago
@@ -65,6 +66,7 @@ export function objInvOps(dir: string) {
             mode = line.slice(7);
             members = true;
             stock = [];
+            stock2 = [];
             zoned = 0;
             out.push(line);
             continue;
@@ -79,17 +81,20 @@ export function objInvOps(dir: string) {
             out.push(line);
             continue;
         }
-        if (line.startsWith('# stock ')) {
-            // "# stock P:0=G*5 R:3=M*1": what active_player's inventories hold from here on
-            stock = line
-                .slice(8)
+        const st = /^# stock(2?) (.*)$/.exec(line);
+        if (st) {
+            // "# stock P:0=G*5 R:3=M*1": what active_player's inventories hold from here on;
+            // "# stock2 ...": active_player2's
+            const items = st[2]
                 .split(' ')
                 .filter(x => x)
                 .map(x => {
                     const m = /^(\w+):(\d+)=(\w+)\*(\d+)$/.exec(x);
                     if (!m) throw new Error('bad stock ' + x);
-                    return [m[1], parseInt(m[2]), m[3], parseInt(m[4])];
+                    return [m[1], parseInt(m[2]), m[3], parseInt(m[4])] as [string, number, string, number];
                 });
+            if (st[1]) stock2 = items;
+            else stock = items;
             out.push(line);
             continue;
         }
@@ -112,6 +117,7 @@ export function objInvOps(dir: string) {
             fx.O1.z = 3200;
         }
         if (fx.P1) for (const [inv, slot, o, count] of stock) fx.P1.getInventory(TOK[inv]).set(slot, { id: TOK[o], count });
+        if (fx.P2) for (const [inv, slot, o, count] of stock2) fx.P2.getInventory(TOK[inv]).set(slot, { id: TOK[o], count });
         const state = fx.state;
         if (zoned) {
             const o: any = new Obj(0, 3200, 3200, EntityLifeCycle.DESPAWN, TOK.G, 3);
@@ -142,7 +148,12 @@ export function objInvOps(dir: string) {
             outcome = classOf(message);
         }
         if (message.includes('|') || message.includes('\n')) throw new Error('separator in message: ' + message);
-        out.push([op, args, obj, outcome, ...(message ? [message] : [])].join('|'));
+        // with stock, what the inventories hold after the call: active_player's P and R,
+        // active_player2's P and R, the shared S
+        const stocked = stock.length > 0 || stock2.length > 0;
+        const holds = (inv: any) => (inv ? inv.items.map((it: any, slot: number) => (it ? `${slot}=${it.id}*${it.count}` : '')).filter((x: string) => x).join(' ') : '');
+        const held = [fx.P1?.getInventory(TOK.P), fx.P1?.getInventory(TOK.R), fx.P2?.getInventory(TOK.P), fx.P2?.getInventory(TOK.R), W.getInventory(TOK.S)].map(holds).join(';');
+        out.push([op, args, obj, outcome, ...(message || stocked ? [message] : []), ...(stocked ? [held] : [])].join('|'));
         ran++;
     }
     fs.writeFileSync(file, out.join('\n'));

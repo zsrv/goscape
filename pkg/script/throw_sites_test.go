@@ -97,7 +97,7 @@ func TestThrowSites_Coverage(t *testing.T) {
 			t.Errorf("%s: listed as unreachable, and the reference has no throw there", at)
 		}
 	}
-	if throws != 131 || reached != 105 || engine != 18 || validators != 33 {
-		t.Errorf("%d throw statements, %d reached, %d engine-raised sites, %d validators; want 131, 105, 18, 33", throws, reached, engine, validators)
+	if throws != 131 || reached != 105 || engine != 19 || validators != 33 {
+		t.Errorf("%d throw statements, %d reached, %d engine-raised sites, %d validators; want 131, 105, 19, 33", throws, reached, engine, validators)
 	}
 }

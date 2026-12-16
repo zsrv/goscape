@@ -1910,7 +1910,9 @@ func handleBothMoveInv(s *ScriptState) error {
 				}
 				toObjType := s.Configs.ObjType(it.Id)
 				if toObjType == nil {
-					continue
+					// An obj the content no longer has: `type.id` of undefined
+					// here too (InvOps.ts:473-474). A read: nothing is taken.
+					return errTypeErrorUndefined("type.id")
 				}
 				if idx, ok := toLogIdx[it.Id]; ok {
 					toItems[idx].Count += it.Count

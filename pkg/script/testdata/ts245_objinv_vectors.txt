@@ -14,7 +14,10 @@
 #   mode first / second   the same, only the first / only the second protected
 # and, inside each, the lines after "world members false" ran with
 # Environment.NODE_MEMBERS = false, and the lines after "stock INV:SLOT=OBJ*N
-# ..." with those objs in active_player's inventories. After "zoned N",
+# ..." with those objs in active_player's inventories ("stock2 ...": in
+# active_player2's); X*N is N of an obj no config has. A row under a stock line
+# has one field more: what the inventories hold after the call, as
+# "slot=obj*count ..." of active_player's P;R;active_player2's P;R;S. After "zoned N",
 # OBJ_FINDALLZONE has run N ticks ago on a zone with one obj (G) in it.
 #
 # Argument tokens: P an inv with protect=no, R an inv with protect=yes,
@@ -1654,10 +1657,10 @@ BOTH_DROPSLOT|S,C,0,100|-|empty|$slot is empty
 BOTH_DROPSLOT|X,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
 BOTH_DROPSLOT|N,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
 # stock P:0=G*5 P:2=D*1 R:1=M*1
-BOTH_DROPSLOT|P,C,0,100|-|ok
-BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty
-BOTH_DROPSLOT|R,C,1,100|-|protect|inv requires protected access: worn
-BOTH_DROPSLOT|R,C,N,100|-|protect|inv requires protected access: worn
+BOTH_DROPSLOT|P,C,0,100|-|ok||2=79*1;1=3*1;;;
+BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty|0=114*5 2=79*1;1=3*1;;;
+BOTH_DROPSLOT|R,C,1,100|-|protect|inv requires protected access: worn|0=114*5 2=79*1;1=3*1;;;
+BOTH_DROPSLOT|R,C,N,100|-|protect|inv requires protected access: worn|0=114*5 2=79*1;1=3*1;;;
 # mode first
 BOTH_MOVEINV|P,P|-|ok
 BOTH_MOVEINV|P,R|-|protect|$to_inv requires protected access: worn
@@ -1677,10 +1680,10 @@ BOTH_DROPSLOT|S,C,0,100|-|empty|$slot is empty
 BOTH_DROPSLOT|X,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
 BOTH_DROPSLOT|N,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
 # stock P:0=G*5 P:2=D*1 R:1=M*1
-BOTH_DROPSLOT|P,C,0,100|-|ok
-BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty
-BOTH_DROPSLOT|R,C,1,100|-|ok
-BOTH_DROPSLOT|R,C,N,100|-|slot|invGetSlot: Invalid slot: -1
+BOTH_DROPSLOT|P,C,0,100|-|ok||2=79*1;1=3*1;;;
+BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty|0=114*5 2=79*1;1=3*1;;;
+BOTH_DROPSLOT|R,C,1,100|-|ok||0=114*5 2=79*1;;;;
+BOTH_DROPSLOT|R,C,N,100|-|slot|invGetSlot: Invalid slot: -1|0=114*5 2=79*1;1=3*1;;;
 # mode second
 BOTH_MOVEINV|P,P|-|ok
 BOTH_MOVEINV|P,R|-|ok
@@ -1700,84 +1703,84 @@ BOTH_DROPSLOT|S,C,0,100|-|empty|$slot is empty
 BOTH_DROPSLOT|X,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
 BOTH_DROPSLOT|N,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
 # stock P:0=G*5 P:2=D*1 R:1=M*1
-BOTH_DROPSLOT|P,C,0,100|-|ok
-BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty
-BOTH_DROPSLOT|R,C,1,100|-|protect|inv requires protected access: worn
-BOTH_DROPSLOT|R,C,N,100|-|protect|inv requires protected access: worn
+BOTH_DROPSLOT|P,C,0,100|-|ok||2=79*1;1=3*1;;;
+BOTH_DROPSLOT|P,C,1,100|-|empty|$slot is empty|0=114*5 2=79*1;1=3*1;;;
+BOTH_DROPSLOT|R,C,1,100|-|protect|inv requires protected access: worn|0=114*5 2=79*1;1=3*1;;;
+BOTH_DROPSLOT|R,C,N,100|-|protect|inv requires protected access: worn|0=114*5 2=79*1;1=3*1;;;
 # mode player
 # stock P:0=G*5 P:2=D*1 R:1=M*1 R:3=G*2
-INV_TOTALPARAM|P,A|-|ok
-INV_TOTALPARAM|P,X|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM|P,N|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM|R,X|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM|S,X|-|ok
-INV_TOTALPARAM|X,X|-|noinv|invTotalParam: Invalid inventory type: 99999
-INV_TOTALPARAM|N,A|-|noinv|invTotalParam: Invalid inventory type: -1
-INV_TOTALPARAM_STACK|P,A|-|ok
-INV_TOTALPARAM_STACK|P,X|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM_STACK|P,N|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM_STACK|R,X|-|other|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM_STACK|S,X|-|ok
-INV_TOTALPARAM_STACK|X,X|-|noinv|invTotalParam: Invalid inventory type: 99999
-INV_TOTALPARAM_STACK|N,A|-|noinv|invTotalParam: Invalid inventory type: -1
-INV_DROPSLOT|P,C,0,100|-|ok
-INV_DROPSLOT|P,C,1,100|-|empty|$slot is empty
-INV_DROPSLOT|R,C,1,100|-|protect|$inv requires protected access: worn
-INV_DROPSLOT|R,C,0,100|-|protect|$inv requires protected access: worn
-INV_DROPSLOT|P,C,N,100|-|slot|invGetSlot: Invalid slot: -1
-INV_DROPSLOT|P,C,40,100|-|slot|invGetSlot: Invalid slot: 40
-INV_DELSLOT|P,0|-|ok
-INV_DELSLOT|P,1|-|ok
-INV_DELSLOT|P,N|-|slot|invGetSlot: Invalid slot: -1
-INV_DELSLOT|P,40|-|slot|invGetSlot: Invalid slot: 40
-INV_DELSLOT|R,1|-|protect|$inv requires protected access: worn
-INV_DELSLOT|R,14|-|protect|$inv requires protected access: worn
-INV_MOVEFROMSLOT|P,R,0|-|protect|$inv requires protected access: worn
-INV_MOVEFROMSLOT|P,R,1|-|protect|$inv requires protected access: worn
-INV_MOVEFROMSLOT|P,R,N|-|protect|$inv requires protected access: worn
-INV_MOVEFROMSLOT|P,P,0|-|ok
-INV_MOVEFROMSLOT|R,P,1|-|protect|$inv requires protected access: worn
-INV_MOVEFROMSLOT|R,P,3|-|protect|$inv requires protected access: worn
-INV_MOVETOSLOT|P,P,0,1|-|ok
-INV_MOVETOSLOT|P,P,0,40|-|slot|invMoveToSlot: Invalid to slot: 40
-INV_MOVETOSLOT|P,P,N,1|-|slot|invMoveToSlot: Invalid from slot: -1
-INV_MOVETOSLOT|P,P,40,1|-|slot|invMoveToSlot: Invalid from slot: 40
-INV_MOVETOSLOT|P,R,0,14|-|protect|$inv requires protected access: worn
-INV_MOVETOSLOT|R,P,1,0|-|protect|$inv requires protected access: worn
-INV_MOVETOSLOT|P,R,0,1|-|protect|$inv requires protected access: worn
-INV_CHANGESLOT|P,G,G,1|-|ok
-INV_CHANGESLOT|R,M,G,1|-|protect|$inv requires protected access: worn
-INV_CHANGESLOT|P,X,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_CHANGESLOT|P,G,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_CHANGESLOT|P,G,G,0|-|ok
+INV_TOTALPARAM|P,A|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|P,X|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|P,N|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|R,X|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|S,X|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|X,X|-|noinv|invTotalParam: Invalid inventory type: 99999|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM|N,A|-|noinv|invTotalParam: Invalid inventory type: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|P,A|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|P,X|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|P,N|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|R,X|-|other|undefined is not an object (evaluating 'paramType.id')|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|S,X|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|X,X|-|noinv|invTotalParam: Invalid inventory type: 99999|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_TOTALPARAM_STACK|N,A|-|noinv|invTotalParam: Invalid inventory type: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|P,C,0,100|-|ok||2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|P,C,1,100|-|empty|$slot is empty|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|R,C,1,100|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|R,C,0,100|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|P,C,N,100|-|slot|invGetSlot: Invalid slot: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|P,C,40,100|-|slot|invGetSlot: Invalid slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|P,0|-|ok||2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|P,1|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|P,N|-|slot|invGetSlot: Invalid slot: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|P,40|-|slot|invGetSlot: Invalid slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|R,1|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DELSLOT|R,14|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|P,R,0|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|P,R,1|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|P,R,N|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|P,P,0|-|ok||0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|R,P,1|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|R,P,3|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,P,0,1|-|ok||1=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,P,0,40|-|slot|invMoveToSlot: Invalid to slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,P,N,1|-|slot|invMoveToSlot: Invalid from slot: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,P,40,1|-|slot|invMoveToSlot: Invalid from slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,R,0,14|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|R,P,1,0|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,R,0,1|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|P,G,G,1|-|ok||0=114*1 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|R,M,G,1|-|protect|$inv requires protected access: worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|P,X,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|P,G,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|P,G,G,0|-|ok||0=114*0 2=79*1;1=3*1 3=114*2;;;
 # mode protected
 # stock P:0=G*5 P:2=D*1 R:1=M*1 R:3=G*2
-INV_DROPSLOT|R,C,1,100|-|ok
-INV_DROPSLOT|R,C,0,100|-|empty|$slot is empty
-INV_DROPSLOT|R,C,14,100|-|slot|invGetSlot: Invalid slot: 14
-INV_MOVEFROMSLOT|R,P,1|-|ok
-INV_MOVEFROMSLOT|R,P,0|-|empty|invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: 0
-INV_MOVEFROMSLOT|R,P,14|-|slot|invMoveFromSlot: Invalid from slot: 14
-INV_MOVEFROMSLOT|P,R,0|-|ok
-INV_MOVEFROMSLOT|P,R,40|-|slot|invMoveFromSlot: Invalid from slot: 40
-INV_MOVETOSLOT|R,P,1,0|-|ok
-INV_MOVETOSLOT|R,P,1,40|-|slot|invMoveToSlot: Invalid to slot: 40
-INV_MOVETOSLOT|R,P,14,0|-|slot|invMoveToSlot: Invalid from slot: 14
-INV_MOVETOSLOT|P,R,0,14|-|slot|invMoveToSlot: Invalid to slot: 14
-INV_MOVETOSLOT|P,R,0,1|-|ok
-INV_CHANGESLOT|R,M,G,1|-|ok
-INV_CHANGESLOT|R,X,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_CHANGESLOT|R,M,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_CHANGESLOT|R,M,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
-INV_MOVEITEM|R,P,M,1|-|ok
-INV_MOVEITEM|P,R,G,9|-|ok
-INV_MOVEITEM|R,X,M,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
-INV_MOVEITEM|R,P,M,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
-INV_MOVEITEM|R,P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_SETSLOT|R,14,G,1|-|slot|invSet: Invalid slot: 14
-INV_SETSLOT|R,N,G,1|-|slot|invSet: Invalid slot: -1
-INV_SETSLOT|R,0,D,1|-|dummy|dummyitem in non-dummyinv: ice_arrow_4 -> worn
-INV_SETSLOT|P,40,G,1|-|slot|invSet: Invalid slot: 40
+INV_DROPSLOT|R,C,1,100|-|ok||0=114*5 2=79*1;3=114*2;;;
+INV_DROPSLOT|R,C,0,100|-|empty|$slot is empty|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_DROPSLOT|R,C,14,100|-|slot|invGetSlot: Invalid slot: 14|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|R,P,1|-|ok||0=114*5 1=3*1 2=79*1;3=114*2;;;
+INV_MOVEFROMSLOT|R,P,0|-|empty|invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: 0|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|R,P,14|-|slot|invMoveFromSlot: Invalid from slot: 14|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEFROMSLOT|P,R,0|-|ok||2=79*1;1=3*1 3=114*7;;;
+INV_MOVEFROMSLOT|P,R,40|-|slot|invMoveFromSlot: Invalid from slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|R,P,1,0|-|ok||0=3*1 2=79*1;1=114*5 3=114*2;;;
+INV_MOVETOSLOT|R,P,1,40|-|slot|invMoveToSlot: Invalid to slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|R,P,14,0|-|slot|invMoveToSlot: Invalid from slot: 14|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,R,0,14|-|slot|invMoveToSlot: Invalid to slot: 14|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVETOSLOT|P,R,0,1|-|ok||0=3*1 2=79*1;1=114*5 3=114*2;;;
+INV_CHANGESLOT|R,M,G,1|-|ok||0=114*5 2=79*1;1=114*1 3=114*2;;;
+INV_CHANGESLOT|R,X,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|R,M,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_CHANGESLOT|R,M,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEITEM|R,P,M,1|-|ok||0=114*5 1=3*1 2=79*1;3=114*2;;;
+INV_MOVEITEM|P,R,G,9|-|ok||2=79*1;1=3*1 3=114*7;;;
+INV_MOVEITEM|R,X,M,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEITEM|R,P,M,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_MOVEITEM|R,P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_SETSLOT|R,14,G,1|-|slot|invSet: Invalid slot: 14|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_SETSLOT|R,N,G,1|-|slot|invSet: Invalid slot: -1|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_SETSLOT|R,0,D,1|-|dummy|dummyitem in non-dummyinv: ice_arrow_4 -> worn|0=114*5 2=79*1;1=3*1 3=114*2;;;
+INV_SETSLOT|P,40,G,1|-|slot|invSet: Invalid slot: 40|0=114*5 2=79*1;1=3*1 3=114*2;;;
 # mode none
 # zoned 0
 OBJ_FINDNEXT||-|ok[1]
@@ -1786,25 +1789,49 @@ OBJ_FINDNEXT||-|other|[ObjIterator] tried to use an old iterator. Create a new i
 OBJ_FINDNEXT||obj|other|[ObjIterator] tried to use an old iterator. Create a new iterator instead.
 # mode both
 # stock P:0=X*1 P:1=X*3 R:1=X*1 R:2=X*3
-INV_DROPSLOT|P,C,0,100|-|other|undefined is not an object (evaluating 'objType.stackable')
-BOTH_DROPSLOT|P,C,0,100|-|other|undefined is not an object (evaluating 'objType.tradeable')
-INV_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.stackable')
-BOTH_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.tradeable')
-INV_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')
-BOTH_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')
-INV_DROPSLOT|R,C,2,100|-|other|undefined is not an object (evaluating 'objType.debugname')
-BOTH_DROPSLOT|R,C,2,100|-|other|undefined is not an object (evaluating 'objType.debugname')
-INV_DROPALL|P,C,100|-|other|undefined is not an object (evaluating 'objType.tradeable')
-INV_DROPALL|R,C,100|-|other|undefined is not an object (evaluating 'objType.debugname')
-BOTH_MOVEINV|P,R|-|other|undefined is not an object (evaluating 'type.id')
-BOTH_MOVEINV|R,P|-|other|undefined is not an object (evaluating 'type.id')
-INV_MOVEFROMSLOT|P,R,0|-|other|undefined is not an object (evaluating 'type.stackable')
-INV_MOVEFROMSLOT|R,P,1|-|other|undefined is not an object (evaluating 'type.stackable')
-INV_DELSLOT|P,0|-|ok
-INV_DELSLOT|R,1|-|ok
-INV_TOTALPARAM|P,A|-|ok
-INV_TOTALCAT|P,0|-|other|undefined is not an object (evaluating 'ObjType.get(obj.id).category')
-INV_TOTALPARAM|R,A|-|ok
-INV_TOTALCAT|R,0|-|other|undefined is not an object (evaluating 'ObjType.get(obj.id).category')
-INV_MOVETOSLOT|P,R,0,1|-|ok
-INV_MOVETOSLOT|R,P,1,0|-|ok
+INV_DROPSLOT|P,C,0,100|-|other|undefined is not an object (evaluating 'objType.stackable')|1=99999*3;1=99999*1 2=99999*3;;;
+BOTH_DROPSLOT|P,C,0,100|-|other|undefined is not an object (evaluating 'objType.tradeable')|1=99999*3;1=99999*1 2=99999*3;;;
+INV_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.stackable')|0=99999*1;1=99999*1 2=99999*3;;;
+BOTH_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.tradeable')|0=99999*1;1=99999*1 2=99999*3;;;
+INV_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+BOTH_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_DROPSLOT|R,C,2,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+BOTH_DROPSLOT|R,C,2,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_DROPALL|P,C,100|-|other|undefined is not an object (evaluating 'objType.tradeable')|1=99999*3;1=99999*1 2=99999*3;;;
+INV_DROPALL|R,C,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+BOTH_MOVEINV|P,R|-|other|undefined is not an object (evaluating 'type.id')|1=99999*3;1=99999*1 2=99999*3;;;
+BOTH_MOVEINV|R,P|-|other|undefined is not an object (evaluating 'type.id')|0=99999*1 1=99999*3;2=99999*3;;;
+INV_MOVEFROMSLOT|P,R,0|-|other|undefined is not an object (evaluating 'type.stackable')|1=99999*3;1=99999*1 2=99999*3;;;
+INV_MOVEFROMSLOT|R,P,1|-|other|undefined is not an object (evaluating 'type.stackable')|0=99999*1 1=99999*3;2=99999*3;;;
+INV_DELSLOT|P,0|-|ok||1=99999*3;1=99999*1 2=99999*3;;;
+INV_DELSLOT|R,1|-|ok||0=99999*1 1=99999*3;2=99999*3;;;
+INV_TOTALPARAM|P,A|-|ok||0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_TOTALCAT|P,0|-|other|undefined is not an object (evaluating 'ObjType.get(obj.id).category')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_TOTALPARAM|R,A|-|ok||0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_TOTALCAT|R,0|-|other|undefined is not an object (evaluating 'ObjType.get(obj.id).category')|0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_MOVETOSLOT|P,R,0,1|-|ok||0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+INV_MOVETOSLOT|R,P,1,0|-|ok||0=99999*1 1=99999*3;1=99999*1 2=99999*3;;;
+# mode both
+# stock2 P:0=X*2
+BOTH_MOVEINV|P,S|-|other|undefined is not an object (evaluating 'type.id')|;;0=99999*2;;
+BOTH_MOVEINV|P,R|-|other|undefined is not an object (evaluating 'type.id')|;;0=99999*2;;
+BOTH_MOVEINV|P,P|-|other|undefined is not an object (evaluating 'type.id')|;;0=99999*2;;
+BOTH_MOVEINV|R,P|-|ok||;;0=99999*2;;
+# stock P:0=G*5 P:2=M*1
+# stock2 P:0=G*1 P:1=X*2 P:2=D*1
+BOTH_MOVEINV|P,R|-|other|undefined is not an object (evaluating 'type.id')|;;0=114*1 1=99999*2 2=79*1;0=114*5 1=3*1;
+BOTH_MOVEINV|P,S|-|other|undefined is not an object (evaluating 'type.id')|;;0=114*1 1=99999*2 2=79*1;;0=114*5 1=3*1
+# mode both
+# stock P:0=G*5 P:1=X*2 P:2=M*1 R:0=G*5 R:1=X*2 R:2=M*1
+INV_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.stackable')|0=114*5 2=3*1;0=114*5 1=99999*2 2=3*1;;;
+INV_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=114*5 1=99999*2 2=3*1;0=114*5 1=99999*2 2=3*1;;;
+BOTH_DROPSLOT|P,C,1,100|-|other|undefined is not an object (evaluating 'objType.tradeable')|0=114*5 2=3*1;0=114*5 1=99999*2 2=3*1;;;
+BOTH_DROPSLOT|R,C,1,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=114*5 1=99999*2 2=3*1;0=114*5 1=99999*2 2=3*1;;;
+INV_DROPALL|P,C,100|-|other|undefined is not an object (evaluating 'objType.tradeable')|2=3*1;0=114*5 1=99999*2 2=3*1;;;
+INV_DROPALL|R,C,100|-|other|undefined is not an object (evaluating 'objType.debugname')|0=114*5 1=99999*2 2=3*1;1=99999*2 2=3*1;;;
+BOTH_MOVEINV|P,P|-|other|undefined is not an object (evaluating 'type.id')|2=3*1;0=114*5 1=99999*2 2=3*1;0=114*5;;
+BOTH_MOVEINV|R,P|-|other|undefined is not an object (evaluating 'type.id')|0=114*5 1=99999*2 2=3*1;2=3*1;0=114*5;;
+INV_MOVEFROMSLOT|P,S,1|-|other|undefined is not an object (evaluating 'type.stackable')|0=114*5 2=3*1;0=114*5 1=99999*2 2=3*1;;;
+INV_MOVEFROMSLOT|P,S,0|-|ok||1=99999*2 2=3*1;0=114*5 1=99999*2 2=3*1;;;0=114*5
+INV_CLEAR|P|-|ok||;0=114*5 1=99999*2 2=3*1;;;
+INV_DEL|P,G,2|-|ok||0=114*3 1=99999*2 2=3*1;0=114*5 1=99999*2 2=3*1;;;
