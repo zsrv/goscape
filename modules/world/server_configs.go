@@ -201,7 +201,7 @@ func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) 
 }
 
 // VarpName is the varp's debug name, for the reference's wording of a
-// protected-varp error (script.RefError).
+// protected-varp error (script.handlePopVarp).
 func (c serverConfigsView) VarpName(id int) (string, bool) {
 	if c.s == nil || c.s.varpTypes == nil || id < 0 || id >= len(c.s.varpTypes.Configs) || c.s.varpTypes.Configs[id] == nil {
 		return "", false

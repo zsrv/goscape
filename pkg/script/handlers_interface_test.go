@@ -564,7 +564,7 @@ func TestHandleIfOpenMainNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENMAIN: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -592,7 +592,7 @@ func TestHandleIfOpenChatNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENCHAT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -620,7 +620,7 @@ func TestHandleIfOpenSideNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_OPENSIDE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -642,13 +642,13 @@ func TestHandleIfOpenMainSideNullRejected(t *testing.T) {
 			name:       "null_main",
 			main:       -1,
 			side:       200,
-			wantSubstr: "IF_OPENMAIN_SIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_side",
 			main:       100,
 			side:       -1,
-			wantSubstr: "IF_OPENMAIN_SIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -701,7 +701,7 @@ func TestHandleIfSetTextNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETTEXT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -725,13 +725,13 @@ func TestHandleIfSetModelNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			model:      20,
-			wantSubstr: "IF_SETMODEL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_model",
 			com:        10,
 			model:      -1,
-			wantSubstr: "IF_SETMODEL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -784,7 +784,7 @@ func TestHandleIfSetNpcHeadNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETNPCHEAD: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -812,7 +812,7 @@ func TestHandleIfSetPlayerHeadNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETPLAYERHEAD: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -842,7 +842,7 @@ func TestHandleIfSetAnimNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETANIM: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -863,13 +863,13 @@ func TestHandleIfSetHideNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			hide:       1,
-			wantSubstr: "IF_SETHIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_hide",
 			com:        8,
 			hide:       -1,
-			wantSubstr: "IF_SETHIDE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -925,7 +925,7 @@ func TestHandleIfSetTabNullTabRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "IF_SETTAB: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -948,14 +948,14 @@ func TestHandleIfSetObjectNullRejected(t *testing.T) {
 			com:        -1,
 			obj:        2,
 			scale:      3,
-			wantSubstr: "IF_SETOBJECT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_scale",
 			com:        1,
 			obj:        2,
 			scale:      -1,
-			wantSubstr: "IF_SETOBJECT: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -1001,13 +1001,13 @@ func TestHandleIfSetColourNullRejected(t *testing.T) {
 			name:       "null_com",
 			com:        -1,
 			colour:     0xff0000,
-			wantSubstr: "IF_SETCOLOUR: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_colour",
 			com:        12,
 			colour:     -1,
-			wantSubstr: "IF_SETCOLOUR: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -1061,7 +1061,7 @@ func TestHandleIfSetPositionNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETPOSITION: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1092,7 +1092,7 @@ func TestHandleIfSetRecolNullComRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "IF_SETRECOL: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1120,7 +1120,7 @@ func TestHandleIfSetTabActiveNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "IF_SETTABACTIVE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1172,7 +1172,7 @@ func TestHandleTutOpenNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for com=-1, got nil")
 	}
-	want := "TUT_OPEN: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1236,7 +1236,7 @@ func TestTutCloseNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from TUT_CLOSE with no active player, got nil")
 	}
-	want := "TUT_CLOSE: no active player"
+	want := "tut_close Attempt to access null active_player"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1294,7 +1294,7 @@ func TestHandleTutFlashNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for tab=-1, got nil")
 	}
-	want := "TUT_FLASH: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}

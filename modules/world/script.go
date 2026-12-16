@@ -1,7 +1,6 @@
 package world
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -497,13 +496,9 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 	if p, ok := self.(*Player); ok {
 		mes = p.wrappedMessageGame
 	}
-	// the reference's wording where the handler knows it (script.RefError)
-	text := err.Error()
-	var ref *script.RefError
-	if errors.As(err, &ref) {
-		text = ref.Ref
-	}
-	mes(fmt.Sprintf("script error: %s", text))
+	// err is what script.Execute returned: its text is the reference's
+	// err.message (pkg/script errors.go)
+	mes("script error: " + err.Error())
 	mes(fmt.Sprintf("file: %s", state.Script.FileName))
 	for _, line := range script.Backtrace(state) {
 		mes(line)

@@ -2,7 +2,6 @@ package world
 
 import (
 	"cmp"
-	"errors"
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -10,7 +9,9 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-var errNpcsFull = errors.New("npc registry full")
+// errNpcsFull is addNpc's error when every npc id is taken; NPC_ADD passes
+// it on, so its text is the reference's (EntityList.ts:33 @e1dea19f).
+var errNpcsFull = script.ErrNoNpcSpace
 
 // maxNpcListSize is the default and the largest number of NPC ids,
 // 0..maxNpcListSize-1: TS Environment.NODE_MAX_NPCS (util/Environment.ts:59

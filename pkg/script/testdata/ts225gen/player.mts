@@ -146,6 +146,9 @@ export function playerOps(dir: string) {
         for (const p of [fx.P1, fx.P2]) if (p) World.gameMap.getZone(p.x, p.z, p.level).enter(p);
     };
     PREPS.terrain = () => terrain(true);
+    PREPS.tick = (_fx, arg) => {
+        World.currentTick = Number(arg);
+    };
     PREPS.nodebug = () => {
         (Environment as any).NODE_DEBUG = false;
     };
@@ -288,6 +291,11 @@ export function playerOps(dir: string) {
     P('SET_PLAYER_OP', '1,0', { noalts: true, extra: ['8,7', '0,0', '9,0', '1,N', '1,8', 'N,0', '0,8'], strs: ['Attack'], strAlts: [['']] });
     P('HUNTALL', 'C,5,0', { noalts: true, extra: ['N,5,0', 'C,N,0', 'C,5,3', 'C,5,N', 'N,N,N', 'C,5,1', 'C,5,2'], setups: ['-', 'p'] });
     P('HUNTNEXT', '', { setups: ['-', 'p', 'pq', 'q'], prep: [[], ['world', 'hunted'], ['world', 'hunted', 'huntnext'], ['world', 'hunted', 'huntnext', 'huntnext'], ['hunted']] });
+    // the iterator of an earlier tick (PlayerHuntAllCommandIterator, ScriptIterators.ts:209)
+    P('HUNTNEXT', '', { operands: [0], setups: ['p'], prep: [['world', 'hunted', 'tick=101']] });
+    // an operand past the pointer list of checkedHandler: `1 << undefined` asks for ActivePlayer
+    P('COORD', '', { operands: [2], setups: ['-', 'p', 'q', 'pq'] });
+    P('P_DELAY', '3', { operands: [2], noalts: true, setups: ['-', 'p', 'pP', 'q', 'qQ', 'pPq', 'pPqQ'] });
 
     // the interface commands
     for (const op of ['IF_OPENCHAT', 'IF_OPENMAIN', 'IF_OPENOVERLAY', 'IF_OPENSIDE', 'TUT_OPEN', 'IF_SETPLAYERHEAD', 'IF_ADDRESUMEBUTTON']) P(op, 'COM', { noalts: true, extra: ['N', '0'] });

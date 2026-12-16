@@ -394,6 +394,7 @@ func TestPushVarnReadsActiveNpc(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{5: 42}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -416,7 +417,9 @@ func TestPushVarnSecondaryBitReadsOtherNpc(t *testing.T) {
 	secondary := &mockNpc{varns: map[int]int32{5: 42}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = primary
+	state.Pointers |= PtrActiveNpc
 	state.OtherActiveNpc = secondary
+	state.Pointers |= PtrActiveNpc2
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -465,6 +468,7 @@ func TestVarnRoundTripHighBitUidMatchesTS(t *testing.T) {
 	state.Self = player
 	state.Pointers |= PtrActivePlayer
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -492,6 +496,7 @@ func TestPopVarnWritesActiveNpc(t *testing.T) {
 	npc := &mockNpc{}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -506,8 +511,8 @@ func TestVarnRequireActiveNpc(t *testing.T) {
 		op   Opcode
 		want string
 	}{
-		{"PUSH_VARN", OpPushVarn, "PUSH_VARN: no active npc"},
-		{"POP_VARN", OpPopVarn, "POP_VARN: no active npc"},
+		{"PUSH_VARN", OpPushVarn, "push_varn No primary active_npc."},
+		{"POP_VARN", OpPopVarn, "pop_varn No primary active_npc."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -541,6 +546,7 @@ func TestPushVarn_StringType_PushesString(t *testing.T) {
 	npc := &mockNpc{varnsString: map[int]string{3: "hello"}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			3: {Type: objtype.ScriptVarTypeString},
@@ -569,6 +575,7 @@ func TestPopVarn_StringType_PopsString(t *testing.T) {
 	npc := &mockNpc{}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			7: {Type: objtype.ScriptVarTypeString},
@@ -596,6 +603,7 @@ func TestPushVarn_PlayerUidDefault_PushesMinusOne(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{0: -1}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			0: {Type: objtype.ScriptVarTypePlayerUid},
@@ -621,6 +629,7 @@ func TestPushVarn_NilConfigsFallsBackToInt(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{0: 99}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
+	state.Pointers |= PtrActiveNpc
 	state.Configs = nil // explicit
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -787,6 +796,7 @@ func TestPushVarn_RawNpcLiteralNoPanic(t *testing.T) {
 			npc := &mockNpc{} // nil varns + nil varnsString
 			state := Init(sf, nil, false, nil, nil)
 			state.ActiveNpc = npc
+			state.Pointers |= PtrActiveNpc
 			state.Configs = &mockConfigs{
 				varns: map[int]*objtype.VarNpcType{
 					0: {Type: tc.typ},

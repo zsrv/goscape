@@ -19,7 +19,7 @@ func (p *Player) SetTimer(scriptID uint32, interval int, intArgs []int, stringAr
 		// Engine-dispatch tolerance — no provider configured, no script to validate.
 		// Mirrors EnqueueScriptArgs guard at player_script.go:103-105.
 	} else if p.client.server.scriptProvider.GetByID(scriptID) == nil {
-		return fmt.Errorf("unable to find timer script: %d", scriptID)
+		return fmt.Errorf("Unable to find timer script: %d", int32(scriptID))
 	}
 	if p.timers == nil {
 		p.timers = make(map[uint32]*playerTimer)

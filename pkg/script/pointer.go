@@ -67,29 +67,3 @@ func pointerPrint(flags Pointer) string {
 	}
 	return text
 }
-
-// RefError is an error that also carries the message Engine-TS gives the
-// player for it. goscape's handlers word their errors their own way ("P_DELAY:
-// script not protected"), and tests and logs hold them to that; where the
-// reference's wording is known the handler returns a RefError, and the
-// script-error report to the player (modules/world handlePlayerScriptError)
-// uses Ref — which is what the client receives, a MESSAGE_GAME that the
-// whole-server comparison compares.
-//
-// Ref is the reference's err.message as the handler throws it; the runner
-// puts the opcode in front of it the way ScriptRunner.execute's catch does
-// (ScriptRunner.ts:172-186: `<opcode name, lower case> <message>`, with a
-// leading '.' for a secondary operand).
-type RefError struct {
-	Err error
-	Ref string
-}
-
-func (e *RefError) Error() string { return e.Err.Error() }
-func (e *RefError) Unwrap() error { return e.Err }
-
-// requiredPointerError is the failure of TS ScriptState.pointerCheck
-// (ScriptState.ts:187-194): "Required pointer: X, current: A, B".
-func requiredPointerError(s *ScriptState, required Pointer, err error) error {
-	return &RefError{Err: err, Ref: "Required pointer: " + pointerPrint(required) + ", current: " + pointerPrint(s.Pointers)}
-}

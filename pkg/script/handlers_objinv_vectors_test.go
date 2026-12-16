@@ -2,7 +2,6 @@ package script
 
 import (
 	_ "embed"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -23,8 +22,9 @@ var objInvVectors string
 // file's header explains the notation).
 //
 // What it pins is ORDER — which of a handler's pops, validators, early
-// returns, protected-access test and player read comes first. The two files
-// differ at this pin (e1dea19f):
+// returns, protected-access test and player read comes first — and the
+// MESSAGE of every failure: the error a handler returns has exactly the text
+// the TS handler threw. The two files differ at this pin (e1dea19f):
 //
 //   - ObjOps.ts wraps nothing. Nothing looks at the player until the handler
 //     evaluates `state.activePlayer`, whose getter throws on null
@@ -54,6 +54,18 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		"G": goodObj, "D": dummyObj, "M": memObj, "C": coord, "A": intParam,
 	}
 
+	// "# tok P 0 trawler_rewardinv": the debug names the messages quote
+	names := map[string]string{}
+	for line := range strings.SplitSeq(objInvVectors, "\n") {
+		if f := strings.Fields(line); len(f) == 5 && f[0] == "#" && f[1] == "tok" {
+			id, err := strconv.Atoi(f[3])
+			if err != nil || tok[f[2]] != id {
+				t.Fatalf("%q: the test's fixture has %s = %d", line, f[2], tok[f[2]])
+			}
+			names[f[2]] = f[4]
+		}
+	}
+
 	newConfigs := func() *mockConfigs {
 		mc := &mockConfigs{
 			objs:       map[int]*objtype.ObjType{},
@@ -64,15 +76,15 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		for id, size := range map[int]int{plainInv: 40, protInv: 14, sharedInv: 40} {
 			it := objtype.NewInvType(id)
 			it.Size = size
-			it.DebugName = "inv" + strconv.Itoa(id)
+			it.DebugName = names[map[int]string{plainInv: "P", protInv: "R", sharedInv: "S"}[id]]
 			mc.invs[id] = it
 		}
 		mc.invs[plainInv].Protect = false
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
 		good := objtype.NewObjType(goodObj)
-		good.Stackable, good.DebugName = true, "good"
+		good.Stackable, good.DebugName = true, names["G"]
 		dummy := objtype.NewObjType(dummyObj)
-		dummy.DummyItem = 2
+		dummy.DummyItem, dummy.DebugName = 2, names["D"]
 		mem := objtype.NewObjType(memObj)
 		mem.Members = true
 		mc.objs[goodObj], mc.objs[dummyObj], mc.objs[memObj] = good, dummy, mem
@@ -81,59 +93,20 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		return mc
 	}
 
-	classify := func(err error, s *ScriptState) string {
-		if err == nil {
-			var out []string
-			for _, v := range s.IntStack[:s.ISP] {
-				if v == goodObj {
-					out = append(out, "G")
-				} else {
-					out = append(out, strconv.Itoa(v))
-				}
+	// left renders an ok outcome: what the handler left on the stacks.
+	left := func(s *ScriptState) string {
+		var out []string
+		for _, v := range s.IntStack[:s.ISP] {
+			if v == goodObj {
+				out = append(out, "G")
+			} else {
+				out = append(out, strconv.Itoa(v))
 			}
-			for range s.SSP {
-				out = append(out, "str")
-			}
-			return "ok[" + strings.Join(out, " ") + "]"
 		}
-		msg := err.Error()
-		switch {
-		case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), strings.Contains(msg, "no active player"), strings.Contains(msg, "player is null"):
-			return "player"
-		case strings.Contains(msg, "no active obj"):
-			return "activeobj"
-		case strings.Contains(msg, "requires protected access"):
-			return "protect"
-		case strings.Contains(msg, "dummy"):
-			return "dummy"
-		case strings.Contains(msg, "no InvType"):
-			return "bad:inv"
-		case strings.Contains(msg, "no ObjType"):
-			return "bad:obj"
-		case strings.Contains(msg, "invalid count"):
-			return "bad:objstack"
-		case strings.Contains(msg, "coord out of range"):
-			return "bad:coord"
-		case strings.Contains(msg, "duration out of range"):
-			return "bad:duration"
-		case strings.Contains(msg, "no CategoryType"):
-			return "bad:cat"
-		case strings.Contains(msg, "no ParamType"):
-			return "bad:param"
-		case strings.Contains(msg, "null(-1)"):
-			return "null"
-		case strings.Contains(msg, "out of range for inv"):
-			return "size"
-		case strings.Contains(msg, "Invalid slot"), strings.Contains(msg, "Invalid from slot"), strings.Contains(msg, "Invalid to slot"):
-			return "slot"
-		case strings.Contains(msg, "is empty"), strings.Contains(msg, "Invalid from obj was null"):
-			return "empty"
-		case strings.Contains(msg, "Invalid inventory type"):
-			return "noinv"
-		case strings.Contains(msg, "inv is null"):
-			return "invnull"
+		for range s.SSP {
+			out = append(out, "str")
 		}
-		return "other:" + msg
+		return "ok[" + strings.Join(out, " ") + "]"
 	}
 
 	members := 1
@@ -152,7 +125,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) != 4 {
+		if len(f) != 6 {
 			t.Fatalf("bad vector %q", line)
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
@@ -168,15 +141,18 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		s.Pointers = 0
 		switch mode {
 		case "none":
-		case "player", "protected", "both":
+		case "player", "protected", "both", "pair":
 			s.Self = &mockPlayer{uidValue: 1, hash64Value: 1}
 			s.Pointers |= PtrActivePlayer
-			if mode != "player" {
+			if mode == "protected" || mode == "both" {
 				s.Pointers |= PtrProtectedActivePlayer
 			}
-			if mode == "both" {
+			if mode == "both" || mode == "pair" {
 				s.Self2 = &mockPlayer{uidValue: 2, hash64Value: 2}
-				s.Pointers |= PtrActivePlayer2 | PtrProtectedActivePlayer2
+				s.Pointers |= PtrActivePlayer2
+			}
+			if mode == "both" {
+				s.Pointers |= PtrProtectedActivePlayer2
 			}
 		default:
 			t.Fatalf("vector %q outside a mode section", line)
@@ -187,12 +163,23 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			protInv:   inventory.New(protInv, 14, inventory.StackNormal),
 			sharedInv: inventory.New(sharedInv, 40, inventory.StackNormal),
 		}}
-		w := newMockWorld()
+		w := newObjIterTestWorld(nil)
 		w.mapMembers = members
+		w.tick = 100
 		s.World = w
-		if f[2] == "obj" {
+		switch f[2] {
+		case "obj":
 			s.ActiveObj = &mockActiveObj{objType: goodObj, x: 3200, z: 3200, level: 0, count: 3, reveal: -1}
 			s.Pointers |= PtrActiveObj
+		case "stale":
+			// an obj lies in the zone, OBJ_FINDALLZONE ran on it, and a
+			// tick has passed
+			w.zoneObjs = []ActiveObj{&mockActiveObj{objType: goodObj, x: 3200, z: 3200, level: 0, count: 3, reveal: -1}}
+			s.PushInt(coord)
+			if err := handlers[OpObjFindAllZone](s); err != nil {
+				t.Fatalf("%q: OBJ_FINDALLZONE: %v", line, err)
+			}
+			w.tick = 101
 		}
 		if f[1] != "" {
 			for a := range strings.SplitSeq(f[1], ",") {
@@ -208,7 +195,8 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			}
 		}
 		// The handler's own pops have happened by the time it returns; an
-		// ok[] outcome lists what is left.
+		// ok[] outcome lists what is left. A failure is compared by its
+		// message, character for character.
 		var got string
 		func() {
 			defer func() {
@@ -216,25 +204,25 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 					got = fmt.Sprintf("PANIC %v", r)
 				}
 			}()
-			got = classify(handler(s), s)
+			if err := handler(s); err != nil {
+				got = "throw " + strconv.Quote(err.Error())
+			} else {
+				got = left(s)
+			}
 		}()
 		if mode != "none" && strings.HasPrefix(got, "ok[") {
 			got = "ok" // what is pushed depends on what the inventories hold
 		}
-		// TS has two ways to miss the player: the checkedHandler wrapper's
-		// pointerCheck ("pointer", on entry) and the activePlayer getter
-		// ("player", where the handler reads it). goscape has one error for
-		// both; which of a handler's failures comes FIRST is what is compared.
 		want := f[3]
-		if want == "pointer" {
-			want = "player"
+		if !strings.HasPrefix(want, "ok") {
+			want = "throw " + strconv.Quote(f[4])
 		}
 		if got != want {
-			t.Errorf("mode %s: %s(%s) %s: got %s, want %s", mode, f[0], f[1], f[2], got, f[3])
+			t.Errorf("mode %s: %s(%s) %s: got %s, want %s (%s, thrown at %s)", mode, f[0], f[1], f[2], got, want, f[3], f[5])
 		}
 		ran++
 	}
-	if ran != 4*395 {
-		t.Errorf("replayed %d vectors, want %d", ran, 4*395)
+	if ran != 5*395+1 {
+		t.Errorf("replayed %d vectors, want %d", ran, 5*395+1)
 	}
 }

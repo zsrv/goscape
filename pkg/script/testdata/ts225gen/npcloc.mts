@@ -131,6 +131,18 @@ export function npcOps(dir: string) {
         fx.state.pushInt(pack(0, X, Z));
         NpcOps[ScriptOpcode.NPC_FINDALLZONE](fx.state);
     };
+    // NPC_FINDALLANY / NPC_HUNTALL have run from the fixture's tile with distance 5, no visibility test
+    PREPS.foundall = fx => {
+        for (const v of [pack(0, X, Z), 5, 0]) fx.state.pushInt(v);
+        NpcOps[ScriptOpcode.NPC_FINDALLANY](fx.state);
+    };
+    PREPS.huntedall = fx => {
+        for (const v of [pack(0, X, Z), 5, 0]) fx.state.pushInt(v);
+        NpcOps[ScriptOpcode.NPC_HUNTALL](fx.state);
+    };
+    PREPS.npcsfull = () => {
+        W.npcs.ids.fill(0);
+    };
     PREPS.findnext = fx => {
         const op = fx.state.script.intOperands[0];
         fx.state.script.intOperands[0] = 0;
@@ -194,6 +206,13 @@ export function npcOps(dir: string) {
     N('NPC_FINDEXACT', 'CN1,FIXNPC', { noalts: true, extra: ['CN1,NPC2', 'CP,FIXNPC', 'CN1,X', 'CN1,N', 'N,FIXNPC', 'N,X', 'C1,FIXNPC'], setups: ['-', 'n'], prep: W2 });
     N('NPC_FINDALLZONE', 'CP', { noalts: true, extra: ['N', 'CFAR', 'C1'], setups: ['-', 'n'] });
     N('NPC_FINDNEXT', '', { setups: ['-', 'n', 'nm'], prep: [[], ['world', 'zoned'], ['world', 'zoned', 'findnext'], ['world', 'zoned', 'findnext', 'findnext'], ['zoned'], ['world', 'zoned', 'tick=101']] });
+    // the iterator of an earlier tick: of NPC_FINDALLANY (the distance scan,
+    // ScriptIterators.ts:343) and of NPC_HUNTALL (NpcHuntAllCommandIterator, :272)
+    N('NPC_FINDNEXT', '', { operands: [0], setups: ['n'], prep: [['world', 'foundall', 'tick=101'], ['world', 'huntedall', 'tick=101'], ['world', 'foundall'], ['world', 'huntedall']] });
+    // every npc id is taken: World.getNextNid() throws (EntityList.ts:33)
+    N('NPC_ADD', 'CP,FIXNPC,100', { operands: [0], noalts: true, setups: ['-'], prep: [['npcsfull']] });
+    // an operand past the pointer list of checkedHandler: `1 << undefined` asks for ActivePlayer
+    N('NPC_COORD', '', { operands: [2], setups: ['-', 'n', 'm', 'p', 'pn', 'pm'] });
 
     s.write(dir, 'ts225_npcops_vectors.txt', [
         ...DOC,
@@ -210,6 +229,9 @@ export function npcOps(dir: string) {
         '                player who is gone',
         '  zoned         NPC_FINDALLZONE has run on the fixture\'s zone',
         '  findnext      and NPC_FINDNEXT once more',
+        '  foundall      NPC_FINDALLANY has run from the fixture\'s tile, distance 5',
+        '  huntedall     NPC_HUNTALL has run from the fixture\'s tile, distance 5',
+        '  npcsfull      every npc id is taken (World.getNextNid() throws)',
         '  tick=N        the world is at tick N (after the other preps)'
     ]);
 }
@@ -271,6 +293,8 @@ export function locOps(dir: string) {
     L('LOC_FIND', 'CL1,FIXLOC', { noalts: true, extra: ['CL1,LOC2', 'C,FIXLOC', 'CL1,X', 'CL1,N', 'N,FIXLOC', 'N,X', 'C1,FIXLOC'], setups: ['-', 'l', 'lk'], prep: [['world'], []] });
     L('LOC_FINDALLZONE', 'CP', { noalts: true, extra: ['N', 'CFAR', 'C1'], setups: ['-', 'l'] });
     L('LOC_FINDNEXT', '', { setups: ['-', 'l', 'lk'], prep: [[], ['world', 'zoned'], ['world', 'zoned', 'findnext'], ['world', 'zoned', 'findnext', 'findnext'], ['zoned'], ['world', 'zoned', 'tick=101']] });
+    // an operand past the pointer list of checkedHandler: `1 << undefined` asks for ActivePlayer
+    L('LOC_COORD', '', { operands: [2], setups: ['-', 'l', 'k', 'p', 'pl', 'pk'] });
     L('LOC_PARAM', PARAMS[0], { noalts: true, extra: PARAMS });
 
     s.write(dir, 'ts225_locops_vectors.txt', [

@@ -19,7 +19,7 @@ import (
 // (`.obj`/`.obj2`) is nil, mirroring TS checkedHandler(ActiveObj[intOperand]).
 func requireActiveObj(s *ScriptState, op string) error {
 	if s.activeObj() == nil {
-		return fmt.Errorf("%s: no active obj", op)
+		return refErr(ErrNoActiveObj, "Attempt to access null active_obj")
 	}
 	return nil
 }
@@ -51,7 +51,7 @@ func setActiveObjSlot(s *ScriptState, obj ActiveObj) {
 // Mirrors TS check(id, ObjTypeValid) (ScriptValidators.ts).
 func checkObjType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.ObjType(id) == nil {
-		return fmt.Errorf("%s: no ObjType with value (%d) found", op, id)
+		return errConfigType("Obj", id)
 	}
 	return nil
 }
@@ -61,7 +61,7 @@ func checkObjType(s *ScriptState, id int, op string) error {
 // Rejects 0, negatives, and counts above StackLimit.
 func checkObjStack(c int, op string) error {
 	if c < 1 || c > inventory.StackLimit {
-		return fmt.Errorf("%s: invalid count (%d)", op, c)
+		return errRange("ObjStack", 1, inventory.StackLimit, c)
 	}
 	return nil
 }
@@ -90,7 +90,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 		return err
 	}
 	if err := checkDuration(duration); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return err
 	}
 	level, x, z, err := checkCoord(coord, op)
 	if err != nil {
@@ -102,7 +102,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 
 	objType := s.Configs.ObjType(objId)
 	if objType.DummyItem != 0 {
-		return fmt.Errorf("%s: attempted to add dummy item: id=%d", op, objId)
+		return fmt.Errorf("attempted to add dummy item: %s", printName(objType.DebugName))
 	}
 	if objType.Members && s.World.MapMembers() == 0 {
 		return nil
@@ -116,7 +116,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 	receiverID := objAddAllReceiverID
 	if private {
 		if s.activePlayer() == nil {
-			return fmt.Errorf("%s: no active player", op)
+			return errNullActivePlayer()
 		}
 		receiverID = s.activePlayer().Hash64()
 	}
@@ -148,7 +148,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 // at the unpacked coord. Mirrors TS ObjOps.ts:20-55.
 func handleObjAdd(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("OBJ_ADD: no world surface")
+		return fmt.Errorf("no world surface")
 	}
 	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
 	// reads state.activePlayer); objAddCommon asks for it where TS does.
@@ -169,7 +169,7 @@ func handleObjDel(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("OBJ_DEL: no world surface")
+		return fmt.Errorf("no world surface")
 	}
 	duration := 0
 	if s.Configs != nil {
@@ -196,7 +196,7 @@ func handleObjAddAll(s *ScriptState) error {
 	// dereferences s.World for MapMembers + AddObj). OBJ_ADDALL needs no
 	// Self guard — it broadcasts via objAddAllReceiverID, not activePlayer.
 	if s.World == nil {
-		return fmt.Errorf("OBJ_ADDALL: no world surface")
+		return fmt.Errorf("no world surface")
 	}
 	return objAddCommon(s, "OBJ_ADDALL", false)
 }
@@ -272,7 +272,7 @@ func handleObjTakeItem(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("OBJ_TAKEITEM: no world surface")
+		return fmt.Errorf("no world surface")
 	}
 
 	if !s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
@@ -441,7 +441,7 @@ func handleObjFindNext(s *ScriptState) error {
 	}
 	obj, ok, err := it.Next(s.World.CurrentTick())
 	if err != nil {
-		return fmt.Errorf("OBJ_FINDNEXT: %w", err)
+		return err
 	}
 	if !ok {
 		s.PushInt(0)

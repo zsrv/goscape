@@ -265,7 +265,7 @@ func TestHandleSeqLength_RejectsUnknownID(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleSeqLength: expected error for unknown id")
 	}
-	if !strings.Contains(err.Error(), "SEQ_LENGTH") {
-		t.Errorf("error: got %q, want to contain \"SEQ_LENGTH\"", err.Error())
+	if !strings.Contains(err.Error(), "An input for a Seq type was not valid to use. Input was 99.") {
+		t.Errorf("error: got %q, want to contain \"An input for a Seq type was not valid to use. Input was 99.\"", err.Error())
 	}
 }

@@ -3,9 +3,7 @@ package script
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
 	"net/url"
@@ -15,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/fonttype"
@@ -26,8 +26,9 @@ import (
 // real ScriptState by testdata/ts225gen, one call per line. Each file starts
 // with a description of its columns. For every line the Go handler is given
 // the same operand, the same bound entities, the same stacks, and must leave
-// the same stacks, throw the same class of error, make the same requests of
-// the entities and the world, and change the script state the same way.
+// the same stacks, fail with an error of exactly the text the TS handler
+// threw, make the same requests of the entities and the world, and change the
+// script state the same way.
 //
 // The entities are this package's mocks wrapped by the generated recorders
 // of vectors_recmock_test.go, so "the same requests" means the same calls
@@ -49,7 +50,8 @@ type vecRow struct {
 	wantInts    string
 	wantStrs    []string
 	wantEffects string
-	raw         string
+	raw         string // the message thrown
+	at          string // where the reference threw it
 }
 
 func (r *vecRow) String() string {
@@ -111,10 +113,10 @@ func parseVectors(t *testing.T, data string) *vecFile {
 		case strings.HasPrefix(line, "#"):
 		default:
 			p := strings.Split(line, "\t")
-			if len(p) != 11 {
+			if len(p) != 12 {
 				t.Fatalf("line %d: %d fields", i+1, len(p))
 			}
-			r := vecRow{line: i + 1, op: p[0], operand: f.tok(t, p[1]), setup: p[2], args: p[4], outcome: p[6], wantInts: p[7], wantEffects: p[9], raw: p[10]}
+			r := vecRow{line: i + 1, op: p[0], operand: f.tok(t, p[1]), setup: p[2], args: p[4], outcome: p[6], wantInts: p[7], wantEffects: p[9], raw: p[10], at: p[11]}
 			if r.setup == "-" {
 				r.setup = ""
 			}
@@ -178,6 +180,15 @@ func newVecConfigs() *vecConfigs {
 		dbRows:   map[int]*objtype.DbRowType{},
 		extra:    map[string][]json.RawMessage{},
 	}
+}
+
+// VarpName is the varp's debug name: `%${varpType.debugname} requires
+// protected access` (CoreOps.ts:51).
+func (c *vecConfigs) VarpName(id int) (string, bool) {
+	if v := c.varps[id]; v != nil {
+		return v.DebugName, true
+	}
+	return "", false
 }
 
 func (c *vecConfigs) DbTableType(id int) *objtype.DbTableType { return c.dbTables[id] }
@@ -999,55 +1010,6 @@ func (fx *vecFixture) stateDiff(a, b vecSnapshot) []string {
 	return out
 }
 
-// vecClassify names the class of a handler error the way the generator names
-// the class of a TS throw (harness.mts kind()). The wording of goscape's
-// errors is its own; only the class is compared.
-func vecClassify(err error) string {
-	msg := err.Error()
-	has := func(sub string) bool { return strings.Contains(msg, sub) }
-	switch {
-	case errors.Is(err, ErrReferenceTypeError):
-		return "typeerror"
-	case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), has("no active player"), has("player is null"):
-		return "player"
-	case errors.Is(err, ErrNoActiveNpc), has("no active npc"):
-		return "npc"
-	case has("no active loc"):
-		return "loc"
-	case has("no active obj"):
-		return "obj"
-	case errors.Is(err, ErrScriptNotProtected), has("requires protected access"):
-		return "protect"
-	case errors.Is(err, ErrTriggerUnsafe):
-		return "trigger"
-	}
-	for _, m := range [][2]string{
-		{"no ObjType", "bad:obj"}, {"no NpcType", "bad:npc"}, {"no LocType", "bad:loc"}, {"no InvType", "bad:inv"},
-		{"no ParamType", "bad:param"}, {"no EnumType", "bad:enum"}, {"no StructType", "bad:struct"}, {"no SeqType", "bad:seq"}, {"unknown seq id", "bad:seq"},
-		{"no IdkType", "bad:idk"}, {"no HuntType", "bad:hunt"}, {"no FontType", "bad:font"}, {"no MesanimType", "bad:mesanim"},
-		{"no DbTableType", "bad:dbtable"}, {"no DbRowType", "bad:dbrow"}, {"no CategoryType", "bad:cat"},
-		{"no VarPlayerType", "bad:varp"}, {"no VarNpcType", "bad:varn"}, {"no VarSharedType", "bad:vars"},
-		{"no SpotanimType", "bad:spotanim"}, {"invalid spotanim id", "bad:spotanim"},
-		{"coord out of range", "bad:coord"}, {"duration out of range", "bad:duration"}, {"LocShape out of range", "bad:locshape"},
-		{"LocAngle out of range", "bad:locangle"}, {"invalid count", "bad:objstack"}, {"queue id out of range", "bad:aiqueue"},
-		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
-		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"},
-		{"skin colour out of range", "bad:skincolour"},
-		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
-		{"invalid find-square type", "bad:findsquare"},
-		{"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
-		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
-		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
-		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
-		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
-	} {
-		if has(m[0]) {
-			return m[1]
-		}
-	}
-	return "other"
-}
-
 // vecEffectsWithResult are the interface calls that return something and
 // are requests all the same.
 var vecEffectsWithResult = map[string]bool{
@@ -1078,6 +1040,9 @@ func (fx *vecFixture) effects(before, after vecSnapshot) []string {
 	}
 	return append(out, fx.stateDiff(before, after)...)
 }
+
+// vecMaxFails is how many differing rows a replay prints.
+var vecMaxFails = 40
 
 // replayVectors runs every row of data against the Go handlers.
 func replayVectors(t *testing.T, data string, opts *vecOptions) {
@@ -1159,10 +1124,7 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 				}
 			}()
 			if err := handler(fx.s); err != nil {
-				outcome = "throw:" + vecClassify(err)
-				if outcome == "throw:other" && row.outcome != "throw:other" {
-					outcome += " (" + err.Error() + ")"
-				}
+				outcome = "throw " + strconv.Quote(vecFromLatin1(err.Error()))
 			} else {
 				outcome = "ok"
 			}
@@ -1190,7 +1152,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		if wantStrs == nil {
 			wantStrs = []string{}
 		}
-		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", row.outcome, wantInts, wantStrs, vecCanonAll(wantEffects))
+		wantOutcome := row.outcome
+		if strings.HasPrefix(wantOutcome, "throw:") {
+			wantOutcome = "throw " + strconv.Quote(row.raw)
+		}
+		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", wantOutcome, wantInts, wantStrs, vecCanonAll(wantEffects))
 		if got == want {
 			continue
 		}
@@ -1201,12 +1167,12 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 			}
 		}
 		fails++
-		if fails <= 40 {
-			t.Errorf("%s\n   got  %s\n   want %s   (TS: %s)", row, got, want, row.raw)
+		if fails <= vecMaxFails {
+			t.Errorf("%s\n   got  %s\n   want %s", row, got, want)
 		}
 	}
-	if fails > 40 {
-		t.Errorf("... and %d more", fails-40)
+	if fails > vecMaxFails {
+		t.Errorf("... and %d more", fails-vecMaxFails)
 	}
 	t.Logf("%d calls replayed, %d differ", len(file.rows), fails)
 	if len(file.rows) != opts.rows {

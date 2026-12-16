@@ -2,7 +2,6 @@ package script
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -640,7 +639,8 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			if !errors.Is(err, ErrOldIterator) {
 				t.Fatalf("iterator with an element left in a later tick: got %v, want ErrOldIterator", err)
 			}
-			if want := fmt.Sprintf("%s: tried to use an old iterator. Create a new iterator instead.", name); err.Error() != want {
+			iterator := map[string]string{"NPC_FINDNEXT": "NpcIterator", "HUNTNEXT": "HuntIterator", "LOC_FINDNEXT": "LocIterator", "OBJ_FINDNEXT": "ObjIterator"}[name]
+			if want := "[" + iterator + "] tried to use an old iterator. Create a new iterator instead."; err.Error() != want {
 				t.Errorf("error text: got %q, want %q", err.Error(), want)
 			}
 		})

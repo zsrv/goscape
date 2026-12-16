@@ -177,7 +177,6 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpLocChange:   handleLocChange,
 	OpLocDel:      handleLocDel,
 	OpLocName:     handleLocName,
-	OpLocOp:       handleLocOp,
 	OpLocParam:    handleLocParam,
 	OpLocShape:    handleLocShape,
 	OpLocType:     handleLocType,
@@ -562,14 +561,10 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	// NAI-161 T6: P_OPHELD (TS-faithful unimplemented stub).
 	OpPOpHeld: handlePOpHeld,
 
-	// NAI-162 B0: 5 TS-unimplemented opcode stubs (stub-with-pin pattern).
-	// TS declares all 5 in ScriptOpcode.ts but has no handlers/* case-label
-	// entries. Deviations NAI-162-D-STUB-* per §3. Audit: 18 → 12.
-	OpPushVarbit: handlePushVarbit, // opcode 25
-	OpPopVarbit:  handlePopVarbit,  // opcode 27
-	OpLcOp:       handleLcOp,       // opcode 4105
-	OpOcIop:      handleOcIop,      // opcode 4205
-	OpOcOp:       handleOcOp,       // opcode 4208
+	// PUSH_VARBIT, POP_VARBIT, LC_OP, OC_IOP and OC_OP have a name in the
+	// reference's ScriptOpcode.ts and no handler at this pin: they are not in
+	// this table either, and Execute reports them as the reference does —
+	// "Unhandled command PUSH_VARBIT" (TestHandlerTable_Reference).
 
 	// NAI-162 B1: trivial-handler sweep #4.
 	OpLastLoginInfo:      handleLastLoginInfo,      // opcode 2054
@@ -763,15 +758,15 @@ func handleGosubWithParams(s *ScriptState) error {
 	// GosubCall panic would have crashed the host goroutine. See
 	// handleGosub for the symmetric site (script-core-2).
 	if s.FrameSP >= FrameCapacity {
-		return fmt.Errorf("GOSUB_WITH_PARAMS: stack overflow (FrameSP=%d, FrameCapacity=%d) in %q", s.FrameSP, FrameCapacity, s.Script.Name)
+		return errStackOverflow()
 	}
 	if s.Provider == nil {
-		return fmt.Errorf("GOSUB_WITH_PARAMS: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	targetID := uint32(s.Script.IntOperands[s.PC])
 	target := s.Provider.GetByID(targetID)
 	if target == nil {
-		return fmt.Errorf("GOSUB_WITH_PARAMS: no script with id %d", targetID)
+		return errNoProc()
 	}
 
 	intArgs, stringArgs := popArgsForTarget(s, target)
@@ -848,7 +843,7 @@ func handlePArriveDelay(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("P_ARRIVEDELAY: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	if s.activePlayer().LastMovement() < s.World.CurrentTick() {
 		return nil
@@ -930,7 +925,7 @@ func popScriptArgs(s *ScriptState) (intArgs []int, stringArgs []string) {
 // player's EnqueueScriptArgs / SetTimer, as before.
 func requireScript(s *ScriptState, scriptID uint32, op, what string) error {
 	if s.Provider != nil && s.Provider.GetByID(scriptID) == nil {
-		return fmt.Errorf("%s: unable to find %s script: %d", op, what, int32(scriptID))
+		return fmt.Errorf("Unable to find %s script: %d", what, int32(scriptID))
 	}
 	return nil
 }

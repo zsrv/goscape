@@ -383,6 +383,14 @@ type ScriptState struct {
 	Frames  []Frame
 	FrameSP int // frame stack pointer: next free slot
 
+	// debugFrames is TS ScriptState.debugFrames[0..debugFp)
+	// (ScriptState.ts:363-386 @e1dea19f): where the script has been, for
+	// the backtrace of a script error. A gosub pushes the caller here as
+	// well as on Frames, and a return pops both; a JUMP — `@label` —
+	// clears Frames and still pushes the script it leaves here, so the
+	// backtrace of an error behind a jump lists the scripts in front of it.
+	debugFrames []debugFrame
+
 	Pointers Pointer
 	Self     ActivePlayer
 	Target   ActivePlayer
@@ -575,6 +583,8 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
+	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
+
 	// Save current frame.
 	s.Frames[s.FrameSP] = Frame{
 		Script:       s.Script,
@@ -598,10 +608,20 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 	s.StringLocals = stringLocals
 }
 
+// debugFrame is one entry of TS ScriptState.debugFrames: a script and the
+// pc it was left at.
+type debugFrame struct {
+	Script *ScriptFile
+	PC     int
+}
+
 // JumpCall performs a tail-call to target, discarding all saved frames.
 // Distinct from GosubCall which saves the caller frame. TS reference:
 // ScriptState.gotoFrame → setupNewScript.
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
+	// gotoFrame: `this.debugFrames[this.debugFp++] = {script, pc}` and only
+	// then `this.fp = 0` (ScriptState.ts:378-386).
+	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
 	s.FrameSP = 0
 
 	intLocals := make([]int, max(int(target.IntLocalCount), len(intArgs)))
@@ -623,6 +643,11 @@ func (s *ScriptState) Return() error {
 		return nil
 	}
 
+	// popFrame: `this.debugFp--` (ScriptState.ts:354). Every frame pushed
+	// has a debug frame, so there is one to drop.
+	if n := len(s.debugFrames); n > 0 {
+		s.debugFrames = s.debugFrames[:n-1]
+	}
 	s.FrameSP--
 	frame := s.Frames[s.FrameSP]
 	s.Script = frame.Script

@@ -3,6 +3,7 @@
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
+#   thrown at
 # 
 # operand   the instruction's int operand (1 = the `.`-prefixed command)
 # set-up    what is bound to the script state, one letter each:
@@ -16,8 +17,13 @@
 #           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
-# outcome   ok, or throw:<class of the thrown error>; the message itself
-#           is the last field
+# outcome   ok, or throw:<class of the thrown error>. The message itself
+#           (err.message, before ScriptRunner.execute puts the opcode in
+#           front of it) is the field "thrown message"; the Go handler must
+#           return an error with exactly that text. "thrown at" is the
+#           line of the reference that threw it — the throw statement, or
+#           for an error the JavaScript engine raised (throw:typeerror) the
+#           expression that did; its text is bun's (JavaScriptCore's).
 # effects   what the handler did, in order, "; "-separated: calls it made
 #           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
 #           fields it assigned, then how the script state changed (exec,
@@ -35,23 +41,23 @@
 #tok X 99999
 #cfg enum {"id":0,"debugname":"cocktail_guide_title","inputtype":105,"outputtype":115,"defaultInt":0,"defaultString":"null","values":[[1,"Blurberry Special"],[2,"Chocolate Saturday"],[3,"Drunk Dragon"],[4,"Fruit Blast"],[5,"Pineapple Punch"],[6,"Short Green Guy (SGG)"],[7,"Wizard Blizzard"]]}
 #cfg enum {"id":1,"debugname":"cocktail_guide_model","inputtype":105,"outputtype":79,"defaultInt":0,"defaultString":"null","values":[[1,2064],[2,2074],[3,2092],[4,2084],[5,2048],[6,2080],[7,2054]]}
-ENUM	0	-		105,115,ENUMSTR,2	[]	ok		["Chocolate Saturday"]		
-ENUM	0	-		105,115,ENUMSTR,12345	[]	ok	0	[]		
-ENUM	0	-		105,115,ENUMSTR,N	[]	ok	0	[]		
-ENUM	0	-		105,79,ENUMINT,2	[]	ok	2074	[]		
-ENUM	0	-		105,79,ENUMINT,12345	[]	ok	0	[]		
-ENUM	0	-		105,79,ENUMINT,N	[]	ok	0	[]		
-ENUM	0	-		106,115,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 106 got: 105. Expected output: 115 got: 115
-ENUM	0	-		105,116,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 105 got: 105. Expected output: 116 got: 115
-ENUM	0	-		0,0,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 0 got: 105. Expected output: 0 got: 115
-ENUM	0	-		105,80,ENUMINT,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_model key: 2. Expected input: 105 got: 105. Expected output: 80 got: 79
-ENUM	0	-		105,115,X,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
-ENUM	0	-		105,115,N,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
-ENUM	0	-		105,115,ENUMCOUNT,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 101.
-ENUM	0	-		0,0,X,0	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
-ENUM	0	-		N,N,N,N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
-ENUM_GETOUTPUTCOUNT	0	-		ENUMSTR	[]	ok	7	[]		
-ENUM_GETOUTPUTCOUNT	0	-		ENUMINT	[]	ok	7	[]		
-ENUM_GETOUTPUTCOUNT	0	-		X	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
-ENUM_GETOUTPUTCOUNT	0	-		N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
-ENUM_GETOUTPUTCOUNT	0	-		ENUMCOUNT	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 101.
+ENUM	0	-		105,115,ENUMSTR,2	[]	ok		["Chocolate Saturday"]			
+ENUM	0	-		105,115,ENUMSTR,12345	[]	ok	0	[]			
+ENUM	0	-		105,115,ENUMSTR,N	[]	ok	0	[]			
+ENUM	0	-		105,79,ENUMINT,2	[]	ok	2074	[]			
+ENUM	0	-		105,79,ENUMINT,12345	[]	ok	0	[]			
+ENUM	0	-		105,79,ENUMINT,N	[]	ok	0	[]			
+ENUM	0	-		106,115,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 106 got: 105. Expected output: 115 got: 115	EnumOps.ts:14
+ENUM	0	-		105,116,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 105 got: 105. Expected output: 116 got: 115	EnumOps.ts:14
+ENUM	0	-		0,0,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_title key: 2. Expected input: 0 got: 105. Expected output: 0 got: 115	EnumOps.ts:14
+ENUM	0	-		105,80,ENUMINT,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_model key: 2. Expected input: 105 got: 105. Expected output: 80 got: 79	EnumOps.ts:14
+ENUM	0	-		105,115,X,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.	ScriptValidators.ts:70
+ENUM	0	-		105,115,N,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.	ScriptValidators.ts:70
+ENUM	0	-		105,115,ENUMCOUNT,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 101.	ScriptValidators.ts:70
+ENUM	0	-		0,0,X,0	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.	ScriptValidators.ts:70
+ENUM	0	-		N,N,N,N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.	ScriptValidators.ts:70
+ENUM_GETOUTPUTCOUNT	0	-		ENUMSTR	[]	ok	7	[]			
+ENUM_GETOUTPUTCOUNT	0	-		ENUMINT	[]	ok	7	[]			
+ENUM_GETOUTPUTCOUNT	0	-		X	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.	ScriptValidators.ts:70
+ENUM_GETOUTPUTCOUNT	0	-		N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.	ScriptValidators.ts:70
+ENUM_GETOUTPUTCOUNT	0	-		ENUMCOUNT	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 101.	ScriptValidators.ts:70

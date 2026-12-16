@@ -117,8 +117,8 @@ func TestProjAnimMap_InvalidSrcCoord(t *testing.T) {
 	}
 
 	err := handleProjAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_MAP") || !strings.Contains(err.Error(), "coord") {
-		t.Errorf("invalid srcCoord: got %v, want PROJANIM_MAP coord error", err)
+	if err == nil || !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Errorf("invalid srcCoord: got %v, want An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.", err)
 	}
 	if len(w.mapProjAnimCalls) != 0 {
 		t.Errorf("mapProjAnimCalls on error path: got %d, want 0", len(w.mapProjAnimCalls))
@@ -143,8 +143,8 @@ func TestProjAnimMap_InvalidDstCoord(t *testing.T) {
 	}
 
 	err := handleProjAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_MAP") || !strings.Contains(err.Error(), "coord") {
-		t.Errorf("invalid dstCoord: got %v, want PROJANIM_MAP coord error", err)
+	if err == nil || !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Errorf("invalid dstCoord: got %v, want An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.", err)
 	}
 	if len(w.mapProjAnimCalls) != 0 {
 		t.Errorf("mapProjAnimCalls on error path: got %d, want 0", len(w.mapProjAnimCalls))
@@ -169,8 +169,8 @@ func TestProjAnimMap_UnregisteredSpotanim(t *testing.T) {
 	}
 
 	err := handleProjAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_MAP") {
-		t.Errorf("unregistered spotanim: got %v, want PROJANIM_MAP error", err)
+	if err == nil || !strings.Contains(err.Error(), "An input for a Spotanim type was not valid to use. Input was 7.") {
+		t.Errorf("unregistered spotanim: got %v, want An input for a Spotanim type was not valid to use. Input was 7.", err)
 	}
 	if len(w.mapProjAnimCalls) != 0 {
 		t.Errorf("mapProjAnimCalls on error path: got %d, want 0", len(w.mapProjAnimCalls))
@@ -198,15 +198,15 @@ func TestProjAnimMap_ValidationOrder(t *testing.T) {
 	}
 
 	err := handleProjAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_MAP") {
-		t.Fatalf("validation order: got %v, want PROJANIM_MAP error", err)
+	if err == nil || !strings.Contains(err.Error(), "An input for a Spotanim type was not valid to use. Input was 7.") {
+		t.Fatalf("validation order: got %v, want An input for a Spotanim type was not valid to use. Input was 7.", err)
 	}
 	// Spotanim error message comes from checkSpotAnimType
-	// (handlers_map.go:213). Coord error mentions "coord". Validation-
+	// (handlers_map.go). Coord error mentions "Coord". Validation-
 	// order pin: with spotanim checked first per TS, the message must
-	// NOT contain "coord".
-	if strings.Contains(err.Error(), "coord") {
-		t.Errorf("validation order: error mentions \"coord\" — TS PROJANIM_MAP checks spotanim first; got %q", err.Error())
+	// NOT contain "Coord".
+	if strings.Contains(err.Error(), "Coord") {
+		t.Errorf("validation order: error mentions \"Coord\" — TS PROJANIM_MAP checks spotanim first; got %q", err.Error())
 	}
 }
 
@@ -281,8 +281,8 @@ func TestProjAnimNpc_NilNpc(t *testing.T) {
 	}
 
 	err := handleProjAnimNpc(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_NPC") || !strings.Contains(err.Error(), "invalid npc uid") {
-		t.Errorf("nil npc: got %v, want PROJANIM_NPC invalid-uid error", err)
+	if err == nil || !strings.Contains(err.Error(), "attempted to use invalid npc uid: 6488071") {
+		t.Errorf("nil npc: got %v, want attempted to use invalid npc uid: 6488071", err)
 	}
 	if len(w.mapProjAnimCalls) != 0 {
 		t.Errorf("mapProjAnimCalls on error path: got %d, want 0", len(w.mapProjAnimCalls))
@@ -310,11 +310,11 @@ func TestProjAnimNpc_ValidationOrder(t *testing.T) {
 	}
 
 	err := handleProjAnimNpc(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_NPC") {
-		t.Fatalf("validation order: got %v, want PROJANIM_NPC error", err)
+	if err == nil || !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Fatalf("validation order: got %v, want An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.", err)
 	}
-	if !strings.Contains(err.Error(), "coord") {
-		t.Errorf("validation order: error does not mention \"coord\" — TS PROJANIM_NPC checks srcCoord first; got %q", err.Error())
+	if !strings.Contains(err.Error(), "Coord") {
+		t.Errorf("validation order: error does not mention \"Coord\" — TS PROJANIM_NPC checks srcCoord first; got %q", err.Error())
 	}
 }
 
@@ -382,8 +382,8 @@ func TestProjAnimPl_NilPlayer(t *testing.T) {
 	}
 
 	err := handleProjAnimPl(state)
-	if err == nil || !strings.Contains(err.Error(), "PROJANIM_PL") || !strings.Contains(err.Error(), "invalid player uid") {
-		t.Errorf("nil player: got %v, want PROJANIM_PL invalid-uid error", err)
+	if err == nil || !strings.Contains(err.Error(), "attempted to use invalid player uid: 12345") {
+		t.Errorf("nil player: got %v, want attempted to use invalid player uid: 12345", err)
 	}
 	if len(w.mapProjAnimCalls) != 0 {
 		t.Errorf("mapProjAnimCalls on error path: got %d, want 0", len(w.mapProjAnimCalls))

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,7 +145,12 @@ var vecEntityTranslate = map[string]func(*vecFixture, vecCall) []string{
 		return []string{fmt.Sprintf("%s setInteraction(0,%s,%d)", c.recv, fx.rec.render(c.args[0]), c.args[1])}
 	},
 	// World.addNpc(new Npc(level, x, z, ..., type, ...), duration)
-	"W.AddNpcAt": func(_ *vecFixture, c vecCall) []string {
+	// — unless the world has no id left for the npc: then World.getNextNid()
+	// throws while the Npc is being constructed and addNpc is never called.
+	"W.AddNpcAt": func(fx *vecFixture, c vecCall) []string {
+		if slices.Contains(fx.row.prep, "npcsfull") {
+			return nil
+		}
 		return []string{fmt.Sprintf("W addNpc(Npc(%d,%d,%d,%d),%d)", c.args[3], c.args[1], c.args[2], c.args[0], c.args[4])}
 	},
 	// World.addLoc(new Loc(level, x, z, ..., type, shape, angle), duration)
@@ -182,13 +188,19 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps := vecEntityPreps(t)
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
+	preps["foundall"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllAny, 0, vecX<<14|vecZ, 5, 0) }
+	preps["huntedall"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcHuntAll, 0, vecX<<14|vecZ, 5, 0) }
+	// every npc id is taken: the world has no id for NPC_ADD's npc
+	preps["npcsfull"] = func(fx *vecFixture, _ string) {
+		fx.world.addNpcAtFn = func(int, int, int, int, int) (ActiveNpc, error) { return nil, ErrNoNpcSpace }
+	}
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5390,
+		rows:      5401,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,
 		deviation: func(fx *vecFixture, got, want string) string {
-			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
+			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw ") && strings.HasPrefix(want, "throw ") {
 				return "partial-before-throw"
 			}
 			if q := fx.row.ints; (fx.row.op == "NPC_QUEUE" && (q[0] == 0 || q[0] == 20)) || (fx.row.op == "NPC_WALKTRIGGER" && q[0] == 20) {

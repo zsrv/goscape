@@ -1131,7 +1131,7 @@ func TestStatRandomThreshold_MatchFloorSemantics(t *testing.T) {
 // PlayerOps.ts:578-586 indexes `player.stats[id]` directly; an OOB index
 // in JS returns undefined → NaN propagates through the formula →
 // value=NaN → `value > chance` is false → pushes 0. goscape's pre-fix
-// `checkStatID` raised "STAT_RANDOM: stat id out of range" instead;
+// `checkStatID` raised "An input for a PlayerStat was out of range" instead;
 // here we lean on (*Player).Stat returning 0 for OOB ids so the formula
 // evaluates safely, the handler returns nil, and the pushed value
 // remains within the 0/1 contract.
@@ -1290,8 +1290,8 @@ func TestPTeleportRejectsBadCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for coord=-1, got nil (TS PlayerOps.ts:448 CoordValid must reject)")
 	}
-	if !strings.Contains(err.Error(), "P_TELEPORT: coord out of range") {
-		t.Errorf("error: got %q, want substring 'P_TELEPORT: coord out of range'", err.Error())
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range") {
+		t.Errorf("error: got %q, want substring 'An input for a Coord was out of range'", err.Error())
 	}
 	if mp.teleportCalls != 0 {
 		t.Errorf("teleportCalls: got %d, want 0 (must not teleport on rejected coord)", mp.teleportCalls)
@@ -1311,8 +1311,8 @@ func TestPTeleJumpRejectsBadCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for coord=-1, got nil (TS PlayerOps.ts:440 CoordValid must reject)")
 	}
-	if !strings.Contains(err.Error(), "P_TELEJUMP: coord out of range") {
-		t.Errorf("error: got %q, want substring 'P_TELEJUMP: coord out of range'", err.Error())
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range") {
+		t.Errorf("error: got %q, want substring 'An input for a Coord was out of range'", err.Error())
 	}
 	if mp.teleJumpCalls != 0 {
 		t.Errorf("teleJumpCalls: got %d, want 0 (must not teleJump on rejected coord)", mp.teleJumpCalls)
@@ -1333,8 +1333,8 @@ func TestFaceSquareRejectsBadCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for coord=-1, got nil (TS PlayerOps.ts:240 CoordValid must reject)")
 	}
-	if !strings.Contains(err.Error(), "FACESQUARE: coord out of range") {
-		t.Errorf("error: got %q, want substring 'FACESQUARE: coord out of range'", err.Error())
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range") {
+		t.Errorf("error: got %q, want substring 'An input for a Coord was out of range'", err.Error())
 	}
 	if mp.faceSquareCalls != 0 {
 		t.Errorf("faceSquareCalls: got %d, want 0 (must not face on rejected coord)", mp.faceSquareCalls)
@@ -1486,11 +1486,8 @@ func TestBASSettersRejectInvalidSeq(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s with unknown seq: Execute returned nil, want error", tc.name)
 			}
-			if !strings.Contains(err.Error(), tc.name) {
-				t.Errorf("%s: error %q does not mention opcode", tc.name, err.Error())
-			}
-			if !strings.Contains(err.Error(), "SeqType") {
-				t.Errorf("%s: error %q does not mention SeqType", tc.name, err.Error())
+			if want := strings.ToLower(tc.name) + " An input for a Seq type was not valid to use. Input was 42."; err.Error() != want {
+				t.Errorf("%s: error %q, want %q", tc.name, err.Error(), want)
 			}
 		})
 	}
@@ -1541,8 +1538,8 @@ func TestRunAnimRejectsInvalidSeq(t *testing.T) {
 	if err == nil {
 		t.Fatal("RUNANIM with unknown seq: Execute returned nil, want error")
 	}
-	if !strings.Contains(err.Error(), "RUNANIM") {
-		t.Errorf("error %q does not mention RUNANIM", err.Error())
+	if !strings.Contains(err.Error(), "runanim An input for a Seq type was not valid to use. Input was 99.") {
+		t.Errorf("error %q does not mention runanim An input for a Seq type was not valid to use. Input was 99.", err.Error())
 	}
 	if mp.lastRunAnim != -2 {
 		t.Errorf("SetRunAnim should not be called on validation failure (lastRunAnim=%d)", mp.lastRunAnim)
@@ -1722,10 +1719,10 @@ func TestHeadIconsSetRejectsNull(t *testing.T) {
 	state.Pointers |= PtrActivePlayer
 	err := Execute(state)
 	if err == nil {
-		t.Fatalf("Execute: got nil err, want HEADICONS_SET: input number was null(-1)")
+		t.Fatalf("Execute: got nil err, want An input number was null(-1).")
 	}
-	if got := err.Error(); !strings.Contains(got, "HEADICONS_SET: input number was null(-1)") {
-		t.Errorf("err: got %q, want substring 'HEADICONS_SET: input number was null(-1)'", got)
+	if got := err.Error(); !strings.Contains(got, "An input number was null(-1).") {
+		t.Errorf("err: got %q, want substring 'An input number was null(-1).'", got)
 	}
 	if got := len(mp.setHeadIconsCalls); got != 0 {
 		t.Errorf("setHeadIconsCalls: got %d, want 0 (write must NOT happen on validation failure)", got)
@@ -1892,8 +1889,8 @@ func TestHandlePApRangeRequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("handlePApRange: expected error, got nil")
 	}
-	if got := err.Error(); got != "P_APRANGE: no active player" {
-		t.Errorf("error: got %q, want \"P_APRANGE: no active player\"", got)
+	if got := err.Error(); got != "Required pointer: ProtectedActivePlayer, current: " {
+		t.Errorf("error: got %q, want \"Required pointer: ProtectedActivePlayer, current: \"", got)
 	}
 }
 
@@ -2067,8 +2064,8 @@ func TestPOpLocNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(3)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_OPLOC: no active player" {
-		t.Errorf("expected 'P_OPLOC: no active player', got %v", err)
+	if err == nil || err.Error() != "p_oploc Required pointer: ProtectedActivePlayer, current: " {
+		t.Errorf("expected 'p_oploc Required pointer: ProtectedActivePlayer, current: ', got %v", err)
 	}
 }
 
@@ -2081,8 +2078,8 @@ func TestPOpLocNoActiveLocErrors(t *testing.T) {
 	state.PushInt(3)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_OPLOC: no active loc" {
-		t.Errorf("expected 'P_OPLOC: no active loc', got %v", err)
+	if err == nil || err.Error() != "p_oploc Attempt to access null active_loc" {
+		t.Errorf("expected 'p_oploc Attempt to access null active_loc', got %v", err)
 	}
 }
 
@@ -2112,9 +2109,8 @@ func TestPOpLocInvalidOpErrors(t *testing.T) {
 			t.Errorf("op=%d: expected error, got nil", op)
 			continue
 		}
-		wantPrefix := "P_OPLOC: invalid op"
-		if len(err.Error()) < len(wantPrefix) || err.Error()[:len(wantPrefix)] != wantPrefix {
-			t.Errorf("op=%d: expected error starting with %q, got %v", op, wantPrefix, err)
+		if want := fmt.Sprintf("p_oploc Invalid oploc: %d", op); err.Error() != want {
+			t.Errorf("op=%d: got %q, want %q", op, err.Error(), want)
 		}
 	}
 }
@@ -2262,8 +2258,8 @@ func TestPOpLocUnprotectedRejected(t *testing.T) {
 	state.PushInt(3)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_OPLOC: script not protected" {
-		t.Errorf("expected 'P_OPLOC: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_oploc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveLoc" {
+		t.Errorf("expected 'p_oploc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveLoc', got %v", err)
 	}
 }
 
@@ -2390,13 +2386,13 @@ func TestPOpNpcUnprotectedRejected(t *testing.T) {
 	state.PushInt(2)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_OPNPC: script not protected" {
-		t.Errorf("expected 'P_OPNPC: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_opnpc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveNpc" {
+		t.Errorf("expected 'p_opnpc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveNpc', got %v", err)
 	}
 }
 
 // TestPTeleportUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Closes S6l-D3 for
+// protection gets the missing-pointer error. Closes S6l-D3 for
 // P_TELEPORT (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPTeleportUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -2405,13 +2401,13 @@ func TestPTeleportUnprotectedRejected(t *testing.T) {
 	state.PushInt(123)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_TELEPORT: script not protected" {
-		t.Errorf("expected 'P_TELEPORT: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_teleport Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_teleport Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
 // TestPTeleJumpUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Closes S6l-D3 for
+// protection gets the missing-pointer error. Closes S6l-D3 for
 // P_TELEJUMP (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPTeleJumpUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -2420,13 +2416,13 @@ func TestPTeleJumpUnprotectedRejected(t *testing.T) {
 	state.PushInt(123)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_TELEJUMP: script not protected" {
-		t.Errorf("expected 'P_TELEJUMP: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_telejump Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_telejump Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
 // TestPRunUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Mirrors TS
+// protection gets the missing-pointer error. Mirrors TS
 // checkedHandler(ProtectedActivePlayer, ...) at PlayerOps.ts:1204.
 // NAI-117 T1.
 func TestPRunUnprotectedRejected(t *testing.T) {
@@ -2436,13 +2432,13 @@ func TestPRunUnprotectedRejected(t *testing.T) {
 	state.PushInt(1)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_RUN: script not protected" {
-		t.Errorf("expected 'P_RUN: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_run Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_run Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
 // TestPApRangeUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Closes S6l-D3 for
+// protection gets the missing-pointer error. Closes S6l-D3 for
 // P_APRANGE (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPApRangeUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -2451,13 +2447,13 @@ func TestPApRangeUnprotectedRejected(t *testing.T) {
 	state.PushInt(5)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_APRANGE: script not protected" {
-		t.Errorf("expected 'P_APRANGE: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_aprange Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_aprange Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
 // TestPStopActionUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Closes S6l-D3 for
+// protection gets the missing-pointer error. Closes S6l-D3 for
 // P_STOPACTION (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPStopActionUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -2465,13 +2461,13 @@ func TestPStopActionUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_STOPACTION: script not protected" {
-		t.Errorf("expected 'P_STOPACTION: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_stopaction Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_stopaction Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
 // TestPClearPendingActionUnprotectedRejected verifies that a script started
-// without protection gets the "script not protected" error. Closes S6l-D3
+// without protection gets the missing-pointer error. Closes S6l-D3
 // for P_CLEARPENDINGACTION (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPClearPendingActionUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -2479,8 +2475,8 @@ func TestPClearPendingActionUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_CLEARPENDINGACTION: script not protected" {
-		t.Errorf("expected 'P_CLEARPENDINGACTION: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_clearpendingaction Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_clearpendingaction Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
@@ -2933,8 +2929,8 @@ func TestFindUID_InvalidOperand_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error on intOperand=2, got nil")
 	}
-	if !strings.Contains(err.Error(), "FINDUID: invalid intOperand 2") {
-		t.Errorf("err message: got %q, want containing %q", err.Error(), "FINDUID: invalid intOperand 2")
+	if !strings.Contains(err.Error(), ".finduid invalid intOperand 2") {
+		t.Errorf("err message: got %q, want containing %q", err.Error(), ".finduid invalid intOperand 2")
 	}
 }
 
@@ -3092,7 +3088,7 @@ func TestPFindUID_InvalidOperand_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error on intOperand=-1, got nil")
 	}
-	if !strings.Contains(err.Error(), "P_FINDUID: invalid intOperand -1") {
+	if !strings.Contains(err.Error(), ".p_finduid invalid intOperand -1") {
 		t.Errorf("err message: got %q", err.Error())
 	}
 }
@@ -3120,8 +3116,8 @@ func TestCheckNotNull(t *testing.T) {
 				if err == nil {
 					t.Fatalf("checkNotNull(%d): want error, got nil", tc.v)
 				}
-				if !strings.Contains(err.Error(), "OP: input number was null(-1)") {
-					t.Errorf("error message: got %q, want contains %q", err.Error(), "OP: input number was null(-1)")
+				if !strings.Contains(err.Error(), "An input number was null(-1).") {
+					t.Errorf("error message: got %q, want contains %q", err.Error(), "An input number was null(-1).")
 				}
 			} else {
 				if err != nil {
@@ -3147,8 +3143,8 @@ func TestCheckSkinColour_Range(t *testing.T) {
 			t.Errorf("checkSkinColour(%d): want error, got nil", v)
 			continue
 		}
-		if !strings.Contains(err.Error(), "TEST_OP") {
-			t.Errorf("checkSkinColour(%d): error %q missing op name TEST_OP", v, err)
+		if want := fmt.Sprintf("An input for a SkinColour was out of range. Range should be: 0 to 7. Input was %d.", v); err.Error() != want {
+			t.Errorf("checkSkinColour(%d): error %q, want %q", v, err, want)
 		}
 	}
 }
@@ -3168,8 +3164,8 @@ func TestCheckGender_Range(t *testing.T) {
 			t.Errorf("checkGender(%d): want error, got nil", v)
 			continue
 		}
-		if !strings.Contains(err.Error(), "TEST_OP") {
-			t.Errorf("checkGender(%d): error %q missing op name TEST_OP", v, err)
+		if want := fmt.Sprintf("An input for a Gender was out of range. Range should be: 0 to 1. Input was %d.", v); err.Error() != want {
+			t.Errorf("checkGender(%d): error %q, want %q", v, err, want)
 		}
 	}
 }
@@ -3210,7 +3206,7 @@ func TestPAnimProtectHappyPathNonzero(t *testing.T) {
 }
 
 // TestPAnimProtectNullRejected — protect=true, push -1 → error containing
-// "P_ANIMPROTECT: input number was null(-1)"; animProtectValue unchanged.
+// "An input number was null(-1)."; animProtectValue unchanged.
 func TestPAnimProtectNullRejected(t *testing.T) {
 	player := &mockPlayer{animProtectValue: -2} // sentinel
 	sf := newSingleOp("panimprotect_null", OpPAnimProtect)
@@ -3221,7 +3217,7 @@ func TestPAnimProtectNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "P_ANIMPROTECT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -3231,7 +3227,7 @@ func TestPAnimProtectNullRejected(t *testing.T) {
 }
 
 // TestPAnimProtectNotProtected — protect=false, push 0 → error containing
-// "P_ANIMPROTECT: script not protected"; animProtectValue unchanged.
+// the missing-pointer error; animProtectValue unchanged.
 func TestPAnimProtectNotProtected(t *testing.T) {
 	player := &mockPlayer{animProtectValue: -2} // sentinel
 	sf := newSingleOp("panimprotect_notprotected", OpPAnimProtect)
@@ -3242,7 +3238,7 @@ func TestPAnimProtectNotProtected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "P_ANIMPROTECT: script not protected"
+	want := "p_animprotect Required pointer: ProtectedActivePlayer, current: ActivePlayer"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -3263,8 +3259,8 @@ func TestPAnimProtectNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "P_ANIMPROTECT") {
-		t.Errorf("error: got %q, want contains %q", err.Error(), "P_ANIMPROTECT")
+	if !strings.Contains(err.Error(), "p_animprotect Required pointer: ProtectedActivePlayer, current: ") {
+		t.Errorf("error: got %q, want contains %q", err.Error(), "p_animprotect Required pointer: ProtectedActivePlayer, current: ")
 	}
 	if player.animProtectValue != -2 {
 		t.Errorf("animProtectValue should be unchanged sentinel -2, got %d", player.animProtectValue)
@@ -3296,21 +3292,21 @@ func TestCheckInvType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{invs: map[int]*objtype.InvType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no InvType with value (100) found",
+			wantSubst: "An input for a Inv type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{invs: map[int]*objtype.InvType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no InvType with value (-1) found",
+			wantSubst: "An input for a Inv type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no InvType with value (0) found",
+			wantSubst: "An input for a Inv type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -3359,21 +3355,21 @@ func TestCheckIdkType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{idks: map[int]*objtype.IdkType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no IdkType with value (100) found",
+			wantSubst: "An input for a Idk type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{idks: map[int]*objtype.IdkType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no IdkType with value (-1) found",
+			wantSubst: "An input for a Idk type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no IdkType with value (0) found",
+			wantSubst: "An input for a Idk type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -3437,7 +3433,7 @@ func TestBuildAppearanceInvalidInvRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "BUILDAPPEARANCE: no InvType with value (999) found"
+	want := "An input for a Inv type was not valid to use. Input was 999."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -3463,7 +3459,7 @@ func TestBuildAppearanceNegativeIdRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "BUILDAPPEARANCE: no InvType with value (-1) found"
+	want := "An input for a Inv type was not valid to use. Input was -1."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -3489,8 +3485,8 @@ func TestBuildAppearanceNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "BUILDAPPEARANCE") {
-		t.Errorf("error: got %q, want contains %q", err.Error(), "BUILDAPPEARANCE")
+	if !strings.Contains(err.Error(), "buildappearance Required pointer: ActivePlayer, current: ") {
+		t.Errorf("error: got %q, want contains %q", err.Error(), "buildappearance Required pointer: ActivePlayer, current: ")
 	}
 	if player.appearanceInvCalls != 0 {
 		t.Errorf("appearanceInvCalls: got %d, want 0", player.appearanceInvCalls)
@@ -3565,7 +3561,7 @@ func TestAllowDesign(t *testing.T) {
 }
 
 // TestAllowDesignNullInput — push -1 → checkNotNull rejects with
-// "input number was null(-1)". Setter must NOT be called (S7e §5.4).
+// "An input number was null(-1).". Setter must NOT be called (S7e §5.4).
 func TestAllowDesignNullInput(t *testing.T) {
 	player := &mockPlayer{}
 	sf := newSingleOp("allowdesign_null", OpAllowDesign)
@@ -3576,8 +3572,8 @@ func TestAllowDesignNullInput(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for null input, got nil")
 	}
-	if !strings.Contains(err.Error(), "input number was null(-1)") {
-		t.Errorf("error: got %q, want contains %q", err.Error(), "input number was null(-1)")
+	if !strings.Contains(err.Error(), "An input number was null(-1).") {
+		t.Errorf("error: got %q, want contains %q", err.Error(), "An input number was null(-1).")
 	}
 	if player.allowDesignCalls != 0 {
 		t.Errorf("allowDesignCalls: got %d, want 0 (setter must not be called on validator failure)", player.allowDesignCalls)
@@ -3585,7 +3581,7 @@ func TestAllowDesignNullInput(t *testing.T) {
 }
 
 // TestAllowDesignRequiresActivePlayer — Self=nil → error from
-// requireActivePlayer containing "no active player". Setter must NOT
+// requireActivePlayer: "Attempt to access null active_player". Setter must NOT
 // be called (S7e §5.5). Gate is ActivePlayer (not Protected) — mirrors
 // TestBuildAppearanceNoActivePlayer structure.
 func TestAllowDesignRequiresActivePlayer(t *testing.T) {
@@ -3598,8 +3594,8 @@ func TestAllowDesignRequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for missing active player, got nil")
 	}
-	if !strings.Contains(err.Error(), "no active player") {
-		t.Errorf("error: got %q, want contains %q", err.Error(), "no active player")
+	if !strings.Contains(err.Error(), "allowdesign Attempt to access null active_player") {
+		t.Errorf("error: got %q, want contains %q", err.Error(), "allowdesign Attempt to access null active_player")
 	}
 	if player.allowDesignCalls != 0 {
 		t.Errorf("allowDesignCalls: got %d, want 0 (setter must not be called when gate fails)", player.allowDesignCalls)
@@ -3611,8 +3607,8 @@ func TestCheckStringNotNullEmpty(t *testing.T) {
 	if err == nil {
 		t.Fatal("empty string: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_SONG: input string was null") {
-		t.Errorf("error message %q does not contain %q", err.Error(), "MIDI_SONG: input string was null")
+	if !strings.Contains(err.Error(), "An input string was null(-1).") {
+		t.Errorf("error message %q does not contain %q", err.Error(), "An input string was null(-1).")
 	}
 }
 
@@ -3674,8 +3670,8 @@ func TestMidiSongNullStringRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("empty name: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_SONG: input string was null") {
-		t.Errorf("error %q does not contain %q", err.Error(), "MIDI_SONG: input string was null")
+	if !strings.Contains(err.Error(), "An input string was null(-1).") {
+		t.Errorf("error %q does not contain %q", err.Error(), "An input string was null(-1).")
 	}
 }
 
@@ -3692,8 +3688,8 @@ func TestMidiSongNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("no active player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_SONG: no active player") {
-		t.Errorf("error %q does not contain %q", err.Error(), "MIDI_SONG: no active player")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -3755,8 +3751,8 @@ func TestMidiJingleNullStringRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("empty name: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_JINGLE: input string was null") {
-		t.Errorf("error %q does not contain %q", err.Error(), "MIDI_JINGLE: input string was null")
+	if !strings.Contains(err.Error(), "An input string was null(-1).") {
+		t.Errorf("error %q does not contain %q", err.Error(), "An input string was null(-1).")
 	}
 }
 
@@ -3774,8 +3770,8 @@ func TestMidiJingleNullDelayRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("delay=-1: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_JINGLE: input number was null(-1)") {
-		t.Errorf("error %q does not contain %q", err.Error(), "MIDI_JINGLE: input number was null(-1)")
+	if !strings.Contains(err.Error(), "An input number was null(-1).") {
+		t.Errorf("error %q does not contain %q", err.Error(), "An input number was null(-1).")
 	}
 }
 
@@ -3793,8 +3789,8 @@ func TestMidiJingleNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("no active player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "MIDI_JINGLE: no active player") {
-		t.Errorf("error %q does not contain %q", err.Error(), "MIDI_JINGLE: no active player")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -3821,14 +3817,14 @@ func TestHandleStatAddNullRejected(t *testing.T) {
 			statID:     2,
 			constant:   -1,
 			percent:    0,
-			wantSubstr: "STAT_ADD: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_percent",
 			statID:     2,
 			constant:   0,
 			percent:    -1,
-			wantSubstr: "STAT_ADD: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -3874,14 +3870,14 @@ func TestHandleStatSubNullRejected(t *testing.T) {
 			statID:     2,
 			constant:   -1,
 			percent:    0,
-			wantSubstr: "STAT_SUB: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_percent",
 			statID:     2,
 			constant:   0,
 			percent:    -1,
-			wantSubstr: "STAT_SUB: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -3924,14 +3920,14 @@ func TestHandleStatBoostNullRejected(t *testing.T) {
 			statID:     2,
 			constant:   -1,
 			percent:    0,
-			wantSubstr: "STAT_BOOST: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_percent",
 			statID:     2,
 			constant:   0,
 			percent:    -1,
-			wantSubstr: "STAT_BOOST: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -3974,14 +3970,14 @@ func TestHandleStatDrainNullRejected(t *testing.T) {
 			statID:     2,
 			constant:   -1,
 			percent:    0,
-			wantSubstr: "STAT_DRAIN: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_percent",
 			statID:     2,
 			constant:   0,
 			percent:    -1,
-			wantSubstr: "STAT_DRAIN: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -4024,14 +4020,14 @@ func TestHandleStatHealNullRejected(t *testing.T) {
 			statID:     2,
 			constant:   -1,
 			percent:    0,
-			wantSubstr: "STAT_HEAL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_percent",
 			statID:     2,
 			constant:   0,
 			percent:    -1,
-			wantSubstr: "STAT_HEAL: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -4075,13 +4071,13 @@ func TestHandleStatAdvanceNullRejected(t *testing.T) {
 			name:       "null_stat",
 			statID:     -1,
 			xp:         100,
-			wantSubstr: "STAT_ADVANCE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 		{
 			name:       "null_xp",
 			statID:     2,
 			xp:         -1,
-			wantSubstr: "STAT_ADVANCE: input number was null(-1)",
+			wantSubstr: "An input number was null(-1).",
 		},
 	}
 	for _, tc := range tests {
@@ -4135,7 +4131,7 @@ func TestHandleSpotAnimPlNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for delay=-1, got nil")
 	}
-	want := "SPOTANIM_PL: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -4160,7 +4156,7 @@ func TestHandlePApRangeNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("handlePApRange: want error for n=-1, got nil")
 	}
-	want := "P_APRANGE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -4188,7 +4184,7 @@ func TestHandlePOpLocNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for op=-1, got nil")
 	}
-	want := "P_OPLOC: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -4215,7 +4211,7 @@ func TestHandlePOpNpcNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: want error for op=-1, got nil")
 	}
-	want := "P_OPNPC: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -4296,8 +4292,8 @@ func TestHandleHuntAll_InvalidHuntVisRejected(t *testing.T) {
 	s := newHuntAllState(t, coord, 10, 99, &mockPlayerLookup{})
 	if err := handleHuntAll(s); err == nil {
 		t.Fatal("expected validator error for invalid huntvis=99")
-	} else if !strings.Contains(err.Error(), "HUNTALL") {
-		t.Errorf("error should be tagged HUNTALL: %v", err)
+	} else if !strings.Contains(err.Error(), "An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.") {
+		t.Errorf("error should be tagged An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.: %v", err)
 	}
 	if s.playerIterator != nil {
 		t.Error("playerIterator should remain nil after validation error")
@@ -4359,8 +4355,8 @@ func TestHandleHuntNext_StaleIteratorReturnsError(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: stale iterator with a player left should return error", target.username)
 		}
-		if !strings.Contains(err.Error(), "HUNTNEXT") {
-			t.Errorf("error should be tagged HUNTNEXT: %v", err)
+		if !strings.Contains(err.Error(), "[HuntIterator] tried to use an old iterator. Create a new iterator instead.") {
+			t.Errorf("error should be tagged [HuntIterator] tried to use an old iterator. Create a new iterator instead.: %v", err)
 		}
 		if !strings.Contains(err.Error(), "tried to use an old iterator") {
 			t.Errorf("error message should mention old iterator: %v", err)
@@ -4591,9 +4587,6 @@ func TestHandleHuntNext_InvalidOperand_Errors(t *testing.T) {
 			t.Errorf("operand=%d: expected error, got nil", operand)
 			continue
 		}
-		if !strings.Contains(err.Error(), "HUNTNEXT") {
-			t.Errorf("operand=%d: error should be tagged HUNTNEXT: %v", operand, err)
-		}
 		if !strings.Contains(err.Error(), "invalid intOperand") {
 			t.Errorf("operand=%d: error should mention invalid intOperand: %v", operand, err)
 		}
@@ -4608,6 +4601,7 @@ func TestHintNpc_NoActivePlayer_Errors(t *testing.T) {
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 		ActiveNpc:   npc,
+		Pointers:    PtrActiveNpc,
 	} // no Self
 	if err := handleHintNpc(s); err == nil {
 		t.Fatalf("expected error for no active player")
@@ -5197,8 +5191,8 @@ func TestSoundSynthNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("no active player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "SOUND_SYNTH: no active player") {
-		t.Errorf("error %q does not contain %q", err.Error(), "SOUND_SYNTH: no active player")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -5221,7 +5215,7 @@ func TestDisplayNameHappyPath(t *testing.T) {
 }
 
 // TestDisplayNameNoActivePlayerRejects pins the requireActivePlayer gate.
-// Self=nil + Pointers=0 → error containing "DISPLAYNAME: no active player".
+// Self=nil + Pointers=0 → "Attempt to access null active_player".
 func TestDisplayNameNoActivePlayerRejects(t *testing.T) {
 	s := &ScriptState{
 		IntStack:    make([]int, StackCapacity),
@@ -5234,8 +5228,8 @@ func TestDisplayNameNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("no active player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "DISPLAYNAME: no active player") {
-		t.Errorf("error %q does not contain %q", err.Error(), "DISPLAYNAME: no active player")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -5414,8 +5408,8 @@ func TestTextGenderNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error for no-active-player, got nil")
 	}
-	if !strings.Contains(err.Error(), "TEXT_GENDER: no active player") {
-		t.Errorf("error: got %q, want substring %q", err.Error(), "TEXT_GENDER: no active player")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want substring %q", err.Error(), "Attempt to access null active_player")
 	}
 	if s.SSP != 2 {
 		t.Errorf("SSP: got %d, want 2 (stack must be untouched on guard reject)", s.SSP)
@@ -6185,7 +6179,7 @@ func TestDamage_InvalidHitType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleDamage: want error for hitType=3, got nil")
 	}
-	want := "DAMAGE: hit type out of range (3)"
+	want := "An input for a Hit was out of range. Range should be: 0 to 2. Input was 3."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -6207,7 +6201,7 @@ func TestDamage_NullAmountRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleDamage: want error for amount=-1, got nil (TS PlayerOps.ts:769 NumberNotNull must reject null amount)")
 	}
-	want := "DAMAGE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -6229,7 +6223,7 @@ func TestDamage_NullUIDRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleDamage: want error for uid=-1, got nil (TS PlayerOps.ts:771 NumberNotNull must reject null uid)")
 	}
-	want := "DAMAGE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -6404,8 +6398,8 @@ func TestHandlePlayerMember_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handlePlayerMember: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "PLAYERMEMBER") {
-		t.Errorf("error: got %q, want to contain \"PLAYERMEMBER\"", err.Error())
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want to contain \"Attempt to access null active_player\"", err.Error())
 	}
 }
 
@@ -6495,8 +6489,8 @@ func TestHandleAfkEvent_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleAfkEvent: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "AFK_EVENT") {
-		t.Errorf("error: got %q, want to contain \"AFK_EVENT\"", err.Error())
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want to contain \"Attempt to access null active_player\"", err.Error())
 	}
 }
 
@@ -6543,11 +6537,11 @@ func TestHandleWeight_RequiresProtected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleWeight: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "WEIGHT") {
+	if !strings.Contains(err.Error(), "Required pointer: ProtectedActivePlayer, current: ActivePlayer") {
 		t.Errorf("error: got %q, want to contain \"WEIGHT\"", err.Error())
 	}
-	if !strings.Contains(err.Error(), "not protected") {
-		t.Errorf("error: got %q, want to contain \"not protected\"", err.Error())
+	if !strings.Contains(err.Error(), "Required pointer: ProtectedActivePlayer, current: ActivePlayer") {
+		t.Errorf("error: got %q, want to contain \"Required pointer: ProtectedActivePlayer, current: ActivePlayer\"", err.Error())
 	}
 }
 
@@ -6601,8 +6595,8 @@ func TestHandleHealEnergy_RejectsNullAmount(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleHealEnergy: expected error for amount=-1")
 	}
-	if !strings.Contains(err.Error(), "HEAL_ENERGY") {
-		t.Errorf("error: got %q, want to contain \"HEAL_ENERGY\"", err.Error())
+	if !strings.Contains(err.Error(), "An input number was null(-1).") {
+		t.Errorf("error: got %q, want to contain \"An input number was null(-1).\"", err.Error())
 	}
 	// No write on error path.
 	if mp.runenergyValue != 5000 {
@@ -6622,8 +6616,8 @@ func TestHandleHealEnergy_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleHealEnergy: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "HEAL_ENERGY") {
-		t.Errorf("error: got %q, want to contain \"HEAL_ENERGY\"", err.Error())
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want to contain \"Attempt to access null active_player\"", err.Error())
 	}
 }
 
@@ -6693,8 +6687,8 @@ func TestHandleSetSkinColour_RejectsOutOfRange(t *testing.T) {
 			if err == nil {
 				t.Fatalf("handleSetSkinColour(%d): expected error, got nil", tc.skin)
 			}
-			if !strings.Contains(err.Error(), "SETSKINCOLOUR") {
-				t.Errorf("error: got %q, want to contain \"SETSKINCOLOUR\"", err.Error())
+			if want := fmt.Sprintf("An input for a SkinColour was out of range. Range should be: 0 to 7. Input was %d.", tc.skin); err.Error() != want {
+				t.Errorf("error: got %q, want %q", err.Error(), want)
 			}
 			// No write on error.
 			if mp.colorParts[4] != 0 {
@@ -6716,8 +6710,8 @@ func TestHandleSetSkinColour_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleSetSkinColour: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "SETSKINCOLOUR") {
-		t.Errorf("error: got %q, want to contain \"SETSKINCOLOUR\"", err.Error())
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want to contain \"Attempt to access null active_player\"", err.Error())
 	}
 }
 
@@ -6734,8 +6728,8 @@ func TestHandleSetGender_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleSetGender: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "SETGENDER") {
-		t.Errorf("error: got %q, want to contain \"SETGENDER\"", err.Error())
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want to contain \"Attempt to access null active_player\"", err.Error())
 	}
 }
 
@@ -6765,8 +6759,8 @@ func TestHandleSetGender_RejectsOutOfRange(t *testing.T) {
 			if err == nil {
 				t.Fatalf("handleSetGender(%d): expected error, got nil", tc.gender)
 			}
-			if !strings.Contains(err.Error(), "SETGENDER") {
-				t.Errorf("error: got %q, want to contain \"SETGENDER\"", err.Error())
+			if want := fmt.Sprintf("An input for a Gender was out of range. Range should be: 0 to 1. Input was %d.", tc.gender); err.Error() != want {
+				t.Errorf("error: got %q, want %q", err.Error(), want)
 			}
 			if len(mp.setGenderCalls) != 0 {
 				t.Errorf("setGenderCalls: got %v, want empty (no dispatch on validator error)", mp.setGenderCalls)
@@ -6887,10 +6881,10 @@ func TestPExactMoveRequiresProtected(t *testing.T) {
 	state.Pointers |= PtrActivePlayer // protect flag intentionally unset
 	err := Execute(state)
 	if err == nil {
-		t.Fatalf("Execute: got nil err, want P_EXACTMOVE: script not protected")
+		t.Fatalf("Execute: got nil err, want the missing-pointer error")
 	}
-	if got := err.Error(); !strings.Contains(got, "P_EXACTMOVE") || !strings.Contains(got, "script not protected") {
-		t.Errorf("err: got %q, want substrings 'P_EXACTMOVE' and 'script not protected'", got)
+	if got := err.Error(); !strings.Contains(got, "p_exactmove Required pointer: ProtectedActivePlayer, current: ActivePlayer") {
+		t.Errorf("err: got %q, want substrings 'p_exactmove Required pointer: ProtectedActivePlayer, current: ActivePlayer' and 'p_exactmove Required pointer: ProtectedActivePlayer, current: ActivePlayer'", got)
 	}
 	if got := mp.unsetMapFlagCalls; got != 0 {
 		t.Errorf("unsetMapFlagCalls: got %d, want 0 (gate must fire before side effects)", got)
@@ -6916,10 +6910,10 @@ func TestPExactMoveInvalidCoord(t *testing.T) {
 	state.Pointers |= PtrActivePlayer | PtrProtectedActivePlayer
 	err := Execute(state)
 	if err == nil {
-		t.Fatalf("Execute: got nil err, want P_EXACTMOVE: coord out of range")
+		t.Fatalf("Execute: got nil err, want An input for a Coord was out of range")
 	}
-	if got := err.Error(); !strings.Contains(got, "P_EXACTMOVE") || !strings.Contains(got, "coord out of range") {
-		t.Errorf("err: got %q, want substrings 'P_EXACTMOVE' and 'coord out of range'", got)
+	if got := err.Error(); !strings.Contains(got, "p_exactmove An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Errorf("err: got %q, want substrings 'p_exactmove An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.' and 'p_exactmove An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.'", got)
 	}
 	if got := mp.unsetMapFlagCalls; got != 0 {
 		t.Errorf("unsetMapFlagCalls: got %d, want 0 (validation must precede side effects)", got)
@@ -6995,8 +6989,8 @@ func TestPOpHeldUnimplemented(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want P_OPHELD: unimplemented")
 	}
-	if got := err.Error(); !strings.Contains(got, "P_OPHELD") || !strings.Contains(got, "unimplemented") {
-		t.Errorf("err: got %q, want substrings 'P_OPHELD' and 'unimplemented'", got)
+	if got := err.Error(); !strings.Contains(got, "p_opheld unimplemented") {
+		t.Errorf("err: got %q, want substrings 'p_opheld unimplemented' and 'p_opheld unimplemented'", got)
 	}
 }
 
@@ -7339,10 +7333,10 @@ func TestHandlePWalk_RequiresProtectedActivePlayer(t *testing.T) {
 	state.Pointers |= PtrActivePlayer // protect flag intentionally unset
 	err := Execute(state)
 	if err == nil {
-		t.Fatalf("Execute: got nil err, want P_WALK: script not protected")
+		t.Fatalf("Execute: got nil err, want the missing-pointer error")
 	}
-	if got := err.Error(); !strings.Contains(got, "P_WALK") || !strings.Contains(got, "script not protected") {
-		t.Errorf("err: got %q, want substrings 'P_WALK' and 'script not protected'", got)
+	if got := err.Error(); !strings.Contains(got, "p_walk Required pointer: ProtectedActivePlayer, current: ActivePlayer") {
+		t.Errorf("err: got %q, want substrings 'P_WALK' and 'p_walk Required pointer: ProtectedActivePlayer, current: ActivePlayer'", got)
 	}
 	if got := len(mp.walkCalls); got != 0 {
 		t.Errorf("walkCalls: got %d, want 0 (gate should reject before dispatch)", got)
@@ -7370,7 +7364,7 @@ func TestHandlePWalk_RejectsInvalidCoord(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want CoordValid rejection")
 	}
-	if got := err.Error(); !strings.Contains(got, "P_WALK") {
+	if got := err.Error(); !strings.Contains(got, "p_walk An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
 		t.Errorf("err: got %q, want substring 'P_WALK'", got)
 	}
 	if got := len(mp.walkCalls); got != 0 {
@@ -7425,7 +7419,7 @@ func TestHandlePWalk_DispatchesWalkWithUnpackedXZ(t *testing.T) {
 // player; `.huntnext` binds the secondary, and `.mes` / `.sound_synth` then
 // address it (general sound.rs2 `[proc,.sound_area]`, bloated_toad.rs2
 // `[proc,toad_explode]`). The old slot-0 test aborted those with
-// "no active player".
+// "Attempt to access null active_player".
 func TestRequireActivePlayer_IsOperandAware(t *testing.T) {
 	state := func(operand int32) *ScriptState {
 		return &ScriptState{
@@ -7496,10 +7490,10 @@ func TestStatOps_CheckOrder(t *testing.T) {
 			stat, constant, percent int32
 			want                    string
 		}{
-			{badStat, null, null, "stat id out of range"},
-			{badStat, 1, null, "stat id out of range"},
-			{0, null, null, "input number was null"},
-			{0, 1, null, "input number was null"},
+			{badStat, null, null, "An input for a PlayerStat was out of range"},
+			{badStat, 1, null, "An input for a PlayerStat was out of range"},
+			{0, null, null, "An input number was null"},
+			{0, 1, null, "An input number was null"},
 		} {
 			sf := &ScriptFile{
 				Name:             "[stat,order]",

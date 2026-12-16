@@ -68,10 +68,9 @@ func TestExecuteHandlerErrorPrependsOpcodeMnemonic(t *testing.T) {
 	if !errors.Is(err, sentinel) {
 		t.Errorf("error chain lost sentinel: %v", err)
 	}
-	// testOp's String() returns "opcode_8888" via opcode.go:1283-1285
-	// (Opcode.String fallback for undefined opcodes). Lowercased prefix
-	// should land before the wrapped message.
-	wantPrefix := "opcode_8888 "
+	// An opcode the reference's name map does not have is `undefined + ' '`
+	// in front of the message (ScriptRunner.ts:182).
+	wantPrefix := "undefined "
 	if !strings.HasPrefix(err.Error(), wantPrefix) {
 		t.Errorf("expected error to start with %q, got %q", wantPrefix, err.Error())
 	}
@@ -80,50 +79,38 @@ func TestExecuteHandlerErrorPrependsOpcodeMnemonic(t *testing.T) {
 	}
 }
 
-// TestScriptOpcodePrefixVarpSecondaryDotFlag pins the '.' prefix for the
-// VARP/VARN protected-variant marker. Mirrors TS ScriptRunner.ts:175-186:
-// when the operand's bit 16 is set, the prefix is ".<opname> " — the
-// RuneScript source-form notation for protected accesses.
-func TestScriptOpcodePrefixVarpSecondaryDotFlag(t *testing.T) {
-	// bit 16 set → secondary == 1 → "." prefix.
-	const protectedOperand int32 = 1 << 16
+// TestAbortVarpSecondaryDotFlag pins the '.' the catch of TS
+// ScriptRunner.execute puts in front of the opcode for a secondary operand
+// (ScriptRunner.ts:175-186): bit 16 of a VARP/VARN operand.
+func TestAbortVarpSecondaryDotFlag(t *testing.T) {
+	const secondaryOperand int32 = 1 << 16
 	f := &ScriptFile{
 		Name:        "test",
 		Opcodes:     []Opcode{OpPopVarp},
-		IntOperands: []int32{protectedOperand},
+		IntOperands: []int32{secondaryOperand},
 	}
 	s := &ScriptState{Script: f, PC: 0}
-	got := scriptOpcodePrefix(s, "")
-	if !strings.HasPrefix(got, ".") {
-		t.Errorf("expected '.' prefix for protected POP_VARP, got %q", got)
+	boom := errors.New("boom")
+	if got := s.abort(boom).Error(); got != ".pop_varp boom" {
+		t.Errorf("secondary POP_VARP: got %q", got)
 	}
 
-	// bit 16 cleared → no '.' prefix.
 	f.IntOperands[0] = 0
-	got = scriptOpcodePrefix(s, "")
-	if strings.HasPrefix(got, ".") {
-		t.Errorf("unexpected '.' prefix for unprotected POP_VARP, got %q", got)
+	if got := s.abort(boom).Error(); got != "pop_varp boom" {
+		t.Errorf("primary POP_VARP: got %q", got)
 	}
 
-	// PC out-of-range → empty.
+	// PC outside the script: the message as thrown.
 	s.PC = 99
-	if got := scriptOpcodePrefix(s, ""); got != "" {
-		t.Errorf("expected empty prefix on PC out-of-range, got %q", got)
-	}
-
-	// Existing message already starts with the opcode name → suppressed
-	// (goscape-convention dedup against handlers that self-embed the
-	// opcode name in their error string).
-	s.PC = 0
-	if got := scriptOpcodePrefix(s, "POP_VARP: something bad"); got != "" {
-		t.Errorf("expected empty prefix when existingMsg embeds opcode name, got %q", got)
+	if got := s.abort(boom).Error(); got != "boom" {
+		t.Errorf("PC out of range: got %q", got)
 	}
 }
 
 // TestBacktrace pins the per-frame format and ordering of Backtrace.
 // Mirrors TS ScriptRunner.ts:194-201 — first frame is the current
-// state.Script @ state.PC; subsequent frames are the GOSUB stack from
-// most-recent (Frames[FrameSP-1]) down to oldest (Frames[0]).
+// state.Script @ state.PC; the rest are the debug frames, most recent first.
+// How they are pushed and popped is TestExecute_ReferenceVectors' business.
 func TestBacktrace(t *testing.T) {
 	caller := &ScriptFile{
 		Name:     "caller_script",
@@ -140,10 +127,9 @@ func TestBacktrace(t *testing.T) {
 	s := &ScriptState{
 		Script: callee,
 		PC:     5, // line 110 per the table above (threshold 5+ → final line)
-		Frames: []Frame{
+		debugFrames: []debugFrame{
 			{Script: caller, PC: 7}, // line 42 (threshold 10 > 7 → preceding line)
 		},
-		FrameSP: 1,
 	}
 
 	got := Backtrace(s)

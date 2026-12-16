@@ -1,7 +1,6 @@
 package script
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
@@ -28,7 +27,7 @@ func unpackCoord(c int) (level, x, z int) {
 // checkStatID validates id is a valid skill slot. Used by every stat op.
 func checkStatID(id int, op string) error {
 	if id < 0 || id >= NumStats {
-		return errors.New(op + ": stat id out of range")
+		return errRange("PlayerStat", 0, NumStats-1, id)
 	}
 	return nil
 }
@@ -59,9 +58,15 @@ func checkStatID(id int, op string) error {
 // Wraps ErrNoActivePlayer for errors.Is.
 func requireActivePlayer(s *ScriptState, op string) error {
 	if s.Pointers&s.activePlayerPointer() == 0 || s.activePlayer() == nil {
-		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer)
+		return errNullActivePlayer()
 	}
 	return nil
+}
+
+// errNullActivePlayer is the throw of the TS ScriptState.activePlayer and
+// activePlayer2 getters (ScriptState.ts:214-229 @e1dea19f).
+func errNullActivePlayer() error {
+	return refErr(ErrNoActivePlayer, "Attempt to access null active_player")
 }
 
 // requireActivePlayer2 is the dual-pin validator for the secondary
@@ -69,7 +74,7 @@ func requireActivePlayer(s *ScriptState, op string) error {
 // calls this first. NAI-39.
 func requireActivePlayer2(s *ScriptState, op string) error {
 	if s.Pointers&PtrActivePlayer2 == 0 || s.Self2 == nil {
-		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer2)
+		return refErr(ErrNoActivePlayer2, "Attempt to access null active_player")
 	}
 	return nil
 }
@@ -77,26 +82,18 @@ func requireActivePlayer2(s *ScriptState, op string) error {
 // requireProtectedActivePlayer is requireActivePlayer plus a check that
 // the script holds protected access to that same player. Used by opcodes
 // that TS wraps in checkedHandler(ProtectedActivePlayer, ...), which tests
-// `pointer[state.intOperand]` (ScriptPointer.ts:47-56 @e1dea19f). Chains
-// through requireActivePlayer first so the "no active player" error message
-// matches the unprotected variant.
+// `pointer[state.intOperand]` (ScriptPointer.ts:47-56 @e1dea19f). The
+// pointer comes first, so a player that is missing altogether is reported as
+// the protected pointer that is.
 func requireProtectedActivePlayer(s *ScriptState, op string) error {
-	if err := requireActivePlayer(s, op); err != nil {
+	// Operand-aware: a `.`-prefixed protected command needs protected
+	// access to the SECONDARY player (PtrProtectedActivePlayer2, granted by
+	// `.p_finduid`), which is what TS checkedHandler(ProtectedActivePlayer,
+	// ...) tests via `pointer[state.intOperand]`.
+	if err := pointerCheck(s, operandPointer(checkedProtectedActivePlayer, s.intOperand())); err != nil {
 		return err
 	}
-	// Operand-aware, like requireActivePlayer: a `.`-prefixed protected
-	// command needs protected access to the SECONDARY player
-	// (PtrProtectedActivePlayer2, granted by `.p_finduid`), which is what
-	// TS checkedHandler(ProtectedActivePlayer, ...) tests via
-	// `pointer[state.intOperand]`.
-	protected := PtrProtectedActivePlayer
-	if s.intOperand() != 0 {
-		protected = PtrProtectedActivePlayer2
-	}
-	if s.Pointers&protected == 0 {
-		return requiredPointerError(s, protected, fmt.Errorf("%s: %w", op, ErrScriptNotProtected))
-	}
-	return nil
+	return requireActivePlayer(s, op)
 }
 
 // checkNotNull mirrors TS NumberNotNull (ScriptValidators.ts:36-41) — rejects
@@ -104,7 +101,7 @@ func requireProtectedActivePlayer(s *ScriptState, op string) error {
 // handlers wrapping a popInt result with TS check(..., NumberNotNull).
 func checkNotNull(v int, op string) error {
 	if v == -1 {
-		return fmt.Errorf("%s: input number was null(-1)", op)
+		return refErr(ErrInvalidInput, "An input number was null(-1).")
 	}
 	return nil
 }
@@ -114,7 +111,7 @@ func checkNotNull(v int, op string) error {
 // ScriptInputRangeValidator(0, 7, 'SkinColour'), inclusive range [0, 7].
 func checkSkinColour(v int, op string) error {
 	if v < 0 || v > 7 {
-		return fmt.Errorf("%s: skin colour out of range (%d)", op, v)
+		return errRange("SkinColour", 0, 7, v)
 	}
 	return nil
 }
@@ -125,7 +122,7 @@ func checkSkinColour(v int, op string) error {
 // 0 = male, 1 = female.
 func checkGender(v int, op string) error {
 	if v < 0 || v > 1 {
-		return fmt.Errorf("%s: gender out of range (%d)", op, v)
+		return errRange("Gender", 0, 1, v)
 	}
 	return nil
 }
@@ -141,7 +138,7 @@ func checkGender(v int, op string) error {
 // from external sources) may bypass the bit mask.
 func checkLocAngle(v int) error {
 	if v < 0 || v > 3 {
-		return fmt.Errorf("LocAngle out of range: %d", v)
+		return errRange("LocAngle", 0, 3, v)
 	}
 	return nil
 }
@@ -156,7 +153,7 @@ func checkLocAngle(v int) error {
 // the opcode.
 func checkLocShape(v int) error {
 	if v < 0 || v > 22 {
-		return fmt.Errorf("LocShape out of range: %d", v)
+		return errRange("LocShape", 0, 22, v)
 	}
 	return nil
 }
@@ -169,7 +166,7 @@ func checkLocShape(v int) error {
 // "(-1)" suffix since strings have no -1 sentinel (the sentinel is "").
 func checkStringNotNull(v, op string) error {
 	if v == "" {
-		return fmt.Errorf("%s: input string was null", op)
+		return refErr(ErrInvalidInput, "An input string was null(-1).")
 	}
 	return nil
 }
@@ -183,7 +180,7 @@ func checkStringNotNull(v, op string) error {
 // helpers because the bound is runtime-loaded.
 func checkInvType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.InvType(id) == nil {
-		return fmt.Errorf("%s: no InvType with value (%d) found", op, id)
+		return errConfigType("Inv", id)
 	}
 	return nil
 }
@@ -192,7 +189,7 @@ func checkInvType(s *ScriptState, id int, op string) error {
 // Mirrors TS check(id, SeqTypeValid) (ScriptValidators.ts).
 func checkSeqType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.SeqType(id) == nil {
-		return fmt.Errorf("%s: no SeqType with value (%d) found", op, id)
+		return errConfigType("Seq", id)
 	}
 	return nil
 }
@@ -202,7 +199,7 @@ func checkSeqType(s *ScriptState, id int, op string) error {
 // and the sibling checkSeqType (not "checkSEQType") precedent.
 func checkIdkType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.IdkType(id) == nil {
-		return fmt.Errorf("%s: no IdkType with value (%d) found", op, id)
+		return errConfigType("Idk", id)
 	}
 	return nil
 }
@@ -652,7 +649,7 @@ func handleStatAdvance(s *ScriptState) error {
 	// Player.addXp throws on a negative amount (Player.ts:1740-1744
 	// @e1dea19f), which aborts the script; goscape's AddXP ignores one.
 	if xp < 0 {
-		return fmt.Errorf("STAT_ADVANCE: Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
+		return fmt.Errorf("Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
 	}
 	s.activePlayer().AddXP(id, xp, true)
 	return nil
@@ -1187,10 +1184,10 @@ func handleP_OpLoc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("P_OPLOC: invalid op %d (must be 1..5)", op)
+		return fmt.Errorf("Invalid oploc: %d", op)
 	}
 	if s.activeLoc() == nil {
-		return errors.New("P_OPLOC: no active loc")
+		return refErr(ErrNoActiveLoc, "Attempt to access null active_loc")
 	}
 	if s.Configs != nil {
 		locType := s.Configs.LocType(s.activeLoc().LocType())
@@ -1231,10 +1228,10 @@ func handleP_OpNpc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("P_OPNPC: invalid op %d (must be 1..5)", op)
+		return fmt.Errorf("Invalid opnpc: %d", op)
 	}
 	if s.activeNpc() == nil {
-		return fmt.Errorf("P_OPNPC: %w", ErrNoActiveNpc)
+		return refErr(ErrNoActiveNpc, "Attempt to access null active_npc")
 	}
 	if s.Configs != nil {
 		nt := s.Configs.NpcType(s.activeNpc().NpcType())
@@ -1260,7 +1257,7 @@ func handleP_OpNpc(s *ScriptState) error {
 func handleFindUID(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
-		return fmt.Errorf("FINDUID: invalid intOperand %d", operand)
+		return fmt.Errorf("invalid intOperand %d", operand)
 	}
 	uid := s.PopInt()
 	if s.PlayerLookup == nil {
@@ -1297,7 +1294,7 @@ func handleFindUID(s *ScriptState) error {
 func handlePFindUID(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
-		return fmt.Errorf("P_FINDUID: invalid intOperand %d", operand)
+		return fmt.Errorf("invalid intOperand %d", operand)
 	}
 	uid := s.PopInt()
 
@@ -1469,7 +1466,7 @@ func handleHuntAll(s *ScriptState) error {
 func handleHuntNext(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
-		return fmt.Errorf("HUNTNEXT: invalid intOperand %d", operand)
+		return fmt.Errorf("invalid intOperand %d", operand)
 	}
 	it := s.playerIterator
 	if it == nil {
@@ -1480,7 +1477,7 @@ func handleHuntNext(s *ScriptState) error {
 	// valid player still to offer (ScriptIterators.ts:208-210; ErrOldIterator).
 	p, ok, err := it.Next(s.World.CurrentTick())
 	if err != nil {
-		return fmt.Errorf("HUNTNEXT: %w", err)
+		return err
 	}
 	if !ok {
 		s.PushInt(0)
@@ -1552,7 +1549,7 @@ func handleHintPl(s *ScriptState) error {
 		return err
 	}
 	if s.activePlayer2() == nil {
-		return fmt.Errorf("HINT_PL: %w", ErrNoActivePlayer)
+		return errNullActivePlayer()
 	}
 	// L14: the target slot is operand-aware (TS state.activePlayer2, which
 	// swaps to _activePlayer at operand 1), not a raw s.Self2.
@@ -1613,7 +1610,7 @@ func handleP_OpObj(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("P_OPOBJ: invalid op %d (must be 1..5)", op)
+		return fmt.Errorf("Invalid opobj: %d", op)
 	}
 	// L17: TS ObjType.get never returns null — it yields a default type (all
 	// ops null) for an unregistered id, so an unknown obj falls through to the
@@ -1733,7 +1730,7 @@ func handlePOpNpcT(s *ScriptState) error {
 	}
 	s.activePlayer().StopAction()
 	if s.activeNpc() == nil {
-		return fmt.Errorf("P_OPNPCT: %w", ErrNoActiveNpc)
+		return refErr(ErrNoActiveNpc, "Attempt to access null active_npc")
 	}
 	s.activePlayer().SetInteractionScriptNpcT(s.activeNpc(), spellCom)
 	return nil
@@ -1767,7 +1764,7 @@ func handlePOpPlayer(s *ScriptState) error {
 	}
 	idx := op - 1
 	if idx < 0 || idx >= 5 {
-		return fmt.Errorf("P_OPPLAYER: invalid op %d", op)
+		return fmt.Errorf("Invalid opplayer: %d", op)
 	}
 	if s.Self2 == nil {
 		return nil // TS-faithful silent return
@@ -1847,7 +1844,7 @@ func handleBothHeroPoints(s *ScriptState) error {
 		from, to = s.Self, s.Self2
 	}
 	if from == nil || to == nil {
-		return fmt.Errorf("BOTH_HEROPOINTS: player is null")
+		return fmt.Errorf("player is null")
 	}
 	to.AddHeroPoints(from.Hash64(), damage) // TS: addHero(fromPlayer.hash64, damage)
 	return nil
@@ -2149,7 +2146,7 @@ func handleGetQueue(s *ScriptState) error {
 
 // handlePOpHeld implements OpPOpHeld (TS P_OPHELD at PlayerOps.ts:381-383).
 // TS-PARITY STUB (final): TS literally `throw new Error('unimplemented')`;
-// goscape returns `fmt.Errorf("P_OPHELD: unimplemented")` — both raise at
+// goscape returns `fmt.Errorf("unimplemented")` — both raise at
 // the same point behind the ProtectedActivePlayer gate. No goscape
 // follow-up: the OPHELD1..5/U/T trigger family fires from inv-click
 // PACKET handlers (which set lastItem/lastSlot then dispatch the trigger),
@@ -2160,7 +2157,7 @@ func handlePOpHeld(s *ScriptState) error {
 	if err := requireProtectedActivePlayer(s, "P_OPHELD"); err != nil {
 		return err
 	}
-	return fmt.Errorf("P_OPHELD: unimplemented")
+	return fmt.Errorf("unimplemented")
 }
 
 // handlePOpPlayerT (P_OPPLAYERT). Protected gate. Pops spellId; validates
@@ -2212,7 +2209,7 @@ func handlePLocMerge(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("P_LOCMERGE: no world surface")
+		return fmt.Errorf("no world surface")
 	}
 	northWest := s.PopInt()
 	southEast := s.PopInt()

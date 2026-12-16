@@ -1,9 +1,10 @@
 package script
 
 import (
-	"github.com/zsrv/goscape/pkg/util/random"
 	"math"
 	"math/bits"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because

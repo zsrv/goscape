@@ -260,7 +260,7 @@ func TestPlayerOps_ReferenceVectors(t *testing.T) {
 		deviation: func(fx *vecFixture, got, want string) string {
 			switch fx.row.op {
 			case "P_DELAY", "P_PREVENTLOGOUT":
-				if strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
+				if strings.HasPrefix(got, "throw ") && strings.HasPrefix(want, "throw ") {
 					return "partial-before-throw"
 				}
 			case "SETIDKIT":
@@ -271,7 +271,7 @@ func TestPlayerOps_ReferenceVectors(t *testing.T) {
 			return ""
 		},
 		want:      map[string]int{"partial-before-throw": 8, "idk-past-array": 39},
-		rows:      10322,
+		rows:      10334,
 		preps:     vecPlayerPreps(t),
 		translate: vecPlayerTranslate,
 		setup: func(fx *vecFixture) {

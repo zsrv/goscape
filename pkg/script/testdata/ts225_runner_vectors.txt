@@ -1,0 +1,460 @@
+# ScriptRunner.execute of Engine-TS e1dea19f (the rev-225 pin), RUN under bun by
+# testdata/ts225gen (runner.mts). One line per case, tab-separated:
+#
+#   name   the case (JSON)   what happened (JSON)
+#
+# The case: "scripts", each {id, name, file, ops, pcs, lines, ints, strs, il, sl}
+# — ops are [command, int operand, string operand], "#N" a command by number;
+# pcs/lines the line table; ints/strs the arguments it takes — the first of
+# which is started on "self" (player, npc, none) with "setup" bound (p P q Q n,
+# as in the handler vectors).
+# What happened: "exec" the execution state returned, "script" and "pc" where
+# the state stopped, "opcount", "wrapped" every string given to
+# Player.wrappedMessageGame, "sent" every string that reached
+# Player.messageGame (one MESSAGE_GAME each: the split at 456 pixels of font
+# 1), "console" every console.error line ("printError <text>" for a line of
+# the engine's logger, whose time stamp is left out), "at" the line of the
+# reference that threw.
+#
+# "#name N NAME": ScriptOpcodeNameMap, the name the catch puts in front of the
+# message for opcode N. "#handlers N N ...": the opcodes ScriptRunner.HANDLERS has a
+# handler for; any other is "Unhandled command".
+# "#font1 W W ...": the advance of each character code in font 1, which the split uses.
+#name 0 PUSH_CONSTANT_INT
+#name 1 PUSH_VARP
+#name 2 POP_VARP
+#name 3 PUSH_CONSTANT_STRING
+#name 4 PUSH_VARN
+#name 5 POP_VARN
+#name 6 BRANCH
+#name 7 BRANCH_NOT
+#name 8 BRANCH_EQUALS
+#name 9 BRANCH_LESS_THAN
+#name 10 BRANCH_GREATER_THAN
+#name 11 PUSH_VARS
+#name 12 POP_VARS
+#name 21 RETURN
+#name 22 GOSUB
+#name 23 JUMP
+#name 24 SWITCH
+#name 25 PUSH_VARBIT
+#name 27 POP_VARBIT
+#name 31 BRANCH_LESS_THAN_OR_EQUALS
+#name 32 BRANCH_GREATER_THAN_OR_EQUALS
+#name 33 PUSH_INT_LOCAL
+#name 34 POP_INT_LOCAL
+#name 35 PUSH_STRING_LOCAL
+#name 36 POP_STRING_LOCAL
+#name 37 JOIN_STRING
+#name 38 POP_INT_DISCARD
+#name 39 POP_STRING_DISCARD
+#name 40 GOSUB_WITH_PARAMS
+#name 41 JUMP_WITH_PARAMS
+#name 44 DEFINE_ARRAY
+#name 45 PUSH_ARRAY_INT
+#name 46 POP_ARRAY_INT
+#name 1000 COORDX
+#name 1001 COORDY
+#name 1002 COORDZ
+#name 1003 DISTANCE
+#name 1004 INZONE
+#name 1005 LINEOFSIGHT
+#name 1006 LINEOFWALK
+#name 1007 MAP_BLOCKED
+#name 1008 MAP_CLOCK
+#name 1009 MAP_FINDSQUARE
+#name 1010 MAP_INDOORS
+#name 1011 MAP_LIVE
+#name 1012 MAP_LOCADDUNSAFE
+#name 1013 MAP_MEMBERS
+#name 1014 MAP_MULTIWAY
+#name 1015 MAP_PLAYERCOUNT
+#name 1016 MOVECOORD
+#name 1017 PLAYERCOUNT
+#name 1018 PROJANIM_MAP
+#name 1019 SEQLENGTH
+#name 1020 SPOTANIM_MAP
+#name 1021 WORLD_DELAY
+#name 2000 AFK_EVENT
+#name 2001 ALLOWDESIGN
+#name 2002 ANIM
+#name 2003 BOTH_HEROPOINTS
+#name 2004 BUILDAPPEARANCE
+#name 2005 BUSY
+#name 2006 BUSY2
+#name 2007 CAM_LOOKAT
+#name 2008 CAM_MOVETO
+#name 2009 CAM_RESET
+#name 2010 CAM_SHAKE
+#name 2011 CLEARQUEUE
+#name 2012 CLEARSOFTTIMER
+#name 2013 CLEARTIMER
+#name 2014 COORD
+#name 2015 DAMAGE
+#name 2016 DISPLAYNAME
+#name 2017 FACESQUARE
+#name 2018 FINDHERO
+#name 2019 FINDUID
+#name 2020 GENDER
+#name 2021 GETQUEUE
+#name 2022 GETTIMER
+#name 2023 GETWALKTRIGGER
+#name 2024 HEADICONS_GET
+#name 2025 HEADICONS_SET
+#name 2026 HEALENERGY
+#name 2027 HINT_COORD
+#name 2028 HINT_NPC
+#name 2029 HINT_PL
+#name 2030 HINT_STOP
+#name 2031 HUNTALL
+#name 2032 HUNTNEXT
+#name 2033 IF_CLOSE
+#name 2034 IF_OPENCHAT
+#name 2035 IF_OPENMAIN_SIDE
+#name 2036 IF_OPENMAIN
+#name 2037 IF_OPENSIDE
+#name 2038 IF_SETANIM
+#name 2039 IF_SETCOLOUR
+#name 2040 IF_SETHIDE
+#name 2041 IF_SETMODEL
+#name 2042 IF_SETNPCHEAD
+#name 2043 IF_SETOBJECT
+#name 2044 IF_SETPLAYERHEAD
+#name 2045 IF_SETPOSITION
+#name 2046 IF_SETRECOL
+#name 2047 IF_SETRESUMEBUTTONS
+#name 2048 IF_SETTAB
+#name 2049 IF_SETTABACTIVE
+#name 2050 IF_SETTEXT
+#name 2051 LAST_COM
+#name 2052 LAST_INT
+#name 2053 LAST_ITEM
+#name 2054 LAST_LOGIN_INFO
+#name 2055 LAST_SLOT
+#name 2056 LAST_TARGETSLOT
+#name 2057 LAST_USEITEM
+#name 2058 LAST_USESLOT
+#name 2059 LONGQUEUE
+#name 2060 LONGQUEUE*
+#name 2061 LOWMEM
+#name 2062 MES
+#name 2063 MIDI_JINGLE
+#name 2064 MIDI_SONG
+#name 2065 NAME
+#name 2066 P_ANIMPROTECT
+#name 2067 P_APRANGE
+#name 2068 P_ARRIVEDELAY
+#name 2069 P_CLEARPENDINGACTION
+#name 2070 P_COUNTDIALOG
+#name 2071 P_DELAY
+#name 2072 P_EXACTMOVE
+#name 2073 P_FINDUID
+#name 2074 P_LOCMERGE
+#name 2075 P_LOGOUT
+#name 2076 P_OPHELD
+#name 2077 P_OPLOC
+#name 2078 P_OPNPC
+#name 2079 P_OPNPCT
+#name 2080 P_OPOBJ
+#name 2081 P_OPPLAYER
+#name 2082 P_OPPLAYERT
+#name 2083 P_PAUSEBUTTON
+#name 2084 P_PREVENTLOGOUT
+#name 2085 P_RUN
+#name 2086 P_STOPACTION
+#name 2087 P_TELEJUMP
+#name 2088 P_TELEPORT
+#name 2089 P_WALK
+#name 2090 PLAYERMEMBER
+#name 2091 PROJANIM_PL
+#name 2092 QUEUE
+#name 2093 QUEUE*
+#name 2094 READYANIM
+#name 2095 RUNANIM
+#name 2096 RUNENERGY
+#name 2097 SAY
+#name 2098 SESSION_LOG
+#name 2099 SETGENDER
+#name 2100 SETIDKIT
+#name 2101 SETSKINCOLOUR
+#name 2102 SETTIMER
+#name 2103 SOFTTIMER
+#name 2104 SOUND_SYNTH
+#name 2105 SPOTANIM_PL
+#name 2106 STAFFMODLEVEL
+#name 2107 STAT_ADD
+#name 2108 STAT_ADVANCE
+#name 2109 STAT_BASE
+#name 2110 STAT_BOOST
+#name 2111 STAT_DRAIN
+#name 2112 STAT_HEAL
+#name 2113 STAT_RANDOM
+#name 2114 STAT_SUB
+#name 2115 STAT_TOTAL
+#name 2116 STAT
+#name 2117 STRONGQUEUE
+#name 2118 STRONGQUEUE*
+#name 2119 TURNANIM
+#name 2120 TUT_CLOSE
+#name 2121 TUT_FLASH
+#name 2122 TUT_OPEN
+#name 2123 UID
+#name 2124 WALKANIM_B
+#name 2125 WALKANIM_L
+#name 2126 WALKANIM_R
+#name 2127 WALKANIM
+#name 2128 WALKTRIGGER
+#name 2129 WEAKQUEUE
+#name 2130 WEAKQUEUE*
+#name 2131 WEALTH_EVENT
+#name 2132 WEIGHT
+#name 2500 NPC_ADD
+#name 2501 NPC_ANIM
+#name 2502 NPC_ARRIVEDELAY
+#name 2503 NPC_ATTACKRANGE
+#name 2504 NPC_BASESTAT
+#name 2505 NPC_CATEGORY
+#name 2506 NPC_CHANGETYPE_KEEPALL
+#name 2507 NPC_CHANGETYPE
+#name 2508 NPC_COORD
+#name 2509 NPC_DAMAGE
+#name 2510 NPC_DEL
+#name 2511 NPC_DELAY
+#name 2512 NPC_FACESQUARE
+#name 2513 NPC_FIND
+#name 2514 NPC_FINDALL
+#name 2515 NPC_FINDALLANY
+#name 2516 NPC_FINDALLZONE
+#name 2517 NPC_FINDCAT
+#name 2518 NPC_FINDEXACT
+#name 2519 NPC_FINDHERO
+#name 2520 NPC_FINDNEXT
+#name 2521 NPC_FINDUID
+#name 2522 NPC_GETMODE
+#name 2523 NPC_HASOP
+#name 2524 NPC_HEROPOINTS
+#name 2525 NPC_HUNT
+#name 2526 NPC_HUNTALL
+#name 2527 NPC_INRANGE
+#name 2528 NPC_NAME
+#name 2529 NPC_PARAM
+#name 2530 NPC_QUEUE
+#name 2531 NPC_RANGE
+#name 2532 NPC_SAY
+#name 2533 NPC_SETHUNT
+#name 2534 NPC_SETHUNTMODE
+#name 2535 NPC_SETMODE
+#name 2536 NPC_SETTIMER
+#name 2537 NPC_STAT
+#name 2538 NPC_STATADD
+#name 2539 NPC_STATHEAL
+#name 2540 NPC_STATSUB
+#name 2541 NPC_TELE
+#name 2542 NPC_TYPE
+#name 2543 NPC_UID
+#name 2544 NPC_WALK
+#name 2545 NPC_WALKTRIGGER
+#name 2546 PROJANIM_NPC
+#name 2547 SPOTANIM_NPC
+#name 3000 LOC_ADD
+#name 3001 LOC_ANGLE
+#name 3002 LOC_ANIM
+#name 3003 LOC_CATEGORY
+#name 3004 LOC_CHANGE
+#name 3005 LOC_COORD
+#name 3006 LOC_DEL
+#name 3007 LOC_FIND
+#name 3008 LOC_FINDALLZONE
+#name 3009 LOC_FINDNEXT
+#name 3010 LOC_NAME
+#name 3011 LOC_PARAM
+#name 3012 LOC_SHAPE
+#name 3013 LOC_TYPE
+#name 3500 OBJ_ADD
+#name 3501 OBJ_ADDALL
+#name 3502 OBJ_COORD
+#name 3503 OBJ_COUNT
+#name 3504 OBJ_DEL
+#name 3505 OBJ_FIND
+#name 3506 OBJ_FINDALLZONE
+#name 3507 OBJ_FINDNEXT
+#name 3508 OBJ_NAME
+#name 3509 OBJ_PARAM
+#name 3510 OBJ_TAKEITEM
+#name 3511 OBJ_TYPE
+#name 4000 NC_CATEGORY
+#name 4001 NC_DEBUGNAME
+#name 4002 NC_DESC
+#name 4003 NC_NAME
+#name 4004 NC_OP
+#name 4005 NC_PARAM
+#name 4006 NC_SIZE
+#name 4007 NC_VISLEVEL
+#name 4100 LC_CATEGORY
+#name 4101 LC_DEBUGNAME
+#name 4102 LC_DESC
+#name 4103 LC_LENGTH
+#name 4104 LC_NAME
+#name 4105 LC_OP
+#name 4106 LC_PARAM
+#name 4107 LC_WIDTH
+#name 4200 OC_CATEGORY
+#name 4201 OC_CERT
+#name 4202 OC_COST
+#name 4203 OC_DEBUGNAME
+#name 4204 OC_DESC
+#name 4205 OC_IOP
+#name 4206 OC_MEMBERS
+#name 4207 OC_NAME
+#name 4208 OC_OP
+#name 4209 OC_PARAM
+#name 4210 OC_STACKABLE
+#name 4211 OC_TRADEABLE
+#name 4212 OC_UNCERT
+#name 4213 OC_WEARPOS
+#name 4214 OC_WEARPOS2
+#name 4215 OC_WEARPOS3
+#name 4216 OC_WEIGHT
+#name 4300 BOTH_DROPSLOT
+#name 4301 BOTH_MOVEINV
+#name 4302 INV_ADD
+#name 4303 INV_ALLSTOCK
+#name 4304 INV_CHANGESLOT
+#name 4305 INV_CLEAR
+#name 4306 INV_DEBUGNAME
+#name 4307 INV_DEL
+#name 4308 INV_DELSLOT
+#name 4309 INV_DROPALL
+#name 4310 INV_DROPITEM_DELAYED
+#name 4311 INV_DROPITEM
+#name 4312 INV_DROPSLOT
+#name 4313 INV_FREESPACE
+#name 4314 INV_GETNUM
+#name 4315 INV_GETOBJ
+#name 4316 INV_ITEMSPACE
+#name 4317 INV_ITEMSPACE2
+#name 4318 INV_MOVEFROMSLOT
+#name 4319 INV_MOVEITEM_CERT
+#name 4320 INV_MOVEITEM_UNCERT
+#name 4321 INV_MOVEITEM
+#name 4322 INV_MOVETOSLOT
+#name 4323 INV_SETSLOT
+#name 4324 INV_SIZE
+#name 4325 INV_STOCKBASE
+#name 4326 INV_STOPTRANSMIT
+#name 4327 INV_TOTAL
+#name 4328 INV_TOTALCAT
+#name 4329 INV_TOTALPARAM_STACK
+#name 4330 INV_TOTALPARAM
+#name 4331 INV_TRANSMIT
+#name 4332 INVOTHER_TRANSMIT
+#name 4400 ENUM
+#name 4401 ENUM_GETOUTPUTCOUNT
+#name 4500 APPEND_NUM
+#name 4501 APPEND
+#name 4502 APPEND_SIGNNUM
+#name 4503 LOWERCASE
+#name 4504 TEXT_GENDER
+#name 4505 TOSTRING
+#name 4506 COMPARE
+#name 4507 TEXT_SWITCH
+#name 4508 APPEND_CHAR
+#name 4509 STRING_LENGTH
+#name 4510 SUBSTRING
+#name 4511 STRING_INDEXOF_CHAR
+#name 4512 STRING_INDEXOF_STRING
+#name 4513 SPLIT_GET
+#name 4514 SPLIT_GETANIM
+#name 4515 SPLIT_INIT
+#name 4516 SPLIT_LINECOUNT
+#name 4517 SPLIT_PAGECOUNT
+#name 4600 ADD
+#name 4601 SUB
+#name 4602 MULTIPLY
+#name 4603 DIVIDE
+#name 4604 RANDOM
+#name 4605 RANDOMINC
+#name 4606 INTERPOLATE
+#name 4607 ADDPERCENT
+#name 4608 SETBIT
+#name 4609 CLEARBIT
+#name 4610 TESTBIT
+#name 4611 MODULO
+#name 4612 POW
+#name 4613 INVPOW
+#name 4614 AND
+#name 4615 OR
+#name 4616 MIN
+#name 4617 MAX
+#name 4618 SCALE
+#name 4619 BITCOUNT
+#name 4620 TOGGLEBIT
+#name 4621 SETBIT_RANGE
+#name 4622 CLEARBIT_RANGE
+#name 4623 GETBIT_RANGE
+#name 4624 SETBIT_RANGE_TOINT
+#name 4625 SIN_DEG
+#name 4626 COS_DEG
+#name 4627 ATAN2_DEG
+#name 4628 ABS
+#name 4700 STRUCT_PARAM
+#name 7500 DB_FIND_WITH_COUNT
+#name 7501 DB_FINDNEXT
+#name 7502 DB_GETFIELD
+#name 7503 DB_GETFIELDCOUNT
+#name 7504 DB_LISTALL_WITH_COUNT
+#name 7505 DB_GETROWTABLE
+#name 7506 DB_FINDBYINDEX
+#name 7507 DB_FIND_REFINE_WITH_COUNT
+#name 7508 DB_FIND
+#name 7509 DB_FIND_REFINE
+#name 7510 DB_LISTALL
+#name 10000 CONSOLE
+#name 10001 ERROR
+#name 10002 GETTIMESPENT
+#name 10003 TIMESPENT
+#handlers 0 1 2 3 4 5 6 7 8 9 10 11 12 21 22 23 24 31 32 33 34 35 36 37 38 39 40 41 44 45 46 1000 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012 1013 1014 1015 1016 1017 1018 1019 1020 1021 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 2010 2011 2012 2013 2014 2015 2016 2017 2018 2019 2020 2021 2022 2023 2024 2025 2026 2027 2028 2029 2030 2031 2032 2033 2034 2035 2036 2037 2038 2039 2040 2041 2042 2043 2044 2045 2046 2047 2048 2049 2050 2051 2052 2053 2054 2055 2056 2057 2058 2059 2060 2061 2062 2063 2064 2065 2066 2067 2068 2069 2070 2071 2072 2073 2074 2075 2076 2077 2078 2079 2080 2081 2082 2083 2084 2085 2086 2087 2088 2089 2090 2091 2092 2093 2094 2095 2096 2097 2098 2099 2100 2101 2102 2103 2104 2105 2106 2107 2108 2109 2110 2111 2112 2113 2114 2115 2116 2117 2118 2119 2120 2121 2122 2123 2124 2125 2126 2127 2128 2129 2130 2131 2132 2500 2501 2502 2503 2504 2505 2506 2507 2508 2509 2510 2511 2512 2513 2514 2515 2516 2517 2518 2519 2520 2521 2522 2523 2524 2525 2526 2527 2528 2529 2530 2531 2532 2533 2534 2535 2536 2537 2538 2539 2540 2541 2542 2543 2544 2545 2546 2547 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3500 3501 3502 3503 3504 3505 3506 3507 3508 3509 3510 3511 4000 4001 4002 4003 4004 4005 4006 4007 4100 4101 4102 4103 4104 4106 4107 4200 4201 4202 4203 4204 4206 4207 4209 4210 4211 4212 4213 4214 4215 4216 4300 4301 4302 4303 4304 4305 4306 4307 4308 4309 4310 4311 4312 4313 4314 4315 4316 4317 4318 4319 4320 4321 4322 4323 4324 4325 4326 4327 4328 4329 4330 4331 4332 4400 4401 4500 4501 4502 4503 4504 4505 4506 4507 4508 4509 4510 4511 4512 4513 4514 4515 4516 4517 4600 4601 4602 4603 4604 4605 4606 4607 4608 4609 4610 4611 4612 4613 4614 4615 4616 4617 4618 4619 4620 4621 4622 4623 4624 4625 4626 4627 4628 4700 7500 7501 7502 7503 7504 7505 7506 7507 7508 7509 7510 10000 10001 10002 10003
+#font1 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 3 3 5 13 8 11 11 3 4 4 9 7 3 6 3 6 8 6 8 7 7 7 8 6 8 8 3 4 6 8 6 8 13 8 7 7 7 6 6 8 7 3 7 7 6 9 8 8 7 8 7 7 5 8 7 9 7 7 7 5 6 5 8 9 8 7 7 6 7 7 6 7 7 3 6 6 3 9 7 7 7 7 5 7 5 7 7 7 7 7 7 5 3 5 11 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 10 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8
+branch past the end	{"name":"branch past the end","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["BRANCH",100]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":100,"opcount":1,"wrapped":["script error: Invalid program counter: 100, max expected: 1","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"sent":["script error: Invalid program counter: 100, max expected: 1","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"console":["printError Player script error - username:p1","script error: Invalid program counter: 100, max expected: 1","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:13"],"at":"ScriptRunner.ts:141"}
+branch before the start	{"name":"branch before the start","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",5],["BRANCH",-10]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":-9,"opcount":2,"wrapped":["script error: Invalid program counter: -9, max expected: 2","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"sent":["script error: Invalid program counter: -9, max expected: 2","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"console":["printError Player script error - username:p1","script error: Invalid program counter: -9, max expected: 2","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"at":"ScriptRunner.ts:141"}
+branch to the last instruction and one more	{"name":"branch to the last instruction and one more","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["BRANCH",1],["RETURN"],["RETURN"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"FINISHED","script":910001,"pc":2,"opcount":2,"wrapped":[],"sent":[],"console":[],"at":""}
+branch to exactly the length	{"name":"branch to exactly the length","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",5],["BRANCH",1],["RETURN"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":3,"opcount":3,"wrapped":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"sent":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"console":["printError Player script error - username:p1","script error: Unhandled command undefined","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:13"],"at":"ScriptRunner.ts:153"}
+an endless loop	{"name":"an endless loop","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["BRANCH",-1]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":-1,"opcount":500001,"wrapped":["script error: Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"sent":["script error: Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"console":["printError Player script error - username:p1","script error: Too many instructions","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"at":"ScriptRunner.ts:145"}
+an endless loop that ends on a command with an operand	{"name":"an endless loop that ends on a command with an operand","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["MAP_CLOCK",1],["BRANCH",-2]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":500001,"wrapped":["script error: .map_clock Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .map_clock Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .map_clock Too many instructions","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:145"}
+an endless loop that ends on a command	{"name":"an endless loop that ends on a command","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["MAP_CLOCK"],["BRANCH",-2]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":500001,"wrapped":["script error: map_clock Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: map_clock Too many instructions","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: map_clock Too many instructions","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:145"}
+running off the end	{"name":"running off the end","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",5]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: Unhandled command undefined","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:153"}
+an empty script	{"name":"an empty script","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: Unhandled command undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: Unhandled command undefined","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:153"}
+a command with a name and no handler	{"name":"a command with a name and no handler","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_VARBIT",3]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: push_varbit Unhandled command PUSH_VARBIT","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: push_varbit Unhandled command PUSH_VARBIT","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: push_varbit Unhandled command PUSH_VARBIT","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:153"}
+a command with no name	{"name":"a command with no name","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["#9999"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: undefined Unhandled command 9999","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: undefined Unhandled command 9999","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: undefined Unhandled command 9999","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:153"}
+a command with no name and an operand	{"name":"a command with no name and an operand","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["#9999",5]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: .undefined Unhandled command 9999","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .undefined Unhandled command 9999","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .undefined Unhandled command 9999","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptRunner.ts:153"}
+error	{"name":"error","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"boom"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: error boom","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: error boom","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: error boom","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+error with an empty message	{"name":"error with an empty message","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,""],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: error ","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+a long message	{"name":"a long message","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"a script error whose text is far longer than one line of the chat box can hold, so that the report of it has to be broken at the width of the box into several game messages, each of them sent on its own"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: error a script error whose text is far longer than one line of the chat box can hold, so that the report of it has to be broken at the width of the box into several game messages, each of them sent on its own","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: error a script error whose text is far longer than one line of the","chat box can hold, so that the report of it has to be broken at the width of the","box into several game messages, each of them sent on its own","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: error a script error whose text is far longer than one line of the chat box can hold, so that the report of it has to be broken at the width of the box into several game messages, each of them sent on its own","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+a message with a word wider than the box	{"name":"a message with a word wider than the box","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: error WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: error","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: error WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+a validator	{"name":"a validator","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",-1],["COORDX"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: coordx An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: coordx An input for a Coord was out of range. Range should be: 0 to","2147483647. Input was -1.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: coordx An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptValidators.ts:98"}
+a validator, secondary operand	{"name":"a validator, secondary operand","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",-1],["COORDX",1]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: .coordx An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .coordx An input for a Coord was out of range. Range should be: 0 to","2147483647. Input was -1.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .coordx An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptValidators.ts:98"}
+a core opcode with an operand has no dot	{"name":"a core opcode with an operand has no dot","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_VARS",60000]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: push_vars An input for a Vars type was not valid to use. Input was 60000.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: push_vars An input for a Vars type was not valid to use. Input was","60000.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: push_vars An input for a Vars type was not valid to use. Input was 60000.","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptValidators.ts:70"}
+a missing pointer	{"name":"a missing pointer","self":"player","setup":"p","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",1],["P_DELAY"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: p_delay Required pointer: ProtectedActivePlayer, current: ActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: p_delay Required pointer: ProtectedActivePlayer, current:","ActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: p_delay Required pointer: ProtectedActivePlayer, current: ActivePlayer","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptState.ts:191"}
+a missing pointer, secondary	{"name":"a missing pointer, secondary","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"hi"],["MES",1]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: .mes Required pointer: ActivePlayer2, current: ActivePlayer, ProtectedActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .mes Required pointer: ActivePlayer2, current: ActivePlayer,","ProtectedActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .mes Required pointer: ActivePlayer2, current: ActivePlayer, ProtectedActivePlayer","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptState.ts:191"}
+an operand past the pointer list	{"name":"an operand past the pointer list","self":"player","setup":"pPn","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["NPC_COORD",2]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: .npc_coord Attempt to access null active_npc","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .npc_coord Attempt to access null active_npc","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .npc_coord Attempt to access null active_npc","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptState.ts:249"}
+a null active entity	{"name":"a null active entity","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["LOC_COORD"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: loc_coord Required pointer: ActiveLoc, current: ActivePlayer, ProtectedActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: loc_coord Required pointer: ActiveLoc, current: ActivePlayer,","ProtectedActivePlayer","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: loc_coord Required pointer: ActiveLoc, current: ActivePlayer, ProtectedActivePlayer","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"ScriptState.ts:191"}
+a type error of the engine	{"name":"a type error of the engine","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",3],["PUSH_CONSTANT_INT",0],["SPLIT_GET"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":2,"opcount":3,"wrapped":["script error: split_get undefined is not an object (evaluating 'state.splitPages[page][line]')","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:11"],"sent":["script error: split_get undefined is not an object (evaluating","'state.splitPages[page][line]')","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:11"],"console":["printError Player script error - username:p1","script error: split_get undefined is not an object (evaluating 'state.splitPages[page][line]')","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:11"],"at":"StringOps.ts:101"}
+a protected varp	{"name":"a protected varp","self":"player","setup":"p","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",1],["POP_VARP",0]],"pcs":[0,2,3],"lines":[10,11,13]}],"varp":{"id":0,"name":"mcannon","protect":true}}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: pop_varp %mcannon requires protected access","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: pop_varp %mcannon requires protected access","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: pop_varp %mcannon requires protected access","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"CoreOps.ts:51"}
+a protected varp, secondary	{"name":"a protected varp, secondary","self":"player","setup":"pq","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",1],["POP_VARP",65536]],"pcs":[0,2,3],"lines":[10,11,13]}],"varp":{"id":0,"name":"mcannon","protect":true}}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: .pop_varp %mcannon requires protected access","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .pop_varp %mcannon requires protected access","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .pop_varp %mcannon requires protected access","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"CoreOps.ts:51"}
+no secondary player for a varp	{"name":"no secondary player for a varp","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_VARP",65536]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: .push_varp No secondary active_player.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: .push_varp No secondary active_player.","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: .push_varp No secondary active_player.","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"CoreOps.ts:30"}
+unimplemented	{"name":"unimplemented","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["DEFINE_ARRAY",1]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: define_array unimplemented","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: define_array unimplemented","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: define_array unimplemented","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"CoreOps.ts:233"}
+no such proc	{"name":"no such proc","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["GOSUB_WITH_PARAMS",999999]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: gosub_with_params unable to find proc undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: gosub_with_params unable to find proc undefined","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: gosub_with_params unable to find proc undefined","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"CoreOps.ts:211"}
+no line table	{"name":"no line table","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"boom"],["ERROR"]],"pcs":[],"lines":[]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":["script error: error boom","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"sent":["script error: error boom","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"console":["printError Player script error - username:p1","script error: error boom","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"at":"DebugOps.ts:6"}
+the line of the first instruction	{"name":"the line of the first instruction","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"sent":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:10"],"console":["printError Player script error - username:p1","script error: error ","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+the line of the last entry	{"name":"the line of the last entry","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",5],["POP_INT_DISCARD"],["PUSH_CONSTANT_INT",5],["POP_INT_DISCARD"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":4,"opcount":5,"wrapped":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"sent":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:13"],"console":["printError Player script error - username:p1","script error: error ","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:13"],"at":"DebugOps.ts:6"}
+a line table that starts late	{"name":"a line table that starts late","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["ERROR"]],"pcs":[3,6],"lines":[20,21]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":1,"wrapped":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"sent":["script error: error ","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"console":["printError Player script error - username:p1","script error: error ","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:undefined"],"at":"DebugOps.ts:6"}
+started on an npc	{"name":"started on an npc","self":"npc","setup":"n","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"boom"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":[],"sent":[],"console":["printError NPC script error - nid:1 type:1","script error: error boom","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+started on nothing	{"name":"started on nothing","self":"none","setup":"","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"boom"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":[],"sent":[],"console":["script error: error boom","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+started on nothing, a player bound	{"name":"started on nothing, a player bound","self":"none","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_STRING",0,"boom"],["ERROR"]],"pcs":[0,2,3],"lines":[10,11,13]}]}	{"exec":"ABORTED","script":910001,"pc":1,"opcount":2,"wrapped":[],"sent":[],"console":["script error: error boom","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:10"],"at":"DebugOps.ts:6"}
+three procs deep	{"name":"three procs deep","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",1],["GOSUB_WITH_PARAMS",910002],["RETURN"]],"pcs":[0,1],"lines":[3,4]},{"id":910002,"name":"[proc,b]","file":"b.rs2","ops":[["GOSUB_WITH_PARAMS",910003],["RETURN"]],"pcs":[0],"lines":[30],"ints":1},{"id":910003,"name":"[proc,c]","file":"dir.c.rs2","ops":[["PUSH_CONSTANT_STRING",0,"deep"],["ERROR"]],"pcs":[0,1],"lines":[7,8]}]}	{"exec":"ABORTED","script":910003,"pc":1,"opcount":5,"wrapped":["script error: error deep","file: dir.c.rs2","stack backtrace:","    1: [proc,c] - dir.c.rs2:8","    2: [proc,b] - b.rs2:30","    3: [proc,a] - a.rs2:4"],"sent":["script error: error deep","file: dir.c.rs2","stack backtrace:","    1: [proc,c] - dir.c.rs2:8","    2: [proc,b] - b.rs2:30","    3: [proc,a] - a.rs2:4"],"console":["printError Player script error - username:p1","script error: error deep","file: dir.c.rs2","","stack backtrace:","    1: [proc,c] - dir.c.rs2:8","    2: [proc,b] - b.rs2:30","    3: [proc,a] - a.rs2:4"],"at":"DebugOps.ts:6"}
+an error after a proc has returned	{"name":"an error after a proc has returned","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["GOSUB_WITH_PARAMS",910002],["PUSH_CONSTANT_STRING",0,"back"],["ERROR"]],"pcs":[0,1],"lines":[3,4]},{"id":910002,"name":"[proc,b]","file":"b.rs2","ops":[["RETURN"]],"pcs":[0],"lines":[30]}]}	{"exec":"ABORTED","script":910001,"pc":2,"opcount":4,"wrapped":["script error: error back","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:4"],"sent":["script error: error back","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:4"],"console":["printError Player script error - username:p1","script error: error back","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:4"],"at":"DebugOps.ts:6"}
+an error behind a jump	{"name":"an error behind a jump","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["JUMP_WITH_PARAMS",910002],["RETURN"]],"pcs":[0],"lines":[3]},{"id":910002,"name":"[label,b]","file":"b.rs2","ops":[["PUSH_CONSTANT_STRING",0,"jumped"],["ERROR"]],"pcs":[0],"lines":[30]}]}	{"exec":"ABORTED","script":910002,"pc":1,"opcount":3,"wrapped":["script error: error jumped","file: b.rs2","stack backtrace:","    1: [label,b] - b.rs2:30","    2: [proc,a] - a.rs2:3"],"sent":["script error: error jumped","file: b.rs2","stack backtrace:","    1: [label,b] - b.rs2:30","    2: [proc,a] - a.rs2:3"],"console":["printError Player script error - username:p1","script error: error jumped","file: b.rs2","","stack backtrace:","    1: [label,b] - b.rs2:30","    2: [proc,a] - a.rs2:3"],"at":"DebugOps.ts:6"}
+gosub, jump, gosub	{"name":"gosub, jump, gosub","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["GOSUB_WITH_PARAMS",910002],["RETURN"]],"pcs":[0],"lines":[3]},{"id":910002,"name":"[proc,b]","file":"b.rs2","ops":[["JUMP_WITH_PARAMS",910003],["RETURN"]],"pcs":[0],"lines":[30]},{"id":910003,"name":"[label,c]","file":"c.rs2","ops":[["GOSUB_WITH_PARAMS",910004],["RETURN"]],"pcs":[0],"lines":[300]},{"id":910004,"name":"[proc,d]","file":"d.rs2","ops":[["PUSH_CONSTANT_STRING",0,"far"],["ERROR"]],"pcs":[0],"lines":[3000]}]}	{"exec":"ABORTED","script":910004,"pc":1,"opcount":5,"wrapped":["script error: error far","file: d.rs2","stack backtrace:","    1: [proc,d] - d.rs2:3000","    2: [label,c] - c.rs2:300","    3: [proc,b] - b.rs2:30","    4: [proc,a] - a.rs2:3"],"sent":["script error: error far","file: d.rs2","stack backtrace:","    1: [proc,d] - d.rs2:3000","    2: [label,c] - c.rs2:300","    3: [proc,b] - b.rs2:30","    4: [proc,a] - a.rs2:3"],"console":["printError Player script error - username:p1","script error: error far","file: d.rs2","","stack backtrace:","    1: [proc,d] - d.rs2:3000","    2: [label,c] - c.rs2:300","    3: [proc,b] - b.rs2:30","    4: [proc,a] - a.rs2:3"],"at":"DebugOps.ts:6"}
+a label that jumps to itself three times	{"name":"a label that jumps to itself three times","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",0],["JUMP_WITH_PARAMS",910002]],"pcs":[0],"lines":[3]},{"id":910002,"name":"[label,b]","file":"b.rs2","ops":[["PUSH_INT_LOCAL",0],["PUSH_CONSTANT_INT",3],["BRANCH_LESS_THAN",2],["PUSH_CONSTANT_STRING",0,"round"],["ERROR"],["PUSH_INT_LOCAL",0],["PUSH_CONSTANT_INT",1],["ADD"],["JUMP_WITH_PARAMS",910002]],"pcs":[0,3,5],"lines":[30,31,32],"ints":1}]}	{"exec":"ABORTED","script":910002,"pc":4,"opcount":28,"wrapped":["script error: error round","file: b.rs2","stack backtrace:","    1: [label,b] - b.rs2:31","    2: [label,b] - b.rs2:32","    3: [label,b] - b.rs2:32","    4: [label,b] - b.rs2:32","    5: [proc,a] - a.rs2:3"],"sent":["script error: error round","file: b.rs2","stack backtrace:","    1: [label,b] - b.rs2:31","    2: [label,b] - b.rs2:32","    3: [label,b] - b.rs2:32","    4: [label,b] - b.rs2:32","    5: [proc,a] - a.rs2:3"],"console":["printError Player script error - username:p1","script error: error round","file: b.rs2","","stack backtrace:","    1: [label,b] - b.rs2:31","    2: [label,b] - b.rs2:32","    3: [label,b] - b.rs2:32","    4: [label,b] - b.rs2:32","    5: [proc,a] - a.rs2:3"],"at":"DebugOps.ts:6"}
+a proc that calls itself until the stack is full	{"name":"a proc that calls itself until the stack is full","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["GOSUB_WITH_PARAMS",910001],["RETURN"]],"pcs":[0],"lines":[3]}]}	{"exec":"ABORTED","script":910001,"pc":0,"opcount":51,"wrapped":["script error: gosub_with_params stack overflow","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:3","    2: [proc,a] - a.rs2:3","    3: [proc,a] - a.rs2:3","    4: [proc,a] - a.rs2:3","    5: [proc,a] - a.rs2:3","    6: [proc,a] - a.rs2:3","    7: [proc,a] - a.rs2:3","    8: [proc,a] - a.rs2:3","    9: [proc,a] - a.rs2:3","    10: [proc,a] - a.rs2:3","    11: [proc,a] - a.rs2:3","    12: [proc,a] - a.rs2:3","    13: [proc,a] - a.rs2:3","    14: [proc,a] - a.rs2:3","    15: [proc,a] - a.rs2:3","    16: [proc,a] - a.rs2:3","    17: [proc,a] - a.rs2:3","    18: [proc,a] - a.rs2:3","    19: [proc,a] - a.rs2:3","    20: [proc,a] - a.rs2:3","    21: [proc,a] - a.rs2:3","    22: [proc,a] - a.rs2:3","    23: [proc,a] - a.rs2:3","    24: [proc,a] - a.rs2:3","    25: [proc,a] - a.rs2:3","    26: [proc,a] - a.rs2:3","    27: [proc,a] - a.rs2:3","    28: [proc,a] - a.rs2:3","    29: [proc,a] - a.rs2:3","    30: [proc,a] - a.rs2:3","    31: [proc,a] - a.rs2:3","    32: [proc,a] - a.rs2:3","    33: [proc,a] - a.rs2:3","    34: [proc,a] - a.rs2:3","    35: [proc,a] - a.rs2:3","    36: [proc,a] - a.rs2:3","    37: [proc,a] - a.rs2:3","    38: [proc,a] - a.rs2:3","    39: [proc,a] - a.rs2:3","    40: [proc,a] - a.rs2:3","    41: [proc,a] - a.rs2:3","    42: [proc,a] - a.rs2:3","    43: [proc,a] - a.rs2:3","    44: [proc,a] - a.rs2:3","    45: [proc,a] - a.rs2:3","    46: [proc,a] - a.rs2:3","    47: [proc,a] - a.rs2:3","    48: [proc,a] - a.rs2:3","    49: [proc,a] - a.rs2:3","    50: [proc,a] - a.rs2:3","    51: [proc,a] - a.rs2:3"],"sent":["script error: gosub_with_params stack overflow","file: a.rs2","stack backtrace:","    1: [proc,a] - a.rs2:3","    2: [proc,a] - a.rs2:3","    3: [proc,a] - a.rs2:3","    4: [proc,a] - a.rs2:3","    5: [proc,a] - a.rs2:3","    6: [proc,a] - a.rs2:3","    7: [proc,a] - a.rs2:3","    8: [proc,a] - a.rs2:3","    9: [proc,a] - a.rs2:3","    10: [proc,a] - a.rs2:3","    11: [proc,a] - a.rs2:3","    12: [proc,a] - a.rs2:3","    13: [proc,a] - a.rs2:3","    14: [proc,a] - a.rs2:3","    15: [proc,a] - a.rs2:3","    16: [proc,a] - a.rs2:3","    17: [proc,a] - a.rs2:3","    18: [proc,a] - a.rs2:3","    19: [proc,a] - a.rs2:3","    20: [proc,a] - a.rs2:3","    21: [proc,a] - a.rs2:3","    22: [proc,a] - a.rs2:3","    23: [proc,a] - a.rs2:3","    24: [proc,a] - a.rs2:3","    25: [proc,a] - a.rs2:3","    26: [proc,a] - a.rs2:3","    27: [proc,a] - a.rs2:3","    28: [proc,a] - a.rs2:3","    29: [proc,a] - a.rs2:3","    30: [proc,a] - a.rs2:3","    31: [proc,a] - a.rs2:3","    32: [proc,a] - a.rs2:3","    33: [proc,a] - a.rs2:3","    34: [proc,a] - a.rs2:3","    35: [proc,a] - a.rs2:3","    36: [proc,a] - a.rs2:3","    37: [proc,a] - a.rs2:3","    38: [proc,a] - a.rs2:3","    39: [proc,a] - a.rs2:3","    40: [proc,a] - a.rs2:3","    41: [proc,a] - a.rs2:3","    42: [proc,a] - a.rs2:3","    43: [proc,a] - a.rs2:3","    44: [proc,a] - a.rs2:3","    45: [proc,a] - a.rs2:3","    46: [proc,a] - a.rs2:3","    47: [proc,a] - a.rs2:3","    48: [proc,a] - a.rs2:3","    49: [proc,a] - a.rs2:3","    50: [proc,a] - a.rs2:3","    51: [proc,a] - a.rs2:3"],"console":["printError Player script error - username:p1","script error: gosub_with_params stack overflow","file: a.rs2","","stack backtrace:","    1: [proc,a] - a.rs2:3","    2: [proc,a] - a.rs2:3","    3: [proc,a] - a.rs2:3","    4: [proc,a] - a.rs2:3","    5: [proc,a] - a.rs2:3","    6: [proc,a] - a.rs2:3","    7: [proc,a] - a.rs2:3","    8: [proc,a] - a.rs2:3","    9: [proc,a] - a.rs2:3","    10: [proc,a] - a.rs2:3","    11: [proc,a] - a.rs2:3","    12: [proc,a] - a.rs2:3","    13: [proc,a] - a.rs2:3","    14: [proc,a] - a.rs2:3","    15: [proc,a] - a.rs2:3","    16: [proc,a] - a.rs2:3","    17: [proc,a] - a.rs2:3","    18: [proc,a] - a.rs2:3","    19: [proc,a] - a.rs2:3","    20: [proc,a] - a.rs2:3","    21: [proc,a] - a.rs2:3","    22: [proc,a] - a.rs2:3","    23: [proc,a] - a.rs2:3","    24: [proc,a] - a.rs2:3","    25: [proc,a] - a.rs2:3","    26: [proc,a] - a.rs2:3","    27: [proc,a] - a.rs2:3","    28: [proc,a] - a.rs2:3","    29: [proc,a] - a.rs2:3","    30: [proc,a] - a.rs2:3","    31: [proc,a] - a.rs2:3","    32: [proc,a] - a.rs2:3","    33: [proc,a] - a.rs2:3","    34: [proc,a] - a.rs2:3","    35: [proc,a] - a.rs2:3","    36: [proc,a] - a.rs2:3","    37: [proc,a] - a.rs2:3","    38: [proc,a] - a.rs2:3","    39: [proc,a] - a.rs2:3","    40: [proc,a] - a.rs2:3","    41: [proc,a] - a.rs2:3","    42: [proc,a] - a.rs2:3","    43: [proc,a] - a.rs2:3","    44: [proc,a] - a.rs2:3","    45: [proc,a] - a.rs2:3","    46: [proc,a] - a.rs2:3","    47: [proc,a] - a.rs2:3","    48: [proc,a] - a.rs2:3","    49: [proc,a] - a.rs2:3","    50: [proc,a] - a.rs2:3","    51: [proc,a] - a.rs2:3"],"at":"CoreOps.ts:207"}
+a finished script	{"name":"a finished script","self":"player","setup":"pP","scripts":[{"id":910001,"name":"[proc,a]","file":"a.rs2","ops":[["PUSH_CONSTANT_INT",5],["POP_INT_DISCARD"],["RETURN"]],"pcs":[0],"lines":[3]}]}	{"exec":"FINISHED","script":910001,"pc":2,"opcount":3,"wrapped":[],"sent":[],"console":[],"at":""}

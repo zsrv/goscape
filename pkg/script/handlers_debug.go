@@ -10,7 +10,7 @@ import (
 // Aborted by the dispatch loop.
 func handleError(s *ScriptState) error {
 	msg := s.PopString()
-	return fmt.Errorf("ERROR: %s", msg)
+	return fmt.Errorf("%s", msg)
 }
 
 // handleTimeSpent starts the script-side stopwatch by recording the

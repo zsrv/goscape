@@ -74,7 +74,7 @@ func paramLookup(s *ScriptState, params objtype.ParamMap, paramID int, op string
 // All config-read handlers call this first.
 func requireConfigs(s *ScriptState, op string) error {
 	if s.Configs == nil {
-		return fmt.Errorf("%s: Configs not set on ScriptState", op)
+		return fmt.Errorf("Configs not set on ScriptState")
 	}
 	return nil
 }
@@ -82,7 +82,7 @@ func requireConfigs(s *ScriptState, op string) error {
 // checkParamType mirrors TS ParamTypeValid (ScriptValidators.ts:110).
 func checkParamType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.ParamType(id) == nil {
-		return fmt.Errorf("%s: no ParamType with value (%d) found", op, id)
+		return errConfigType("Param", id)
 	}
 	return nil
 }
@@ -90,7 +90,7 @@ func checkParamType(s *ScriptState, id int, op string) error {
 // checkEnumType mirrors TS EnumTypeValid (ScriptValidators.ts:119).
 func checkEnumType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.EnumType(id) == nil {
-		return fmt.Errorf("%s: no EnumType with value (%d) found", op, id)
+		return errConfigType("Enum", id)
 	}
 	return nil
 }
@@ -98,7 +98,7 @@ func checkEnumType(s *ScriptState, id int, op string) error {
 // checkStructType mirrors TS StructTypeValid (ScriptValidators.ts:133).
 func checkStructType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.StructType(id) == nil {
-		return fmt.Errorf("%s: no StructType with value (%d) found", op, id)
+		return errConfigType("Struct", id)
 	}
 	return nil
 }
@@ -193,8 +193,9 @@ func handleEnum(s *ScriptState) error {
 	}
 	et := s.Configs.EnumType(enumID)
 	if int(et.InputType) != inputType || int(et.OutputType) != outputType {
-		return fmt.Errorf("ENUM: type validation error for %q key %d: expected input %d got %d, expected output %d got %d",
-			et.DebugName, key, inputType, int(et.InputType), outputType, int(et.OutputType))
+		// EnumOps.ts:13-15 @e1dea19f
+		return fmt.Errorf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
+			printName(et.DebugName), key, inputType, int(et.InputType), outputType, int(et.OutputType))
 	}
 
 	// TS EnumOps.ts:17-22 dispatches by the VALUE's runtime type:
@@ -225,7 +226,7 @@ func handleEnum(s *ScriptState) error {
 		case int32:
 			s.PushInt(int(vt))
 		default:
-			return fmt.Errorf("ENUM: enum %d value at key %d: unexpected runtime type %T", enumID, key, v)
+			return fmt.Errorf("enum %d value at key %d: unexpected runtime type %T", enumID, key, v)
 		}
 		return nil
 	}

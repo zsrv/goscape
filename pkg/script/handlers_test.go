@@ -407,7 +407,7 @@ func TestPDelaySuspends(t *testing.T) {
 }
 
 // TestPDelayUnprotectedRejected verifies that a script started without
-// protection gets the "script not protected" error. Closes S6l-D3 for
+// protection gets the missing-pointer error. Closes S6l-D3 for
 // P_DELAY (matches TS checkedHandler(ProtectedActivePlayer, ...)).
 func TestPDelayUnprotectedRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -416,8 +416,8 @@ func TestPDelayUnprotectedRejected(t *testing.T) {
 	state.PushInt(1)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_DELAY: script not protected" {
-		t.Errorf("expected 'P_DELAY: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_delay Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_delay Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 }
 
@@ -652,7 +652,7 @@ func TestPopScriptArgs_ReverseOrder(t *testing.T) {
 // PlayerOps.ts:99 wraps the popped delay with check(..., NumberNotNull).
 // goscape's pre-NAI-26 enqueueTyped helper missed this wrap. This test
 // pushes tags="" (empty popScriptArgs), delay=-1 (NULL), scriptID=77
-// and expects "STRONGQUEUE: input number was null(-1)".
+// and expects "An input number was null(-1).".
 func TestStrongQueueDelayNullRejected(t *testing.T) {
 	sf := newSingleOp("strongqueue_delay_null", OpStrongQueue)
 	mp := &mockPlayer{}
@@ -665,7 +665,7 @@ func TestStrongQueueDelayNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for delay=-1, got nil")
 	}
-	want := "STRONGQUEUE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -819,7 +819,7 @@ func TestLongQueuePopsFourInts(t *testing.T) {
 
 // TestPDelayNullRejected pins divergence κ: TS PlayerOps.ts:377 wraps
 // the popped n with check(..., NumberNotNull). Pushes -1 (NULL) → the
-// handler returns "P_DELAY: input number was null(-1)" without
+// handler returns "An input number was null(-1)." without
 // calling SetDelayed.
 func TestPDelayNullRejected(t *testing.T) {
 	mp := &mockPlayer{}
@@ -831,7 +831,7 @@ func TestPDelayNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "P_DELAY: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -895,7 +895,7 @@ func TestQueueScriptNotFound(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			mp := &mockPlayer{
-				enqueueScriptArgsReturnErr: fmt.Errorf("unable to find queue script: 77"),
+				enqueueScriptArgsReturnErr: fmt.Errorf("Unable to find queue script: 77"),
 			}
 			sf := newSingleOp(tc.name+"_notfound", tc.op)
 			state := Init(sf, mp, false, nil, nil)
@@ -905,7 +905,7 @@ func TestQueueScriptNotFound(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Execute: want error, got nil")
 			}
-			want := "unable to find queue script: 77"
+			want := "Unable to find queue script: 77"
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error: got %q, want substring %q", err.Error(), want)
 			}
@@ -1018,8 +1018,8 @@ func TestPArriveDelayUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_ARRIVEDELAY: script not protected" {
-		t.Errorf("expected 'P_ARRIVEDELAY: script not protected', got %v", err)
+	if err == nil || err.Error() != "p_arrivedelay Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
+		t.Errorf("expected 'p_arrivedelay Required pointer: ProtectedActivePlayer, current: ActivePlayer', got %v", err)
 	}
 	if len(mp.setDelayedCalls) != 0 {
 		t.Errorf("setDelayedCalls: got %v, want [] (rejection must not mutate)", mp.setDelayedCalls)
@@ -1027,15 +1027,15 @@ func TestPArriveDelayUnprotectedRejected(t *testing.T) {
 }
 
 // TestPArriveDelayRequiresActivePlayer: no Self ⇒ requireProtectedActivePlayer
-// chains through requireActivePlayer's "no active player" message.
+// says which pointer is required.
 // Mirrors TestPDelayRequiresActivePlayer.
 func TestPArriveDelayRequiresActivePlayer(t *testing.T) {
 	sf := newSingleOp("p_arrivedelay_no_self", OpPArriveDelay)
 	state := Init(sf, nil, false, nil, nil)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_ARRIVEDELAY: no active player" {
-		t.Errorf("expected 'P_ARRIVEDELAY: no active player', got %v", err)
+	if err == nil || err.Error() != "p_arrivedelay Required pointer: ProtectedActivePlayer, current: " {
+		t.Errorf("expected 'p_arrivedelay Required pointer: ProtectedActivePlayer, current: ', got %v", err)
 	}
 }
 
@@ -1050,8 +1050,8 @@ func TestPArriveDelayRequiresWorld(t *testing.T) {
 	// state.World intentionally left nil
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_ARRIVEDELAY: no world" {
-		t.Errorf("expected 'P_ARRIVEDELAY: no world', got %v", err)
+	if err == nil || err.Error() != "p_arrivedelay no world" {
+		t.Errorf("expected 'p_arrivedelay no world', got %v", err)
 	}
 	if len(mp.setDelayedCalls) != 0 {
 		t.Errorf("setDelayedCalls: got %v, want [] (rejection must not mutate)", mp.setDelayedCalls)

@@ -1,6 +1,6 @@
 package script
 
-import "fmt"
+import "errors"
 
 // handleGosub pops the target script id from the int stack, then pops
 // the callee's declared args off the stacks before gosub-calling it.
@@ -22,15 +22,15 @@ func handleGosub(s *ScriptState) error {
 	// (script-core-2) then aborts gracefully where the pre-fix GosubCall's
 	// raw panic would have crashed the host goroutine.
 	if s.FrameSP >= FrameCapacity {
-		return fmt.Errorf("GOSUB: stack overflow (FrameSP=%d, FrameCapacity=%d) in %q", s.FrameSP, FrameCapacity, s.Script.Name)
+		return errStackOverflow()
 	}
 	if s.Provider == nil {
-		return fmt.Errorf("GOSUB: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("GOSUB: no script with id %d", scriptID)
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.GosubCall(target, intArgs, stringArgs)
@@ -43,12 +43,12 @@ func handleGosub(s *ScriptState) error {
 // args as GOSUB.
 func handleJump(s *ScriptState) error {
 	if s.Provider == nil {
-		return fmt.Errorf("JUMP: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("JUMP: no script with id %d", scriptID)
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)
@@ -60,14 +60,35 @@ func handleJump(s *ScriptState) error {
 // Mirrors handleGosubWithParams.
 func handleJumpWithParams(s *ScriptState) error {
 	if s.Provider == nil {
-		return fmt.Errorf("JUMP_WITH_PARAMS: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.Script.IntOperands[s.PC])
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("JUMP_WITH_PARAMS: no script with id %d", scriptID)
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)
 	return nil
+}
+
+// errStackOverflow is the throw of GOSUB / GOSUB_WITH_PARAMS at 50 frames
+// (CoreOps.ts:195-197, 206-208 @e1dea19f).
+func errStackOverflow() error {
+	return errors.New("stack overflow")
+}
+
+// errNoProc is the throw of GOSUB, GOSUB_WITH_PARAMS, JUMP and
+// JUMP_WITH_PARAMS for a script id the provider does not have
+// (CoreOps.ts:198-201, 209-212, 217-220, 225-228 @e1dea19f):
+//
+//	const proc: ScriptFile | undefined = ScriptProvider.get(...);
+//	if (!proc) {
+//	    throw new Error(`unable to find proc ${proc}`);
+//	}
+//
+// It interpolates the lookup's RESULT, not the id: the text is always
+// "unable to find proc undefined".
+func errNoProc() error {
+	return errors.New("unable to find proc undefined")
 }

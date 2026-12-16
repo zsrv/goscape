@@ -67,10 +67,10 @@ func handleGetTimer(s *ScriptState) error {
 	}
 	scriptID := uint32(s.PopInt())
 	if s.Provider == nil {
-		return fmt.Errorf("GETTIMER: Provider not set on ScriptState")
+		return fmt.Errorf("Provider not set on ScriptState")
 	}
 	if s.Provider.GetByID(scriptID) == nil {
-		return fmt.Errorf("GETTIMER: unable to find timer script: %d", scriptID)
+		return fmt.Errorf("Unable to find timer script: %d", int32(scriptID))
 	}
 	s.PushInt(s.activePlayer().GetTimer(scriptID))
 	return nil

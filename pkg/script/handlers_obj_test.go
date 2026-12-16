@@ -43,7 +43,7 @@ func TestCheckObjType(t *testing.T) {
 	}
 	if err := checkObjType(s, 999, "TEST"); err == nil {
 		t.Errorf("checkObjType(999) with unloaded type: want error")
-	} else if !strings.Contains(err.Error(), "TEST:") || !strings.Contains(err.Error(), "999") {
+	} else if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use. Input was 999.") {
 		t.Errorf("error should carry op prefix and offending id: %v", err)
 	}
 	if err := checkObjType(s, -1, "TEST"); err == nil {
@@ -710,7 +710,7 @@ func TestHandleObjTakeItem_ThrowOrder(t *testing.T) {
 		s, _, _ := newTakeItemFixture(t)
 		s.PushInt(99999)
 		err := handleObjTakeItem(s)
-		if err == nil || !strings.Contains(err.Error(), "InvType") {
+		if err == nil || !strings.Contains(err.Error(), "An input for a Inv type was not valid to use. Input was 99999.") {
 			t.Errorf("got %v, want the InvType error", err)
 		}
 	})
@@ -720,7 +720,7 @@ func TestHandleObjTakeItem_ThrowOrder(t *testing.T) {
 		s.Pointers = 0
 		s.PushInt(93)
 		err := handleObjTakeItem(s)
-		if err == nil || !strings.Contains(err.Error(), "no active obj") {
+		if err == nil || !strings.Contains(err.Error(), "Attempt to access null active_obj") {
 			t.Errorf("got %v, want the active obj error", err)
 		}
 	})
@@ -920,8 +920,8 @@ func TestHandleObjTakeItem_BadInvType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("OBJ_TAKEITEM (bad invType): expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_TAKEITEM") {
-		t.Errorf("OBJ_TAKEITEM (bad invType): error tag missing 'OBJ_TAKEITEM': %v", err)
+	if !strings.Contains(err.Error(), "An input for a Inv type was not valid to use. Input was 99999.") {
+		t.Errorf("An input for a Inv type was not valid to use. Input was 99999. (bad invType): error tag missing 'An input for a Inv type was not valid to use. Input was 99999.': %v", err)
 	}
 }
 
@@ -1098,7 +1098,7 @@ func TestObjFindValidatesObjTypeBeforeCoord(t *testing.T) {
 	// coord -1 (negative → CoordValid fails) AND objId 999 (unregistered).
 	s := newObjFindState(t, w, mc, 0 /*intOperand*/, -1, 999, 12345)
 	err := handleObjFind(s)
-	if err == nil || !strings.Contains(err.Error(), "no ObjType") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Obj type was not valid to use. Input was 999.") {
 		t.Fatalf("OBJ_FIND both-invalid: got %v, want ObjType error first", err)
 	}
 }
@@ -1137,8 +1137,8 @@ func TestObjFindRequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFind: want error (no active player), got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_FIND") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_FIND")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -1154,8 +1154,8 @@ func TestObjFindUnknownObjId(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFind: want error (no ObjType with value), got nil")
 	}
-	if !strings.Contains(err.Error(), "no ObjType with value") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "no ObjType with value")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
 	}
 }
 
@@ -1169,8 +1169,8 @@ func TestObjFindInvalidCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFind: want error (invalid coord), got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_FIND") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_FIND")
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -1283,8 +1283,8 @@ func TestObjFindAllZoneCoordValid(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFindAllZone(-1): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_FINDALLZONE") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_FINDALLZONE")
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -1470,8 +1470,8 @@ func TestObjNameRequiresActiveObj(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(nil ActiveObj): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_NAME") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_NAME")
+	if !strings.Contains(err.Error(), "Attempt to access null active_obj") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "Attempt to access null active_obj")
 	}
 }
 
@@ -1485,8 +1485,8 @@ func TestObjNameRequiresConfigs(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(nil Configs): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_NAME") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_NAME")
+	if !strings.Contains(err.Error(), "Configs not set on ScriptState") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "Configs not set on ScriptState")
 	}
 }
 
@@ -1499,8 +1499,8 @@ func TestObjNameUnknownType(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(unknown objId): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no ObjType with value") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "no ObjType with value")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
 	}
 }
 
@@ -1610,8 +1610,8 @@ func TestObjParamRequiresActiveObj(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(nil ActiveObj): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_PARAM") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_PARAM")
+	if !strings.Contains(err.Error(), "An input for a Param type was not valid to use. Input was 7.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Param type was not valid to use. Input was 7.")
 	}
 }
 
@@ -1626,8 +1626,8 @@ func TestObjParamRequiresConfigs(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(nil Configs): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "OBJ_PARAM") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "OBJ_PARAM")
+	if !strings.Contains(err.Error(), "Configs not set on ScriptState") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "Configs not set on ScriptState")
 	}
 }
 
@@ -1645,8 +1645,8 @@ func TestObjParamUnknownType(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(unknown objId): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "no ObjType with value") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "no ObjType with value")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
 	}
 }
 

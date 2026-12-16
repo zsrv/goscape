@@ -1,7 +1,7 @@
 package script
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/zsrv/goscape/pkg/objtype"
 )
@@ -25,7 +25,7 @@ func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error)
 	}
 	typ, ok := s.Configs.VarnType(id)
 	if !ok {
-		return typ, fmt.Errorf("%s: no VarNpcType with value (%d) found", op, id)
+		return typ, errConfigType("Varn", id)
 	}
 	return typ, nil
 }
@@ -36,7 +36,7 @@ func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, 
 	}
 	typ, protect, ok := s.Configs.VarpType(id)
 	if !ok {
-		return typ, false, fmt.Errorf("%s: no VarPlayerType with value (%d) found", op, id)
+		return typ, false, errConfigType("Varp", id)
 	}
 	return typ, protect, nil
 }
@@ -47,7 +47,7 @@ func (s *ScriptState) varsType(id int, op string) (objtype.ScriptVarType, error)
 	}
 	typ, ok := s.Configs.VarsType(id)
 	if !ok {
-		return typ, fmt.Errorf("%s: no VarSharedType with value (%d) found", op, id)
+		return typ, errConfigType("Vars", id)
 	}
 	return typ, nil
 }
@@ -62,6 +62,23 @@ func varSecondary(s *ScriptState) bool {
 	return (s.intOperand()>>16)&0x1 == 1
 }
 
+// errNoVarEntity is the throw of PUSH_VARP / POP_VARP / PUSH_VARN / POP_VARN
+// for an entity that is not bound (CoreOps.ts:29-31, 45-47, 65-67, 81-83
+// @e1dea19f): `No ${secondary ? 'secondary' : 'primary'} active_player.`
+// (or active_npc).
+func errNoVarEntity(secondary bool, entity string) error {
+	which := "primary"
+	class := ErrNoActivePlayer
+	if secondary {
+		which = "secondary"
+		class = ErrNoActivePlayer2
+	}
+	if entity == "npc" {
+		class = ErrNoActiveNpc
+	}
+	return refErr(class, "No "+which+" active_"+entity+".")
+}
+
 // handlePushVarp reads per-player variable `id` from the active player
 // (Self, or Self2 when the secondary bit is set) and pushes it. Dispatches on
 // Configs.VarpType(id): STRING calls PushString, else PushInt.
@@ -71,10 +88,7 @@ func handlePushVarp(s *ScriptState) error {
 		player = s.Self2
 	}
 	if player == nil {
-		if varSecondary(s) {
-			return fmt.Errorf("PUSH_VARP: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("PUSH_VARP: %w", ErrNoActivePlayer)
+		return errNoVarEntity(varSecondary(s), "player")
 	}
 	id := varOperandID(s)
 	typ, _, err := s.varpType(id, "PUSH_VARP")
@@ -108,10 +122,7 @@ func handlePopVarp(s *ScriptState) error {
 		protectFlag = PtrProtectedActivePlayer2
 	}
 	if player == nil {
-		if secondary {
-			return fmt.Errorf("POP_VARP: %w", ErrNoActivePlayer2)
-		}
-		return fmt.Errorf("POP_VARP: %w", ErrNoActivePlayer)
+		return errNoVarEntity(secondary, "player")
 	}
 	id := varOperandID(s)
 	typ, protect, err := s.varpType(id, "POP_VARP")
@@ -119,14 +130,14 @@ func handlePopVarp(s *ScriptState) error {
 		return err
 	}
 	if protect && s.Pointers&protectFlag == 0 {
-		err := fmt.Errorf("POP_VARP: %%%d requires protected access", id)
 		// TS CoreOps.ts:50-52: `%${varpType.debugname} requires protected access`
+		name := strconv.Itoa(id)
 		if named, ok := s.Configs.(interface{ VarpName(id int) (string, bool) }); ok {
-			if name, ok := named.VarpName(id); ok {
-				return &RefError{Err: err, Ref: "%" + name + " requires protected access"}
+			if n, ok := named.VarpName(id); ok {
+				name = printName(n)
 			}
 		}
-		return err
+		return refErr(ErrScriptNotProtected, "%"+name+" requires protected access")
 	}
 	if typ == objtype.ScriptVarTypeString {
 		player.SetVarpString(id, s.PopString())
@@ -153,7 +164,7 @@ func handlePopVarp(s *ScriptState) error {
 // vars config has aborts the script (it used to push 0).
 func handlePushVars(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("PUSH_VARS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	id := varOperandID(s)
 	typ, err := s.varsType(id, "PUSH_VARS")
@@ -175,7 +186,7 @@ func handlePushVars(s *ScriptState) error {
 // See handlePushVars for the pre-h-core-3 always-int divergence note.
 func handlePopVars(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("POP_VARS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	id := varOperandID(s)
 	typ, err := s.varsType(id, "POP_VARS")
@@ -199,7 +210,7 @@ func handlePushVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return fmt.Errorf("PUSH_VARN: %w", ErrNoActiveNpc)
+		return errNoVarEntity(varSecondary(s), "npc")
 	}
 	id := varOperandID(s)
 	typ, err := s.varnType(id, "PUSH_VARN")
@@ -223,7 +234,7 @@ func handlePopVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return fmt.Errorf("POP_VARN: %w", ErrNoActiveNpc)
+		return errNoVarEntity(varSecondary(s), "npc")
 	}
 	id := varOperandID(s)
 	typ, err := s.varnType(id, "POP_VARN")

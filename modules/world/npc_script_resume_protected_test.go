@@ -23,7 +23,7 @@ import (
 //
 // goscape resumed the state as the suspension left it, without protected
 // access, and the same pointer check aborted the script at the second
-// p_delay: "P_DELAY: script not protected".
+// p_delay: "p_delay Required pointer: ProtectedActivePlayer, current: ...".
 func TestNpcScriptSuspendedOnPlayerResumesWithProtectedAccess(t *testing.T) {
 	s := newTestServer(t)
 	s.worldVars = worldVarsView{s: s}

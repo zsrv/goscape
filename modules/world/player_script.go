@@ -223,7 +223,7 @@ func (p *Player) EnqueueScriptArgs(scriptID uint32, delay int, intArgs []int, st
 		// :175-177 (LONGQUEUE) — all four queue handlers throw
 		// `Unable to find queue script: ${scriptId}` when the
 		// scriptProvider lookup fails.
-		return fmt.Errorf("unable to find queue script: %d", scriptID)
+		return fmt.Errorf("Unable to find queue script: %d", int32(scriptID))
 	}
 	p.EnqueueScriptFile(sf, delay, intArgs, stringArgs, qtype)
 	return nil

@@ -34,7 +34,28 @@ const (
 // and `*_findnext` pushes 0. The check also sits BEFORE the distance / line of
 // sight / type filters, so in a later tick any valid entity left anywhere in
 // the scan trips it, whether or not it would have been returned.
+//
+// ErrOldIterator is the class; the error an iterator returns carries the
+// reference's message, which names the iterator (errOldIterator).
 var ErrOldIterator = errors.New("tried to use an old iterator. Create a new iterator instead.")
+
+// errOldIterator is the throw itself: `[${name}] tried to use an old
+// iterator. Create a new iterator instead.` The npc_find* iterators say
+// NpcIterator, loc_find* LocIterator, obj_find* ObjIterator, and both
+// huntall iterators — PlayerHuntAllCommandIterator and
+// NpcHuntAllCommandIterator — say HuntIterator (ScriptIterators.ts:209, 272,
+// 332, 343, 380, 402 @e1dea19f).
+func errOldIterator(name string) error {
+	return refErr(ErrOldIterator, "["+name+"] tried to use an old iterator. Create a new iterator instead.")
+}
+
+// oldIterator is this iterator's errOldIterator.
+func (it *NpcIterator) oldIterator() error {
+	if it.mode == NpcIteratorHuntAll {
+		return errOldIterator("HuntIterator")
+	}
+	return errOldIterator("NpcIterator")
+}
 
 // NpcIterator is the script-VM iterator state for the NPC_FIND iterator
 // family (NPC_FINDALL / NPC_FINDALLANY / NPC_FINDALLZONE / NPC_HUNTALL, and
@@ -308,7 +329,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, ErrOldIterator
+			return nil, false, it.oldIterator()
 		}
 		if it.passesFilter(npc) {
 			return npc, true, nil
@@ -341,7 +362,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 				continue
 			}
 			if it.Stale(now) {
-				return ErrOldIterator
+				return it.oldIterator()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
@@ -353,7 +374,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 		}
 		for _, npc := range it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8) {
 			if it.Stale(now) {
-				return ErrOldIterator
+				return it.oldIterator()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
