@@ -80,6 +80,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			mc.invs[id] = it
 		}
 		mc.invs[plainInv].Protect = false
+		mc.invs[protInv].Scope = objtype.InvTypeScopePerm
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
 		good := objtype.NewObjType(goodObj)
 		good.Stackable, good.DebugName = true, names["G"]
@@ -158,11 +159,17 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			t.Fatalf("vector %q outside a mode section", line)
 		}
 		s.Configs = newConfigs()
-		s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{
-			plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
-			protInv:   inventory.New(protInv, 14, inventory.StackNormal),
-			sharedInv: inventory.New(sharedInv, 40, inventory.StackNormal),
-		}}
+		self, _ := s.Self.(*mockPlayer)
+		self2, _ := s.Self2.(*mockPlayer)
+		shared := inventory.New(sharedInv, 40, inventory.StackNormal)
+		private := func() map[int]*inventory.Inventory {
+			return map[int]*inventory.Inventory{
+				plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
+				protInv:   inventory.New(protInv, 14, inventory.StackNormal),
+				sharedInv: shared,
+			}
+		}
+		s.Inv = &twoPlayerInvLookup{self: self, self2: self2, selfInvs: private(), self2Invs: private()}
 		w := newObjIterTestWorld(nil)
 		w.mapMembers = members
 		w.tick = 100
@@ -180,6 +187,14 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 				t.Fatalf("%q: OBJ_FINDALLZONE: %v", line, err)
 			}
 			w.tick = 101
+		case "badobj":
+			for _, id := range []int{plainInv, protInv} {
+				s.Inv.Get(s.Self, id).Set(0, &inventory.Item{Id: 99999, Count: 2})
+			}
+		case "badobj2":
+			s.Inv.Get(s.Self2, plainInv).Set(0, &inventory.Item{Id: 99999, Count: 2})
+		case "held":
+			s.Inv.Get(s.Self, plainInv).Add(goodObj, 3, inventory.AddOpts{Stackable: true})
 		}
 		if f[1] != "" {
 			for a := range strings.SplitSeq(f[1], ",") {
@@ -222,7 +237,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		}
 		ran++
 	}
-	if ran != 5*395+1 {
-		t.Errorf("replayed %d vectors, want %d", ran, 5*395+1)
+	if ran != 5*395+27 {
+		t.Errorf("replayed %d vectors, want %d", ran, 5*395+27)
 	}
 }

@@ -437,8 +437,8 @@ func invTotalParam(s *ScriptState, typeID, param int, stack bool) (int, error) {
 			continue
 		}
 		if pt == nil {
-			// TS: TypeError reading `paramType.id` (Player.ts:1685).
-			return 0, errConfigType("Param", param)
+			// Player.ts:1684 @e1dea19f
+			return 0, errTypeError("undefined is not an object (evaluating 'paramType.id')")
 		}
 		// ParamHelper.getIntParam (ParamHelper.ts:18-24): the obj's value when
 		// it is a number, else the param's default. Params hold the raw wire
@@ -496,8 +496,8 @@ func handleInvTotalCat(s *ScriptState) error {
 			continue
 		}
 		ot := s.Configs.ObjType(it.Id)
-		if ot == nil {
-			continue
+		if ot == nil { // Player.ts:1665 @e1dea19f, see errNoObjType
+			return errNoObjType("ObjType.get(obj.id).category")
 		}
 		if ot.Category == category {
 			total += it.Count
@@ -621,6 +621,16 @@ func performInvAdd(s *ScriptState, typeID, obj, count int) error {
 	}
 
 	return nil
+}
+
+// errNoObjType is the TypeError of an inv command that meets an obj the pack
+// has no config for: a save can be older than the pack, and neither server
+// checks the ids it loads. ObjType.get gives undefined for such an id
+// (ObjType.ts, `ObjType.configs[id]`), and the command dies where it first
+// reads a property of it; expr is that expression as the reference writes it.
+// RUN: the "badobj" rows of the obj / inv vectors.
+func errNoObjType(expr string) error {
+	return errTypeError("undefined is not an object (evaluating '" + expr + "')")
 }
 
 // lookupStackable returns whether objID is stackable (ObjType.stackable),
@@ -990,6 +1000,13 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 	}
 	id, cnt := it.Id, it.Count
 	fromInv.Delete(fromSlot)
+	// Inventory.add reads `type.stackable` unless the inv never stacks
+	// (Inventory.ts:159-161 @e1dea19f), and the overflow loop reads it again
+	// (InvOps.ts:340-341); see errNoObjType.
+	noType := s.Configs != nil && s.Configs.ObjType(id) == nil
+	if noType && toInv.StackType != inventory.StackNever {
+		return errNoObjType("type.stackable")
+	}
 	stackable := lookupStackable(s, id)
 	addTx := toInv.Add(id, cnt, inventory.AddOpts{
 		BeginSlot: -1,
@@ -999,6 +1016,9 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 	// whole slot is removed; whatever the destination can't hold drops to the
 	// floor (owned by the active player) instead of vanishing.
 	if overflow := cnt - addTx.Completed; overflow > 0 && s.World != nil {
+		if noType {
+			return errNoObjType("objType.stackable")
+		}
 		dropOverflowToFloor(s, id, overflow, stackable)
 	}
 	return nil
@@ -1185,11 +1205,19 @@ func handleInvDropSlot(s *ScriptState) error {
 	objID := it.Id
 	count := it.Count
 
-	// Validate obj config (mirrors TS ObjType.get after slot lookup).
-	if s.Configs.ObjType(objID) == nil {
-		return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
-	}
+	// `const objType = ObjType.get(obj.id)`: undefined for an id the pack
+	// does not have, which is looked into for the wealth event, or else only
+	// after the removal (InvOps.ts:229-245 @e1dea19f, see errNoObjType).
 	objType := s.Configs.ObjType(objID)
+	if objType == nil {
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errNoObjType("objType.debugname")
+		}
+		if inv.Remove(objID, count, inventory.RemoveOpts{BeginSlot: slot}).Completed == 0 {
+			return nil
+		}
+		return errNoObjType("objType.stackable")
+	}
 
 	// TS-faithful per InvOps.ts:231-238: emit addWealthEvent for SCOPE_PERM
 	// drop (ammo drops are temp — avoid spamming ranged combat).
@@ -1808,12 +1836,12 @@ func handleBothMoveInv(s *ScriptState) error {
 		objID := it.Id
 		count := it.Count
 
-		objType := s.Configs.ObjType(objID)
-		if objType == nil {
-			return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
-		}
-
 		fromInv.Delete(slot)
+
+		objType := s.Configs.ObjType(objID)
+		if objType == nil { // InvOps.ts:419-423 @e1dea19f, see errNoObjType
+			return errNoObjType("type.id")
+		}
 
 		stackable := lookupStackable(s, objID)
 		tx := toInv.Add(objID, count, inventory.AddOpts{
@@ -1897,8 +1925,8 @@ func handleBothMoveInv(s *ScriptState) error {
 					continue
 				}
 				toObjType := s.Configs.ObjType(it.Id)
-				if toObjType == nil {
-					continue
+				if toObjType == nil { // InvOps.ts:471-472 @e1dea19f
+					return errNoObjType("type.id")
 				}
 				if idx, ok := toLogIdx[it.Id]; ok {
 					toItems[idx].Count += it.Count
@@ -2228,8 +2256,14 @@ func handleBothDropSlot(s *ScriptState) error {
 
 	// Validate obj config.
 	objType := s.Configs.ObjType(objID)
-	if objType == nil {
-		return fmt.Errorf("invalid obj id at slot (id=%d)", objID)
+	if objType == nil { // InvOps.ts:701-717 @e1dea19f, see errNoObjType
+		if invType.Scope == objtype.InvTypeScopePerm {
+			return errNoObjType("objType.debugname")
+		}
+		if inv.Remove(objID, count, inventory.RemoveOpts{BeginSlot: slot}).Completed == 0 {
+			return nil
+		}
+		return errNoObjType("objType.tradeable")
 	}
 
 	// SCOPE_PERM → PVP WealthEvent on state.activePlayer, naming toPlayer
@@ -2370,14 +2404,14 @@ func handleInvDropAll(s *ScriptState) error {
 		count := it.Count
 
 		objType := s.Configs.ObjType(objID)
-		cost := 0
-		debugName := ""
-		tradeable := false
-		if objType != nil {
-			cost = objType.Cost
-			debugName = objType.DebugName
-			tradeable = objType.Tradeable
+		if objType == nil { // InvOps.ts:751-769 @e1dea19f, see errNoObjType
+			if invType.Scope == objtype.InvTypeScopePerm {
+				return errNoObjType("objType.debugname")
+			}
+			inv.Delete(slot)
+			return errNoObjType("objType.tradeable")
 		}
+		cost := objType.Cost
 
 		// Accumulate wealth log for SCOPE_PERM (death-drop scenario).
 		if invType.Scope == objtype.InvTypeScopePerm {
@@ -2387,7 +2421,7 @@ func handleInvDropAll(s *ScriptState) error {
 			if e := wealthLog[objID]; e != nil {
 				e.count += count
 			} else {
-				wealthLog[objID] = &wealthEntry{id: objID, name: debugName, count: count, cost: cost}
+				wealthLog[objID] = &wealthEntry{id: objID, name: objType.DebugName, count: count, cost: cost}
 				wealthOrder = append(wealthOrder, objID)
 			}
 			totalValue += count * cost
@@ -2399,7 +2433,7 @@ func handleInvDropAll(s *ScriptState) error {
 		// goes to PublicReceiver (-1, Obj.NO_RECEIVER). Mirrors TS
 		// InvOps.ts:768-773 @e1dea19f.
 		receiver := -1
-		if !tradeable {
+		if !objType.Tradeable {
 			receiver = s.activePlayer().Hash64()
 		}
 		s.World.AddObj(level, x, z, objID, count, duration, receiver, s.activePlayer().AccountID())

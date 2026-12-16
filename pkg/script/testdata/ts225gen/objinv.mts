@@ -32,7 +32,8 @@ function checkFixtures() {
         if (!ok) throw new Error('objinv fixture: ' + what);
     };
     need(!InvType.get(P).protect && InvType.get(P).scope !== InvType.SCOPE_SHARED, 'inv P is protected or shared');
-    need(InvType.get(R).protect && InvType.get(R).scope !== InvType.SCOPE_SHARED, 'inv R is not a protected private inv');
+    need(InvType.get(R).protect && InvType.get(R).scope === InvType.SCOPE_PERM, 'inv R is not a protected permanent inv');
+    need(InvType.get(P).scope === InvType.SCOPE_TEMP, 'inv P is not a temporary inv');
     need(InvType.get(S).protect && InvType.get(S).scope === InvType.SCOPE_SHARED, 'inv S is not a protected shared inv');
     need(ObjType.get(G).stackable && ObjType.get(G).dummyitem === 0 && !ObjType.get(G).members, 'obj G');
     need(ObjType.get(D).dummyitem !== 0, 'obj D is no dummyitem');
@@ -98,6 +99,9 @@ function run(mode: Mode, members: boolean, line: string): string {
     }
     const zone = World.gameMap.getZone(FIX.x, FIX.z, FIX.level);
     World.currentTick = 100;
+    if (bound === 'held') state._activePlayer.invAdd(P, G, 3);
+    if (bound === 'badobj') for (const inv of [P, R]) state._activePlayer.getInventory(inv).set(0, { id: 99999, count: 2 });
+    if (bound === 'badobj2') state._activePlayer2.getInventory(P).set(0, { id: 99999, count: 2 });
     if (bound === 'stale') {
         // an obj lies in the zone, OBJ_FINDALLZONE has run on it, and a tick has passed
         zone.addStaticObj(new Obj(FIX.level, FIX.x, FIX.z, EntityLifeCycle.RESPAWN, G, 3));
@@ -145,7 +149,7 @@ export function objInvOps(dir: string) {
     let count = 0;
     for (const mode of ['none', 'player', 'protected', 'both', 'pair'] as Mode[]) {
         out.push('# mode ' + mode);
-        for (const c of mode === 'none' ? [...CASES, ...STALE] : CASES) {
+        for (const c of mode === 'none' ? [...CASES, ...STALE] : mode === 'player' ? [...CASES, ...HELD] : mode === 'both' ? [...CASES, ...BADOBJ] : CASES) {
             out.push(run(mode, true, c));
             count++;
         }
@@ -171,7 +175,9 @@ const HEADER = `# What the obj / inv command handlers of Engine-TS e1dea19f do w
 #   COMMAND|arguments in popInts order|bound|outcome|thrown message|thrown at
 #
 # bound: obj — an active_obj is bound; stale — an obj lies in the zone,
-# OBJ_FINDALLZONE ran on it in the tick before; - neither.
+# OBJ_FINDALLZONE ran on it in the tick before; held — the player's inv P
+# holds 3 of G; badobj — slot 0 of the player's invs P and R holds 2 of
+# obj 99999, which no config has; badobj2 — slot 0 of the second player's P; - none of these.
 #
 # The sections differ in what is bound to the state:
 #   mode none       no player, no protected access
@@ -213,6 +219,13 @@ const HEADER = `# What the obj / inv command handlers of Engine-TS e1dea19f do w
 
 // the obj iterator of an earlier tick (ScriptIterators.ts:399-405)
 const STALE = ['OBJ_FINDNEXT||stale'];
+
+// with an obj in the inventory: only then is the param looked at (Player.ts:1677-1684)
+const HELD = ['INV_TOTALPARAM|P,X|held', 'INV_TOTALPARAM|P,N|held', 'INV_TOTALPARAM|P,A|held', 'INV_TOTALPARAM_STACK|P,X|held', 'INV_TOTALPARAM_STACK|P,A|held'];
+
+// with an obj the pack does not have in slot 0 — a save older than the pack: ObjType.get
+// gives undefined for it
+const BADOBJ = ['INV_DROPSLOT|P,C,0,100|badobj', 'INV_DROPALL|P,C,100|badobj', 'INV_GETOBJ|P,0|badobj', 'INV_GETNUM|P,0|badobj', 'INV_MOVEFROMSLOT|P,S,0|badobj', 'INV_MOVETOSLOT|P,S,0,0|badobj', 'INV_DELSLOT|P,0|badobj', 'INV_CLEAR|P|badobj', 'INV_TOTALCAT|P,0|badobj', 'INV_TOTALPARAM|P,A|badobj', 'INV_TOTALPARAM|P,X|badobj', 'BOTH_MOVEINV|P,S|badobj', 'BOTH_DROPSLOT|P,C,0,100|badobj', 'INV_CHANGESLOT|P,G,G,1|badobj', 'INV_FREESPACE|P|badobj', 'INV_DROPSLOT|R,C,0,100|badobj', 'INV_DROPALL|R,C,100|badobj', 'INV_MOVEFROMSLOT|R,P,0|badobj', 'BOTH_MOVEINV|R,S|badobj', 'BOTH_DROPSLOT|R,C,0,100|badobj', 'BOTH_MOVEINV|P,S|badobj2'];
 
 const MEMBERS_FALSE = ['OBJ_ADD|C,M,1,100|-', 'OBJ_ADDALL|C,M,1,100|-'];
 

@@ -50,15 +50,15 @@ func TestInvTotalParam_TSVectors(t *testing.T) {
 		{"empty", 50, 99, abort, abort, "invTotalParam: Invalid inventory type: 50"},
 
 		{"swords5", testInvMain, 1, 25, 25, ""},
-		{"swords5", testInvMain, 2, abort, abort, "An input for a Param type was not valid to use. Input was 2."},
-		{"swords5", testInvMain, -1, abort, abort, "An input for a Param type was not valid to use. Input was -1."},
-		{"swords5", testInvMain, 99, abort, abort, "An input for a Param type was not valid to use. Input was 99."},
+		{"swords5", testInvMain, 2, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"swords5", testInvMain, -1, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"swords5", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
 
 		{"coins10", testInvMain, 1, 5, 50, ""},
-		{"coins10", testInvMain, 99, abort, abort, "An input for a Param type was not valid to use. Input was 99."},
+		{"coins10", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
 
 		{"mixed", testInvMain, 1, 10, 55, ""}, // obj 7 has no params[1] → defaultInt 0
-		{"mixed", testInvMain, 2, abort, abort, "An input for a Param type was not valid to use. Input was 2."},
+		{"mixed", testInvMain, 2, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
 
 		{"badObjOnly", testInvMain, 1, 0, 0, ""},
 		{"badObjOnly", testInvMain, 2, 0, 0, ""}, // every item skipped before paramType is read
@@ -66,7 +66,7 @@ func TestInvTotalParam_TSVectors(t *testing.T) {
 		{"badObjOnly", testInvMain, 99, 0, 0, ""},
 
 		{"badObjThenGood", testInvMain, 1, 5, 10, ""},
-		{"badObjThenGood", testInvMain, 99, abort, abort, "An input for a Param type was not valid to use. Input was 99."},
+		{"badObjThenGood", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
 
 		// 2 × (2^31-1)² + 3 × (2^31-1) passes 2^53: the JS sum loses its low
 		// bits before toInt32. Exact integer arithmetic would give 2147483647.

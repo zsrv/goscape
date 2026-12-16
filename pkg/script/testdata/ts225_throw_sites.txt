@@ -142,6 +142,17 @@ throw	ServerOps.ts:196	10	throw new Error(`attempted to use invalid npc uid: ${n
 engine	DbOps.ts:109	4	
 engine	DbOps.ts:149	2	
 engine	DbTableIndex.ts:84	20	
+engine	InvOps.ts:234	1	
+engine	InvOps.ts:245	1	
+engine	InvOps.ts:423	2	
+engine	InvOps.ts:472	1	
+engine	InvOps.ts:705	1	
+engine	InvOps.ts:717	1	
+engine	InvOps.ts:760	1	
+engine	InvOps.ts:769	1	
+engine	Inventory.ts:161	2	
+engine	Player.ts:1665	1	
+engine	Player.ts:1684	3	
 engine	StringOps.ts:101	13	
 engine	StringOps.ts:111	6	
 engine	StringOps.ts:121	8	

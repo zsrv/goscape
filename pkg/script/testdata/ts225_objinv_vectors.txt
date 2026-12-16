@@ -6,7 +6,9 @@
 #   COMMAND|arguments in popInts order|bound|outcome|thrown message|thrown at
 #
 # bound: obj — an active_obj is bound; stale — an obj lies in the zone,
-# OBJ_FINDALLZONE ran on it in the tick before; - neither.
+# OBJ_FINDALLZONE ran on it in the tick before; held — the player's inv P
+# holds 3 of G; badobj — slot 0 of the player's invs P and R holds 2 of
+# obj 99999, which no config has; badobj2 — slot 0 of the second player's P; - none of these.
 #
 # The sections differ in what is bound to the state:
 #   mode none       no player, no protected access
@@ -844,6 +846,11 @@ OBJ_FINDALLZONE|N|-|bad:coord|An input for a Coord was out of range. Range shoul
 OBJ_FINDALLZONE|N|obj|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.|ScriptValidators.ts:98
 OBJ_FINDNEXT||-|ok||
 OBJ_FINDNEXT||obj|ok||
+INV_TOTALPARAM|P,X|held|typeerror|undefined is not an object (evaluating 'paramType.id')|Player.ts:1684
+INV_TOTALPARAM|P,N|held|typeerror|undefined is not an object (evaluating 'paramType.id')|Player.ts:1684
+INV_TOTALPARAM|P,A|held|ok||
+INV_TOTALPARAM_STACK|P,X|held|typeerror|undefined is not an object (evaluating 'paramType.id')|Player.ts:1684
+INV_TOTALPARAM_STACK|P,A|held|ok||
 # world members false
 OBJ_ADD|C,M,1,100|-|ok||
 OBJ_ADDALL|C,M,1,100|-|ok||
@@ -1638,6 +1645,27 @@ OBJ_FINDALLZONE|N|-|bad:coord|An input for a Coord was out of range. Range shoul
 OBJ_FINDALLZONE|N|obj|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.|ScriptValidators.ts:98
 OBJ_FINDNEXT||-|ok||
 OBJ_FINDNEXT||obj|ok||
+INV_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.stackable')|InvOps.ts:245
+INV_DROPALL|P,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|InvOps.ts:769
+INV_GETOBJ|P,0|badobj|ok||
+INV_GETNUM|P,0|badobj|ok||
+INV_MOVEFROMSLOT|P,S,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|Inventory.ts:161
+INV_MOVETOSLOT|P,S,0,0|badobj|ok||
+INV_DELSLOT|P,0|badobj|ok||
+INV_CLEAR|P|badobj|ok||
+INV_TOTALCAT|P,0|badobj|typeerror|undefined is not an object (evaluating 'ObjType.get(obj.id).category')|Player.ts:1665
+INV_TOTALPARAM|P,A|badobj|ok||
+INV_TOTALPARAM|P,X|badobj|ok||
+BOTH_MOVEINV|P,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|InvOps.ts:423
+BOTH_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|InvOps.ts:717
+INV_CHANGESLOT|P,G,G,1|badobj|ok||
+INV_FREESPACE|P|badobj|ok||
+INV_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|InvOps.ts:234
+INV_DROPALL|R,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|InvOps.ts:760
+INV_MOVEFROMSLOT|R,P,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|Inventory.ts:161
+BOTH_MOVEINV|R,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|InvOps.ts:423
+BOTH_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|InvOps.ts:705
+BOTH_MOVEINV|P,S|badobj2|typeerror|undefined is not an object (evaluating 'type.id')|InvOps.ts:472
 # world members false
 OBJ_ADD|C,M,1,100|-|ok||
 OBJ_ADDALL|C,M,1,100|-|ok||
