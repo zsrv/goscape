@@ -1,6 +1,14 @@
 0=npc_action_delay
 1=npc_attacking_uid
 2=npc_aggressive_player
+3=npc_lastcombat
+6=npc_poison
+7=npc_trawler_flood_status
+8=npc_trawler_fish_caught
 9=npc_int
+10=npc_int2
 11=npc_macro_event_target
+12=npc_combat_xp_multiplier
+13=quest_chompybird_baiter
+14=rantz_attacking_chompy
 15=npc_start_coord
