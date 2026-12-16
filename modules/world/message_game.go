@@ -11,9 +11,23 @@ import (
 // build if either side drifts.
 var _ script.ActivePlayer = (*Player)(nil)
 
-// MessageGame writes a MESSAGE_GAME packet (opcode 4) with a NUL-terminated
+// messageGameMax is the longest text a MESSAGE_GAME can carry: its length is
+// one byte, and the string's terminator takes one of the 255.
+const messageGameMax = 254
+
+// MessageGame writes a MESSAGE_GAME packet (opcode 4) with a newline-terminated
 // JagString payload. Used by the MES script opcode.
+//
+// DEVIATION MSG-D1 (deliberate, the client's packet stream): a text of more
+// than 254 characters is cut to 254. Engine-TS writes the length modulo 256
+// (Packet.psize1 is a setUint8, Packet.ts:352-354 @e1dea19f) and then the
+// whole text, so the client reads the rest of the text as packets and its
+// stream is lost. wrappedMessageGame does not prevent it: FontType.split
+// breaks at spaces only, and a word wider than the chat box goes out whole.
 func (p *Player) MessageGame(msg string) {
+	if len(msg) > messageGameMax {
+		msg = msg[:messageGameMax]
+	}
 	buf := packet.NewPacket(nil)
 	buf.PJStrLF(msg)
 	p.writeOut(gameserver.OpMessageGame, buf.Bytes())
