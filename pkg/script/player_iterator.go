@@ -141,7 +141,7 @@ func (it *PlayerIterator) Next(now int) (ActivePlayer, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, ErrOldIterator
+			return nil, false, errOldIterator("HuntIterator") // PlayerHuntAllCommandIterator, ScriptIterators.ts:209 @1d25566c
 		}
 		if it.passesFilter(p) {
 			return p, true, nil

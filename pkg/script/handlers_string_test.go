@@ -33,21 +33,21 @@ func TestCheckMesanimType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{mesanims: map[int]*objtype.MesanimType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no MesanimType with value (100) found",
+			wantSubst: "An input for a Mesanim type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{mesanims: map[int]*objtype.MesanimType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no MesanimType with value (-1) found",
+			wantSubst: "An input for a Mesanim type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no MesanimType with value (0) found",
+			wantSubst: "An input for a Mesanim type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -92,21 +92,21 @@ func TestCheckFontType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{fonts: map[int]*fonttype.FontType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no FontType with value (100) found",
+			wantSubst: "An input for a Font type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{fonts: map[int]*fonttype.FontType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no FontType with value (-1) found",
+			wantSubst: "An input for a Font type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no FontType with value (0) found",
+			wantSubst: "An input for a Font type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -740,7 +740,7 @@ func TestSplitGetAnim_UnknownMesanimAborts(t *testing.T) {
 	cfg.mesanimsByName = map[string]int{"ghost": 42}
 	// mesanims map is empty → MesanimType(42) returns nil.
 	err := runSplitThenErr(t, cfg, "<p,ghost>hello", splitTestFontID, OpSplitGetAnim, []int{0})
-	if err == nil || !strings.Contains(err.Error(), "no MesanimType") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Mesanim type was not valid to use.") {
 		t.Errorf("SPLIT_GETANIM with an unknown mesanim: got %v, want a MesanimType validation error", err)
 	}
 }
@@ -839,7 +839,7 @@ func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
 func TestSplitInitInvalidFontAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	err := runSplitThenErr(t, cfg, "a|b", 999, OpReturn, nil)
-	if err == nil || !strings.Contains(err.Error(), "no FontType") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Font type was not valid to use.") {
 		t.Fatalf("SPLIT_INIT with font 999: got %v, want a FontType validation error", err)
 	}
 }

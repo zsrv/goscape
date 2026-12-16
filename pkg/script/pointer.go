@@ -60,7 +60,7 @@ const (
 	// goes on with protected commands ([ai_timer,nora_t_hagg]: "Stop!
 	// Thief!", p_delay(1), the curse, p_delay(3), p_teleport) — and goscape,
 	// testing the bit, aborted each of them at the first protected command
-	// after the suspension ("P_DELAY: script not protected"); Engine-TS runs
+	// after the suspension ("p_delay script not protected"); Engine-TS runs
 	// them (RUN: tools/serverdiff scenario `witch`). The guard bit is a
 	// superset of the compiler's p_active_player, so no accepted script is
 	// refused; TestPointerFlow_ReferenceContent walks every script of the

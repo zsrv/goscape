@@ -1,8 +1,6 @@
 package world
 
 import (
-	"fmt"
-
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -19,7 +17,7 @@ func (p *Player) SetTimer(scriptID uint32, interval int, intArgs []int, stringAr
 		// Engine-dispatch tolerance — no provider configured, no script to validate.
 		// Mirrors EnqueueScriptArgs guard at player_script.go:103-105.
 	} else if p.client.server.scriptProvider.GetByID(scriptID) == nil {
-		return fmt.Errorf("unable to find timer script: %d", scriptID)
+		return script.NoScriptError("timer", scriptID)
 	}
 	if p.timers == nil {
 		p.timers = make(map[uint32]*playerTimer)

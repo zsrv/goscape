@@ -1,7 +1,6 @@
 package script
 
 import (
-	"fmt"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"strconv"
 	"strings"
@@ -10,7 +9,7 @@ import (
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).
 func checkMesanimType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.MesanimType(id) == nil {
-		return fmt.Errorf("%s: no MesanimType with value (%d) found", op, id)
+		return errConfigInput("Mesanim", id)
 	}
 	return nil
 }
@@ -18,7 +17,7 @@ func checkMesanimType(s *ScriptState, id int, op string) error {
 // checkFontType mirrors TS FontTypeValid (ScriptValidators.ts:131).
 func checkFontType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.FontType(id) == nil {
-		return fmt.Errorf("%s: no FontType with value (%d) found", op, id)
+		return errConfigInput("Font", id)
 	}
 	return nil
 }
@@ -300,12 +299,15 @@ func handleSplitInit(s *ScriptState) error {
 }
 
 // splitPage returns splitPages[page], or the error that stands for the
-// TypeError TS dies of when it reads a property of `state.splitPages[page]`
+// TypeError TS dies of when it reads property prop of `state.splitPages[page]`
 // and there is no such page (a negative index is as absent as one past the
-// end). ScriptRunner.execute catches it and aborts the script.
-func splitPage(s *ScriptState, page int, op string) ([]string, error) {
+// end). ScriptRunner.execute catches it and aborts the script; the message
+// is the JavaScript engine's and names the property the handler read:
+// `.length` in SPLIT_LINECOUNT and SPLIT_GETANIM, `[line]` in SPLIT_GET
+// (StringOps.ts:101, :111, :121 @1d25566c).
+func splitPage(s *ScriptState, page int, prop string) ([]string, error) {
 	if page < 0 || page >= len(s.SplitPages) {
-		return nil, fmt.Errorf("%s: no split page %d (of %d): %w", op, page, len(s.SplitPages), ErrReferenceTypeError)
+		return nil, errUndefinedRead(prop)
 	}
 	return s.SplitPages[page], nil
 }
@@ -322,7 +324,7 @@ func splitPage(s *ScriptState, page int, op string) ([]string, error) {
 func handleSplitGet(s *ScriptState) error {
 	line := s.PopInt()
 	page := s.PopInt()
-	pg, err := splitPage(s, page, "SPLIT_GET")
+	pg, err := splitPage(s, page, strconv.Itoa(line))
 	if err != nil {
 		return err
 	}
@@ -358,7 +360,7 @@ func handleSplitGetAnim(s *ScriptState) error {
 		return err
 	}
 	typ := s.Configs.MesanimType(int(s.SplitMesanim))
-	pg, err := splitPage(s, page, "SPLIT_GETANIM")
+	pg, err := splitPage(s, page, "length")
 	if err != nil {
 		return err
 	}
@@ -376,7 +378,7 @@ func handleSplitGetAnim(s *ScriptState) error {
 // throws (see splitPage); goscape used to push 0.
 func handleSplitLineCount(s *ScriptState) error {
 	page := s.PopInt()
-	pg, err := splitPage(s, page, "SPLIT_LINECOUNT")
+	pg, err := splitPage(s, page, "length")
 	if err != nil {
 		return err
 	}

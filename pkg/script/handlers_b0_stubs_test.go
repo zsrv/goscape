@@ -17,9 +17,9 @@ func TestNAI162B0StubsReturnUnimplemented(t *testing.T) {
 		op   Opcode
 		want string
 	}{
-		{"LC_OP", OpLcOp, "LC_OP: unimplemented"},
-		{"OC_IOP", OpOcIop, "OC_IOP: unimplemented"},
-		{"OC_OP", OpOcOp, "OC_OP: unimplemented"},
+		{"LC_OP", OpLcOp, "unimplemented"},
+		{"OC_IOP", OpOcIop, "unimplemented"},
+		{"OC_OP", OpOcOp, "unimplemented"},
 		// 2e3bcf43 (254 pin-advance): the 244-era IF_MULTIZONE /
 		// IF_OPENMAINOVERLAY / PLAYER_FINDALLZONE / PLAYER_FINDNEXT /
 		// LAST_COORD stub rows left with their deleted ops.

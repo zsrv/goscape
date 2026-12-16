@@ -1,7 +1,5 @@
 package script
 
-import "errors"
-
 // The three array opcodes are not implemented by the reference at this pin
 // (CoreOps.ts:263-273 @1d25566c):
 //
@@ -12,7 +10,7 @@ import "errors"
 // A script that declares an array aborts on its first array instruction,
 // with nothing popped. goscape used to run them (five int arrays per script,
 // out-of-range reads answering 0), which no revision of the engine does.
-var errUnimplemented = errors.New("unimplemented")
+var errUnimplemented error = &RefError{Text: "unimplemented", Class: ErrUnimplemented}
 
 func handleDefineArray(*ScriptState) error  { return errUnimplemented }
 func handlePushArrayInt(*ScriptState) error { return errUnimplemented }

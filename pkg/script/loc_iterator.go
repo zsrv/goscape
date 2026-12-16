@@ -77,7 +77,7 @@ func (it *LocIterator) Next(now int) (ActiveLoc, bool, error) {
 	}
 	if it.Stale(now) {
 		it.Close()
-		return nil, false, ErrOldIterator
+		return nil, false, errOldIterator("LocIterator")
 	}
 	return loc, true, nil
 }

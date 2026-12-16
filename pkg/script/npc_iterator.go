@@ -34,7 +34,20 @@ const (
 // and `*_findnext` pushes 0. The check also sits BEFORE the distance / line of
 // sight / type filters, so in a later tick any valid entity left anywhere in
 // the scan trips it, whether or not it would have been returned.
-var ErrOldIterator = errors.New("tried to use an old iterator. Create a new iterator instead.")
+//
+// ErrOldIterator is the class; the error itself carries the reference's
+// message, which names the iterator's class (errOldIterator).
+var ErrOldIterator = errors.New("old iterator")
+
+// errOld is this iterator's throw: NpcHuntAllCommandIterator says
+// "[HuntIterator]" (ScriptIterators.ts:272 @1d25566c), NpcIterator
+// "[NpcIterator]" (:332, :343).
+func (it *NpcIterator) errOld() error {
+	if it.mode == NpcIteratorHuntAll {
+		return errOldIterator("HuntIterator")
+	}
+	return errOldIterator("NpcIterator")
+}
 
 // NpcIterator is the script-VM iterator state for the NPC_FIND iterator
 // family (NPC_FINDALL / NPC_FINDALLANY / NPC_FINDALLZONE / NPC_HUNTALL, and
@@ -308,7 +321,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, ErrOldIterator
+			return nil, false, it.errOld()
 		}
 		if it.passesFilter(npc) {
 			return npc, true, nil
@@ -341,7 +354,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 				continue
 			}
 			if it.Stale(now) {
-				return ErrOldIterator
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
@@ -353,7 +366,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 		}
 		for _, npc := range it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8) {
 			if it.Stale(now) {
-				return ErrOldIterator
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil

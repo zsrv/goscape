@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,11 +19,12 @@ var objInvVectors string
 
 // TestObjInvHandlers_ReferenceVectors replays, against every obj and inv
 // command handler, the calls recorded in testdata/ts274_objinv_vectors.txt:
-// the real TS handlers RUN at the pin over a matrix of inputs, with no player,
-// with a player, with protected access, and with both players (the file's
-// header explains the notation).
+// the real TS handlers RUN at the pin (testdata/ts274gen/objinv.mts) over a
+// matrix of inputs, with no player, with a player, with protected access, and
+// with both players, both / only one of them protected (the file's header
+// explains the notation).
 //
-// What it pins is ORDER — which of a handler's pops, validators, early
+// What it pins is ORDER and WORDS — the message of every throw, and which of a handler's pops, validators, early
 // returns, protected-access test and player read comes first. At the 274 pin
 // a handler is no longer wrapped in checkedHandler(ActivePlayer, ...):
 // nothing looks at the player until the handler evaluates
@@ -72,6 +74,25 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		return mc
 	}
 
+	// classify names what a call did the way the generator does (objinv.mts
+	// classOf), from the same message; the message itself is compared too.
+	classes := []struct {
+		re    *regexp.Regexp
+		class string
+	}{
+		{regexp.MustCompile(`null active_player|player is null`), "player"},
+		{regexp.MustCompile(`null active_obj`), "activeobj"},
+		{regexp.MustCompile(`requires protected access`), "protect"},
+		{regexp.MustCompile(`dummyitem in non-dummyinv|attempted to add dummy item`), "dummy"},
+		{regexp.MustCompile(`An input for an? (\w+) type was not valid`), "bad:"},
+		{regexp.MustCompile(`An input for an? (\w+) was out of range`), "bad:"},
+		{regexp.MustCompile(`input number was null`), "null"},
+		{regexp.MustCompile(`[$]count is out of range`), "size"},
+		{regexp.MustCompile(`Invalid (from |to )?slot`), "slot"},
+		{regexp.MustCompile(`[$]slot is empty|Invalid from obj was null`), "empty"},
+		{regexp.MustCompile(`Invalid inventory type`), "noinv"},
+		{regexp.MustCompile(`inv is null`), "invnull"},
+	}
 	classify := func(err error, s *ScriptState) string {
 		if err == nil {
 			var out []string
@@ -88,45 +109,21 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			return "ok[" + strings.Join(out, " ") + "]"
 		}
 		msg := err.Error()
-		switch {
-		case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), strings.Contains(msg, "no active player"), strings.Contains(msg, "player is null"):
-			return "player"
-		case strings.Contains(msg, "no active obj"):
-			return "activeobj"
-		case strings.Contains(msg, "requires protected access"):
-			return "protect"
-		case strings.Contains(msg, "dummy"):
-			return "dummy"
-		case strings.Contains(msg, "no InvType"):
-			return "bad:inv"
-		case strings.Contains(msg, "no ObjType"):
-			return "bad:obj"
-		case strings.Contains(msg, "invalid count"):
-			return "bad:objstack"
-		case strings.Contains(msg, "coord out of range"):
-			return "bad:coord"
-		case strings.Contains(msg, "duration out of range"):
-			return "bad:duration"
-		case strings.Contains(msg, "no CategoryType"):
-			return "bad:cat"
-		case strings.Contains(msg, "no ParamType"):
-			return "bad:param"
-		case strings.Contains(msg, "null(-1)"):
-			return "null"
-		case strings.Contains(msg, "out of range for inv"):
-			return "size"
-		case strings.Contains(msg, "Invalid slot"), strings.Contains(msg, "Invalid from slot"), strings.Contains(msg, "Invalid to slot"):
-			return "slot"
-		case strings.Contains(msg, "is empty"), strings.Contains(msg, "Invalid from obj was null"):
-			return "empty"
-		case strings.Contains(msg, "Invalid inventory type"):
-			return "noinv"
-		case strings.Contains(msg, "inv is null"):
-			return "invnull"
+		if errors.Is(err, ErrReferenceTypeError) {
+			return "typeerror"
 		}
-		return "other:" + msg
+		for _, c := range classes {
+			if m := c.re.FindStringSubmatch(msg); m != nil {
+				if c.class == "bad:" {
+					return c.class + strings.ToLower(m[1])
+				}
+				return c.class
+			}
+		}
+		return "other"
 	}
 
+	names := map[string]string{} // token -> the reference's debugname, which the messages print
 	members := 1
 	mode := ""
 	ran := 0
@@ -139,11 +136,21 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			members = 0
 			continue
 		}
+		if t3, ok := strings.CutPrefix(line, "#tok "); ok {
+			// "#tok P 0 trawler_rewardinv": the reference's id and debugname
+			tf := strings.Fields(t3)
+			id, err := strconv.Atoi(tf[1])
+			if err != nil || len(tf) != 3 || tok[tf[0]] != id {
+				t.Fatalf("header %q does not match the fixtures", line)
+			}
+			names[tf[0]] = tf[2]
+			continue
+		}
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) != 4 {
+		if len(f) != 5 {
 			t.Fatalf("bad vector %q", line)
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
@@ -159,20 +166,30 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		s.Pointers = 0
 		switch mode {
 		case "none":
-		case "player", "protected", "both":
+		case "player", "protected", "both", "both-primary", "both-secondary":
 			s.Self = &mockPlayer{uidValue: 1, hash64Value: 1}
 			s.Pointers |= PtrActivePlayer
-			if mode != "player" {
+			if mode == "protected" || mode == "both" || mode == "both-primary" {
 				s.Pointers |= PtrProtectedActivePlayer
 			}
-			if mode == "both" {
+			if strings.HasPrefix(mode, "both") {
 				s.Self2 = &mockPlayer{uidValue: 2, hash64Value: 2}
-				s.Pointers |= PtrActivePlayer2 | PtrProtectedActivePlayer2
+				s.Pointers |= PtrActivePlayer2
+				if mode != "both-primary" {
+					s.Pointers |= PtrProtectedActivePlayer2
+				}
 			}
 		default:
 			t.Fatalf("vector %q outside a mode section", line)
 		}
-		s.Configs = newConfigs()
+		mc := newConfigs()
+		for _, tk := range []string{"P", "R", "S"} {
+			mc.invs[tok[tk]].DebugName = names[tk]
+		}
+		for _, tk := range []string{"G", "D", "M"} {
+			mc.objs[tok[tk]].DebugName = names[tk]
+		}
+		s.Configs = mc
 		s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{
 			plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
 			protInv:   inventory.New(protInv, 14, inventory.StackNormal),
@@ -200,24 +217,29 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		}
 		// The handler's own pops have happened by the time it returns; an
 		// ok[] outcome lists what is left.
-		var got string
+		var got, gotMsg string
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
 					got = fmt.Sprintf("PANIC %v", r)
 				}
 			}()
-			got = classify(handler(s), s)
+			err := handler(s)
+			got = classify(err, s)
+			if err != nil {
+				gotMsg = err.Error()
+			}
 		}()
 		if mode != "none" && strings.HasPrefix(got, "ok[") {
 			got = "ok" // what is pushed depends on what the inventories hold
 		}
-		if got != f[3] {
-			t.Errorf("mode %s: %s(%s) %s: got %s, want %s", mode, f[0], f[1], f[2], got, f[3])
+		// the class, and the thrown message word for word
+		if got != f[3] || gotMsg != f[4] {
+			t.Errorf("mode %s: %s(%s) %s: got %s %q, want %s %q", mode, f[0], f[1], f[2], got, gotMsg, f[3], f[4])
 		}
 		ran++
 	}
-	if ran != 4*395 {
-		t.Errorf("replayed %d vectors, want %d", ran, 4*395)
+	if ran != 6*401 {
+		t.Errorf("replayed %d vectors, want %d", ran, 6*401)
 	}
 }

@@ -1,7 +1,5 @@
 package script
 
-import "fmt"
-
 // handleProjAnimMap (PROJANIM_MAP, opcode 1018) queues a tile→tile
 // projectile event broadcast to all players in the source zone.
 // Mirrors TS Engine-TS/src/engine/script/handlers/ServerOps.ts:202-210.
@@ -66,7 +64,7 @@ func handleProjAnimNpc(s *ScriptState) error {
 	slot := npcUid & 0xffff
 	npc := s.World.LookupNpcBySlot(slot)
 	if npc == nil {
-		return fmt.Errorf("PROJANIM_NPC: invalid npc uid: %d", npcUid)
+		return throwf("attempted to use invalid npc uid: %d", npcUid)
 	}
 
 	// 254: raw heights, no *4 (TS ServerOps.ts @43e02957).
@@ -101,7 +99,7 @@ func handleProjAnimPl(s *ScriptState) error {
 
 	pl := s.World.LookupPlayerByUID(uid)
 	if pl == nil {
-		return fmt.Errorf("PROJANIM_PL: invalid player uid: %d", uid)
+		return throwf("attempted to use invalid player uid: %d", uid)
 	}
 
 	// 254: raw heights, no *4 (TS ServerOps.ts @43e02957).

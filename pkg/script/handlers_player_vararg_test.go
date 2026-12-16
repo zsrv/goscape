@@ -48,7 +48,7 @@ func TestStrongQueueVarArg_RoundTrip(t *testing.T) {
 func TestStrongQueueVarArg_ScriptMissing(t *testing.T) {
 	sf := newSingleOp("strong_vararg_missing", OpStrongQueueVarArg)
 	mp := &mockPlayer{
-		enqueueScriptArgsReturnErr: fmt.Errorf("unable to find queue script: 77"),
+		enqueueScriptArgsReturnErr: fmt.Errorf("Unable to find queue script: 77"),
 	}
 	state := Init(sf, mp, false, nil, nil)
 	state.PushInt(77)
@@ -59,7 +59,7 @@ func TestStrongQueueVarArg_ScriptMissing(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: expected error, got nil")
 	}
-	want := "unable to find queue script: 77"
+	want := "Unable to find queue script: 77"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -126,7 +126,7 @@ func TestWeakQueueVarArg_RoundTrip(t *testing.T) {
 func TestWeakQueueVarArg_ScriptMissing(t *testing.T) {
 	sf := newSingleOp("weak_vararg_missing", OpWeakQueueVarArg)
 	mp := &mockPlayer{
-		enqueueScriptArgsReturnErr: fmt.Errorf("unable to find queue script: 77"),
+		enqueueScriptArgsReturnErr: fmt.Errorf("Unable to find queue script: 77"),
 	}
 	state := Init(sf, mp, false, nil, nil)
 	state.PushInt(77)
@@ -134,8 +134,8 @@ func TestWeakQueueVarArg_ScriptMissing(t *testing.T) {
 	state.PushString("")
 
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "unable to find queue script") {
-		t.Errorf("error: got %v, want contains 'unable to find queue script'", err)
+	if err == nil || !strings.Contains(err.Error(), "Unable to find queue script") {
+		t.Errorf("error: got %v, want contains 'Unable to find queue script'", err)
 	}
 }
 
@@ -189,7 +189,7 @@ func TestQueueVarArg_RoundTrip(t *testing.T) {
 func TestQueueVarArg_ScriptMissing(t *testing.T) {
 	sf := newSingleOp("queue_vararg_missing", OpQueueVarArg)
 	mp := &mockPlayer{
-		enqueueScriptArgsReturnErr: fmt.Errorf("unable to find queue script: 77"),
+		enqueueScriptArgsReturnErr: fmt.Errorf("Unable to find queue script: 77"),
 	}
 	state := Init(sf, mp, false, nil, nil)
 	state.PushInt(77)
@@ -197,8 +197,8 @@ func TestQueueVarArg_ScriptMissing(t *testing.T) {
 	state.PushString("")
 
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "unable to find queue script") {
-		t.Errorf("error: got %v, want contains 'unable to find queue script'", err)
+	if err == nil || !strings.Contains(err.Error(), "Unable to find queue script") {
+		t.Errorf("error: got %v, want contains 'Unable to find queue script'", err)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestLongQueueVarArg_LogoutActionPrepended(t *testing.T) {
 func TestLongQueueVarArg_ScriptMissing(t *testing.T) {
 	sf := newSingleOp("long_vararg_missing", OpLongQueueVarArg)
 	mp := &mockPlayer{
-		enqueueScriptArgsReturnErr: fmt.Errorf("unable to find queue script: 77"),
+		enqueueScriptArgsReturnErr: fmt.Errorf("Unable to find queue script: 77"),
 	}
 	state := Init(sf, mp, false, nil, nil)
 	state.PushInt(77)
@@ -300,8 +300,8 @@ func TestLongQueueVarArg_ScriptMissing(t *testing.T) {
 	state.PushString("")
 
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "unable to find queue script") {
-		t.Errorf("error: got %v, want contains 'unable to find queue script'", err)
+	if err == nil || !strings.Contains(err.Error(), "Unable to find queue script") {
+		t.Errorf("error: got %v, want contains 'Unable to find queue script'", err)
 	}
 }
 

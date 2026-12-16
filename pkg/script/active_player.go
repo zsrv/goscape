@@ -1,7 +1,5 @@
 package script
 
-import "fmt"
-
 // Operand-aware active-player resolution.
 //
 // In RuneScript a player command may be written bare (`mes`, `uid`) or with a
@@ -69,11 +67,14 @@ func (s *ScriptState) activePlayer2() ActivePlayer {
 // pin-advance for HINT_PL (its only production caller, mirroring the
 // restored TS activePlayer2 getter).
 func requireActivePlayer2(s *ScriptState, op string) error {
-	if s.Pointers&PtrActivePlayer2 == 0 || s.Self2 == nil {
-		if s.Self2 != nil {
-			guardRefusals.Add(1)
-		}
-		return fmt.Errorf("%s: %w", op, ErrNoActivePlayer2)
+	if s.Self2 == nil {
+		return errNullActivePlayer(ErrNoActivePlayer2)
+	}
+	if s.Pointers&PtrActivePlayer2 == 0 {
+		// bound, but the pointer bit is not set: goscape's guard only
+		// (DEVIATION SYNC289-D5), in its own words
+		guardRefusals.Add(1)
+		return ErrNoActivePlayer2
 	}
 	return nil
 }

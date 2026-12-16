@@ -2,8 +2,8 @@ package script
 
 import (
 	"errors"
-	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -594,6 +594,15 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			}
 			return handleNpcFindNext
 		},
+		"NPC_FINDNEXT after NPC_HUNTALL": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
+			w := newLiveNpcWorld()
+			w.add("a")
+			s.npcIterator = NewHuntAllNpcIterator(w, nil, nil, tick, 0, liveX, liveZ, 5, objtype.HuntVisOff)
+			if exhausted {
+				drainAll(func() bool { _, ok, _ := s.npcIterator.Next(tick); return ok })
+			}
+			return handleNpcFindNext
+		},
 		"HUNTNEXT": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
 			w := newLivePlayerWorld()
 			w.add("a")
@@ -640,7 +649,14 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			if !errors.Is(err, ErrOldIterator) {
 				t.Fatalf("iterator with an element left in a later tick: got %v, want ErrOldIterator", err)
 			}
-			if want := fmt.Sprintf("%s: tried to use an old iterator. Create a new iterator instead.", name); err.Error() != want {
+			// the message names the reference's iterator class, not the
+			// command (ScriptIterators.ts @1d25566c)
+			// (ScriptIterators.ts @1d25566c), as RUN: testdata/ts274_misc_errors.txt
+			command, made, _ := strings.Cut(name, " after ")
+			if made == "" {
+				made = map[string]string{"NPC_FINDNEXT": "NPC_FINDALLZONE", "HUNTNEXT": "HUNTALL", "LOC_FINDNEXT": "LOC_FINDALLZONE", "OBJ_FINDNEXT": "OBJ_FINDALLZONE"}[name]
+			}
+			if want := miscErrorMessage(t, command, made); err.Error() != want {
 				t.Errorf("error text: got %q, want %q", err.Error(), want)
 			}
 		})

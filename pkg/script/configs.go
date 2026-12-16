@@ -53,6 +53,12 @@ type Configs interface {
 	// VarSharedValid, `input >= 0 && input < count`) before it uses the type.
 	VarpType(id int) (typ objtype.ScriptVarType, protect bool, ok bool)
 
+	// VarpName returns the debugname of player-var id ("" when there is no
+	// such var): POP_VARP names the var it may not write,
+	// `%${varpType.debugname} requires protected access` (CoreOps.ts:51
+	// @1d25566c).
+	VarpName(id int) string
+
 	// VarBitType returns the varbit config for id, or nil when out of
 	// range or the registry is empty (pre-254 cache without varbit.dat).
 	// Unlike VarpType's degraded (type, protect) tuple, the full config

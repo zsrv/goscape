@@ -1,8 +1,6 @@
 package script
 
-import (
-	"fmt"
-)
+import ()
 
 // enqueueTimer is the shared body for SETTIMER / SOFTTIMER.
 //
@@ -60,10 +58,10 @@ func handleClearSoftTimer(s *ScriptState) error {
 func handleGetTimer(s *ScriptState) error {
 	scriptID := uint32(s.PopInt())
 	if s.Provider == nil {
-		return fmt.Errorf("GETTIMER: Provider not set on ScriptState")
+		return ErrNoProvider
 	}
 	if s.Provider.GetByID(scriptID) == nil {
-		return fmt.Errorf("GETTIMER: unable to find timer script: %d", scriptID)
+		return NoScriptError("timer", uint32(scriptID))
 	}
 	if err := requireActivePlayer(s, "GETTIMER"); err != nil {
 		return err
