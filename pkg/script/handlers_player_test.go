@@ -1114,15 +1114,10 @@ func TestStatRandomThreshold_MatchFloorSemantics(t *testing.T) {
 	}
 }
 
-// TestStatRandom_AcceptsOOBStatID_NoAbort pins h-player-4 (gate): the
-// handler does NOT abort the script for an out-of-range stat id. TS
-// PlayerOps.ts:578-586 indexes `player.stats[id]` directly; an OOB index
-// in JS returns undefined → NaN propagates through the formula →
-// value=NaN → `value > chance` is false → pushes 0. goscape's pre-fix
-// `checkStatID` raised "STAT_RANDOM: stat id out of range" instead;
-// here we lean on (*Player).Stat returning 0 for OOB ids so the formula
-// evaluates safely, the handler returns nil, and the pushed value
-// remains within the 0/1 contract.
+// TestStatRandom_AcceptsOOBStatID_NoAbort: an id that is no stat neither
+// aborts the script nor can succeed (PlayerOps.ts:572-580@9aadcec4): its level is
+// undefined, the threshold NaN, and `NaN > chance` false. With a level of 0
+// these arguments would push 1 every time.
 func TestStatRandom_AcceptsOOBStatID_NoAbort(t *testing.T) {
 	for _, badID := range []int32{-1, int32(NumStats)} {
 		t.Run("id="+itoa(int(badID)), func(t *testing.T) {
@@ -1132,19 +1127,19 @@ func TestStatRandom_AcceptsOOBStatID_NoAbort(t *testing.T) {
 					OpPushConstantInt, OpPushConstantInt, OpPushConstantInt,
 					OpStatRandom, OpReturn,
 				},
-				IntOperands:      []int32{badID, 10, 200, 0, 0},
+				IntOperands:      []int32{badID, 13000, 13000, 0, 0},
 				StringOperands:   []string{"", "", "", "", ""},
 				InstructionCount: 5,
 			}
 			state := Init(sf, &mockPlayer{}, false, nil, nil)
 			if err := Execute(state); err != nil {
-				t.Fatalf("Execute: err=%v want nil — TS PlayerOps.ts:578-586 has no checkStatID gate (h-player-4)", err)
+				t.Fatalf("Execute: err=%v want nil — the id is not validated", err)
 			}
 			if state.Execution != Finished {
-				t.Errorf("Execution=%v want Finished — STAT_RANDOM must not abort on OOB id (h-player-4)", state.Execution)
+				t.Errorf("Execution=%v want Finished — STAT_RANDOM must not abort on OOB id", state.Execution)
 			}
-			if got := state.PopInt(); got != 0 && got != 1 {
-				t.Errorf("STAT_RANDOM OOB push: got %d want 0 or 1", got)
+			if got := state.PopInt(); got != 0 {
+				t.Errorf("STAT_RANDOM OOB push: got %d want 0", got)
 			}
 		})
 	}
