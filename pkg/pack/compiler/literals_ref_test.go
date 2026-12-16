@@ -55,6 +55,8 @@ import (
 //	        token mutation, reference content, mutated content, character
 //	        mutation) on which goscape once differed from the reference
 //
+//	r-sctype-  script types and scripts with other parameters and returns
+//	r-dotcmd-  dot forms of commands, declared in engine.rs2 and not
 //	x<seed>-  sources of its macro batches: one in forty of x2
 //
 // The r-md- and x<seed>- sources have macro files beside them (a `+++ <path>`
@@ -76,7 +78,7 @@ import (
 const literalsFixture = "testdata/literals254"
 
 // literalsCount is the number of vectors in the fixture.
-const literalsCount = 9712
+const literalsCount = 9953
 
 // literalsOnly names the environment variable that restricts both tests to
 // the vectors whose label matches a regular expression, for looking at one.
