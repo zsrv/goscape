@@ -101,6 +101,14 @@ function run(mode: Mode, members: boolean, line: string): string {
     World.currentTick = 100;
     if (bound === 'held') state._activePlayer.invAdd(P, G, 3);
     if (bound === 'badobj') for (const inv of [P, R]) state._activePlayer.getInventory(inv).set(0, { id: 99999, count: 2 });
+    if (bound === 'badmid') {
+        for (const inv of [P, R]) {
+            const c = state._activePlayer.getInventory(inv);
+            c.set(0, { id: G, count: 5 });
+            c.set(1, { id: 99999, count: 2 });
+            c.set(2, { id: D, count: 1 });
+        }
+    }
     if (bound === 'badobj2') state._activePlayer2.getInventory(P).set(0, { id: 99999, count: 2 });
     if (bound === 'stale') {
         // an obj lies in the zone, OBJ_FINDALLZONE has run on it, and a tick has passed
@@ -131,6 +139,12 @@ function run(mode: Mode, members: boolean, line: string): string {
     }
     if (bound === 'stale') W.gameMap.zonemap.zones.clear();
     const out = [op, args, bound, outcome, message, at];
+    if (bound.startsWith('bad')) {
+        // what the inventories hold afterwards
+        const holds = (c: any) => (c ? c.items.flatMap((o: any, slot: number) => (o ? [`${slot}=${o.id}*${o.count}`] : [])).join(' ') : '');
+        const [one, two] = [state._activePlayer.invs, state._activePlayer2.invs];
+        out.push([one.get(P), one.get(R), two.get(P), World.getInventory(S)].map(holds).join(';'));
+    }
     for (const x of out) if (x.includes('|') || x.includes('\n')) throw new Error('separator in field: ' + x);
     return out.join('|');
 }
@@ -177,7 +191,11 @@ const HEADER = `# What the obj / inv command handlers of Engine-TS e1dea19f do w
 # bound: obj — an active_obj is bound; stale — an obj lies in the zone,
 # OBJ_FINDALLZONE ran on it in the tick before; held — the player's inv P
 # holds 3 of G; badobj — slot 0 of the player's invs P and R holds 2 of
-# obj 99999, which no config has; badobj2 — slot 0 of the second player's P; - none of these.
+# obj 99999, which no config has; badobj2 — slot 0 of the second player's P;
+# badmid — the player's P and R hold 5 of G, 2 of obj 99999, 1 of D in slots 0
+# to 2; - none of these. These three kinds of row have one field more: what
+# the inventories hold after the call, "slot=obj*count ..." of the player's
+# P;R;the second player's P;S.
 #
 # The sections differ in what is bound to the state:
 #   mode none       no player, no protected access
@@ -225,7 +243,7 @@ const HELD = ['INV_TOTALPARAM|P,X|held', 'INV_TOTALPARAM|P,N|held', 'INV_TOTALPA
 
 // with an obj the pack does not have in slot 0 — a save older than the pack: ObjType.get
 // gives undefined for it
-const BADOBJ = ['INV_DROPSLOT|P,C,0,100|badobj', 'INV_DROPALL|P,C,100|badobj', 'INV_GETOBJ|P,0|badobj', 'INV_GETNUM|P,0|badobj', 'INV_MOVEFROMSLOT|P,S,0|badobj', 'INV_MOVETOSLOT|P,S,0,0|badobj', 'INV_DELSLOT|P,0|badobj', 'INV_CLEAR|P|badobj', 'INV_TOTALCAT|P,0|badobj', 'INV_TOTALPARAM|P,A|badobj', 'INV_TOTALPARAM|P,X|badobj', 'BOTH_MOVEINV|P,S|badobj', 'BOTH_DROPSLOT|P,C,0,100|badobj', 'INV_CHANGESLOT|P,G,G,1|badobj', 'INV_FREESPACE|P|badobj', 'INV_DROPSLOT|R,C,0,100|badobj', 'INV_DROPALL|R,C,100|badobj', 'INV_MOVEFROMSLOT|R,P,0|badobj', 'BOTH_MOVEINV|R,S|badobj', 'BOTH_DROPSLOT|R,C,0,100|badobj', 'BOTH_MOVEINV|P,S|badobj2'];
+const BADOBJ = ['INV_DROPSLOT|P,C,0,100|badobj', 'INV_DROPALL|P,C,100|badobj', 'INV_GETOBJ|P,0|badobj', 'INV_GETNUM|P,0|badobj', 'INV_MOVEFROMSLOT|P,S,0|badobj', 'INV_MOVETOSLOT|P,S,0,0|badobj', 'INV_DELSLOT|P,0|badobj', 'INV_CLEAR|P|badobj', 'INV_TOTALCAT|P,0|badobj', 'INV_TOTALPARAM|P,A|badobj', 'INV_TOTALPARAM|P,X|badobj', 'BOTH_MOVEINV|P,S|badobj', 'BOTH_DROPSLOT|P,C,0,100|badobj', 'INV_CHANGESLOT|P,G,G,1|badobj', 'INV_FREESPACE|P|badobj', 'INV_DROPSLOT|R,C,0,100|badobj', 'INV_DROPALL|R,C,100|badobj', 'INV_MOVEFROMSLOT|R,P,0|badobj', 'BOTH_MOVEINV|R,S|badobj', 'BOTH_DROPSLOT|R,C,0,100|badobj', 'BOTH_MOVEINV|P,S|badobj2', 'INV_DROPSLOT|P,C,1,100|badmid', 'INV_DROPALL|P,C,100|badmid', 'INV_DROPALL|R,C,100|badmid', 'INV_MOVEFROMSLOT|P,R,1|badmid', 'BOTH_MOVEINV|P,P|badmid', 'BOTH_MOVEINV|R,P|badmid', 'BOTH_DROPSLOT|P,C,1,100|badmid'];
 
 const MEMBERS_FALSE = ['OBJ_ADD|C,M,1,100|-', 'OBJ_ADDALL|C,M,1,100|-'];
 

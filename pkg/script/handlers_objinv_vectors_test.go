@@ -3,6 +3,8 @@ package script
 import (
 	_ "embed"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,6 +48,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 	const (
 		plainInv, protInv, sharedInv = 0, 94, 1
 		goodObj, dummyObj, memObj    = 114, 79, 3
+		badObj                       = 99999 // no config has it
 		intParam                     = 1
 	)
 	coord := coordgrid.PackCoord(0, 3200, 3200)
@@ -110,6 +113,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		return "ok[" + strings.Join(out, " ") + "]"
 	}
 
+	saveLoss := map[string]int{}
 	members := 1
 	mode := ""
 	ran := 0
@@ -126,7 +130,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) != 6 {
+		if len(f) != 6 && !(len(f) == 7 && strings.HasPrefix(f[2], "bad")) {
 			t.Fatalf("bad vector %q", line)
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
@@ -189,10 +193,17 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			w.tick = 101
 		case "badobj":
 			for _, id := range []int{plainInv, protInv} {
-				s.Inv.Get(s.Self, id).Set(0, &inventory.Item{Id: 99999, Count: 2})
+				s.Inv.Get(s.Self, id).Set(0, &inventory.Item{Id: badObj, Count: 2})
 			}
 		case "badobj2":
-			s.Inv.Get(s.Self2, plainInv).Set(0, &inventory.Item{Id: 99999, Count: 2})
+			s.Inv.Get(s.Self2, plainInv).Set(0, &inventory.Item{Id: badObj, Count: 2})
+		case "badmid":
+			for _, id := range []int{plainInv, protInv} {
+				inv := s.Inv.Get(s.Self, id)
+				inv.Set(0, &inventory.Item{Id: goodObj, Count: 5})
+				inv.Set(1, &inventory.Item{Id: badObj, Count: 2})
+				inv.Set(2, &inventory.Item{Id: dummyObj, Count: 1})
+			}
 		case "held":
 			s.Inv.Get(s.Self, plainInv).Add(goodObj, 3, inventory.AddOpts{Stackable: true})
 		}
@@ -235,9 +246,133 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		if got != want {
 			t.Errorf("mode %s: %s(%s) %s: got %s, want %s (%s, thrown at %s)", mode, f[0], f[1], f[2], got, want, f[3], f[5])
 		}
+		if len(f) == 7 {
+			hold := holdings(s.Inv.Get(s.Self, plainInv), s.Inv.Get(s.Self, protInv), s.Inv.Get(s.Self2, plainInv), shared)
+			switch {
+			case hold == f[6]:
+			case f[3] == "typeerror" && withoutObj(hold, badObj) == withoutObj(f[6], badObj) &&
+				strings.Count(hold, "=99999*2") == strings.Count(f[6], "=99999*2")+1:
+				saveLoss[f[0]]++
+			default:
+				t.Errorf("mode %s: %s(%s) %s: the inventories hold %q, want %q", mode, f[0], f[1], f[2], hold, f[6])
+			}
+		}
 		ran++
 	}
-	if ran != 5*395+27 {
-		t.Errorf("replayed %d vectors, want %d", ran, 5*395+27)
+	// DEVIATION (save loss), see errNoObjType: the reference has taken the obj
+	// out of its slot before the script dies, goscape leaves it there. These
+	// are the rows where the inventories differ, and they differ by that obj.
+	if want := map[string]int{"INV_DROPSLOT": 2, "BOTH_DROPSLOT": 2, "INV_DROPALL": 2, "BOTH_MOVEINV": 4, "INV_MOVEFROMSLOT": 3}; !maps.Equal(saveLoss, want) {
+		t.Errorf("rows that differ by the kept obj: %v, want %v", saveLoss, want)
+	}
+	if ran != 5*395+34 {
+		t.Errorf("replayed %d vectors, want %d", ran, 5*395+34)
+	}
+}
+
+// holdings renders what inventories hold the way the vectors' last field
+// does: "slot=obj*count ..." each, ";" between them.
+func holdings(invs ...*inventory.Inventory) string {
+	out := make([]string, len(invs))
+	for i, inv := range invs {
+		var slots []string
+		for slot, it := range inv.Items {
+			if it != nil {
+				slots = append(slots, fmt.Sprintf("%d=%d*%d", slot, it.Id, it.Count))
+			}
+		}
+		out[i] = strings.Join(slots, " ")
+	}
+	return strings.Join(out, ";")
+}
+
+// withoutObj is a holdings string without the slots that hold obj.
+func withoutObj(holdings string, obj int) string {
+	invs := strings.Split(holdings, ";")
+	for i, inv := range invs {
+		invs[i] = strings.Join(slices.DeleteFunc(strings.Fields(inv), func(slot string) bool {
+			return strings.Contains(slot, "="+strconv.Itoa(obj)+"*")
+		}), " ")
+	}
+	return strings.Join(invs, ";")
+}
+
+// TestInvCommands_ObjWithoutConfigIsKept pins DEVIATION (save loss) end to
+// end: an obj the content no longer has, in the middle of an inventory,
+// stops the command with the reference's error and is still in its slot —
+// once — while the objs in front of it are where the command put them and
+// the ones behind it have not moved. What goscape adds to the world is
+// counted too: nothing is both kept and dropped.
+func TestInvCommands_ObjWithoutConfigIsKept(t *testing.T) {
+	const temp, perm, coord = 1, 2, 3200<<14 | 3200
+	const good, gone, last = 114, 99999, 115
+	for _, tc := range []struct {
+		op      Opcode
+		args    []int
+		inv     int
+		err     string
+		from    string // the player's inventory afterwards
+		to      string // the other inventory
+		dropped []int
+	}{
+		{OpInvDropSlot, []int{temp, coord, 1, 100}, temp, "objType.stackable", "0=114*5 1=99999*2 2=115*1", "", nil},
+		{OpInvDropSlot, []int{perm, coord, 1, 100}, perm, "objType.debugname", "0=114*5 1=99999*2 2=115*1", "", nil},
+		{OpBothDropSlot, []int{temp, coord, 1, 100}, temp, "objType.tradeable", "0=114*5 1=99999*2 2=115*1", "", nil},
+		{OpBothDropSlot, []int{perm, coord, 1, 100}, perm, "objType.debugname", "0=114*5 1=99999*2 2=115*1", "", nil},
+		{OpInvDropAll, []int{temp, coord, 100}, temp, "objType.tradeable", "1=99999*2 2=115*1", "", []int{good}},
+		{OpInvDropAll, []int{perm, coord, 100}, perm, "objType.debugname", "1=99999*2 2=115*1", "", []int{good}},
+		{OpInvMoveFromSlot, []int{temp, perm, 1}, temp, "type.stackable", "0=114*5 1=99999*2 2=115*1", "", nil},
+		{OpBothMoveInv, []int{temp, temp}, temp, "type.id", "1=99999*2 2=115*1", "0=114*5", nil},
+		{OpBothMoveInv, []int{perm, temp}, perm, "type.id", "1=99999*2 2=115*1", "0=114*5", nil},
+	} {
+		t.Run(fmt.Sprintf("%s(%v)", tc.op, tc.args), func(t *testing.T) {
+			mc := &mockConfigs{objs: map[int]*objtype.ObjType{}, invs: map[int]*objtype.InvType{}}
+			for id, stackable := range map[int]bool{good: true, last: false} {
+				ot := objtype.NewObjType(id)
+				ot.Stackable, ot.Tradeable = stackable, true
+				mc.objs[id] = ot
+			}
+			mc.invs[temp], mc.invs[perm] = objtype.NewInvType(temp), objtype.NewInvType(perm)
+			mc.invs[temp].Scope, mc.invs[perm].Scope = objtype.InvTypeScopeTemp, objtype.InvTypeScopePerm
+
+			self, self2 := &mockPlayer{uidValue: 1, hash64Value: 1}, &mockPlayer{uidValue: 2, hash64Value: 2}
+			invs := func() map[int]*inventory.Inventory {
+				return map[int]*inventory.Inventory{temp: inventory.New(temp, 28, inventory.StackNormal), perm: inventory.New(perm, 28, inventory.StackNormal)}
+			}
+			lookup := &twoPlayerInvLookup{self: self, self2: self2, selfInvs: invs(), self2Invs: invs()}
+			from := lookup.selfInvs[tc.inv]
+			from.Set(0, &inventory.Item{Id: good, Count: 5})
+			from.Set(1, &inventory.Item{Id: gone, Count: 2})
+			from.Set(2, &inventory.Item{Id: last, Count: 1})
+			to := lookup.self2Invs[temp]
+			if tc.op == OpInvMoveFromSlot {
+				to = lookup.selfInvs[perm]
+			}
+
+			world := &fakeWorldAddObj{mockWorld: newMockWorld()}
+			s := newTestState(minimalScript(tc.op))
+			s.Configs, s.Inv, s.World, s.Self, s.Self2 = mc, lookup, world, self, self2
+			s.Pointers = PtrActivePlayer | PtrActivePlayer2 | PtrProtectedActivePlayer | PtrProtectedActivePlayer2
+			for _, v := range tc.args {
+				s.PushInt(v)
+			}
+			err := handlers[tc.op](s)
+			if want := "undefined is not an object (evaluating '" + tc.err + "')"; err == nil || err.Error() != want {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+			if got := holdings(from); got != tc.from {
+				t.Errorf("the inventory holds %q, want %q", got, tc.from)
+			}
+			if got := holdings(to); got != tc.to {
+				t.Errorf("the other inventory holds %q, want %q", got, tc.to)
+			}
+			var dropped []int
+			for _, c := range world.addedCalls {
+				dropped = append(dropped, c.typeID)
+			}
+			if !slices.Equal(dropped, tc.dropped) {
+				t.Errorf("dropped %v, want %v", dropped, tc.dropped)
+			}
+		})
 	}
 }

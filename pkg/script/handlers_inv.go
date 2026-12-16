@@ -629,6 +629,12 @@ func performInvAdd(s *ScriptState, typeID, obj, count int) error {
 // (ObjType.ts, `ObjType.configs[id]`), and the command dies where it first
 // reads a property of it; expr is that expression as the reference writes it.
 // RUN: the "badobj" rows of the obj / inv vectors.
+//
+// DEVIATION (save loss): in INV_DROPSLOT, BOTH_DROPSLOT and INV_DROPALL of an
+// inv that is not SCOPE_PERM, and in BOTH_MOVEINV and INV_MOVEFROMSLOT of any,
+// TS has taken the obj out of its slot by the time it dies, and it is gone
+// from the save. Here the script dies with the same message and the obj stays
+// in its slot; what the command did with the slots before it stands, as in TS.
 func errNoObjType(expr string) error {
 	return errTypeError("undefined is not an object (evaluating '" + expr + "')")
 }
@@ -999,14 +1005,14 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 		return fmt.Errorf("invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
 	}
 	id, cnt := it.Id, it.Count
-	fromInv.Delete(fromSlot)
-	// Inventory.add reads `type.stackable` unless the inv never stacks
-	// (Inventory.ts:159-161 @e1dea19f), and the overflow loop reads it again
-	// (InvOps.ts:340-341); see errNoObjType.
-	noType := s.Configs != nil && s.Configs.ObjType(id) == nil
-	if noType && toInv.StackType != inventory.StackNever {
+	if s.Configs != nil && s.Configs.ObjType(id) == nil {
+		// An obj the content no longer has: TS dies adding it to the other
+		// inventory (Inventory.ts:161 @e1dea19f). DEVIATION (save loss): it has
+		// deleted the obj from its slot by then (Player.ts:1651); here it
+		// stays. See errNoObjType.
 		return errNoObjType("type.stackable")
 	}
+	fromInv.Delete(fromSlot)
 	stackable := lookupStackable(s, id)
 	addTx := toInv.Add(id, cnt, inventory.AddOpts{
 		BeginSlot: -1,
@@ -1016,9 +1022,6 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 	// whole slot is removed; whatever the destination can't hold drops to the
 	// floor (owned by the active player) instead of vanishing.
 	if overflow := cnt - addTx.Completed; overflow > 0 && s.World != nil {
-		if noType {
-			return errNoObjType("objType.stackable")
-		}
 		dropOverflowToFloor(s, id, overflow, stackable)
 	}
 	return nil
@@ -1205,16 +1208,15 @@ func handleInvDropSlot(s *ScriptState) error {
 	objID := it.Id
 	count := it.Count
 
-	// `const objType = ObjType.get(obj.id)`: undefined for an id the pack
-	// does not have, which is looked into for the wealth event, or else only
-	// after the removal (InvOps.ts:229-245 @e1dea19f, see errNoObjType).
+	// An obj the content no longer has (an old save's): ObjType.get answers
+	// undefined and TS dies reading its debugname — or, in an inv that is not
+	// SCOPE_PERM, its stackable (InvOps.ts:234, 245 @e1dea19f). DEVIATION
+	// (save loss): by then TS has taken the second kind out of the slot; here
+	// it stays. See errNoObjType.
 	objType := s.Configs.ObjType(objID)
 	if objType == nil {
 		if invType.Scope == objtype.InvTypeScopePerm {
 			return errNoObjType("objType.debugname")
-		}
-		if inv.Remove(objID, count, inventory.RemoveOpts{BeginSlot: slot}).Completed == 0 {
-			return nil
 		}
 		return errNoObjType("objType.stackable")
 	}
@@ -1836,12 +1838,15 @@ func handleBothMoveInv(s *ScriptState) error {
 		objID := it.Id
 		count := it.Count
 
-		fromInv.Delete(slot)
-
 		objType := s.Configs.ObjType(objID)
-		if objType == nil { // InvOps.ts:419-423 @e1dea19f, see errNoObjType
+		if objType == nil {
+			// An obj the content no longer has. DEVIATION (save loss): TS has
+			// deleted it from its slot by now (InvOps.ts:419-423 @e1dea19f);
+			// here it stays. See errNoObjType.
 			return errNoObjType("type.id")
 		}
+
+		fromInv.Delete(slot)
 
 		stackable := lookupStackable(s, objID)
 		tx := toInv.Add(objID, count, inventory.AddOpts{
@@ -1925,7 +1930,7 @@ func handleBothMoveInv(s *ScriptState) error {
 					continue
 				}
 				toObjType := s.Configs.ObjType(it.Id)
-				if toObjType == nil { // InvOps.ts:471-472 @e1dea19f
+				if toObjType == nil { // InvOps.ts:471-472 @e1dea19f: a read, nothing is taken
 					return errNoObjType("type.id")
 				}
 				if idx, ok := toLogIdx[it.Id]; ok {
@@ -2256,12 +2261,11 @@ func handleBothDropSlot(s *ScriptState) error {
 
 	// Validate obj config.
 	objType := s.Configs.ObjType(objID)
-	if objType == nil { // InvOps.ts:701-717 @e1dea19f, see errNoObjType
+	if objType == nil {
+		// An obj the content no longer has (InvOps.ts:705, 717 @e1dea19f).
+		// DEVIATION (save loss): see handleInvDropSlot.
 		if invType.Scope == objtype.InvTypeScopePerm {
 			return errNoObjType("objType.debugname")
-		}
-		if inv.Remove(objID, count, inventory.RemoveOpts{BeginSlot: slot}).Completed == 0 {
-			return nil
 		}
 		return errNoObjType("objType.tradeable")
 	}
@@ -2404,11 +2408,15 @@ func handleInvDropAll(s *ScriptState) error {
 		count := it.Count
 
 		objType := s.Configs.ObjType(objID)
-		if objType == nil { // InvOps.ts:751-769 @e1dea19f, see errNoObjType
+		if objType == nil {
+			// An obj the content no longer has: the script dies here, with
+			// what came before it already dropped (InvOps.ts:751-769
+			// @e1dea19f). What TS reads first depends on the inv's scope.
+			// DEVIATION (save loss): an obj that is not in a SCOPE_PERM inv has
+			// left its slot by then in TS; here it stays. See errNoObjType.
 			if invType.Scope == objtype.InvTypeScopePerm {
 				return errNoObjType("objType.debugname")
 			}
-			inv.Delete(slot)
 			return errNoObjType("objType.tradeable")
 		}
 		cost := objType.Cost
