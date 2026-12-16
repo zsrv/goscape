@@ -579,9 +579,6 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	// the 244/245.2 enums; restored as LIVE handlers at 254 — see the
 	// S5b VAR-ops block above.)
 	// LC_OP (4104), OC_IOP (4205), OC_OP (4208): TS-unimplemented per NAI-162.
-	OpLcOp:  handleLcOp,  // opcode 4104
-	OpOcIop: handleOcIop, // opcode 4205
-	OpOcOp:  handleOcOp,  // opcode 4208
 	// NAI-162 B1: trivial-handler sweep #4.
 	OpLastLoginInfo:      handleLastLoginInfo,      // opcode 2057 (244)
 	OpInvTotalParamStack: handleInvTotalParamStack, // opcode 4331 (244)

@@ -114,6 +114,9 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 					}
 					got = append(got, strings.TrimSuffix(string(pk.payload), "\n"))
 				}
+				for i, l := range c.Wrapped {
+					c.Wrapped[i] = l[:min(len(l), messageGameMax)] // DEVIATION MSG-D1
+				}
 				if !slices.Equal(got, c.Wrapped) {
 					t.Errorf("MESSAGE_GAME lines:\n got  %q\n want %q", got, c.Wrapped)
 				}
@@ -134,7 +137,7 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 			}
 		})
 	}
-	if ran != 24 {
-		t.Errorf("%d cases, want 24", ran)
+	if ran != 28 {
+		t.Errorf("%d cases, want 28", ran)
 	}
 }

@@ -63,6 +63,21 @@ OBJ_FINDNEXT - -@
 // ran again with Environment.NODE_MEMBERS = false
 const FREE_WORLD = ['OBJ_ADD C,M,1,100', 'OBJ_ADDALL C,M,1,100'];
 
+// With an obj in the inventory — only then does INV_TOTALPARAM look at its
+// param; run with active_player bound.
+const HELD = ['INV_TOTALPARAM P,X', 'INV_TOTALPARAM P,N', 'INV_TOTALPARAM P,A', 'INV_TOTALPARAM_STACK P,X', 'INV_TOTALPARAM_STACK P,A'];
+
+// With an obj the pack does not have in slot 0: a save can be older than the
+// pack, the server does not check the ids it loads, and ObjType.get gives
+// undefined for such an id. Run with both players bound; the second list has
+// the obj in the second player's P.
+const BADOBJ = [
+    'INV_DROPSLOT P,C,0,100', 'INV_DROPALL P,C,100', 'INV_GETOBJ P,0', 'INV_GETNUM P,0', 'INV_MOVEFROMSLOT P,S,0', 'INV_MOVETOSLOT P,S,0,0', 'INV_DELSLOT P,0', 'INV_CLEAR P',
+    'INV_TOTALCAT P,0', 'INV_TOTALPARAM P,A', 'INV_TOTALPARAM P,X', 'INV_TOTALPARAM_STACK P,A', 'BOTH_MOVEINV P,S', 'BOTH_DROPSLOT P,C,0,100', 'INV_CHANGESLOT P,G,G,1', 'INV_FREESPACE P',
+    'INV_DROPSLOT R,C,0,100', 'INV_DROPALL R,C,100', 'INV_MOVEFROMSLOT R,P,0', 'BOTH_MOVEINV R,S', 'BOTH_DROPSLOT R,C,0,100'
+];
+const BADOBJ2 = ['BOTH_MOVEINV P,S', 'BOTH_MOVEINV P,P'];
+
 const MODES: [string, string][] = [
     ['none', 'no player, no protected access'],
     ['player', 'active_player, no protected access'],
@@ -111,7 +126,7 @@ export function objInvOps(dir: string) {
     W.removeObj = () => {};
     W.getObj = () => null;
 
-    const run = (mode: string, op: string, args: string, withObj: boolean): string => {
+    const run = (mode: string, op: string, args: string, bound: string): string => {
         const opcode = (ScriptOpcode as any)[op];
         if (opcode === undefined || !handlers[opcode]) throw new Error('no handler ' + op);
         const script = new ScriptFile(900000);
@@ -133,7 +148,10 @@ export function objInvOps(dir: string) {
                 if (mode !== 'both-primary') state.pointerAdd(ScriptPointer.ProtectedActivePlayer2);
             }
         }
-        if (withObj) {
+        if (bound === 'held') state._activePlayer.invAdd(P.id, G.id, 3);
+        if (bound === 'badobj') for (const inv of [P, R]) state._activePlayer.getInventory(inv.id).set(0, { id: 99999, count: 2 });
+        if (bound === 'badobj2') state._activePlayer2.getInventory(P.id).set(0, { id: 99999, count: 2 });
+        if (bound === 'obj') {
             const o: any = new Obj(0, 3200, 3200, EntityLifeCycle.DESPAWN, G.id, 3);
             o.isActive = true;
             state._activeObj = o;
@@ -156,7 +174,7 @@ export function objInvOps(dir: string) {
             outcome = e instanceof TypeError ? 'typeerror' : classOf(message);
         }
         if (message.includes('|') || message.includes(String.fromCharCode(10))) throw new Error('separator in message: ' + message);
-        return [op, args === '-' ? '' : args, withObj ? 'obj' : '-', outcome, message].join('|');
+        return [op, args === '-' ? '' : args, bound, outcome, message].join('|');
     };
 
     const NL = String.fromCharCode(10);
@@ -166,7 +184,12 @@ export function objInvOps(dir: string) {
         '# on a real ScriptState, RUN under bun at the pin, World.addObj / removeObj /',
         '# getObj stubbed:',
         '#',
-        '#   COMMAND|arguments in popInts order|obj (an active_obj is bound) or -|outcome|thrown message',
+        '#   COMMAND|arguments in popInts order|fixture|outcome|thrown message',
+        '#',
+        '# fixture: obj — an active_obj is bound; held — the player\'s inv P holds 3',
+        '# of G; badobj — slot 0 of the player\'s invs P and R holds 2 of obj 99999,',
+        '# which no config has; badobj2 — slot 0 of the second player\'s P does;',
+        '# - — none of these.',
         '#',
         '# The sections differ in what is bound to the state:',
         ...MODES.map(([m, d]) => `#   mode ${m.padEnd(15)}${d}`),
@@ -208,14 +231,22 @@ export function objInvOps(dir: string) {
         out.push('# mode ' + mode);
         (Environment as any).NODE_MEMBERS = true;
         for (const [op, args, withObj] of rows) {
-            out.push(run(mode, op, args, withObj));
+            out.push(run(mode, op, args, withObj ? 'obj' : '-'));
             n++;
+        }
+        const more: [string, string[]][] = mode === 'player' ? [['held', HELD]] : mode === 'both' ? [['badobj', BADOBJ], ['badobj2', BADOBJ2]] : [];
+        for (const [bound, list] of more) {
+            for (const c of list) {
+                const [op, args] = c.split(' ');
+                out.push(run(mode, op, args, bound));
+                n++;
+            }
         }
         out.push('# world members false');
         (Environment as any).NODE_MEMBERS = false;
         for (const c of FREE_WORLD) {
             const [op, args] = c.split(' ');
-            out.push(run(mode, op, args, false));
+            out.push(run(mode, op, args, '-'));
             n++;
         }
         (Environment as any).NODE_MEMBERS = true;

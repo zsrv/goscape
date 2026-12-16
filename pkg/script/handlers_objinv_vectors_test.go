@@ -72,6 +72,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		}
 		mc.invs[plainInv].Protect = false
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
+		mc.invs[protInv].Scope = objtype.InvTypeScopePerm
 		good := objtype.NewObjType(goodObj)
 		good.Stackable, good.DebugName = true, "good"
 		dummy := objtype.NewObjType(dummyObj)
@@ -200,17 +201,35 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			mc.objs[tok[tk]].DebugName = names[tk]
 		}
 		s.Configs = mc
-		s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{
-			plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
-			protInv:   inventory.New(protInv, 14, inventory.StackNormal),
-			sharedInv: inventory.New(sharedInv, 40, inventory.StackNormal),
-		}}
+		self, _ := s.Self.(*mockPlayer)
+		self2, _ := s.Self2.(*mockPlayer)
+		shared := inventory.New(sharedInv, 40, inventory.StackNormal)
+		private := func() map[int]*inventory.Inventory {
+			return map[int]*inventory.Inventory{
+				plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
+				protInv:   inventory.New(protInv, 14, inventory.StackNormal),
+				sharedInv: shared,
+			}
+		}
+		s.Inv = &twoPlayerInvLookup{self: self, self2: self2, selfInvs: private(), self2Invs: private()}
 		w := newMockWorld()
 		w.mapMembers = members
 		s.World = w
-		if f[2] == "obj" {
+		switch f[2] {
+		case "-":
+		case "obj":
 			s.ActiveObj = &mockActiveObj{objType: goodObj, x: 3200, z: 3200, level: 0, count: 3, reveal: -1}
 			s.Pointers |= PtrActiveObj
+		case "held":
+			s.Inv.Get(s.Self, plainInv).Set(0, &inventory.Item{Id: goodObj, Count: 3})
+		case "badobj": // an obj of a save older than the pack
+			for _, id := range []int{plainInv, protInv} {
+				s.Inv.Get(s.Self, id).Set(0, &inventory.Item{Id: 99999, Count: 2})
+			}
+		case "badobj2":
+			s.Inv.Get(s.Self2, plainInv).Set(0, &inventory.Item{Id: 99999, Count: 2})
+		default:
+			t.Fatalf("no fixture %q", f[2])
 		}
 		if f[1] != "" {
 			for a := range strings.SplitSeq(f[1], ",") {
@@ -249,7 +268,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		}
 		ran++
 	}
-	if ran != 6*401 {
-		t.Errorf("replayed %d vectors, want %d", ran, 6*401)
+	if ran != 6*401+28 {
+		t.Errorf("replayed %d vectors, want %d", ran, 6*401+28)
 	}
 }
