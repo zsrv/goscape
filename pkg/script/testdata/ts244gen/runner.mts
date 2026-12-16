@@ -83,6 +83,7 @@ one('error operand -1', [['PUSH_CONSTANT_STRING', 0, 'boom'], ['ERROR', -1]]);
 one('error with an empty message', [['PUSH_CONSTANT_STRING', 0, ''], ['ERROR']]);
 one('error with a long message', [['PUSH_CONSTANT_STRING', 0, 'the quick brown fox jumps over the lazy dog and keeps on running until the chat box has no more room for it on one line'], ['ERROR']]);
 one('error with a word longer than a line', [['PUSH_CONSTANT_STRING', 0, 'W'.repeat(80)], ['ERROR']]);
+one('error with a word longer than a packet', [['PUSH_CONSTANT_STRING', 0, 'W'.repeat(261)], ['ERROR']]);
 one('push_varp no player', [['PUSH_VARP', 3]], { self: false });
 one('push_varp secondary', [['PUSH_VARP', 3 | (1 << 16)]]);
 one('pop_varn secondary', [['PUSH_CONSTANT_INT', 1], ['POP_VARN', 2 | (1 << 16)]]);
