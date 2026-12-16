@@ -213,7 +213,7 @@ well-formed block and keeps both (170 and 179).
 | `run.sh`, `both.sh`, `all.sh`, `build.sh` | see above |
 | `ts/diffapp.ts` | Engine-TS entry point: seeds the random stream, routes JavaRandom through it, keys the path finder wasm's generator and counts its steps, fixes the map load order, starts the login/friend/logger servers as workers, boots the world unarmed, runs one cycle per `tick` command |
 | `ts/mkdb.mjs` | builds the sqlite template from the reference's prisma migration SQL (the prisma CLI needs the network) |
-| `ts/lift/` | pieces of reference logic lifted to run alone: `worldqueue.ts`, `modalopen.ts`, `npcregen.ts` (Npc.processRegen), `debugprocstat.ts` (a debugproc's STAT argument), `protect.ts` (the life of the protected-access pointers: `modules/world/testdata/ts225_protect.txt`), `scriptdecode.ts` + `scriptdecode_inputs.py` (ScriptFile.decode and ScriptProvider.parse on malformed bytes: the corpus of `pkg/script`'s differential tests) |
+| `ts/lift/` | pieces of reference logic lifted to run alone: `worldqueue.ts`, `modalopen.ts`, `npcregen.ts` (Npc.processRegen), `debugprocstat.ts` (a debugproc's STAT argument), `npcqueue.ts` (the queue ids of npc_queue and npc_walktrigger: `modules/world/testdata/ts225_npcqueue.txt`), `protect.ts` (the life of the protected-access pointers: `modules/world/testdata/ts225_protect.txt`), `scriptdecode.ts` + `scriptdecode_inputs.py` (ScriptFile.decode and ScriptProvider.parse on malformed bytes: the corpus of `pkg/script`'s differential tests) |
 | `cmd/gosrv` | goscape: `cmd/goscape/app` with the step clock, the random stream and the wasm generator's replica installed |
 | `cmd/driver` | the scripted client and the comparison |
 | `cmd/driver/scenarios.go` | the scenarios |

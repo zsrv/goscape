@@ -115,35 +115,23 @@ func checkHitType(v int, op string) error {
 	return nil
 }
 
-// checkQueue validates an AI-queue identifier against the corrected
-// closed range [1, 20] inclusive. Deliberate deviation from TS
-// ScriptValidators.ts:114 (which uses [0, 19]) — TS's range combined
-// with the call-site `+queueId-1` arithmetic at NPC_QUEUE /
-// NPC_WALKTRIGGER admitted queueId=0 producing `TriggerAiQueue1 - 1`
-// (a garbage trigger one below AI_QUEUE1). The corrected range
-// matches actual LostCityRS/Content script usage (real first-args
-// ∈ {1..7, 10, 11, 12} for npc_queue, {8} for npc_walktrigger; no
-// script uses 0 or 20) and admits the previously-unreachable
-// queueId=20 → TriggerAiQueue20.
+// checkQueue is TS QueueValid, ScriptInputRangeValidator(0, 19, 'AIQueue')
+// (ScriptValidators.ts:114 @e1dea19f): the queue id of NPC_QUEUE and
+// NPC_WALKTRIGGER.
 //
-// Per goscape convention (cf. Player.Damage negative-amount clamp at
-// modules/world/player_masks.go), deliberate-deviation-for-correctness
-// is documented inline; no formal NAI-XXX-D-* pin is opened.
-//
-// PORTING-EXCEPTION (M14, queue-range): KEEP [1,20]. The audit's ⚠verify is
-// resolved — Content npc_queue first-args are {1..7,10,11,12} and
-// npc_walktrigger {8} (re-confirmed 2026-05-24); neither 0 nor 20 is used. TS's
-// [0,19] leaves TriggerAiQueue20 unreachable and admits a garbage AI_QUEUE0, so
-// matching it would reintroduce a bug. Do NOT regress to [0,19]. See docs/PORTING.md.
+// REVIEW (M14, queue-range): matches TS by the owner's decision of
+// 2026-12-16; goscape accepted 1..20 until then. TS checks 0..19 and then
+// uses the number as 1..20 (`AI_QUEUE1 + queueId - 1`), which looks like an
+// upstream off-by-one: npc_queue(20, ..) and npc_walktrigger(20, ..) are
+// script errors, so they can never run an [ai_queue20] (only a hunt with
+// find_newmode=queue20 still does, Npc.ts:895-898), and 0 is accepted and
+// does nothing — npc_queue(0, ..) enqueues trigger 116, the players' QUEUE,
+// for which no npc has a script, and npc_walktrigger(0, ..) stores -1, no
+// walk trigger. RUN: modules/world/testdata/ts225_npcqueue.txt. The
+// reference content uses 1..14 only (at this pin 1..8 and 10..12). To be
+// revisited.
 func checkQueue(v int, op string) error {
-	if v < 1 || v > 20 {
-		if v == 0 {
-			// Only goscape rejects 0 (the exception above): the reference
-			// has no message for it.
-			return fmt.Errorf("queue id out of range (%d)", v)
-		}
-		// QueueValid, ScriptValidators.ts:117 @e1dea19f — the message
-		// states the reference's range, [0, 19].
+	if v < 0 || v > 19 {
 		return errRange("AIQueue", 0, 19, v)
 	}
 	return nil
@@ -557,9 +545,8 @@ func handleNpcArriveDelay(s *ScriptState) error {
 
 // handleNpcQueue (NPC_QUEUE, opcode 2530) enqueues an ai_queueN
 // dispatch on the active NPC. Pop order: delay (top), arg, queueId
-// (bottom). queueId ∈ [1, 20] (goscape deviation from TS-literal —
-// see checkQueue doc) maps to TriggerAiQueue1..20 via arithmetic:
-// trigger = TriggerAiQueue1 + queueId - 1. Mirrors TS NpcOps.ts:144-150,
+// (bottom). The queueId, 0..19 (see checkQueue), becomes the trigger
+// TriggerAiQueue1 + queueId - 1. Mirrors TS NpcOps.ts:144-150,
 // including the NumberNotNull check on delay (closed in NAI-20). The
 // arg pop is unwrapped per TS.
 func handleNpcQueue(s *ScriptState) error {
@@ -633,10 +620,9 @@ func handleNpcWalk(s *ScriptState) error {
 // handleNpcWalkTrigger (NPC_WALKTRIGGER, opcode 2545) sets a deferred
 // AI-queue trigger and arg on the active NPC; the trigger fires when
 // the NPC completes a walk step. Pop order: arg (top), queueID
-// (bottom). queueId ∈ [1, 20] (goscape deviation from TS-literal —
-// see checkQueue doc); then queueId-1 mirrors TS NpcOps.ts:488 storage
-// (walktrigger = queueId - 1, so the stored field is 0-indexed
-// 0..19). Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
+// (bottom). queueId is 0..19 (see checkQueue) and is stored as TS
+// NpcOps.ts:488 does, `walktrigger = queueId - 1`: 0 stores -1, "no
+// walktrigger", which is how a script clears one. Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
 // fires from (*Npc).updateMovement (modules/world/npc_interaction.go,
 // NAI-51 T2.1).
 func handleNpcWalkTrigger(s *ScriptState) error {
@@ -645,16 +631,8 @@ func handleNpcWalkTrigger(s *ScriptState) error {
 	}
 	arg := s.PopInt()
 	queueID := s.PopInt()
-	// TS: `check(queueId, QueueValid)` with QueueValid = [0, 19], then
-	// `walktrigger = queueId - 1` (NpcOps.ts:483-490, ScriptValidators.ts:114
-	// @e1dea19f). Queue id 0 is therefore valid and CLEARS the walktrigger
-	// (stores -1). goscape's checkQueue is the deliberate [1, 20] of
-	// PORTING-EXCEPTION M14 (kept for NPC_QUEUE, where 0 has no meaning);
-	// here 0 is accepted as well, so a script can clear a walktrigger.
-	if queueID != 0 {
-		if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
-			return err
-		}
+	if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
+		return err
 	}
 	s.activeNpc().SetWalkTrigger(queueID - 1)
 	s.activeNpc().SetWalkTriggerArg(arg)

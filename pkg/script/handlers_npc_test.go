@@ -151,22 +151,18 @@ func TestCheckHitType(t *testing.T) {
 	}
 }
 
-// TestCheckQueue_Range pins the corrected [1, 20] inclusive range
-// (goscape deviation from TS-literal [0, 19] — see checkQueue doc).
-// queueId=0 now rejected (was admitted by TS-literal, producing the
-// inherited fencepost); queueId=20 now accepted (was rejected,
-// previously unreachable from script).
+// TestCheckQueue_Range pins TS QueueValid, [0, 19] (REVIEW M14, see
+// checkQueue).
 func TestCheckQueue_Range(t *testing.T) {
-	for _, v := range []int{1, 10, 19, 20} {
+	for _, v := range []int{0, 1, 10, 19} {
 		if err := checkQueue(v, "TEST_OP"); err != nil {
 			t.Errorf("checkQueue(%d): unexpected error %v", v, err)
 		}
 	}
-	for _, v := range []int{-1, 0, 21, math.MinInt, math.MaxInt} {
-		err := checkQueue(v, "TEST_OP")
-		if err == nil {
-			t.Errorf("checkQueue(%d): want error, got nil", v)
-			continue
+	for _, v := range []int{-1, 20, 21, math.MinInt, math.MaxInt} {
+		want := fmt.Sprintf("An input for a AIQueue was out of range. Range should be: 0 to 19. Input was %d.", v)
+		if err := checkQueue(v, "TEST_OP"); err == nil || err.Error() != want {
+			t.Errorf("checkQueue(%d): got %v, want %q", v, err, want)
 		}
 	}
 }
@@ -1118,9 +1114,8 @@ func TestHandleNpcQueueWithoutActiveNpcErrors(t *testing.T) {
 	}
 }
 
-// TestHandleNpcQueueOutOfRangeErrors — queueID out of [1, 20]. Pins
-// the corrected closed range (goscape deviation from TS-literal
-// [0, 19] — see checkQueue doc).
+// TestHandleNpcQueueOutOfRangeErrors — queueID out of [0, 19] is a script
+// error and enqueues nothing.
 func TestHandleNpcQueueOutOfRangeErrors(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -1128,7 +1123,7 @@ func TestHandleNpcQueueOutOfRangeErrors(t *testing.T) {
 		wantErr string
 	}{
 		{"negative", -1, "npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1."},
-		{"zero", 0, "npc_queue queue id out of range (0)"},
+		{"twenty", 20, "npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20."},
 		{"twentyone", 21, "npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21."},
 	}
 	for _, tc := range cases {
@@ -1164,72 +1159,23 @@ func TestHandleNpcQueueOutOfRangeErrors(t *testing.T) {
 	}
 }
 
-// TestHandleNpcQueueRejectsZero pins the lower-bound tightening:
-// queueID=0 (which TS-literal [0, 19] admitted, producing the
-// inherited TriggerAiQueue1-1 garbage) is now rejected at the
-// validator gate. Closes the lower half of the fencepost.
-func TestHandleNpcQueueRejectsZero(t *testing.T) {
+// TestHandleNpcQueueZero: queue id 0 is accepted and enqueues the trigger in
+// front of AI_QUEUE1 — the players' QUEUE, 116 (REVIEW M14, see checkQueue).
+// What the npc then does with it is modules/world
+// TestNpcQueueIDs_Reference's.
+func TestHandleNpcQueueZero(t *testing.T) {
 	npc := &mockNpc{}
-	sf := &ScriptFile{
-		Name: "npc_queue_zero_reject",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // queueID = 0
-			OpPushConstantInt, // arg = 0
-			OpPushConstantInt, // delay = 0
-			OpNpcQueue,
-			OpReturn,
-		},
-		IntOperands: []int32{0, 0, 0, 0, 0},
-	}
-	state := Init(sf, nil, false, nil, nil)
+	state := Init(newSingleOp("npc_queue_zero", OpNpcQueue), nil, false, nil, nil)
 	state.ActiveNpc = npc
 	state.Pointers |= PtrActiveNpc
-
-	err := Execute(state)
-	if err == nil {
-		t.Fatalf("Execute: want error for queueID=0 (now out of [1, 20]), got nil")
+	for _, v := range []int{0, 5, 0} { // queueID, arg, delay
+		state.PushInt(v)
 	}
-	if !strings.Contains(err.Error(), "npc_queue queue id out of range (0)") {
-		t.Errorf("error: got %q, want substring %q", err.Error(),
-			"npc_queue queue id out of range (0)")
-	}
-	if len(npc.enqueueCalls) != 0 {
-		t.Errorf("enqueueCalls: got %d, want 0 (must not enqueue on rejection)",
-			len(npc.enqueueCalls))
-	}
-}
-
-// TestHandleNpcQueueAcceptsTwenty pins the upper-bound widening:
-// queueID=20 (which TS-literal [0, 19] rejected) now passes the
-// validator and dispatches TriggerAiQueue20 (previously unreachable
-// from script). Closes the upper half of the fencepost.
-func TestHandleNpcQueueAcceptsTwenty(t *testing.T) {
-	npc := &mockNpc{}
-	sf := &ScriptFile{
-		Name: "npc_queue_twenty",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // queueID = 20
-			OpPushConstantInt, // arg = 0
-			OpPushConstantInt, // delay = 0
-			OpNpcQueue,
-			OpReturn,
-		},
-		IntOperands: []int32{20, 0, 0, 0, 0},
-	}
-	state := Init(sf, nil, false, nil, nil)
-	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
-
 	if err := Execute(state); err != nil {
-		t.Fatalf("Execute: unexpected error %v (queueID=20 should pass corrected [1, 20])", err)
+		t.Fatalf("Execute: %v", err)
 	}
-	if len(npc.enqueueCalls) != 1 {
-		t.Fatalf("enqueueCalls: got %d, want 1", len(npc.enqueueCalls))
-	}
-	// queueID=20 → trigger = TriggerAiQueue1 + (20-1) = TriggerAiQueue20
-	if got, want := npc.enqueueCalls[0].trigger, TriggerAiQueue20; got != want {
-		t.Errorf("trigger: got %d, want %d (TriggerAiQueue20)",
-			got, want)
+	if len(npc.enqueueCalls) != 1 || npc.enqueueCalls[0].trigger != TriggerQueue {
+		t.Errorf("enqueueCalls: got %+v, want one of trigger %d", npc.enqueueCalls, TriggerQueue)
 	}
 }
 
@@ -3501,7 +3447,7 @@ func TestNpcWalkTrigger_NoActiveNpc_Errors(t *testing.T) {
 	}
 }
 
-func TestNpcWalkTrigger_QueueIDBelowOne_Errors(t *testing.T) {
+func TestNpcWalkTrigger_QueueIDBelowZero_Errors(t *testing.T) {
 	npc := &mockNpc{}
 	s := &ScriptState{
 		ActiveNpc:   npc,
@@ -3510,7 +3456,7 @@ func TestNpcWalkTrigger_QueueIDBelowOne_Errors(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 	}
 	// Push order: queueID (first → bottom), arg (second → top).
-	s.PushInt(-1) // queueID = -1 → invalid under [1, 20]
+	s.PushInt(-1) // queueID = -1 → out of [0, 19]
 	s.PushInt(5)  // arg
 	if err := handleNpcWalkTrigger(s); err == nil {
 		t.Fatalf("expected error for queueID=-1")
@@ -3521,7 +3467,7 @@ func TestNpcWalkTrigger_QueueIDBelowOne_Errors(t *testing.T) {
 	}
 }
 
-func TestNpcWalkTrigger_QueueIDAboveTwenty_Errors(t *testing.T) {
+func TestNpcWalkTrigger_QueueIDAboveNineteen_Errors(t *testing.T) {
 	npc := &mockNpc{}
 	s := &ScriptState{
 		ActiveNpc:   npc,
@@ -3530,10 +3476,10 @@ func TestNpcWalkTrigger_QueueIDAboveTwenty_Errors(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 	}
 	// Push order: queueID (first → bottom), arg (second → top).
-	s.PushInt(21) // queueID = 21 → invalid under [1, 20]
+	s.PushInt(20) // queueID = 20 → out of [0, 19]
 	s.PushInt(5)  // arg
 	if err := handleNpcWalkTrigger(s); err == nil {
-		t.Fatalf("expected error for queueID=21")
+		t.Fatalf("expected error for queueID=20")
 	}
 }
 
@@ -3558,31 +3504,6 @@ func TestHandleNpcWalkTriggerZeroClears(t *testing.T) {
 	}
 	if len(npc.walkTriggerCalls) != 1 || npc.walkTriggerCalls[0] != -1 {
 		t.Errorf("walkTriggerCalls: got %v, want [-1] (cleared)", npc.walkTriggerCalls)
-	}
-}
-
-// TestHandleNpcWalkTriggerAcceptsTwenty pins the upper-bound widening:
-// queueID=20 (which TS-literal [0, 19] rejected) now passes the
-// validator and stores walktrigger=19 (queueID-1). The consumer at
-// modules/world/npc_interaction.go:299 then computes
-// TriggerAiQueue1+19 = TriggerAiQueue20 — previously unreachable from
-// script. Closes the upper half of the fencepost.
-func TestHandleNpcWalkTriggerAcceptsTwenty(t *testing.T) {
-	npc := &mockNpc{}
-	s := &ScriptState{
-		ActiveNpc:   npc,
-		Pointers:    PtrActiveNpc,
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-	}
-	s.PushInt(20) // queueID = 20 (was rejected, now accepted under [1, 20])
-	s.PushInt(5)  // arg
-	if err := handleNpcWalkTrigger(s); err != nil {
-		t.Fatalf("unexpected error: %v (queueID=20 should pass corrected [1, 20])", err)
-	}
-	if want := []int{19}; !equalIntSlice(npc.walkTriggerCalls, want) {
-		t.Errorf("walkTriggerCalls: got %v, want %v (queueID-1 = 19)",
-			npc.walkTriggerCalls, want)
 	}
 }
 
@@ -3618,7 +3539,7 @@ func TestNpcWalkTrigger_BoundaryQueueIDs(t *testing.T) {
 			IntStack:    make([]int, StackCapacity),
 			StringStack: make([]string, StackCapacity),
 		}
-		s.PushInt(1) // queueID (lower boundary under corrected [1, 20])
+		s.PushInt(1) // queueID (0 is TestHandleNpcWalkTriggerZeroClears)
 		s.PushInt(0) // arg
 		if err := handleNpcWalkTrigger(s); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -3627,7 +3548,7 @@ func TestNpcWalkTrigger_BoundaryQueueIDs(t *testing.T) {
 			t.Errorf("queueID=1 → walktrigger=0 (queueID-1); got %v", npc.walkTriggerCalls)
 		}
 	})
-	t.Run("queueID=20", func(t *testing.T) {
+	t.Run("queueID=19", func(t *testing.T) {
 		npc := &mockNpc{}
 		s := &ScriptState{
 			ActiveNpc:   npc,
@@ -3635,13 +3556,13 @@ func TestNpcWalkTrigger_BoundaryQueueIDs(t *testing.T) {
 			IntStack:    make([]int, StackCapacity),
 			StringStack: make([]string, StackCapacity),
 		}
-		s.PushInt(20) // queueID (upper boundary under corrected [1, 20])
+		s.PushInt(19) // queueID (upper boundary)
 		s.PushInt(0)  // arg
 		if err := handleNpcWalkTrigger(s); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if want := []int{19}; !equalIntSlice(npc.walkTriggerCalls, want) {
-			t.Errorf("queueID=20 → walktrigger=19 (queueID-1); got %v", npc.walkTriggerCalls)
+		if want := []int{18}; !equalIntSlice(npc.walkTriggerCalls, want) {
+			t.Errorf("queueID=19 → walktrigger=18 (queueID-1); got %v", npc.walkTriggerCalls)
 		}
 	})
 }
