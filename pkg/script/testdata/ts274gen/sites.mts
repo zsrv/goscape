@@ -9,9 +9,10 @@ const seen = new Set<string>();
 const RealError = globalThis.Error;
 
 function note(e: Error) {
-    // the first frame outside this file is the statement
+    // the first frame with a source file outside this one is the statement
+    // (bun lists native frames of the Proxy before it)
     for (const l of (e.stack ?? '').split('\n').slice(1)) {
-        if (l.includes('sites.mts')) continue;
+        if (l.includes('sites.mts') || !/\.m?ts:\d/.test(l)) continue;
         const m = /src\/(engine\/[\w/.]+\.ts):(\d+)/.exec(l);
         if (m) seen.add(`${m[1]}:${m[2]}`);
         return;

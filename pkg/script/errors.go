@@ -179,7 +179,7 @@ func NoScriptError(what string, scriptID uint32) error {
 }
 
 // ErrEntityListFull is EntityList.next()'s throw when every npc id is taken
-// (EntityList.ts:32 @1d25566c): NPC_ADD asks World.getNextNid() for an id
+// (EntityList.ts:33 @1d25566c): NPC_ADD asks World.getNextNid() for an id
 // before anything else is done with the new npc, so a full list aborts the
 // script with these words. WorldVars.AddNpcAt returns it.
 var ErrEntityListFull error = &RefError{Text: "[EntityList] no space for new entities"}

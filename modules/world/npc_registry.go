@@ -11,7 +11,7 @@ import (
 
 // errNpcsFull: every npc id is taken. It is the error a script's NPC_ADD
 // aborts with, so it carries the reference's words for that
-// (script.ErrEntityListFull: EntityList.next(), EntityList.ts:32 @1d25566c).
+// (script.ErrEntityListFull: EntityList.next(), EntityList.ts:33 @1d25566c).
 var errNpcsFull = script.ErrEntityListFull
 
 // spawnBootNpc is the single-spawn step for the boot-time NPC pass. It
