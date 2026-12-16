@@ -7,28 +7,29 @@ import (
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
 
-// registerDefaultTypeCheckers installs the 8 default checkers on tm.
-// Mirrors TS ScriptCompiler.setupDefaultTypeCheckers L121-204.
+// registerDefaultTypeCheckers installs the default checkers on tm: the
+// jar's, ScriptCompiler.setupDefaultTypeCheckers (RuneScriptKt,
+// ScriptCompiler.kt:95-127), in its order. TypeManager.Check returns true at
+// the first checker that accepts.
 //
-// Order matters: TypeManager.Check returns true at the first checker that
-// accepts. More-specific shapes come BEFORE the representation-string
-// fallback so the fallback only fires when no structural rule matches.
-//
-// The TS "allow Nothing on the right" checker is commented out in source
-// (TS L130-131) — comment preserved here, code omitted.
+// The later TypeScript compiler has one more, after all of these: two types
+// with one representation are one type. The jar has not, and it shows in the
+// script types: a script is written by its trigger alone, so a `proc` with a
+// parameter and the type `proc` — a proc without parameters or returns — look
+// the same and are not. RUN (testdata/vectors244 r-sctype-*): `def_proc $v =
+// s;`, `$v = s;`, `~u(s);`, `return(s);`, `gosub(s);` with `[proc,s](int $a)`
+// are "Type mismatch: 'proc' was given but 'proc' was expected.", `$v = s` in
+// a condition "Operator '=' cannot be applied to 'proc', 'proc'."; goscape
+// took them.
 func registerDefaultTypeCheckers(tm *typ.TypeManager) {
 	// 1) Anything → MetaAny (TOP).
 	tm.AddTypeChecker(func(left, _ typ.Type) bool {
 		return left == typ.MetaAny
 	})
 
-	// 2) MetaNothing → anything (BOTTOM). The RuneScriptTS source has this
-	// commented out at ScriptCompiler.ts:134, but the published
-	// @lostcityrs/runescript@0.9.4 artifact (what Engine-TS bundles) ships
-	// with it enabled. Real content relies on it: jump-call expressions
-	// (e.g. `@head_wizard_nothing`) have call.type=MetaNothing, but get
-	// passed where `label` is expected (e.g. `@multi2("...", @head_wizard_nothing, ...)`).
-	// Without this axiom every dialogue-multi caller fails type-check.
+	// 2) MetaNothing → anything (BOTTOM): a jump (`@head_wizard_nothing`)
+	// has no value and goes wherever one is expected, as the content's
+	// dialogue commands do.
 	tm.AddTypeChecker(func(_, right typ.Type) bool {
 		return right == typ.MetaNothing
 	})
@@ -52,11 +53,8 @@ func registerDefaultTypeCheckers(tm *typ.TypeManager) {
 	// across kinds (e.g. `[debugproc,foo]` AND `[queue,foo]`), the wrong
 	// resolution shifts script-id operands in callers like `queue(foo,..)`.
 	// Without this guard checker #5 returned true whenever params + returns
-	// matched, and resolveSymbol's break-on-first-match (type_checking_expr
-	// L989) picked whichever symbol FindAll happened to return first. The
-	// earlier comment claimed the representation-string fallback (checker
-	// #9) would catch trigger mismatches, but that fallback is never
-	// reached when #5 short-circuits true.
+	// matched, and resolveSymbol's break-on-first-match picked whichever
+	// symbol FindAll happened to return first.
 	tm.AddTypeChecker(func(left, right typ.Type) bool {
 		lp, lr, lOK := typ.IsMetaScript(left)
 		rp, rr, rOK := typ.IsMetaScript(right)
@@ -110,10 +108,5 @@ func registerDefaultTypeCheckers(tm *typ.TypeManager) {
 			}
 		}
 		return true
-	})
-
-	// 9) Representation-string fallback (last-resort).
-	tm.AddTypeChecker(func(left, right typ.Type) bool {
-		return left.Representation() == right.Representation()
 	})
 }
