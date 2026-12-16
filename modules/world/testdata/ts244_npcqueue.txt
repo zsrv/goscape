@@ -14,3 +14,6 @@ npc_queue(20) | ABORTED "script error: npc_queue An input for a AIQueue was out 
 npc_walktrigger(20) | ABORTED "script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20." | walktrigger -1 arg 0 | - | -
 npc_queue(21) | ABORTED "script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21." | queue [] | - | -
 npc_walktrigger(21) | ABORTED "script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21." | walktrigger -1 arg 0 | - | -
+find_newmode=queue1 | - | - | 117 AI_QUEUE1 | 1024
+find_newmode=queue19 | - | - | 135 AI_QUEUE19 | 0
+find_newmode=queue20 | - | - | 136 AI_QUEUE20 | 0

@@ -15,7 +15,8 @@ import (
 // reference's range, RUN on its own Npc and command handlers
 // (tools/serverdiff/ts/lift/npcqueue.ts) — the script's end and its error,
 // what the command left on the npc, and which trigger is looked up when the
-// npc's queue runs or the npc steps. REVIEW (M14, queue-range): the range is
+// npc's queue runs or the npc steps; and which one a hunt with
+// find_newmode=queueN runs. REVIEW (M14, queue-range): the range is
 // 0 to 19 while the numbers mean 1 to 20 (script.checkQueue).
 //
 // npc_queue(0) looks up trigger 116, [queue,...]: player queue scripts, which
@@ -37,7 +38,10 @@ func TestNpcQueueNumber_Reference(t *testing.T) {
 		f := strings.Split(line, " | ")
 		var n int
 		command, arg, _ := strings.Cut(f[0], "(")
-		if _, err := fmt.Sscanf(arg, "%d)", &n); err != nil {
+		if arg == "" {
+			command, arg, _ = strings.Cut(f[0], "=queue") // find_newmode=queueN
+		}
+		if _, err := fmt.Sscanf(arg, "%d", &n); err != nil {
 			t.Fatalf("bad line %q: %v", line, err)
 		}
 		t.Run(f[0], func(t *testing.T) {
@@ -61,6 +65,16 @@ func TestNpcQueueNumber_Reference(t *testing.T) {
 				s.scriptProvider.Register(mk(fmt.Sprintf("[ai_queue%d,_]", tr-script.TriggerAiQueue1+1), uint32(tr), []int32{int32(tr), 0, 0}, script.OpPushConstantInt, script.OpPopVarn, script.OpReturn))
 			}
 			s.scriptProvider.Register(mk("[queue,player]", 0xFFFFFFFF, []int32{1, 0, 0}, script.OpPushConstantInt, script.OpPopVarn, script.OpReturn))
+
+			if command == "find_newmode" { // a hunt that found something
+				s.huntTypes = &objtype.HuntTypeConfigs{Configs: []*objtype.HuntType{{Type: objtype.HuntModePlayer, FindNewMode: objtype.NPCModeQueue1 + n - 1}}}
+				npc.huntMode, npc.huntTarget = 0, npc
+				s.consumeHuntTarget(npc)
+				if got, want := fmt.Sprint(npc.varns[0]), strings.Fields(f[3])[0]; got != want {
+					t.Errorf("the script that ran is trigger %s's, want %s", got, want)
+				}
+				return
+			}
 
 			sf := mk("[proc,lift]", 0xFFFFFFFF, []int32{int32(n), 7, 0, 0}, script.OpPushConstantInt, script.OpPushConstantInt, script.OpNpcWalkTrigger, script.OpReturn)
 			if command == "npc_queue" {
@@ -103,7 +117,7 @@ func TestNpcQueueNumber_Reference(t *testing.T) {
 			}
 		})
 	}
-	if cases != 14 {
-		t.Errorf("replayed %d cases, want 14", cases)
+	if cases != 17 {
+		t.Errorf("replayed %d cases, want 17", cases)
 	}
 }

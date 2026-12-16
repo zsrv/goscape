@@ -1,5 +1,5 @@
-// npc_queue and npc_walktrigger at the two ends of their queue number, RUN on
-// the reference's own Npc, ScriptProvider (the packed content's scripts),
+// npc_queue and npc_walktrigger at the two ends of their queue number, and a
+// hunt's find_newmode=queueN, RUN on the reference's own Npc, ScriptProvider (the packed content's scripts),
 // ScriptRunner and command handlers.
 //
 //   cd $SERVERDIFF_WORK/ts && bun run lift/npcqueue.ts
@@ -19,10 +19,13 @@ const { default: ServerTriggerType } = await import('#/engine/script/ServerTrigg
 const { default: Npc } = await import('#/engine/entity/Npc.js');
 const { EntityLifeCycle } = await import('#/engine/entity/EntityLifeCycle.js');
 const { default: NpcType } = await import('#/cache/config/NpcType.js');
+const { default: HuntType } = await import('#/cache/config/HuntType.js');
+const { NpcMode } = await import('#/engine/entity/NpcMode.js');
 const { default: VarNpcType } = await import('#/cache/config/VarNpcType.js');
 
 NpcType.load('data/pack');
 VarNpcType.load('data/pack');
+HuntType.load('data/pack');
 ScriptProvider.load('data/pack');
 
 const EXEC: Record<string, string> = { '-1': 'ABORTED', '1': 'FINISHED' };
@@ -69,5 +72,23 @@ for (const n of [-1, 0, 1, 2, 19, 20, 21]) {
         const name = (t: number) => `${t} ${(ServerTriggerType as any)[t] ?? ''}`.trim();
         console.log([`${command}(${n})`, EXEC[String(exec)] + (error ? ' ' + JSON.stringify(error) : ''), left, looked.map(name).join(', ') || '-', looked.length ? answered(looked[0]) : '-'].join(' | '));
     }
+}
+// the other way to an ai_queue script: a hunt whose find_newmode is a queue
+// runs the trigger at once (Npc.consumeHuntTarget)
+for (const n of [1, 19, 20]) {
+    const npc: any = new Npc(0, 3200, 3200, 1, 1, EntityLifeCycle.RESPAWN, 1, 0, types[0].moverestrict, types[0].blockwalk);
+    npc.isActive = true;
+    const hunt = HuntType.configs.findIndex((h: any) => h.findNewMode === (NpcMode as any).QUEUE1 + n - 1);
+    if (hunt === -1) throw new Error('no hunt with find_newmode=queue' + n);
+    npc.huntMode = hunt;
+    npc.huntTarget = npc;
+    const looked: number[] = [];
+    (ScriptProvider as any).getByTrigger = (trigger: number) => {
+        looked.push(trigger);
+        return undefined;
+    };
+    npc.consumeHuntTarget();
+    (ScriptProvider as any).getByTrigger = real;
+    console.log([`find_newmode=queue${n}`, '-', '-', `${looked[0]} ${(ServerTriggerType as any)[looked[0]]}`, answered(looked[0])].join(' | '));
 }
 process.exit(0);

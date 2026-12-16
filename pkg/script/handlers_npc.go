@@ -124,13 +124,15 @@ func checkHitType(v int, op string) error {
 // 2026-12-16; to be revisited. TS checks 0 to 19 and then uses the number as
 // 1 to 20 (`AI_QUEUE1 + queueId - 1`, `walktrigger = queueId - 1`,
 // NpcOps.ts:148, 437), which looks like an upstream off-by-one:
-//   - 20 is a script error, so [ai_queue20] can never run;
+//   - 20 is a script error, so neither command can run an [ai_queue20] —
+//     only a hunt with find_newmode=queue20 still does (Npc.ts:903-910);
 //   - 0 is accepted and does nothing: npc_queue(0, ..) queues trigger 116
 //     ([queue,...], the one below AI_QUEUE1), for which no npc has a script;
 //     npc_walktrigger(0, ..) stores -1, no walk trigger.
 //
-// RUN: modules/world/testdata/ts244_npcqueue.txt. The reference content uses
-// numbers within 1 to 14 only. goscape accepted 1 to 20 until then.
+// RUN: modules/world/testdata/ts244_npcqueue.txt. The content at this pin
+// queues 1 to 7 and 10 to 12 and walk-triggers 8, and has no [ai_queue20].
+// goscape accepted 1 to 20 until then.
 func checkQueue(v int, op string) error {
 	if v < 0 || v > 19 {
 		return errRange("AIQueue", 0, 19, v)
