@@ -214,6 +214,8 @@ func opcodeName(op Opcode) (string, bool) {
 // dialogue, most of them — came with a backtrace of one line where the
 // reference lists the way there.
 //
+// It lists at most maxDebugFrames of them (DEVIATION BACKTRACE-CAP).
+//
 // Safe on a partially-initialised state — a nil/empty Script.PCs gives
 // ":undefined" entries, as the reference's lineNumber does on an empty table.
 func Backtrace(s *ScriptState) []string {
@@ -224,7 +226,7 @@ func Backtrace(s *ScriptState) []string {
 	out = append(out, fmt.Sprintf("    1: %s - %s:%s",
 		s.Script.Name, s.Script.FileName, lineText(s.Script, s.PC)))
 	trace := 1
-	for i := len(s.debugFrames) - 1; i >= 0; i-- {
+	for i := len(s.debugFrames) - 1; i >= max(0, len(s.debugFrames)-maxDebugFrames); i-- {
 		f := s.debugFrames[i]
 		if f.Script == nil {
 			continue

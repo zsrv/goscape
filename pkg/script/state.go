@@ -583,7 +583,7 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
-	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
+	s.pushDebugFrame()
 
 	// Save current frame.
 	s.Frames[s.FrameSP] = Frame{
@@ -615,13 +615,37 @@ type debugFrame struct {
 	PC     int
 }
 
+// maxDebugFrames is how many debug frames a script-error backtrace lists, the
+// newest ones.
+//
+// DEVIATION BACKTRACE-CAP: the reference keeps and lists all of them. A label
+// that jumps to itself until "Too many instructions" has 500,001 there, and
+// its catch block sends the player 500,005 messages, 21 MB (RUN on the pin's
+// ScriptRunner). goscape bounds what it queues for a connection (1 MB,
+// modules/world/outbound.go) and would close the player's. A backtrace of up
+// to 1000 frames is the reference's, line for line; a longer one stops there.
+const maxDebugFrames = 1000
+
+// pushDebugFrame is `this.debugFrames[this.debugFp++] = {script, pc}`
+// (ScriptState.ts:363-367, 378-382 @e1dea19f). It drops the older half when
+// there are twice as many as a backtrace lists, so a loop of jumps keeps a
+// bounded number.
+func (s *ScriptState) pushDebugFrame() {
+	if len(s.debugFrames) >= 2*maxDebugFrames {
+		n := copy(s.debugFrames, s.debugFrames[len(s.debugFrames)-maxDebugFrames:])
+		clear(s.debugFrames[n:])
+		s.debugFrames = s.debugFrames[:n]
+	}
+	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
+}
+
 // JumpCall performs a tail-call to target, discarding all saved frames.
 // Distinct from GosubCall which saves the caller frame. TS reference:
 // ScriptState.gotoFrame → setupNewScript.
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
 	// gotoFrame: `this.debugFrames[this.debugFp++] = {script, pc}` and only
 	// then `this.fp = 0` (ScriptState.ts:378-386).
-	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
+	s.pushDebugFrame()
 	s.FrameSP = 0
 
 	intLocals := make([]int, max(int(target.IntLocalCount), len(intArgs)))
