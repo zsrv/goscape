@@ -50,6 +50,7 @@ export function miscErrors(dir: string) {
         out.push([command, `${maker}, one tick later`, thrown(() => handlers[(ScriptOpcode as any)[command]](fx.state))].join('\t'));
     };
     stale('NPC_FINDNEXT', 'NPC_FINDALLZONE', 'n', NpcOps, [coord]);
+    stale('NPC_FINDNEXT', 'NPC_FINDALLANY', 'n', NpcOps, [coord, 5, 0]);
     stale('NPC_FINDNEXT', 'NPC_HUNTALL', 'n', NpcOps, [coord, 5, 0]);
     stale('HUNTNEXT', 'HUNTALL', 'p', PlayerOps, [coord, 5, 0]);
     stale('LOC_FINDNEXT', 'LOC_FINDALLZONE', 'l', LocOps, [coord]);
