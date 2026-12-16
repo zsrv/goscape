@@ -98,6 +98,10 @@ counts as connected meanwhile, and a ban or kick is followed by a second
 LOGOUT from `removePlayer`; goscape writes nothing to a connection it has
 closed. A client never sees the difference.
 
+`logged script errors: Engine-TS N, goscape N, identical` compares what the two
+servers LOGGED for scripts that failed (`errlog.py`): the report Engine-TS
+prints with `console.error` against the "report" attribute of goscape's record.
+
 One scenario is EXPECTED to differ on this branch:
 
 - `linger-overlap` — DEVIATION C01-D2: Engine-TS stops serving a reconnected
@@ -202,6 +206,9 @@ and keeps both (179 and 188).
 | `cmd/driver/anticheat.go` | the client's ANTICHEAT_* packets: what each is, when it is sent |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK / MOVE_MINIMAPCLICK, and the clicks that send them |
 | `tracecmp.py` | compares two random-draw traces |
+| `errlog.py` | compares the script errors the two servers logged |
+| `probe/` | probe scripts and the build of a script pack that has them |
+| `cmd/driver/scenarios_probe.go` | the scenarios that need that pack |
 
 ## Scenarios
 
@@ -243,6 +250,7 @@ and keeps both (179 and 188).
 | `itest` | the content's own interaction tests, `::~itele` and then `::~itest 1` to `36` ([debugproc,itest], `scripts/_test/scripts/cheats/cheat_interactions.rs2`), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc. At the 225 and 244 pins such a click ends the player's turn in `World.processClientsIn` before its input tracking and holds an ENABLE_TRACKING back; at this pin the tracking runs before the client's packets are read (World.ts:612) and sends the client nothing (there is no ENABLE_TRACKING: `InputTracking` only buffers the client's EVENT_* packets for the logger), so what is compared here is 70 ticks of an op on an npc one tile away |
 | `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (see "A world without scripts"), where it is expected to differ |
+| `probe-errors` | not in `-list`: needs a script pack with the probe scripts in it, see "Probing with scripts of your own" |
 
 Scenarios from `combat` down (except `social`) run their sessions as "real
 clients" (`realclient.go`): every click is preceded by the mouse packets a
@@ -283,6 +291,33 @@ packets and the four keep-alives of a scene rebuild included.
 - Engine-TS answers logins from a worker thread. `-settle` is what guarantees
   the answer is queued before the tick that should admit the player; raise it
   on a slow machine.
+
+## Probing with scripts of your own
+
+A question about the script runtime that no script of the content asks can be
+put to both servers with a script written for it: `probe/build.sh` turns a
+work directory into one whose script pack was compiled — by the REFERENCE's own
+compiler — from a private copy of the content with `probe/*.rs2` added, and
+points goscape at the same pack.
+
+```bash
+export SERVERDIFF_WORK=<a work directory used for nothing else>
+tools/serverdiff/setup.sh && tools/serverdiff/probe/build.sh
+SERVERDIFF_CONTENT=$SERVERDIFF_WORK/probe-content tools/serverdiff/both.sh probe-errors
+```
+
+`probe-errors` plays `zz_error.rs2`: 32 debugprocs, 31 of which fail, one for
+each class of script error and each shape of its report — validators, null
+pointers, protected access, inventory slots, TypeErrors of the JavaScript
+engine, the instruction limit, the frame limit, a backtrace through jumps and
+procs, a message longer than the chat box, scripts that fail in the world's
+hands or from the player's queue — and compares the MESSAGE_GAME lines and the
+log. The compiler refuses a command with nothing bound, so
+`probe/probebuild.ts` compiles with the pointer table's entries of `last_slot`,
+`npc_say` and `mes` removed; everything else is the reference's.
+
+At 2e3bcf43, seed 12345: identical, STREAM and TICKS (1051 packets), and the
+31 logged reports.
 
 ## Carrying this to another revision
 
