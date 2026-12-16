@@ -1,0 +1,137 @@
+// ObjOps / InvOps: every obj and inv command, with nothing bound, with a
+// player, with protected access, and with both players.
+//
+//     bun run gen/objinv.mts <ts245_objinv_vectors.txt> <output file>
+//
+// The INPUTS are the vector file's own rows — the sections ("# mode ...",
+// "# world members false", "# stock ...") and the first three fields of every
+// line (COMMAND|arguments|obj or -). Each is run again on the real handler
+// and written back with what it did: the outcome class and, for a throw, the
+// thrown message. To add a case, add its row (outcome left empty) and
+// regenerate.
+import fs from 'fs';
+
+// the harness first: engine modules must load after World
+import { init, mkFixture, worldStub, ScriptOpcode, Environment, CoordGrid, FIX, W } from './harness.mts';
+import InvOps from '#/engine/script/handlers/InvOps.js';
+import ObjOps from '#/engine/script/handlers/ObjOps.js';
+import InvType from '#/cache/config/InvType.js';
+import ObjType from '#/cache/config/ObjType.js';
+
+const [src, dst] = process.argv.slice(2);
+if (!src || !dst) throw new Error('usage: objinv.mts <vector file> <output file>');
+init();
+
+const handlers: any = { ...InvOps, ...ObjOps };
+// World.addObj / removeObj / getObj answer nothing: no obj is on the ground
+for (const name of ['addObj', 'removeObj', 'getObj']) worldStub[name] = () => null;
+
+const TOK: Record<string, number> = { P: 0, R: 94, S: 1, X: 99999, N: -1, G: 114, D: 79, M: 3, C: CoordGrid.packCoord(0, 3200, 3200), A: 1 };
+const SETUP: Record<string, string> = { none: '', player: 'p', protected: 'pP', both: 'pPqQ' };
+
+function classOf(msg: string): string {
+    if (/^Required pointer: (Protected)?ActivePlayer|null active_player|player is null/.test(msg)) return 'player';
+    if (/null active_obj/.test(msg)) return 'activeobj';
+    if (/requires protected access/.test(msg)) return 'protect';
+    if (/dummy/.test(msg)) return 'dummy';
+    let m = /An input for an? (\w+) type was not valid/.exec(msg);
+    if (m) return 'bad:' + m[1].toLowerCase();
+    m = /An input for an? (\w+) was out of range/.exec(msg);
+    if (m) return 'bad:' + m[1].toLowerCase();
+    if (/input number was null/.test(msg)) return 'null';
+    if (/\$count is out of range/.test(msg)) return 'size';
+    if (/Invalid (from |to |begin)?[sS]lot/.test(msg)) return 'slot';
+    if (/is empty|Invalid from obj was null/.test(msg)) return 'empty';
+    if (/Invalid inventory type/.test(msg)) return 'noinv';
+    if (/inv is null/.test(msg)) return 'invnull';
+    return 'other';
+}
+
+let mode = '';
+let members = true;
+let stock: [string, number, string, number][] = []; // inv token, slot, obj token, count — of active_player
+const out: string[] = [];
+let ran = 0;
+let headerDone = false;
+const names = [
+    ...['P', 'R', 'S'].map(t => `#name inv ${t} ${InvType.get(TOK[t]).debugname}`),
+    ...['G', 'D', 'M'].map(t => `#name obj ${t} ${ObjType.get(TOK[t]).debugname}`)
+];
+for (const line of fs.readFileSync(src, 'utf8').split('\n')) {
+    if (line.startsWith('#name ')) continue;
+    if (line.startsWith('# mode ')) {
+        if (!headerDone) {
+            out.push(...names);
+            headerDone = true;
+        }
+        mode = line.slice(7);
+        members = true;
+        stock = [];
+        out.push(line);
+        continue;
+    }
+    if (line === '# world members false') {
+        members = false;
+        out.push(line);
+        continue;
+    }
+    if (line.startsWith('# stock ')) {
+        // "# stock P:0=G*5 R:3=M*1": what active_player's inventories hold from here on
+        stock = line
+            .slice(8)
+            .split(' ')
+            .filter(x => x)
+            .map(x => {
+                const m = /^(\w+):(\d+)=(\w+)\*(\d+)$/.exec(x);
+                if (!m) throw new Error('bad stock ' + x);
+                return [m[1], parseInt(m[2]), m[3], parseInt(m[4])];
+            });
+        out.push(line);
+        continue;
+    }
+    if (line === '' || line.startsWith('#')) {
+        out.push(line);
+        continue;
+    }
+    const f = line.split('|');
+    const [op, args, obj] = f;
+    if (!(op in ScriptOpcode)) throw new Error('no opcode ' + op);
+    FIX.objType = TOK.G;
+    const dotted = op.startsWith('.');
+    const fx = mkFixture({ op, operand: dotted ? 1 : 0, setup: SETUP[mode] + (obj === 'obj' ? 'o' : '') });
+    (Environment as any).NODE_MEMBERS = members;
+    // every call starts from empty inventories — the world's shared one too — and an
+    // active_obj on the fixture's own tile
+    W.getInventory(TOK.S)?.removeAll();
+    if (fx.O1) {
+        fx.O1.x = 3200;
+        fx.O1.z = 3200;
+    }
+    if (fx.P1) for (const [inv, slot, o, count] of stock) fx.P1.getInventory(TOK[inv]).set(slot, { id: TOK[o], count });
+    const state = fx.state;
+    for (const a of args === '' ? [] : args.split(',')) {
+        const v = a in TOK ? TOK[a] : parseInt(a);
+        if (Number.isNaN(v)) throw new Error('bad argument ' + a + ' in ' + line);
+        state.pushInt(v);
+    }
+    let outcome = '';
+    let message = '';
+    try {
+        handlers[(ScriptOpcode as any)[op]](state);
+        outcome = 'ok';
+        if (mode === 'none') {
+            // what is left on the stacks; with a player it depends on what the inventories hold
+            const left = [...state.intStack.slice(0, state.isp).map((v: any) => (v === TOK.G ? 'G' : String(v ?? 0))), ...state.stringStack.slice(0, state.ssp).map(() => 'str')];
+            outcome = `ok[${left.join(' ')}]`;
+        }
+    } catch (e: any) {
+        message = String(e?.message ?? e);
+        outcome = classOf(message);
+    }
+    if (message.includes('|') || message.includes('\n')) throw new Error('separator in message: ' + message);
+    out.push([op, args, obj, outcome, ...(message ? [message] : [])].join('|'));
+    ran++;
+}
+fs.writeFileSync(dst, out.join('\n'));
+console.log(`${dst.split('/').pop()}: ${ran} calls, ${Object.keys(handlers).length} opcodes`);
+process.exit(0);

@@ -265,7 +265,7 @@ func TestHandleSeqLength_RejectsUnknownID(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleSeqLength: expected error for unknown id")
 	}
-	if !strings.Contains(err.Error(), "SEQ_LENGTH") {
+	if err.Error() != "An input for a Seq type was not valid to use. Input was 99." {
 		t.Errorf("error: got %q, want to contain \"SEQ_LENGTH\"", err.Error())
 	}
 }
@@ -338,7 +338,7 @@ func TestCountOps(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s with nil World: want error, got nil", tc.name)
 			}
-			if !strings.Contains(err.Error(), tc.errTag) {
+			if err.Error() != "no world" {
 				t.Errorf("%s nil-world error: got %q, want substring %q",
 					tc.name, err.Error(), tc.errTag)
 			}

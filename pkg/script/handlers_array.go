@@ -14,6 +14,14 @@ import "errors"
 // out-of-range reads answering 0), which no revision of the engine does.
 var errUnimplemented = errors.New("unimplemented")
 
+// GOSUB / GOSUB_WITH_PARAMS past 50 frames (CoreOps.ts:195-197, 206-208).
+var errStackOverflow = errors.New("stack overflow")
+
+// A GOSUB or JUMP to an id no script has: `throw new Error(`+"`unable to find proc ${proc}`"+`)`
+// where proc is what ScriptProvider.get answered — undefined
+// (CoreOps.ts:198-201, 209-212, 217-220, 225-228).
+var errNoProc = errors.New("unable to find proc undefined")
+
 func handleDefineArray(*ScriptState) error  { return errUnimplemented }
 func handlePushArrayInt(*ScriptState) error { return errUnimplemented }
 func handlePopArrayInt(*ScriptState) error  { return errUnimplemented }

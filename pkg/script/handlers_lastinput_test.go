@@ -112,10 +112,10 @@ func TestLastOpsTriggerAllowlistRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("want allowlist rejection, got nil")
 			}
-			if !strings.Contains(err.Error(), tc.errSub) ||
-				!strings.Contains(err.Error(), "not safe to use in this trigger") {
-				t.Errorf("err = %q, want substring %q + 'not safe to use in this trigger'",
-					err.Error(), tc.errSub)
+			// run through Execute: the opcode's name in lower case, then
+			// the reference's message
+			if want := strings.ToLower(tc.errSub) + " is not safe to use in this trigger"; err.Error() != want {
+				t.Errorf("err = %q, want %q", err.Error(), want)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package script
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -36,8 +37,8 @@ func TestCheckCoord(t *testing.T) {
 				if err == nil {
 					t.Fatalf("checkCoord(%d): want error, got nil", tc.in)
 				}
-				if !strings.Contains(err.Error(), "TEST:") {
-					t.Errorf("error should carry op prefix: %v", err)
+				if want := fmt.Sprintf("An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was %d.", tc.in); err.Error() != want {
+					t.Errorf("error %q, want the reference's %q", err, want)
 				}
 				return
 			}
@@ -61,7 +62,7 @@ func TestCheckNpcType(t *testing.T) {
 	}
 	if err := checkNpcType(s, 8, "TEST"); err == nil {
 		t.Errorf("checkNpcType(8) with unloaded type: want error")
-	} else if !strings.Contains(err.Error(), "TEST:") || !strings.Contains(err.Error(), "8") {
+	} else if err.Error() != "An input for a Npc type was not valid to use. Input was 8." {
 		t.Errorf("error should carry op prefix and offending id: %v", err)
 	}
 	if err := checkNpcType(s, -1, "TEST"); err == nil {
@@ -113,7 +114,7 @@ func TestCheckCategoryType_OOB(t *testing.T) {
 			continue
 		}
 		// Sibling-pattern error message: "TEST: no CategoryType with value (N) found".
-		if !strings.Contains(err.Error(), "no CategoryType with value") {
+		if !strings.Contains(err.Error(), "An input for a Cat type was not valid to use.") {
 			t.Errorf("checkCategoryType(%d): unexpected message %q", id, err.Error())
 		}
 	}
@@ -167,8 +168,14 @@ func TestCheckQueue_Range(t *testing.T) {
 			t.Errorf("checkQueue(%d): want error, got nil", v)
 			continue
 		}
-		if !strings.Contains(err.Error(), "TEST_OP") {
-			t.Errorf("checkQueue(%d): error %q missing op name TEST_OP", v, err)
+		// the reference's range in the message, except for 0, which only
+		// goscape rejects (M14)
+		want := fmt.Sprintf("An input for a AIQueue was out of range. Range should be: 0 to 19. Input was %d.", v)
+		if v == 0 {
+			want = "npc queue 0 does not exist: the queues are 1 to 20"
+		}
+		if err.Error() != want {
+			t.Errorf("checkQueue(%d): error %q, want %q", v, err, want)
 		}
 	}
 }
@@ -639,7 +646,7 @@ func TestHandleNpcStat_InvalidStat(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleNpcStat: want error for stat=%d, got nil", objtype.NpcStatCount)
 	}
-	want := "NPC_STAT: npc stat id out of range"
+	want := "An input for a NpcStat was out of range."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -661,7 +668,7 @@ func TestHandleNpcBaseStat_InvalidStat(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleNpcBaseStat: want error for stat=-1, got nil")
 	}
-	want := "NPC_BASESTAT: npc stat id out of range"
+	want := "An input for a NpcStat was out of range."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -696,7 +703,7 @@ func TestNpcCategory_UnknownType_ReturnsError(t *testing.T) {
 	mc := newTestConfigs()
 	npc := &mockNpc{typeID: 9999}
 	runNpcOpExpectErr(t, npc, mc, OpNpcCategory, nil,
-		"NPC_CATEGORY: no NpcType with value (9999) found")
+		"An input for a Npc type was not valid to use. Input was 9999.")
 }
 
 func TestNpcName(t *testing.T) {
@@ -730,7 +737,7 @@ func TestNpcName_UnknownType_ReturnsError(t *testing.T) {
 	mc := newTestConfigs()
 	npc := &mockNpc{typeID: 9999}
 	runNpcOpExpectErr(t, npc, mc, OpNpcName, nil,
-		"NPC_NAME: no NpcType with value (9999) found")
+		"An input for a Npc type was not valid to use. Input was 9999.")
 }
 
 func TestNpcHasOpExisting(t *testing.T) {
@@ -835,7 +842,7 @@ func TestNpcSayRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_SAY: no active npc")
 	}
-	if got := err.Error(); !strings.Contains(got, "NPC_SAY: no active npc") {
+	if got := err.Error(); got != "npc_say Required pointer: ActiveNpc, current: " {
 		t.Errorf("err: got %q, want substring 'NPC_SAY: no active npc'", got)
 	}
 }
@@ -847,14 +854,14 @@ func TestNpcOpsRequireActiveNpc(t *testing.T) {
 		inputs  []int // pre-pushed int inputs
 		wantMsg string
 	}{
-		{"NPC_TYPE", OpNpcType, nil, "NPC_TYPE: no active npc"},
-		{"NPC_COORD", OpNpcCoord, nil, "NPC_COORD: no active npc"},
-		{"NPC_STAT", OpNpcStat, []int{0}, "NPC_STAT: no active npc"},
-		{"NPC_BASESTAT", OpNpcBaseStat, []int{0}, "NPC_BASESTAT: no active npc"},
-		{"NPC_NAME", OpNpcName, nil, "NPC_NAME: no active npc"},
-		{"NPC_HASOP", OpNpcHasOp, []int{1}, "NPC_HASOP: no active npc"},
-		{"NPC_UID", OpNpcUID, nil, "NPC_UID: no active npc"},
-		{"NPC_CATEGORY", OpNpcCategory, nil, "NPC_CATEGORY: no active npc"},
+		{"NPC_TYPE", OpNpcType, nil, "Required pointer: ActiveNpc, current: "},
+		{"NPC_COORD", OpNpcCoord, nil, "Required pointer: ActiveNpc, current: "},
+		{"NPC_STAT", OpNpcStat, []int{0}, "Required pointer: ActiveNpc, current: "},
+		{"NPC_BASESTAT", OpNpcBaseStat, []int{0}, "Required pointer: ActiveNpc, current: "},
+		{"NPC_NAME", OpNpcName, nil, "Required pointer: ActiveNpc, current: "},
+		{"NPC_HASOP", OpNpcHasOp, []int{1}, "Required pointer: ActiveNpc, current: "},
+		{"NPC_UID", OpNpcUID, nil, "Required pointer: ActiveNpc, current: "},
+		{"NPC_CATEGORY", OpNpcCategory, nil, "Required pointer: ActiveNpc, current: "},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1000,8 +1007,8 @@ func TestNpcMutatingOpsRequireActiveNpc_S6c(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Execute: got nil err, want %q: no active npc", tc.name)
 			}
-			if !strings.Contains(err.Error(), tc.name+": no active npc") {
-				t.Errorf("err: got %q, want substring %q", err, tc.name+": no active npc")
+			if want := strings.ToLower(tc.name) + " Required pointer: ActiveNpc, current: "; err.Error() != want {
+				t.Errorf("err: got %q, want %q", err, want)
 			}
 		})
 	}
@@ -1042,7 +1049,7 @@ func TestNpcDamageRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_DAMAGE no-active-npc error")
 	}
-	if !strings.Contains(err.Error(), "NPC_DAMAGE: no active npc") {
+	if err.Error() != "npc_damage Required pointer: ActiveNpc, current: " {
 		t.Errorf("err: got %q, want substring 'NPC_DAMAGE: no active npc'", err)
 	}
 }
@@ -1103,8 +1110,8 @@ func TestHandleNpcQueueWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "NPC_QUEUE: no active npc"
-	if got := err.Error(); got != want {
+	want := "no active npc"
+	if got := err.Error(); got != "npc_queue Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
 }
@@ -1118,9 +1125,9 @@ func TestHandleNpcQueueOutOfRangeErrors(t *testing.T) {
 		queueID int32
 		wantErr string
 	}{
-		{"negative", -1, "NPC_QUEUE: queue id out of range (-1)"},
-		{"zero", 0, "NPC_QUEUE: queue id out of range (0)"},
-		{"twentyone", 21, "NPC_QUEUE: queue id out of range (21)"},
+		{"negative", -1, "npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1."},
+		{"zero", 0, "npc_queue npc queue 0 does not exist"},
+		{"twentyone", 21, "npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1180,9 +1187,9 @@ func TestHandleNpcQueueRejectsZero(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for queueID=0 (now out of [1, 20]), got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_QUEUE: queue id out of range (0)") {
+	if !strings.Contains(err.Error(), "npc queue 0 does not exist") {
 		t.Errorf("error: got %q, want substring %q", err.Error(),
-			"NPC_QUEUE: queue id out of range (0)")
+			"npc queue 0 does not exist")
 	}
 	if len(npc.enqueueCalls) != 0 {
 		t.Errorf("enqueueCalls: got %d, want 0 (must not enqueue on rejection)",
@@ -1240,8 +1247,8 @@ func TestHandleNpcDelayWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "NPC_DELAY: no active npc"
-	if got := err.Error(); got != want {
+	want := "no active npc"
+	if got := err.Error(); got != "npc_delay Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
 }
@@ -1291,8 +1298,8 @@ func TestHandleNpcSetTimerWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "NPC_SETTIMER: no active npc"
-	if got := err.Error(); got != want {
+	want := "no active npc"
+	if got := err.Error(); got != "npc_settimer Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
 }
@@ -1319,7 +1326,7 @@ func TestHandleNpcSetTimerNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for interval=-1, got nil")
 	}
-	want := "NPC_SETTIMER: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -1373,8 +1380,8 @@ func TestHandleNpcSetHuntWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "NPC_SETHUNT: no active npc"
-	if got := err.Error(); got != want {
+	want := "no active npc"
+	if got := err.Error(); got != "npc_sethunt Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
 }
@@ -1470,7 +1477,7 @@ func TestHandleNpcSetHuntMode_UnknownIDAborts(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_SETHUNTMODE") || !strings.Contains(err.Error(), "999") {
+	if err.Error() != "npc_sethuntmode An input for a Hunt type was not valid to use. Input was 999." {
 		t.Errorf("error should mention opcode and offending id: %v", err)
 	}
 	if len(npc.setHuntModeCalls) != 0 {
@@ -1491,7 +1498,7 @@ func TestCheckHuntType(t *testing.T) {
 	}
 	if err := checkHuntType(s, 8, "TEST"); err == nil {
 		t.Errorf("checkHuntType(8) with unloaded type: want error")
-	} else if !strings.Contains(err.Error(), "TEST:") || !strings.Contains(err.Error(), "8") {
+	} else if err.Error() != "An input for a Hunt type was not valid to use. Input was 8." {
 		t.Errorf("error should carry op prefix and offending id: %v", err)
 	}
 	if err := checkHuntType(s, -1, "TEST"); err == nil {
@@ -1519,8 +1526,8 @@ func TestHandleNpcSetHuntModeWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "NPC_SETHUNTMODE: no active npc"
-	if got := err.Error(); got != want {
+	want := "no active npc"
+	if got := err.Error(); got != "npc_sethuntmode Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
 }
@@ -1626,7 +1633,7 @@ func TestNpcFind_NilNpcLookupStillValidates(t *testing.T) {
 
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected validator error for coord=-1 even with nil Npcs")
-	} else if !strings.Contains(err.Error(), "NPC_FIND: coord out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -1680,7 +1687,7 @@ func TestNpcFind_InvalidCoord(t *testing.T) {
 	s := newNpcFindState(t, 0, -1, 7, 10, 0, map[int]bool{7: true}, lookup)
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected error for coord=-1")
-	} else if !strings.Contains(err.Error(), "NPC_FIND: coord out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.byTypeCalls != 0 {
@@ -1693,7 +1700,7 @@ func TestNpcFind_InvalidNpcType(t *testing.T) {
 	s := newNpcFindState(t, 0, 0, 999, 10, 0, map[int]bool{7: true}, lookup) // 999 not loaded
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected error for unloaded npcType")
-	} else if !strings.Contains(err.Error(), "NPC_FIND: no NpcType") {
+	} else if err.Error() != "An input for a Npc type was not valid to use. Input was 999." {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.byTypeCalls != 0 {
@@ -1706,7 +1713,7 @@ func TestNpcFind_NullDistance(t *testing.T) {
 	s := newNpcFindState(t, 0, 0, 7, -1, 0, map[int]bool{7: true}, lookup)
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected error for distance=-1 (NumberNotNull)")
-	} else if !strings.Contains(err.Error(), "NPC_FIND") {
+	} else if err.Error() != "An input number was null(-1)." {
 		t.Errorf("error should carry op prefix: %v", err)
 	}
 	if lookup.byTypeCalls != 0 {
@@ -1719,7 +1726,7 @@ func TestNpcFind_InvalidHuntVis(t *testing.T) {
 	s := newNpcFindState(t, 0, 0, 7, 10, 3, map[int]bool{7: true}, lookup) // 3 out of range
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected error for huntvis=3")
-	} else if !strings.Contains(err.Error(), "NPC_FIND: huntvis out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a HuntVis was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.byTypeCalls != 0 {
@@ -1797,7 +1804,7 @@ func TestNpcFindCat_NullCategory(t *testing.T) {
 
 	if err := handleNpcFindCat(s); err == nil {
 		t.Fatal("expected error for category=-1")
-	} else if !strings.Contains(err.Error(), "NPC_FINDCAT: no CategoryType with value (-1) found") {
+	} else if !strings.Contains(err.Error(), "An input for a Cat type was not valid to use. Input was -1.") {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.byCategoryCalls != 0 {
@@ -1823,7 +1830,7 @@ func TestNpcFindCat_OOBCategoryRejects(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleNpcFindCat with OOB category: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_FINDCAT: no CategoryType with value (999999) found") {
+	if !strings.Contains(err.Error(), "An input for a Cat type was not valid to use. Input was 999999.") {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.byCategoryCalls != 0 {
@@ -1952,7 +1959,7 @@ func TestNpcFindExact_InvalidCoord(t *testing.T) {
 
 	if err := handleNpcFindExact(s); err == nil {
 		t.Fatal("expected error for coord=-1")
-	} else if !strings.Contains(err.Error(), "NPC_FINDEXACT: coord out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.zoneNpcsCalls != 0 {
@@ -1982,7 +1989,7 @@ func TestHandleNpcDelayNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for ticks=-1, got nil")
 	}
-	want := "NPC_DELAY: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2020,7 +2027,7 @@ func TestHandleNpcQueueNullDelayRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for delay=-1, got nil")
 	}
-	want := "NPC_QUEUE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2052,7 +2059,7 @@ func TestHandleNpcSetHuntNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for range=-1, got nil")
 	}
-	want := "NPC_SETHUNT: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2068,7 +2075,7 @@ func TestNpcFindExact_InvalidNpcType(t *testing.T) {
 
 	if err := handleNpcFindExact(s); err == nil {
 		t.Fatal("expected error for unloaded npcType")
-	} else if !strings.Contains(err.Error(), "NPC_FINDEXACT: no NpcType") {
+	} else if err.Error() != "An input for a Npc type was not valid to use. Input was 999." {
 		t.Errorf("wrong error: %v", err)
 	}
 	if lookup.zoneNpcsCalls != 0 {
@@ -2104,7 +2111,7 @@ func TestHandleNpcHasOpNullRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for input=-1, got nil")
 	}
-	want := "NPC_HASOP: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2135,7 +2142,7 @@ func TestHandleNpcAnimNullDelayRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for delay=-1, got nil")
 	}
-	want := "NPC_ANIM: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2170,7 +2177,7 @@ func TestHandleNpcDamageNullAmountRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for amount=-1, got nil")
 	}
-	want := "NPC_DAMAGE: input number was null(-1)"
+	want := "An input number was null(-1)."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2203,7 +2210,7 @@ func TestHandleNpcDamage_InvalidHitType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error for dmgType=3, got nil")
 	}
-	want := "NPC_DAMAGE: hit type out of range (3)"
+	want := "An input for a Hit was out of range."
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -2286,7 +2293,7 @@ func TestNpcFindAllAny_InvalidCoord(t *testing.T) {
 	s := newNpcFindAllAnyState(t, -1, 10, 0, &mockNpcLookup{})
 	if err := handleNpcFindAllAny(s); err == nil {
 		t.Fatal("expected validator error for coord=-1")
-	} else if !strings.Contains(err.Error(), "NPC_FINDALLANY: coord out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -2296,7 +2303,7 @@ func TestNpcFindAllAny_NullDistance(t *testing.T) {
 	s := newNpcFindAllAnyState(t, coord, -1, 0, &mockNpcLookup{})
 	if err := handleNpcFindAllAny(s); err == nil {
 		t.Fatal("expected validator error for null distance")
-	} else if !strings.Contains(err.Error(), "NPC_FINDALLANY") {
+	} else if err.Error() != "An input number was null(-1)." {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -2366,7 +2373,7 @@ func TestNpcFindAll_InvalidNpcType(t *testing.T) {
 	s := newNpcFindAllState(t, coord, 99, 10, 0, map[int]bool{7: true}, &mockNpcLookup{})
 	if err := handleNpcFindAll(s); err == nil {
 		t.Fatal("expected NpcType validator error for unloaded npcTypeID")
-	} else if !strings.Contains(err.Error(), "NPC_FINDALL") {
+	} else if err.Error() != "An input for a Npc type was not valid to use. Input was 99." {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -2426,7 +2433,7 @@ func TestNpcFindAllZone_InvalidCoord(t *testing.T) {
 	s := newNpcFindAllZoneState(t, -1, &mockNpcLookup{})
 	if err := handleNpcFindAllZone(s); err == nil {
 		t.Fatal("expected coord validator error")
-	} else if !strings.Contains(err.Error(), "NPC_FINDALLZONE: coord out of range") {
+	} else if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("wrong error: %v", err)
 	}
 }
@@ -2640,8 +2647,8 @@ func TestNpcTele_NoActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleNpcTele: expected error for nil ActiveNpc, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_TELE: no active npc") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "NPC_TELE: no active npc")
+	if err.Error() != "Attempt to access null active_npc" {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "no active npc")
 	}
 }
 
@@ -2701,7 +2708,7 @@ func TestNpcWalk_NoActiveNpcErrors(t *testing.T) {
 	state.PushInt((1 << 28) | (3200 << 14) | 3300)
 
 	err := handleNpcWalk(state)
-	if err == nil || !strings.Contains(err.Error(), "no active npc") {
+	if err == nil || err.Error() != "Attempt to access null active_npc" {
 		t.Errorf("handleNpcWalk with no active npc: got %v, want error containing 'no active npc'", err)
 	}
 }
@@ -2718,8 +2725,8 @@ func TestNpcTele_InvalidCoordErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleNpcTele: expected error for coord=-1, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_TELE: coord out of range") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "NPC_TELE: coord out of range")
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Coord was out of range.")
 	}
 	if len(npc.teleportCalls) != 0 {
 		t.Errorf("teleportCalls on error path: got %d, want 0 (handler must reject before delegating)", len(npc.teleportCalls))
@@ -2843,7 +2850,7 @@ func TestHandleNpcHuntAll_InvalidHuntVisRejected(t *testing.T) {
 	s := newNpcHuntAllState(t, coord, 10, 99, &mockNpcLookup{})
 	if err := handleNpcHuntAll(s); err == nil {
 		t.Fatal("expected validator error for invalid huntvis=99")
-	} else if !strings.Contains(err.Error(), "NPC_HUNTALL") {
+	} else if err.Error() != "An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99." {
 		t.Errorf("error should be tagged NPC_HUNTALL: %v", err)
 	}
 	// rev-244: NPC_HUNTALL stores into huntIterator.
@@ -3113,7 +3120,7 @@ func TestNpcGetMode_NoActiveNpcErrors(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 	}
 	err := handleNpcGetMode(state)
-	if err == nil || !strings.Contains(err.Error(), "no active npc") {
+	if err == nil || err.Error() != "Attempt to access null active_npc" {
 		t.Errorf("handleNpcGetMode with no active npc: got %v, want error containing 'no active npc'", err)
 	}
 }
@@ -3450,7 +3457,7 @@ func TestNpcSetMode_NoActiveNpcErrors(t *testing.T) {
 	state.PushInt(int(objtype.NPCModeNone))
 
 	err := handleNpcSetMode(state)
-	if err == nil || !strings.Contains(err.Error(), "no active npc") {
+	if err == nil || err.Error() != "Attempt to access null active_npc" {
 		t.Errorf("handleNpcSetMode with no active npc: got %v, want error", err)
 	}
 }
@@ -4429,7 +4436,7 @@ func TestNpcArriveDelayRequiresActiveNpc(t *testing.T) {
 	state.World = &mockWorld{tick: 100}
 
 	err := Execute(state)
-	if err == nil || err.Error() != "NPC_ARRIVEDELAY: no active npc" {
+	if err == nil || err.Error() != "npc_arrivedelay Required pointer: ActiveNpc, current: " {
 		t.Errorf("expected 'NPC_ARRIVEDELAY: no active npc', got %v", err)
 	}
 }
@@ -4449,8 +4456,8 @@ func TestNpcArriveDelayRequiresWorld(t *testing.T) {
 	// state.World intentionally left nil.
 
 	err := Execute(state)
-	if err == nil || err.Error() != "NPC_ARRIVEDELAY: no world" {
-		t.Errorf("expected 'NPC_ARRIVEDELAY: no world', got %v", err)
+	if err == nil || err.Error() != "npc_arrivedelay no world" {
+		t.Errorf("expected 'npc_arrivedelay no world', got %v", err)
 	}
 	if len(mn.setDelayedCalls) != 0 {
 		t.Errorf("setDelayedCalls: got %v, want [] (rejection must not mutate)", mn.setDelayedCalls)
@@ -4537,7 +4544,7 @@ func TestHandleNpcDel_NoActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_DEL") {
+	if err.Error() != "npc_del Required pointer: ActiveNpc, current: " {
 		t.Errorf("error: %v, want containing \"NPC_DEL\"", err)
 	}
 	if len(w.calls) != 0 {
@@ -4764,7 +4771,7 @@ func TestNpcAttackRangeRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_ATTACKRANGE: no active npc")
 	}
-	if got := err.Error(); !strings.Contains(got, "NPC_ATTACKRANGE") || !strings.Contains(got, "no active npc") {
+	if got := err.Error(); got != "npc_attackrange Required pointer: ActiveNpc, current: " {
 		t.Errorf("err: got %q, want contains 'NPC_ATTACKRANGE' and 'no active npc'", got)
 	}
 }
@@ -4788,7 +4795,7 @@ func TestNpcAttackRangeInvalidType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_ATTACKRANGE: no NpcType")
 	}
-	if got := err.Error(); !strings.Contains(got, "NPC_ATTACKRANGE") {
+	if got := err.Error(); got != "npc_attackrange An input for a Npc type was not valid to use. Input was 99." {
 		t.Errorf("err: got %q, want 'NPC_ATTACKRANGE' substring", got)
 	}
 }
@@ -4979,7 +4986,7 @@ func TestNpcInRangeRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_INRANGE: no active npc")
 	}
-	if got := err.Error(); !strings.Contains(got, "NPC_INRANGE") || !strings.Contains(got, "no active npc") {
+	if got := err.Error(); got != "npc_inrange Required pointer: ActiveNpc, current: " {
 		t.Errorf("err: got %q, want contains 'NPC_INRANGE' and 'no active npc'", got)
 	}
 }
@@ -5284,11 +5291,8 @@ func TestNpcHuntNext_StaleIteratorErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("stale iterator: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "NPC_HUNTNEXT") {
-		t.Errorf("error should be tagged NPC_HUNTNEXT: %v", err)
-	}
-	if !strings.Contains(err.Error(), "old iterator") {
-		t.Errorf("error message should mention old iterator: %v", err)
+	if want := "[HuntIterator] tried to use an old iterator. Create a new iterator instead."; err.Error() != want {
+		t.Errorf("error %q, want %q", err, want)
 	}
 }
 

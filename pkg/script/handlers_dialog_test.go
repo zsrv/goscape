@@ -1,7 +1,6 @@
 package script
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -127,7 +126,7 @@ func TestPPauseButtonUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_PAUSEBUTTON: script not protected" {
+	if err == nil || err.Error() != "p_pausebutton Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
 		t.Errorf("expected 'P_PAUSEBUTTON: script not protected', got %v", err)
 	}
 }
@@ -141,7 +140,7 @@ func TestPCountDialogUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "P_COUNTDIALOG: script not protected" {
+	if err == nil || err.Error() != "p_countdialog Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
 		t.Errorf("expected 'P_COUNTDIALOG: script not protected', got %v", err)
 	}
 }
@@ -257,8 +256,8 @@ func TestCamMoveToHandler_invalidCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from CAM_MOVETO with invalid coord, got nil")
 	}
-	if !strings.Contains(err.Error(), "CAM_MOVETO") || !strings.Contains(err.Error(), "coord out of range") {
-		t.Errorf("error shape: got %q, want substrings 'CAM_MOVETO' and 'coord out of range'", err.Error())
+	if err.Error() != "cam_moveto An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error shape: got %q, want substrings 'CAM_MOVETO' and 'An input for a Coord was out of range.'", err.Error())
 	}
 	if len(mp.cameraPackets) != 0 {
 		t.Errorf("cameraPackets must remain empty on error; got %d entries", len(mp.cameraPackets))

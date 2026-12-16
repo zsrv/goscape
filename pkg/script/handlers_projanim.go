@@ -64,7 +64,7 @@ func handleProjAnimNpc(s *ScriptState) error {
 	slot := npcUid & 0xffff
 	npc := s.World.LookupNpcBySlot(slot)
 	if npc == nil {
-		return fmt.Errorf("PROJANIM_NPC: invalid npc uid: %d", npcUid)
+		return fmt.Errorf("attempted to use invalid npc uid: %d", npcUid)
 	}
 
 	s.World.MapProjAnim(srcLevel, srcX, srcZ, npc.NpcX(), npc.NpcZ(),
@@ -98,7 +98,7 @@ func handleProjAnimPl(s *ScriptState) error {
 
 	pl := s.World.LookupPlayerByUID(uid)
 	if pl == nil {
-		return fmt.Errorf("PROJANIM_PL: invalid player uid: %d", uid)
+		return fmt.Errorf("attempted to use invalid player uid: %d", uid)
 	}
 
 	s.World.MapProjAnim(srcLevel, srcX, srcZ, pl.X(), pl.Z(),

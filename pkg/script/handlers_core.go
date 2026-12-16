@@ -1,7 +1,5 @@
 package script
 
-import "fmt"
-
 // handleGosub pops the target script id from the int stack, then pops
 // the callee's declared args off the stacks before gosub-calling it.
 // The frame is saved so RETURN can resume the caller. Counterpart to
@@ -22,15 +20,15 @@ func handleGosub(s *ScriptState) error {
 	// (script-core-2) then aborts gracefully where the pre-fix GosubCall's
 	// raw panic would have crashed the host goroutine.
 	if s.FrameSP >= FrameCapacity {
-		return fmt.Errorf("GOSUB: stack overflow (FrameSP=%d, FrameCapacity=%d) in %q", s.FrameSP, FrameCapacity, s.Script.Name)
+		return errStackOverflow
 	}
 	if s.Provider == nil {
-		return fmt.Errorf("GOSUB: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("GOSUB: no script with id %d", scriptID)
+		return errNoProc
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.GosubCall(target, intArgs, stringArgs)
@@ -43,12 +41,12 @@ func handleGosub(s *ScriptState) error {
 // args as GOSUB.
 func handleJump(s *ScriptState) error {
 	if s.Provider == nil {
-		return fmt.Errorf("JUMP: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("JUMP: no script with id %d", scriptID)
+		return errNoProc
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)
@@ -60,12 +58,12 @@ func handleJump(s *ScriptState) error {
 // Mirrors handleGosubWithParams.
 func handleJumpWithParams(s *ScriptState) error {
 	if s.Provider == nil {
-		return fmt.Errorf("JUMP_WITH_PARAMS: %w", ErrNoProvider)
+		return ErrNoProvider
 	}
 	scriptID := uint32(s.Script.IntOperands[s.PC])
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return fmt.Errorf("JUMP_WITH_PARAMS: no script with id %d", scriptID)
+		return errNoProc
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)

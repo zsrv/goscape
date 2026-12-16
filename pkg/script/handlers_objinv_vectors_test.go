@@ -2,7 +2,6 @@ package script
 
 import (
 	_ "embed"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -16,6 +15,9 @@ import (
 //go:embed testdata/ts245_objinv_vectors.txt
 var objInvVectors string
 
+// objInvVectorRows is the number of calls in the file.
+const objInvVectorRows = 4 * 395
+
 // TestObjInvHandlers_ReferenceVectors replays, against every obj and inv
 // command handler, the calls recorded in testdata/ts245_objinv_vectors.txt:
 // the real TS handlers RUN at the pin over a matrix of inputs, with no player,
@@ -23,8 +25,10 @@ var objInvVectors string
 // header explains the notation).
 //
 // What it pins is ORDER — which of a handler's pops, validators, early
-// returns, protected-access test and player read comes first. At this pin
-// (Engine-TS 3c16994c) the two families differ:
+// returns, protected-access test and player read comes first — and the TEXT
+// of every throw: a row that threw carries the reference's message, and the
+// Go handler's error must be that message exactly. At this pin
+// (Engine-TS 3c16994c) the two files differ:
 //
 //   - an inv command that touches the player is wrapped in
 //     checkedHandler(ActivePlayer, ...) (ScriptPointer.ts:47-56), which tests
@@ -53,6 +57,9 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		"G": goodObj, "D": dummyObj, "M": memObj, "C": coord, "A": intParam,
 	}
 
+	// the debugnames the reference's messages carry ("#name inv P <name>")
+	names := map[string]string{}
+
 	newConfigs := func() *mockConfigs {
 		mc := &mockConfigs{
 			objs:       map[int]*objtype.ObjType{},
@@ -63,96 +70,75 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		for id, size := range map[int]int{plainInv: 40, protInv: 14, sharedInv: 40} {
 			it := objtype.NewInvType(id)
 			it.Size = size
-			it.DebugName = "inv" + strconv.Itoa(id)
+			it.DebugName = names["inv"+strconv.Itoa(id)]
 			mc.invs[id] = it
 		}
 		mc.invs[plainInv].Protect = false
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
 		good := objtype.NewObjType(goodObj)
-		good.Stackable, good.DebugName = true, "good"
+		good.Stackable, good.DebugName = true, names["obj"+strconv.Itoa(goodObj)]
 		dummy := objtype.NewObjType(dummyObj)
-		dummy.DummyItem = 2
+		dummy.DummyItem, dummy.DebugName = 2, names["obj"+strconv.Itoa(dummyObj)]
 		mem := objtype.NewObjType(memObj)
-		mem.Members = true
+		mem.Members, mem.DebugName = true, names["obj"+strconv.Itoa(memObj)]
 		mc.objs[goodObj], mc.objs[dummyObj], mc.objs[memObj] = good, dummy, mem
 		mc.params[intParam] = objtype.NewParamType(intParam)
 		mc.categories[0] = &objtype.CategoryType{}
 		return mc
 	}
 
-	classify := func(err error, s *ScriptState) string {
-		if err == nil {
-			var out []string
-			for _, v := range s.IntStack[:s.ISP] {
-				if v == goodObj {
-					out = append(out, "G")
-				} else {
-					out = append(out, strconv.Itoa(v))
-				}
-			}
-			for range s.SSP {
-				out = append(out, "str")
-			}
-			return "ok[" + strings.Join(out, " ") + "]"
+	// outcome is "ok[...]" as the file writes it, or the thrown message: a
+	// handler's error text is the reference's message for the condition.
+	outcome := func(err error, s *ScriptState) string {
+		if err != nil {
+			return err.Error()
 		}
-		msg := err.Error()
-		switch {
-		case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), strings.Contains(msg, "no active player"), strings.Contains(msg, "player is null"):
-			return "player"
-		case strings.Contains(msg, "no active obj"):
-			return "activeobj"
-		case strings.Contains(msg, "requires protected access"):
-			return "protect"
-		case strings.Contains(msg, "dummy"):
-			return "dummy"
-		case strings.Contains(msg, "no InvType"):
-			return "bad:inv"
-		case strings.Contains(msg, "no ObjType"):
-			return "bad:obj"
-		case strings.Contains(msg, "invalid count"):
-			return "bad:objstack"
-		case strings.Contains(msg, "coord out of range"):
-			return "bad:coord"
-		case strings.Contains(msg, "duration out of range"):
-			return "bad:duration"
-		case strings.Contains(msg, "no CategoryType"):
-			return "bad:cat"
-		case strings.Contains(msg, "no ParamType"):
-			return "bad:param"
-		case strings.Contains(msg, "null(-1)"):
-			return "null"
-		case strings.Contains(msg, "out of range for inv"):
-			return "size"
-		case strings.Contains(msg, "Invalid slot"), strings.Contains(msg, "Invalid from slot"), strings.Contains(msg, "Invalid to slot"):
-			return "slot"
-		case strings.Contains(msg, "is empty"), strings.Contains(msg, "Invalid from obj was null"):
-			return "empty"
-		case strings.Contains(msg, "Invalid inventory type"):
-			return "noinv"
-		case strings.Contains(msg, "inv is null"):
-			return "invnull"
+		var out []string
+		for _, v := range s.IntStack[:s.ISP] {
+			if v == goodObj {
+				out = append(out, "G")
+			} else {
+				out = append(out, strconv.Itoa(v))
+			}
 		}
-		return "other:" + msg
+		for range s.SSP {
+			out = append(out, "str")
+		}
+		return "ok[" + strings.Join(out, " ") + "]"
 	}
 
 	members := 1
 	mode := ""
+	var stock []string // "INV:SLOT=OBJ*N": what active_player's inventories hold
 	ran := 0
 	for line := range strings.SplitSeq(objInvVectors, "\n") {
 		if m, ok := strings.CutPrefix(line, "# mode "); ok {
-			mode, members = m, 1
+			mode, members, stock = m, 1, nil
 			continue
 		}
 		if line == "# world members false" {
 			members = 0
 			continue
 		}
+		if rest, ok := strings.CutPrefix(line, "#name "); ok {
+			f := strings.Fields(rest) // kind, token, debugname
+			names[f[0]+strconv.Itoa(tok[f[1]])] = f[2]
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "# stock "); ok {
+			stock = strings.Fields(rest)
+			continue
+		}
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) != 4 {
+		if len(f) != 4 && len(f) != 5 {
 			t.Fatalf("bad vector %q", line)
+		}
+		want := f[3]
+		if len(f) == 5 { // a throw: the class, then the message
+			want = f[4]
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
 		if !ok {
@@ -186,6 +172,15 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			protInv:   inventory.New(protInv, 14, inventory.StackNormal),
 			sharedInv: inventory.New(sharedInv, 40, inventory.StackNormal),
 		}}
+		for _, st := range stock { // INV:SLOT=OBJ*N
+			var invTok, objTok string
+			var slot, count int
+			st = strings.NewReplacer(":", " ", "=", " ", "*", " ").Replace(st)
+			if _, err := fmt.Sscan(st, &invTok, &slot, &objTok, &count); err != nil {
+				t.Fatalf("bad stock %q: %v", st, err)
+			}
+			s.Inv.(*mockInvLookup).invs[tok[invTok]].Set(slot, &inventory.Item{Id: tok[objTok], Count: count})
+		}
 		w := newMockWorld()
 		w.mapMembers = members
 		s.World = w
@@ -215,17 +210,17 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 					got = fmt.Sprintf("PANIC %v", r)
 				}
 			}()
-			got = classify(handler(s), s)
+			got = outcome(handler(s), s)
 		}()
 		if mode != "none" && strings.HasPrefix(got, "ok[") {
 			got = "ok" // what is pushed depends on what the inventories hold
 		}
-		if got != f[3] {
-			t.Errorf("mode %s: %s(%s) %s: got %s, want %s", mode, f[0], f[1], f[2], got, f[3])
+		if got != want {
+			t.Errorf("mode %s: %s(%s) %s: got %s, want %s", mode, f[0], f[1], f[2], got, want)
 		}
 		ran++
 	}
-	if ran != 4*395 {
-		t.Errorf("replayed %d vectors, want %d", ran, 4*395)
+	if ran != objInvVectorRows {
+		t.Errorf("replayed %d vectors, want %d", ran, objInvVectorRows)
 	}
 }

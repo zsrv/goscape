@@ -1,8 +1,6 @@
 package script
 
 import (
-	"fmt"
-
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
@@ -10,7 +8,7 @@ import (
 // state.pushInt(World.currentTick).
 func handleMapClock(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_CLOCK: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.CurrentTick())
 	return nil
@@ -20,7 +18,7 @@ func handleMapClock(s *ScriptState) error {
 // TS: state.pushInt(World.getTotalPlayers()).
 func handlePlayerCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("PLAYERCOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.PlayerCount())
 	return nil
@@ -30,7 +28,7 @@ func handlePlayerCount(s *ScriptState) error {
 // TS: state.pushInt(Environment.NODE_MEMBERS ? 1 : 0).
 func handleMapMembers(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_MEMBERS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.MapMembers())
 	return nil
@@ -122,7 +120,7 @@ func handleSeqLength(s *ScriptState) error {
 //	}
 func handleMapIndoors(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("MAP_INDOORS: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	coord := s.PopInt()
 	level, x, z, err := checkCoord(coord, "MAP_INDOORS")
@@ -147,7 +145,7 @@ func handleMapIndoors(s *ScriptState) error {
 // getTotalNpcs returns this.npcs.count (World.ts:1734-1736).
 func handleNpcCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("NPCCOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.TotalNpcs())
 	return nil
@@ -163,7 +161,7 @@ func handleNpcCount(s *ScriptState) error {
 // getTotalZones delegates to zonemap.zoneCount() (GameMap.ts:102-104).
 func handleZoneCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("ZONECOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.TotalZones())
 	return nil
@@ -179,7 +177,7 @@ func handleZoneCount(s *ScriptState) error {
 // getTotalLocs delegates to zonemap.locCount() (GameMap.ts:106-108).
 func handleLocCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("LOCCOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.TotalLocs())
 	return nil
@@ -197,7 +195,7 @@ func handleLocCount(s *ScriptState) error {
 // getTotalObjs delegates to zonemap.objCount() (GameMap.ts:110-112).
 func handleZoneObjCount(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("OBJCOUNT: %w", ErrNoWorld)
+		return ErrNoWorld
 	}
 	s.PushInt(s.World.TotalObjs())
 	return nil

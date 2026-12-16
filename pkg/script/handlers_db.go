@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -23,7 +24,7 @@ import (
 // interface contract. Follows the S7c checkInvType pattern.
 func checkDbTable(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.DbTableType(id) == nil {
-		return fmt.Errorf("%s: no DbTableType with value (%d) found", op, id)
+		return errConfigType("Dbtable", id)
 	}
 	return nil
 }
@@ -33,7 +34,7 @@ func checkDbTable(s *ScriptState, id int, op string) error {
 // the Configs lookup).
 func checkDbRow(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.DbRowType(id) == nil {
-		return fmt.Errorf("%s: no DbRowType with value (%d) found", op, id)
+		return errConfigType("Dbrow", id)
 	}
 	return nil
 }
@@ -67,8 +68,11 @@ func handleDbGetFieldCount(s *ScriptState) error {
 	// `rowType.columnValues[column].length / tableType.types[column].length`
 	// (DbOps.ts:137 @3c16994c): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
-	if column >= len(rowType.IntValues) || column >= len(tableType.Types) {
-		return fmt.Errorf("DB_GETFIELDCOUNT: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
+	if column >= len(rowType.IntValues) {
+		return errTypeErrorUndefined("rowType.columnValues[column].length")
+	}
+	if column >= len(tableType.Types) {
+		return errTypeErrorUndefined("tableType.types[column].length")
 	}
 	s.PushInt(len(rowType.IntValues[column]) / len(tableType.Types[column]))
 	return nil
@@ -113,7 +117,10 @@ func handleDbGetField(s *ScriptState) error {
 	// another table's default through `this.types[column].length`
 	// (DbTableType.ts:116). goscape indexed past the slice and panicked.
 	if column >= len(tableType.Types) {
-		return fmt.Errorf("DB_GETFIELD: table %d has no column %d: %w", table, column, ErrReferenceTypeError)
+		if rowType.TableID != table {
+			return errTypeErrorUndefined("this.types[column].length")
+		}
+		return errTypeErrorUndefined("this.columnValues[column].slice")
 	}
 	valueTypes := tableType.Types[column]
 
@@ -189,13 +196,13 @@ func handleDbListAllWithCount(s *ScriptState) error { return dbListAll(s, true) 
 func handleDbFindNext(s *ScriptState) error {
 	// `if (!state.dbTable) throw new Error('No table selected')` (DbOps.ts:83-85 @3c16994c).
 	if s.DbTable == nil {
-		return fmt.Errorf("DB_FINDNEXT: no table selected")
+		return errors.New("No table selected")
 	}
 	// SYNC289-D5: goscape also keeps the compiler's find_db requirement at
 	// run time; TS has no such test (a table selected by DB_FIND_WITH_COUNT,
 	// which does not set find_db, satisfies it).
 	if s.Pointers&PtrFindDb == 0 {
-		return fmt.Errorf("DB_FINDNEXT: find_db pointer not set")
+		return fmt.Errorf("find_db pointer not set")
 	}
 	if s.DbRow+1 >= len(s.DbRowQuery) {
 		s.PushInt(-1)
@@ -217,7 +224,7 @@ func handleDbFindNext(s *ScriptState) error {
 // Mirrors TS DbOps.ts:152.
 func handleDbFindByIndex(s *ScriptState) error {
 	if s.DbTable == nil {
-		return fmt.Errorf("DB_FINDBYINDEX: no table selected")
+		return errors.New("No table selected")
 	}
 	index := s.PopInt()
 	if index < 0 || index >= len(s.DbRowQuery) {
@@ -296,7 +303,7 @@ func handleDbFindWithCount(s *ScriptState) error {
 // Resets DbRow to -1; pushes count if withCount. Mirrors TS DbOps.ts:42-63.
 func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) error {
 	if requiresPointer && s.Pointers&PtrFindDb == 0 {
-		return fmt.Errorf("%s: find_db pointer not set", op)
+		return errors.New("find_db pointer not set")
 	}
 	// DB_FIND_REFINE_WITH_COUNT intentionally omits the require (TS asymmetry — see preamble).
 
@@ -308,7 +315,7 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) er
 	// warning: `table.debugname` of undefined (DbTableIndex.ts:79-85 @3c16994c).
 	noTable := func(packed int) error {
 		if id := (packed >> 12) & 0xffff; s.Configs.DbTableType(id) == nil {
-			return fmt.Errorf("%s: no dbtable %d: %w", op, id, ErrReferenceTypeError)
+			return errTypeErrorUndefined("table.debugname")
 		}
 		return nil
 	}

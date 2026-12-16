@@ -3,9 +3,7 @@ package script
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
 	"net/url"
@@ -16,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/fonttype"
@@ -1001,54 +1001,6 @@ func (fx *vecFixture) stateDiff(a, b vecSnapshot) []string {
 	return out
 }
 
-// vecClassify names the class of a handler error the way the generator names
-// the class of a TS throw (harness.mts kind()). The wording of goscape's
-// errors is its own; only the class is compared.
-func vecClassify(err error) string {
-	msg := err.Error()
-	has := func(sub string) bool { return strings.Contains(msg, sub) }
-	switch {
-	case errors.Is(err, ErrReferenceTypeError):
-		return "typeerror"
-	case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2), has("no active player"), has("player is null"):
-		return "player"
-	case errors.Is(err, ErrNoActiveNpc), has("no active npc"):
-		return "npc"
-	case has("no active loc"):
-		return "loc"
-	case has("no active obj"):
-		return "obj"
-	case errors.Is(err, ErrScriptNotProtected), has("requires protected access"):
-		return "protect"
-	case errors.Is(err, ErrTriggerUnsafe):
-		return "trigger"
-	}
-	for _, m := range [][2]string{
-		{"no ObjType", "bad:obj"}, {"no NpcType", "bad:npc"}, {"no LocType", "bad:loc"}, {"no InvType", "bad:inv"},
-		{"no ParamType", "bad:param"}, {"no EnumType", "bad:enum"}, {"no StructType", "bad:struct"}, {"no SeqType", "bad:seq"}, {"unknown seq id", "bad:seq"},
-		{"no IdkType", "bad:idk"}, {"no HuntType", "bad:hunt"}, {"no FontType", "bad:font"}, {"no MesanimType", "bad:mesanim"},
-		{"no DbTableType", "bad:dbtable"}, {"no DbRowType", "bad:dbrow"}, {"no CategoryType", "bad:cat"}, {"no VarBit", "bad:varbit"},
-		{"no VarPlayerType", "bad:varp"}, {"no VarNpcType", "bad:varn"}, {"no VarSharedType", "bad:vars"},
-		{"no SpotanimType", "bad:spotanim"}, {"invalid spotanim id", "bad:spotanim"},
-		{"coord out of range", "bad:coord"}, {"duration out of range", "bad:duration"}, {"LocShape out of range", "bad:locshape"},
-		{"LocAngle out of range", "bad:locangle"}, {"invalid count", "bad:objstack"}, {"queue id out of range", "bad:aiqueue"},
-		{"npc stat id out of range", "bad:npcstat"}, {"stat id out of range", "bad:playerstat"}, {"invalid npc mode", "bad:npcmode"},
-		{"huntvis out of range", "bad:huntvis"}, {"hit type out of range", "bad:hit"}, {"gender out of range", "bad:gender"}, {"skin colour out of range", "bad:skincolour"}, {"Invalid xp parameter", "badxp"},
-		{"PlayerOpIndex out of range", "bad:playeropindex"}, {"PlayerOpState out of range", "bad:playeropstate"},
-		{"invalid find-square type", "bad:findsquare"},
-		{"number must be > 0", "rangeerror"}, {"input number was null", "null"}, {"input number was negative", "negative"}, {"input string was null", "strnull"},
-		{"unimplemented", "unimplemented"}, {"unable to find queue script", "noscript"}, {"unable to find timer script", "noscript"},
-		{"unable to find proc", "noscript"}, {"no script with id", "noscript"}, {"stack overflow", "overflow"}, {"no table selected", "notable"},
-		{"Tuple index out-of-bounds", "tuple"}, {"type validation error", "enumtype"}, {"invalid player uid", "baduid"},
-		{"invalid npc uid", "baduid"}, {"old iterator", "olditer"}, {"command must result instance of", "huntkind"}, {"invalid op", "badop"}, {"Invalid npc.", "badnpc"}, {"invalid idk slot", "badslot"},
-	} {
-		if has(m[0]) {
-			return m[1]
-		}
-	}
-	return "other"
-}
-
 // vecEffectsWithResult are the interface calls that return something and
 // are requests all the same.
 var vecEffectsWithResult = map[string]bool{
@@ -1162,10 +1114,9 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 				}
 			}()
 			if err := handler(fx.s); err != nil {
-				outcome = "throw:" + vecClassify(err)
-				if outcome == "throw:other" && row.outcome != "throw:other" {
-					outcome += " (" + err.Error() + ")"
-				}
+				// the handler's error IS the reference's message for the
+				// same condition: the text is compared exactly
+				outcome = "throw " + vecFromLatin1(err.Error())
 			} else {
 				outcome = "ok"
 			}
@@ -1208,7 +1159,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		if wantStrs == nil {
 			wantStrs = []string{}
 		}
-		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", row.outcome, wantInts, wantStrs, vecCanonAll(wantEffects))
+		wantOutcome := row.outcome
+		if strings.HasPrefix(wantOutcome, "throw:") { // the class is the generator's note; the message is what is held
+			wantOutcome = "throw " + row.raw
+		}
+		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", wantOutcome, wantInts, wantStrs, vecCanonAll(wantEffects))
 		if got == want {
 			continue
 		}

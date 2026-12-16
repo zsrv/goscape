@@ -204,7 +204,7 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,
 		deviation: func(fx *vecFixture, got, want string) string {
-			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
+			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw An input number was null(-1).") && strings.HasPrefix(want, "throw An input number was null(-1).") {
 				return "partial-before-throw"
 			}
 			if q := fx.row.ints; (fx.row.op == "NPC_QUEUE" && (q[0] == 0 || q[0] == 20)) || (fx.row.op == "NPC_WALKTRIGGER" && q[0] == 20) {

@@ -4,7 +4,6 @@ package script
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -264,10 +263,10 @@ func handleMapBlocked(s *ScriptState) error {
 // any id not present in the SpotanimType config registry.
 func checkSpotAnimType(s *ScriptState, id int, op string) error {
 	if id < 0 {
-		return fmt.Errorf("%s: invalid spotanim id (%d)", op, id)
+		return errConfigType("Spotanim", id)
 	}
 	if s.Configs.SpotAnimType(id) == nil {
-		return fmt.Errorf("%s: invalid spotanim id (%d)", op, id)
+		return errConfigType("Spotanim", id)
 	}
 	return nil
 }
@@ -448,7 +447,7 @@ func handleLineOfWalk(s *ScriptState) error {
 func handleMapMultiway(s *ScriptState) error {
 	coord := s.PopInt()
 	if s.World == nil {
-		return errors.New("MAP_MULTIWAY: no world surface")
+		return errors.New("no world surface")
 	}
 	level, x, z := unpackCoord(coord)
 	if s.World.IsMulti(level, x, z) {

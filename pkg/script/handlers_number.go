@@ -1,10 +1,10 @@
 package script
 
 import (
-	"errors"
-	"github.com/zsrv/goscape/pkg/util/random"
 	"math"
 	"math/bits"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 // The bit ops below reproduce JavaScript's 32-bit integer semantics, because
@@ -462,7 +462,7 @@ func handleRandom(s *ScriptState) error {
 func handleRandomInc(s *ScriptState) error {
 	bound := max(0, s.PopInt()) + 1
 	if bound > 0x7fffffff {
-		return errors.New("RANDOMINC: number must be > 0")
+		return refErr(ErrReferenceRangeError, "number must be > 0")
 	}
 	s.PushInt(random.JavaNextInt(bound))
 	return nil

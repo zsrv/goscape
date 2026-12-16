@@ -241,7 +241,7 @@ func TestPlayerOps_ReferenceVectors(t *testing.T) {
 		deviation: func(fx *vecFixture, got, want string) string {
 			switch fx.row.op {
 			case "P_DELAY", "P_PREVENTLOGOUT":
-				if strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
+				if strings.HasPrefix(got, "throw An input number was null(-1).") && strings.HasPrefix(want, "throw An input number was null(-1).") {
 					return "partial-before-throw"
 				}
 			case "SETIDKIT":

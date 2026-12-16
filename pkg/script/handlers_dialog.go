@@ -1,7 +1,6 @@
 package script
 
 import (
-	"fmt"
 	"slices"
 )
 
@@ -91,7 +90,7 @@ func handleLastInt(s *ScriptState) error {
 // the command is not wrapped in checkedHandler).
 func handleLastItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastItem, s.Trigger) {
-		return fmt.Errorf("LAST_ITEM: %w", ErrTriggerUnsafe)
+		return ErrTriggerUnsafe
 	}
 	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
 		return err
@@ -106,7 +105,7 @@ func handleLastItem(s *ScriptState) error {
 // the command is not wrapped in checkedHandler).
 func handleLastSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
-		return fmt.Errorf("LAST_SLOT: %w", ErrTriggerUnsafe)
+		return ErrTriggerUnsafe
 	}
 	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
 		return err
@@ -121,7 +120,7 @@ func handleLastSlot(s *ScriptState) error {
 // the command is not wrapped in checkedHandler).
 func handleLastUseItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
-		return fmt.Errorf("LAST_USEITEM: %w", ErrTriggerUnsafe)
+		return ErrTriggerUnsafe
 	}
 	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
 		return err
@@ -136,7 +135,7 @@ func handleLastUseItem(s *ScriptState) error {
 // the command is not wrapped in checkedHandler).
 func handleLastUseSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
-		return fmt.Errorf("LAST_USESLOT: %w", ErrTriggerUnsafe)
+		return ErrTriggerUnsafe
 	}
 	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
 		return err
@@ -151,7 +150,7 @@ func handleLastUseSlot(s *ScriptState) error {
 // the command is not wrapped in checkedHandler).
 func handleLastTargetSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
-		return fmt.Errorf("LAST_TARGETSLOT: %w", ErrTriggerUnsafe)
+		return ErrTriggerUnsafe
 	}
 	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
 		return err
