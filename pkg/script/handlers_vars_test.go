@@ -522,8 +522,8 @@ func TestVarnRequireActiveNpc(t *testing.T) {
 		op   Opcode
 		want string
 	}{
-		{"PUSH_VARN", OpPushVarn, "PUSH_VARN: no active npc"},
-		{"POP_VARN", OpPopVarn, "POP_VARN: no active npc"},
+		{"PUSH_VARN", OpPushVarn, "push_varn No primary active_npc."},
+		{"POP_VARN", OpPopVarn, "pop_varn No primary active_npc."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

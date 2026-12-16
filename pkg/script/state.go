@@ -306,6 +306,13 @@ type Frame struct {
 	StringLocals []string
 }
 
+// DebugFrame is TS DebugStackFrame (ScriptState.ts:20-23): where a gosub or a
+// jump left from. See ScriptState.DebugFrames.
+type DebugFrame struct {
+	Script *ScriptFile
+	PC     int
+}
+
 // ScriptState is the mutable execution context for one running script.
 type ScriptState struct {
 	Script   *ScriptFile
@@ -409,6 +416,17 @@ type ScriptState struct {
 
 	Frames  []Frame
 	FrameSP int // frame stack pointer: next free slot
+
+	// DebugFrames / DebugFP are TS ScriptState.debugFrames / debugFp
+	// (ScriptState.ts:47-48 @9aadcec4): what a script-error backtrace is
+	// printed from. A gosub pushes one beside its gosub frame and a return
+	// pops it, but a JUMP — which empties the gosub stack (`this.fp = 0`) —
+	// pushes one too and pops nothing (gosubFrame, gotoFrame, popFrame,
+	// ScriptState.ts:351-381). So after a jump the debug stack is deeper
+	// than the gosub stack and still names the scripts jumped away from;
+	// entries at or above DebugFP are stale and are overwritten.
+	DebugFrames []DebugFrame
+	DebugFP     int
 
 	Pointers Pointer
 	Self     ActivePlayer
@@ -597,6 +615,8 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
+	s.pushDebugFrame()
+
 	// Save current frame.
 	s.Frames[s.FrameSP] = Frame{
 		Script:       s.Script,
@@ -620,10 +640,24 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 	s.StringLocals = stringLocals
 }
 
+// pushDebugFrame is `this.debugFrames[this.debugFp++] = { script, pc }`
+// (ScriptState.ts:352-355, 367-370).
+func (s *ScriptState) pushDebugFrame() {
+	f := DebugFrame{Script: s.Script, PC: s.PC}
+	if s.DebugFP >= 0 && s.DebugFP < len(s.DebugFrames) {
+		s.DebugFrames[s.DebugFP] = f
+	} else {
+		s.DebugFrames = append(s.DebugFrames[:max(s.DebugFP, 0)], f)
+	}
+	s.DebugFP++
+}
+
 // JumpCall performs a tail-call to target, discarding all saved frames.
 // Distinct from GosubCall which saves the caller frame. TS reference:
-// ScriptState.gotoFrame → setupNewScript.
+// ScriptState.gotoFrame → setupNewScript. The debug frames are kept, and the
+// jump adds one (see DebugFrames).
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
+	s.pushDebugFrame()
 	s.FrameSP = 0
 
 	intLocals := make([]int, max(int(target.IntLocalCount), len(intArgs)))
@@ -645,6 +679,7 @@ func (s *ScriptState) Return() error {
 		return nil
 	}
 
+	s.DebugFP-- // popFrame, ScriptState.ts:342
 	s.FrameSP--
 	frame := s.Frames[s.FrameSP]
 	s.Script = frame.Script

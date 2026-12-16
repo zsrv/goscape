@@ -77,7 +77,7 @@ func (it *ObjIterator) Next(now int) (ActiveObj, bool, error) {
 	}
 	if it.Stale(now) {
 		it.Close()
-		return nil, false, ErrOldIterator
+		return nil, false, errOldIterator("ObjIterator")
 	}
 	return obj, true, nil
 }

@@ -76,6 +76,13 @@ func (m *mockConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	return v.Type, v.Protect, true
 }
 
+func (m *mockConfigs) VarpName(id int) string {
+	if v := m.varps[id]; v != nil {
+		return v.DebugName
+	}
+	return ""
+}
+
 // The three var lookups treat a mockConfigs that registers no vars of a kind
 // (a nil map) as one where every id is a valid int var, which is what the
 // tests that never set the map up assume.
@@ -328,21 +335,21 @@ func TestCheckParamType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{params: map[int]*objtype.ParamType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no ParamType with value (100) found",
+			wantSubst: "An input for a Param type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{params: map[int]*objtype.ParamType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no ParamType with value (-1) found",
+			wantSubst: "An input for a Param type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no ParamType with value (0) found",
+			wantSubst: "An input for a Param type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -387,21 +394,21 @@ func TestCheckEnumType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{enums: map[int]*objtype.EnumType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no EnumType with value (100) found",
+			wantSubst: "An input for a Enum type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{enums: map[int]*objtype.EnumType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no EnumType with value (-1) found",
+			wantSubst: "An input for a Enum type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no EnumType with value (0) found",
+			wantSubst: "An input for a Enum type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -446,21 +453,21 @@ func TestCheckStructType(t *testing.T) {
 			id:        100,
 			setup:     func() *mockConfigs { return &mockConfigs{structs: map[int]*objtype.StructType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no StructType with value (100) found",
+			wantSubst: "An input for a Struct type was not valid to use. Input was 100.",
 		},
 		{
 			name:      "negative id",
 			id:        -1,
 			setup:     func() *mockConfigs { return &mockConfigs{structs: map[int]*objtype.StructType{}} },
 			wantErr:   true,
-			wantSubst: "OP: no StructType with value (-1) found",
+			wantSubst: "An input for a Struct type was not valid to use. Input was -1.",
 		},
 		{
 			name:      "nil Configs",
 			id:        0,
 			setup:     func() *mockConfigs { return nil },
 			wantErr:   true,
-			wantSubst: "OP: no StructType with value (0) found",
+			wantSubst: "An input for a Struct type was not valid to use. Input was 0.",
 		},
 	}
 	for _, tc := range tests {
@@ -572,7 +579,7 @@ func TestEnumTypeMismatchErrors(t *testing.T) {
 		int(objtype.ScriptVarTypeInt),
 		0,
 		1,
-	}, "type validation error")
+	}, "Type validation error")
 }
 
 func TestEnumUnknownIdErrors(t *testing.T) {
@@ -582,7 +589,7 @@ func TestEnumUnknownIdErrors(t *testing.T) {
 		int(objtype.ScriptVarTypeString),
 		999,
 		1,
-	}, "ENUM: no EnumType with value (999) found")
+	}, "An input for a Enum type was not valid to use. Input was 999.")
 }
 
 func TestEnumGetOutputCount(t *testing.T) {
@@ -595,7 +602,7 @@ func TestEnumGetOutputCount(t *testing.T) {
 
 func TestEnumGetOutputCountUnknownErrors(t *testing.T) {
 	mc := newTestConfigs()
-	runConfigOpExpectErr(t, mc, OpEnumGetOutputCount, []int{999}, "ENUM_GETOUTPUTCOUNT: no EnumType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpEnumGetOutputCount, []int{999}, "An input for a Enum type was not valid to use. Input was 999.")
 }
 
 // -- StructOps tests --
@@ -620,7 +627,7 @@ func TestStructParamMissingKeyFallsBackToParamDefault(t *testing.T) {
 
 func TestStructParamUnknownStructErrors(t *testing.T) {
 	mc := newTestConfigs()
-	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 1}, "STRUCT_PARAM: no StructType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 1}, "An input for a Struct type was not valid to use. Input was 999.")
 }
 
 // -- LocConfigOps tests --
@@ -729,7 +736,7 @@ func TestLcUnknownIdErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.tag, func(t *testing.T) {
 			runConfigOpExpectErr(t, mc, c.op, c.inputs,
-				c.tag+": no LocType with value (999) found")
+				strings.ToLower(c.tag)+" An input for a Loc type was not valid to use. Input was 999.")
 		})
 	}
 }
@@ -799,7 +806,7 @@ func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "NPC_PARAM") {
+	if err == nil || err.Error() != "npc_param Required pointer: ActiveNpc, current: " {
 		t.Errorf("expected NPC_PARAM error, got %v", err)
 	}
 }
@@ -817,8 +824,8 @@ func TestNpcParamNilConfigsErrors(t *testing.T) {
 	state.ActiveNpc = &mockNpc{typeID: 0}
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "NPC_PARAM") {
-		t.Errorf("expected NPC_PARAM-tagged error, got %v", err)
+	if err == nil || err.Error() != "npc_param Configs not set on ScriptState" {
+		t.Errorf("expected npc_param's no-Configs error, got %v", err)
 	}
 }
 
@@ -837,7 +844,7 @@ func TestNpcParamUnknownNpcIdErrors(t *testing.T) {
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "NPC_PARAM") {
+	if err == nil || err.Error() != "npc_param An input for a Npc type was not valid to use. Input was 999." {
 		t.Errorf("expected NPC_PARAM-tagged error, got %v", err)
 	}
 }
@@ -852,7 +859,7 @@ func TestNpcParamUnknownParamErrors(t *testing.T) {
 	npc := &mockNpc{typeID: 0}
 	mc := newTestConfigs()
 	runNpcOpExpectErr(t, npc, mc, OpNpcParam, []int{999},
-		"NPC_PARAM: no ParamType with value (999) found")
+		"An input for a Param type was not valid to use. Input was 999.")
 }
 
 func TestNcCategory(t *testing.T) {
@@ -928,7 +935,7 @@ func TestNcOpNilOpSliceReturnsEmpty(t *testing.T) {
 // error rather than silently returning an empty string.
 func TestHandleNcOpNullRejected(t *testing.T) {
 	mc := newTestConfigs()
-	runConfigOpExpectErr(t, mc, OpNcOp, []int{0, -1}, "NC_OP: input number was null(-1)")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{0, -1}, "An input number was null(-1).")
 }
 
 func TestNcSize(t *testing.T) {
@@ -973,7 +980,7 @@ func TestNcUnknownIdErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.tag, func(t *testing.T) {
 			runConfigOpExpectErr(t, mc, c.op, c.inputs,
-				c.tag+": no NpcType with value (999) found")
+				strings.ToLower(c.tag)+" An input for a Npc type was not valid to use. Input was 999.")
 		})
 	}
 }
@@ -1021,7 +1028,7 @@ func TestOcUnknownIdErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.tag, func(t *testing.T) {
 			runConfigOpExpectErr(t, mc, c.op, c.inputs,
-				c.tag+": no ObjType with value (999) found")
+				strings.ToLower(c.tag)+" An input for a Obj type was not valid to use. Input was 999.")
 		})
 	}
 }
@@ -1078,7 +1085,7 @@ func TestOcParamMissingKeyStringFallback_NullLiteral(t *testing.T) {
 
 func TestOcParamUnknownParamErrors(t *testing.T) {
 	mc := newTestConfigs()
-	runConfigOpExpectErr(t, mc, OpOcParam, []int{995, 999}, "OC_PARAM: no ParamType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpOcParam, []int{995, 999}, "An input for a Param type was not valid to use. Input was 999.")
 }
 
 // TestParamLookupUnknownParamErrors pins canonical "<TAG>: no ParamType with
@@ -1103,7 +1110,7 @@ func TestParamLookupUnknownParamErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.tag, func(t *testing.T) {
 			runConfigOpExpectErr(t, mc, c.op, c.inputs,
-				c.tag+": no ParamType with value (999) found")
+				strings.ToLower(c.tag)+" An input for a Param type was not valid to use. Input was 999.")
 		})
 	}
 }
@@ -1348,13 +1355,13 @@ func TestHandlerWithoutConfigsErrors(t *testing.T) {
 func TestStructParamAndNcOp_CheckOrder(t *testing.T) {
 	mc := newTestConfigs()
 	// STRUCT_PARAM [structID, paramID]: the param is checked first.
-	runConfigOpExpectErr(t, mc, OpStructParam, []int{-1, -1}, "STRUCT_PARAM: no ParamType with value (-1) found")
-	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 999}, "STRUCT_PARAM: no ParamType with value (999) found")
-	runConfigOpExpectErr(t, mc, OpStructParam, []int{0, 999}, "STRUCT_PARAM: no ParamType with value (999) found")
-	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 1}, "STRUCT_PARAM: no StructType with value (999) found")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{-1, -1}, "An input for a Param type was not valid to use. Input was -1.")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 999}, "An input for a Param type was not valid to use. Input was 999.")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{0, 999}, "An input for a Param type was not valid to use. Input was 999.")
+	runConfigOpExpectErr(t, mc, OpStructParam, []int{999, 1}, "An input for a Struct type was not valid to use. Input was 999.")
 
 	// NC_OP [npcID, op]: the npc type is checked first.
-	runConfigOpExpectErr(t, mc, OpNcOp, []int{-1, -1}, "NC_OP: no NpcType with value (-1) found")
-	runConfigOpExpectErr(t, mc, OpNcOp, []int{999, -1}, "NC_OP: no NpcType with value (999) found")
-	runConfigOpExpectErr(t, mc, OpNcOp, []int{0, -1}, "NC_OP: input number was null(-1)")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{-1, -1}, "An input for a Npc type was not valid to use. Input was -1.")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{999, -1}, "An input for a Npc type was not valid to use. Input was 999.")
+	runConfigOpExpectErr(t, mc, OpNcOp, []int{0, -1}, "An input number was null(-1).")
 }

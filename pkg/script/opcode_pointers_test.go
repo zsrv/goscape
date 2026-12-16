@@ -277,7 +277,7 @@ func TestScriptOpcodePointers_244NewRows(t *testing.T) {
 		{
 			op:   OpBufferFull,
 			want: Pointers{Require: []string{"active_player"}},
-			desc: "BUFFER_FULL: Require active_player",
+			desc: "Require active_player",
 		},
 		{
 			op: OpNpcHuntNext,
@@ -288,7 +288,7 @@ func TestScriptOpcodePointers_244NewRows(t *testing.T) {
 				Set2:        []string{"active_npc2"},
 				Conditional: true,
 			},
-			desc: "NPC_HUNTNEXT: full quartet + Conditional=true",
+			desc: "full quartet + Conditional=true",
 		},
 		{
 			op: OpIfOpenOverlay,
@@ -296,7 +296,7 @@ func TestScriptOpcodePointers_244NewRows(t *testing.T) {
 				Require:  []string{"active_player"},
 				Require2: []string{"active_player2"},
 			},
-			desc: "IF_OPENOVERLAY: Require + Require2",
+			desc: "Require + Require2",
 		},
 		{
 			op: OpLastCoord,
@@ -304,7 +304,7 @@ func TestScriptOpcodePointers_244NewRows(t *testing.T) {
 				Require:  []string{"active_player"},
 				Require2: []string{"active_player2"},
 			},
-			desc: "LAST_COORD: Require + Require2",
+			desc: "Require + Require2",
 		},
 	}
 	for _, c := range cases {

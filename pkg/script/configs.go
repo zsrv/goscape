@@ -53,6 +53,11 @@ type Configs interface {
 	// VarSharedValid, `input >= 0 && input < count`) before it uses the type.
 	VarpType(id int) (typ objtype.ScriptVarType, protect bool, ok bool)
 
+	// VarpName is the debug name of a player var ("" for an id that names
+	// none): the reference names the var in its protected-access error,
+	// `%${varpType.debugname} requires protected access` (CoreOps.ts:51).
+	VarpName(id int) string
+
 	// VarnType returns the type for an NPC-var id. Out-of-range or
 	// unloaded id returns ScriptVarTypeInt (DEVIATION-NAI-121-D3).
 	VarnType(id int) (typ objtype.ScriptVarType, ok bool)

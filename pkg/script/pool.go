@@ -20,6 +20,7 @@ type scriptBuffers struct {
 	intStack    []int
 	stringStack []string
 	frames      []Frame
+	debugFrames []DebugFrame // length 0; grows by append
 }
 
 var buffersPool = sync.Pool{
@@ -28,6 +29,7 @@ var buffersPool = sync.Pool{
 			intStack:    make([]int, StackCapacity),
 			stringStack: make([]string, StackCapacity),
 			frames:      make([]Frame, FrameCapacity),
+			debugFrames: make([]DebugFrame, 0, FrameCapacity),
 		}
 	},
 }
@@ -65,6 +67,14 @@ func Release(s *ScriptState) {
 	s.IntStack = nil
 	s.StringStack = nil
 	s.Frames = nil
+	// the debug frames may have outgrown the pooled array (a chain of
+	// jumps): keep the larger one unless it is unreasonably so
+	if df := s.DebugFrames; cap(df) >= FrameCapacity && cap(df) <= 8*FrameCapacity {
+		b.debugFrames = df
+	}
+	clear(b.debugFrames[:cap(b.debugFrames)])
+	b.debugFrames = b.debugFrames[:0]
+	s.DebugFrames = nil
 	s.buf = nil
 	buffersPool.Put(b)
 }

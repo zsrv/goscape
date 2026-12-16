@@ -1,7 +1,6 @@
 package script
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -291,7 +290,7 @@ func TestHandleMapFindSquare_TypeValidationRejectsInvalid(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: expected error for invalid type, got nil")
 	}
-	if !strings.Contains(err.Error(), "MAP_FINDSQUARE") {
+	if err.Error() != "map_findsquare An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 99." {
 		t.Errorf("error %q does not mention MAP_FINDSQUARE", err.Error())
 	}
 }
@@ -314,7 +313,7 @@ func TestHandleMapFindSquare_NumberPositiveValidation(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: expected error for minRadius=-1, got nil")
 	}
-	if !strings.Contains(err.Error(), "MAP_FINDSQUARE") {
+	if err.Error() != "map_findsquare An input number was negative." {
 		t.Errorf("error %q does not mention MAP_FINDSQUARE", err.Error())
 	}
 }
@@ -492,7 +491,7 @@ func TestSpotAnimMap_InvalidCoordErrors(t *testing.T) {
 	state.PushInt(5)
 
 	err := handleSpotAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "SPOTANIM_MAP") {
+	if err == nil || err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
 		t.Errorf("invalid coord: got %v, want SPOTANIM_MAP error", err)
 	}
 	if len(w.animMapCalls) != 0 {
@@ -516,7 +515,7 @@ func TestSpotAnimMap_NegativeSpotanimIDErrors(t *testing.T) {
 	state.PushInt(5)
 
 	err := handleSpotAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "SPOTANIM_MAP") {
+	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was -1." {
 		t.Errorf("negative spotanim id: got %v, want SPOTANIM_MAP error", err)
 	}
 }
@@ -588,7 +587,7 @@ func TestSpotAnimMap_UnregisteredIdRejects(t *testing.T) {
 	state.PushInt(5)
 
 	err := handleSpotAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "SPOTANIM_MAP") {
+	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was 8." {
 		t.Errorf("unregistered spotanim id: got %v, want SPOTANIM_MAP error", err)
 	}
 	if len(w.animMapCalls) != 0 {
@@ -618,7 +617,7 @@ func TestSpotAnimMap_NilEntryRejects(t *testing.T) {
 	state.PushInt(5)
 
 	err := handleSpotAnimMap(state)
-	if err == nil || !strings.Contains(err.Error(), "SPOTANIM_MAP") {
+	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was 7." {
 		t.Errorf("nil-value spotanim id: got %v, want SPOTANIM_MAP error", err)
 	}
 }
@@ -931,8 +930,8 @@ func TestMapLocAddUnsafe_NegativeCoordErrors(t *testing.T) {
 	}
 	state.PushInt(-1) // invalid coord
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "MAP_LOCADDUNSAFE") {
-		t.Errorf("negative coord: got err=%v, want error containing MAP_LOCADDUNSAFE", err)
+	if err == nil || err.Error() != "map_locaddunsafe An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("negative coord: got err=%v, want map_locaddunsafe's Coord validator error", err)
 	}
 }
 

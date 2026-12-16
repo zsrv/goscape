@@ -50,6 +50,7 @@ func (f *fakeDbConfigs) FindDbRowsStr(query string, packed int) []int {
 func (f *fakeDbConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	return objtype.ScriptVarTypeInt, false, true
 }
+func (f *fakeDbConfigs) VarpName(id int) string { return "" }
 func (f *fakeDbConfigs) VarnType(id int) (objtype.ScriptVarType, bool) {
 	return objtype.ScriptVarTypeInt, true
 }
@@ -84,7 +85,7 @@ func TestCheckDbTable(t *testing.T) {
 	}
 	if err := checkDbTable(s, -1, "DB_GETFIELD"); err == nil {
 		t.Error("id=-1: want error, got nil")
-	} else if !strings.Contains(err.Error(), "no DbTableType with value (-1)") {
+	} else if err.Error() != "An input for a Dbtable type was not valid to use. Input was -1." {
 		t.Errorf("id=-1: error message %q does not contain expected substring", err.Error())
 	}
 	if err := checkDbTable(s, 99, "DB_GETFIELD"); err == nil {
@@ -111,7 +112,7 @@ func TestCheckDbRow(t *testing.T) {
 	}
 	if err := checkDbRow(s, -1, "DB_GETFIELD"); err == nil {
 		t.Error("id=-1: want error, got nil")
-	} else if !strings.Contains(err.Error(), "no DbRowType with value (-1)") {
+	} else if err.Error() != "An input for a Dbrow type was not valid to use. Input was -1." {
 		t.Errorf("id=-1: error message %q does not contain expected substring", err.Error())
 	}
 	if err := checkDbRow(s, 99, "DB_GETFIELD"); err == nil {
@@ -308,7 +309,7 @@ func TestHandleDbGetField_InvalidRow(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validator error, got nil")
 	}
-	if !strings.Contains(err.Error(), "DB_GETFIELD: no DbRowType") {
+	if err.Error() != "An input for a Dbrow type was not valid to use. Input was 99." {
 		t.Errorf("error: %q", err.Error())
 	}
 }
@@ -324,7 +325,7 @@ func TestHandleDbGetField_InvalidTable(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validator error, got nil")
 	}
-	if !strings.Contains(err.Error(), "DB_GETFIELD: no DbTableType") {
+	if err.Error() != "An input for a Dbtable type was not valid to use. Input was 999." {
 		t.Errorf("error: %q", err.Error())
 	}
 }
@@ -620,7 +621,7 @@ func TestHandleDbFindByIndex_NoTableSelected(t *testing.T) {
 	s := newDbState(buildDbFixture())
 	s.PushInt(0)
 	if err := handleDbFindByIndex(s); err == nil {
-		t.Fatal("expected \"no table selected\" error, got nil")
+		t.Fatal("expected \"No table selected\" error, got nil")
 	}
 }
 
@@ -730,8 +731,8 @@ func TestFindNextRequiresTable(t *testing.T) {
 	s := newDbState(&fakeDbConfigs{})
 	// Pointers zero; DbTable nil.
 	err := handleDbFindNext(s)
-	if err == nil || !strings.Contains(err.Error(), "no table selected") {
-		t.Fatalf("DB_FINDNEXT without a table: got %v, want 'no table selected'", err)
+	if err == nil || !strings.Contains(err.Error(), "No table selected") {
+		t.Fatalf("DB_FINDNEXT without a table: got %v, want 'No table selected'", err)
 	}
 	s.DbTable = objtype.NewDbTableType(1)
 	err = handleDbFindNext(s)
@@ -923,8 +924,8 @@ func TestDbFindInvalidTable(t *testing.T) {
 	if err == nil {
 		t.Fatal("DB_FIND with invalid table: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "DB_FIND") || !strings.Contains(err.Error(), "99") {
-		t.Errorf("error %q: want mention of DB_FIND and id 99", err.Error())
+	if want := "An input for a Dbtable type was not valid to use. Input was 99."; err.Error() != want {
+		t.Errorf("error %q, want %q", err.Error(), want)
 	}
 	if s.Pointers&PtrFindDb != 0 {
 		t.Error("DB_FIND failed: PtrFindDb must NOT be set")

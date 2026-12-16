@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -39,7 +40,8 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 		IntLocals:    make([]int, max(int(script.IntLocalCount), len(intArgs))),
 		StringLocals: make([]string, max(int(script.StringLocalCount), len(stringArgs))),
 
-		Frames: b.frames,
+		Frames:      b.frames,
+		DebugFrames: b.debugFrames[:0],
 
 		Self: self,
 		buf:  b,
@@ -63,61 +65,51 @@ func Init(script *ScriptFile, self ActivePlayer, protect bool, intArgs []int, st
 //
 // Returns nil when execution completes normally (Execution == Finished after
 // OpReturn with an empty frame stack). Returns a non-nil error on any runtime
-// fault, with Execution set to Aborted.
+// fault, with Execution set to Aborted. The error's text is the `err.message`
+// the catch of TS ScriptRunner.execute ends up with (ScriptRunner.ts:136-185
+// @9aadcec4) — what follows "script error: " on a player's screen and in the
+// log — and s.PC is then the reference's `state.pc`, the index its backtrace
+// takes the line number of.
 //
 // Branch convention: handlers that modify PC set s.PC to (target - 1) so that
 // the post-handler s.PC++ lands on the correct instruction. This mirrors the TS
 // ScriptRunner convention where handlers leave pc pointing one before the next
-// instruction and the loop's ++pc advances to it.
+// instruction and the loop's ++pc advances to it. Between two instructions
+// TS's pc is therefore the LAST instruction executed, where s.PC is the next
+// one to run: s.PC == state.pc + 1.
 func Execute(s *ScriptState) error {
 	for s.Execution == Running {
-		// TS (ScriptRunner.ts:144) checks `opcount > 500_000` before the
+		n := len(s.Script.Opcodes)
+		// `if (state.pc >= opcodes.length || state.pc < -1) throw new
+		// Error('Invalid program counter: ' + state.pc + ', max expected: ' +
+		// opcodes.length)` (ScriptRunner.ts:138-140), tested before the
+		// instruction limit.
+		if s.PC > n || s.PC < 0 {
+			s.PC--
+			return s.abort(fmt.Errorf("Invalid program counter: %d, max expected: %d", s.PC, n))
+		}
+		// TS (ScriptRunner.ts:142-144) checks `opcount > 500_000` before the
 		// post-check `opcount++`, so it executes 500_001 opcodes before
 		// aborting. `>=` here would abort one opcode early.
 		if s.OpCount > OpCountLimit {
-			s.Execution = Aborted
-			return fmt.Errorf("script %q: opcount limit exceeded at pc=%d", s.Script.Name, s.PC)
+			s.PC--
+			return s.abort(errors.New("Too many instructions"))
 		}
 		s.OpCount++
 
-		if s.PC < 0 || s.PC >= len(s.Script.Opcodes) {
-			s.Execution = Aborted
-			return fmt.Errorf("script %q: pc %d out of range [0, %d)", s.Script.Name, s.PC, len(s.Script.Opcodes))
+		// `const opcode = opcodes[++state.pc]`: a script that runs off its
+		// end reads undefined, which has no handler (ScriptRunner.ts:148-152).
+		if s.PC == n {
+			return s.abort(errors.New("Unknown opcode undefined"))
 		}
-
 		op := s.Script.Opcodes[s.PC]
 		h, ok := handlers[op]
 		if !ok {
-			s.Execution = Aborted
-			// 244 delta: TS ScriptRunner.ts:151 drops the name-map lookup
-			// (`Unknown opcode ${opcode}`) — the mnemonic is no longer
-			// prepended. Go mirrors by removing op.String() from the message.
-			return fmt.Errorf("script %q: unknown opcode %d at pc=%d",
-				s.Script.Name, op, s.PC)
+			return s.abort(fmt.Errorf("Unknown opcode %d", uint16(op)))
 		}
 
 		if err := h(s); err != nil {
-			s.Execution = Aborted
-			// script-core-1: TS ScriptRunner.ts:182-186 prepends the
-			// (lowercased) opcode mnemonic to err.message — and prepends
-			// '.' when the secondary bit of a VARP/VARN operand is set
-			// (the protected-variant marker). Goscape mirrors that here
-			// so callers see e.g. "goto invalid jump target ..." or
-			// ".pop_varp foo not writable ...". Other fault paths in this
-			// loop already encode the opcode in their fmt.Errorf format
-			// strings, so the prefix is only applied to handler-returned
-			// errors (the audit-cited runner.go:76-79 site).
-			//
-			// Goscape-convention deviation: pkg/script handlers historically
-			// embed the opcode name into their own error strings
-			// (e.g. "P_PAUSEBUTTON: script not protected"). When the
-			// handler-emitted message already starts with the opcode name
-			// (case-insensitive), the runner-level prefix is suppressed to
-			// avoid redundant "p_pausebutton P_PAUSEBUTTON: ..." chains.
-			// The TS-intent (the canonical opcode name accompanies the
-			// error) is preserved either way; the divergence is purely
-			// cosmetic. scriptOpcodePrefix handles this check internally.
-			return fmt.Errorf("%s%w", scriptOpcodePrefix(s, err.Error()), err)
+			return s.abort(err)
 		}
 
 		s.PC++
@@ -125,76 +117,85 @@ func Execute(s *ScriptState) error {
 	return nil
 }
 
-// scriptOpcodePrefix returns the lowercased opcode mnemonic at the current
-// PC followed by a single space, optionally preceded by '.' when the
-// VARP/VARN operand's bit 16 is set (the protected-variant marker, e.g.
-// `.varp` / `.varn` in RuneScript source). Returns the empty string when
-// the PC is out-of-range so the caller's error message is unchanged.
+// abort is the head of the catch of TS ScriptRunner.execute
+// (ScriptRunner.ts:169-185 @9aadcec4): the script is aborted and the message
+// gets the name of the instruction at pc in front —
 //
-// Mirrors TS ScriptRunner.ts:170-186 — the secondary-flag derivation maps
-// 1:1 to the TS switch:
-//   - PUSH_VARP / POP_VARP / PUSH_VARN / POP_VARN: secondary = (op>>16)&1
-//   - opcode <= POP_ARRAY_INT: secondary forced to 0
-//   - any higher opcode: secondary = state.intOperand (TS quirk where any
-//     non-zero operand on a large-operand opcode trips the '.' prefix).
+//	if (state.pc >= 0 && state.pc < state.script.opcodes.length) {
+//	    const opcode = state.script.opcodes[state.pc];
+//	    let secondary = state.intOperand;
+//	    if (opcode === POP_VARP || opcode === POP_VARN || opcode === PUSH_VARP || opcode === PUSH_VARN) {
+//	        secondary = (state.intOperand >> 16) & 0x1;
+//	    } else if (opcode <= ScriptOpcode.POP_ARRAY_INT) {
+//	        secondary = 0;
+//	    }
+//	    err.message = ScriptOpcodeNameMap.get(opcode)?.toLowerCase() + ' ' + err.message;
+//	    if (secondary) err.message = '.' + err.message;
+//	}
 //
-// When existingMsg is provided and already begins with the opcode name
-// (case-insensitive), the empty string is returned. This honors goscape's
-// pre-existing convention of embedding `OPCODE_NAME:` directly in handler
-// errors — adding a runner-level prefix on top would yield redundant
-// "p_pausebutton P_PAUSEBUTTON: ..." chains. The TS-intent (the canonical
-// opcode name accompanies the error) holds either way.
-func scriptOpcodePrefix(s *ScriptState, existingMsg string) string {
-	if s.PC < 0 || s.PC >= len(s.Script.Opcodes) {
-		return ""
-	}
-	op := s.Script.Opcodes[s.PC]
-	name := strings.ToLower(op.String())
-
-	if existingMsg != "" && len(existingMsg) >= len(name) &&
-		strings.EqualFold(existingMsg[:len(name)], name) {
-		return ""
-	}
-
-	// IntOperands may be shorter than Opcodes in test fixtures that omit
-	// the operand for a single-byte opcode; default to 0 so the secondary
-	// derivation degrades gracefully.
-	var operand int32
-	if s.PC < len(s.Script.IntOperands) {
-		operand = s.Script.IntOperands[s.PC]
-	}
-	var secondary int
-	switch op {
-	case OpPushVarp, OpPopVarp, OpPushVarn, OpPopVarn:
-		secondary = int((operand >> 16) & 0x1)
-	default:
-		if op <= OpPopArrayInt {
+// — whatever threw: a handler (pc is its instruction), the instruction limit
+// (pc is the last instruction that ran), an opcode without a handler. An
+// opcode that has no name either is "undefined". `secondary` is the whole
+// int operand for every opcode above POP_ARRAY_INT, so any instruction with
+// a non-zero operand is printed with the dot.
+//
+// The returned error has that text and unwraps to cause.
+func (s *ScriptState) abort(cause error) error {
+	s.Execution = Aborted
+	msg := cause.Error()
+	if s.PC >= 0 && s.PC < len(s.Script.Opcodes) {
+		op := s.Script.Opcodes[s.PC]
+		name := "undefined"
+		if _, named := opcodeNames[op]; named {
+			name = strings.ToLower(op.String())
+		}
+		// IntOperands may be shorter than Opcodes in a hand-built script.
+		var operand int32
+		if s.PC < len(s.Script.IntOperands) {
+			operand = s.Script.IntOperands[s.PC]
+		}
+		secondary := operand
+		switch {
+		case op == OpPopVarp || op == OpPopVarn || op == OpPushVarp || op == OpPushVarn:
+			secondary = (operand >> 16) & 0x1
+		case op <= OpPopArrayInt:
 			secondary = 0
-		} else {
-			secondary = int(operand)
+		}
+		msg = name + " " + msg
+		if secondary != 0 {
+			msg = "." + msg
 		}
 	}
-
-	if secondary != 0 {
-		return "." + name + " "
-	}
-	return name + " "
+	return &refError{msg: msg, class: cause}
 }
 
-// Backtrace returns the per-frame stack-trace lines a script-error reporter
-// should emit. The first entry is the literal header "stack backtrace:";
-// subsequent entries are "    N: <name> - <fileName>:<line>" — frame 1 is
-// the currently-executing script (state.Script @ state.PC), frames 2..N are
-// the GOSUB call stack from most-recent (Frames[FrameSP-1]) down to
-// Frames[1]. Frame 0 (the oldest GOSUB frame) is intentionally skipped.
+// opcodeNames is the set of opcodes ScriptOpcodeNameMap has a name for
+// (ScriptOpcode.ts:879-881): the reverse of ScriptOpcodeMap.
+var opcodeNames = func() map[Opcode]struct{} {
+	m := make(map[Opcode]struct{}, len(ScriptOpcodeMap))
+	for _, op := range ScriptOpcodeMap {
+		m[op] = struct{}{}
+	}
+	return m
+}()
+
+// Backtrace returns the lines a script-error report prints after the error
+// and the file (ScriptRunner.ts:192-199, 220-226 @9aadcec4): the literal
+// header "stack backtrace:", then "    1: <name> - <fileName>:<line>" for the
+// script that was running (state.script at state.pc), then one line per
+// debug frame from the most recent down to index 1:
 //
-// 244 delta: TS ScriptRunner.ts:196 (Player path) and ScriptRunner.ts:221
-// (console path) both changed from `i >= 0` to `i > 0` — frame 0 is
-// excluded from both traces. Go shares one Backtrace impl so this single
-// change covers both paths, matching TS exactly.
+//	let trace = 1;
+//	for (let i = state.debugFp - 1; i > 0; i--) {
+//	    const frame = state.debugFrames[i];
+//	    ... `    ${++trace}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`
+//	}
 //
-// Source-line resolution uses ScriptFile.LineNumber, the PCs/Lines table
-// accessor added alongside this helper (script-core-5 closure).
+// Debug frame 0 — the first gosub or jump the state ever made — is never
+// printed (the loop was `i >= 0` at rev-225). The debug frames are not the
+// gosub frames: a JUMP empties the gosub stack and still leaves a debug
+// frame, so a backtrace shows the scripts that were jumped away from
+// (ScriptState.DebugFrames).
 //
 // Safe on a partially-initialised state — a nil/empty Script.PCs gives
 // ":undefined" entries, as the reference's lineNumber does on an empty table.
@@ -206,13 +207,8 @@ func Backtrace(s *ScriptState) []string {
 	out = append(out, fmt.Sprintf("    1: %s - %s:%s",
 		s.Script.Name, s.Script.FileName, lineText(s.Script, s.PC)))
 	trace := 1
-	// 244: loop is i > 0, not i >= 0 — frame 0 (oldest GOSUB frame) is
-	// skipped. Mirrors TS ScriptRunner.ts:196 and :221.
-	for i := s.FrameSP - 1; i > 0; i-- {
-		f := s.Frames[i]
-		if f.Script == nil {
-			continue
-		}
+	for i := s.DebugFP - 1; i > 0; i-- {
+		f := s.DebugFrames[i]
 		trace++
 		out = append(out, fmt.Sprintf("    %d: %s - %s:%s",
 			trace, f.Script.Name, f.Script.FileName, lineText(f.Script, f.PC)))

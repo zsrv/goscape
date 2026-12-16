@@ -206,14 +206,14 @@ func TestSetTimerScriptMissing(t *testing.T) {
 		StringOperands:   []string{"", "", "", "", ""},
 		InstructionCount: 5,
 	}
-	mp := &mockPlayer{setTimerErr: errors.New("unable to find timer script: 3735928559")}
+	mp := &mockPlayer{setTimerErr: errors.New("Unable to find timer script: 3735928559")}
 	state := Init(sf, mp, false, nil, nil)
 	err := Execute(state)
 	if err == nil {
 		t.Fatalf("Execute: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "unable to find timer script") {
-		t.Errorf("error: got %v, want contains 'unable to find timer script'", err)
+	if !strings.Contains(err.Error(), "Unable to find timer script") {
+		t.Errorf("error: got %v, want contains 'Unable to find timer script'", err)
 	}
 }
 
@@ -262,8 +262,8 @@ func TestGetTimerScriptMissing(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "unable to find timer script") {
-		t.Errorf("error: got %v, want contains 'unable to find timer script'", err)
+	if !strings.Contains(err.Error(), "Unable to find timer script") {
+		t.Errorf("error: got %v, want contains 'Unable to find timer script'", err)
 	}
 }
 
@@ -284,13 +284,13 @@ func TestSoftTimerScriptMissing(t *testing.T) {
 		StringOperands:   []string{"", "", "", "", ""},
 		InstructionCount: 5,
 	}
-	mp := &mockPlayer{setTimerErr: errors.New("unable to find timer script: 3405705229")}
+	mp := &mockPlayer{setTimerErr: errors.New("Unable to find timer script: 3405705229")}
 	state := Init(sf, mp, false, nil, nil)
 	err := Execute(state)
 	if err == nil {
 		t.Fatalf("Execute: expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "unable to find timer script") {
-		t.Errorf("error: got %v, want contains 'unable to find timer script'", err)
+	if !strings.Contains(err.Error(), "Unable to find timer script") {
+		t.Errorf("error: got %v, want contains 'Unable to find timer script'", err)
 	}
 }
