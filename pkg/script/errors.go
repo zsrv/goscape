@@ -63,7 +63,7 @@ var (
 
 	// ErrTriggerUnsafe is returned by LAST_* dialog opcodes when invoked
 	// from a trigger whose allowlist does not include them. The text is the
-	// reference's whole message (PlayerOps.ts:278, 301, 320, 339, 1032).
+	// reference's whole message (PlayerOps.ts:279, 302, 321, 340, 1032).
 	ErrTriggerUnsafe = errors.New("is not safe to use in this trigger")
 
 	// ErrReferenceTypeError marks an abort that stands for a JavaScript

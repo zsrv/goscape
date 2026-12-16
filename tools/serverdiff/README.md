@@ -172,6 +172,8 @@ that tick), and goscape with it:
    expected values of `TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor`.
    `lift/npcregen.ts` runs the reference's own `Npc.processRegen` on a new
    npc (`TestNpcRegen_FirstTurnThenEveryRegenRate`).
+   `lift/npcqueue.ts` is npc_queue and npc_walktrigger at both ends of their
+   queue number (`TestNpcQueueNumber_Reference`).
 
 ## What is where
 

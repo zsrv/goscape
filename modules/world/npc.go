@@ -102,7 +102,7 @@ type Npc struct {
 	nextPatrolPoint int
 	delayedPatrol   bool
 
-	// walktrigger queues a deferred AI-queue trigger (0..19, -1 = unset)
+	// walktrigger queues a deferred AI-queue trigger (0..18, -1 = unset)
 	// to fire on the next updateMovement tick (BEFORE step consumption).
 	// Written by the NPC_WALKTRIGGER (opcode 2545) handler at
 	// pkg/script/handlers_npc.go:407 (transformed queueID-1). Read +
@@ -400,7 +400,7 @@ func (n *Npc) SetHuntMode(mode int) {
 	n.huntMode = mode
 }
 
-// SetWalkTrigger sets the deferred AI-queue trigger index (0..19) that
+// SetWalkTrigger sets the deferred AI-queue trigger index (0..18, -1 = none) that
 // fires when this NPC completes a walk step. Called by the
 // NPC_WALKTRIGGER handler (handlers_npc.go) after queueID validation.
 // Mirrors TS Npc.walktrigger field write at NpcOps.ts:488.

@@ -1174,7 +1174,7 @@ func handleP_OpLoc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("Invalid oploc: %d", op) // PlayerOps.ts:392
+		return fmt.Errorf("Invalid oploc: %d", op) // PlayerOps.ts:393
 	}
 	if s.activeLoc() == nil {
 		return errNullActiveLoc
@@ -1213,7 +1213,7 @@ func handleP_OpNpc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("Invalid opnpc: %d", op) // PlayerOps.ts:409
+		return fmt.Errorf("Invalid opnpc: %d", op) // PlayerOps.ts:410
 	}
 	if s.activeNpc() == nil {
 		return errNullActiveNpc

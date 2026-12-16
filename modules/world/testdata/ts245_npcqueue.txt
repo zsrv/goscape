@@ -1,0 +1,19 @@
+# Written by tools/serverdiff/ts/lift/npcqueue.ts, RUN on the reference. Columns:
+# command | the script's end and its error | on the npc afterwards | trigger looked up when it fires | npc types with a script for it
+npc_queue(-1) | ABORTED "script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1." | queue [] | - | -
+npc_walktrigger(-1) | ABORTED "script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1." | walktrigger -1 arg 0 | - | -
+npc_queue(0) | FINISHED | queue [116 delay 0 arg 7] | 116 QUEUE | 0
+npc_walktrigger(0) | FINISHED | walktrigger -1 arg 7 | - | -
+npc_queue(1) | FINISHED | queue [117 delay 0 arg 7] | 117 AI_QUEUE1 | 1055
+npc_walktrigger(1) | FINISHED | walktrigger 0 arg 7 | 117 AI_QUEUE1 | 1055
+npc_queue(2) | FINISHED | queue [118 delay 0 arg 7] | 118 AI_QUEUE2 | 1055
+npc_walktrigger(2) | FINISHED | walktrigger 1 arg 7 | 118 AI_QUEUE2 | 1055
+npc_queue(19) | FINISHED | queue [135 delay 0 arg 7] | 135 AI_QUEUE19 | 0
+npc_walktrigger(19) | FINISHED | walktrigger 18 arg 7 | 135 AI_QUEUE19 | 0
+npc_queue(20) | ABORTED "script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20." | queue [] | - | -
+npc_walktrigger(20) | ABORTED "script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20." | walktrigger -1 arg 0 | - | -
+npc_queue(21) | ABORTED "script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21." | queue [] | - | -
+npc_walktrigger(21) | ABORTED "script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21." | walktrigger -1 arg 0 | - | -
+find_newmode=queue1 | - | - | 117 AI_QUEUE1 | 1055
+find_newmode=queue19 | - | - | 135 AI_QUEUE19 | 0
+find_newmode=queue20 | - | - | 136 AI_QUEUE20 | 0
