@@ -252,17 +252,20 @@ func walkTopDown(root string) ([]string, error) {
 	return files, nil
 }
 
-// analyzePhase drives ScriptRegistration then registerSecondaryCommands then
-// TypeChecker over every parsed file. Mirrors TS ScriptCompiler.analyze
-// L343-382.
+// analyzePhase drives ScriptRegistration then TypeChecker over every parsed
+// file. Mirrors ScriptCompiler.analyze.
+//
+// A command has a dot form (`.npc_say`) where engine.rs2 declares one, and
+// nowhere else. Runescript 0.9.7 gives every command with pointers the other
+// form too (registerSecondaryCommands); the jar has no such step. RUN:
+// testdata/vectors245.2 r-dotcmd-*, and 93 commands of the reference's
+// engine.rs2 that goscape gave a dot form it does not declare.
 func (c *ServerScriptCompiler) analyzePhase(files []*ast.ScriptFile) error {
 	d := &diagnostics.Diagnostics{}
 	reg := semantics.NewScriptRegistration(c.TypeManager, c.Triggers, c.RootTable, d, c.Features)
 	for _, f := range files {
 		reg.Visit(f)
 	}
-
-	c.registerSecondaryCommands()
 
 	tc := semantics.NewTypeChecker(c.TypeManager, c.Triggers, c.RootTable, c.DynHandlers, d, c.Features)
 	for _, f := range files {
@@ -274,44 +277,6 @@ func (c *ServerScriptCompiler) analyzePhase(files []*ast.ScriptFile) error {
 		return fmt.Errorf("analyze: diagnostics reported errors")
 	}
 	return nil
-}
-
-// registerSecondaryCommands inserts alias ServerScriptSymbols for every
-// "." -prefixed entry in CommandPointers whose unprefixed base name already
-// resolves to a registered ServerScriptSymbol. Mirrors TS
-// ScriptCompiler.registerSecondaryCommands L384-412.
-func (c *ServerScriptCompiler) registerSecondaryCommands() {
-	if len(c.CommandPointers) < 1 {
-		return
-	}
-	commandType := symbol.SymbolTypeServerScript(trigger.CommandTrigger)
-	for name := range c.CommandPointers {
-		if !strings.HasPrefix(name, ".") {
-			continue
-		}
-		baseName := name[1:]
-		if baseName == "" {
-			continue
-		}
-		baseSym := c.RootTable.Find(commandType, baseName)
-		if baseSym == nil {
-			continue
-		}
-		base, ok := baseSym.(*symbol.ServerScriptSymbol)
-		if !ok {
-			continue
-		}
-		if c.RootTable.Find(commandType, name) != nil {
-			continue
-		}
-		alias := &symbol.ServerScriptSymbol{
-			Trigger:    trigger.CommandTrigger,
-			Name:       name,
-			Parameters: base.Parameters,
-			Returns:    base.Returns,
-		}
-		c.RootTable.Insert(commandType, alias)
-	}
 }
 
 // codegenPhase runs a fresh CodeGenerator per file and gathers the emitted
