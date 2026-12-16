@@ -172,7 +172,14 @@ export function objInvOps(dir: string) {
             outcome = e instanceof TypeError ? 'typeerror' : classOf(message);
         }
         if (message.includes('|') || message.includes(String.fromCharCode(10))) throw new Error('separator in message: ' + message);
-        return [op, args === '-' ? '' : args, bound, outcome, message].join('|');
+        const row = [op, args === '-' ? '' : args, bound, outcome, message];
+        if (bound.startsWith('badobj')) {
+            // what is left of obj 99999: the player's P and R, the second player's P and R, S
+            const held = (inv: any) => inv.items.reduce((n: number, i: any) => n + (i && i.id === 99999 ? i.count : 0), 0);
+            const p = [state._activePlayer, state._activePlayer2];
+            row.push([...p.flatMap((x: any) => [P, R].map(i => held(x.getInventory(i.id)))), held(W.getInventory(S.id))].join(','));
+        }
+        return row.join('|');
     };
 
     const NL = String.fromCharCode(10);
@@ -187,7 +194,9 @@ export function objInvOps(dir: string) {
         '# fixture: obj — an active_obj is bound; held — the player\'s inv P holds 3',
         '# of G; badobj — slot 0 of the player\'s invs P and R holds 2 of obj 99999,',
         '# which no config has; badobj2 — slot 0 of the second player\'s P does;',
-        '# - — none of these.',
+        '# - — none of these. A badobj row ends with one more field: how many of',
+        '# obj 99999 are left in the player\'s P and R, the second player\'s P and R,',
+        '# and S.',
         '#',
         '# The sections differ in what is bound to the state:',
         ...MODES.map(([m, d]) => `#   mode ${m.padEnd(15)}${d}`),

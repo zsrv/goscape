@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -128,6 +129,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 	members := 1
 	mode := ""
 	ran := 0
+	saveLoss := map[string]int{}
 	for line := range strings.SplitSeq(objInvVectors, "\n") {
 		if m, ok := strings.CutPrefix(line, "# mode "); ok {
 			mode, members = m, 1
@@ -151,7 +153,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) != 5 {
+		if len(f) != 5 && !(len(f) == 6 && strings.HasPrefix(f[2], "badobj")) {
 			t.Fatalf("bad vector %q", line)
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
@@ -256,9 +258,74 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		if got != f[3] || gotMsg != f[4] {
 			t.Errorf("mode %s: %s(%s) %s: got %s %q, want %s %q", mode, f[0], f[1], f[2], got, gotMsg, f[3], f[4])
 		}
+		if len(f) == 6 {
+			left, sum := "", 0
+			for _, inv := range []*inventory.Inventory{
+				s.Inv.Get(s.Self, plainInv), s.Inv.Get(s.Self, protInv), s.Inv.Get(s.Self2, plainInv), s.Inv.Get(s.Self2, protInv), shared,
+			} {
+				n := 0
+				for _, it := range inv.Items {
+					if it != nil && it.Id == 99999 {
+						n += it.Count
+					}
+				}
+				left, sum = left+","+strconv.Itoa(n), sum+n
+			}
+			left = left[1:]
+			had := map[string]int{"badobj": 4, "badobj2": 2}[f[2]]
+			switch {
+			case left == f[5]:
+			case f[3] == "typeerror" && sum == had:
+				saveLoss[f[0]]++
+			default:
+				t.Errorf("mode %s: %s(%s) %s: obj 99999 left: got %s, want %s", mode, f[0], f[1], f[2], left, f[5])
+			}
+		}
 		ran++
+	}
+	// DELIBERATE DIFFERENCE (save loss): in these rows TS has taken the obj out
+	// of its slot when it fails, and it is gone; goscape fails the same way and
+	// leaves it, all of it and only once.
+	if want := map[string]int{"INV_DROPSLOT": 1, "BOTH_DROPSLOT": 1, "INV_DROPALL": 1, "INV_MOVEFROMSLOT": 2, "BOTH_MOVEINV": 2}; !maps.Equal(saveLoss, want) {
+		t.Errorf("save-loss rows %v, want %v", saveLoss, want)
 	}
 	if ran != 6*401+28 {
 		t.Errorf("replayed %d vectors, want %d", ran, 6*401+28)
+	}
+}
+
+// TestInvMoveFromSlot_UnknownObjNeverStack: an obj the pack does not have, moved
+// into an inv that never stacks and fills up: part of it arrives, and TS fails
+// on the rest, which is gone from both invs by then (InvOps.ts:340-341). DEVIATION
+// (save loss): here the rest is back in its slot — nothing is lost or doubled.
+func TestInvMoveFromSlot_UnknownObjNeverStack(t *testing.T) {
+	const from, to, unknown = 10, 11, 99999
+	mc := &mockConfigs{invs: map[int]*objtype.InvType{}, objs: map[int]*objtype.ObjType{}}
+	for _, id := range []int{from, to} {
+		mc.invs[id] = objtype.NewInvType(id)
+		mc.invs[id].Protect = false
+	}
+	src, dst := inventory.New(from, 4, inventory.StackNormal), inventory.New(to, 2, inventory.StackNever)
+	src.Set(1, &inventory.Item{Id: unknown, Count: 5})
+	s := newTestState(minimalScript(OpInvMoveFromSlot))
+	s.Self = &mockPlayer{uidValue: 1}
+	s.Pointers = PtrActivePlayer | PtrProtectedActivePlayer
+	s.Configs = mc
+	s.World = newMockWorld()
+	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{from: src, to: dst}}
+	for _, v := range []int{from, to, 1} {
+		s.PushInt(v)
+	}
+	if err := handleInvMoveFromSlot(s); !errors.Is(err, ErrReferenceTypeError) {
+		t.Fatalf("got %v, want a TypeError", err)
+	}
+	arrived := 0
+	for _, it := range dst.Items {
+		if it != nil {
+			arrived += it.Count
+		}
+	}
+	if left := src.Get(1); arrived != 2 || left == nil || left.Id != unknown || left.Count != 3 {
+		t.Errorf("%d arrived, %+v left; want 2 and 3", arrived, left)
 	}
 }

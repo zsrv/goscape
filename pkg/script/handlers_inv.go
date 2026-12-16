@@ -1000,14 +1000,15 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 		return throwf("invMoveFromSlot: Invalid from obj was null. This means the obj does not exist at this slot: %d", fromSlot)
 	}
 	id, cnt := it.Id, it.Count
-	fromInv.Delete(fromSlot)
 	// Inventory.add reads `type.stackable` unless the inv never stacks
 	// (Inventory.ts:108-109 @1d25566c), and the overflow loop reads it again
-	// (InvOps.ts:340-341); see errNoObjType.
+	// (InvOps.ts:340-341); see errNoObjType. DEVIATION (save loss): TS has
+	// emptied the slot before either; here what was not moved stays in it.
 	noType := s.Configs != nil && s.Configs.ObjType(id) == nil
 	if noType && toInv.StackType != inventory.StackNever {
 		return errNoObjType("stackable")
 	}
+	fromInv.Delete(fromSlot)
 	stackable := lookupStackable(s, id)
 	added := toInv.Add(id, cnt, -1, stackable)
 	// TS Player.invMoveFromSlot (Player.ts:1676-1701) + InvOps.ts:339-347 — the
@@ -1016,6 +1017,11 @@ func handleInvMoveFromSlot(s *ScriptState) error {
 	// fromObj.count - invAdd (Player.ts:1699).
 	if overflow := cnt - added; overflow > 0 && s.World != nil {
 		if noType {
+			left := overflow
+			if cur := fromInv.Get(fromSlot); cur != nil { // moved within one inv
+				left += cur.Count
+			}
+			fromInv.Set(fromSlot, &inventory.Item{Id: id, Count: left})
 			return errNoObjType("stackable")
 		}
 		dropOverflowToFloor(s, id, overflow, stackable)
@@ -1209,9 +1215,11 @@ func handleInvDropSlot(s *ScriptState) error {
 		if invType.Scope == objtype.InvTypeScopePerm {
 			return errNoObjType("debugname")
 		}
-		if inv.Remove(objID, count, slot) == 0 {
+		if count == 0 { // nothing to remove: TS returns before it reads on
 			return nil
 		}
+		// DEVIATION (save loss): by then TS has taken it out of the slot
+		// (InvOps.ts:240 @1d25566c); here it stays.
 		return errNoObjType("stackable")
 	}
 
@@ -1834,12 +1842,14 @@ func handleBothMoveInv(s *ScriptState) error {
 		objID := it.Id
 		count := it.Count
 
-		fromInv.Delete(slot)
-
 		objType := s.Configs.ObjType(objID)
 		if objType == nil { // InvOps.ts:420-423 @1d25566c, see errNoObjType
+			// DEVIATION (save loss): TS has emptied the slot by now; here the
+			// obj stays.
 			return errNoObjType("id")
 		}
+
+		fromInv.Delete(slot)
 
 		stackable := lookupStackable(s, objID)
 		added := toInv.Add(objID, count, -1, stackable)
@@ -2253,9 +2263,11 @@ func handleBothDropSlot(s *ScriptState) error {
 		if invType.Scope == objtype.InvTypeScopePerm {
 			return errNoObjType("debugname")
 		}
-		if inv.Remove(objID, count, slot) == 0 {
+		if count == 0 { // nothing to remove: TS returns before it reads on
 			return nil
 		}
+		// DEVIATION (save loss): by then TS has taken it out of the slot
+		// (InvOps.ts:708 @1d25566c); here it stays.
 		return errNoObjType("tradeable")
 	}
 
@@ -2414,7 +2426,8 @@ func handleInvDropAll(s *ScriptState) error {
 			if invType.Scope == objtype.InvTypeScopePerm {
 				return errNoObjType("debugname")
 			}
-			inv.Delete(slot)
+			// DEVIATION (save loss): TS has emptied the slot by now
+			// (InvOps.ts:762 @1d25566c); here it stays.
 			return errNoObjType("tradeable")
 		}
 		cost := objType.Cost
