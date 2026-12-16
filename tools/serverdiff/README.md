@@ -225,6 +225,7 @@ well-formed block and keeps both (170 and 179).
 | `cmd/driver/scenarios_more.go` | ten more of them: locs, items, tabs, social, bankx, magic, ranged, wild, tutorial, useon |
 | `cmd/driver/scenarios_gap.go` | `itest`, `trackskip`, `newpair` |
 | `scriptless.sh` | a second work area on a pack with one damaged script: both servers with no scripts at all |
+| `errlog.py` | compares the script errors in the two servers' logs of a run |
 | `probe/` | probe scripts and the build of a pack that has them |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK |
 | `tracecmp.py` | compares two random-draw traces |
@@ -256,7 +257,7 @@ well-formed block and keeps both (170 and 179).
 | `respawn` | an Ugthanki (respawnrate=700, the longest of any statically spawned npc) is killed and every tick is stepped until it is back |
 | `tracking` | a whole input-tracking session: ENABLE_TRACKING, the client's EVENT_TRACKING reports, FINISH_TRACKING, the 16-tick close — next to a client that never reports |
 | `routine` | the everyday packets: Eat, Wield, an item dragged, tinderbox on logs, a spell on an item, an npc and a player, an item used on an npc, a loc, a player and a ground obj, a tree chopped down and growing back, a door, a ladder up and down, chat settings, a friend and an ignore removed, a report, a side tab clicked on tutorial island |
-| `debugproc` | debugprocs with typed parameters, given a stat name that is no stat |
+| `debugproc` | debugprocs with typed parameters, given a stat name that is no stat; three script errors, one of them wrapped |
 | `witch` | an npc's script that takes the player with `p_finduid` and suspends ON the player: the witch of Witch's House sees the player in her garden, `p_delay`s twice and teleports them out |
 | `locs` | a door opened, the castle stairs up and down by every option, a tree chopped down and its regrowth |
 | `items` | held items: eat, wield and take off, drag, empty, tinderbox on logs twice, a trade request; the fires burn out |
@@ -272,6 +273,7 @@ well-formed block and keeps both (170 and 179).
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc — an op with no route, which ends the player's turn in `World.processClientsIn` before its input tracking (World.ts:630-633, :646): the tracking window due around tick 200 opens on the first tick without a click (ENABLE_TRACKING on tick 241 with the default seed) |
 | `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (see "A world without scripts"), where it is expected to differ |
 | `probe-protect` | not in `-list`: needs a script pack with probe scripts in it, see "Probing with scripts of your own" |
+| `probe-errors` | not in `-list`: the same pack; one debugproc per class of script error |
 
 Scenarios from `combat` down run their sessions as "real clients"
 (`realclient.go`): a click in the world is preceded by the client's route, and
@@ -354,9 +356,9 @@ another session, not the same one with other dice.
   at the duel arena and on pets; `anticheat` sends them to targets without
   the option, which both servers refuse).
 - What a server writes after a LOGOUT (above).
-- The WORDING of script errors other than the two the engine now words as
-  the reference does (a missing protected pointer, a protected varp): on a
-  debug world a client sees goscape's own.
+- The wording of script errors that neither the content nor the probes raise:
+  `pkg/script`'s handler vectors compare the text of every one a command can
+  raise, one command at a time.
 - Public chat that the word filter rewrites.
 - What a script does with the `undefined` string a debugproc's unknown STAT
   leaves behind (`debugproc` has no string parameter after one).
@@ -379,17 +381,30 @@ goscape at the same pack. `probe-protect` plays `zz_probe.rs2` and
 `zz_probe_npc.rs2`: debugprocs that take protected access and are then
 resumed by the world queue (`world_delay`), an npc (`npc_delay`) or the
 player (`p_delay`, with a secondary protected player), and go on to need it.
+`probe-errors` plays `zz_probe_error.rs2`: one debugproc per class of script
+error — `error(..)`, the validators, missing pointers, protected access, an
+iterator of an earlier tick, the JavaScript engine's own TypeErrors, the
+instruction limit, a full call stack, backtraces through procs and labels, the
+edges of the npc queue ids, and an error in a script the npc started. The
+transcripts compare what the player is sent; `errlog.py` compares what the
+two servers logged.
 
 ```bash
 export SERVERDIFF_WORK=<a work directory used for nothing else>
 tools/serverdiff/setup.sh && tools/serverdiff/probe/build.sh
 SERVERDIFF_CONTENT=$SERVERDIFF_WORK/probe-content tools/serverdiff/both.sh probe-protect
+SERVERDIFF_CONTENT=$SERVERDIFF_WORK/probe-content tools/serverdiff/both.sh probe-errors
+tools/serverdiff/errlog.py probe-errors
 ```
 
+At e1dea19f, seed 12345: `probe-protect` identical; `probe-errors` identical
+(1,074 packets), and the same 35 script errors in both logs.
+
 The reference's compiler refuses protected access after `npc_delay`
-("Attempt to access corrupted pointer [ 'p_active_player' ]"), so
-`probe/probebuild.ts` packs with that one entry of the compiler's pointer
-table relaxed; everything else about the build is the reference's.
+("Attempt to access corrupted pointer [ 'p_active_player' ]") and a command
+without its pointer, so `probe/probebuild.ts` packs with those entries of the
+compiler's pointer table relaxed; everything else about the build is the
+reference's.
 
 ## Carrying this to another revision
 

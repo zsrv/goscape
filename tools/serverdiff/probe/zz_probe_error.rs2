@@ -1,0 +1,157 @@
+// One debugproc per class of script error, for the scenario probe-errors:
+// what the player is sent for it and what the server logs. Some of these the
+// reference's compiler refuses for a missing pointer; probebuild.ts relaxes
+// that check for the commands used here.
+
+// ---- a handler's own throw
+[debugproc,zzerror]
+error("boom");
+
+[debugproc,zzerrorempty]
+error("");
+
+[debugproc,zzerrorlong]
+error("an error whose text is far longer than one line of the chat box can hold, so that the report of it has to be broken at the width of the box into several game messages, each of them sent on its own");
+
+[debugproc,zzinvslot]
+def_obj $obj = inv_getobj(inv, 100);
+mes(oc_name($obj));
+
+[debugproc,zzopheld]
+if (p_finduid(uid) = false) {
+    return;
+}
+p_opheld(1, 0, 0);
+
+[debugproc,zzitemspace]
+if (inv_itemspace(inv, coins, 1, 500) = true) {
+    mes("zzitemspace");
+}
+
+[debugproc,zzuid]
+def_player_uid $uid = null;
+projanim_pl(coord, $uid, portal, 0, 0, 0, 10, 0, 0);
+
+[debugproc,zztrigger]
+mes(oc_name(last_item));
+
+// ---- the validators
+[debugproc,zznullobj]
+def_obj $obj = null;
+mes(oc_name($obj));
+
+[debugproc,zznullcoord]
+def_coord $coord = null;
+mes(tostring(coordx($coord)));
+
+[debugproc,zznullint]
+stat_add(attack, null, 0);
+
+[debugproc,zznegative]
+mes(tostring(coordx(map_findsquare(coord, -3, 3, ^map_findsquare_none))));
+
+[debugproc,zzcount]
+obj_add(coord, coins, 0, 100);
+
+// ---- the pointers
+[debugproc,zznopointer]
+mes(npc_name);
+
+[debugproc,zznopointer2]
+.mes("to nobody");
+
+[debugproc,zznoprotect]
+p_delay(1);
+
+[debugproc,zznoloc]
+mes(tostring(coordx(loc_coord)));
+
+[debugproc,zznoobj]
+mes(tostring(coordx(obj_coord)));
+
+[debugproc,zzprotinv]
+inv_add(worn, coins, 1);
+
+[debugproc,zznotable]
+def_dbrow $row = db_findnext;
+
+// ---- an iterator of an earlier tick
+[debugproc,zzolditer]
+if (p_finduid(uid) = false) {
+    return;
+}
+npc_add(coord, rat, 50);
+npc_findallzone(coord);
+p_delay(1);
+if (npc_findnext = true) {
+    mes("zzolditer");
+}
+
+[debugproc,zzoldhunt]
+if (p_finduid(uid) = false) {
+    return;
+}
+huntall(coord, 5, 0);
+p_delay(1);
+if (huntnext = true) {
+    mes("zzoldhunt");
+}
+
+// ---- errors of the JavaScript engine
+[debugproc,zzpage]
+mes(split_get(5, 0));
+
+[debugproc,zzpagelines]
+split_init("one line", 400, 4, q8);
+mes(tostring(split_linecount(7)));
+
+// ---- the interpreter loop
+[debugproc,zzloop]
+def_int $i = 0;
+while ($i >= 0) {
+    $i = 0;
+}
+
+// ---- the frames of the backtrace
+[debugproc,zzdeep]
+~zzdeep1(1);
+
+[proc,zzdeep1](int $n)
+if ($n < 3) {
+    ~zzdeep1(calc($n + 1));
+    return;
+}
+~zzdeep2("at the bottom");
+
+[proc,zzdeep2](string $text)
+error($text);
+
+[debugproc,zzjump]
+@zzjump1("behind two labels");
+
+[label,zzjump1](string $text)
+@zzjump2($text);
+
+[label,zzjump2](string $text)
+~zzdeep2($text);
+
+[debugproc,zzstack]
+~zzstack1;
+
+[proc,zzstack1]
+~zzstack1;
+
+// ---- the queue ids of npc_queue and npc_walktrigger at their edges
+[debugproc,zzqueue](int $id)
+npc_add(coord, rat, 50);
+npc_queue($id, 0, 0);
+mes("zzqueue: queued <tostring($id)>");
+
+[debugproc,zzwalktrigger](int $id)
+npc_add(coord, rat, 50);
+npc_walktrigger($id, 0);
+mes("zzwalktrigger: set <tostring($id)>");
+
+// a script the npc starts: its error is told to nobody and logged
+[ai_queue19,rat]
+error("the rat's own");
