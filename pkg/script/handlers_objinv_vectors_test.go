@@ -16,7 +16,7 @@ import (
 var objInvVectors string
 
 // objInvVectorRows is the number of calls in the file.
-const objInvVectorRows = 4 * 395
+const objInvVectorRows = 4*395 + 158
 
 // TestObjInvHandlers_ReferenceVectors replays, against every obj and inv
 // command handler, the calls recorded in testdata/ts244_objinv_vectors.txt:
@@ -72,6 +72,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 			mc.invs[id] = it
 		}
 		mc.invs[plainInv].Protect = false
+		mc.invs[protInv].Scope = objtype.InvTypeScopePerm // worn
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
 		good := objtype.NewObjType(goodObj)
 		good.Stackable, good.DebugName = true, names["obj"+strconv.Itoa(goodObj)]
@@ -107,11 +108,12 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 
 	members := 1
 	mode := ""
+	zoned := -1        // ticks since an OBJ_FINDALLZONE that found one obj; -1: none has run
 	var stock []string // "INV:SLOT=OBJ*N": what active_player's inventories hold
 	ran := 0
 	for line := range strings.SplitSeq(objInvVectors, "\n") {
 		if m, ok := strings.CutPrefix(line, "# mode "); ok {
-			mode, members, stock = m, 1, nil
+			mode, members, stock, zoned = m, 1, nil, -1
 			continue
 		}
 		if line == "# world members false" {
@@ -121,6 +123,10 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		if rest, ok := strings.CutPrefix(line, "#name "); ok {
 			f := strings.Fields(rest) // kind, token, debugname
 			names[f[0]+strconv.Itoa(tok[f[1]])] = f[2]
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "# zoned "); ok {
+			zoned, _ = strconv.Atoi(rest)
 			continue
 		}
 		if rest, ok := strings.CutPrefix(line, "# stock "); ok {
@@ -151,15 +157,18 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		s.Pointers = 0
 		switch mode {
 		case "none":
-		case "player", "protected", "both":
+		case "player", "protected", "both", "pair", "first", "second":
 			s.Self = &mockPlayer{uidValue: 1, hash64Value: 1}
 			s.Pointers |= PtrActivePlayer
-			if mode != "player" {
+			if mode == "protected" || mode == "both" || mode == "first" {
 				s.Pointers |= PtrProtectedActivePlayer
 			}
-			if mode == "both" {
+			if mode != "player" && mode != "protected" {
 				s.Self2 = &mockPlayer{uidValue: 2, hash64Value: 2}
-				s.Pointers |= PtrActivePlayer2 | PtrProtectedActivePlayer2
+				s.Pointers |= PtrActivePlayer2
+			}
+			if mode == "both" || mode == "second" {
+				s.Pointers |= PtrProtectedActivePlayer2
 			}
 		default:
 			t.Fatalf("vector %q outside a mode section", line)
@@ -182,6 +191,10 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		w := newMockWorld()
 		w.mapMembers = members
 		s.World = w
+		if zoned >= 0 {
+			ground := &objIterTestWorld{mockWorld: w, zoneObjs: []ActiveObj{&mockActiveObj{objType: goodObj, x: 3200, z: 3200, count: 3, reveal: -1}}}
+			s.objIterator = NewZoneObjIterator(ground, w.tick-zoned, 0, 3200, 3200)
+		}
 		if f[2] == "obj" {
 			s.ActiveObj = &mockActiveObj{objType: goodObj, x: 3200, z: 3200, level: 0, count: 3, reveal: -1}
 			s.Pointers |= PtrActiveObj

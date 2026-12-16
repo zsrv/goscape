@@ -39,6 +39,8 @@
 #   hero          the first player is the top damage dealer; heronobody: a
 #                 player who is gone
 #   zoned         NPC_FINDALLZONE has run on the fixture's zone
+#   found         NPC_FINDALLANY has run, 5 tiles around the fixture's tile
+#   npcsfull      every slot of the npc list is taken
 #   findnext      and NPC_FINDNEXT once more
 #   tick=N        the world is at tick N (after the other preps)
 #tok C 52481156
@@ -235,6 +237,14 @@ NPC_ADD	1	nm		C,FIXNPC,N	[]	throw:bad:duration		[]		An input for a Duration was 
 NPC_ADD	1	nm		N,X,0	[]	throw:bad:coord		[]		An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
 NPC_ADD	1	nm		C,X,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
 NPC_ADD	1	nm		C1,NPC2,1	[]	ok		[]	W addNpc(Npc(9,3200,3200,1),1); an2=Npc(9,3200,3200,1)	
+NPC_ADD	0	-	npcsfull	C,FIXNPC,100	[]	throw:other		[]		[EntityList] no space for new entities
+NPC_ADD	0	-	npcsfull	C,FIXNPC,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+NPC_ADD	0	n	npcsfull	C,FIXNPC,100	[]	throw:other		[]		[EntityList] no space for new entities
+NPC_ADD	0	n	npcsfull	C,FIXNPC,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+NPC_ADD	1	-	npcsfull	C,FIXNPC,100	[]	throw:other		[]		[EntityList] no space for new entities
+NPC_ADD	1	-	npcsfull	C,FIXNPC,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+NPC_ADD	1	n	npcsfull	C,FIXNPC,100	[]	throw:other		[]		[EntityList] no space for new entities
+NPC_ADD	1	n	npcsfull	C,FIXNPC,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 NPC_ANIM	0	-		SEQ,0	[]	throw:npc	7 0	[]		Required pointer: ActiveNpc, current: 
 NPC_ANIM	0	-		SEQ,N	[]	throw:npc	7 -1	[]		Required pointer: ActiveNpc, current: 
 NPC_ANIM	0	-		X,0	[]	throw:npc	99999 0	[]		Required pointer: ActiveNpc, current: 
@@ -2659,6 +2669,9 @@ NPC_HEROPOINTS	0	mq		N	[]	throw:player	-1	[]		Required pointer: ActivePlayer, cu
 NPC_HEROPOINTS	0	mp		5	[]	throw:npc	5	[]		Attempt to access null active_npc
 NPC_HEROPOINTS	0	mp		0	[]	throw:npc	0	[]		Attempt to access null active_npc
 NPC_HEROPOINTS	0	mp		N	[]	throw:npc	-1	[]		Attempt to access null active_npc
+NPC_HEROPOINTS	0	nm		5	[]	throw:player	5	[]		Required pointer: ActivePlayer, current: ActiveNpc, ActiveNpc2
+NPC_HEROPOINTS	0	nm		0	[]	throw:player	0	[]		Required pointer: ActivePlayer, current: ActiveNpc, ActiveNpc2
+NPC_HEROPOINTS	0	nm		N	[]	throw:player	-1	[]		Required pointer: ActivePlayer, current: ActiveNpc, ActiveNpc2
 NPC_HEROPOINTS	0	nmpq		5	[]	ok		[]	N1 heroPoints.addHero(1,5)	
 NPC_HEROPOINTS	0	nmpq		0	[]	ok		[]	N1 heroPoints.addHero(1,0)	
 NPC_HEROPOINTS	0	nmpq		N	[]	throw:null		[]		An input number was null(-1).
@@ -2686,6 +2699,9 @@ NPC_HEROPOINTS	1	mq		N	[]	throw:npc	-1	[]		Required pointer: ActiveNpc, current:
 NPC_HEROPOINTS	1	mp		5	[]	throw:npc	5	[]		Required pointer: ActiveNpc, current: ActivePlayer, ActiveNpc2
 NPC_HEROPOINTS	1	mp		0	[]	throw:npc	0	[]		Required pointer: ActiveNpc, current: ActivePlayer, ActiveNpc2
 NPC_HEROPOINTS	1	mp		N	[]	throw:npc	-1	[]		Required pointer: ActiveNpc, current: ActivePlayer, ActiveNpc2
+NPC_HEROPOINTS	1	nm		5	[]	throw:player	5	[]		Attempt to access null active_player
+NPC_HEROPOINTS	1	nm		0	[]	throw:player	0	[]		Attempt to access null active_player
+NPC_HEROPOINTS	1	nm		N	[]	throw:player	-1	[]		Attempt to access null active_player
 NPC_HEROPOINTS	1	nmpq		5	[]	ok		[]	N2 heroPoints.addHero(2,5)	
 NPC_HEROPOINTS	1	nmpq		0	[]	ok		[]	N2 heroPoints.addHero(2,0)	
 NPC_HEROPOINTS	1	nmpq		N	[]	throw:null		[]		An input number was null(-1).
@@ -5267,6 +5283,12 @@ NPC_FINDNEXT	0	nm	zoned		[]	ok	0	[]
 NPC_FINDNEXT	0	-	world zoned tick=101		[]	ok	0	[]		
 NPC_FINDNEXT	0	n	world zoned tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
 NPC_FINDNEXT	0	nm	world zoned tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	0	-	world found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	0	n	world found tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	0	nm	world found tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	0	-	found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	0	n	found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	0	nm	found tick=101		[]	ok	0	[]		
 NPC_FINDNEXT	1	-			[]	ok	0	[]		
 NPC_FINDNEXT	1	n			[]	ok	0	[]		
 NPC_FINDNEXT	1	nm			[]	ok	0	[]		
@@ -5285,3 +5307,9 @@ NPC_FINDNEXT	1	nm	zoned		[]	ok	0	[]
 NPC_FINDNEXT	1	-	world zoned tick=101		[]	ok	0	[]		
 NPC_FINDNEXT	1	n	world zoned tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
 NPC_FINDNEXT	1	nm	world zoned tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	1	-	world found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	1	n	world found tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	1	nm	world found tick=101		[]	throw:olditer		[]		[NpcIterator] tried to use an old iterator. Create a new iterator instead.
+NPC_FINDNEXT	1	-	found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	1	n	found tick=101		[]	ok	0	[]		
+NPC_FINDNEXT	1	nm	found tick=101		[]	ok	0	[]		

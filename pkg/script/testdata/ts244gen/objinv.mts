@@ -4,7 +4,7 @@
 //     bun run gen/objinv.mts <ts244_objinv_vectors.txt> <output file>
 //
 // The INPUTS are the vector file's own rows — the sections ("# mode ...",
-// "# world members false", "# stock ...") and the first three fields of every
+// "# world members false", "# stock ...", "# zoned N") and the first three fields of every
 // line (COMMAND|arguments|obj or -). Each is run again on the real handler
 // and written back with what it did: the outcome class and, for a throw, the
 // thrown message. To add a case, add its row (outcome left empty) and
@@ -12,7 +12,7 @@
 import fs from 'fs';
 
 // the harness first: engine modules must load after World
-import { init, mkFixture, worldStub, ScriptOpcode, Environment, CoordGrid, FIX, W } from './harness.mts';
+import { init, mkFixture, worldStub, ScriptOpcode, Environment, CoordGrid, FIX, W, World, Obj, EntityLifeCycle } from './harness.mts';
 import InvOps from '#/engine/script/handlers/InvOps.js';
 import ObjOps from '#/engine/script/handlers/ObjOps.js';
 import InvType from '#/cache/config/InvType.js';
@@ -27,7 +27,7 @@ const handlers: any = { ...InvOps, ...ObjOps };
 for (const name of ['addObj', 'removeObj', 'getObj']) worldStub[name] = () => null;
 
 const TOK: Record<string, number> = { P: 0, R: 94, S: 1, X: 99999, N: -1, G: 114, D: 79, M: 3, C: CoordGrid.packCoord(0, 3200, 3200), A: 1 };
-const SETUP: Record<string, string> = { none: '', player: 'p', protected: 'pP', both: 'pPqQ' };
+const SETUP: Record<string, string> = { none: '', player: 'p', protected: 'pP', both: 'pPqQ', pair: 'pq', first: 'pPq', second: 'pqQ' };
 
 function classOf(msg: string): string {
     if (/^Required pointer: (Protected)?ActivePlayer|null active_player|player is null/.test(msg)) return 'player';
@@ -52,6 +52,7 @@ let members = true;
 let stock: [string, number, string, number][] = []; // inv token, slot, obj token, count — of active_player
 const out: string[] = [];
 let ran = 0;
+let zoned = 0; // "# zoned N": OBJ_FINDALLZONE has run on a zone with one obj in it, N ticks ago
 let headerDone = false;
 const names = [
     ...['P', 'R', 'S'].map(t => `#name inv ${t} ${InvType.get(TOK[t]).debugname}`),
@@ -67,11 +68,17 @@ for (const line of fs.readFileSync(src, 'utf8').split('\n')) {
         mode = line.slice(7);
         members = true;
         stock = [];
+        zoned = 0;
         out.push(line);
         continue;
     }
     if (line === '# world members false') {
         members = false;
+        out.push(line);
+        continue;
+    }
+    if (line.startsWith('# zoned ')) {
+        zoned = parseInt(line.slice(8)) + 1;
         out.push(line);
         continue;
     }
@@ -109,6 +116,14 @@ for (const line of fs.readFileSync(src, 'utf8').split('\n')) {
     }
     if (fx.P1) for (const [inv, slot, o, count] of stock) fx.P1.getInventory(TOK[inv]).set(slot, { id: TOK[o], count });
     const state = fx.state;
+    if (zoned) {
+        const o: any = new Obj(0, 3200, 3200, EntityLifeCycle.DESPAWN, TOK.G, 3);
+        o.isActive = true;
+        (World as any).gameMap.getZone(3200, 3200, 0).objs.addTail(o);
+        state.pushInt(TOK.C);
+        handlers[ScriptOpcode.OBJ_FINDALLZONE](state);
+        (World as any).currentTick += zoned - 1;
+    }
     for (const a of args === '' ? [] : args.split(',')) {
         const v = a in TOK ? TOK[a] : parseInt(a);
         if (Number.isNaN(v)) throw new Error('bad argument ' + a + ' in ' + line);

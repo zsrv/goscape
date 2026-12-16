@@ -912,6 +912,11 @@ func TestAddNpcAt_RegistryFull_ReturnsErrNpcsFull(t *testing.T) {
 	if !errors.Is(err, errNpcsFull) {
 		t.Fatalf("err = %v, want errNpcsFull", err)
 	}
+	// the text of the reference's throw (RUN, the npcsfull rows of
+	// pkg/script/testdata/ts244_npcops_vectors.txt)
+	if want := "[EntityList] no space for new entities"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
+	}
 }
 
 func TestAddNpcAt_PopulatesSizeBlockWalkMoveRestrict(t *testing.T) {
