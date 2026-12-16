@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"sort"
 	"time"
 )
 
@@ -32,12 +31,7 @@ func main() {
 	flag.Parse()
 
 	if *list {
-		names := make([]string, 0, len(scenarios))
-		for n := range scenarios {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		for _, n := range names {
+		for _, n := range listed() {
 			fmt.Println(n)
 		}
 		return
