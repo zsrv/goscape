@@ -155,9 +155,11 @@ func (c *ServerScriptCompiler) loadSymbols() error {
 }
 
 // parsePhase walks SourcePaths recursively, parses every file with the given
-// extension, and returns the resulting ScriptFile nodes. Mirrors TS
-// ScriptCompiler.parse L270-337 (macro support deferred — goscape ports
-// macros in a future slice).
+// extension, and returns the resulting ScriptFile nodes. Mirrors the jar's
+// ScriptCompiler.parse (RuneScriptKt). It has no macro pass — that came with
+// the later TypeScript compiler: a `.macro` file is a file like any other that
+// is no `.rs2`, and a `#` outside a string is the lexer's error (RUN:
+// TestParsePhase_NoMacros, testdata/vectors244 r-hash-*).
 func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagnostics.Diagnostics, error) {
 	d := &diagnostics.Diagnostics{}
 	var files []*ast.ScriptFile

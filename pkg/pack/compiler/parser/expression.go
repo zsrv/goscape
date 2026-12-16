@@ -671,7 +671,11 @@ func (e errUnsupportedEscape) Error() string {
 func (p *Parser) parseLocalVariableOrArray() *ast.LocalVariableExpression {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // DOLLAR
+	// a local or an array: undecided at the name, as a declaration is (RUN
+	// testdata/vectors244 r-hashord-*: `mes($ $y #` reports the `#` first)
+	p.deciding++
 	name := p.parseAdvancedIdentifier()
+	p.deciding--
 	if name == nil {
 		return nil
 	}

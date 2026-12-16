@@ -59,6 +59,9 @@ type Parser struct {
 	// the token after the last hex number, coord, true / false or null read
 	// as an expression (0: none): see followsLiteralName
 	afterLiteralName int
+	// the token before the last script's or case's list of statements: the
+	// list may be over right after it (0: none; see atListRound)
+	listAfter int
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile

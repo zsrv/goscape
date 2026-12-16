@@ -146,6 +146,7 @@ func (p *Parser) parseScript() *ast.Script {
 	}
 
 	statements := []ast.Statement{}
+	p.listAfter = p.ts.Before(p.ts.LT(1)).Index
 	// statement* — consume until next LBRACK (next script) or EOF.
 	for p.ts.LA(1) != lexer.LBRACK && p.ts.LA(1) != lexer.EOF {
 		start := p.ts.Index()

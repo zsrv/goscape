@@ -175,6 +175,8 @@ in the fixture as `r-<class>-<n>` (every one RUN on the jar with a fresh JVM).
 | `r-declnv` | `def_x $` followed by no name is "no viable alternative" | a mismatch |
 | `r-litnv` | an error right after `null`, `true`, a hex number or a coord, at a token that follows an expression somewhere, is "no viable alternative" | a mismatch |
 | `r-starlex` | a lexer error inside a star call the parser gave up on comes before the error at the `*` | after it |
+| `r-hashord` | a token that cannot begin the next round of a list of statements, cases or scripts is reported without a look ahead; `def_x`, `switch_x` before a `*` or a call's list is an expression's name; `$` in an expression is a local or an array still undecided | the lexer's error after it first, or the token before that error |
+| `r-hash` | no macros (the later compiler's): `#name` is the lexer's error at the `#`, a `.macro` file is not read (`TestParsePhase_NoMacros`) | the same |
 | `r-dupscript` | two scripts under one name in runescript.sym (a name ends at a tab): `IllegalStateException: Duplicate script: …` | kept the first id |
 
 ## What still differs
