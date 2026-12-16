@@ -18,7 +18,7 @@ import (
 
 // The compiler fixture, testdata/literals225.
 //
-// vectors.txt holds 7817 one-file sources and what the compiler this pin
+// vectors.txt holds 8042 one-file sources and what the compiler this pin
 // bundles made of each: @lostcityrs/runescript 0.9.4, RUN through Engine-TS
 // e1dea19f's own tools/pack/Compiler.ts (runServerCompiler), under bun, on a
 // content tree made of the reference's pack/*.pack name tables, its
@@ -85,6 +85,8 @@ import (
 //	r-open   the first syntax error where the parser has two readings of a
 //	      statement or an expression in hand, with a lexer error behind it
 //	r-first  the sources of the parser's TestFirstNonViable
+//	r-dotcmd  dot forms of commands, declared in engine.rs2 and not
+//	r-sctype  script types and scripts with other parameters and returns
 //	r-hash   `#name`: this compiler has no macros, `#` is its lexer's error
 //
 // goscape is held to the verdict, to every diagnostic's position and text —
@@ -154,8 +156,8 @@ func runLiteralVectors(t *testing.T, tree string, symbols map[string]*runescript
 // fixture's cut of the reference symbols.
 func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 	all := readLiteralVectors(t)
-	if len(all) != 7817 {
-		t.Fatalf("vectors.txt holds %d vectors, want 7817", len(all))
+	if len(all) != 8042 {
+		t.Fatalf("vectors.txt holds %d vectors, want 8042", len(all))
 	}
 	vectors := slices.DeleteFunc(slices.Clone(all), func(v difftest.Vector) bool { return v.TreeOnly })
 

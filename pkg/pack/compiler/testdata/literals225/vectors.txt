@@ -74805,3 +74805,1760 @@ queue*(q, 1)(2);
 npc_setmode(opnpc3)
 === reject
 3:1: SYNTAX_ERROR: missing ';' at '<EOF>' []
+### r-sctype-000
+[proc,t]
+def_proc $v = s;
+
+[proc,s]
+=== reject
+2:1: ERROR: 'proc' is not allowed to be declared as a type.
+### r-sctype-001
+[proc,t]
+def_proc $v = s;
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: 'proc' is not allowed to be declared as a type.
+### r-sctype-002
+[proc,t]
+def_proc $v = s;
+
+[proc,s](int $a)(int)
+=== reject
+2:1: ERROR: 'proc' is not allowed to be declared as a type.
+### r-sctype-003
+[proc,t]
+def_proc $v = s;
+
+[proc,s]()(int, string)
+=== reject
+2:1: ERROR: 'proc' is not allowed to be declared as a type.
+### r-sctype-004
+[proc,t]
+def_label $v = s;
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: 'label' is not allowed to be declared as a type.
+### r-sctype-005
+[proc,t]
+def_label $v = s;
+
+[label,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'label' is not allowed to return values.
+2:1: ERROR: 'label' is not allowed to be declared as a type.
+### r-sctype-006
+[proc,t]
+def_queue $v = s;
+
+[queue,s](int $a, string $b)
+=== reject
+2:1: ERROR: 'queue' is not allowed to be declared as a type.
+### r-sctype-007
+[proc,t]
+def_queue $v = s;
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:1: ERROR: 'queue' is not allowed to be declared as a type.
+### r-sctype-008
+[proc,t]
+def_timer $v = s;
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: 'timer' is not allowed to be declared as a type.
+### r-sctype-009
+[proc,t]
+def_walktrigger $v = s;
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: 'walktrigger' is not allowed to be declared as a type.
+### r-sctype-010
+[proc,t]
+def_walktrigger $v = s;
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:1: ERROR: 'walktrigger' is not allowed to be declared as a type.
+### r-sctype-011
+[proc,t]
+def_ai_walktrigger $v = s;
+
+[ai_walktrigger,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+2:1: ERROR: 'ai_walktrigger' is not allowed to be declared as a type.
+### r-sctype-012
+[proc,t]
+def_label $v = s;
+
+[proc,s]
+=== reject
+2:1: ERROR: 'label' is not allowed to be declared as a type.
+2:16: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-013
+[proc,t]
+def_timer $v = s;
+
+[queue,s]
+=== reject
+2:1: ERROR: 'timer' is not allowed to be declared as a type.
+2:16: ERROR: Type mismatch: 'queue' was given but 'timer' was expected.
+### r-sctype-014
+[proc,t](proc $v)
+$v = s;
+
+[proc,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-015
+[proc,t](proc $v)
+$v = s;
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-016
+[proc,t](proc $v)
+$v = s;
+
+[proc,s](int $a)(int)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 0:0 | 21:0
+### r-sctype-017
+[proc,t](proc $v)
+$v = s;
+
+[proc,s]()(int, string)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 0:0 | 3:"" | 21:0
+### r-sctype-018
+[proc,t](label $v)
+$v = s;
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-019
+[proc,t](label $v)
+$v = s;
+
+[label,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'label' is not allowed to return values.
+### r-sctype-020
+[proc,t](queue $v)
+$v = s;
+
+[queue,s](int $a, string $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [queue,s] key=-1 params=[] locals=1/1 args=1/1 lines=[] :: 21:0
+### r-sctype-021
+[proc,t](queue $v)
+$v = s;
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-022
+[proc,t](timer $v)
+$v = s;
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+### r-sctype-023
+[proc,t](walktrigger $v)
+$v = s;
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2] :: 0:1 | 34:0 | 21:0
+SCRIPT 1 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-024
+[proc,t](walktrigger $v)
+$v = s;
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-025
+[proc,t](ai_walktrigger $v)
+$v = s;
+
+[ai_walktrigger,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+### r-sctype-026
+[proc,t](label $v)
+$v = s;
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-027
+[proc,t](timer $v)
+$v = s;
+
+[queue,s]
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'timer' was expected.
+### r-sctype-028
+[proc,t]
+~u(s);
+
+[proc,u](proc $v)
+
+[proc,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-029
+[proc,t]
+~u(s);
+
+[proc,u](proc $v)
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-030
+[proc,t]
+~u(s);
+
+[proc,u](proc $v)
+
+[proc,s](int $a)(int)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 0:0 | 21:0
+### r-sctype-031
+[proc,t]
+~u(s);
+
+[proc,u](proc $v)
+
+[proc,s]()(int, string)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 0:0 | 3:"" | 21:0
+### r-sctype-032
+[proc,t]
+~u(s);
+
+[proc,u](label $v)
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-033
+[proc,t]
+~u(s);
+
+[proc,u](label $v)
+
+[label,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'label' is not allowed to return values.
+### r-sctype-034
+[proc,t]
+~u(s);
+
+[proc,u](queue $v)
+
+[queue,s](int $a, string $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [queue,s] key=-1 params=[] locals=1/1 args=1/1 lines=[] :: 21:0
+### r-sctype-035
+[proc,t]
+~u(s);
+
+[proc,u](queue $v)
+
+[queue,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-036
+[proc,t]
+~u(s);
+
+[proc,u](timer $v)
+
+[timer,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'timer' is not allowed to return values.
+### r-sctype-037
+[proc,t]
+~u(s);
+
+[proc,u](walktrigger $v)
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:2 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+SCRIPT 2 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-038
+[proc,t]
+~u(s);
+
+[proc,u](walktrigger $v)
+
+[walktrigger,s](int $a)(int)
+=== reject
+6:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+6:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-039
+[proc,t]
+~u(s);
+
+[proc,u](ai_walktrigger $v)
+
+[ai_walktrigger,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+### r-sctype-040
+[proc,t]
+~u(s);
+
+[proc,u](label $v)
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-041
+[proc,t]
+~u(s);
+
+[proc,u](timer $v)
+
+[queue,s]
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'timer' was expected.
+### r-sctype-042
+[proc,t]()(proc)
+return(s);
+
+[proc,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-043
+[proc,t]()(proc)
+return(s);
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-044
+[proc,t]()(proc)
+return(s);
+
+[proc,s](int $a)(int)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 0:0 | 21:0
+### r-sctype-045
+[proc,t]()(proc)
+return(s);
+
+[proc,s]()(int, string)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 0:0 | 3:"" | 21:0
+### r-sctype-046
+[proc,t]()(label)
+return(s);
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-047
+[proc,t]()(label)
+return(s);
+
+[label,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'label' is not allowed to return values.
+### r-sctype-048
+[proc,t]()(queue)
+return(s);
+
+[queue,s](int $a, string $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [queue,s] key=-1 params=[] locals=1/1 args=1/1 lines=[] :: 21:0
+### r-sctype-049
+[proc,t]()(queue)
+return(s);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-050
+[proc,t]()(timer)
+return(s);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+### r-sctype-051
+[proc,t]()(walktrigger)
+return(s);
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 21:0 | 0:-1 | 21:0
+SCRIPT 1 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-052
+[proc,t]()(walktrigger)
+return(s);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-053
+[proc,t]()(ai_walktrigger)
+return(s);
+
+[ai_walktrigger,s]()(int)
+=== reject
+4:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+### r-sctype-054
+[proc,t]()(label)
+return(s);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-055
+[proc,t]()(timer)
+return(s);
+
+[queue,s]
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'timer' was expected.
+### r-sctype-056
+[proc,t](proc $v)
+if ($v = s) {
+    return;
+}
+
+[proc,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-057
+[proc,t](proc $v)
+if ($v = s) {
+    return;
+}
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-058
+[proc,t](proc $v)
+if ($v = s) {
+    return;
+}
+
+[proc,s](int $a)(int)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 0:0 | 21:0
+### r-sctype-059
+[proc,t](proc $v)
+if ($v = s) {
+    return;
+}
+
+[proc,s]()(int, string)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 0:0 | 3:"" | 21:0
+### r-sctype-060
+[proc,t](label $v)
+if ($v = s) {
+    return;
+}
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-061
+[proc,t](label $v)
+if ($v = s) {
+    return;
+}
+
+[label,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'label' is not allowed to return values.
+### r-sctype-062
+[proc,t](queue $v)
+if ($v = s) {
+    return;
+}
+
+[queue,s](int $a, string $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [queue,s] key=-1 params=[] locals=1/1 args=1/1 lines=[] :: 21:0
+### r-sctype-063
+[proc,t](queue $v)
+if ($v = s) {
+    return;
+}
+
+[queue,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-064
+[proc,t](timer $v)
+if ($v = s) {
+    return;
+}
+
+[timer,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'timer' is not allowed to return values.
+### r-sctype-065
+[proc,t](walktrigger $v)
+if ($v = s) {
+    return;
+}
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:1 | 8:1 | 6:2 | 21:0 | 6:0 | 21:0
+SCRIPT 1 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-066
+[proc,t](walktrigger $v)
+if ($v = s) {
+    return;
+}
+
+[walktrigger,s](int $a)(int)
+=== reject
+6:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+6:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-067
+[proc,t](ai_walktrigger $v)
+if ($v = s) {
+    return;
+}
+
+[ai_walktrigger,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+### r-sctype-068
+[proc,t](label $v)
+if ($v = s) {
+    return;
+}
+
+[proc,s]
+=== reject
+2:8: ERROR: Operator '=' cannot be applied to 'label', 'proc'.
+### r-sctype-069
+[proc,t](timer $v)
+if ($v = s) {
+    return;
+}
+
+[queue,s]
+=== reject
+2:8: ERROR: Operator '=' cannot be applied to 'timer', 'queue'.
+### r-sctype-070
+[proc,t](proc $v)
+if (s ! $v) {
+    return;
+}
+
+[proc,s]
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-071
+[proc,t](proc $v)
+if (s ! $v) {
+    return;
+}
+
+[proc,s](int $a)
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-072
+[proc,t](proc $v)
+if (s ! $v) {
+    return;
+}
+
+[proc,s](int $a)(int)
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-073
+[proc,t](proc $v)
+if (s ! $v) {
+    return;
+}
+
+[proc,s]()(int, string)
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-074
+[proc,t](label $v)
+if (s ! $v) {
+    return;
+}
+
+[label,s](int $a)
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-075
+[proc,t](label $v)
+if (s ! $v) {
+    return;
+}
+
+[label,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'label' is not allowed to return values.
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-076
+[proc,t](queue $v)
+if (s ! $v) {
+    return;
+}
+
+[queue,s](int $a, string $b)
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-077
+[proc,t](queue $v)
+if (s ! $v) {
+    return;
+}
+
+[queue,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-078
+[proc,t](timer $v)
+if (s ! $v) {
+    return;
+}
+
+[timer,s](int $a)(int)
+=== reject
+6:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-079
+[proc,t](walktrigger $v)
+if (s ! $v) {
+    return;
+}
+
+[walktrigger,s]
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-080
+[proc,t](walktrigger $v)
+if (s ! $v) {
+    return;
+}
+
+[walktrigger,s](int $a)(int)
+=== reject
+6:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+6:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-081
+[proc,t](ai_walktrigger $v)
+if (s ! $v) {
+    return;
+}
+
+[ai_walktrigger,s]()(int)
+=== reject
+6:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-082
+[proc,t](label $v)
+if (s ! $v) {
+    return;
+}
+
+[proc,s]
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-083
+[proc,t](timer $v)
+if (s ! $v) {
+    return;
+}
+
+[queue,s]
+=== reject
+2:5: ERROR: 's' could not be resolved to a symbol.
+### r-sctype-084
+[proc,t](proc $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(proc, int)
+return(s, 1);
+
+[proc,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-085
+[proc,t](proc $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(proc, int)
+return(s, 1);
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-086
+[proc,t](proc $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(proc, int)
+return(s, 1);
+
+[proc,s](int $a)(int)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 0:0 | 21:0
+### r-sctype-087
+[proc,t](proc $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(proc, int)
+return(s, 1);
+
+[proc,s]()(int, string)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 0:0 | 3:"" | 21:0
+### r-sctype-088
+[proc,t](label $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(label, int)
+return(s, 1);
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-089
+[proc,t](label $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(label, int)
+return(s, 1);
+
+[label,s]()(int)
+=== reject
+7:1: ERROR: The trigger type 'label' is not allowed to return values.
+### r-sctype-090
+[proc,t](queue $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(queue, int)
+return(s, 1);
+
+[queue,s](int $a, string $b)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [queue,s] key=-1 params=[] locals=1/1 args=1/1 lines=[] :: 21:0
+### r-sctype-091
+[proc,t](queue $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(queue, int)
+return(s, 1);
+
+[queue,s](int $a)(int)
+=== reject
+7:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-092
+[proc,t](timer $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(timer, int)
+return(s, 1);
+
+[timer,s](int $a)(int)
+=== reject
+7:1: ERROR: The trigger type 'timer' is not allowed to return values.
+### r-sctype-093
+[proc,t](walktrigger $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(walktrigger, int)
+return(s, 1);
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2] :: 40:1 | 34:1 | 34:0 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=0/0 args=0/0 lines=[0:5] :: 0:2 | 0:1 | 21:0 | 0:-1 | 0:0 | 21:0
+SCRIPT 2 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-094
+[proc,t](walktrigger $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(walktrigger, int)
+return(s, 1);
+
+[walktrigger,s](int $a)(int)
+=== reject
+7:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+7:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-095
+[proc,t](ai_walktrigger $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(ai_walktrigger, int)
+return(s, 1);
+
+[ai_walktrigger,s]()(int)
+=== reject
+7:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+### r-sctype-096
+[proc,t](label $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(label, int)
+return(s, 1);
+
+[proc,s]
+=== reject
+5:1: ERROR: Type mismatch: 'proc,int' was given but 'label,int' was expected.
+### r-sctype-097
+[proc,t](timer $v, int $i)
+$v, $i = ~u;
+
+[proc,u]()(timer, int)
+return(s, 1);
+
+[queue,s]
+=== reject
+5:1: ERROR: Type mismatch: 'queue,int' was given but 'timer,int' was expected.
+### r-sctype-098
+[proc,t](proc $v)
+switch_proc ($v) {
+    case s :
+}
+
+[proc,s]
+=== reject
+2:1: ERROR: 'proc' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-099
+[proc,t](proc $v)
+switch_proc ($v) {
+    case s :
+}
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: 'proc' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-100
+[proc,t](proc $v)
+switch_proc ($v) {
+    case s :
+}
+
+[proc,s](int $a)(int)
+=== reject
+2:1: ERROR: 'proc' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-101
+[proc,t](proc $v)
+switch_proc ($v) {
+    case s :
+}
+
+[proc,s]()(int, string)
+=== reject
+2:1: ERROR: 'proc' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-102
+[proc,t](label $v)
+switch_label ($v) {
+    case s :
+}
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: 'label' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-103
+[proc,t](label $v)
+switch_label ($v) {
+    case s :
+}
+
+[label,s]()(int)
+=== reject
+2:1: ERROR: 'label' is not allowed within a switch statement.
+6:1: ERROR: The trigger type 'label' is not allowed to return values.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-104
+[proc,t](queue $v)
+switch_queue ($v) {
+    case s :
+}
+
+[queue,s](int $a, string $b)
+=== reject
+2:1: ERROR: 'queue' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-105
+[proc,t](queue $v)
+switch_queue ($v) {
+    case s :
+}
+
+[queue,s](int $a)(int)
+=== reject
+2:1: ERROR: 'queue' is not allowed within a switch statement.
+6:1: ERROR: The trigger type 'queue' is not allowed to return values.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-106
+[proc,t](timer $v)
+switch_timer ($v) {
+    case s :
+}
+
+[timer,s](int $a)(int)
+=== reject
+2:1: ERROR: 'timer' is not allowed within a switch statement.
+6:1: ERROR: The trigger type 'timer' is not allowed to return values.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-107
+[proc,t](walktrigger $v)
+switch_walktrigger ($v) {
+    case s :
+}
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: 'walktrigger' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-108
+[proc,t](walktrigger $v)
+switch_walktrigger ($v) {
+    case s :
+}
+
+[walktrigger,s](int $a)(int)
+=== reject
+2:1: ERROR: 'walktrigger' is not allowed within a switch statement.
+6:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+6:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-109
+[proc,t](ai_walktrigger $v)
+switch_ai_walktrigger ($v) {
+    case s :
+}
+
+[ai_walktrigger,s]()(int)
+=== reject
+2:1: ERROR: 'ai_walktrigger' is not allowed within a switch statement.
+6:1: ERROR: The trigger type 'ai_walktrigger' is not allowed to return values.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-110
+[proc,t](label $v)
+switch_label ($v) {
+    case s :
+}
+
+[proc,s]
+=== reject
+2:1: ERROR: 'label' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-111
+[proc,t](timer $v)
+switch_timer ($v) {
+    case s :
+}
+
+[queue,s]
+=== reject
+2:1: ERROR: 'timer' is not allowed within a switch statement.
+3:10: ERROR: Switch case value is not a constant expression.
+### r-sctype-112
+[opnpc1,hans]
+gosub(s);
+
+[proc,s]
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 22:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-113
+[opnpc1,hans]
+gosub(s);
+
+[proc,s](int $a)
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 22:0 | 21:0
+SCRIPT 1 [proc,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-114
+[opnpc1,hans]
+gosub(s);
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'label' was given but 'proc' was expected.
+### r-sctype-115
+[opnpc1,hans]
+gosub(s);
+
+[queue,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'proc' was expected.
+### r-sctype-116
+[opnpc1,hans]
+gosub(s);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'queue' was given but 'proc' was expected.
+### r-sctype-117
+[opnpc1,hans]
+gosub(s);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer' was given but 'proc' was expected.
+### r-sctype-118
+[opnpc1,hans]
+gosub(s);
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: Type mismatch: 'walktrigger' was given but 'proc' was expected.
+### r-sctype-119
+[opnpc1,hans]
+gosub(s);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'walktrigger' was given but 'proc' was expected.
+### r-sctype-120
+[opnpc1,hans]
+jump(s);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-121
+[opnpc1,hans]
+jump(s);
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'label' was expected.
+### r-sctype-122
+[opnpc1,hans]
+jump(s);
+
+[label,s](int $a)
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 23:0 | 21:0
+SCRIPT 1 [label,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-123
+[opnpc1,hans]
+jump(s);
+
+[queue,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'label' was expected.
+### r-sctype-124
+[opnpc1,hans]
+jump(s);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'queue' was given but 'label' was expected.
+### r-sctype-125
+[opnpc1,hans]
+jump(s);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer' was given but 'label' was expected.
+### r-sctype-126
+[opnpc1,hans]
+jump(s);
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: Type mismatch: 'walktrigger' was given but 'label' was expected.
+### r-sctype-127
+[opnpc1,hans]
+jump(s);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'walktrigger' was given but 'label' was expected.
+### r-sctype-128
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-129
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'proc,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-130
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'label,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-131
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[queue,s](int $a)
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 0:1 | 0:1 | 2092:0 | 21:0
+SCRIPT 1 [queue,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-132
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-133
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-134
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: Type mismatch: 'walktrigger,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-135
+[opnpc1,hans]
+queue(s, 1, 1);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'walktrigger,int,int' was given but 'queue,int,int' was expected.
+### r-sctype-136
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-137
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'proc,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-138
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'label,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-139
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[queue,s](int $a)
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 0:1 | 0:1 | 3:"i" | 2093:0 | 21:0
+SCRIPT 1 [queue,s] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-140
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+### r-sctype-141
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-142
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: Type mismatch: 'walktrigger,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-143
+[opnpc1,hans]
+queue*(s, 1)(1);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'walktrigger,int' was given but 'queue,int' was expected.
+2:1: ERROR: Type mismatch: 'int' was given but 'unit' was expected.
+### r-sctype-144
+[opnpc1,hans]
+walktrigger(s);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'walktrigger' was expected.
+### r-sctype-145
+[opnpc1,hans]
+walktrigger(s);
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'walktrigger' was expected.
+### r-sctype-146
+[opnpc1,hans]
+walktrigger(s);
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'label' was given but 'walktrigger' was expected.
+### r-sctype-147
+[opnpc1,hans]
+walktrigger(s);
+
+[queue,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'walktrigger' was expected.
+### r-sctype-148
+[opnpc1,hans]
+walktrigger(s);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'queue' was given but 'walktrigger' was expected.
+### r-sctype-149
+[opnpc1,hans]
+walktrigger(s);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer' was given but 'walktrigger' was expected.
+### r-sctype-150
+[opnpc1,hans]
+walktrigger(s);
+
+[walktrigger,s]
+=== accept
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:1 | 2128:0 | 21:0
+SCRIPT 1 [walktrigger,s] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
+### r-sctype-151
+[opnpc1,hans]
+walktrigger(s);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-152
+[opnpc1,hans]
+.walktrigger(s);
+
+[proc,s]
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'walktrigger' was expected.
+### r-sctype-153
+[opnpc1,hans]
+.walktrigger(s);
+
+[proc,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'proc' was given but 'walktrigger' was expected.
+### r-sctype-154
+[opnpc1,hans]
+.walktrigger(s);
+
+[label,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'label' was given but 'walktrigger' was expected.
+### r-sctype-155
+[opnpc1,hans]
+.walktrigger(s);
+
+[queue,s](int $a)
+=== reject
+2:1: ERROR: Type mismatch: 'queue' was given but 'walktrigger' was expected.
+### r-sctype-156
+[opnpc1,hans]
+.walktrigger(s);
+
+[queue,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'queue' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'queue' was given but 'walktrigger' was expected.
+### r-sctype-157
+[opnpc1,hans]
+.walktrigger(s);
+
+[timer,s](int $a)(int)
+=== reject
+4:1: ERROR: The trigger type 'timer' is not allowed to return values.
+2:1: ERROR: Type mismatch: 'timer' was given but 'walktrigger' was expected.
+### r-sctype-158
+[opnpc1,hans]
+.walktrigger(s);
+
+[walktrigger,s]
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+### r-sctype-159
+[opnpc1,hans]
+.walktrigger(s);
+
+[walktrigger,s](int $a)(int)
+=== reject
+4:17: ERROR: The trigger type 'walktrigger' is not allowed to have parameters defined.
+4:1: ERROR: The trigger type 'walktrigger' is not allowed to return values.
+### r-sctype-160
+[proc,t](proc $a, label $b)
+$a = $b;
+if ($a = $b) {
+    return;
+}
+~u($b);
+
+[proc,u](proc $x)
+=== reject
+2:1: ERROR: Type mismatch: 'label' was given but 'proc' was expected.
+3:8: ERROR: Operator '=' cannot be applied to 'proc', 'label'.
+6:1: ERROR: Type mismatch: 'label' was given but 'proc' was expected.
+### r-sctype-161
+[proc,t](proc $a, proc $b)
+$a = $b;
+if ($a = $b) {
+    return;
+}
+~u($b);
+
+[proc,u](proc $x)
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=2/0 args=2/0 lines=[0:2,2:3,6:4,8:6] :: 33:1 | 34:0 | 33:0 | 33:1 | 8:1 | 6:2 | 21:0 | 6:0 | 33:1 | 40:1 | 21:0
+SCRIPT 1 [proc,u] key=-1 params=[] locals=1/0 args=1/0 lines=[] :: 21:0
+### r-sctype-162
+[proc,t](procarray $a, proc $b)
+$a(0) = $b;
+$b = $a(0);
+=== reject
+1:10: ERROR: 'procarray' is not a valid type.
+2:1: ERROR: Access of indexed value of non-array type variable '$a'.
+3:6: ERROR: Access of indexed value of non-array type variable '$a'.
+### r-dotcmd-000
+[opnpc1,hans]
+.midi_jingle("x", 1);
+=== accept tree
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 3:"x" | 0:1 | 2063:1 | 21:0
+### r-dotcmd-001
+[opnpc1,hans]
+.midi_jingle;
+=== reject tree
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string,int' was expected.
+### r-dotcmd-002
+[opnpc1,hans]
+mes("<.midi_jingle("x", 1)>");
+=== reject tree
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-003
+[opnpc1,hans]
+.allowdesign(true);
+=== reject
+2:1: ERROR: '.allowdesign' cannot be resolved to a command.
+### r-dotcmd-004
+[opnpc1,hans]
+.allowdesign;
+=== reject
+2:1: ERROR: '.allowdesign' could not be resolved to a symbol.
+### r-dotcmd-005
+[opnpc1,hans]
+mes("<.allowdesign(true)>");
+=== reject
+2:7: ERROR: '.allowdesign' cannot be resolved to a command.
+### r-dotcmd-006
+[opnpc1,hans]
+.both_heropoints(1);
+=== reject
+2:1: ERROR: '.both_heropoints' cannot be resolved to a command.
+### r-dotcmd-007
+[opnpc1,hans]
+.both_heropoints;
+=== reject
+2:1: ERROR: '.both_heropoints' could not be resolved to a symbol.
+### r-dotcmd-008
+[opnpc1,hans]
+mes("<.both_heropoints(1)>");
+=== reject
+2:7: ERROR: '.both_heropoints' cannot be resolved to a command.
+### r-dotcmd-009
+[opnpc1,hans]
+.npc_arrivedelay();
+=== reject
+2:1: ERROR: '.npc_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-010
+[opnpc1,hans]
+.npc_arrivedelay;
+=== reject
+2:1: ERROR: '.npc_arrivedelay' could not be resolved to a symbol.
+### r-dotcmd-011
+[opnpc1,hans]
+mes("<.npc_arrivedelay()>");
+=== reject
+2:7: ERROR: '.npc_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-012
+[opnpc1,hans]
+.npc_basestat(null);
+=== reject
+2:1: ERROR: '.npc_basestat' cannot be resolved to a command.
+### r-dotcmd-013
+[opnpc1,hans]
+.npc_basestat;
+=== reject
+2:1: ERROR: '.npc_basestat' could not be resolved to a symbol.
+### r-dotcmd-014
+[opnpc1,hans]
+mes("<.npc_basestat(null)>");
+=== reject
+2:7: ERROR: '.npc_basestat' cannot be resolved to a command.
+### r-dotcmd-015
+[opnpc1,hans]
+.obj_coord();
+=== reject
+2:1: ERROR: '.obj_coord' cannot be resolved to a command.
+### r-dotcmd-016
+[opnpc1,hans]
+.obj_coord;
+=== reject
+2:1: ERROR: '.obj_coord' could not be resolved to a symbol.
+### r-dotcmd-017
+[opnpc1,hans]
+mes("<.obj_coord()>");
+=== reject
+2:7: ERROR: '.obj_coord' cannot be resolved to a command.
+### r-dotcmd-018
+[opnpc1,hans]
+.loc_name();
+=== reject
+2:1: ERROR: '.loc_name' cannot be resolved to a command.
+### r-dotcmd-019
+[opnpc1,hans]
+.loc_name;
+=== reject
+2:1: ERROR: '.loc_name' could not be resolved to a symbol.
+### r-dotcmd-020
+[opnpc1,hans]
+mes("<.loc_name()>");
+=== reject
+2:7: ERROR: '.loc_name' cannot be resolved to a command.
+### r-dotcmd-021
+[opnpc1,hans]
+.db_find(null);
+=== reject
+2:1: ERROR: '.db_find' cannot be resolved to a command.
+### r-dotcmd-022
+[opnpc1,hans]
+.db_find;
+=== reject
+2:1: ERROR: '.db_find' could not be resolved to a symbol.
+### r-dotcmd-023
+[opnpc1,hans]
+mes("<.db_find(null)>");
+=== reject
+2:7: ERROR: '.db_find' cannot be resolved to a command.
+### r-dotcmd-024
+[opnpc1,hans]
+.p_arrivedelay();
+=== reject
+2:1: ERROR: '.p_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-025
+[opnpc1,hans]
+.p_arrivedelay;
+=== reject
+2:1: ERROR: '.p_arrivedelay' could not be resolved to a symbol.
+### r-dotcmd-026
+[opnpc1,hans]
+mes("<.p_arrivedelay()>");
+=== reject
+2:7: ERROR: '.p_arrivedelay' cannot be resolved to a command.
+### r-dotcmd-027
+[opnpc1,hans]
+.obj_find(coord, null);
+=== reject
+2:1: ERROR: '.obj_find' cannot be resolved to a command.
+### r-dotcmd-028
+[opnpc1,hans]
+.obj_find;
+=== reject
+2:1: ERROR: '.obj_find' could not be resolved to a symbol.
+### r-dotcmd-029
+[opnpc1,hans]
+mes("<.obj_find(coord, null)>");
+=== reject
+2:7: ERROR: '.obj_find' cannot be resolved to a command.
+### r-dotcmd-030
+[opnpc1,hans]
+.loc_findallzone(coord);
+=== reject
+2:1: ERROR: '.loc_findallzone' cannot be resolved to a command.
+### r-dotcmd-031
+[opnpc1,hans]
+.loc_findallzone;
+=== reject
+2:1: ERROR: '.loc_findallzone' could not be resolved to a symbol.
+### r-dotcmd-032
+[opnpc1,hans]
+mes("<.loc_findallzone(coord)>");
+=== reject
+2:7: ERROR: '.loc_findallzone' cannot be resolved to a command.
+### r-dotcmd-033
+[opnpc1,hans]
+.gettimer(null);
+=== reject
+2:1: ERROR: '.gettimer' cannot be resolved to a command.
+### r-dotcmd-034
+[opnpc1,hans]
+.gettimer;
+=== reject
+2:1: ERROR: '.gettimer' could not be resolved to a symbol.
+### r-dotcmd-035
+[opnpc1,hans]
+mes("<.gettimer(null)>");
+=== reject
+2:7: ERROR: '.gettimer' cannot be resolved to a command.
+### r-dotcmd-036
+[opnpc1,hans]
+.weight();
+=== reject
+2:1: ERROR: '.weight' cannot be resolved to a command.
+### r-dotcmd-037
+[opnpc1,hans]
+.weight;
+=== reject
+2:1: ERROR: '.weight' could not be resolved to a symbol.
+### r-dotcmd-038
+[opnpc1,hans]
+mes("<.weight()>");
+=== reject
+2:7: ERROR: '.weight' cannot be resolved to a command.
+### r-dotcmd-039
+[opnpc1,hans]
+.coord();
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+### r-dotcmd-040
+[opnpc1,hans]
+.coord;
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+### r-dotcmd-041
+[opnpc1,hans]
+mes("<.coord()>");
+=== reject
+2:7: ERROR: Type mismatch: 'coord' was given but 'string' was expected.
+### r-dotcmd-042
+[opnpc1,hans]
+.npc_say("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_npc' ].
+### r-dotcmd-043
+[opnpc1,hans]
+.npc_say;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-044
+[opnpc1,hans]
+mes("<.npc_say("x")>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-045
+[opnpc1,hans]
+.npc_find(coord, null, 1, 1);
+=== accept tree
+SCRIPT 0 [opnpc1,hans] key=522 params=[] locals=0/0 args=0/0 lines=[0:2] :: 2014:0 | 0:-1 | 0:1 | 0:1 | 2513:1 | 38:0 | 21:0
+### r-dotcmd-046
+[opnpc1,hans]
+.npc_find;
+=== reject tree
+2:1: ERROR: Type mismatch: '<unit>' was given but 'coord,npc,int,int' was expected.
+### r-dotcmd-047
+[opnpc1,hans]
+mes("<.npc_find(coord, null, 1, 1)>");
+=== reject tree
+2:7: ERROR: Type mismatch: 'boolean' was given but 'string' was expected.
+### r-dotcmd-048
+[opnpc1,hans]
+.queue(null, 1, 1);
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+### r-dotcmd-049
+[opnpc1,hans]
+.queue;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'queue,int,int' was expected.
+### r-dotcmd-050
+[opnpc1,hans]
+mes("<.queue(null, 1, 1)>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-051
+[opnpc1,hans]
+.mes("x");
+=== reject
+2:1: ERROR: Attempt to access uninitialized pointer [ '.active_player' ].
+### r-dotcmd-052
+[opnpc1,hans]
+.mes;
+=== reject
+2:1: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-053
+[opnpc1,hans]
+mes("<.mes("x")>");
+=== reject
+2:7: ERROR: Type mismatch: '<unit>' was given but 'string' was expected.
+### r-dotcmd-054
+[opnpc1,hans]
+.runenergy();
+=== reject
+2:1: ERROR: '.runenergy' cannot be resolved to a command.
+### r-dotcmd-055
+[opnpc1,hans]
+.runenergy;
+=== reject
+2:1: ERROR: '.runenergy' could not be resolved to a symbol.
+### r-dotcmd-056
+[opnpc1,hans]
+mes("<.runenergy()>");
+=== reject
+2:7: ERROR: '.runenergy' cannot be resolved to a command.
+### r-dotcmd-057
+[opnpc1,hans]
+.nosuch(1);
+.nosuch;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.nosuch' cannot be resolved to a command.
+3:1: ERROR: '.nosuch' could not be resolved to a symbol.
+### r-dotcmd-058
+[opnpc1,hans]
+..coord(1);
+..coord;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '..coord' cannot be resolved to a command.
+3:1: ERROR: '..coord' could not be resolved to a symbol.
+### r-dotcmd-059
+[opnpc1,hans]
+.(1);
+.;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.' cannot be resolved to a command.
+3:1: ERROR: '.' could not be resolved to a symbol.
+### r-dotcmd-060
+[opnpc1,hans]
+.t(1);
+.t;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.t' cannot be resolved to a command.
+3:1: ERROR: '.t' could not be resolved to a symbol.
+### r-dotcmd-061
+[opnpc1,hans]
+.proc(1);
+.proc;
+
+[proc,t](int $i)
+=== reject
+2:1: ERROR: '.proc' cannot be resolved to a command.
+3:1: ERROR: '.proc' could not be resolved to a symbol.

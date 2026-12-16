@@ -1,4 +1,6 @@
 // the commands the literal fixture's sources name, as the 225 content declares them
+[command,gosub](proc $proc)
+[command,jump](label $label)
 [command,map_clock]()(int)
 [command,huntall](coord $source, int $distance, int $checkvis)
 [command,huntnext]()(boolean)
