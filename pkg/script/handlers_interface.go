@@ -11,7 +11,7 @@ package script
 // handleIfClose implements IF_CLOSE.
 // TS PlayerOps.ts:245 — no pops; just delegates to closeModal().
 func handleIfClose(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_CLOSE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	s.activePlayer().CloseModal(true)
@@ -21,11 +21,11 @@ func handleIfClose(s *ScriptState) error {
 // handleIfOpenMain implements IF_OPENMAIN.
 // TS PlayerOps.ts:719-721 — pops a single int (com); check(com, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfOpenMain(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_OPENMAIN"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_OPENMAIN"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().OpenMain(com)
@@ -35,11 +35,11 @@ func handleIfOpenMain(s *ScriptState) error {
 // handleIfOpenChat implements IF_OPENCHAT.
 // TS PlayerOps.ts:641-643 — pops a single int (com); check(com, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfOpenChat(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_OPENCHAT"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_OPENCHAT"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().OpenChat(com)
@@ -49,11 +49,11 @@ func handleIfOpenChat(s *ScriptState) error {
 // handleIfOpenSide implements IF_OPENSIDE.
 // TS PlayerOps.ts:727-729 — pops a single int (com); check(com, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfOpenSide(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_OPENSIDE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_OPENSIDE"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().OpenSide(com)
@@ -65,15 +65,15 @@ func handleIfOpenSide(s *ScriptState) error {
 // stack top. We pop side first, then main. Both wrapped with
 // check(_, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfOpenMainSide(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_OPENMAIN_SIDE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	side := s.PopInt()
 	main := s.PopInt()
-	if err := checkNotNull(side, "IF_OPENMAIN_SIDE"); err != nil {
+	if err := checkNotNull(side); err != nil {
 		return err
 	}
-	if err := checkNotNull(main, "IF_OPENMAIN_SIDE"); err != nil {
+	if err := checkNotNull(main); err != nil {
 		return err
 	}
 	s.activePlayer().OpenMainSide(main, side)
@@ -90,11 +90,11 @@ func handleIfOpenMainSide(s *ScriptState) error {
 // s.Self==nil guard is goscape defensive (TS skips this check; pointer
 // bit and entity reference are always coupled in TS ScriptState).
 func handleTutOpen(s *ScriptState) error {
-	if err := requireActivePlayer(s, "TUT_OPEN"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	com := s.PopInt()
-	if err := checkNotNull(com, "TUT_OPEN"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().OpenTutorial(com)
@@ -107,7 +107,7 @@ func handleTutOpen(s *ScriptState) error {
 // s.Self==nil guard is goscape defensive (TS skips this check; pointer
 // bit and entity reference are always coupled in TS ScriptState).
 func handleTutClose(s *ScriptState) error {
-	if err := requireActivePlayer(s, "TUT_CLOSE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	s.activePlayer().CloseTutorial()
@@ -130,11 +130,11 @@ func handleTutClose(s *ScriptState) error {
 // s.Self==nil guard is goscape defensive (TS skips this check; pointer
 // bit and entity reference are always coupled in TS ScriptState).
 func handleTutFlash(s *ScriptState) error {
-	if err := requireActivePlayer(s, "TUT_FLASH"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	tab := s.PopInt()
-	if err := checkNotNull(tab, "TUT_FLASH"); err != nil {
+	if err := checkNotNull(tab); err != nil {
 		return err
 	}
 	s.activePlayer().FlashTutorial(tab)
@@ -150,12 +150,12 @@ func handleTutFlash(s *ScriptState) error {
 // relative to each other only matters for script generation.
 // com is wrapped with check(com, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetText(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETTEXT"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	text := s.PopString()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETTEXT"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetText(com, text)
@@ -166,15 +166,15 @@ func handleIfSetText(s *ScriptState) error {
 // TS PlayerOps.ts:677-684 — popInts(2) → [com, model], model on top.
 // Both com and model wrapped with check(_, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetModel(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETMODEL"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	model := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETMODEL"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
-	if err := checkNotNull(model, "IF_SETMODEL"); err != nil {
+	if err := checkNotNull(model); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetModel(com, model)
@@ -186,18 +186,18 @@ func handleIfSetModel(s *ScriptState) error {
 // com wrapped with check(com, NumberNotNull); npc wrapped with
 // check(npc, NpcTypeValid) (NAI-23 Bundle 4c).
 func handleIfSetNpcHead(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETNPCHEAD"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	npc := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETNPCHEAD"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
-	if err := requireConfigs(s, "IF_SETNPCHEAD"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
-	if err := checkNpcType(s, npc, "IF_SETNPCHEAD"); err != nil {
+	if err := checkNpcType(s, npc); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetNpcHead(com, npc)
@@ -207,11 +207,11 @@ func handleIfSetNpcHead(s *ScriptState) error {
 // handleIfSetPlayerHead implements IF_SETPLAYERHEAD.
 // TS PlayerOps.ts:731-733 — pops a single int (com); check(com, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetPlayerHead(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETPLAYERHEAD"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETPLAYERHEAD"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetPlayerHead(com)
@@ -224,12 +224,12 @@ func handleIfSetPlayerHead(s *ScriptState) error {
 // guard so the wire op is suppressed. com wrapped with
 // check(com, NumberNotNull); seq uses -1 sentinel (NAI-23 Bundle 4c).
 func handleIfSetAnim(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETANIM"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	seq := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETANIM"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	// seq=-1 is a valid sentinel in TS (client crashes on -1); no checkNotNull (NAI-23 Bundle 4c).
@@ -245,15 +245,15 @@ func handleIfSetAnim(s *ScriptState) error {
 // hide int is treated as 0/1 boolean (TS uses `hide === 1`). Both com
 // and hide wrapped with check(_, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetHide(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETHIDE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	hide := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETHIDE"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
-	if err := checkNotNull(hide, "IF_SETHIDE"); err != nil {
+	if err := checkNotNull(hide); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetHide(com, hide == 1)
@@ -264,12 +264,12 @@ func handleIfSetHide(s *ScriptState) error {
 // TS PlayerOps.ts:711-717 — popInts(2) → [com, tab], tab on top.
 // tab wrapped with check(tab, NumberNotNull); com is NOT wrapped (NAI-23 Bundle 4c).
 func handleIfSetTab(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETTAB"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	tab := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(tab, "IF_SETTAB"); err != nil {
+	if err := checkNotNull(tab); err != nil {
 		return err
 	}
 	// com is NOT wrapped with NumberNotNull in TS (PlayerOps.ts:711-717) (NAI-23 Bundle 4c).
@@ -282,22 +282,22 @@ func handleIfSetTab(s *ScriptState) error {
 // com and scale wrapped with check(_, NumberNotNull); obj wrapped with
 // check(obj, ObjTypeValid) (NAI-23 Bundle 4c).
 func handleIfSetObject(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETOBJECT"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	scale := s.PopInt()
 	obj := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETOBJECT"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
-	if err := requireConfigs(s, "IF_SETOBJECT"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
-	if err := checkObjType(s, obj, "IF_SETOBJECT"); err != nil {
+	if err := checkObjType(s, obj); err != nil {
 		return err
 	}
-	if err := checkNotNull(scale, "IF_SETOBJECT"); err != nil {
+	if err := checkNotNull(scale); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetObject(com, obj, scale)
@@ -310,15 +310,15 @@ func handleIfSetObject(s *ScriptState) error {
 // conversion is the Player impl's responsibility in this codebase.
 // Both com and colour wrapped with check(_, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetColour(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETCOLOUR"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	colour := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETCOLOUR"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
-	if err := checkNotNull(colour, "IF_SETCOLOUR"); err != nil {
+	if err := checkNotNull(colour); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetColour(com, colour)
@@ -329,13 +329,13 @@ func handleIfSetColour(s *ScriptState) error {
 // TS PlayerOps.ts:751-757 — popInts(3) → [com, x, y], y on top.
 // com wrapped with check(com, NumberNotNull); x and y NOT wrapped (NAI-23 Bundle 4c).
 func handleIfSetPosition(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETPOSITION"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	y := s.PopInt()
 	x := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETPOSITION"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	// x and y are NOT wrapped with NumberNotNull in TS (PlayerOps.ts:751-757) (NAI-23 Bundle 4c).
@@ -347,13 +347,13 @@ func handleIfSetPosition(s *ScriptState) error {
 // TS PlayerOps.ts:686-692 — popInts(3) → [com, src, dest], dest on top.
 // com wrapped with check(com, NumberNotNull); src and dest NOT wrapped (NAI-23 Bundle 4c).
 func handleIfSetRecol(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETRECOL"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	dest := s.PopInt()
 	src := s.PopInt()
 	com := s.PopInt()
-	if err := checkNotNull(com, "IF_SETRECOL"); err != nil {
+	if err := checkNotNull(com); err != nil {
 		return err
 	}
 	// src and dest are NOT wrapped with NumberNotNull in TS (PlayerOps.ts:686-692) (NAI-23 Bundle 4c).
@@ -366,11 +366,11 @@ func handleIfSetRecol(s *ScriptState) error {
 // handleIfSetTabActive implements IF_SETTABACTIVE.
 // TS PlayerOps.ts:673-675 — pops a single int (tab); check(tab, NumberNotNull) (NAI-23 Bundle 4c).
 func handleIfSetTabActive(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETTABACTIVE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	tab := s.PopInt()
-	if err := checkNotNull(tab, "IF_SETTABACTIVE"); err != nil {
+	if err := checkNotNull(tab); err != nil {
 		return err
 	}
 	s.activePlayer().IfSetTabActive(tab)
@@ -382,7 +382,7 @@ func handleIfSetTabActive(s *ScriptState) error {
 // No wire op is emitted; the Player stores the 5 ids for later
 // consumption by P_PAUSEBUTTON.
 func handleIfSetResumeButtons(s *ScriptState) error {
-	if err := requireActivePlayer(s, "IF_SETRESUMEBUTTONS"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	b5 := s.PopInt()

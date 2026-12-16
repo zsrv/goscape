@@ -887,7 +887,7 @@ func TestMapLocAddUnsafe_InactiveGroundDecorStillChecked(t *testing.T) {
 }
 
 // Coord validation (checkCoord) errors before the zone iteration begins.
-// No push occurs; Execute returns the error tagged "MAP_LOCADDUNSAFE".
+// No push occurs; Execute returns the Coord validator's error.
 func TestMapLocAddUnsafe_NegativeCoordErrors(t *testing.T) {
 	sf := &ScriptFile{
 		Name:             "test_MAP_LOCADDUNSAFE",

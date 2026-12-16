@@ -14,7 +14,7 @@ func TestRequiredPointerErrorHasTheReferenceWording(t *testing.T) {
 		Self:     &mockPlayer{},
 		Pointers: PtrActivePlayer | PtrActiveNpc,
 	}
-	err := requireProtectedActivePlayer(s, "P_DELAY")
+	err := requireProtectedActivePlayer(s)
 	if !errors.Is(err, ErrScriptNotProtected) {
 		t.Fatalf("err = %v, want one errors.Is reports as ErrScriptNotProtected", err)
 	}
@@ -26,7 +26,7 @@ func TestRequiredPointerErrorHasTheReferenceWording(t *testing.T) {
 	s.Script.IntOperands[0] = 1
 	s.Self2 = &mockPlayer{}
 	s.Pointers = PtrActivePlayer | PtrActivePlayer2 | PtrProtectedActivePlayer | PtrActiveLoc2 | PtrActiveObj
-	err = requireProtectedActivePlayer(s, "P_DELAY")
+	err = requireProtectedActivePlayer(s)
 	if want := "Required pointer: ProtectedActivePlayer2, current: ActivePlayer, ActivePlayer2, ProtectedActivePlayer, ActiveLoc2, ActiveObj"; err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}

@@ -105,9 +105,6 @@ var (
 
 	// ErrNoProvider is returned by control-flow handlers (GOSUB, JUMP,
 	// JUMP_WITH_PARAMS, GOSUB_WITH_PARAMS) when s.Provider is unbound.
-	// The same sentinel covers the variant "Provider not set on
-	// ScriptState" used by GOSUB_WITH_PARAMS — wrappers preserve the
-	// opcode tag.
 	ErrNoProvider = errors.New("no provider")
 
 	// ErrTriggerUnsafe is returned by LAST_* dialog opcodes when invoked

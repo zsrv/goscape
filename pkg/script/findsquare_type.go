@@ -13,7 +13,7 @@ const (
 
 // checkFindSquareType validates that v is in {0, 1, 2}. Mirrors TS
 // FindSquareValid (ScriptValidators.ts). NAI-35-T6.
-func checkFindSquareType(v int, op string) error {
+func checkFindSquareType(v int) error {
 	switch MapFindSquareType(v) {
 	case MapFindSquareNone, MapFindSquareLineOfWalk, MapFindSquareLineOfSight:
 		return nil
@@ -25,7 +25,7 @@ func checkFindSquareType(v int, op string) error {
 // checkNumberPositive validates v >= 0. Mirrors TS NumberPositive
 // (ScriptValidators.ts:43-48) which accepts zero despite the misleading
 // name (it really validates non-negative).
-func checkNumberPositive(v int, op string) error {
+func checkNumberPositive(v int) error {
 	if v < 0 {
 		return refErr(ErrInvalidInput, "An input number was negative.")
 	}

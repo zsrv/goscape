@@ -79,21 +79,21 @@ func TestCheckDbTable(t *testing.T) {
 	}
 	s := newDbState(cfg)
 
-	if err := checkDbTable(s, 1, "DB_GETFIELD"); err != nil {
+	if err := checkDbTable(s, 1); err != nil {
 		t.Errorf("valid id: want nil, got %v", err)
 	}
-	if err := checkDbTable(s, -1, "DB_GETFIELD"); err == nil {
+	if err := checkDbTable(s, -1); err == nil {
 		t.Error("id=-1: want error, got nil")
 	} else if !strings.Contains(err.Error(), "An input for a Dbtable type was not valid to use. Input was -1.") {
 		t.Errorf("id=-1: error message %q does not contain expected substring", err.Error())
 	}
-	if err := checkDbTable(s, 99, "DB_GETFIELD"); err == nil {
+	if err := checkDbTable(s, 99); err == nil {
 		t.Error("id=99 (not in fixture): want error, got nil")
 	}
 
 	// nil Configs.
 	s.Configs = nil
-	if err := checkDbTable(s, 1, "DB_GETFIELD"); err == nil {
+	if err := checkDbTable(s, 1); err == nil {
 		t.Error("nil Configs: want error, got nil")
 	}
 }
@@ -106,20 +106,20 @@ func TestCheckDbRow(t *testing.T) {
 	}
 	s := newDbState(cfg)
 
-	if err := checkDbRow(s, 5, "DB_GETFIELD"); err != nil {
+	if err := checkDbRow(s, 5); err != nil {
 		t.Errorf("valid id: want nil, got %v", err)
 	}
-	if err := checkDbRow(s, -1, "DB_GETFIELD"); err == nil {
+	if err := checkDbRow(s, -1); err == nil {
 		t.Error("id=-1: want error, got nil")
 	} else if !strings.Contains(err.Error(), "An input for a Dbrow type was not valid to use. Input was -1.") {
 		t.Errorf("id=-1: error message %q does not contain expected substring", err.Error())
 	}
-	if err := checkDbRow(s, 99, "DB_GETFIELD"); err == nil {
+	if err := checkDbRow(s, 99); err == nil {
 		t.Error("id=99: want error, got nil")
 	}
 
 	s.Configs = nil
-	if err := checkDbRow(s, 5, "DB_GETFIELD"); err == nil {
+	if err := checkDbRow(s, 5); err == nil {
 		t.Error("nil Configs: want error, got nil")
 	}
 }

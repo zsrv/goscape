@@ -561,7 +561,7 @@ func handleInterpolate(s *ScriptState) error {
 // CoordValid) before unpacking — a negative (out-of-range, incl. the -1 null
 // sentinel) aborts the script, where the prior raw bit-unpack silently masked.
 func handleCoordX(s *ScriptState) error {
-	_, x, _, err := checkCoord(s.PopInt(), "COORDX")
+	_, x, _, err := checkCoord(s.PopInt())
 	if err != nil {
 		return err
 	}
@@ -572,7 +572,7 @@ func handleCoordX(s *ScriptState) error {
 // handleCoordY pushes the level. TS naming convention: "y" = vertical
 // plane (level 0..3), not the world-space Y axis.
 func handleCoordY(s *ScriptState) error {
-	level, _, _, err := checkCoord(s.PopInt(), "COORDY")
+	level, _, _, err := checkCoord(s.PopInt())
 	if err != nil {
 		return err
 	}
@@ -581,7 +581,7 @@ func handleCoordY(s *ScriptState) error {
 }
 
 func handleCoordZ(s *ScriptState) error {
-	_, _, z, err := checkCoord(s.PopInt(), "COORDZ")
+	_, _, z, err := checkCoord(s.PopInt())
 	if err != nil {
 		return err
 	}
@@ -595,11 +595,11 @@ func handleCoordZ(s *ScriptState) error {
 func handleDistance(s *ScriptState) error {
 	c2 := s.PopInt()
 	c1 := s.PopInt()
-	_, x1, z1, err := checkCoord(c1, "DISTANCE")
+	_, x1, z1, err := checkCoord(c1)
 	if err != nil {
 		return err
 	}
-	_, x2, z2, err := checkCoord(c2, "DISTANCE")
+	_, x2, z2, err := checkCoord(c2)
 	if err != nil {
 		return err
 	}

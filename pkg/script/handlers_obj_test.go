@@ -38,21 +38,21 @@ func TestCheckObjType(t *testing.T) {
 	// Build a minimal ScriptState with a Configs that reports ObjType 42 as present.
 	s := &ScriptState{Configs: newTestConfigsWithObjTypes(map[int]bool{42: true})}
 
-	if err := checkObjType(s, 42, "TEST"); err != nil {
+	if err := checkObjType(s, 42); err != nil {
 		t.Errorf("checkObjType(42) with loaded type: unexpected error %v", err)
 	}
-	if err := checkObjType(s, 999, "TEST"); err == nil {
+	if err := checkObjType(s, 999); err == nil {
 		t.Errorf("checkObjType(999) with unloaded type: want error")
 	} else if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use. Input was 999.") {
-		t.Errorf("error should carry op prefix and offending id: %v", err)
+		t.Errorf("error should name the offending id: %v", err)
 	}
-	if err := checkObjType(s, -1, "TEST"); err == nil {
+	if err := checkObjType(s, -1); err == nil {
 		t.Errorf("checkObjType(-1): want error")
 	}
 
 	// Nil Configs: always errors.
 	s2 := &ScriptState{}
-	if err := checkObjType(s2, 42, "TEST"); err == nil {
+	if err := checkObjType(s2, 42); err == nil {
 		t.Errorf("checkObjType with nil Configs: want error")
 	}
 }

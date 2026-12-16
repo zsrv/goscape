@@ -351,7 +351,7 @@ func TestCheckParamType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkParamType(s, tc.id, "OP")
+			err := checkParamType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkParamType(%d): want error, got nil", tc.id)
@@ -410,7 +410,7 @@ func TestCheckEnumType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkEnumType(s, tc.id, "OP")
+			err := checkEnumType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkEnumType(%d): want error, got nil", tc.id)
@@ -469,7 +469,7 @@ func TestCheckStructType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkStructType(s, tc.id, "OP")
+			err := checkStructType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkStructType(%d): want error, got nil", tc.id)
@@ -785,7 +785,7 @@ func TestNpcParamString(t *testing.T) {
 	}
 }
 
-// NPC_PARAM with no active npc → error tagged NPC_PARAM.
+// NPC_PARAM with no active npc → the missing-pointer error.
 func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	mc := newTestConfigs()
 	sf := &ScriptFile{
@@ -804,7 +804,7 @@ func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	}
 }
 
-// NPC_PARAM with nil Configs → error tagged NPC_PARAM (via requireConfigs).
+// NPC_PARAM with nil Configs → an error (requireConfigs).
 func TestNpcParamNilConfigsErrors(t *testing.T) {
 	sf := &ScriptFile{
 		Name:             "npc_param_nil_configs",
@@ -819,7 +819,7 @@ func TestNpcParamNilConfigsErrors(t *testing.T) {
 	state.PushInt(1)
 	err := Execute(state)
 	if err == nil || !strings.Contains(err.Error(), "npc_param Configs not set on ScriptState") {
-		t.Errorf("expected npc_param Configs not set on ScriptState-tagged error, got %v", err)
+		t.Errorf("expected the missing-Configs error, got %v", err)
 	}
 }
 
@@ -840,7 +840,7 @@ func TestNpcParamUnknownNpcIdErrors(t *testing.T) {
 	state.PushInt(1)
 	err := Execute(state)
 	if err == nil || !strings.Contains(err.Error(), "npc_param An input for a Npc type was not valid to use. Input was 999.") {
-		t.Errorf("expected npc_param An input for a Npc type was not valid to use. Input was 999.-tagged error, got %v", err)
+		t.Errorf("expected the Npc validator's error, got %v", err)
 	}
 }
 

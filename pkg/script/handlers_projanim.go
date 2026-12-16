@@ -20,14 +20,14 @@ func handleProjAnimMap(s *ScriptState) error {
 	dstCoord := s.PopInt()
 	srcCoord := s.PopInt()
 
-	if err := checkSpotAnimType(s, spotanim, "PROJANIM_MAP"); err != nil {
+	if err := checkSpotAnimType(s, spotanim); err != nil {
 		return err
 	}
-	srcLevel, srcX, srcZ, err := checkCoord(srcCoord, "PROJANIM_MAP")
+	srcLevel, srcX, srcZ, err := checkCoord(srcCoord)
 	if err != nil {
 		return err
 	}
-	_, dstX, dstZ, err := checkCoord(dstCoord, "PROJANIM_MAP")
+	_, dstX, dstZ, err := checkCoord(dstCoord)
 	if err != nil {
 		return err
 	}
@@ -53,11 +53,11 @@ func handleProjAnimNpc(s *ScriptState) error {
 	npcUid := s.PopInt()
 	srcCoord := s.PopInt()
 
-	srcLevel, srcX, srcZ, err := checkCoord(srcCoord, "PROJANIM_NPC")
+	srcLevel, srcX, srcZ, err := checkCoord(srcCoord)
 	if err != nil {
 		return err
 	}
-	if err := checkSpotAnimType(s, spotanim, "PROJANIM_NPC"); err != nil {
+	if err := checkSpotAnimType(s, spotanim); err != nil {
 		return err
 	}
 
@@ -87,11 +87,11 @@ func handleProjAnimPl(s *ScriptState) error {
 	uid := s.PopInt()
 	srcCoord := s.PopInt()
 
-	srcLevel, srcX, srcZ, err := checkCoord(srcCoord, "PROJANIM_PL")
+	srcLevel, srcX, srcZ, err := checkCoord(srcCoord)
 	if err != nil {
 		return err
 	}
-	if err := checkSpotAnimType(s, spotanim, "PROJANIM_PL"); err != nil {
+	if err := checkSpotAnimType(s, spotanim); err != nil {
 		return err
 	}
 

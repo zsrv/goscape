@@ -17,7 +17,7 @@ import (
 
 // requireActiveObj returns an error if the operand-resolved active obj slot
 // (`.obj`/`.obj2`) is nil, mirroring TS checkedHandler(ActiveObj[intOperand]).
-func requireActiveObj(s *ScriptState, op string) error {
+func requireActiveObj(s *ScriptState) error {
 	if s.activeObj() == nil {
 		return refErr(ErrNoActiveObj, "Attempt to access null active_obj")
 	}
@@ -49,7 +49,7 @@ func setActiveObjSlot(s *ScriptState, obj ActiveObj) {
 
 // checkObjType validates an ObjType id is registered in s.Configs.
 // Mirrors TS check(id, ObjTypeValid) (ScriptValidators.ts).
-func checkObjType(s *ScriptState, id int, op string) error {
+func checkObjType(s *ScriptState, id int) error {
 	if s.Configs == nil || s.Configs.ObjType(id) == nil {
 		return errConfigType("Obj", id)
 	}
@@ -59,7 +59,7 @@ func checkObjType(s *ScriptState, id int, op string) error {
 // checkObjStack mirrors TS ObjStackValid (ScriptValidators.ts:121) — a
 // ScriptInputRangeValidator over [1, Inventory.STACK_LIMIT=0x7fffffff].
 // Rejects 0, negatives, and counts above StackLimit.
-func checkObjStack(c int, op string) error {
+func checkObjStack(c int) error {
 	if c < 1 || c > inventory.StackLimit {
 		return errRange("ObjStack", 1, inventory.StackLimit, c)
 	}
@@ -77,7 +77,7 @@ func checkObjStack(c int, op string) error {
 // Mirrors TS ObjOps.ts:20-92 (both opcodes share the validation chain
 // + stackable branch + state.activeObj writeback + pointerAdd(ActiveObj)).
 // (NAI-115-D3 retired in-bundle stretch: AddObj now returns ActiveObj.)
-func objAddCommon(s *ScriptState, op string, private bool) error {
+func objAddCommon(s *ScriptState, private bool) error {
 	duration := s.PopInt()
 	count := s.PopInt()
 	objId := s.PopInt()
@@ -86,17 +86,17 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 	if objId == -1 || count == -1 {
 		return nil
 	}
-	if err := checkObjType(s, objId, op); err != nil {
+	if err := checkObjType(s, objId); err != nil {
 		return err
 	}
 	if err := checkDuration(duration); err != nil {
 		return err
 	}
-	level, x, z, err := checkCoord(coord, op)
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
-	if err := checkObjStack(count, op); err != nil {
+	if err := checkObjStack(count); err != nil {
 		return err
 	}
 
@@ -152,7 +152,7 @@ func handleObjAdd(s *ScriptState) error {
 	}
 	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
 	// reads state.activePlayer); objAddCommon asks for it where TS does.
-	return objAddCommon(s, "OBJ_ADD", true)
+	return objAddCommon(s, true)
 }
 
 // handleObjDel (OBJ_DEL, opcode 3504) removes the active obj. Mirrors
@@ -165,7 +165,7 @@ func handleObjAdd(s *ScriptState) error {
 // duration is ObjType.RespawnRate; Server.RemoveObj gates on
 // lifecycle+duration to decide between respawn-scheduling and untrack.
 func handleObjDel(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_DEL"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -198,14 +198,14 @@ func handleObjAddAll(s *ScriptState) error {
 	if s.World == nil {
 		return fmt.Errorf("no world surface")
 	}
-	return objAddCommon(s, "OBJ_ADDALL", false)
+	return objAddCommon(s, false)
 }
 
 // handleObjCoord (OBJ_COORD, opcode 3502) packs the active obj's tile
 // position into a single RS2 coord int and pushes it. Mirrors TS
 // ObjOps.ts:163-166.
 func handleObjCoord(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_COORD"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
 	x, z, level := s.activeObj().Coords()
@@ -224,10 +224,10 @@ func handleObjCoord(s *ScriptState) error {
 //	}
 //	state.pushInt(0);
 func handleObjCount(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_COUNT"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "OBJ_COUNT"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	if s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
@@ -262,13 +262,13 @@ func handleObjCount(s *ScriptState) error {
 // active_player.
 func handleObjTakeItem(s *ScriptState) error {
 	invID := s.PopInt()
-	if err := checkInvType(s, invID, "OBJ_TAKEITEM"); err != nil {
+	if err := checkInvType(s, invID); err != nil {
 		return err
 	}
-	if err := requireActiveObj(s, "OBJ_TAKEITEM"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "OBJ_TAKEITEM"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -282,10 +282,10 @@ func handleObjTakeItem(s *ScriptState) error {
 	// Player.invAdd. An obj whose type has no config makes container.add
 	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts);
 	// here that is the checkObjType error.
-	if err := checkObjType(s, s.activeObj().ObjType(), "OBJ_TAKEITEM"); err != nil {
+	if err := checkObjType(s, s.activeObj().ObjType()); err != nil {
 		return err
 	}
-	inv, err := resolveInvOrErr(s, invID, "OBJ_TAKEITEM")
+	inv, err := resolveInvOrErr(s, invID)
 	if err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func handleObjTakeItem(s *ScriptState) error {
 // The receiver is the active player's Hash64() (TS
 // `state.activePlayer.hash64`, ObjOps.ts:174).
 func handleObjFind(s *ScriptState) error {
-	if err := requireConfigs(s, "OBJ_FIND"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
 	objId := s.PopInt()
@@ -378,16 +378,16 @@ func handleObjFind(s *ScriptState) error {
 	// L23: validate objType before coord, matching TS order
 	// (ObjOps.ts:172-173: ObjTypeValid then CoordValid). When both are
 	// invalid TS surfaces the ObjType error first.
-	if err := checkObjType(s, objId, "OBJ_FIND"); err != nil {
+	if err := checkObjType(s, objId); err != nil {
 		return err
 	}
-	level, x, z, err := checkCoord(coord, "OBJ_FIND")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
 	// TS reads state.activePlayer.hash64 as an argument of World.getObj
 	// (ObjOps.ts:174), after both validators.
-	if err := requireActivePlayer(s, "OBJ_FIND"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -412,7 +412,7 @@ func handleObjFind(s *ScriptState) error {
 // handlers_loc.go).
 func handleObjFindAllZone(s *ScriptState) error {
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord, "OBJ_FINDALLZONE")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
@@ -457,14 +457,14 @@ func handleObjFindNext(s *ScriptState) error {
 // ObjOps.ts:106-110 and the existing handleOcName at
 // handlers_config.go:429.
 func handleObjName(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_NAME"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
-	if err := requireConfigs(s, "OBJ_NAME"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
 	id := s.activeObj().ObjType()
-	if err := checkObjType(s, id, "OBJ_NAME"); err != nil {
+	if err := checkObjType(s, id); err != nil {
 		return err
 	}
 	ot := s.Configs.ObjType(id)
@@ -483,24 +483,24 @@ func handleObjName(s *ScriptState) error {
 // ObjOps.ts:95-104 and the existing handleOcParam at
 // handlers_config.go:449.
 func handleObjParam(s *ScriptState) error {
-	if err := requireConfigs(s, "OBJ_PARAM"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
 	// TS ObjOps.ts:96-98: the param is popped and validated, then
 	// state.activeObj is read.
 	paramID := s.PopInt()
-	if err := checkParamType(s, paramID, "OBJ_PARAM"); err != nil {
+	if err := checkParamType(s, paramID); err != nil {
 		return err
 	}
-	if err := requireActiveObj(s, "OBJ_PARAM"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
 	id := s.activeObj().ObjType()
-	if err := checkObjType(s, id, "OBJ_PARAM"); err != nil {
+	if err := checkObjType(s, id); err != nil {
 		return err
 	}
 	ot := s.Configs.ObjType(id)
-	return paramLookup(s, ot.Params, paramID, "OBJ_PARAM")
+	return paramLookup(s, ot.Params, paramID)
 }
 
 // handleObjType (OBJ_TYPE, opcode 3511) pushes the active obj's type id.
@@ -515,7 +515,7 @@ func handleObjParam(s *ScriptState) error {
 // ObjType.Configs[objId] before constructing the obj), so the id is
 // round-trip-clean. (goscape defensive guard upstream; TS re-validates here.)
 func handleObjType(s *ScriptState) error {
-	if err := requireActiveObj(s, "OBJ_TYPE"); err != nil {
+	if err := requireActiveObj(s); err != nil {
 		return err
 	}
 	s.PushInt(s.activeObj().ObjType())

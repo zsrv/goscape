@@ -22,7 +22,7 @@ import (
 // ScriptInputConfigTypeValidator over DbTableType. Range + presence checks
 // both collapse into "s.Configs.DbTableType(id) != nil" per the Configs
 // interface contract. Follows the S7c checkInvType pattern.
-func checkDbTable(s *ScriptState, id int, op string) error {
+func checkDbTable(s *ScriptState, id int) error {
 	if s.Configs == nil || s.Configs.DbTableType(id) == nil {
 		return errConfigType("Dbtable", id)
 	}
@@ -32,7 +32,7 @@ func checkDbTable(s *ScriptState, id int, op string) error {
 // checkDbRow mirrors TS DbRowTypeValid (ScriptValidators.ts:134) — same
 // contract-collapse as checkDbTable above (range + presence collapsed into
 // the Configs lookup).
-func checkDbRow(s *ScriptState, id int, op string) error {
+func checkDbRow(s *ScriptState, id int) error {
 	if s.Configs == nil || s.Configs.DbRowType(id) == nil {
 		return errConfigType("Dbrow", id)
 	}
@@ -51,10 +51,10 @@ func handleDbGetFieldCount(s *ScriptState) error {
 	table := (tableColumnPacked >> 12) & 0xffff
 	column := (tableColumnPacked >> 4) & 0x7f
 
-	if err := checkDbRow(s, row, "DB_GETFIELDCOUNT"); err != nil {
+	if err := checkDbRow(s, row); err != nil {
 		return err
 	}
-	if err := checkDbTable(s, table, "DB_GETFIELDCOUNT"); err != nil {
+	if err := checkDbTable(s, table); err != nil {
 		return err
 	}
 
@@ -90,10 +90,10 @@ func handleDbGetField(s *ScriptState) error {
 	fieldColumn := (packed >> 4) & 0x7f
 	tupleIndex := (packed & 0xf) - 1
 
-	if err := checkDbRow(s, row, "DB_GETFIELD"); err != nil {
+	if err := checkDbRow(s, row); err != nil {
 		return err
 	}
-	if err := checkDbTable(s, fieldTable, "DB_GETFIELD"); err != nil {
+	if err := checkDbTable(s, fieldTable); err != nil {
 		return err
 	}
 
@@ -146,7 +146,7 @@ func handleDbGetField(s *ScriptState) error {
 // pushes the row's TableID. Mirrors TS DbOps.ts:175.
 func handleDbGetRowTable(s *ScriptState) error {
 	row := s.PopInt()
-	if err := checkDbRow(s, row, "DB_GETROWTABLE"); err != nil {
+	if err := checkDbRow(s, row); err != nil {
 		return err
 	}
 	s.PushInt(s.Configs.DbRowType(row).TableID)
@@ -160,7 +160,7 @@ func handleDbGetRowTable(s *ScriptState) error {
 // DbOps.ts:25.
 func dbListAll(s *ScriptState, withCount bool) error {
 	table := s.PopInt()
-	if err := checkDbTable(s, table, "DB_LISTALL"); err != nil {
+	if err := checkDbTable(s, table); err != nil {
 		return err
 	}
 
@@ -202,7 +202,7 @@ func handleDbFindNext(s *ScriptState) error {
 	}
 	s.DbRow++
 	rowID := s.DbRowQuery[s.DbRow]
-	if err := checkDbRow(s, rowID, "DB_FINDNEXT"); err != nil {
+	if err := checkDbRow(s, rowID); err != nil {
 		return err
 	}
 	s.PushInt(rowID)
@@ -224,7 +224,7 @@ func handleDbFindByIndex(s *ScriptState) error {
 		return nil
 	}
 	rowID := s.DbRowQuery[index]
-	if err := checkDbRow(s, rowID, "DB_FINDBYINDEX"); err != nil {
+	if err := checkDbRow(s, rowID); err != nil {
 		return err
 	}
 	s.PushInt(rowID)
@@ -238,7 +238,7 @@ func handleDbFindByIndex(s *ScriptState) error {
 // sets PtrFindDb. For DB_FIND_WITH_COUNT, also pushes len(DbRowQuery).
 // Pointer-set is asymmetric — DB_FIND_WITH_COUNT omits it per TS.
 // Mirrors TS DbOps.ts:10-23.
-func dbFind(s *ScriptState, withCount, setsPointer bool, op string) error {
+func dbFind(s *ScriptState, withCount, setsPointer bool) error {
 	isString := s.PopInt() == 2
 
 	var rowIDs []int
@@ -246,7 +246,7 @@ func dbFind(s *ScriptState, withCount, setsPointer bool, op string) error {
 		q := s.PopString()
 		packed := s.PopInt()
 		tableID := (packed >> 12) & 0xffff
-		if err := checkDbTable(s, tableID, op); err != nil {
+		if err := checkDbTable(s, tableID); err != nil {
 			return err
 		}
 		s.DbTable = s.Configs.DbTableType(tableID)
@@ -255,7 +255,7 @@ func dbFind(s *ScriptState, withCount, setsPointer bool, op string) error {
 		q := s.PopInt()
 		packed := s.PopInt()
 		tableID := (packed >> 12) & 0xffff
-		if err := checkDbTable(s, tableID, op); err != nil {
+		if err := checkDbTable(s, tableID); err != nil {
 			return err
 		}
 		s.DbTable = s.Configs.DbTableType(tableID)
@@ -277,11 +277,11 @@ func dbFind(s *ScriptState, withCount, setsPointer bool, op string) error {
 }
 
 // handleDbFind (DB_FIND, opcode 7508).
-func handleDbFind(s *ScriptState) error { return dbFind(s, false, true, "DB_FIND") }
+func handleDbFind(s *ScriptState) error { return dbFind(s, false, true) }
 
 // handleDbFindWithCount (DB_FIND_WITH_COUNT, opcode 7500).
 func handleDbFindWithCount(s *ScriptState) error {
-	return dbFind(s, true, false, "DB_FIND_WITH_COUNT")
+	return dbFind(s, true, false)
 }
 
 // dbFindRefine is the shared implementation of DB_FIND_REFINE /
@@ -293,7 +293,7 @@ func handleDbFindWithCount(s *ScriptState) error {
 // Allocates a fresh slice to avoid an aliasing trap on
 // `append(s.DbRowQuery[:0], ...)` while iterating the same backing array.
 // Resets DbRow to -1; pushes count if withCount. Mirrors TS DbOps.ts:42-63.
-func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) error {
+func dbFindRefine(s *ScriptState, withCount, requiresPointer bool) error {
 	if requiresPointer && s.Pointers&PtrFindDb == 0 {
 		return fmt.Errorf("find_db pointer not set")
 	}
@@ -353,10 +353,10 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) er
 
 // handleDbFindRefine (DB_FIND_REFINE, opcode 7509).
 func handleDbFindRefine(s *ScriptState) error {
-	return dbFindRefine(s, false, true, "DB_FIND_REFINE")
+	return dbFindRefine(s, false, true)
 }
 
 // handleDbFindRefineWithCount (DB_FIND_REFINE_WITH_COUNT, opcode 7507).
 func handleDbFindRefineWithCount(s *ScriptState) error {
-	return dbFindRefine(s, true, false, "DB_FIND_REFINE_WITH_COUNT")
+	return dbFindRefine(s, true, false)
 }

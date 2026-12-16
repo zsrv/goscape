@@ -23,11 +23,11 @@ func handleMapPlayerCount(s *ScriptState) error {
 	c2 := s.PopInt()
 	c1 := s.PopInt()
 
-	fromLevel, fromX, fromZ, err := checkCoord(c1, "MAP_PLAYERCOUNT")
+	fromLevel, fromX, fromZ, err := checkCoord(c1)
 	if err != nil {
 		return err
 	}
-	_, toX, toZ, err := checkCoord(c2, "MAP_PLAYERCOUNT")
+	_, toX, toZ, err := checkCoord(c2)
 	if err != nil {
 		return err
 	}
@@ -75,16 +75,16 @@ func handleMapFindSquare(s *ScriptState) error {
 	minRadius := s.PopInt()
 	coord := s.PopInt()
 
-	if err := checkNumberPositive(minRadius, "MAP_FINDSQUARE"); err != nil {
+	if err := checkNumberPositive(minRadius); err != nil {
 		return err
 	}
-	if err := checkNumberPositive(maxRadius, "MAP_FINDSQUARE"); err != nil {
+	if err := checkNumberPositive(maxRadius); err != nil {
 		return err
 	}
-	if err := checkFindSquareType(typeArg, "MAP_FINDSQUARE"); err != nil {
+	if err := checkFindSquareType(typeArg); err != nil {
 		return err
 	}
-	level, originX, originZ, err := checkCoord(coord, "MAP_FINDSQUARE")
+	level, originX, originZ, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
@@ -219,11 +219,11 @@ func isLineOfSight(s *ScriptState, level, srcX, srcZ, destX, destZ int) bool {
 func handleLineOfSight(s *ScriptState) error {
 	c2 := s.PopInt()
 	c1 := s.PopInt()
-	fromLevel, fromX, fromZ, err := checkCoord(c1, "LINEOFSIGHT")
+	fromLevel, fromX, fromZ, err := checkCoord(c1)
 	if err != nil {
 		return err
 	}
-	toLevel, toX, toZ, err := checkCoord(c2, "LINEOFSIGHT")
+	toLevel, toX, toZ, err := checkCoord(c2)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,7 @@ func handleLineOfSight(s *ScriptState) error {
 // content). Mirrors TS ServerOps.ts:129-138.
 func handleMapBlocked(s *ScriptState) error {
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord, "MAP_BLOCKED")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
@@ -269,7 +269,7 @@ func handleMapBlocked(s *ScriptState) error {
 // checkSpotAnimType validates a spotanim type id by mirroring TS
 // SpotAnimTypeValid (ScriptValidators.ts). Rejects negatives and
 // any id not present in the SpotanimType config registry.
-func checkSpotAnimType(s *ScriptState, id int, op string) error {
+func checkSpotAnimType(s *ScriptState, id int) error {
 	if id < 0 {
 		return errConfigType("Spotanim", id)
 	}
@@ -289,11 +289,11 @@ func handleSpotAnimMap(s *ScriptState) error {
 	coord := s.PopInt()
 	spotanim := s.PopInt()
 
-	level, x, z, err := checkCoord(coord, "SPOTANIM_MAP")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
-	if err := checkSpotAnimType(s, spotanim, "SPOTANIM_MAP"); err != nil {
+	if err := checkSpotAnimType(s, spotanim); err != nil {
 		return err
 	}
 	s.World.AnimMap(level, x, z, spotanim, height, delay)
@@ -340,7 +340,7 @@ func absMax(a, b int) int {
 // goscape defensive; TS throws).
 func handleMapLocAddUnsafe(s *ScriptState) error {
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord, "MAP_LOCADDUNSAFE")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
@@ -419,11 +419,11 @@ func handleLineOfWalk(s *ScriptState) error {
 	c2 := s.PopInt()
 	c1 := s.PopInt()
 
-	fromLevel, fromX, fromZ, err := checkCoord(c1, "LINEOFWALK")
+	fromLevel, fromX, fromZ, err := checkCoord(c1)
 	if err != nil {
 		return err
 	}
-	toLevel, toX, toZ, err := checkCoord(c2, "LINEOFWALK")
+	toLevel, toX, toZ, err := checkCoord(c2)
 	if err != nil {
 		return err
 	}

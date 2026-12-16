@@ -27,16 +27,16 @@ func handleStrongQueueVarArg(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:110 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "STRONGQUEUEVARARG", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
@@ -49,16 +49,16 @@ func handleWeakQueueVarArg(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:134 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "WEAKQUEUEVARARG", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueWeak)
@@ -72,16 +72,16 @@ func handleQueueVarArg(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:159 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "QUEUEVARARG", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueNormal)
@@ -100,17 +100,17 @@ func handleLongQueueVarArg(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:182 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	intArgs, stringArgs := popScriptArgs(s)
 	logoutAction := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "LONGQUEUEVARARG", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, append([]int{logoutAction}, intArgs...), stringArgs, QueueLong)

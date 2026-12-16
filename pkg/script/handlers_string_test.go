@@ -69,7 +69,7 @@ func TestCheckMesanimType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkMesanimType(s, tc.id, "OP")
+			err := checkMesanimType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkMesanimType(%d): want error, got nil", tc.id)
@@ -128,7 +128,7 @@ func TestCheckFontType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkFontType(s, tc.id, "OP")
+			err := checkFontType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkFontType(%d): want error, got nil", tc.id)

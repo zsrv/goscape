@@ -19,7 +19,7 @@ func varOperandID(s *ScriptState) int {
 // (`check(state.intOperand & 0xffff, VarNpcValid)` and its two siblings,
 // CoreOps.ts:33,49,69,85,258,268 @e1dea19f). A nil Configs — a unit fixture; TS has no such
 // state — is every id being a valid int var.
-func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error) {
+func (s *ScriptState) varnType(id int) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, nil
 	}
@@ -30,7 +30,7 @@ func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error)
 	return typ, nil
 }
 
-func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, error) {
+func (s *ScriptState) varpType(id int) (objtype.ScriptVarType, bool, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, false, nil
 	}
@@ -41,7 +41,7 @@ func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, 
 	return typ, protect, nil
 }
 
-func (s *ScriptState) varsType(id int, op string) (objtype.ScriptVarType, error) {
+func (s *ScriptState) varsType(id int) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, nil
 	}
@@ -91,7 +91,7 @@ func handlePushVarp(s *ScriptState) error {
 		return errNoVarEntity(varSecondary(s), "player")
 	}
 	id := varOperandID(s)
-	typ, _, err := s.varpType(id, "PUSH_VARP")
+	typ, _, err := s.varpType(id)
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func handlePopVarp(s *ScriptState) error {
 		return errNoVarEntity(secondary, "player")
 	}
 	id := varOperandID(s)
-	typ, protect, err := s.varpType(id, "POP_VARP")
+	typ, protect, err := s.varpType(id)
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func handlePushVars(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	id := varOperandID(s)
-	typ, err := s.varsType(id, "PUSH_VARS")
+	typ, err := s.varsType(id)
 	if err != nil {
 		return err
 	}
@@ -189,7 +189,7 @@ func handlePopVars(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	id := varOperandID(s)
-	typ, err := s.varsType(id, "POP_VARS")
+	typ, err := s.varsType(id)
 	if err != nil {
 		return err
 	}
@@ -213,7 +213,7 @@ func handlePushVarn(s *ScriptState) error {
 		return errNoVarEntity(varSecondary(s), "npc")
 	}
 	id := varOperandID(s)
-	typ, err := s.varnType(id, "PUSH_VARN")
+	typ, err := s.varnType(id)
 	if err != nil {
 		return err
 	}
@@ -237,7 +237,7 @@ func handlePopVarn(s *ScriptState) error {
 		return errNoVarEntity(varSecondary(s), "npc")
 	}
 	id := varOperandID(s)
-	typ, err := s.varnType(id, "POP_VARN")
+	typ, err := s.varnType(id)
 	if err != nil {
 		return err
 	}

@@ -8,7 +8,7 @@ import (
 )
 
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).
-func checkMesanimType(s *ScriptState, id int, op string) error {
+func checkMesanimType(s *ScriptState, id int) error {
 	if s.Configs == nil || s.Configs.MesanimType(id) == nil {
 		return errConfigType("Mesanim", id)
 	}
@@ -16,7 +16,7 @@ func checkMesanimType(s *ScriptState, id int, op string) error {
 }
 
 // checkFontType mirrors TS FontTypeValid (ScriptValidators.ts:131).
-func checkFontType(s *ScriptState, id int, op string) error {
+func checkFontType(s *ScriptState, id int) error {
 	if s.Configs == nil || s.Configs.FontType(id) == nil {
 		return errConfigType("Font", id)
 	}
@@ -264,10 +264,10 @@ func handleSplitInit(s *ScriptState) error {
 	text := s.PopString()
 
 	// goscape-only guard: a fixture without Configs.
-	if err := requireConfigs(s, "SPLIT_INIT"); err != nil {
+	if err := requireConfigs(s); err != nil {
 		return err
 	}
-	if err := checkFontType(s, fontId, "SPLIT_INIT"); err != nil {
+	if err := checkFontType(s, fontId); err != nil {
 		return err
 	}
 	font := s.Configs.FontType(fontId)
@@ -359,7 +359,7 @@ func handleSplitGetAnim(s *ScriptState) error {
 		s.PushInt(-1)
 		return nil
 	}
-	if err := checkMesanimType(s, int(s.SplitMesanim), "SPLIT_GETANIM"); err != nil {
+	if err := checkMesanimType(s, int(s.SplitMesanim)); err != nil {
 		return err
 	}
 	typ := s.Configs.MesanimType(int(s.SplitMesanim))

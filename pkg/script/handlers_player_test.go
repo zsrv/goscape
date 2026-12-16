@@ -3111,7 +3111,7 @@ func TestCheckNotNull(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkNotNull(tc.v, "OP")
+			err := checkNotNull(tc.v)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkNotNull(%d): want error, got nil", tc.v)
@@ -3133,12 +3133,12 @@ func TestCheckNotNull(t *testing.T) {
 // ScriptInputRangeValidator(0, 7, 'SkinColour').
 func TestCheckSkinColour_Range(t *testing.T) {
 	for _, v := range []int{0, 1, 4, 7} {
-		if err := checkSkinColour(v, "TEST_OP"); err != nil {
+		if err := checkSkinColour(v); err != nil {
 			t.Errorf("checkSkinColour(%d): unexpected error %v", v, err)
 		}
 	}
 	for _, v := range []int{-1, 8, 100, math.MinInt} {
-		err := checkSkinColour(v, "TEST_OP")
+		err := checkSkinColour(v)
 		if err == nil {
 			t.Errorf("checkSkinColour(%d): want error, got nil", v)
 			continue
@@ -3154,12 +3154,12 @@ func TestCheckSkinColour_Range(t *testing.T) {
 // ScriptInputRangeValidator(0, 1, 'Gender').
 func TestCheckGender_Range(t *testing.T) {
 	for _, v := range []int{0, 1} {
-		if err := checkGender(v, "TEST_OP"); err != nil {
+		if err := checkGender(v); err != nil {
 			t.Errorf("checkGender(%d): unexpected error %v", v, err)
 		}
 	}
 	for _, v := range []int{-1, 2, 100, math.MinInt, math.MaxInt} {
-		err := checkGender(v, "TEST_OP")
+		err := checkGender(v)
 		if err == nil {
 			t.Errorf("checkGender(%d): want error, got nil", v)
 			continue
@@ -3315,7 +3315,7 @@ func TestCheckInvType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkInvType(s, tc.id, "OP")
+			err := checkInvType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkInvType(%d): want error, got nil", tc.id)
@@ -3378,7 +3378,7 @@ func TestCheckIdkType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkIdkType(s, tc.id, "OP")
+			err := checkIdkType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkIdkType(%d): want error, got nil", tc.id)
@@ -3603,7 +3603,7 @@ func TestAllowDesignRequiresActivePlayer(t *testing.T) {
 }
 
 func TestCheckStringNotNullEmpty(t *testing.T) {
-	err := checkStringNotNull("", "MIDI_SONG")
+	err := checkStringNotNull("")
 	if err == nil {
 		t.Fatal("empty string: want error, got nil")
 	}
@@ -3613,7 +3613,7 @@ func TestCheckStringNotNullEmpty(t *testing.T) {
 }
 
 func TestCheckStringNotNullNonEmpty(t *testing.T) {
-	if err := checkStringNotNull("harmony1", "MIDI_SONG"); err != nil {
+	if err := checkStringNotNull("harmony1"); err != nil {
 		t.Errorf("non-empty string: want nil, got %v", err)
 	}
 }
@@ -4293,7 +4293,7 @@ func TestHandleHuntAll_InvalidHuntVisRejected(t *testing.T) {
 	if err := handleHuntAll(s); err == nil {
 		t.Fatal("expected validator error for invalid huntvis=99")
 	} else if !strings.Contains(err.Error(), "An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.") {
-		t.Errorf("error should be tagged An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.: %v", err)
+		t.Errorf("want the HuntVis validator's error: %v", err)
 	}
 	if s.playerIterator != nil {
 		t.Error("playerIterator should remain nil after validation error")
@@ -4356,7 +4356,7 @@ func TestHandleHuntNext_StaleIteratorReturnsError(t *testing.T) {
 			t.Fatalf("%s: stale iterator with a player left should return error", target.username)
 		}
 		if !strings.Contains(err.Error(), "[HuntIterator] tried to use an old iterator. Create a new iterator instead.") {
-			t.Errorf("error should be tagged [HuntIterator] tried to use an old iterator. Create a new iterator instead.: %v", err)
+			t.Errorf("want the old-iterator error: %v", err)
 		}
 		if !strings.Contains(err.Error(), "tried to use an old iterator") {
 			t.Errorf("error message should mention old iterator: %v", err)
@@ -4572,7 +4572,7 @@ func TestHandleHuntNext_Operand1_BindsSecondarySlot(t *testing.T) {
 }
 
 // TestHandleHuntNext_InvalidOperand_Errors pins that intOperand>1 (or <0)
-// is rejected with a tagged error. Mirrors handleFindUID's invalid-operand
+// is rejected with an error. Mirrors handleFindUID's invalid-operand
 // branch at handlers_player.go:1033-1035.
 func TestHandleHuntNext_InvalidOperand_Errors(t *testing.T) {
 	lookup := &mockPlayerLookup{}
@@ -4656,7 +4656,7 @@ func TestRequireActivePlayer2_NoBit_Errors(t *testing.T) {
 		Self2:       &mockPlayer{},
 		Pointers:    PtrActivePlayer, // PtrActivePlayer2 NOT set
 	}
-	if err := requireActivePlayer2(s, "TEST"); err == nil {
+	if err := requireActivePlayer2(s); err == nil {
 		t.Fatal("expected error when PtrActivePlayer2 unset")
 	}
 }
@@ -4672,7 +4672,7 @@ func TestRequireActivePlayer2_NilSelf2_Errors(t *testing.T) {
 		Pointers:    PtrActivePlayer | PtrActivePlayer2,
 		// Self2 nil
 	}
-	if err := requireActivePlayer2(s, "TEST"); err == nil {
+	if err := requireActivePlayer2(s); err == nil {
 		t.Fatal("expected error when Self2 nil")
 	}
 }
@@ -4685,7 +4685,7 @@ func TestRequireActivePlayer2_Both_OK(t *testing.T) {
 		Self2:       &mockPlayer{},
 		Pointers:    PtrActivePlayer | PtrActivePlayer2,
 	}
-	if err := requireActivePlayer2(s, "TEST"); err != nil {
+	if err := requireActivePlayer2(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -7468,11 +7468,11 @@ func TestRequireActivePlayer_IsOperandAware(t *testing.T) {
 		s.Self = &mockPlayer{}
 		s.Self2 = &mockPlayer{}
 		s.Pointers = PtrActivePlayer | PtrActivePlayer2 | PtrProtectedActivePlayer // primary protected only
-		if err := requireProtectedActivePlayer(s, "P_X"); !errors.Is(err, ErrScriptNotProtected) {
+		if err := requireProtectedActivePlayer(s); !errors.Is(err, ErrScriptNotProtected) {
 			t.Errorf("dot-protected with only primary protection: got %v, want ErrScriptNotProtected", err)
 		}
 		s.Pointers |= PtrProtectedActivePlayer2
-		if err := requireProtectedActivePlayer(s, "P_X"); err != nil {
+		if err := requireProtectedActivePlayer(s); err != nil {
 			t.Errorf("dot-protected with secondary protection: %v", err)
 		}
 	})

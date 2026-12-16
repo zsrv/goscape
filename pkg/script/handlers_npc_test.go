@@ -32,7 +32,7 @@ func TestCheckCoord(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			level, x, z, err := checkCoord(tc.in, "TEST")
+			level, x, z, err := checkCoord(tc.in)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkCoord(%d): want error, got nil", tc.in)
@@ -57,33 +57,33 @@ func TestCheckNpcType(t *testing.T) {
 	// Build a minimal ScriptState with a Configs that reports NpcType 7 as present.
 	s := &ScriptState{Configs: newTestConfigsWithNpcTypes(map[int]bool{7: true})}
 
-	if err := checkNpcType(s, 7, "TEST"); err != nil {
+	if err := checkNpcType(s, 7); err != nil {
 		t.Errorf("checkNpcType(7) with loaded type: unexpected error %v", err)
 	}
-	if err := checkNpcType(s, 8, "TEST"); err == nil {
+	if err := checkNpcType(s, 8); err == nil {
 		t.Errorf("checkNpcType(8) with unloaded type: want error")
 	} else if !strings.Contains(err.Error(), "An input for a Npc type was not valid to use. Input was 8.") {
-		t.Errorf("error should carry op prefix and offending id: %v", err)
+		t.Errorf("error should name the offending id: %v", err)
 	}
-	if err := checkNpcType(s, -1, "TEST"); err == nil {
+	if err := checkNpcType(s, -1); err == nil {
 		t.Errorf("checkNpcType(-1): want error")
 	}
 
 	// Nil Configs: always errors.
 	s2 := &ScriptState{}
-	if err := checkNpcType(s2, 7, "TEST"); err == nil {
+	if err := checkNpcType(s2, 7); err == nil {
 		t.Errorf("checkNpcType with nil Configs: want error")
 	}
 }
 
 func TestCheckHuntVis(t *testing.T) {
 	for _, v := range []int{0, 1, 2} {
-		if err := checkHuntVis(v, "TEST"); err != nil {
+		if err := checkHuntVis(v); err != nil {
 			t.Errorf("checkHuntVis(%d): unexpected error %v", v, err)
 		}
 	}
 	for _, v := range []int{-1, 3, 99} {
-		if err := checkHuntVis(v, "TEST"); err == nil {
+		if err := checkHuntVis(v); err == nil {
 			t.Errorf("checkHuntVis(%d): want error", v)
 		}
 	}
@@ -98,7 +98,7 @@ func TestCheckCategoryType_InRange(t *testing.T) {
 	s := &ScriptState{Configs: mc}
 	// newTestConfigs seeds categories [0, 32).
 	for _, id := range []int{0, 1, 7, 10, 31} {
-		if err := checkCategoryType(s, id, "TEST"); err != nil {
+		if err := checkCategoryType(s, id); err != nil {
 			t.Errorf("checkCategoryType(%d): unexpected error %v", id, err)
 		}
 	}
@@ -108,7 +108,7 @@ func TestCheckCategoryType_OOB(t *testing.T) {
 	mc := newTestConfigs()
 	s := &ScriptState{Configs: mc}
 	for _, id := range []int{-1, -2, 32, 100, 999999} {
-		err := checkCategoryType(s, id, "TEST")
+		err := checkCategoryType(s, id)
 		if err == nil {
 			t.Errorf("checkCategoryType(%d): want error", id)
 			continue
@@ -122,7 +122,7 @@ func TestCheckCategoryType_OOB(t *testing.T) {
 
 func TestCheckCategoryType_NilConfigs(t *testing.T) {
 	s := &ScriptState{Configs: nil}
-	if err := checkCategoryType(s, 0, "TEST"); err == nil {
+	if err := checkCategoryType(s, 0); err == nil {
 		t.Errorf("checkCategoryType with nil Configs: want error")
 	}
 }
@@ -131,7 +131,7 @@ func TestCheckCategoryType_NilRegistry(t *testing.T) {
 	// mockConfigs with no categories seeded — every id returns nil.
 	mc := &mockConfigs{}
 	s := &ScriptState{Configs: mc}
-	if err := checkCategoryType(s, 0, "TEST"); err == nil {
+	if err := checkCategoryType(s, 0); err == nil {
 		t.Errorf("checkCategoryType with empty registry: want error")
 	}
 }
@@ -140,12 +140,12 @@ func TestCheckCategoryType_NilRegistry(t *testing.T) {
 // TS HitTypeValid (ScriptValidators.ts:117) — ScriptInputRangeValidator(0, 3).
 func TestCheckHitType(t *testing.T) {
 	for _, v := range []int{0, 1, 2} {
-		if err := checkHitType(v, "TEST"); err != nil {
+		if err := checkHitType(v); err != nil {
 			t.Errorf("checkHitType(%d): unexpected error %v", v, err)
 		}
 	}
 	for _, v := range []int{-1, 3, 100} {
-		if err := checkHitType(v, "TEST"); err == nil {
+		if err := checkHitType(v); err == nil {
 			t.Errorf("checkHitType(%d): want error", v)
 		}
 	}
@@ -155,13 +155,13 @@ func TestCheckHitType(t *testing.T) {
 // checkQueue).
 func TestCheckQueue_Range(t *testing.T) {
 	for _, v := range []int{0, 1, 10, 19} {
-		if err := checkQueue(v, "TEST_OP"); err != nil {
+		if err := checkQueue(v); err != nil {
 			t.Errorf("checkQueue(%d): unexpected error %v", v, err)
 		}
 	}
 	for _, v := range []int{-1, 20, 21, math.MinInt, math.MaxInt} {
 		want := fmt.Sprintf("An input for a AIQueue was out of range. Range should be: 0 to 19. Input was %d.", v)
-		if err := checkQueue(v, "TEST_OP"); err == nil || err.Error() != want {
+		if err := checkQueue(v); err == nil || err.Error() != want {
 			t.Errorf("checkQueue(%d): got %v, want %q", v, err, want)
 		}
 	}
@@ -1441,20 +1441,20 @@ func TestCheckHuntType(t *testing.T) {
 		hunts: map[int]*objtype.HuntType{7: objtype.NewHuntType(7)},
 	}}
 
-	if err := checkHuntType(s, 7, "TEST"); err != nil {
+	if err := checkHuntType(s, 7); err != nil {
 		t.Errorf("checkHuntType(7) with loaded type: unexpected error %v", err)
 	}
-	if err := checkHuntType(s, 8, "TEST"); err == nil {
+	if err := checkHuntType(s, 8); err == nil {
 		t.Errorf("checkHuntType(8) with unloaded type: want error")
 	} else if !strings.Contains(err.Error(), "An input for a Hunt type was not valid to use. Input was 8.") {
-		t.Errorf("error should carry op prefix and offending id: %v", err)
+		t.Errorf("error should name the offending id: %v", err)
 	}
-	if err := checkHuntType(s, -1, "TEST"); err == nil {
+	if err := checkHuntType(s, -1); err == nil {
 		t.Errorf("checkHuntType(-1): want error (callers must short-circuit -1 before calling)")
 	}
 
 	s2 := &ScriptState{}
-	if err := checkHuntType(s2, 7, "TEST"); err == nil {
+	if err := checkHuntType(s2, 7); err == nil {
 		t.Errorf("checkHuntType with nil Configs: want error")
 	}
 }
@@ -1662,7 +1662,7 @@ func TestNpcFind_NullDistance(t *testing.T) {
 	if err := handleNpcFind(s); err == nil {
 		t.Fatal("expected error for distance=-1 (NumberNotNull)")
 	} else if !strings.Contains(err.Error(), "An input number was null(-1).") {
-		t.Errorf("error should carry op prefix: %v", err)
+		t.Errorf("unexpected error: %v", err)
 	}
 	if lookup.byTypeCalls != 0 {
 		t.Errorf("lookup should NOT be called; calls=%d", lookup.byTypeCalls)
@@ -2799,7 +2799,7 @@ func TestHandleNpcHuntAll_InvalidHuntVisRejected(t *testing.T) {
 	if err := handleNpcHuntAll(s); err == nil {
 		t.Fatal("expected validator error for invalid huntvis=99")
 	} else if !strings.Contains(err.Error(), "An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.") {
-		t.Errorf("error should be tagged An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 99.: %v", err)
+		t.Errorf("want the HuntVis validator's error: %v", err)
 	}
 	if s.npcIterator != nil {
 		t.Error("npcIterator should remain nil after validation error")
@@ -4596,7 +4596,7 @@ func TestNpcRequireResolvesOperand(t *testing.T) {
 		ActiveNpc: &mockNpc{uid: 11}, // primary bound, secondary nil
 		IntStack:  make([]int, StackCapacity),
 	}
-	if err := requireActiveNpc(s, "NPC_UID"); err == nil {
+	if err := requireActiveNpc(s); err == nil {
 		t.Error("requireActiveNpc operand 1 with nil secondary: got nil, want ErrNoActiveNpc")
 	}
 }

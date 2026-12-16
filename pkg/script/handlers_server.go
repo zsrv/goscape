@@ -53,15 +53,15 @@ func handleInZone(s *ScriptState) error {
 	cFrom := s.PopInt()
 	// L18: validate each coord (TS CoordValid) in TS order from→to→pos; a
 	// negative/out-of-range packed coord aborts rather than silently masking.
-	fromLevel, fromX, fromZ, err := checkCoord(cFrom, "INZONE")
+	fromLevel, fromX, fromZ, err := checkCoord(cFrom)
 	if err != nil {
 		return err
 	}
-	toLevel, toX, toZ, err := checkCoord(cTo, "INZONE")
+	toLevel, toX, toZ, err := checkCoord(cTo)
 	if err != nil {
 		return err
 	}
-	posLevel, posX, posZ, err := checkCoord(cPos, "INZONE")
+	posLevel, posX, posZ, err := checkCoord(cPos)
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func handleMoveCoord(s *ScriptState) error {
 	coord := s.PopInt()
 
 	// L18: only the base coord is CoordValid-checked (TS); x/y/z are deltas.
-	level, cx, cz, err := checkCoord(coord, "MOVECOORD")
+	level, cx, cz, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func handleMoveCoord(s *ScriptState) error {
 //	state.pushInt(check(state.popInt(), SeqTypeValid).duration);
 func handleSeqLength(s *ScriptState) error {
 	id := s.PopInt()
-	if err := checkSeqType(s, id, "SEQ_LENGTH"); err != nil {
+	if err := checkSeqType(s, id); err != nil {
 		return err
 	}
 	s.PushInt(s.Configs.SeqType(id).Duration)
@@ -133,7 +133,7 @@ func handleMapIndoors(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord, "MAP_INDOORS")
+	level, x, z, err := checkCoord(coord)
 	if err != nil {
 		return err
 	}

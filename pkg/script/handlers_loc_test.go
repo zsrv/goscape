@@ -127,7 +127,7 @@ func TestCheckLocType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkLocType(s, tc.id, "OP")
+			err := checkLocType(s, tc.id)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkLocType(%d): want error, got nil", tc.id)
@@ -1136,7 +1136,7 @@ func TestLocFindAllZoneCoordValid(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocFindAllZone(-1): want error, got nil")
 	}
-	// Error string should be checkCoord's format; assert opcode tag.
+	// Error string should be checkCoord's.
 	if want := "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1."; !strings.Contains(err.Error(), want) {
 		t.Errorf("err: got %q, want substring %q", err.Error(), want)
 	}

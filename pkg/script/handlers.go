@@ -778,7 +778,7 @@ func handleGosubWithParams(s *ScriptState) error {
 // handleMes sends a pop'd string to the active player via MessageGame.
 // Requires PtrActivePlayer to be set and Self to be non-nil.
 func handleMes(s *ScriptState) error {
-	if err := requireActivePlayer(s, "MES"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	s.activePlayer().MessageGame(s.PopString())
@@ -788,7 +788,7 @@ func handleMes(s *ScriptState) error {
 // handleName pushes the active player's username onto the string stack.
 // Requires PtrActivePlayer to be set and Self to be non-nil.
 func handleName(s *ScriptState) error {
-	if err := requireActivePlayer(s, "NAME"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	s.PushString(s.activePlayer().Username())
@@ -816,11 +816,11 @@ func handleConsole(s *ScriptState) error {
 // NAI-26 Bundle 2: NumberNotNull wrap added to fix divergence κ — TS
 // PlayerOps.ts:377 wraps the popped n with check(..., NumberNotNull).
 func handlePDelay(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_DELAY"); err != nil {
+	if err := requireProtectedActivePlayer(s); err != nil {
 		return err
 	}
 	n := s.PopInt()
-	if err := checkNotNull(n, "P_DELAY"); err != nil {
+	if err := checkNotNull(n); err != nil {
 		return err
 	}
 	s.activePlayer().SetDelayed(n)
@@ -839,7 +839,7 @@ func handlePDelay(s *ScriptState) error {
 //
 // Requires ProtectedActivePlayer pointer.
 func handlePArriveDelay(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_ARRIVEDELAY"); err != nil {
+	if err := requireProtectedActivePlayer(s); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -923,7 +923,7 @@ func popScriptArgs(s *ScriptState) (intArgs []int, stringArgs []string) {
 // (PlayerOps.ts @e1dea19f, e.g. :102-105; "timer script" for the timers). A state without a
 // provider — a unit fixture; TS always has one — leaves the lookup to the
 // player's EnqueueScriptArgs / SetTimer, as before.
-func requireScript(s *ScriptState, scriptID uint32, op, what string) error {
+func requireScript(s *ScriptState, scriptID uint32, what string) error {
 	if s.Provider != nil && s.Provider.GetByID(scriptID) == nil {
 		return fmt.Errorf("Unable to find %s script: %d", what, int32(scriptID))
 	}
@@ -943,16 +943,16 @@ func handleQueue(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:148 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "QUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "QUEUE", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "QUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueNormal)
@@ -970,16 +970,16 @@ func handleWeakQueue(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:123 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "WEAKQUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "WEAKQUEUE", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "WEAKQUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueWeak)
@@ -997,18 +997,18 @@ func handleWeakQueue(s *ScriptState) error {
 // (popScriptArgs, missing — the helper popped only a single arg int,
 // silently using the QUEUE shape for a variadic opcode).
 func handleStrongQueue(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STRONGQUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
-	if err := checkNotNull(delay, "STRONGQUEUE"); err != nil {
+	if err := checkNotNull(delay); err != nil {
 		return err
 	}
 	scriptID := uint32(s.PopInt())
 	// `if (!script) throw new Error(`Unable to find queue script: ...`)`
 	// (PlayerOps.ts:102-108 @e1dea19f), before the player is used.
-	if err := requireScript(s, scriptID, "STRONGQUEUE", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
@@ -1028,17 +1028,17 @@ func handleLongQueue(s *ScriptState) error {
 	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
 	// (PlayerOps.ts:171 @e1dea19f): the pointer is tested before anything is
 	// popped.
-	if err := requireActivePlayer(s, "LONGQUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	logoutAction := s.PopInt()
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "LONGQUEUE", "queue"); err != nil {
+	if err := requireScript(s, scriptID, "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "LONGQUEUE"); err != nil {
+	if err := requireActivePlayer(s); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{logoutAction, arg}, nil, QueueLong)
