@@ -1,9 +1,11 @@
 package world
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"runtime/debug"
@@ -12,6 +14,17 @@ import (
 	"github.com/zsrv/goscape/pkg/io/protocol"
 	applog "github.com/zsrv/goscape/pkg/util/log"
 )
+
+// connEndLevel is the level at which the end of a connection's read loop is
+// logged. Two ends are ordinary: the server closed the socket itself (a
+// logout, a kick, a refused login, shutdown), and the peer sent nothing for
+// the read timeout. Anything else is an error of the connection.
+func connEndLevel(err error) slog.Level {
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded) {
+		return slog.LevelDebug
+	}
+	return slog.LevelError
+}
 
 // trackConn registers an accepted connection so Shutdown can close it.
 // The read loop re-arms its deadline on every read, so without an
@@ -287,7 +300,7 @@ func (s *Server) serveClient(c *client) {
 		// bot/integration tests aren't killed by the normal timeout.
 		if !s.cfg.NodeDebugSocket {
 			if err := c.conn.SetReadDeadline(time.Now().Add(s.cfg.TCPServerReadTimeout)); err != nil {
-				s.logNet.Error("failed to set read deadline", "error", err)
+				s.logNet.Log(context.Background(), connEndLevel(err), "failed to set read deadline", "error", err)
 				return
 			}
 		}
@@ -295,7 +308,7 @@ func (s *Server) serveClient(c *client) {
 		n, err := c.bufr.Read(buf)
 		if err != nil {
 			if err != io.EOF {
-				s.logNet.Error("connection read error", "error", err)
+				s.logNet.Log(context.Background(), connEndLevel(err), "connection read error", "error", err)
 			}
 			// logger-transport-4: TS TcpServer.ts:44-67 emits an ENGINE
 			// session log on every disconnect kind (close / error / timeout)
