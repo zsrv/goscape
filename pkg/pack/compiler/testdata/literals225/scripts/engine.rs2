@@ -26,6 +26,8 @@
 [command,last_useslot]()(int)
 [command,mes](string $text)
 [command,.mes](string $text)
+[command,name]()(string)
+[command,.name]()(string)
 [command,p_delay](int $delay)
 [command,.p_delay](int $delay)
 [command,sound_synth](synth $sound, int $loops, int $delay)

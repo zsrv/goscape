@@ -31,6 +31,19 @@ type Parser struct {
 
 	starCalls map[int]starCall // starCallAhead's answers, by the name's token index
 	treeThrow string           // the reference's tree builder would throw this (see finish)
+
+	stop    *syntaxStop // caches firstStop for the file's tokens
+	settled bool        // errors are in the order they are reported in (settleFirstError)
+}
+
+// syntaxStop is where the reference's parser stops in the file's tokens.
+func (p *Parser) syntaxStop() syntaxStop {
+	if p.stop == nil {
+		_, types := p.seenTokens()
+		stop := firstStop(types)
+		p.stop = &stop
+	}
+	return *p.stop
 }
 
 // NewScriptFileParser constructs a Parser positioned at the scriptFile
@@ -94,6 +107,7 @@ func (p *Parser) ensureStream() {
 func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 	p.ensureStream()
 	sf := p.parseScriptFileBody()
+	p.settleFirstError()
 	p.finish()
 	if p.numErrors > 0 {
 		return nil

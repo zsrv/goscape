@@ -109,15 +109,61 @@ func (p *Parser) finish() {
 	}
 }
 
+// settleFirstError puts the errors of a script file in the order they are
+// reported in: the one the reference prints first, first; the rest by
+// position.
+//
+// Where the reference's first error is follows from its grammar, not from how
+// goscape's parser happens to read a broken file: FirstSyntaxError works it
+// out (the first token the grammar cannot take, or a lexer error the
+// reference's on-demand lexer reports before its parser gets that far). If
+// none of goscape's own errors is at that position one is added there. The
+// wording of every syntax error, and which ones follow the first, stay
+// goscape's own: the reference's are ANTLR's token names and error recovery.
+//
+// The grammar is asked only about a file with an error; one neither the lexer
+// nor the parser finds anything wrong with is taken for valid.
+func (p *Parser) settleFirstError() {
+	if len(p.errors) == 0 {
+		return
+	}
+	line, column, ok := p.FirstSyntaxError()
+	if !ok {
+		return
+	}
+	p.settled = true
+	slices.SortStableFunc(p.errors, func(a, b syntaxError) int {
+		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
+	})
+	first := syntaxError{line: line, column: column, msg: "unexpected input", parser: true}
+	if at := slices.IndexFunc(p.errors, func(e syntaxError) bool { return e.line == line && e.column == column }); at >= 0 {
+		first = p.errors[at]
+		p.errors = slices.Delete(p.errors, at, at+1)
+	}
+	p.errors = slices.Insert(p.errors, 0, first)
+	if p.numErrors == 0 && p.syntaxStop().at >= 0 {
+		p.numErrors++ // the reference's parser has an error goscape's has not
+	}
+}
+
 // flushErrors hands the collected errors to the listeners, in the order the
 // reference reports them as far as the first error of the parser: its lexer
 // runs on demand, so the lexer's errors up to where the parser had looked
 // come first, then the parser's. What follows is in source order — the
 // reference's parser goes on in its own way after an error, and nothing is
-// held to it.
+// held to it. The errors of a script file are in order already
+// (settleFirstError).
 func (p *Parser) flushErrors() {
 	errs := p.errors
 	p.errors = nil
+	if p.settled {
+		for _, e := range errs {
+			for _, l := range p.listeners {
+				l.SyntaxError(p.sourceName, e.line, e.column, e.msg)
+			}
+		}
+		return
+	}
 	// "up to": an error of the lexer at the very place of the token looked
 	// at last is the lexer's complaint about that token (goscape's lexer
 	// hands on a token for a char literal or string it could not finish;

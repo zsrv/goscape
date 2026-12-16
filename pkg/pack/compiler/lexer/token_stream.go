@@ -27,6 +27,9 @@ func NewTokenStream(l *Lexer) *TokenStream {
 	return ts
 }
 
+// Tokens returns every token of the stream, all channels, EOF last.
+func (s *TokenStream) Tokens() []Token { return s.tokens }
+
 // LT returns the k-th token relative to the current default-channel
 // position. k must be non-zero. Positive k looks forward (1 = next
 // default-channel token from pos); negative k looks backward over
