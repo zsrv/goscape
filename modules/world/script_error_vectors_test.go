@@ -137,8 +137,12 @@ func TestRunScript_ErrorReport_ReferenceVectors(t *testing.T) {
 			p.client.server = s
 			seed := [4]uint32{1, 2, 3, 4}
 			p.client.encryptor = io2.New(seed)
-			received := drainConn(t, cc)
 			s.runScript(first, p, nil, script.TriggerProc, true, nil, nil)
+			// The reader starts once the script is over: it waits 100ms for
+			// data, nothing reaches the connection before the flush, and a
+			// script that runs into the instruction limit takes longer than
+			// that under the race detector.
+			received := drainConn(t, cc)
 			p.client.flushWrite()
 
 			got := []string{}
