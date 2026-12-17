@@ -318,10 +318,8 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 // Per TS: scales `duration` by player count, runs zone.leave (now wired),
 // flips isActive=false (n.dead=true in goscape), toggles
 // collision flags off per n.typ.BlockWalk, and branches on lifecycle:
-//   - DESPAWN: TS World.ts:1312-1315 — rsbuf.RemoveNpc, release the
-//     registry slot, run n.Cleanup(). The s.npcLoop splice is deferred
-//     to end-of-tick compactNpcLoop per NAI-19-D-DEFERRED-COMPACT-VS-
-//     IMMEDIATE-SPLICE (mid-iteration splice unsafe on append-only slice).
+//   - DESPAWN: rsbuf.RemoveNpc, release the registry slot, take the npc
+//     out of s.npcLoop (removeNpcLoop) and run n.Cleanup(), as TS does.
 //   - RESPAWN+duration>-1: writes n.lifecycleTick = scaledDuration.
 func (s *Server) removeNpc(n *Npc, duration int) {
 	// Zone leave — mirrors TS World.removeNpc at World.ts:1297-1299.
@@ -348,16 +346,14 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 		// unconditionally before this branch, so a respawning NPC was
 		// unregistered then re-registered every cycle. world-ops-3
 		// (2026-05-28 fresh-audit MED) — paired with the addNpc
-		// firstSpawn-gating edit above. Release the registry slot and
-		// run Cleanup. The s.npcLoop splice is deferred to
-		// compactNpcLoop (end-of-tick) per
-		// NAI-19-D-DEFERRED-COMPACT-VS-IMMEDIATE-SPLICE to keep
-		// mid-tick iteration safe. Order matters: nil the slot BEFORE
-		// Cleanup, because Cleanup sets n.nid = -1.
+		// firstSpawn-gating edit above. Release the registry slot, leave
+		// s.npcLoop and run Cleanup. Order matters: both before Cleanup,
+		// because Cleanup sets n.nid = -1.
 		if s.rsbuf != nil {
 			s.rsbuf.RemoveNpc(int32(n.nid))
 		}
 		s.npcs[n.nid] = nil
+		s.removeNpcLoop(n)
 		n.Cleanup()
 	} else if n.lifecycle == NpcLifecycleRespawn && duration > -1 {
 		n.lifecycleTick = s.scaleByPlayerCount(duration)
@@ -376,12 +372,40 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 // freed slot is reused. Keeping the slice sorted gives every reader the TS
 // order; processNpcs additionally walks it live (see there).
 //
-// An npc that has been removed but not yet compacted out of the slice can
-// share its nid with the npc that reuses the slot; the newcomer is placed
-// in front of it.
+// Every npc in the slice holds its slot (removeNpcLoop takes a DESPAWN npc
+// out the moment it is removed), so the nids in it are distinct and sorted.
 func (s *Server) insertNpcLoop(n *Npc) {
-	i, _ := slices.BinarySearchFunc(s.npcLoop, n.nid, func(e *Npc, nid int) int {
+	i, _ := s.npcLoopIndex(n.nid)
+	s.npcLoop = slices.Insert(s.npcLoop, i, n)
+}
+
+// npcLoopIndex is where the npc with this nid is in s.npcLoop, or where it
+// would be inserted.
+func (s *Server) npcLoopIndex(nid int) (int, bool) {
+	return slices.BinarySearchFunc(s.npcLoop, nid, func(e *Npc, nid int) int {
 		return cmp.Compare(e.nid, nid)
 	})
-	s.npcLoop = slices.Insert(s.npcLoop, i, n)
+}
+
+// removeNpcLoop takes n out of s.npcLoop. TS World.removeNpc does
+// `this.npcs.remove(npc.nid)` for a DESPAWN npc: from that statement on no
+// loop over the world's npcs yields it, the one in progress included
+// (EntityList's iterator reads `ids` as it goes).
+//
+// goscape left the npc in the slice until the end of the tick. It was then
+// still handed its turn, which did nothing; but Cleanup had set its nid to
+// -1, and a slice with a -1 in the middle is not sorted: an npc added later
+// in the same tick with a lower nid than the removed one could be inserted
+// behind npcs with higher nids, and stayed there. From then on the world's
+// npcs took their turns in another order than TS's.
+//
+// Call it before Cleanup, while n still has its nid.
+func (s *Server) removeNpcLoop(n *Npc) {
+	i, found := s.npcLoopIndex(n.nid)
+	if !found || s.npcLoop[i] != n {
+		if i = slices.Index(s.npcLoop, n); i < 0 {
+			return
+		}
+	}
+	s.npcLoop = slices.Delete(s.npcLoop, i, i+1)
 }
