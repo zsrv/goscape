@@ -146,12 +146,16 @@ func onReconnect(s *Server, p *Player) {
 	// modal open across the disconnect (modalState != None). player-net-2.
 	p.CloseModal(true)
 
-	// (f) per-tab IF_SETTAB resync. Tabs default to 0 ("no tab
-	// assigned"); skip zero entries.
+	// (f) per-tab IF_SETTAB resync: every tab, whatever it holds —
+	//
+	//	for (let i = 0; i < this.tabs.length; i++) {
+	//	    this.write(new IfSetTab(this.tabs[i], i));
+	//	}
+	//
+	// An unset tab is -1 and goes out as 0xFFFF. goscape used to leave out
+	// a tab that holds component 0.
 	for tab, com := range p.tabs {
-		if com != 0 {
-			p.IfSetTab(com, tab)
-		}
+		p.IfSetTab(com, tab)
 	}
 
 	// (g) refreshInvs — flip every invListener's FirstSeen back to true
