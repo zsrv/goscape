@@ -786,23 +786,21 @@ func TestLookupPlayerByUIDNotFound(t *testing.T) {
 	}
 }
 
-// TestLookupPlayerByUIDSkipsInactive: an entry in s.players whose
-// active flag is false is not returned even on uid match. This defends
-// against stale references during the add/remove race window — the
-// tick loop drains newPlayers and addPlayer flips active=true; removal
-// flips active=false before the slot reassignment. See server.go:586-596.
-func TestLookupPlayerByUIDSkipsInactive(t *testing.T) {
+// TestLookupPlayerByUID_DoesNotLookAtActive: TS World.getPlayerByUid is
+// the slot and the name hash, nothing else. A player who has a slot but is
+// not active yet — the state its [login] script runs in — is found. The
+// lookup used to skip such a player.
+func TestLookupPlayerByUID_DoesNotLookAtActive(t *testing.T) {
 	s := newTestServer(t)
 	c, _ := newTestClient(t)
 	p := newPlayer(c)
 	_ = s.addPlayer(p)
-	p.active = false
+	if p.active {
+		t.Fatal("addPlayer made the player active; that is onLogin's last step")
+	}
 
-	// After addPlayer, p.uid is composed from (p.username37=0, p.slot).
-	// Lookup arg matches p.uid, but active=false, so should return nil.
-	got := s.LookupPlayerByUID(p.uid)
-	if got != nil {
-		t.Errorf("LookupPlayerByUID(%d) on inactive player = %v, want nil", p.uid, got)
+	if got := s.LookupPlayerByUID(p.uid); got != p {
+		t.Errorf("LookupPlayerByUID(%d) = %v, want the player", p.uid, got)
 	}
 }
 
