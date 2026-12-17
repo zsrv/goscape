@@ -1219,16 +1219,26 @@ func (s *Server) processNpcs() {
 }
 
 // walkNpcLoopLive calls visit for each npc in s.npcLoop, tolerating
-// insertions made by visit itself — see processNpcs.
+// insertions and removals made by visit itself — see processNpcs and
+// removeNpcLoop.
 func (s *Server) walkNpcLoopLive(visit func(*Npc)) {
 	for i := 0; i < len(s.npcLoop); i++ {
 		n := s.npcLoop[i]
+		nid := n.nid
 		visit(n)
-		if i >= len(s.npcLoop) || s.npcLoop[i] != n {
-			if at := slices.Index(s.npcLoop, n); at >= 0 {
-				i = at
-			}
+		if i < len(s.npcLoop) && s.npcLoop[i] == n {
+			continue
 		}
+		// The slice changed under the cursor. TS's iterator is at ids[nid]
+		// and goes on to the next slot above it that is taken: the npc that
+		// now holds this nid, if any (n itself, moved; or one that took the
+		// slot n has just left, which waits for the next tick), has had its
+		// place in the pass.
+		at, found := s.npcLoopIndex(nid)
+		if !found {
+			at--
+		}
+		i = at
 	}
 }
 
@@ -1357,12 +1367,6 @@ func (s *Server) processCleanup() {
 		z.Reset()
 	}
 	clear(s.zonesTracking)
-	// NAI-19: prune DESPAWN-lifecycle dead NPCs from s.npcLoop at
-	// end-of-tick. Runs AFTER processInfo's NpcInfo writes (which
-	// fire upstream in processTick) so the just-despawned NPC's
-	// removal mask is already in the client stream via rsbuf.RemoveNpc.
-	s.compactNpcLoop()
-
 	// NAI-29 Bundle 4 Task 4.6 — clear transient rsbuf state at end of
 	// tick. Mirrors upstream cleanup at lib.rs:348-363: clears playerGrid
 	// (rebuilt fresh each tick from ComputePlayer pushes) and calls
@@ -1372,31 +1376,4 @@ func (s *Server) processCleanup() {
 	if s.rsbuf != nil {
 		s.rsbuf.Cleanup()
 	}
-}
-
-// compactNpcLoop prunes DESPAWN-lifecycle dead NPCs from s.npcLoop.
-// Called once per tick from processCleanup AFTER NpcInfo writes have
-// completed — the just-despawned NPC's removal mask is already in the
-// client write stream via rsbuf.RemoveNpc (called from removeNpc).
-// RESPAWN-lifecycle dead NPCs are preserved; their dead=true flips on
-// the next lifecycleTick==0 in npc_ai.go's processNpcLifecycle.
-//
-// Mirrors TS's per-zone linked-list splice in World.removeNpc, which
-// goscape can't do safely mid-iteration (s.npcLoop is an append-only
-// slice). End-of-tick mark/compact is observably identical at tick
-// boundaries.
-// Tracked deviation: NAI-19-D-DEFERRED-COMPACT-VS-IMMEDIATE-SPLICE.
-func (s *Server) compactNpcLoop() {
-	write := 0
-	for _, n := range s.npcLoop {
-		if n.dead && n.lifecycle == NpcLifecycleDespawn {
-			continue
-		}
-		s.npcLoop[write] = n
-		write++
-	}
-	for i := write; i < len(s.npcLoop); i++ {
-		s.npcLoop[i] = nil // GC hint: drop pointer retention
-	}
-	s.npcLoop = s.npcLoop[:write]
 }
