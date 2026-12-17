@@ -1630,3 +1630,10 @@ func (p *Player) AddSessionLog(eventType LoggerEventType, message string, args .
 	})
 	s.sessionLogsMu.Unlock()
 }
+
+// logout writes the LOGOUT packet, nothing more — TS NetworkPlayer.logout
+// (`this.writeInner(new Logout())`). The player stays in the world until
+// processLogouts removes them.
+func (p *Player) logout() {
+	p.writeOut(gameserver.OpLogout, nil)
+}
