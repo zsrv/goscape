@@ -113,6 +113,14 @@ func onLogin(s *Server, p *Player) {
 	// south-west (NAI-174).
 	p.lastStepX = p.x - 1
 	p.lastStepZ = p.z
+
+	// `this.isActive = true;` — the last statement of Player.onLogin. Until
+	// here the player has a slot and stands in its zone but is not valid
+	// (Player.isValid ends in Entity.isValid, the flag): the [login] script
+	// above runs with a player that the zone's "safe" player list leaves
+	// out and that no interaction accepts as a target. goscape used to set
+	// the flag when the slot was given.
+	p.active = true
 }
 
 // onReconnect runs the resync sequence for a player whose session a

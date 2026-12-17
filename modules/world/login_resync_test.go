@@ -367,6 +367,55 @@ func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testin
 	}
 }
 
+// TestProcessLogins_ActiveOnlyAfterOnLogin pins the last statement of TS
+// Player.onLogin, `this.isActive = true`: while the [login] script runs the
+// player is in the world (slot, uid, zone) but not active, so not valid —
+// the zone's "safe" player list leaves it out — and World.getPlayerByUid
+// and getPlayerByUsername, which do not look at the flag, find it all the
+// same. Once processLogins is done with the player it is active.
+func TestProcessLogins_ActiveOnlyAfterOnLogin(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	p.username = "tester"
+	p.x, p.z = 3222, 3222
+	p.active = false // as newPlayer leaves it; newTestPlayer sets it
+
+	ran := false
+	s.runScriptFn = func(_ *script.ScriptFile, _ script.ActivePlayer, _ any, trigger script.ServerTriggerType, _ bool, _ []int, _ []string) {
+		if trigger != script.TriggerLogin {
+			return
+		}
+		ran = true
+		if !s.registered(p) {
+			t.Error("in the [login] script: the player has no slot yet")
+		}
+		if p.active || p.IsValid() {
+			t.Errorf("in the [login] script: active %v, IsValid %v; want neither", p.active, p.IsValid())
+		}
+		inSafe := false
+		for other := range s.zoneMap.Get(p.level, p.x, p.z).PlayersSafe(false) {
+			inSafe = inSafe || other == p
+		}
+		if p.zoneListElement == nil || inSafe {
+			t.Errorf("in the [login] script: in the zone %v, in its safe list %v; want true, false", p.zoneListElement != nil, inSafe)
+		}
+		if got := s.LookupPlayerByUID(p.uid); got != p {
+			t.Errorf("in the [login] script: LookupPlayerByUID found %v, want the player", got)
+		}
+		if got := s.LookupPlayerByUsername("tester"); got != p {
+			t.Errorf("in the [login] script: LookupPlayerByUsername found %v, want the player", got)
+		}
+	}
+	freshLoginStream(t, s, p, cc)
+
+	if !ran {
+		t.Fatal("the [login] script did not run")
+	}
+	if !p.active || !p.IsValid() {
+		t.Errorf("after the login: active %v, IsValid %v; want both", p.active, p.IsValid())
+	}
+}
+
 // TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer asserts that no
 // UPDATE_REBOOT_TIMER appears in the stream when shutdownTick == -1.
 func TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer(t *testing.T) {
