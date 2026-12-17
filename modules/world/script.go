@@ -521,10 +521,8 @@ func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlay
 // opcode name, a message and a path — is broken at the chat box's width
 // into several MESSAGE_GAME packets instead of one line the client clips.
 //
-// Goscape pairs RequestLogout() (the graceful-logout flag consumed by
-// processLogouts) with the direct loggingOut field write (so visibility
-// and iteration filters drop the player on the same tick). TS does
-// logout() + loggingOut = true on the Player.
+// In production the player is then sent LOGOUT and marked loggingOut, as
+// TS does (see handlePlayerScriptError).
 // reportScriptError is the catch of TS ScriptRunner.execute
 // (ScriptRunner.ts @2e3bcf43): the error is the business of the entity the
 // script was STARTED for — `state.self` — whoever is running it now.
@@ -572,15 +570,28 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 		mes(line)
 	}
 	if s.cfg.NodeProduction {
-		if p, ok := self.(*Player); ok {
-			// Claim the reason before RequestLogout does: a script the engine
-			// could not finish is a server-side fault, not a player logout.
-			p.setCloseReason(closeReasonCodeCrash)
+		p, ok := self.(*Player)
+		if !ok {
+			self.RequestLogout() // a fixture's player
+			return
 		}
-		self.RequestLogout()
-		if p, ok := self.(*Player); ok {
-			p.loggingOut = true
-		}
+		// A script the engine could not finish is a server-side fault, not
+		// a player logout.
+		p.setCloseReason(closeReasonCodeCrash)
+		// TS ScriptRunner.execute, the catch:
+		//
+		//	state.self.logout();           // NetworkPlayer: writeInner(new Logout())
+		//	state.self.loggingOut = true;
+		//
+		// The LOGOUT packet is written here and now, behind the error's
+		// messages, and the player is marked as leaving. It is NOT a logout
+		// request: processLogouts does not answer it with the
+		// p_preventlogout message, and when it removes the player it writes
+		// LOGOUT again if the client is still there (World.removePlayer).
+		// goscape used to set requestLogout and send the packet at removal
+		// only — ticks later for a player who cannot leave yet.
+		p.logout()
+		p.loggingOut = true
 	}
 }
 
