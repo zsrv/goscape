@@ -765,55 +765,59 @@ func TestRemoveNpc_RespawnLifecycle_PreservesRegistry(t *testing.T) {
 	}
 }
 
-// TestCompactNpcLoop_PrunesDespawnedDead pins NAI-19 end-of-tick pruning:
-// DESPAWN-lifecycle dead NPCs are removed from s.npcLoop; alive NPCs
-// and RESPAWN-lifecycle dead NPCs are preserved. The pruning predicate
-// is (n.dead && n.lifecycle == NpcLifecycleDespawn).
-func TestCompactNpcLoop_PrunesDespawnedDead(t *testing.T) {
+// TestRemoveNpc_LeavesTheLoopAtOnce pins what TS World.removeNpc does to the
+// world's npc list: a DESPAWN npc is out of it with the call
+// (`this.npcs.remove(npc.nid)`), a RESPAWN npc stays in it.
+func TestRemoveNpc_LeavesTheLoopAtOnce(t *testing.T) {
 	s := newTestServer(t)
-	alive := &Npc{nid: 1, lifecycle: NpcLifecycleRespawn, dead: false}
-	respawnDead := &Npc{nid: 2, lifecycle: NpcLifecycleRespawn, dead: true}
-	despawnDead := &Npc{nid: 3, lifecycle: NpcLifecycleDespawn, dead: true}
-	s.npcLoop = []*Npc{alive, respawnDead, despawnDead}
+	typ := &objtype.NpcType{ID: 7}
+	mk := func(nid int, lc int) *Npc {
+		n := NewNpc(0, 7, 100+nid, 100, 0, typ)
+		n.nid, n.server, n.lifecycle = nid, s, lc
+		s.npcs[nid] = n
+		s.insertNpcLoop(n)
+		return n
+	}
+	a, despawn, respawn, z := mk(1, NpcLifecycleRespawn), mk(2, NpcLifecycleDespawn), mk(3, NpcLifecycleRespawn), mk(4, NpcLifecycleRespawn)
 
-	s.compactNpcLoop()
+	s.removeNpc(despawn, -1)
+	s.removeNpc(respawn, -1)
 
-	if len(s.npcLoop) != 2 {
-		t.Fatalf("len(npcLoop): got %d, want 2", len(s.npcLoop))
+	if want := []*Npc{a, respawn, z}; !slices.Equal(s.npcLoop, want) {
+		t.Errorf("npcLoop after removeNpc: %d npcs, want [1 3 4] with the DESPAWN npc gone", len(s.npcLoop))
 	}
-	if s.npcLoop[0] != alive {
-		t.Errorf("npcLoop[0]: got %p, want %p (alive must be preserved)", s.npcLoop[0], alive)
-	}
-	if s.npcLoop[1] != respawnDead {
-		t.Errorf("npcLoop[1]: got %p, want %p (RESPAWN+dead must be preserved)", s.npcLoop[1], respawnDead)
-	}
-	for _, n := range s.npcLoop {
-		if n == despawnDead {
-			t.Errorf("npcLoop still contains DESPAWN+dead %p", despawnDead)
-		}
+	if full := s.npcLoop[:cap(s.npcLoop)]; len(full) > 3 && full[3] != nil {
+		t.Errorf("the slot behind the slice still points at an npc")
 	}
 }
 
-// TestCompactNpcLoop_TailNilledForGC pins defensive GC-hint: trailing
-// slots in the slice's capacity are nilled to drop pointer retention.
-func TestCompactNpcLoop_TailNilledForGC(t *testing.T) {
+// TestInsertNpcLoop_AfterARemovalInTheSameTick: an npc removed and one added
+// to a LOWER slot before the tick ends. The removed npc used to stay in the
+// slice with nid -1 until the end of the tick, and the insert, a binary
+// search, could then put the newcomer behind npcs with higher nids.
+func TestInsertNpcLoop_AfterARemovalInTheSameTick(t *testing.T) {
 	s := newTestServer(t)
-	alive := &Npc{nid: 1, lifecycle: NpcLifecycleRespawn, dead: false}
-	despawnDead := &Npc{nid: 2, lifecycle: NpcLifecycleDespawn, dead: true}
-	s.npcLoop = []*Npc{alive, despawnDead}
+	typ := &objtype.NpcType{ID: 7}
+	for _, nid := range []int{1, 3, 5, 7, 9, 11, 13} {
+		n := NewNpc(0, 7, 100+nid, 100, 0, typ)
+		n.nid, n.server, n.lifecycle = nid, s, NpcLifecycleDespawn
+		s.npcs[nid] = n
+		s.insertNpcLoop(n)
+	}
+	s.removeNpc(s.npcs[7], -1)
+	s.insertNpcLoop(&Npc{nid: 4})
 
-	s.compactNpcLoop()
-
-	// After compact, len == 1; the underlying capacity-slot [1] must be nil.
-	full := s.npcLoop[:cap(s.npcLoop)]
-	if full[1] != nil {
-		t.Errorf("trailing slot full[1]: got %p, want nil (GC-hint required)", full[1])
+	var got []int
+	for _, n := range s.npcLoop {
+		got = append(got, n.nid)
+	}
+	if want := []int{1, 3, 4, 5, 9, 11, 13}; !slices.Equal(got, want) {
+		t.Errorf("npcLoop: got %v, want %v", got, want)
 	}
 }
 
 // TestRemoveNpc_DespawnLifecycle_SlotReusable pins NAI-19 round-trip:
-// after removeNpc + compactNpcLoop, the allocator reuses the freed nid.
-// Moved here from T2 because compactNpcLoop is defined in T3.
+// after removeNpc the allocator reuses the freed nid.
 func TestRemoveNpc_DespawnLifecycle_SlotReusable(t *testing.T) {
 	s := newTestServer(t)
 	typ := &objtype.NpcType{ID: 7}
@@ -826,7 +830,6 @@ func TestRemoveNpc_DespawnLifecycle_SlotReusable(t *testing.T) {
 
 	s.lastUsedNpcSlot = 0 // allocator searches upwards from slot 1
 	s.removeNpc(n1, -1)
-	s.compactNpcLoop()
 
 	reused := s.allocNpcSlot()
 	if reused != 1 {
