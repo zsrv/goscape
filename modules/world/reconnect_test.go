@@ -32,7 +32,7 @@ func TestOnReconnect_EmitsResyncSequence(t *testing.T) {
 	//     left the rebuild to processInfo.
 	// (d) No shutdown pending, so no UPDATE_REBOOT_TIMER.
 	// (e) closeModal — no modal open, no packet.
-	// (f) newTestPlayer's tabs are all -1 (non-zero): 14 IF_SETTAB.
+	// (f) 14 IF_SETTAB; newTestPlayer's tabs are all -1.
 	// (g) No invListeners.
 	// (h) 21 UPDATE_STAT. (i) UPDATE_RUN_ENERGY. (j) RESET_ANIMS.
 	want := []string{"RESET_CLIENT_VARCACHE", "REBUILD_NORMAL"}
@@ -44,6 +44,61 @@ func TestOnReconnect_EmitsResyncSequence(t *testing.T) {
 	}
 	if p.reconnecting {
 		t.Error("p.reconnecting: still set; processInfo would send a second REBUILD_NORMAL")
+	}
+}
+
+// TestOnReconnect_SendsEveryTab pins the tab loop of TS Player.onReconnect:
+// one IF_SETTAB a tab, in order, with what the tab holds — component 0 and
+// "no interface" (-1, 0xFFFF on the wire) like any other.
+func TestOnReconnect_SendsEveryTab(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	seed := [4]uint32{1, 2, 3, 4}
+	p.client.server = s
+	p.client.encryptor = io2.New(seed)
+	p.tabs[3] = 0
+	p.tabs[5] = 3917
+
+	received := drainConn(t, cc)
+	onReconnect(s, p)
+	p.client.flushWrite()
+
+	tabPayloads := func(wire []byte) [][]byte {
+		var out [][]byte
+		for _, pkt := range decodeGameStream(t, wire, seed) {
+			if pkt.name == "IF_SETTAB" {
+				out = append(out, pkt.payload)
+			}
+		}
+		return out
+	}
+	got := tabPayloads(<-received)
+
+	// What the 14 packets are: IF_SETTAB of each tab's own content, as a
+	// second player writes them one by one.
+	q, qc := newTestPlayer(t)
+	q.client.server = s
+	q.client.encryptor = io2.New(seed)
+	wantWire := drainConn(t, qc)
+	for tab, com := range p.tabs {
+		q.IfSetTab(com, tab)
+	}
+	q.client.flushWrite()
+	want := tabPayloads(<-wantWire)
+
+	if len(want) != len(p.tabs) {
+		t.Fatalf("fixture: %d IF_SETTAB packets, want %d", len(want), len(p.tabs))
+	}
+	if len(got) != len(want) {
+		t.Fatalf("IF_SETTAB packets: got %d, want %d", len(got), len(want))
+	}
+	for tab := range want {
+		if !slices.Equal(got[tab], want[tab]) {
+			t.Errorf("tab %d (holds %d): got % x, want % x", tab, p.tabs[tab], got[tab], want[tab])
+		}
+	}
+	if slices.Equal(want[3], want[4]) {
+		t.Errorf("fixture: component 0 and no interface encode alike (% x)", want[3])
 	}
 }
 
