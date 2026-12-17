@@ -185,9 +185,8 @@ func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 //	    state.self.loggingOut = true;
 //	}
 //
-// Goscape pairs RequestLogout() (the graceful-logout flag) with the
-// direct p.loggingOut write so visibility/iteration filters drop the
-// player on the same tick.
+// goscape does the same: the LOGOUT packet at once, loggingOut set, and no
+// logout request.
 //
 // script-core-1 closure.
 func TestRunScript_PlayerScriptErrorTriggersLogoutInProduction(t *testing.T) {
@@ -205,11 +204,57 @@ func TestRunScript_PlayerScriptErrorTriggersLogoutInProduction(t *testing.T) {
 	}
 	s.runScript(bad, p, nil, script.TriggerProc, true, nil, nil)
 
-	if !p.requestLogout {
-		t.Errorf("requestLogout: got false, want true (TS Player.logout() under NODE_PRODUCTION)")
+	if p.requestLogout {
+		t.Errorf("requestLogout: got true, want false (TS sets loggingOut, not requestLogout)")
 	}
 	if !p.loggingOut {
 		t.Errorf("loggingOut: got false, want true (TS state.self.loggingOut=true under NODE_PRODUCTION)")
+	}
+}
+
+// TestRunScript_PlayerScriptErrorWritesLogoutAtOnce pins the wire side of
+// the same catch: `state.self.logout()` writes the LOGOUT packet when the
+// error happens, behind the error's messages — not when processLogouts gets
+// round to removing the player. And since no logout was REQUESTED, a player
+// inside a p_preventlogout window is not sent that window's message.
+func TestRunScript_PlayerScriptErrorWritesLogoutAtOnce(t *testing.T) {
+	s := newTestServer(t)
+	s.cfg.NodeProduction = true
+	p, cc := newTestPlayer(t)
+	seed := [4]uint32{1, 2, 3, 4}
+	p.client.server = s
+	p.client.encryptor = io2.New(seed)
+	p.preventLogoutUntil = s.currentTick + 100
+	p.preventLogoutMessage = "You can't log out yet."
+
+	bad := &script.ScriptFile{
+		Name:             "bad",
+		Opcodes:          []script.Opcode{9999},
+		IntOperands:      []int32{0},
+		StringOperands:   []string{""},
+		InstructionCount: 1,
+	}
+	received := drainConn(t, cc)
+	s.runScript(bad, p, nil, script.TriggerProc, true, nil, nil)
+	p.client.flushWrite()
+	names := packetNames(decodeGameStream(t, <-received, seed))
+
+	if n := len(names); n < 2 || names[n-1] != "LOGOUT" || names[n-2] != "MESSAGE_GAME" {
+		t.Fatalf("packets after the error: %v, want the messages and then LOGOUT", names)
+	}
+	if n := slices.Index(names, "LOGOUT"); n != len(names)-1 {
+		t.Errorf("LOGOUT at %d of %d packets, want it once, last", n, len(names))
+	}
+
+	// The logout pass: the player cannot leave yet, and is not told so.
+	p.pid = 1
+	s.players.set(1, p)
+	s.processLogouts()
+	if p.preventLogoutMessage == "" {
+		t.Error("the p_preventlogout message was used up: the error is not a logout request")
+	}
+	if !s.registered(p) || !p.loggingOut {
+		t.Errorf("after the logout pass: in the world %v, loggingOut %v; want both", s.registered(p), p.loggingOut)
 	}
 }
 
