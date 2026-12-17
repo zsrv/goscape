@@ -82,9 +82,6 @@ func (s *Server) drainRemovals() {
 // a miss at Debug — not Warn — to avoid log spam.
 func (s *Server) lookupPlayerByUsername37(u37 uint64) *Player {
 	for p := range s.players.all() {
-		if !p.active {
-			continue
-		}
 		if p.username37 == u37 {
 			return p
 		}

@@ -86,7 +86,8 @@ func (s *Server) TrackZone(z *zone.Zone) { s.zonesTracking[z] = struct{}{} }
 //
 // Does NOT filter on CanAccess — callers that need the protected
 // variant consult the returned player's CanAccess() separately. Mirrors
-// TS World.getPlayerByUid which is a pure lookup.
+// TS World.getPlayerByUid which is a pure lookup: it does not look at the
+// active flag either, so a [login] script finds its own player by uid.
 func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 	// Compare via int32-cast: scripts push uids through ScriptState.PushInt
 	// which int32-normalises per TS toInt32 parity (Numbers.ts:7), while
@@ -97,9 +98,6 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 	// PushInt fix landed.
 	target := int32(uid)
 	for p := range s.players.all() {
-		if !p.active {
-			continue
-		}
 		if int32(p.uid) == target {
 			return p
 		}
@@ -108,7 +106,7 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 }
 
 // LookupPlayerByUsername returns the logged-in player whose username
-// field matches the argument exactly, or nil if none is active.
+// field matches the argument exactly, or nil if there is none.
 // Mirrors TS World.getPlayerByUsername (World.ts:1675-1689). Intended
 // to be called from the tick goroutine (players is unguarded there).
 //
@@ -118,9 +116,6 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 // already strings in goscape's call sites.
 func (s *Server) LookupPlayerByUsername(name string) *Player {
 	for p := range s.players.all() {
-		if !p.active {
-			continue
-		}
 		if p.username == name {
 			return p
 		}
