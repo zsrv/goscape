@@ -63,7 +63,6 @@ func (s *Server) addPlayer(p *Player) error {
 			p.uid = composeUID(p.username37, p.slot) // NAI-113: TS World.ts:937
 			s.players[i] = p
 			s.playerLoop.add(s.loginLoopKey(p), p)
-			p.active = true
 			// No unfocus() here. Engine-TS only ever calls resetEntity(true)
 			// — the one caller of unfocus() — for npcs (World.ts:1281
 			// @e1dea19f); a player's faceAngleX/Z stay -1 from login until
