@@ -164,37 +164,10 @@ func TestInitPlayerVarps_LengthMatchesRegistry(t *testing.T) {
 	}
 }
 
-// TestProcessCleanup_RunsCompactNpcLoop pins the NAI-19 T4 wire-up:
-// processCleanup invokes compactNpcLoop, so a DESPAWN-lifecycle dead
-// NPC pre-seeded in s.npcLoop is gone after one processCleanup call.
-func TestProcessCleanup_RunsCompactNpcLoop(t *testing.T) {
-	s := newTestServer(t)
-	typ := &objtype.NpcType{ID: 7}
-	n := NewNpc(0, 7, 100, 100, 0, typ)
-	n.nid = 1
-	n.server = s
-	n.lifecycle = NpcLifecycleDespawn
-	n.dead = true
-	s.npcLoop = append(s.npcLoop, n)
-
-	s.processCleanup()
-
-	for _, m := range s.npcLoop {
-		if m == n {
-			t.Errorf("npcLoop still contains DESPAWN+dead NPC %p after processCleanup", n)
-		}
-	}
-}
-
-// TestRemoveNpcDuringTickIteration_NoPanic pins NAI-19 mid-tick safety:
-// when one NPC's processing triggers removeNpc on itself while
-// s.npcLoop is being iterated, the iteration completes without panic
-// and end-of-tick compact (via processCleanup) prunes the dead entry.
-//
-// Simulates a real tick by iterating s.npcLoop directly (mirrors
-// processNpcs at tick.go:577) and calling s.removeNpc inside the loop
-// on one of the entries, then running processCleanup.
-func TestRemoveNpcDuringTickIteration_NoPanic(t *testing.T) {
+// TestRemoveNpcDuringTheNpcPass: an npc whose turn removes itself. It leaves
+// s.npcLoop at once, as in TS (EntityList.remove), and the npc after it
+// still gets its turn in the same pass.
+func TestRemoveNpcDuringTheNpcPass(t *testing.T) {
 	s := newTestServer(t)
 	typ := &objtype.NpcType{ID: 7}
 	target := NewNpc(0, 7, 100, 100, 0, typ)
@@ -211,18 +184,18 @@ func TestRemoveNpcDuringTickIteration_NoPanic(t *testing.T) {
 
 	s.npcLoop = []*Npc{target, bystander}
 
-	// Mid-tick iteration: removeNpc on first entry; iteration continues
-	// safely because s.npcLoop is not spliced mid-loop.
-	for _, n := range s.npcLoop {
+	var turns []*Npc
+	s.walkNpcLoopLive(func(n *Npc) {
+		turns = append(turns, n)
 		if n == target {
-			s.removeNpc(n, -1) // does NOT mutate s.npcLoop
+			s.removeNpc(n, -1)
+			if len(s.npcLoop) != 1 || s.npcLoop[0] != bystander {
+				t.Errorf("npcLoop right after removeNpc: %d npcs, want the bystander only", len(s.npcLoop))
+			}
 		}
-	}
+	})
 
-	// End-of-tick compact runs from processCleanup.
-	s.processCleanup()
-
-	if len(s.npcLoop) != 1 || s.npcLoop[0] != bystander {
-		t.Errorf("npcLoop after compact: got %v, want [%p] (bystander only)", s.npcLoop, bystander)
+	if len(turns) != 2 || turns[0] != target || turns[1] != bystander {
+		t.Errorf("turns: got %d, want the target and then the bystander", len(turns))
 	}
 }
