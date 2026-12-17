@@ -246,7 +246,8 @@ func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
 			if nid == 5 {
 				visits++
 				if visits == 1 {
-					add(s, 5) // the old holder is still in the slice until compaction
+					s.removeNpcLoop(s.npcLoop[1])
+					add(s, 5)
 				}
 			}
 		})
@@ -254,6 +255,72 @@ func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
+
+	// Removals during the pass. RUN on EntityList.ts of the pin (set, remove
+	// and the iterator, npcs at the nids given).
+	remove := func(s *Server, nid int) {
+		if i, found := s.npcLoopIndex(nid); found {
+			s.removeNpcLoop(s.npcLoop[i])
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		nids   []int
+		onTurn func(s *Server, nid int)
+		want   []int
+	}{
+		{"removes itself", []int{2, 5, 9}, func(s *Server, nid int) {
+			if nid == 5 {
+				remove(s, 5)
+			}
+		}, []int{2, 5, 9}},
+		{"removes a higher one", []int{2, 5, 9, 12}, func(s *Server, nid int) {
+			if nid == 5 {
+				remove(s, 9)
+			}
+		}, []int{2, 5, 12}},
+		{"removes a lower one", []int{2, 5, 9, 12}, func(s *Server, nid int) {
+			if nid == 9 {
+				remove(s, 2)
+			}
+		}, []int{2, 5, 9, 12}},
+		{"removes a higher one, slot reused", []int{2, 5, 9, 12}, func(s *Server, nid int) {
+			if nid == 5 {
+				remove(s, 9)
+				add(s, 9)
+			}
+		}, []int{2, 5, 9, 12}},
+		{"removes itself and adds a lower and a higher", []int{2, 5, 9}, func(s *Server, nid int) {
+			if nid == 5 {
+				remove(s, 5)
+				add(s, 3)
+				add(s, 7)
+			}
+		}, []int{2, 5, 7, 9}},
+		{"removes itself, the last", []int{2, 5, 9}, func(s *Server, nid int) {
+			if nid == 9 {
+				remove(s, 9)
+			}
+		}, []int{2, 5, 9}},
+		{"removes all the lower ones and itself", []int{2, 5, 9, 12}, func(s *Server, nid int) {
+			if nid == 9 {
+				remove(s, 2)
+				remove(s, 5)
+				remove(s, 9)
+			}
+		}, []int{2, 5, 9, 12}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Server{}
+			for _, nid := range tc.nids {
+				add(s, nid)
+			}
+			got := walk(s, func(nid int) { tc.onTurn(s, nid) })
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestWanderOffset_RoundedUniformDistribution pins the SHAPE of TS
