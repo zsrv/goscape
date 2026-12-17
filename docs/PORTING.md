@@ -30,6 +30,34 @@ Sev: 🔥 HIGH (real-world incident risk) / ⚠ MED (correctness or future-fragi
 | Sev | Go file:line | TS source | Status | Size | Note |
 |---|---|---|---|---|---|
 | ℹ LOW | `pkg/gamedb/migrations/{sqlite,postgres}/000002_drop_chat.up.sql` + `modules/world/handlers_game.go` (`MESSAGE_PUBLIC` handler) + `modules/friends/handler.go` (`PrivateMessage` handler) | `FriendServer.ts:291-306` @3c16994c (public chat persist) + `FriendServer.ts:260-290` @3c16994c (PM persist) | ✅ EXCEPTION-DOCUMENTED | — | **Chat persistence (public_chat / private_chat) — DIVERGENCE.** TS persists public chat (`FriendServer.ts:291-306`) and PMs (`FriendServer.ts:260-290`) to central-DB tables. goscape retires both tables (migration `000002_drop_chat`) and emits `PublicChatEvent` (world module, `MESSAGE_PUBLIC` handler) / `PrivateChatEvent` (friends `PrivateMessage` handler) telemetry events instead — Kafka-only, fire-and-forget. The TS resolve-both-accounts silent-drop for PMs is preserved (`ResolvePrivateMessageEndpoints`). A deployment without a telemetry emitter records chat nowhere. ARCH-1 CLOSED 2026-06-13 (tick error-recovery TS-faithful, backported from rev-274; see backlog note below). Approved in `docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md`. |
+| ⚠ MED | `modules/world/tick.go` (`processLogins`, tag `DEVIATION C01-D1`) | `World.ts` processLogins reconnect branch; the commented-out rejection in `onLoginMessage` | ✅ EXCEPTION-DOCUMENTED | — | **Reconnect for a player who has just left.** A reconnect the login server accepted with `has_save` (the world still held the live player, so no save was returned) whose player has left the world before `processLogins` runs is rejected with reply 11. TS carries on into a normal login with the empty save — a blank character under the account's name, whose next save overwrites the real one. One-tick window; goscape keeps the save safe. 2026-11 audit. |
+| ℹ LOW | `modules/world/player_script.go` (`HintCoord`) | `HintArrowEncoder.ts` (no branch for a type outside 1, 2..6, 10, -1) | ✅ EXCEPTION-DOCUMENTED | — | **HINT_ARROW with an offset outside 2..6 (U38-D1).** TS's encoder writes nothing, so the fixed 6-byte packet goes out as a bare opcode and corrupts the stream. goscape still writes the six bytes. No content passes such an offset. 2026-11 audit. |
+| ℹ LOW | `pkg/rsbuf` (per-mask payload caches) | `@2004scape/rsbuf` 244 (`info.rs`; panics when a mask's payload was never cached) | ✅ EXCEPTION-DOCUMENTED | — | **Uncached mask payload.** Upstream throws, which ends the observer's session; goscape skips the write. Not reachable while masks and their data are set together. A nil say / chat with the mask set is treated as empty. 2026-11 audit. |
+| ℹ LOW | `pkg/io/packet/packet.go` (`PJStr`) | `io/Packet.ts` `pjstr` | ✅ EXCEPTION-DOCUMENTED | — | **PJStr and bytes that happen to be valid UTF-8.** A string that is not valid UTF-8 is written back as its bytes. Bytes off the wire that form a valid multi-byte UTF-8 sequence are still written as the text they spell; TS writes them back unchanged. 2026-11 audit. |
+| ℹ LOW | `pkg/zone/zone.go` (`AddStaticLoc`); `pkg/script/zone_cursor.go` | `Zone.ts` `addStaticLoc`; `ScriptIterators.ts` over `LinkList` nodes | ✅ EXCEPTION-DOCUMENTED | — | **Zone list corners.** Static locs are appended at boot without a duplicate search. A saved script iterator whose next entity moved to another zone returns it once and ends, where TS continues over the other zone's list and then throws. 2026-11 audit. |
+| ℹ LOW | `modules/world` (player list size, `pathToMoveClick`) | `World.ts` (`NODE_MAX_PLAYERS`), `Player.pathToMoveClick` | ✅ EXCEPTION-DOCUMENTED | — | **Two guarded corners.** `node_max_players` above 2047 or not positive falls back to 2047 (TS would hand out the PLAYER_INFO terminator pid). `pathToMoveClick` with an empty path, with the route finder off or a non-SMART mover, leaves the waypoints alone (TS would index the empty list and path toward 0,0). 2026-11 audit. |
+| ℹ LOW | `modules/world/wealth_event.go`, `LoggerBridge.SubmitWealthEvents` | `World.addWealthEvent` and its flush | ✅ EXCEPTION-DOCUMENTED | — | **Wealth event sink.** Events are filtered, grouped and flushed each tick as in TS, into structured log records rather than database rows; a player with no client records nothing (TS records `'headless'`). 2026-11 audit. |
+| ℹ LOW | `modules/ondemand` (WebSocket bridge, client pages) | `web.ts`, `view/client.ejs`, `view/java.ejs` | ✅ EXCEPTION-DOCUMENTED | — | **Web surface.** `ondemand.websocket.allowed_origins` is a list and a refused origin is answered 403 before the upgrade (TS checks nothing at this pin); `client.html` keeps the cookie line for goscape's `ws_token_protection`; the rendered client pages differ from TS's in whitespace and comments only. 2026-11 audit. |
+| ℹ LOW | `modules/world` (`::rebuild`, cycle profile, login) | `World.ts`, `Player.onLogin` | ✅ EXCEPTION-DOCUMENTED | — | **Developer output and login.** With no content path configured `::rebuild` says "Rebuilding scripts..." and then nothing; the per-tick profile omits the zone / loc / obj totals; `isActive` is set when the player is given a slot, before the `[login]` script, where TS sets it at the end of `onLogin`. 2026-11 audit. |
+| ℹ LOW | `pkg/pack/compiler/runescript` (binary writer) | RuneScriptKt 26 jar (`IllegalStateException` in its writer) | ✅ EXCEPTION-DOCUMENTED | — | **Boolean `case` keys.** The jar throws while writing and leaves a truncated `script.dat` / `script.idx`; goscape reports the same error and leaves the existing pack alone. No content uses one. 2026-11 audit. |
+| ℹ LOW | `pkg/util/jsnum`, `pkg/pack` (config line splitting, sprite `.opt`, map packer) | the pin's pack tools, which run under Bun | ✅ EXCEPTION-DOCUMENTED | — | **JavaScript corner cases.** `parseInt` of more than 20 hex digits and U+2028 / U+2029 as line ends follow V8 / Node, not Bun; the sprite `.opt` sidecar is parsed strictly; NaN or negative key indices and `.order` lines with no number are dropped; a loc with non-canonical id text is packed where TS's map packer crashes; the compiler constant reader does not apply `loadDir`'s ascii decoding. No shipped content reaches any of them. 2026-11 audit. |
+| ℹ LOW | `pkg/pack/packfile.go`, `pkg/pack/compiler/runescript/binary_writer.go`, `pkg/pack/format_stamp.go` | `tools/pack/PackFile.ts`; the compiler's source-name header | ✅ EXCEPTION-DOCUMENTED | — | **Pack bookkeeping.** Id-line validation runs on every pack (TS skips it on an incremental build); script source paths are recorded relative and the pack writes `.stamps/pack-format.txt`, so the parity gate compares scripts structurally and allow-lists the stamp file. 2026-11 audit. |
+| ℹ LOW | `pkg/pack` (`build_verify.go`, `packfile.go`), `cmd/goscape-cli` (`pack`), `modules/world/config.go`, `modules/world/rebuild_worker.go` | `Environment.ts` (`BUILD_VERIFY*`), `tools/pack/**` | ✅ EXCEPTION-DOCUMENTED | — | **Build verification: where the switches live and when it runs.** The three settings are goscape flags / config keys (`--verify*`, `world.build_verify*`) rather than environment variables, and the error text carries goscape's hint. The file-backed packs are validated when first used, so with several violations at once the FIRST error reported can differ from TS's. In the world's rebuild worker a pack-file validator error fails the pack (TS's worker prints it and carries on). A pack index is rewritten only when a name was added. goscape does not pack at boot, so TS's exit-1-at-boot is `goscape-cli pack` exiting 1. 2026-11 audit. |
+| ℹ LOW | `modules/world/login_reconnect.go` (tag `DEVIATION C01-D2`) | `TcpServer.ts` close handler, `NetworkPlayer.ts` constructor, `World.ts` processLogins reconnect branch | ✅ EXCEPTION-DOCUMENTED | — | **Reconnect while the old socket is still open.** When the superseded socket closes, TS's close handler nulls the client of the in-world player that has just been given the new socket: the new connection is sent nothing more and the client hangs until it reconnects again. goscape keeps serving the new connection. It is the one scenario of `tools/serverdiff` that differs (`linger-overlap`). 2026-11 audit. |
+| ℹ LOW | `modules/world/handlers_game.go` (`gameHandler`, tag `DEVIATION U08-D2`) | `NetworkPlayer.ts` `read()` and the decoders over the shared static `inBuf` | ✅ EXCEPTION-DOCUMENTED | — | **A variable-length packet shorter than its decoder reads.** TS decodes the missing bytes from whatever an earlier packet — possibly another player's — left in the shared buffer. goscape drops the packet and reports it unhandled. 2026-11 audit. |
+| ℹ LOW | `modules/world/player.go` (`readPacket`, tag `DEVIATION U08-D3`) | `NetworkPlayer.ts:116-129` (length taken from the stale opcode byte) | ✅ EXCEPTION-DOCUMENTED | — | **A length prefix split from its opcode.** TS takes the length from the stale opcode byte (`NetworkPlayer.ts:116-129`), and the connection is never in step again. goscape waits for the length. 2026-11 audit. |
+| ℹ LOW | `modules/world/npc_hunt.go` (tag `PORTING-EXCEPTION (hunt-inv-throw)`) | `World.ts` processWorld (player hunts, no try), `World.cycle` catch | ✅ EXCEPTION-DOCUMENTED | — | **A hunt whose `check_inv` names an inventory or param that does not exist.** TS throws out of the world cycle, whose catch removes every player and exits the process (confirmed by running `World.cycle`). goscape uses quantity 0. 2026-11 audit. |
+| ℹ LOW | `pkg/gamemap` (mapsquare load order) | `GameMap.ts` (`fs.readdirSync` of the maps directory) | ✅ EXCEPTION-DOCUMENTED | — | **Mapsquare order, and with it the static npc ids.** TS loads mapsquares in the order `readdirSync` returns them, which depends on the runtime and the file system (name order under node; directory order — map-pack order on the reference tree — under bun). goscape loads them name-sorted. Only the nids of static npcs differ; `tools/serverdiff` sorts the listing on the TS side so that both servers number them alike. 2026-11 audit. |
+| ℹ LOW | `modules/world` (friends bridge), `pkg/io/packet` (`RSADec`), `pkg/pack/packfile.go` (`Load`), `modules/world/config.go` | `FriendThread` replies written between ticks; `Packet.ts` (signed BigInteger); `PackFileBase.ts`; `Environment.ts:60`, `EntityList.next`, `tools/pack/Build.ts` | ✅ EXCEPTION-DOCUMENTED | — | **Small ones.** Friend-server packets are applied at the start of the next tick where TS writes them between ticks (the order on the wire is identical). goscape accepts an RSA block whose magnitude has its top bit set. A pack line whose id does not fit an int is skipped (TS registers it and every loop over that pack would never end). `node_max_npcs` above 8191 or not positive means 8191 (the most a 13-bit nid can address). With a full npc list TS throws (at boot that ends the process); goscape skips the spawn. A script that fails to compile ends `goscape-cli pack` with exit 1 (TS's `Build.ts` swallows it and writes a pack without `script.dat`; run at the 244 pin, whose packer has the same text). A pack id above 2^24 is refused (`pack-id-bound`). New pack ids are handed out in name order (TS: in the order `readdir` lists the files; the two agree on the reference checkout). The path finder wasm's own generator, which decides the step off a target's own tile, is keyed by the comparison harness and replicated in goscape (`random.ThreadRngCardinal`); production draws that step from `math/rand/v2`. 2026-11 audit. |
+| ℹ LOW | `pkg/script` (the `*_vectors_test.go` files name each by tag and row count) | `engine/script/handlers/*.ts`, `ScriptState.ts`, `ScriptValidators.ts` | ✅ EXCEPTION-DOCUMENTED | — | **Script command handlers: what is kept different.** `partial-before-throw`: `P_DELAY(-1)`, `P_PREVENTLOGOUT(.., -1)`, `NPC_DELAY(-1)` have already assigned one field in TS when the validator throws. `idk-past-array`: `SETIDKIT` of the other gender writes past the body array in TS; goscape drops the write. `latin1-string`: `APPEND_CHAR` above 255 keeps the low byte. `SYNC289-D5`: `DB_FIND_REFINE` with no find before it keeps goscape's run-time test. `split-linesperpage`: a `SPLIT_INIT` with `linesPerPage <= 0` never ends in TS; goscape aborts the script. (For the player commands the run-time protected-access test is TS's own at this pin, through `checkedHandler`; it is not a difference here.) 2026-11 audit. |
+| ℹ LOW | `modules/world/config.go` (`TickClock`), `pkg/util/random` (`SetSource`, `SetCardinalSource`) | — | ➕ EXTENSION | — | **Seams for comparison runs.** A `TickClock` can pace the tick loop instead of the wall clock, and one source can be installed for every engine random draw. Both are unset in production. 2026-11 audit. |
+| ℹ LOW | `pkg/pack/compiler` (syntax errors, writer failures, file order) | the pinned `RuneScriptCompiler.jar` | ✅ EXCEPTION-DOCUMENTED | — | **Compiler: what is not matched.** goscape gives the jar's verdict, diagnostics, exception text and code on the 10,204 sources of the fixture and on fresh random batches (`tools/compilerdiff`). Not matched: the wording of a syntax error and every syntax error after a file's first; the per-run identity hash the jar prints for an object (goscape prints `@*`); diagnostic order across several files (the jar follows the file system's directory order, goscape name order); a script's recorded source path (relative here, absolute in the jar). Kept on the safe side, tagged `DEVIATION`: when the writer throws, goscape leaves the previous `script.dat` where the jar leaves one holding the scripts written so far; a tree with no script at all gives header-only files where the jar's writer dies; `goscape-cli pack` exits 1 on a script that does not compile where TS's `Build.ts` swallows it and exits 0 (confirmed at this pin by running both). A string with a character outside the BMP compiles, as in the jar, to a script that cannot be read back. 2026-11 audit. |
+| ℹ LOW | `pkg/script` (`Provider`, `ErrScriptPackFatal` / `ErrScriptPackRange`, `maxScriptPadding`), `modules/world` (`NewServer`, reload) — tags `DEVIATION` | `ScriptProvider.ts` (`process.exit(1)`, uncaught exceptions) | ✅ EXCEPTION-DOCUMENTED | — | **A script pack the reference dies on.** An empty pack or one from another compiler stops the server at start-up, as it stops the reference. Where the reference dies of an uncaught exception (a missing `script.dat`, a truncated header, a short idx, a negative count), goscape starts without scripts and says so; on a reload it always keeps the tables it has. A script indexed past the end of `script.dat` is zero-padded and decoded as in TS, but only up to 1 MiB. 2026-11 audit. |
+| ℹ LOW | `pkg/rsbuf/playerinfo.go` (tag `DEVIATION RSBUF-D1`) | `@2004scape/rsbuf` (traps on a player whose appearance was never built) | ✅ EXCEPTION-DOCUMENTED | — | **A player whose appearance was never built** (a world whose script pack did not load, so no login script ran) is still introduced to others with a well-formed appearance block. The reference's rsbuf traps there and both players are logged out. 2026-11 audit. |
+| ℹ LOW | `modules/world/login_reconnect.go` (`logoutAndClose`, tag `DEVIATION SEC1-D3`) | `World.ts` (`removePlayer` after `client.close()`) | ✅ EXCEPTION-DOCUMENTED | — | **The second LOGOUT.** After an automated ban the reference writes LOGOUT, closes the socket a second later and, the player still counting as connected, writes LOGOUT again. goscape writes nothing to a connection it has closed; a real client closes on the first. The comparison's driver hangs up at LOGOUT. 2026-11 audit. |
+| ℹ LOW | `modules/world/message_game.go` (tag `DEVIATION MSG-D1`) | `MessageGameEncoder.ts`, `Packet.pjstr` | ✅ EXCEPTION-DOCUMENTED | — | **MESSAGE_GAME text over 254 characters.** The packet has a one-byte length. The reference writes the length modulo 256 and then the whole text, so the client reads the rest as packets and loses the connection. goscape cuts the text at 254 characters; the log of a script error has it whole. Only a script error's text, or a script's own very long message, gets there. 2026-12 audit. |
+| ℹ LOW | `pkg/script/handlers_inv.go` (tag `DEVIATION (save loss)`) | `InvOps.ts` | ✅ EXCEPTION-DOCUMENTED | — | **An obj the content no longer has stays in its slot.** INV_DROPSLOT, BOTH_DROPSLOT, INV_DROPALL, BOTH_MOVEINV and INV_MOVEFROMSLOT on such an obj (an old save can hold one) fail with the reference's TypeError on both sides. The reference has emptied the slot by then, so the player loses the obj; goscape keeps it. 2026-12 audit. |
+| ℹ LOW | `pkg/script/runner.go` (tag `DEVIATION BACKTRACE-CAP`) | `ScriptRunner.ts` (the catch block) | ✅ EXCEPTION-DOCUMENTED | — | **A backtrace has at most the 1000 newest frames.** The text, frames and log of a script error are the reference's, one message a frame. A script that jumps with `@label` until the instruction limit leaves a frame a jump: the reference sends its starter some 500,000 messages (21 MB), which goscape's bounded send queue answers with a disconnect. Older frames are dropped while the script runs; a script that returns from gosubs just after such a drop can list up to about 50 frames fewer. 2026-12 audit. |
 
 ---
 
@@ -409,7 +437,8 @@ Plan: [`docs/superpowers/plans/2026-06-04-rev244-b2-wire-protocol.md`](docs/supe
 - 🚧 rsbuf `renderer.rs` cache-index/count changes (8→9, 7→8, to_index shifts) —
   **NO-OP for Go.** goscape's Renderer composes per-slot payload slices, not
   per-prot cache arrays; the write order lives in `writeMaskPayloads` /
-  `writeNpcMaskPayloads`. T12 spot-check verdicts: all 9 touched pkg/rsbuf files
+  `writeNpcMaskPayloads` (both removed with the eager Renderer by the 2026-11
+  audit; the order is now in the `writeBlocks` methods of `pkg/rsbuf`). T12 spot-check verdicts: all 9 touched pkg/rsbuf files
   clean except the two write-order header comments (fixed in `1684f8f4`).
   Buf-struct `DamageTaken2/DamageType2` are lib.rs-parity bookkeeping — the wire
   reads the Source accessors (Arc-30 #202 insurance, documented in-code).
@@ -533,7 +562,7 @@ HintArrow keep-slot row — see that row's strike-note below).
 - ✅ **`PORTING-EXCEPTION (gap-db-datastruct-4)` CLOSED** (`94f40331`) — the
   225-era playerLoop flat-slice exception is superseded by the faithful 244
   `PlayerList` port: pid-keyed registry, pid-order tick iteration,
-  IP-windowed `getNextPid` (`(low octet % 20) * 100`, 100-wide priority scan,
+  IP-windowed `getNextPid` (`(octets[3] % 20) * 100`, with JS `parseInt` / `%` semantics since the 2026-11 audit, 100-wide priority scan,
   round-robin fallback floor pid 1). Closure notes remain in-code at the
   former marker sites.
 - 🚧 **B2 HintArrow keep-slot row SUPERSEDED** — 244 renames the player
@@ -1078,7 +1107,7 @@ internal | wc -l` count post-cleanup is **22**.
 | `tools/pack/config/NpcConfig.ts` | `b1cb4832` (ambient/contrast/headicon/alwaysontop + model flags) + `658f2f3f` (alwaysontop unconditional emit fix) |
 | `tools/pack/config/ObjConfig.ts` | `88a01023` (resize/ambient/contrast + model_index flags) |
 | `tools/pack/config/SeqConfig.ts` | `619bd681` (preanim_move/postanim_move/duplicatebehavior) |
-| `tools/pack/config/PackShared.ts` (8 CRC verifications) | `c812b781` (eight BuildVerify callbacks wired in pack_configs.go) |
+| `tools/pack/config/PackShared.ts` (8 CRC verifications) | `c812b781` (eight BuildVerify callbacks wired in pack_configs.go; a mismatch fails the pack by default since the 2026-11 audit) |
 | `tools/pack/graphics/pack.ts` | `27cfb146` (per-file gzip model/animset archives, drop 225 jag aggregation) |
 | `tools/pack/midi/pack.ts` | `27cfb146` (per-file gzip midi archives, drop 225 jag aggregation) |
 | `tools/pack/interface/PackClient.ts` + `PackShared.ts` | `d3cf8ec0` (CRC 316858560, `!layerId`, modelFlags; B1 `e4e881d8` hunks NOT double-applied — pre-244 hunks verified by-SHA) |
@@ -1406,6 +1435,784 @@ masquerade as a decoder bug.
 
 ---
 
+## 2026-11 TS-parity audit (rev-245.2)
+
+A fresh line-by-line audit of this branch against Engine-TS `3c16994c`, run in
+November 2026 with all earlier "fixed" / "by design" / "observably
+equivalent" claims treated as unverified. Every finding was confirmed on
+BOTH sides before a fix was written, and wherever the TS logic could be run
+in isolation the expected values in the new tests come from running it
+(bun / Node) rather than from reading it.
+
+### What it found
+
+- **Behaviour that differed and was claimed not to.** The largest group. The
+  tick ran phase-major (all players' queues, then all players' timers, …)
+  where TS runs each player's whole turn; loc and obj lifecycles acted one
+  tick late under an "equivalent" absolute-tick model; a closed socket
+  removed the player on the next tick, bypassing the logout rules; script
+  player gates ignored the `.`-prefix operand; modal slots were nulled where
+  TS leaves a stale id.
+- **Tests that pinned the divergence.** Several tests asserted the non-TS
+  behaviour and cited TS line numbers for it (the cross-player timer order,
+  the late lifecycle tick, the nulled modal slot, the fallback appearance
+  inventory). Each was rewritten to quote the TS it now pins.
+- **Arithmetic and iteration semantics.** JS number semantics in the script
+  number ops (int32 wrap, shift counts mod 32, float division then `| 0`);
+  Map / LinkList / EntityList iteration under mutation (timers, queues, the
+  lifecycle tracker, the npc list); `Math.round` on a uniform real (npc
+  wander).
+- **The info-packet encoder.** View-distance resize / rebuild / nearest-first
+  fill, per-observer block assembly and the byte budget were not the TS
+  ones; at this pin rsbuf is the external `@2004scape/rsbuf` crate, and
+  `pkg/rsbuf` is now checked byte-for-byte against the published 244.1.0
+  wasm build (the version this pin's lockfile resolves) over about ten
+  thousand generated packets (`pkg/rsbuf/testdata/tsparity`). NPC ids are 13
+  bits wide here (terminator 8191).
+- **The pack pipeline.** The TS number grammar, `'ascii'` reads,
+  straight-alpha sprites and id-line validation. This pin compiles scripts
+  with the RuneScriptKt jar (release 26), which was run as the oracle for
+  the compiler fixes (`case null`, malformed scripts, unknown type names).
+  The full-tree parity gate is green again (scripts are compared
+  structurally, since their recorded source path depends on where the tree
+  was built).
+
+### Second pass (2026-11-26)
+
+The first pass ended with a list of open questions. The owner decided them
+— match TS wherever it is TS's behaviour — and the later commits in the
+table below carry those decisions out.
+
+- **Build verification fails the pack, as in TS.** `BUILD_VERIFY`,
+  `BUILD_VERIFY_FOLDER` and `BUILD_VERIFY_PACK` (all default true,
+  `Environment.ts`) are ported with the checks and the error texts of this
+  pin's `tools/pack`: a client config, the interface archive or the sound
+  archive that does not match its pinned checksum (`.if` and `.synth`,
+  checked on the data before it is wrapped; this pin has no title, texture
+  or wordenc check), a transmitted config without a pack id, a pack line
+  without a config in any family, a script / config / interface outside its
+  directory, a `texture.pack` name without a file. This reverses
+  `pack-media-compiler-12` and `-13`, which had kept the interface and
+  sound mismatches a warning. The switches are
+  `goscape-cli pack --verify / --verify-folder / --verify-pack`,
+  `world.build_verify`, `world.build_verify_folder` and
+  `world.build_verify_pack` (for `::rebuild` and the content watch), and
+  `PACK_FLAGS` in the Makefile and the image build. The pinned reference
+  content passes under the defaults.
+- **A private ground obj belongs to the account, not the session.** The
+  receiver of a private obj and of a zone event is the player's `hash64`
+  (the base-37 username), as in `Obj.ts` / `Zone.ts` / `World.addObj`; it
+  was the session uid, which contains the slot, so a private drop stopped
+  being its owner's after a relog into another slot and could become
+  another account's. `NAI-153-D2` is withdrawn.
+- **Zone packets.** Every watcher of a zone that has events is sent the
+  `UPDATE_ZONE_PARTIAL_FOLLOWS` header, before the receiver filter
+  (`Zone.writePartialFollows`); and a player's zones are delivered in the
+  order TS's `Set` yields them rather than in Go map order.
+- **The login pid window.** `World.getNextPid` follows JS `parseInt` and
+  `%` on the address part and uses `octets[3]`, and a login whose socket
+  has already closed takes the no-address path (`isClientConnected`). A
+  part that parses negative — reachable through a forwarded WebSocket
+  address such as `10.0.0.-5` — used to index the player list at a negative
+  index and panic on the tick goroutine; TS reads `undefined` there and
+  falls back to round-robin. (This pin has no `playerLoop`; it is the
+  counterpart of rev-274's player-loop key fix.)
+- **An `obj.pack` id with no config stops the pack.** At this pin TS's obj
+  packer reads the config unguarded (`ObjConfig.ts:222-227`), so a stale
+  `obj.pack` line or a gap in the ids throws and the pack exits 1; later
+  pins guard it. goscape packed an empty entry. Only reachable with build
+  verification off (with it on, the orphan-line check comes first).
+- **Not back-ported:** rev-274's one-line sprite `.opt` sidecar.
+  `Pix.unpackFull` at this pin still writes the long form, and this pin's
+  packer reads it.
+- **Removed:** the eager `rsbuf.Renderer`, which had no TS counterpart and
+  which nothing on the wire read after the per-observer encoder landed
+  (48 PLAYER_INFO / NPC_INFO payloads compared before and after).
+- **Test health.** The whole suite runs clean under the race detector; the
+  reference-gated suites (`GOSCAPE_REF245_DIR`) are green, including the
+  rat-loot cascade test that had been red since the script logger was split
+  out; three tests that failed now and then no longer do: the two
+  pool-reuse tests under `-race`, and the smoke-pack identical-run test —
+  the pack writes the build time into `server/build`, as TS does, so two
+  identical packs differ whenever a second ticks over between them, and
+  smoke-pack no longer diffs that file.
+
+#### Possible upstream bugs, reproduced as they are
+
+Found while running the TS for the private-obj work. goscape matches each;
+they are listed so that a later reader does not "fix" one by accident.
+
+1. `Obj.isValid` gates the receiver check on `reveal > -1` (`Obj.ts:53`). An
+   untradeable private obj whose reveal countdown has run out keeps its
+   receiver but passes `isValid` for anyone, so `OBJ_TAKEITEM` /
+   `OBJ_COUNT` succeed for whoever holds it as `active_obj` (`getObj`
+   still hides it).
+2. `OBJ_FINDALLZONE` / `OBJ_FINDNEXT` and the hunt ignore receivers
+   (`ScriptIterators.ts:122, 342`), and `OBJ_DEL` checks nothing
+   (`ObjOps.ts:112-119`), so a script can get hold of and delete someone
+   else's private obj.
+3. `hash64 &&` in `Obj.isValid` lets a player whose hash64 is `0n` through
+   the private gate.
+4. Dropping onto one's own private pile replaces the pile's despawn timer
+   but not its reveal countdown (`World.ts:1490-1501`), so late additions
+   go public early.
+5. At this pin only: `writeFullFollows` skips an obj on `lastLifecycleTick`
+   (`Zone.ts:137`), so a player whose zone is replayed on the tick a pile is
+   revealed is sent the pile by the replay and again by OBJ_REVEAL. Later
+   TS has `Zone.updatedThisTick` for this; it does not exist at this pin.
+
+### Third pass (2026-11-27)
+
+The owner then asked for the checks the first two passes had not made: the
+two WHOLE servers side by side, the candidates the audit had only noticed,
+the one open deviation, and everything that had been verified by reading
+only. The work was done on rev-274 and carried here commit by commit, each
+judged against this pin's TS, with every fixture regenerated from it.
+
+- **goscape against Engine-TS, whole server to whole server.**
+  `tools/serverdiff/` runs both servers on the same packed content, steps
+  them tick by tick, feeds both one seeded random stream, plays scripted
+  client sessions into both and compares every packet each connection
+  receives. At this pin Engine-TS runs under bun from a private directory of
+  symlinks. Sixteen of the seventeen scenarios — new login, relog, walking
+  and running, a drop seen by a second client, a private drop across a
+  relog, disconnect / reconnect / forced logout, bank and dialogue, a
+  spawned fight, combat with a static npc to its kill, a taken drop and its
+  respawn, a shop, real-client-shaped traffic, trade, follow, death, chat,
+  bursts above the per-tick packet limits — are byte-identical on every
+  connection and every tick, the tick a socket closes on included, with the
+  same number of random draws on every tick; the seventeenth,
+  `linger-overlap`, is `DEVIATION C01-D2`. The driver routes its clicks over
+  a client map that carries the locs' collision, as a real client's does.
+  This is the first whole-server check of this branch. Found by it and
+  fixed: the input-tracking jitter is drawn when the login is answered, not
+  inside the login pass; `RANDOM`, `RANDOMINC` and `STAT_RANDOM` draw from
+  the `java.util.Random` port TS uses at this pin (`RANDOMINC` of 2147483647
+  aborts the script, as TS throws); a socket the server closes stays open
+  for 1000 ms, as `TcpClientSocket.close()` does at this pin — data or the
+  peer's close in that second ends it, a refused login waits the same
+  second, and an opcode no login starts with ends the socket at once
+  (`client.terminate()`); the five timings were measured on both servers.
+  Carried from rev-274 and confirmed here: the world queue has the LinkList
+  cursor semantics; a player has no orientation until their first focus
+  (the wire effect was established with this pin's rsbuf wasm); the friend
+  and ignore lists are re-sent after a reconnect; opening a modal over
+  another writes `IF_CLOSE` at once per displaced slot; after a reconnect
+  the player's socket closing again goes unnoticed, as in TS.
+- **Per-tick packet limits (`U08-D1`, closed).** Every incoming-packet
+  handler reports TS's boolean (re-made at this pin, the expected
+  accounting generated from this pin's own read loop) and the three limits
+  are charged as
+  `NetworkPlayer.read()` charges them. With it: `::cheat` arguments split as
+  TS splits them, a protocol error ending the tick's reading only, a short
+  `MOVE_MINIMAPCLICK`, debugproc `INT` / `COORD` / char parameters,
+  `::setstat` / `::advancestat`, Latin-1 lowercasing of a cheat.
+- **The candidates are closed.** `OBJ_TAKEITEM` calls the bare `invAdd`
+  (all-or-nothing at this pin); the npc hunt's `check_inv` reads the
+  inventory through `getInventory`; the var-name conflict check runs after
+  the pack indexes are revalidated; a param with no type opcode is an int;
+  the id=name pack readers split a line as TS does; `goscape-cli compile`
+  runs the pack's compile (compared with the jar's output); a throw inside
+  the compiler or the rebuild pack is an error, not a panic; the compiler
+  follows a symlinked source root and symlinks inside the tree, as the jar
+  does. `node_max_npcs` now sizes the npc list and `enable_tcp_server`,
+  which TS has no counterpart for, is removed.
+- **Build verification, run beside the TS packer.** Three differences found
+  on rev-244 by running its packer hold here and were confirmed by running
+  this pin's `Build.ts` over small trees: a config pack index is rewritten
+  whenever TS saves it, the script index is rewritten on every pack, and
+  the pack indexes are revalidated before the cache is opened, so a pack
+  that fails verification writes nothing. The symbol generator reads a pack
+  file as TS's `loadPack` does (run over crafted pack files).
+- **Every RuneScript command handler, run against TS.** All 15 handler files
+  of this pin's `engine/script/handlers/` (361 opcodes) were called on a
+  real `ScriptState` over generated inputs (about 25,000 calls) and the
+  results are replayed against the Go handlers
+  (`pkg/script/testdata/ts245gen`, the `*_vectors_test.go` files). Reachable
+  from compiled scripts and fixed: `INVPOW` rounding,
+  `STRING_INDEXOF_CHAR` with a char code above 255, the `SPLIT_*` commands
+  past the last page, `DB_GETFIELD` / `DB_GETFIELDCOUNT` with a bad index
+  (a Go panic before), queue and timer commands naming a script that does
+  not exist, `STAT_ADVANCE` with negative xp, `SETIDKIT` of the other gender
+  (a Go panic before), `.p_opnpc`'s operand, `.npc_heropoints`' entry test
+  (TS tests the primary npc), the unsigned wrap of player and
+  npc levels, an npc named with the empty string, script arrays
+  (unimplemented in TS; goscape ran them). At this pin most player / npc /
+  loc / inv commands are wrapped in `checkedHandler`, which tests the
+  pointer before the pops, so this branch's entry-time order was right and
+  rev-274's reordering was NOT carried over; the handlers TS does not wrap
+  read their pointer where TS reads it, and the var opcodes validate their
+  var id (`NAI-121-D3` is retired).
+- **The script compiler, run against the pinned jar.** Both compilers were
+  run over 8,544 generated sources — literals in every radix and size under
+  every hint, switch keys, names shared by several symbol types, interface
+  and component names, every type name in every position, strings, syntax
+  errors — and compared by verdict, by every diagnostic's line, column and
+  text, by the text of a throw and by the compiled scripts; 1,908
+  differed. A name shared by several symbol types resolves in the order the
+  types were loaded (goscape sorted them: `shark` was the obj, the jar
+  takes the npc); only an `a:b` name is a `component` symbol (goscape
+  handed every `interface.pack` entry over as one); an integer literal is
+  always an `int` and a boolean literal a `boolean`, a decimal literal out
+  of range stops the compiler, a hex literal is cut to 32 bits, there is no
+  binary literal, and a coord's map-square bits are masked with the local
+  ones; a config name is looked up as written
+  (`NAI-205-D-NORMALIZE-UNICODE-SUBSET` and `NAI-206-D-BOOL-HINT-FIELD` are
+  retired); the type names and the game-variable types are the jar's; a
+  type code past ASCII is written as its character (`dbrow` 208, `mesanim`
+  193 — goscape wrote the UTF-8 lead byte); what the jar's code generator
+  and writer throw, goscape fails with in the jar's words; a param command
+  whose param does not resolve reports the second diagnostic; a string is
+  written one byte per UTF-16 unit; an unterminated string and a number
+  after `$`, `%` or `^` are reported where the jar reports them. An identifier
+  where a string is expected is its symbol, and the "null" pushed for a
+  string-typed null has no source line.
+  A last set of 416 probes (152 differed) settled the header parenthesis
+  rule, character columns and char literals, the three string escapes, when
+  `name*(…)` is a star command, the unhinted key of an enum whose input
+  type names no type, `type<any>`, the first-pass report of a
+  `switch_<name>` over no type, that the jar has no "Value is discarded."
+  warning (the reference content used to draw about 45 of them), that a
+  jump inside a proc has no type and throws when read, and that a literal
+  the tree builder cannot read throws only in a source that parses. They
+  also found a hang: a backslash before a line end, or at the end of the
+  file, inside a string made the lexer produce empty tokens until the
+  process was out of memory. Not carried from rev-254, because the jar
+  differs from the TypeScript compilers: the TypeError on a switch over no
+  type, "Infinity", and the balanced-parenthesis form of the star rule.
+  A further 495 sources (99 differed) settled `nothing` and `unit`: to a
+  type check each is one type, so a jump used where one value is expected
+  compiles, as in the jar (goscape refused 64 such label scripts); what
+  follows once the check lets it through — a branch the writer has no
+  opcode for, `dump`, a db command's column — fails in the jar's words.
+  The reference content compiles to the same `script.dat` as before.
+- **Verified by running what had only been read:** zone delivery when a
+  zone's only event is a loc change or someone else's private drop, and the
+  order of a player's active zones.
+
+Not carried from rev-274, because this pin differs: the runescript 0.9.7
+integer-literal typing (this pin's compiler is the Kotlin jar) and the
+map-pack mapsquare order (see the deviation row on mapsquare order).
+
+### Fourth pass (2026-11-28)
+
+The owner then asked for everything the first three passes had left as
+"noticed, not verified", "not compared" or "read, not run" to be closed.
+
+- **The whole-server comparison, widened.** `tools/serverdiff` now plays
+  30 scenarios (it had 17) with up to four seeds, 79 runs: the anticheat
+  packets a client attaches to clicks, minimap clicks with their trailer
+  and with the camera turned, a 700-tick respawn, a whole input-tracking
+  session, `items`, `locs`, `magic`, `social` (with an automated ban),
+  debugprocs, npc regeneration across its turns, an attack from the npc's
+  own tile, the Witch's House, and the content's own 36 interaction tests
+  (`itest`). Every run is byte-identical with equal draws on every tick
+  except `linger-overlap` (`DEVIATION C01-D2`) and `combat` under one
+  seed, which gives up at the same place on both servers. Found by it and fixed:
+  - a login sets no APPEARANCE mask (goscape set it at every login; it
+    showed on a world whose script pack had not loaded);
+  - a tick whose op came with no route, or found the player delayed, does
+    not advance input tracking (`World.processClientsIn` continues before
+    it; goscape enabled tracking a tick early);
+  - a script an NPC starts that takes a player with `p_finduid` and then
+    suspends on that player resumes with protected access (the witch
+    never threw the player out);
+  - a suspended script holds no protected access, and the resume grants
+    it or does not, as `Player.runScript` has it (39 hand-assembled cases
+    run on the reference's own engine);
+  - a script error goes to whoever STARTED the script;
+  - a debugproc's `STAT` parameter that names no stat is no int argument
+    at all.
+  Npc regeneration was already right at this pin. One difference found is
+  kept: the second LOGOUT after an automated ban (`DEVIATION SEC1-D3`).
+- **The path finder's on-tile step is compared.** The wasm takes its key
+  from `globalThis.crypto.getRandomValues`; the harness answers that from
+  a second seeded stream and goscape replicates the generator
+  (`random.Cardinal`, `SetCardinalSource`, `ThreadRngCardinal`).
+- **The script loader is the reference's.** `pkg/script.Decode` gives
+  `ScriptFile.decode`'s result on 6,433 malformed, truncated and random
+  blobs (before: a Go panic on 1,039, arrays sized by a damaged trailer
+  count on 1,252 — 875 of them over 6 GiB — and another script on 1,316).
+  The pack load is all-or-nothing as `ScriptProvider.parse` is, a reload
+  no longer keeps the previous load's name and key tables (a deleted
+  script stayed callable), and an empty pack or one from another compiler
+  stops the server at start-up, as it stops the reference.
+- **The script compiler, against a generator that walks the grammar.**
+  `tools/compilerdiff` is in the repository (reference tree from
+  `GOSCAPE_REF245_DIR`, the JDK from PATH); its generator walks the jar's own parser
+  ATN. Found and fixed, among others: `db_find_with_count` and
+  `db_find_refine_with_count` have no handler in the jar; only a line feed
+  ends a line; a script or command without an id ends the compile with the
+  jar's exception (goscape left the script out); the trigger table and the
+  pointer checker are the jar's (the checker was compared for the first
+  time: about 3,050 sources, no difference after the fixes); zone and
+  mapzone subjects; a comparison inside a comparison; keywords and
+  literals that name a command before `(`; the star command's second list;
+  assignment prediction; a string that runs into a line end; an array
+  index read without a hint; a script's name is one identifier. The
+  fixture has 10,204 sources. The line table and the position of a file's first syntax error
+  were closed class by class (a value a handler pushes has no line of its
+  own; an error is "no viable alternative" where the jar's parser is still
+  deciding; the lexer's errors in step with the parser's). The last two
+  fresh batches of 10,000, and 100,000 earlier sources rerun, differ from
+  the jar only in sources with no script at all, a kept deviation. The
+  position rules are taken from probe runs and from ANTLR's simulator, not
+  ported from it, so a shape no batch has produced may still differ. `runescript.Compile` is safe to
+  run concurrently. One ledger note was wrong: with verification off, an
+  orphan line in `param.pack` is accepted by both sides, with identical
+  bytes.
+
+### Fifth pass (2026-12-16)
+
+- **Script errors carry the reference's text**, word for word: the message,
+  the opcode prefix, the backtrace (with the scripts a `@label` jump has
+  left) and the lines of the log. Every `throw` a script can reach is held
+  by a vector RUN on the reference (`TestThrowSites_Coverage` has the reason
+  for each of the others), and `tools/serverdiff` plays script errors on
+  both servers. Three deviations are in the table above: MSG-D1, the save
+  loss, BACKTRACE-CAP.
+- **`npc_queue` and `npc_walktrigger` take queues 0..19** (`M14`), as
+  `QueueValid` does: 0 is accepted and runs nothing, 20 is an error. Flagged
+  for review.
+- **A command has a dot form only where `engine.rs2` declares one.** goscape
+  gave one to every command with pointers, which is runescript 0.9.7's rule
+  (rev-274's pin); some undeclared forms compiled.
+- **Two script types of the same printed name are one type only when their
+  parameters and returns match**, as in the jar (`def_proc $v = proc_7;`).
+- Fresh random batches of 10,000 compiler sources: 0 differ; the reference
+  content compiles to the same bytes as before.
+- **Tests**: the friends end-to-end tests wait for the streams they depend
+  on, and the tick-rate test runs on a fake clock; both failed now and then
+  on a loaded machine.
+- An ordinary logout or an idle connection is logged at debug level, not as
+  an error.
+- **`stat_random` of an id that is no stat** pushes 0, as in the reference,
+  where the missing level makes the threshold NaN; goscape could push 1. The
+  random number is drawn on both sides.
+- Read, not changed: OBJ_ADD of a non-stackable obj adds one obj an item on
+  both sides, so a huge count is slow on both.
+
+### Sixth pass (2026-12-17)
+
+The four differences in game behaviour that the earlier passes had left as
+found:
+
+- **An npc that is removed leaves the world's npc list at once**, as
+  `World.removeNpc` does (`EntityList.remove`). It used to stay in the list
+  until the end of the tick with nid -1, and an npc added later in the same
+  tick to a lower slot could then be inserted out of order; nothing sorted
+  the list again, so from that tick on the world's npcs took their turns,
+  and drew their random numbers, in another order than TS's. The order of
+  the npc pass under removals (an npc removes itself, a higher or a lower
+  one, with and without the slot being taken again in the same turn) is
+  held by orders RUN on this pin's `EntityList.ts`.
+- **A player becomes active at the end of `onLogin`**, after the `[login]`
+  script, not when it is given its slot: the script runs with a player that
+  is not valid yet. The uid and username lookups do not look at the flag,
+  as in TS, so the script still finds its own player.
+- **A script error on a production world writes LOGOUT at once** and marks
+  the player as leaving. It is not a logout request: a player inside a
+  `p_preventlogout` window is not sent that window's message. The packet is
+  written again when the player is removed, as in TS. The side-by-side run
+  does not reach this (both servers run as debug nodes there).
+- **A reconnect sends all 14 tabs**, a tab that holds component 0 included.
+
+### Commits (oldest first)
+
+| Commit | Subject |
+|---|---|
+| `8fa130a8` | fix(script): STRING_INDEXOF_STRING searches the top-of-stack string |
+| `fe3c848d` | fix(script): number ops follow JS integer semantics |
+| `b57e4480` | fix(script): P_OPPLAYERT sets an APPLAYERT interaction with the spell as component |
+| `6ea01d39` | fix(world): Npc.resetDefaults re-seeds hunt and timer state like TS |
+| `dcfc1735` | fix(entity): an obj removed from its zone is not valid |
+| `c72ad67d` | fix(world): NPC respawn and type revert follow TS |
+| `d9c74457` | fix(world): NPC keeps its target with no mode script and through a target's delay |
+| `1565f4ab` | fix(world): remove the ungated ::say cheat |
+| `dc5feb45` | test(world): TestRespawnAfterKill pins the type to nomove |
+| `63d2ffa1` | fix(world): MESSAGE_PRIVATE crown byte clamps to 3 instead of adding 1 |
+| `801bc53a` | fix(world): telejump goes through teleport; exact-move clears waypoints |
+| `2271e699` | fix(gamemap): canTravel refuses steps onto members tiles on an F2P world |
+| `a90030d2` | fix(objtype): F2P obj fix-ups follow the world's node_members setting |
+| `d8a04a89` | fix(world): F2P worlds turn away or relocate saves in a members area |
+| `ee7ab3ff` | fix(world): apply the mute deadline from the login response |
+| `bc907e15` | fix(world): ban and mute take effect on the online target |
+| `34a3035d` | fix(world): click handlers test the delayed flag, not the delay deadline |
+| `91fa80d8` | fix(world): queues are walked with the TS LinkList cursor semantics |
+| `d1640335` | fix(script): npc_find, npc_findcat and npc_findexact use the zone iterator |
+| `300825b0` | fix(world): obj_findallzone yields valid objs in reverse order |
+| `414a7f97` | fix(world): NPC ids follow the TS allocator and never reach the terminator |
+| `cb0150ad` | fix(rsbuf): EXACT_MOVE coordinates are relative to the observer's origin |
+| `dbc2ba49` | fix(script): player gates check the slot the instruction addresses |
+| `091418e0` | fix(entity): a removed loc is not a valid interaction target |
+| `1f606419` | fix(world): target-less players still get their walktrigger and map-flag clear |
+| `dc01b9bd` | fix(world): a suspended script is parked on the player or npc it addressed |
+| `d862448c` | fix(script,world): npc and stat-op details that differed from Engine-TS |
+| `2f36b537` | fix(world): a dropped connection no longer removes the player; reconnects take over the session |
+| `aeb80b80` | fix(world): kick, ban and shutdown disconnect the client at once |
+| `458306dc` | fix(world): six player-side details that differed from Engine-TS |
+| `83df9634` | fix(world): run the tick in Engine-TS order, one whole player turn at a time |
+| `df8fda2c` | fix(world): iterate npcs in ascending nid order, live |
+| `25e67cea` | fix(world): loc and obj lifecycles count down as in Engine-TS and act a tick earlier |
+| `ed03c6ca` | fix(world,script): loc collision uses the loc type's footprint, the footprint check the loc's own |
+| `77fee16d` | fix(world): npc wander offsets and loc line-of-sight source size match Engine-TS |
+| `a6caf9ea` | fix(world): modal slots start at -1 and are displaced the way Engine-TS displaces them |
+| `d7cbf1ce` | fix(world): three wire and login details that differed from Engine-TS |
+| `59c0fe8b` | fix(world,login): unbound appearance inventory, new-player reply and keep-alive counting |
+| `94a24888` | fix(rsbuf): view distance resizes, rebuilds on a jump, and fills nearest-first |
+| `87c583b2` | fix(rsbuf): info blocks are assembled per observer and budgeted as in upstream rsbuf |
+| `0f70cd33` | fix(world): zone replay frames objs and locs the way Engine-TS does |
+| `12cb7540` | fix(zone): changed and removed locs move to the end of the zone's list |
+| `cdf8d1ec` | fix(packet): PJStr writes a string of raw bytes back as those bytes |
+| `de16cdf1` | fix(collision): removing a flag from an unallocated zone leaves the tile open |
+| `94b26d27` | fix(objtype): obj cost is decoded as a signed int |
+| `debec4a0` | fix(friends): the login friend list puts visible online friends first |
+| `2347f800` | fix(world): the info packets' byte budget starts at the last packet's size, as in Engine-TS |
+| `7ac7185a` | fix(compiler): `case null` compiles to the key -1 |
+| `7037ec0b` | fix(compiler): a malformed script is a syntax error, not a panic or a hang |
+| `6dd47ad0` | fix(pack): source files without an id line fail the pack, as in PackFile.ts |
+| `3650c10e` | fix(pack): regenerating category.pack drops entries no config references |
+| `28ec5e7e` | fix(pack): integer config values follow the TS number grammar |
+| `808c50f7` | fix(pack): unvalidated numeric config text is parsed as JavaScript parses it |
+| `2f5fea79` | fix(pack): config values keep trailing whitespace |
+| `c39ba285` | fix(pack): text sources are decoded and split into lines as the TS readers do |
+| `542d4230` | fix(pixpack): sprite colours are read with straight alpha, as Jimp reads them |
+| `6160ef72` | fix(compiler): a config whose type has no compiler type name stops the build |
+| `fdf0a71d` | fix(pack): dbrow and dbtable edge cases follow the TS loops |
+| `24e19150` | fix(world): P_EXACTMOVE puts the player on the end tile |
+| `9aa560f2` | fix(script): OBJ_TAKEITEM does not re-drop an obj that did not fit |
+| `1455664f` | fix(world): the npc wander home-teleport fires on the turn TS fires it |
+| `35357e74` | fix(inventory): GetItemCount is capped at the stack limit |
+| `66f68efc` | test(world): the rat-loot cascade test runs the pass in which ai_queue3 fires |
+| `2cb89b5b` | fix(world): the player list has 2047 entries, so pid 2047 is never allocated |
+| `4e382577` | fix(world): a multi-tile npc blocked on both axes gives the waypoint up |
+| `c6f36edf` | fix(world): only the third op on a player counts as following in the post-decode pass |
+| `5f8e40f8` | fix(world): a move click on the player's own tile stores no path and stops them |
+| `7918bd6c` | fix(world): the cycle stats do not wrap at 65536 |
+| `a12e581d` | fix(jstring): ToBase37 keeps trailing zero digits, as toBase37 does at this pin |
+| `c2a44192` | test(packall): the rev-245.2 full-tree parity gate compares scripts structurally |
+| `991c18ae` | fix(script): slot-addressed inventory ops abort on an out-of-range slot |
+| `c68ddf88` | fix(script): INV_ITEMSPACE2 clamps only the final result, as Player.invItemSpace does |
+| `9464c0ba` | fix(script): INV_TOTALPARAM and INV_TOTALPARAM_STACK fail where Player._invTotalParam fails |
+| `4ea0c40a` | fix(script): LOWERCASE maps Latin-1 bytes, not UTF-8 runes |
+| `24714493` | fix(script,world): script iterators walk the zone live and go stale only when an element is left |
+| `eed3a84a` | fix(script): STRUCT_PARAM and NC_OP validate their operands in the TS order |
+| `0111ab1b` | fix(script,world): hero points are keyed by the account hash; stat ops check operands in TS order |
+| `4526c8ba` | fix(world): a save that does not decode is refused with reply 13, not replaced by an empty character |
+| `c1213908` | fix(world): the login burst is Engine-TS's Player.onLogin, packet for packet |
+| `25eade25` | fix(world): script errors reach the player word-wrapped, as in Engine-TS |
+| `51b6f711` | fix(world): ::rebuild says what Engine-TS says, to whom it says it |
+| `f7828530` | fix(world): BANDWIDTH_OUT is reset at the head of client-out, as in Engine-TS |
+| `3c434459` | fix(world): wealth events are filtered, grouped and posted every tick, as in Engine-TS |
+| `691bdb31` | fix(world): npc movement honours moveSpeed, as Engine-TS's updateMovement / processMovement do |
+| `9cc5a65c` | fix(ondemand): the WebSocket bridge takes Engine-TS's options at this pin |
+| `df1404db` | fix(ondemand): the client pages match Engine-TS at this pin |
+| `7e816144` | fix(world): debug worlds name the missing trigger for six more inputs |
+| `2e138be1` | chore(world): remove three config options nothing read; wire node_debug_profile |
+| `d2ea3199` | fix(script): npc_walktrigger(0) clears; trade and death wealth events are complete and ordered |
+| `46f02468` | fix(compiler): a boolean switch case key is a build error, not a writer panic |
+| `30516982` | fix(world): node_debug_socket lifts the two logout timeouts, as in Engine-TS |
+| `dd0a6d15` | test(world): the rat-loot cascade test credits hero points by account hash |
+| `f69536ee` | test(script): the pool-reuse tests allow for the race detector dropping pooled items |
+| `cf8da967` | fix(world): every watcher of a zone with events gets UPDATE_ZONE_PARTIAL_FOLLOWS |
+| `8d21f50c` | fix(world,script,zone): a private ground obj belongs to the account, not the session |
+| `3354ee44` | chore(rsbuf,world): remove the eager Renderer nothing on the wire read |
+| `a78968f6` | test(world): the rat-loot cascade test sees the script logger and follows the TS two-turn cascade |
+| `cb7b4f81` | fix(world): a player's zones are delivered in TS Set order |
+| `af8b5cf5` | fix(pack): build verification fails the pack by default, as in Engine-TS |
+| `28491da4` | test(world): the build_verify options reach the in-process pack |
+| `07fdf43b` | fix(cli): smoke-pack does not diff server/build, the pack's timestamp |
+| `19c9c32d` | chore(comments): TS references cite this branch's pin, not rev-274's |
+| `f07f105f` | fix(world): the login pid window follows JS parseInt and the connected-client gate |
+| `7b93d95c` | fix(pack): an obj.pack id with no config stops the pack, as at this pin |
+| `882f6895` | fix(script): OBJ_TAKEITEM calls the bare invAdd, without INV_ADD's gates |
+| `5df592bb` | fix(world): the npc hunt's check_inv reads the inventory as getInventory does |
+| `d0ef304e` | refactor(world): remove Player.InvTotalParamStack, which nothing calls |
+| `c2f0b85b` | fix(pack): the var-name conflict check runs after the pack indexes are revalidated |
+| `4924baac` | fix(compiler): a throw inside the compile comes back as an error, not a panic |
+| `4f89b1ec` | fix(objtype): a param with no type opcode is an int, as in TS |
+| `6163ef41` | test(world): zone delivery pinned against a run of the TS at the pin |
+| `451af0a3` | fix(world): a panic inside the rebuild pack is reported, not fatal |
+| `ee44efa6` | fix(pack): the id=name readers split a pack line the way TS does |
+| `de18f084` | fix(script): obj and inv commands read the player where TS reads it |
+| `32d257bc` | fix(cli): compile writes the script.dat the pack writes for the same tree |
+| `d77d1a95` | fix(world): packet handlers report Engine-TS's boolean; the per-tick limits are charged as read() charges them |
+| `fb0df3a0` | fix(world): ::cheat arguments are split as Engine-TS splits them, so each command is refused where TS refuses it |
+| `a03f899c` | fix(world): a protocol error ends the tick's reading, not the tick's input processing |
+| `af235724` | docs(world): say in readPacket why a split length prefix is waited for |
+| `fdca23a0` | fix(world): a MOVE_MINIMAPCLICK shorter than its trailer is a click on its start tile, not a dropped packet |
+| `fa796c68` | docs(world): tag the short variable-length packet difference DEVIATION U08-D2; MESSAGE_PRIVATE gets the guard the others have |
+| `a04b2d11` | docs(world): tag the split-length-prefix difference DEVIATION U08-D3 |
+| `c82fbf84` | fix(world): a debugproc INT parameter is parseInt(v, 10) / 0, as in Engine-TS |
+| `e7cb26c4` | fix(world): a debugproc COORD parameter is packed with JavaScript's numbers — an unreadable level is level 0, not 3 |
+| `97f6cc55` | fix(world): ::setstat and ::advancestat do what Engine-TS does with a level it cannot read, and with 100 and above |
+| `6a545eee` | fix(world): a cheat is a debugproc when its first character IS node_debugproc_char, not when it starts with it |
+| `823f8f0c` | fix(world): a cheat is lowercased as the Latin-1 string it is in Engine-TS |
+| `0ab879bd` | feat(random): draw every engine random number through one seam |
+| `a3f2f0a1` | feat(world): a TickClock can pace the tick loop instead of the wall clock |
+| `eee5955c` | fix(world): the world queue is walked with LinkList cursor semantics |
+| `0f8d1411` | fix(world): a player has no orientation until their first focus() |
+| `22d93d0f` | fix(world): a reconnected player's socket closing goes unnoticed, as in Engine-TS |
+| `f047ac99` | fix(world): a reconnect is sent the friend list and ignore list again |
+| `ac567edc` | fix(protocol): world.rsa_private_key_path loads Engine-TS's own key file |
+| `9fa0c6ad` | docs(world): note the reconnect case goscape deliberately does not copy |
+| `fa5086c9` | docs(world): tag the reconnect-with-open-socket difference DEVIATION C01-D2 |
+| `bb0918ab` | fix(pack): the script compiler follows symbolic links in its source tree, as the pinned compiler does |
+| `d346bb32` | fix(world): opening a modal over another writes IF_CLOSE at once, once per displaced slot |
+| `8aa3041e` | fix(world): node_max_npcs sizes the npc list; enable_tcp_server is removed |
+| `bf6dc5b6` | fix(pack): the compiler's constants are read through a symlinked scripts directory |
+| `8eac3c6e` | fix(world): the input-tracking jitter is drawn when the login is answered, as in Engine-TS |
+| `f0e0e8b9` | feat(tools): serverdiff — run goscape and Engine-TS side by side and compare the packets |
+| `d77130d0` | fix(script): INVPOW rounds a perfect power as Math.pow does; a replay harness for every handler |
+| `f43a47cd` | fix(script): STRING_INDEXOF_CHAR does not find a char code above 255 |
+| `6abf562c` | test(script): DebugOps and EnumOps pinned against a run of the TS |
+| `28a0ab76` | fix(script): an npc named with the empty string keeps that name |
+| `a20ce4df` | fix(script): DB_GETFIELD and DB_GETFIELDCOUNT no longer panic on a bad index |
+| `e909c87f` | fix(script): the var opcodes validate their var id; the array opcodes are unimplemented |
+| `47e66031` | fix(script): the SPLIT_* commands abort where TS throws; ServerOps pinned against a run of the TS |
+| `40de9be8` | fix(script): the player commands that TS does not wrap read the player where TS reads it |
+| `f2801abb` | fix(script): NPC_HEROPOINTS makes the reference's entry test; NpcOps and LocOps pinned against a run of the TS |
+| `88336ca4` | fix(pack): the symbol generator reads a pack file as TS loadPack does |
+| `21021505` | fix(world): a connection the server closes stays open for a second, as in Engine-TS at this pin |
+| `efca9a60` | test(serverdiff): the driver's client map has the locs' collision; `combat` takes a real drop; CLOSED is compared tick by tick |
+| `8099ba6b` | fix(pack): a config pack index is rewritten whenever TS saves it |
+| `842cb169` | fix(pack): the script index is rewritten on every pack, as regenScriptPack does |
+| `5cdfec66` | fix(pack): a pack that fails verification writes nothing; the placeholder component name is skipped again |
+| `1027de4e` | fix(compiler): int and boolean literals are typed as the pinned compiler jar types them |
+| `b618f80b` | fix(compiler): a name shared by several symbol types resolves in the order the types were loaded, as in the pinned jar |
+| `81b8c577` | fix(pack): only an `a:b` name is a `component` symbol, as CompilerSymbols.ts writes component.sym |
+| `fe8a214b` | fix(compiler): integer and coord literals are read as the pinned jar reads them |
+| `96d5730f` | fix(compiler): a config name is looked up as written; the pinned jar does not fold case or blanks |
+| `dde0a6d3` | fix(compiler): a type code outside ASCII is written as its character, not as the lead byte of its UTF-8 form |
+| `54350169` | fix(compiler): the type names and the game-variable types are the pinned jar's, not the later TypeScript compiler's |
+| `c3830367` | fix(compiler): what the jar's code generator and writer throw, goscape fails with — in the jar's words |
+| `728a1e5c` | fix(compiler): `def_intarray` is a TYPE_ARRAY token, and `(` after the parameters opens a type list only before a type |
+| `0a67a7a3` | fix(compiler): an identifier where a string is expected is its symbol, not a string, as in the pinned jar |
+| `05af16e5` | fix(compiler): the "null" pushed for a string-typed null carries no source line, as in the pinned jar |
+| `1991fea4` | test(compiler): 3,953 literal-typing, symbol-lookup and type-name sources, with what the pinned jar makes of each |
+| `2cb39c04` | fix(compiler): the any-param prints as `param<any>`, as in the pinned jar |
+| `b20cf21e` | fix(compiler): a param command whose param does not resolve also reports "Param return type was not able to be found." |
+| `42901ee4` | fix(compiler): a string is written one byte per UTF-16 unit, as the pinned jar writes it |
+| `06fdb43e` | fix(compiler): the first syntax error of a string left open is where the pinned jar's is |
+| `bceef190` | fix(compiler): a number is no name after `$`, `%` or `^`, as in the pinned jar's grammar |
+| `0a861616` | fix(compiler): reading the character code of a script type or an array throws, as in the pinned jar |
+| `d6bea58d` | test(compiler): the fixture grows to 8,544 sources — the broader set of the rev-225 comparison, against the jar |
+| `a6f1c798` | fix(compiler): the key of an enum whose input type names no type is checked without a hint, as in the pinned jar |
+| `f4fcd859` | fix(compiler): the type of `any` prints as `type<any>`, as in the pinned jar |
+| `d4355a3d` | fix(compiler): a switch over a name that is no type is reported by the first pass and has the type `error`, as in the pinned jar |
+| `0026f910` | fix(compiler): a `(` after a script's header is a statement unless it opens a parameter or type list, as in the pinned jar |
+| `c5aa848d` | fix(compiler): an expression statement whose value is unused draws no warning; the pinned jar has none |
+| `6b3eb708` | fix(compiler): a jump inside a proc has no type, and reading it throws, as in the pinned jar |
+| `602a66c3` | fix(compiler): a literal the tree builder cannot read throws only in a source that parses, as in the pinned jar |
+| `d40ded0b` | fix(compiler): a column counts characters, and a char literal holds one character of however many bytes, as in the pinned jar |
+| `6f127f72` | fix(compiler): a backslash that begins no string escape is the lexer's error, and the lexer ends on one at the line end, as in the pinned jar |
+| `36afddbd` | fix(compiler): `name*(…)` is a star command only where the pinned jar's parser can read it as one |
+| `0b222267` | test(compiler): a string cut off by a backslash at the end of a line or of the file ends the compile, within a time limit |
+| `cc67bc1b` | test(compiler): the fixture grows to 8,960 sources — 416 probes of seven parser and checker classes, against the jar |
+| `384b6a9e` | fix(compiler): `nothing` and `unit` are one type to a type check, as in the pinned jar |
+| `ee84f977` | fix(compiler): a branch the server's writer has no opcode for fails in the pinned jar's words |
+| `4d4a65e6` | fix(compiler): `dump` refuses a `unit` argument and names a base type it cannot print, as in the pinned jar |
+| `967ff126` | fix(compiler): a db command's column that is no dbcolumn is an error or a throw, as in the pinned jar |
+| `ea1ad071` | test(compiler): the fixture grows to 9,453 sources — 493 that put a `nothing` or a `unit` where a value is expected, against the jar |
+| `c7997866` | feat(tools): compilerdiff — the jar-against-goscape compiler comparison, in the repository |
+| `cc04b889` | fix(compiler): db_find_with_count and db_find_refine_with_count have no handler, as in the pinned jar |
+| `4b3d12d4` | fix(compiler): a compile writes to nothing another compile reads — runescript.Compile may run concurrently |
+| `0a69e220` | fix(compiler): only a line feed ends a line; a carriage return is a character of its line, as in the pinned jar |
+| `f79fe07e` | fix(compiler): the source line printed under a diagnostic is the jar's — Java's lines, and none after the file's last line end |
+| `7fdfb54b` | fix(compiler): a script or a command without an id ends the compile with the jar's exception |
+| `24cc1d58` | fix(pack): a `/*` left open fails the script index in Engine-TS's words |
+| `3073c6d5` | fix(compiler): a script's name is one identifier, as in the pinned jar's grammar |
+| `6d8961ec` | fix(compiler): a jump in a script whose trigger is unknown throws, as in the pinned jar |
+| `088af0fe` | fix(compiler): the trigger table is the pinned jar's — ai_walktrigger, and no if_button1 … if_buttond |
+| `4cdff250` | fix(compiler): the dot form of a command with one pointer list has that list, as the pinned jar reads commands.sym |
+| `4a894e22` | feat(tools): compilerdiff gen -pointers — every command's pointer requirement, broken and met every way the symbols allow |
+| `e7eff3ac` | fix(compiler): the pointer checker is the pinned jar's — its order of questions, its cycles, its jumps |
+| `eb54d707` | fix(compiler): a mapzone or zone subject is read as the pinned jar reads it — its messages, its return, its NumberFormatException |
+| `33bbd5c4` | fix(compiler): a comparison inside a comparison is an operand like any other, and generating it throws, as in the pinned jar |
+| `9d7189ba` | fix(compiler): a hex number, a coord, true, null, `def_x` or `switch_x` before a `(` names a command, as in the pinned jar's grammar |
+| `224341ed` | fix(compiler): after an empty first pair of parentheses a star call's second list is its arguments, as the pinned jar builds the tree |
+| `d5512b47` | fix(compiler): a statement is an assignment once a `,` or a `=` follows its first variable, as the pinned jar's parser reads it |
+| `627db810` | fix(compiler): a string that runs into a line end goes on in the next line, as in the pinned jar's lexer |
+| `6c8c6d57` | docs(tools): compilerdiff's README lists the classes it found and what still differs |
+| `bb8f0852` | fix(compiler): an array index is typed without a hint, as in the pinned jar |
+| `f68c82f9` | fix(cli): `compile --check` of a path outside the tree numbers that path's scripts too |
+| `9e6916dc` | docs(tools): compilerdiff's README has the last batches' classes; the tool reads rev-245.2's wording of a switch key failure |
+| `1fe91c90` | fix(compiler): the value a handler pushes before its command has no line of its own, as in the pinned jar |
+| `da7a2372` | fix(compiler): the first syntax error is where the pinned jar's parser reports it — a star call still open, and the lexer's errors in step |
+| `96872160` | fix(compiler): an open `(` group counts however deep the error is inside it, and a malformed char literal is the lexer's error |
+| `823e21b1` | fix(compiler): `case default` is the default case only before a colon, as in the pinned jar's grammar |
+| `d88d88d5` | fix(compiler): of two literals the tree builder cannot read in a star call, the second list's is thrown, as in the pinned jar |
+| `1e5cd1b1` | test(compiler): the writer's first failure in a script is the one reported — vectors for the order, which this branch already has |
+| `38849db0` | fix(compiler): an error where the pinned jar's parser still tells a header list from a statement is "no viable alternative" |
+| `e85a46f2` | fix(compiler): `null*(…)`, `true*(…)` are the star call's error wherever the pinned jar's parser gave up on the literal |
+| `9e96684f` | fix(compiler): a block comment that is never closed is a `/` and a `*`, not a comment and not an error |
+| `e83e9135` | fix(compiler): `def_x $` followed by no name is "no viable alternative", as in the pinned jar |
+| `fb2fa182` | fix(compiler): an error right after `null`, `true`, a hex number or a coord is "no viable alternative" where the token follows an expression somewhere |
+| `e252e93c` | fix(compiler): a lexer error inside a star call the pinned jar's parser gave up on comes before the error at the `*` |
+| `e4e06c9b` | fix(compiler): two scripts under one name in runescript.sym end the compile, as in the pinned jar — "Duplicate script: [name]" |
+| `143da8b8` | docs(tools): compilerdiff's README has the classes of the follow-up and what the last batches leave |
+| `84853c40` | test(serverdiff): seven scenarios for what a real client sends and no scenario played — anticheat packets, minimap clicks, a 700-tick respawn, input tracking |
+| `26df1140` | fix(script): Decode reads a malformed script as ScriptFile.decode does, and never panics |
+| `b68f9321` | fix(script): a script pack loads whole or not at all, as ScriptProvider.parse does |
+| `c2dd6b5e` | fix(world,rsbuf): a login sets no APPEARANCE mask; a never-built appearance is still introduced whole (DEVIATION RSBUF-D1) |
+| `3ce23bd6` | fix(world): a debugproc's STAT parameter that names no stat is no int argument at all |
+| `8a9bdcce` | test(world,serverdiff): an npc regenerates on turns 1, 101, 201 — the reference's processRegen RUN, and a fight across those turns |
+| `9ee210b1` | feat(random): the step off a target's own tile has its own source, and a replica of the path finder wasm's generator |
+| `5079ff7f` | test(serverdiff): the step off a target's own tile is compared — the path finder wasm's generator keyed on both sides, scenario `ontile` |
+| `842aa9e6` | test(serverdiff): a spell on a player, minimap clicks with the camera turned, and a run that gave up is reported |
+| `fa792046` | fix(world): a tick whose op came with no route, or found the player delayed, does not advance input tracking |
+| `31f96c97` | fix(world): a script suspended on a player resumes with protected access, whoever started it |
+| `68da2710` | test(serverdiff): the content's interaction tests as a scenario — `itest` |
+| `92269750` | fix(world): a suspended script holds no protected access; the resume grants it, or does not — as Player.runScript has it |
+| `c4a12d05` | docs(serverdiff): the seeds run at the tip, and the harness's own way of differing on a busy machine |
+| `13e87e88` | fix(world): an empty script pack, or one from another compiler, stops the server at start-up, as it stops the reference |
+| `f6c4144c` | test(serverdiff): an automated ban in `social`, and a client that hangs up at LOGOUT |
+| `47b8b96d` | docs(world): DEVIATION SEC1-D3 at logoutAndClose — nothing is written to a connection after its close; the reference writes for a second more |
+| `c0db3532` | test(compiler): the one unreadable script is compared like any other vector |
+| `74fe0cf7` | fix(script): a script error carries the reference's text, word for word |
+| `e9b5325c` | fix(world): the log of a script error is the reference's lines, whoever ran the script |
+| `8e495b58` | fix(script): npc_queue and npc_walktrigger take queues 0 to 19, as the reference does — flagged for review (M14) |
+| `4d767990` | fix(world): a MESSAGE_GAME text that does not fit the packet's length byte is cut (DEVIATION MSG-D1) |
+| `8e0d6a1f` | test(script): every throw a script can reach is in the vectors; an obj the content no longer has is the reference's TypeError |
+| `f2c4cd91` | test(serverdiff): `scripterr` and `probe-error` — script errors on both servers, to the player and in the log |
+| `00945d7f` | test(world): the friends end-to-end tests wait for the streams they depend on |
+| `5972c955` | test(world): the tick-rate test runs on a fake clock |
+| `d3592714` | fix(script): both_moveinv fails on an obj the content no longer has in the second player's inventory too; the vectors hold what the inventories hold |
+| `ec0649e9` | fix(world): an ordinary logout or an idle connection is not logged as an error |
+| `0fff24f1` | fix(script): STAT_RANDOM of an id that is no stat pushes 0 |
+| `1fa90a29` | fix(script): a script-error backtrace lists at most 1000 frames |
+| `855da4d7` | fix(compiler): the order of a lexer error and the syntax error before it, for a `#` near a broken statement — and no macros at this pin |
+| `b53ab229` | fix(compiler): two script types written alike are one type only when their parameters and returns match |
+| `1e29674b` | fix(compiler): a command has a dot form only where engine.rs2 declares one |
+| `6122f5ee` | fix(world): an npc that is removed leaves the world's npc list at once |
+| `9084eb55` | fix(world): a reconnect sends every tab, one that holds component 0 too |
+| `74d64134` | fix(world): a script error in production writes LOGOUT at once and requests nothing |
+| `d50d9d07` | fix(world): a player becomes active at the end of onLogin, not with its slot |
+
+Each commit message states the TS file:line, what goscape did, what
+changed, which tests were rewritten because they pinned the old behaviour,
+and which branches it applies to.
+
+### Ledger rows this audit supersedes
+
+The rows below in `docs/PORTING-CLOSED.md` recorded a fix or an accepted
+exception whose stated TS behaviour turned out to be wrong, or whose
+"equivalent" re-modelling was observable. Each now carries a
+`⟲ SUPERSEDED 2026-11` note naming the commit that replaced it:
+`world-tick-3` (shutdown reject placement), `player-script-3` (NORMAL timers
+across all players before SOFT — TS has no such passes), `h-player-1 /
+script-core-7` (operand-independent player gate), `entity-base-5` /
+`entity-base-1` (lifecycle one tick late), `h-inv-3` (inventory access by
+operand — INV_DROPALL and OBJ_ADD were missed), `player-net-7` (TS does count
+packets whose handler fails), `NAI-111-D1` (closeModal clears protect
+before its early return and only when not delayed).
+
+Markers retired with them, wherever earlier sections of this file still
+mention them: `DEVIATION-NAI-186-D1` (::kick deferred to processLogouts),
+`DEVIATION-NAI-86-D-N86-4` (absolute lifecycle tick), the
+`PORTING-EXCEPTION (entity-base-5)` test notes, the pre-step/post-step
+split note (Arc 29 / NAI-217), the delayed-obj queue position note (L1),
+`NAI-PLAYERLOADING-D-DECODE-ERR-FALLS-BACK-TO-BOOTSTRAP` (a save that does
+not decode is refused with reply 13), `DEVIATION-NAI-182-D4` (IF_CLOSE in
+the login burst), `PORTING-EXCEPTION (rev244-b4-bwout-reset)`,
+`GAP-WORLD-RELOAD-EVENTS-2-AND-3` (::rebuild messages),
+`NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY` and `pathing-10` (npc move speed).
+`rev244-b3-ws-origin` and `rev244-b3-ws-ondemand-gate` stand at this pin.
+`PORTING-EXCEPTION
+M14` (AI queue ids were [1, 20]) is closed: NPC_QUEUE and NPC_WALKTRIGGER
+take 0..19, as TS's `QueueValid` does (fifth pass).
+
+Four world config keys that nothing read were removed
+(`node_auto_subscribe_members`, `tcp_server_idle_timeout`,
+`tcp_server_read_header_timeout`, `enable_tcp_server`); `node_max_players`
+and `node_max_npcs` are now wired (they size the player and npc lists).
+Config
+decoding is strict, so a file that still sets one of them fails to boot.
+
+### Behaviour that now matches TS and may surprise an operator
+
+- `world.node_production: false` gives EVERY login staff level 4
+  (`LoginThread.ts`: "dev (destructive commands)"). Set it to `true` on any
+  world other people can reach.
+- A brand-new account's first session on a world is a non-member one (the
+  TS new-player reply has no `members` field).
+- Worn equipment is not drawn until the `[login]` script calls
+  `buildappearance`.
+- A player whose connection drops stays in the world — attackable — until
+  the normal logout rules release them (50 ticks without a connection, then
+  the combat timer and queues), or their client reconnects and takes the
+  session over.
+- Trees, rocks, ground items and temporary loc changes change state one
+  tick earlier than before.
+- A save file that does not decode is refused at login (reply 13) instead
+  of being replaced by a new character.
+- A login name that ends in a character other than a letter or digit
+  (`alice_`) resolves to the account `invalid_name`, as TS's `toBase37`
+  does at this pin; goscape used to strip the trailing character.
+- A weak-queue script that calls `getqueue` or `clearqueue` ends that
+  tick's weak-queue pass (TS saves and restores the wrong list's cursor at
+  this pin); the remaining weak entries run a tick later.
+- `::rebuild` reports to everyone, in TS's words; the goscape-only
+  "Rebuilt: <duration>" line is gone.
+- Packing any content tree other than the pinned reference one now FAILS
+  until verification is switched off: `goscape-cli pack --verify=false`
+  (or `make pack PACK_FLAGS=--verify=false`, or `--build-arg
+  PACK_FLAGS=--verify=false` for the image), plus `world.build_verify:
+  false` for `::rebuild` / the content watch; add `--verify-folder=false`
+  / `build_verify_folder: false` for a tree that does not use the
+  `scripts` / `configs` / `interfaces` layout. With verification off, new
+  transmitted configs are given pack ids automatically, as in TS.
+
+### Not changed
+
+New deliberate differences are in the Open deviations table above
+(`C01-D1`, `C01-D2`, `U38-D1`, `U08-D2`, `U08-D3`, `hunt-inv-throw`, and
+the rows added with the same audit).
+Fixes found on later revisions that TS at this pin does not have were NOT
+back-ported: the NPC lifecycle clamp, the hunt inventory-category check,
+the UPDATE_INV_FULL trim, the loc model shape sort, the 0.9.x pointer and
+`null` typing rules, the empty model / anim / midi entry, the obj-reveal
+event receiver, the MAP_BLOCKED free-to-play gate, the seq-frame delay
+fallback, the SOUND_SYNTH null check, the INV_BUTTON blank option, map
+spawns in source order, the compiler-constant loader and `/worldmap.jag`.
+Fixed here and not on rev-274 (which already had them): `P_EXACTMOVE`
+moves the player server-side, `OBJ_TAKEITEM` no longer re-drops on a failed
+add, the wander counter boundary, the `GetItemCount` stack-limit clamp, the
+forwarded WebSocket client address, the `node_debug_socket` logout
+timeouts, player slot 2047 is never handed out, a wide NPC blocked on both
+axes drops its waypoint, the follow check tests the target's type, a move
+click on the player's own tile clears the path, `cycleStats` no longer
+wraps at 16 bits, and `ToBase37` has no strip loop. The four differences in game behaviour
+that stood here as left as found are closed (sixth pass).
+
+Decided by the owner and kept: the strictness of the script loader (an
+empty pack or one of another version is refused, and one script that
+cannot be decoded rejects the pack), as in TS; the single LOGOUT after an
+automated ban (`DEVIATION SEC1-D3`); a world with no scripts
+(`DEVIATION RSBUF-D1`); a string with a character outside the BMP
+that compiles, as in the reference, to a script that cannot be read back.
+
+Flagged for a later review: the npc queue range (`REVIEW (M14,
+queue-range)` in `pkg/script/handlers_npc.go`). It matches TS now, where
+`[ai_queue20]` is out of reach of `npc_queue` and `npc_walktrigger`; only a
+hunt with `find_newmode=queue20` runs it.
+
+Not matched, by choice: the wording of a syntax error and every syntax
+error after a file's first. What the side-by-side run still does
+not cover: `OPLOC2`, `OPHELD3`, `OPNPC4`, `OPOBJ1/2/4/5` with a script
+behind them, `OPLOCT`, `OPPLAYER1`; a level-up; quest dialogue beyond
+Hans; music; a duel, wilderness pvp, ranged combat; a system-update
+countdown; a non-debug world (where a tracking window with no report logs
+the player out); two clients under input tracking at once; anything after
+a `LOGOUT`; the client's own route search (the driver uses goscape's path
+finder and sends the same bytes to both servers). The public-chat log the
+reference delays on the same ticks as input tracking is not ported
+(server-side logging only). In the script compiler: sources of more than one file (the jar follows the file system's
+directory order), and any first-syntax-error shape no batch has produced
+yet.
+
+---
+
 ## Recent audit history (full log in `docs/PORTING-CLOSED.md`)
 
 - Arc 21 — Phase 2 closure (NAI-162 13th-flag CLOSED).
@@ -1438,7 +2245,7 @@ masquerade as a decoder bug.
   - **Ported**: `validateConfigPack`'s register-and-save half for the ten non-transmitted config families, `regenScriptPack` (`.rs2`, brackets retained — the compiler loads this index as its `runescript` symbol table, and without it `script.dat` is 8 bytes), and `validateCategoryPack` (categories have no source files of their own; names come from `category=` references in `.loc`/`.npc`/`.obj`, and `CrawlConfigCategories` is new). Transmitted families are deliberately NOT auto-assigned — their ids are baked into the client cache. rev-274 also gave them TS's missing-id error; see `PIG-D3` below for why this pin does not.
   - **Closes `NAI-194-D-PACKFILE-SINGLETONS-DEFERRED`.** TS keeps `EnumPack`/`ObjPack`/etc. as module-level singletons; `loadParamLookups` built its own instances via `NewPackFile`, snapshotting each index at construction. Harmless while the files always predated packing, wrong once they are generated mid-run: `ensureLk` runs before anything packs, so a lookup captured an empty `enum.pack` and dbrow then failed with `double-check the reference exists`. The lookups now take the `Registry`'s instances, which `varpPF` already did — `registry.go:52` is the only `PackFile` construction site left in the pack path. `Registry` gained `Enum` and `Script`.
   - **Ordering**: TS validates each pack on first access, so its family order is irrelevant; goscape's is fixed, and npc resolves `huntmode=` through an index that packs later. `generateConfigPackIndexes` therefore builds all eleven up front, before any family packs.
-  - **Deviations**: `PIG-D1` — ids are assigned from `CrawlConfigNames`' ordered slice, never from ranging the `cfgs` map; ids are written into the packed `.dat`, so map order would make two packs of identical content differ. Pinned by `TestRegisterMissingNames_DeterministicAcrossRuns`, mutation-verified on `rev-274` by reintroducing map-order registration. `PIG-D2` — TS's third `validateCategoryPack` gate arm (`didFileSetChange` on a revalidate stamp) is dev-mode hot-reload, which goscape does not model — same reasoning as the existing `revalidatePack` row. `PIG-D3` — this pin has no transmitted/non-transmitted split in `readAndValidate`; that arrives with rev-254's T30 correspondence audit at TS pin `2e3bcf43`. Generation therefore lives entirely in `generateConfigPackIndexes`, `readAndValidate` keeps its orphan-only `validatePackNamesAgainstCfgs`, and neither the self-healing per-family seam nor the transmitted missing-id error is back-ported — adopting them here would import rev-254-era TS behaviour into a rev-245.2 pin.
+  - **Deviations**: `PIG-D1` — ids are assigned from `CrawlConfigNames`' ordered slice, never from ranging the `cfgs` map; ids are written into the packed `.dat`, so map order would make two packs of identical content differ. Pinned by `TestRegisterMissingNames_DeterministicAcrossRuns`, mutation-verified on `rev-274` by reintroducing map-order registration. `PIG-D2` — TS's third `validateCategoryPack` gate arm (`didFileSetChange` on a revalidate stamp) is dev-mode hot-reload, which goscape does not model — same reasoning as the existing `revalidatePack` row. `PIG-D3` (CLOSED by the 2026-11 audit, second pass: `validateConfigPack` is ported with both `BUILD_VERIFY` arms, so a transmitted config without a pack id is TS's error and transmitted names are auto-assigned only with verification off) — this pin had no transmitted/non-transmitted split in `readAndValidate`; that arrives with rev-254's T30 correspondence audit at TS pin `2e3bcf43`. Generation therefore lives entirely in `generateConfigPackIndexes`, `readAndValidate` keeps its orphan-only `validatePackNamesAgainstCfgs`, and neither the self-healing per-family seam nor the transmitted missing-id error is back-ported — adopting them here would import rev-254-era TS behaviour into a rev-245.2 pin.
   - **Verified on this branch**: a bare clone of Content `cbcfe670` — the revision `rev-245.2` pins — goes 18 → 29 indexes and packs successfully with **no Engine-TS involved**, emitting a 38 MB tree and two benign `missing model` warnings alongside the pre-existing `Value is discarded` compiler warnings. `script.dat` is 4,346,779 bytes. The index-for-index byte-parity comparison against Engine-TS was run once, on `rev-274`.
 - 🛡 **Pack staleness guard (2026-08-31, back-ported from `rev-274` @ `82772f13`)**: incremental packing was keyed on SOURCE mtimes only, so it could not see that the PACKER's byte layout had changed. That was observed on `rev-274`, where an engine sync moved npc opcodes and a plain `make pack` afterwards left **2,909 artifacts unrebuilt**, including a `hunt.dat` carrying pre-sync opcodes and `mapview/worldmap.jag`; the server refused to boot on the loud path and would have served wrong bytes on the quiet one. Nothing about the hazard is specific to that sync or that branch — freshness is keyed on source mtimes here too — so the guard is back-ported rather than left where it was found. Spec: `docs/superpowers/specs/2026-08-31-pack-staleness-guard-design.md`.
   - **Mechanism**: `pack.FormatVersion` (one global version) is recorded to `<outDir>/.stamps/pack-format.txt` after a successful pack. `pack.BeginPack` compares the recorded version against the running binary's and, on a mismatch — or on an unstamped tree, which cannot be identified and is therefore assumed stale — latches `pack.ForceRebuild()` for the run. The three `ShouldBuild*` helpers consult the latch, which covers the config pipeline, `maps`, and `clientinterface`. The one presence-only gate (`rebuildWorldmap` in `pkg/pack/maps`) consults it explicitly; `graphics`/`midi`/`sprites`/`audio`/`versionlist` rebuild unconditionally and need nothing. The guard lives in `PackAll`, not the CLI, because `modules/world/rebuild_worker.go` calls `PackAll` in-process for the `::rebuild` cheat.
@@ -1448,3 +2255,4 @@ masquerade as a decoder bug.
   - **Closes a documented PERMANENT omission**: `pkg/pack/maps/pack.go` carried "TS Pack.js:130 `packerUpdated = shouldBuildFile(__filename, mapFile)`; Go has no `__filename` analog; omit packerUpdated (permanent — no script mtime)". The format stamp supplies the identity that comment said was unavailable.
   - **Deviations**: `PSG-D1` — coverage extends to the config families, which TS leaves exposed. Upstream stamps only four stages via `didFileSetChange` (`FsCache.ts:165` @1d25566c: `graphics/pack.ts:15`, `map/Pack.js:244`, `midi/pack.ts:14`, `PackFile.ts:204,327`), and in `packConfigs` only `category` checks the packer sources (`PackShared.ts:360`) while the other twenty families use `shouldBuildConfigOutput`, which does not. **The bug therefore exists upstream too**, masked because TS's documented workflow is `npm run clean && npm run build` whereas goscape's is a bare `make pack`. `PSG-D2` — the stamp records a format version rather than TS's `<packer source>=<mtime>`, forced by goscape shipping a compiled binary with no `.go` files at runtime. Hashing the executable was considered and REJECTED: `make pack` injects a fresh `BuildDate` via ldflags, so every build yields a different binary and the guard would have permanently disabled incrementality while appearing to work.
   - **Verified on this branch** against a pack of Content `cbcfe670`: an unstamped tree (one built by the pre-guard packer) forces a full rebuild with the INFO line, then carries `format=1`. With the format unchanged, a second consecutive pack rewrites only **37 of 2,728** artifacts — the unconditional stages — so incrementality is intact. Bumping the version rebuilds the deliberately back-dated artifacts (2 stale → 0) and advances the stamp.
+- 2026-11 — **TS-parity audit of rev-245.2** against Engine-TS `3c16994c`: 267 commits; see the section above.
