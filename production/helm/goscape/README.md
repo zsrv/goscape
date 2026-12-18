@@ -98,14 +98,33 @@ portal is browser-facing on its own hostname — which must match `publicUrl`,
 because that value is the base of every emailed verification/reset link and the
 OAuth redirect URI.
 
-`existingSecret` names one Secret read for three optional keys: `admin-token`
-(guards the admin gRPC surface), `smtp-password`, and `discord-client-secret`.
+`existingSecret` names one Secret read for four optional keys: `admin-token`
+(guards the admin gRPC surface), `smtp-password`, `discord-client-secret`, and
+`two-factor-encryption-key` (32 random bytes, base64, for example
+`openssl rand -base64 32`; it encrypts the authenticator secrets of two-factor
+login at rest, and once secrets are stored with it, it has to stay).
 Only the keys you create are used — an absent key leaves the variable unset,
 which expands to the empty string, which is already each field's "feature off"
 value. **These values are substituted into `config.yaml` before it is parsed, so
 they must be plain scalars**: a value containing `: `, or leading `{`/`[`/`*`/`&`/
 `!`/`%`/`@`, will corrupt the file. Random hex or base64url tokens are safe. The
 same applies to the PostgreSQL password, which is substituted into the DSN.
+
+**Set `goscape.account.trustedProxies` when the portal is behind an Ingress.**
+Every connection then reaches the portal from the ingress controller, and the
+portal's per-address limits (registrations, logins, mail) would be one bucket
+for the whole site. List the controller's pods as CIDRs:
+
+```bash
+  --set 'goscape.account.trustedProxies={10.42.0.0/16}'
+```
+
+The portal then reads the client address from `X-Forwarded-For`, and only on
+connections from those addresses.
+
+`goscape.account.twoFactor.adminRequired=true` closes the portal's admin pages
+to an admin account that has not turned two-factor login on. Players can turn it
+on for themselves either way.
 
 Settings without a dedicated key — argon2 cost, session TTLs — go in
 `goscape.extraConfig` under `account:`.
