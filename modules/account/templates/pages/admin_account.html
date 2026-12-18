@@ -1,7 +1,7 @@
 {{define "title"}}Admin — account{{end}}
 {{define "content"}}
 <h1>Account {{.Data.Acct.ID}} — {{.Data.Acct.Email}}</h1>
-<p>Status: <b>{{.Data.Acct.Status}}</b> · Verified: {{.Data.Acct.EmailVerified}} · Groups: {{range .Data.Groups}}{{.}} {{end}}</p>
+<p>Status: <b>{{.Data.Acct.Status}}</b> · Verified: {{.Data.Acct.EmailVerified}} · Two-factor: {{if .Data.TwoFactor}}on{{else}}off{{end}} · Groups: {{range .Data.Groups}}{{.}} {{end}}</p>
 
 <h2>Actions</h2>
 <form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/group">
@@ -21,6 +21,9 @@
 <form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/send-reset">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Send password reset</button>
 </form>
+{{if .Data.TwoFactor}}<form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/reset-2fa">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Turn two-factor login off</button>
+</form>{{end}}
 
 <h2>Linked identities</h2>
 <table><tr><th>Provider</th><th>User id</th><th>Name</th><th>State</th><th></th></tr>

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,18 @@ func (p *portal) admin(h http.HandlerFunc) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+		if p.cfg.TwoFactor.AdminRequired {
+			on, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+			if err != nil {
+				p.log.Error("admin two-factor check failed", slog.Any("err", err))
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if !on {
+				http.Redirect(w, r, "/settings/2fa?msg="+url.QueryEscape("The admin pages need two-factor login. Turn it on here first."), http.StatusSeeOther)
+				return
+			}
+		}
 		if !requireCSRF(w, r) {
 			return
 		}
@@ -213,6 +226,14 @@ const rlEvictionThreshold = 4096
 
 func newRateLimiter() *rateLimiter {
 	return &rateLimiter{windows: make(map[string]*rlWindow)}
+}
+
+// forget drops a key's count: the limits on wrong codes count the wrong
+// ones in a row, so a right one clears them.
+func (rl *rateLimiter) forget(key string) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	delete(rl.windows, key)
 }
 
 func (rl *rateLimiter) allow(key string, limit int, window time.Duration) bool {
