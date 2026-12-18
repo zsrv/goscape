@@ -13,6 +13,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed templates static
@@ -38,6 +39,9 @@ type portal struct {
 	disc     *discordClient
 
 	trustedProxies []netip.Prefix // from cfg.TrustedProxies; see clientIPFrom
+
+	box *secretBox       // authenticator secrets at rest; see totp.go
+	now func() time.Time // the clock codes are checked against (tests move it)
 }
 
 type pageData struct {
@@ -72,6 +76,10 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	if err != nil {
 		return nil, err
 	}
+	box, err := newSecretBox(cfg.TwoFactor.EncryptionKey)
+	if err != nil {
+		return nil, err
+	}
 	return &portal{
 		cfg: cfg, store: store, mailer: mailer, log: log,
 		pages:          pages,
@@ -79,6 +87,8 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		dummyPHC:       dummy,
 		disc:           newDiscordClient(cfg.Providers.Discord),
 		trustedProxies: trusted,
+		box:            box,
+		now:            time.Now,
 	}, nil
 }
 
@@ -165,6 +175,13 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /characters/new", p.authed(p.handleCharacterCreate))
 	mux.HandleFunc("GET /settings/password", p.authed(p.handleSettingsForm))
 	mux.HandleFunc("POST /settings/password", p.authed(p.handleSettingsPassword))
+	mux.HandleFunc("GET /login/2fa", p.public(p.handleLogin2FAForm))
+	mux.HandleFunc("POST /login/2fa", p.publicForm(p.handleLogin2FA))
+	mux.HandleFunc("GET /settings/2fa", p.authed(p.handleTwoFactorPage))
+	mux.HandleFunc("POST /settings/2fa/setup", p.authed(p.handleTwoFactorSetup))
+	mux.HandleFunc("POST /settings/2fa/enable", p.authed(p.handleTwoFactorEnable))
+	mux.HandleFunc("POST /settings/2fa/disable", p.authed(p.handleTwoFactorDisable))
+	mux.HandleFunc("POST /settings/2fa/recovery-codes", p.authed(p.handleTwoFactorRecoveryCodes))
 	mux.HandleFunc("GET /admin", p.admin(p.handleAdminSearch))
 	mux.HandleFunc("GET /admin/accounts/{id}", p.admin(p.handleAdminAccount))
 	mux.HandleFunc("GET /admin/audit", p.admin(p.handleAdminAudit))
@@ -224,6 +241,15 @@ func (p *portal) routes() http.Handler {
 				return "", fmt.Errorf("identity belongs to a different account")
 			}
 			return provider + ":" + uid, p.store.ReleaseIdentity(r.Context(), provider, uid)
+		})))
+	// The way back in for a player who lost the authenticator and the
+	// recovery codes. The account's sessions end with it.
+	mux.HandleFunc("POST /admin/accounts/{id}/reset-2fa", p.admin(p.adminAction("account.2fa_reset",
+		func(r *http.Request, target *PortalAccount) (string, error) {
+			if err := p.store.DeleteTwoFactor(r.Context(), target.ID); err != nil {
+				return "", err
+			}
+			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
 		})))
 	mux.HandleFunc("POST /admin/accounts/{id}/resend-verification", p.admin(p.adminAction("account.resend_verification",
 		func(r *http.Request, target *PortalAccount) (string, error) {

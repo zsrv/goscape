@@ -1,0 +1,12 @@
+{{define "title"}}Two-factor login — goscape{{end}}
+{{define "content"}}
+<h1>Enter your code</h1>
+{{if .Data}}<p class="flash error">{{.Data}}</p>{{end}}
+<p class="muted">Enter the 6-digit code your authenticator app shows for goscape. If you can't use the app, enter one of your recovery codes instead.</p>
+<form class="stack" method="post" action="/login/2fa">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Code <input type="text" name="code" required maxlength="16" autocomplete="one-time-code" autofocus></label>
+  <button type="submit">Log in</button>
+</form>
+<p><a href="/login">Start again</a></p>
+{{end}}
