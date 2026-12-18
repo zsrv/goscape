@@ -100,6 +100,7 @@ func TestRegisterFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("register: %d", resp.StatusCode)
 	}
+	p.mailWG.Wait() // the mail is sent off the request path
 	acct, err := s.AccountByEmail(t.Context(), "new@example.com")
 	if err != nil || acct.EmailVerified {
 		t.Fatalf("created account: %+v err=%v", acct, err)
@@ -121,12 +122,146 @@ func TestRegisterFlow(t *testing.T) {
 		}
 	}
 
-	// Duplicate email surfaces a friendly error.
-	resp = postForm(t, client, srv.URL+"/register", url.Values{
-		"email": {"new@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
-	})
-	if !strings.Contains(readBody(t, resp), "already registered") {
-		t.Fatal("duplicate email must be reported")
+}
+
+// TestRegister_DoesNotRevealARegisteredEmail: the form answers an address
+// that already has an account exactly as it answers a new one, and tells
+// the address's owner by mail. It used to say "that email is already
+// registered".
+func TestRegister_DoesNotRevealARegisteredEmail(t *testing.T) {
+	p, s := newTestPortal(t)
+	mailer := p.mailer.(*recordingMailer)
+	srv, client := portalClient(t, p)
+	phc, _ := HashPassword("hunter22!", testArgon2())
+	verified, _ := s.CreateAccount(t.Context(), "verified@example.com", phc)
+	if err := s.SetEmailVerified(t.Context(), verified); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateAccount(t.Context(), "waiting@example.com", phc); err != nil {
+		t.Fatal(err)
+	}
+
+	register := func(email string) (int, string, string) {
+		t.Helper()
+		resp := postForm(t, client, srv.URL+"/register", url.Values{
+			"email": {email}, "password": {"another33!"}, "password2": {"another33!"},
+		})
+		code, loc, body := resp.StatusCode, resp.Header.Get("Location"), readBody(t, resp)
+		p.mailWG.Wait()
+		return code, loc, body
+	}
+	newCode, newLoc, newBody := register("fresh@example.com")
+	if newCode != http.StatusFound || !strings.HasPrefix(newLoc, "/login?msg=") {
+		t.Fatalf("a new address: %d → %s", newCode, newLoc)
+	}
+	if mail := mailer.last(t); mail.To != "fresh@example.com" || !strings.Contains(mail.Body, "/verify-email?token=") {
+		t.Fatalf("a new address is mailed a verification link, got %+v", mail)
+	}
+
+	// An address with a verified account: the same reply, a note to the owner.
+	code, loc, body := register("verified@example.com")
+	if code != newCode || loc != newLoc || body != newBody {
+		t.Errorf("a registered address is answered differently:\n new  %d %s %q\n taken %d %s %q", newCode, newLoc, newBody, code, loc, body)
+	}
+	mail := mailer.last(t)
+	if mail.To != "verified@example.com" || !strings.Contains(mail.Body, "already has one") || strings.Contains(mail.Body, "token=") {
+		t.Errorf("the owner of a verified address gets a note and no link, got %+v", mail)
+	}
+
+	// An address whose account is still waiting: the same reply, a new link.
+	code, loc, body = register("waiting@example.com")
+	if code != newCode || loc != newLoc || body != newBody {
+		t.Errorf("an unverified registered address is answered differently: %d %s", code, loc)
+	}
+	if mail := mailer.last(t); mail.To != "waiting@example.com" || !strings.Contains(mail.Body, "/verify-email?token=") {
+		t.Errorf("an account that is waiting gets a new verification link, got %+v", mail)
+	}
+
+	// The password typed into the second form is never applied.
+	for _, email := range []string{"verified@example.com", "waiting@example.com"} {
+		acct, err := s.AccountByEmail(t.Context(), email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := VerifyPassword("another33!", acct.PasswordHash); ok {
+			t.Errorf("%s: the second registration replaced the password", email)
+		}
+	}
+}
+
+// TestLogin_UnverifiedIsAnsweredLikeAWrongPassword closes the other half of
+// the same leak: registering and then logging in with the password just
+// typed would tell a new address (the login works) from a registered one
+// (wrong password). An unverified address gets no session, and the reply
+// is the wrong-password reply.
+func TestLogin_UnverifiedIsAnsweredLikeAWrongPassword(t *testing.T) {
+	p, s := newTestPortal(t)
+	srv, client := portalClient(t, p)
+	phc, _ := HashPassword("hunter22!", testArgon2())
+	id, _ := s.CreateAccount(t.Context(), "waiting@example.com", phc)
+
+	login := func(email, password string) (int, string) {
+		t.Helper()
+		resp := postForm(t, client, srv.URL+"/login", url.Values{"email": {email}, "password": {password}})
+		return resp.StatusCode, readBody(t, resp)
+	}
+	wrongCode, wrongBody := login("waiting@example.com", "not-the-password")
+	unknownCode, unknownBody := login("nobody@example.com", "hunter22!")
+	code, body := login("waiting@example.com", "hunter22!")
+	if code != http.StatusOK || code != wrongCode || body != wrongBody {
+		t.Errorf("right password, unverified address: %d, and the page differs from the wrong-password page: %v", code, body != wrongBody)
+	}
+	if unknownCode != wrongCode || unknownBody != wrongBody {
+		t.Error("an unknown address is answered differently from a wrong password")
+	}
+	u, _ := url.Parse(srv.URL)
+	for _, c := range client.Jar.Cookies(u) {
+		if c.Name == sessionCookieName {
+			t.Error("an unverified address was given a session")
+		}
+	}
+
+	if err := s.SetEmailVerified(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	resp := postForm(t, client, srv.URL+"/login", url.Values{"email": {"waiting@example.com"}, "password": {"hunter22!"}})
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/dashboard" {
+		t.Errorf("once verified: %d → %s, want the dashboard", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+// TestResendVerification_Public: the form a visitor uses who cannot log in
+// yet. One reply whatever the address is; a link only for an account that
+// is waiting for one.
+func TestResendVerification_Public(t *testing.T) {
+	p, s := newTestPortal(t)
+	mailer := p.mailer.(*recordingMailer)
+	srv, client := portalClient(t, p)
+	phc, _ := HashPassword("hunter22!", testArgon2())
+	verified, _ := s.CreateAccount(t.Context(), "verified@example.com", phc)
+	_ = s.SetEmailVerified(t.Context(), verified)
+	_, _ = s.CreateAccount(t.Context(), "waiting@example.com", phc)
+
+	resp, _ := client.Get(srv.URL + "/verify-email/resend")
+	if !strings.Contains(readBody(t, resp), `action="/verify-email/resend"`) {
+		t.Fatal("the resend form does not render")
+	}
+	send := func(email string) string {
+		t.Helper()
+		resp := postForm(t, client, srv.URL+"/verify-email/resend", url.Values{"email": {email}})
+		body := readBody(t, resp)
+		p.mailWG.Wait()
+		return body
+	}
+	waitingBody := send("waiting@example.com")
+	if len(mailer.sent) != 1 || mailer.sent[0].To != "waiting@example.com" || !strings.Contains(mailer.sent[0].Body, "/verify-email?token=") {
+		t.Fatalf("an account that is waiting gets a link, got %+v", mailer.sent)
+	}
+	if send("verified@example.com") != waitingBody || send("nobody@example.com") != waitingBody {
+		t.Error("the reply depends on the address")
+	}
+	if len(mailer.sent) != 1 {
+		t.Errorf("a verified or unknown address was mailed: %d mails", len(mailer.sent))
 	}
 }
 
@@ -135,6 +270,7 @@ func TestLoginLogoutFlow(t *testing.T) {
 	srv, client := portalClient(t, p)
 	phc, _ := HashPassword("hunter22!", testArgon2())
 	id, _ := s.CreateAccount(t.Context(), "a@example.com", phc)
+	_ = s.SetEmailVerified(t.Context(), id)
 
 	// Wrong password.
 	resp := postForm(t, client, srv.URL+"/login", url.Values{

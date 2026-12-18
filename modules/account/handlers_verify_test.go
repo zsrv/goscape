@@ -29,6 +29,7 @@ func TestVerifyEmailFlow(t *testing.T) {
 	postForm(t, client, srv.URL+"/register", url.Values{
 		"email": {"v@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
 	})
+	p.mailWG.Wait()
 	link := extractLink(t, mailer.last(t).Body, "http://portal.test/verify-email?token=")
 	local := strings.Replace(link, "http://portal.test", srv.URL, 1)
 
@@ -62,26 +63,19 @@ func TestVerifyEmailFlow(t *testing.T) {
 		t.Fatal("second use must fail")
 	}
 
-	// Resend: log in (unverified users can), request resend, new link works.
+	// Resend: an unverified address cannot log in, so the link is asked for
+	// on the public form; the new link works.
 	p2, s2 := newTestPortal(t)
 	mailer2 := p2.mailer.(*recordingMailer)
 	srv2, client2 := portalClient(t, p2)
 	postForm(t, client2, srv2.URL+"/register", url.Values{
 		"email": {"r@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
 	})
-	postForm(t, client2, srv2.URL+"/login", url.Values{
-		"email": {"r@example.com"}, "password": {"hunter22!"},
-	})
-	var raw string
-	u2, _ := url.Parse(srv2.URL)
-	for _, c := range client2.Jar.Cookies(u2) {
-		if c.Name == sessionCookieName {
-			raw = c.Value
-		}
-	}
+	p2.mailWG.Wait()
 	before := len(mailer2.sent)
-	resp = postForm(t, client2, srv2.URL+"/resend-verification", url.Values{"csrf": {csrfToken(raw)}})
-	if resp.StatusCode != http.StatusFound || len(mailer2.sent) != before+1 {
+	resp = postForm(t, client2, srv2.URL+"/verify-email/resend", url.Values{"email": {"r@example.com"}})
+	p2.mailWG.Wait()
+	if resp.StatusCode != http.StatusOK || len(mailer2.sent) != before+1 {
 		t.Fatalf("resend: %d mails=%d", resp.StatusCode, len(mailer2.sent))
 	}
 	link2 := extractLink(t, mailer2.last(t).Body, "http://portal.test/verify-email?token=")
