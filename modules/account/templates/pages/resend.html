@@ -1,0 +1,10 @@
+{{define "title"}}Verification email — goscape{{end}}
+{{define "content"}}
+<h1>Didn't get the verification email?</h1>
+<p class="muted">Enter the address you registered with. You can log in once it is verified.</p>
+<form class="stack" method="post" action="/verify-email/resend">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Email <input type="email" name="email" required maxlength="255"></label>
+  <button type="submit">Send a new link</button>
+</form>
+{{end}}
