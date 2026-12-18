@@ -38,6 +38,11 @@ type Config struct {
 	// in email links and the OAuth redirect URI. No trailing slash.
 	PublicURL      string `yaml:"public_url"`
 	CharacterLimit int    `yaml:"character_limit"`
+	// TrustedProxies lists the reverse proxies in front of the portal, as
+	// CIDRs. Only a request whose peer address is in the list has its
+	// X-Forwarded-For header read (see clientIPFrom). Empty = the peer
+	// address is the client. YAML-only (list).
+	TrustedProxies []string `yaml:"trusted_proxies"`
 	// AdminToken guards the admin gRPC surface (bearer token in
 	// metadata). Empty disables every admin RPC. YAML-only (secret).
 	AdminToken string          `yaml:"admin_token"`
@@ -112,7 +117,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
-	// YAML-only (no flags): admin_token, gate.providers, smtp
+	// YAML-only (no flags): trusted_proxies, admin_token, gate.providers, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
 	c.Gate.Providers = []string{"discord"}
@@ -154,6 +159,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Session.IdleTTL > c.Session.AbsoluteTTL {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
+	}
+	if _, err := parseTrustedProxies(c.TrustedProxies); err != nil {
+		return err
 	}
 	for _, p := range c.Gate.Providers {
 		if !slices.Contains(knownProviders, p) {
