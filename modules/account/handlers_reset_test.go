@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPasswordResetFlow(t *testing.T) {
@@ -88,5 +89,33 @@ func TestPasswordResetFlow(t *testing.T) {
 	})
 	if resp.StatusCode != http.StatusFound {
 		t.Fatal("token must survive a failed policy check")
+	}
+}
+
+// TestReset_VerifiesTheAddress: a reset link is delivered to the account's
+// address, which is what verification establishes. An account that never
+// verified and then reset its password could otherwise still not log in.
+func TestReset_VerifiesTheAddress(t *testing.T) {
+	p, s := newTestPortal(t)
+	srv, client := portalClient(t, p)
+	phc, _ := HashPassword("hunter22!", testArgon2())
+	id, _ := s.CreateAccount(t.Context(), "waiting@example.com", phc)
+	raw, _ := NewRawToken()
+	if err := s.CreateToken(t.Context(), id, TokenPurposeResetPassword, HashToken(raw), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := postForm(t, client, srv.URL+"/reset-password", url.Values{
+		"token": {raw}, "password": {"another33!"}, "password2": {"another33!"},
+	})
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("reset: %d", resp.StatusCode)
+	}
+	if acct, _ := s.AccountByID(t.Context(), id); !acct.EmailVerified {
+		t.Error("the address is still unverified after a reset by mail")
+	}
+	resp = postForm(t, client, srv.URL+"/login", url.Values{"email": {"waiting@example.com"}, "password": {"another33!"}})
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/dashboard" {
+		t.Errorf("login after the reset: %d → %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }

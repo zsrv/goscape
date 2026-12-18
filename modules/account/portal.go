@@ -152,6 +152,8 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("GET /verify-email", p.public(p.handleVerifyEmailForm))
 	mux.HandleFunc("POST /verify-email", p.publicForm(p.handleVerifyEmail))
 	mux.HandleFunc("POST /resend-verification", p.authed(p.handleResendVerification))
+	mux.HandleFunc("GET /verify-email/resend", p.public(p.handleResendForm))
+	mux.HandleFunc("POST /verify-email/resend", p.publicForm(p.handleResendPublic))
 	mux.HandleFunc("GET /forgot-password", p.public(p.handleForgotForm))
 	mux.HandleFunc("POST /forgot-password", p.publicForm(p.handleForgot))
 	mux.HandleFunc("GET /reset-password", p.public(p.handleResetForm))
