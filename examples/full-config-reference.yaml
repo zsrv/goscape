@@ -498,6 +498,13 @@ account:
   # Maximum characters per portal account.
   # CLI: --account.character-limit (default: 5)
   character_limit: 5
+  # Reverse proxies in front of the portal, as CIDRs. X-Forwarded-For is read
+  # only when the peer address is in this list; the client address (rate
+  # limits, audit rows, sessions) is then the right-most hop that is not itself
+  # in the list. Empty = the peer address is the client. Set it when the portal
+  # runs behind a proxy: otherwise every visitor shares the proxy's address and
+  # the per-address limits apply to the whole site. YAML-only (list); no CLI flag.
+  trusted_proxies: []
   # Bearer token guarding the admin gRPC surface. Empty disables every admin
   # RPC. YAML-only (secret); no CLI flag.
   admin_token: ""

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"path"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ type portal struct {
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
 	disc     *discordClient
+
+	trustedProxies []netip.Prefix // from cfg.TrustedProxies; see clientIPFrom
 }
 
 type pageData struct {
@@ -65,12 +68,17 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	if err != nil {
 		return nil, fmt.Errorf("dummy hash: %w", err)
 	}
+	trusted, err := parseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	return &portal{
 		cfg: cfg, store: store, mailer: mailer, log: log,
-		pages:    pages,
-		rl:       newRateLimiter(),
-		dummyPHC: dummy,
-		disc:     newDiscordClient(cfg.Providers.Discord),
+		pages:          pages,
+		rl:             newRateLimiter(),
+		dummyPHC:       dummy,
+		disc:           newDiscordClient(cfg.Providers.Discord),
+		trustedProxies: trusted,
 	}, nil
 }
 
