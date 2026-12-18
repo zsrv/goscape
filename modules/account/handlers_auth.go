@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -72,32 +73,82 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// Enumeration safety: the reply is the same whether or not the address
+	// already has an account, and every mail is sent OFF the request path
+	// (a synchronous SMTP send on one branch only would be a timing oracle,
+	// as in handleForgot). The owner of an address that is already
+	// registered is told by mail instead of the person at the form.
+	//
+	// The reply alone would not be enough: the form sets a password, so
+	// "register, then try to log in with that password" would tell the two
+	// cases apart. handleLogin therefore refuses an account whose address
+	// is not verified, with the reply it gives for a wrong password.
 	id, err := p.store.CreateAccount(r.Context(), email, phc)
-	if errors.Is(err, ErrEmailTaken) {
-		fail("error: that email is already registered — try logging in or resetting your password")
-		return
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrEmailTaken):
+		p.mailAsync(func(ctx context.Context) error {
+			acct, err := p.store.AccountByEmail(ctx, email)
+			if err != nil {
+				return err
+			}
+			return p.sendAlreadyRegisteredEmail(ctx, acct)
+		})
+	case err != nil:
 		p.log.Error("create account failed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
-	}
-	if err := p.store.AppendAudit(r.Context(), 0, "account.register", fmt.Sprintf("account:%d", id), "ip="+p.clientIP(r)); err != nil {
-		p.log.Warn("audit failed", slog.Any("err", err))
-	}
-	acct, err := p.store.AccountByID(r.Context(), id)
-	if err == nil {
-		if err := p.sendVerificationEmail(r.Context(), acct); err != nil {
-			p.log.Warn("verification mail failed", slog.Any("err", err))
-			http.Redirect(w, r, "/login?msg=Account+created,+but+the+verification+email+failed+to+send.+Log+in+and+use+Resend.", http.StatusFound)
-			return
+	default:
+		if err := p.store.AppendAudit(r.Context(), 0, "account.register", fmt.Sprintf("account:%d", id), "ip="+p.clientIP(r)); err != nil {
+			p.log.Warn("audit failed", slog.Any("err", err))
 		}
-	} else {
-		p.log.Warn("post-register account lookup failed; verification mail not sent", slog.Any("err", err))
-		http.Redirect(w, r, "/login?msg=Account+created,+but+the+verification+email+failed+to+send.+Log+in+and+use+Resend.", http.StatusFound)
-		return
+		p.mailAsync(func(ctx context.Context) error {
+			acct, err := p.store.AccountByID(ctx, id)
+			if err != nil {
+				return err
+			}
+			return p.sendVerificationEmail(ctx, acct)
+		})
 	}
-	http.Redirect(w, r, "/login?msg=Account+created.+Check+your+email+for+a+verification+link.", http.StatusFound)
+	http.Redirect(w, r, "/login?msg="+url.QueryEscape(registerDoneMsg), http.StatusFound)
+}
+
+// registerDoneMsg is what every accepted registration form is answered
+// with, whether an account was created or the address already had one.
+const registerDoneMsg = "If that address can be registered, a verification email is on its way. Open the link in it, then log in."
+
+// loginFailedMsg is the one reply to a login that did not succeed for a
+// reason the visitor must not be able to tell apart: no such account, a
+// wrong password, or an address that is not verified yet.
+const loginFailedMsg = "error: unknown email or wrong password, or the email address is not verified yet"
+
+// mailAsync runs a mail job off the request path, with its own context
+// (the request's dies when the reply is written). mailWG lets tests and
+// shutdown wait for it.
+func (p *portal) mailAsync(send func(ctx context.Context) error) {
+	p.mailWG.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := send(ctx); err != nil {
+			p.log.Warn("portal mail failed", slog.Any("err", err))
+		}
+	})
+}
+
+// sendAlreadyRegisteredEmail answers a registration for an address that
+// already has an account, to that address: a fresh verification link if
+// the account is still waiting for one (the common case is a visitor who
+// lost the first mail and registers again), otherwise a note that nothing
+// changed. The password typed into the second form is never applied.
+// Limited an address like every other portal mail.
+func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAccount) error {
+	if !p.rl.allow("mail:"+acct.Email, mailLimit, mailWindow) {
+		return nil
+	}
+	if !acct.EmailVerified {
+		return p.sendVerificationEmail(ctx, acct)
+	}
+	body := fmt.Sprintf("Someone tried to create a goscape account with this email address, which already has one.\r\n\r\nIf that was you, log in here:\r\n\r\n%s/login\r\n\r\nor set a new password here:\r\n\r\n%s/forgot-password\r\n\r\nIf it wasn't you, ignore this mail: nothing has changed.\r\n", p.cfg.PublicURL, p.cfg.PublicURL)
+	return p.mailer.Send(acct.Email, "You already have a goscape account", body)
 }
 
 func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +169,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		// unknown email can't be distinguished from a wrong password by
 		// response latency.
 		_, _ = VerifyPassword(r.FormValue("password"), p.dummyPHC)
-		fail("error: unknown email or wrong password")
+		fail(loginFailedMsg)
 		return
 	}
 	if err != nil {
@@ -128,7 +179,14 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, err := VerifyPassword(r.FormValue("password"), acct.PasswordHash)
 	if err != nil || !ok {
-		fail("error: unknown email or wrong password")
+		fail(loginFailedMsg)
+		return
+	}
+	// No session before the address is verified, and the same reply as
+	// for a wrong password: see handleRegister. The visitor gets a new
+	// link from /verify-email/resend.
+	if !acct.EmailVerified {
+		fail(loginFailedMsg)
 		return
 	}
 	if acct.Status != StatusActive {
@@ -195,7 +253,31 @@ func (p *portal) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	p.render(w, r, "message.html", "Your email is verified. You can now create characters (once your account passes the gate).")
+	p.render(w, r, "message.html", "Your email is verified. You can now log in and create characters (once your account passes the gate).")
+}
+
+func (p *portal) handleResendForm(w http.ResponseWriter, r *http.Request) {
+	p.render(w, r, "resend.html", nil)
+}
+
+// handleResendPublic mails a new verification link to an address that
+// has an account waiting for one. It takes the place of the dashboard's
+// resend button for a visitor who cannot log in yet (handleLogin refuses
+// an unverified address). Same reply whatever the address is.
+func (p *portal) handleResendPublic(w http.ResponseWriter, r *http.Request) {
+	if !p.rl.allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
+		return
+	}
+	if acct, err := p.store.AccountByEmail(r.Context(), r.FormValue("email")); err == nil && !acct.EmailVerified {
+		p.mailAsync(func(ctx context.Context) error {
+			if !p.rl.allow("mail:"+acct.Email, mailLimit, mailWindow) {
+				return nil
+			}
+			return p.sendVerificationEmail(ctx, acct)
+		})
+	}
+	p.render(w, r, "message.html", "If that address has an account waiting for verification, a new link is on its way.")
 }
 
 func (p *portal) handleResendVerification(w http.ResponseWriter, r *http.Request) {
@@ -253,13 +335,7 @@ func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
 	// pad closes). The goroutine uses its own context: the request's
 	// dies as soon as we render below.
 	if acct, err := p.store.AccountByEmail(r.Context(), r.FormValue("email")); err == nil {
-		p.mailWG.Go(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := p.sendResetEmail(ctx, acct); err != nil {
-				p.log.Warn("reset mail failed", slog.Any("err", err))
-			}
-		})
+		p.mailAsync(func(ctx context.Context) error { return p.sendResetEmail(ctx, acct) })
 	}
 	p.render(w, r, "message.html", "If that email has an account, a reset link is on its way.")
 }
@@ -302,6 +378,12 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.SetPasswordHash(r.Context(), accountID, phc); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
+	}
+	// The reset link was delivered to the account's address, which is what
+	// verification establishes. Without this a visitor who registered,
+	// never verified and then reset the password could still not log in.
+	if err := p.store.SetEmailVerified(r.Context(), accountID); err != nil {
+		p.log.Warn("verify on reset failed", slog.Any("err", err))
 	}
 	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
