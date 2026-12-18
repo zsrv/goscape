@@ -67,6 +67,19 @@ and see the chart README for what the policy does and does not cover.
 - **`login.auth_mode: local` hashes with bcrypt** and auto-registers accounts on
   first login by default (`login.auto_register`). The portal path
   (`auth_mode: account`) uses argon2id and does not auto-register.
+- **Two-factor login covers the portal only, and is off until an account turns
+  it on.** A portal account can add a code from an authenticator app (TOTP) to
+  its website login under Settings. The game client's login is the password
+  alone, and a password reset by email sets a new game password without a code.
+  `account.two_factor.admin_required` makes it a condition for the portal's
+  admin pages; `account.two_factor.encryption_key` encrypts the stored secrets.
+  Someone who has lost the authenticator and the recovery codes is let back in
+  by an admin (the account's admin page turns it off), and the only admin by
+  deleting the account's row from `portal_totp`.
+- **`account.trusted_proxies` is empty by default.** The portal then takes the
+  connection's peer address for the client's. Behind a reverse proxy that is the
+  proxy for every visitor, and the per-address limits (registrations, logins,
+  mail) become one bucket for the whole site: list the proxy there.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

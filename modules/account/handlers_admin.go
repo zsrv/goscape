@@ -20,6 +20,7 @@ type adminAccountData struct {
 	Identities []Identity
 	Characters []Character
 	Audit      []AuditEntry
+	TwoFactor  bool
 }
 
 type adminAuditData struct {
@@ -86,6 +87,11 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	twoFactor, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	approved := false
 	for _, g := range groups {
 		if g == GroupManuallyApproved {
@@ -94,7 +100,7 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	p.render(w, r, "admin_account.html", adminAccountData{
 		Acct: acct, Groups: groups, Approved: approved,
-		Identities: ids, Characters: chars, Audit: audit,
+		Identities: ids, Characters: chars, Audit: audit, TwoFactor: twoFactor,
 	})
 }
 
