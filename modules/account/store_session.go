@@ -16,6 +16,9 @@ import (
 const (
 	TokenPurposeVerifyEmail   = "verify_email"
 	TokenPurposeResetPassword = "reset_password"
+	// TokenPurposeLogin2FA is a login that has passed the password and
+	// waits for the second factor. The raw token travels in a cookie.
+	TokenPurposeLogin2FA = "login_2fa"
 )
 
 // NewRawToken returns 32 random bytes base64url-encoded — the value
@@ -132,4 +135,33 @@ func (s *Store) ConsumeToken(ctx context.Context, purpose, tokenHash string) (in
 		return 0, fmt.Errorf("account: consumed token lookup: %w", err)
 	}
 	return accountID, nil
+}
+
+// PeekToken returns the account of a live token without using it up.
+// The two-factor step reads its pending login this way on every attempt
+// and consumes it only when a code is accepted.
+func (s *Store) PeekToken(ctx context.Context, purpose, tokenHash string) (int64, error) {
+	var accountID int64
+	err := s.db.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT account_id FROM portal_token
+		 WHERE purpose = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ?`),
+		purpose, tokenHash, time.Now().UTC()).Scan(&accountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("account: peek token: %w", err)
+	}
+	return accountID, nil
+}
+
+// DeleteAccountSessionsExcept drops every session of the account but the
+// one given: turning two-factor login on ends the sessions that were
+// opened with the password alone, and keeps the one doing it.
+func (s *Store) DeleteAccountSessionsExcept(ctx context.Context, accountID int64, keepTokenHash string) error {
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM portal_session WHERE account_id = ? AND token_hash <> ?`), accountID, keepTokenHash); err != nil {
+		return fmt.Errorf("account: delete other sessions: %w", err)
+	}
+	return nil
 }

@@ -1,0 +1,373 @@
+package account
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	// twoFactorCookieName carries a login that has passed the password
+	// and waits for its code. It is not a session: nothing but
+	// /login/2fa reads it.
+	twoFactorCookieName = "goscape_2fa"
+	twoFactorPendingTTL = 5 * time.Minute
+	// Wrong codes an account before the next one is refused. A 6-digit
+	// code with three live steps is guessed once in 333,334 tries; five
+	// tries a quarter of an hour keep that out of reach, and every try
+	// needs the password first.
+	twoFactorLimit  = 5
+	twoFactorWindow = 15 * time.Minute
+	twoFactorIssuer = "goscape"
+)
+
+type secondFactor int
+
+const (
+	factorNone secondFactor = iota
+	factorTOTP
+	factorRecovery
+)
+
+var errTooManyCodes = errors.New("account: too many wrong codes")
+
+func twoFactorLimitKey(accountID int64) string { return fmt.Sprintf("2fa:%d", accountID) }
+
+// cleanCode drops the spaces people type into codes ("123 456").
+func cleanCode(code string) string { return strings.Join(strings.Fields(code), "") }
+
+// checkSecondFactor checks a code against the account's authenticator,
+// or, where allowed, its recovery codes, and uses the code up. It reports
+// which of the two matched; factorNone is a wrong code. Wrong codes count
+// against the account, whichever page they come from.
+func (p *portal) checkSecondFactor(ctx context.Context, accountID int64, code string, allowRecovery bool) (secondFactor, error) {
+	key := twoFactorLimitKey(accountID)
+	if !p.rl.allow(key, twoFactorLimit, twoFactorWindow) {
+		return factorNone, errTooManyCodes
+	}
+	tf, err := p.store.TwoFactor(ctx, accountID)
+	if errors.Is(err, ErrNotFound) {
+		return factorNone, nil
+	}
+	if err != nil {
+		return factorNone, err
+	}
+	if !tf.Enabled {
+		return factorNone, nil
+	}
+	used, err := p.matchSecondFactor(ctx, accountID, tf, cleanCode(code), allowRecovery)
+	if err == nil && used != factorNone {
+		p.rl.forget(key)
+	}
+	return used, err
+}
+
+func (p *portal) matchSecondFactor(ctx context.Context, accountID int64, tf *TwoFactor, code string, allowRecovery bool) (secondFactor, error) {
+	if len(code) == totpDigits && strings.Trim(code, "0123456789") == "" {
+		secret, err := p.box.open(accountID, tf.Secret)
+		if err != nil {
+			return factorNone, err
+		}
+		step, ok := verifyTOTP(secret, code, p.now(), tf.LastStep)
+		if !ok {
+			return factorNone, nil
+		}
+		advanced, err := p.store.AdvanceTwoFactorStep(ctx, accountID, step)
+		if err != nil || !advanced {
+			return factorNone, err
+		}
+		return factorTOTP, nil
+	}
+	if !allowRecovery || code == "" {
+		return factorNone, nil
+	}
+	ok, err := p.store.ConsumeRecoveryCode(ctx, accountID, hashRecoveryCode(code))
+	if err != nil || !ok {
+		return factorNone, err
+	}
+	return factorRecovery, nil
+}
+
+func (p *portal) twoFactorCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name: twoFactorCookieName, Value: value, Path: "/login/2fa", MaxAge: maxAge,
+		HttpOnly: true, Secure: strings.HasPrefix(p.cfg.PublicURL, "https://"), SameSite: http.SameSiteStrictMode,
+	}
+}
+
+// beginSecondFactor is where handleLogin sends a login whose password is
+// right when the account has two-factor login on. No session exists yet:
+// the browser holds a pending-login token, good for a few minutes and for
+// one accepted code.
+func (p *portal) beginSecondFactor(w http.ResponseWriter, r *http.Request, acct *PortalAccount) {
+	raw, err := NewRawToken()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if err := p.store.CreateToken(r.Context(), acct.ID, TokenPurposeLogin2FA, HashToken(raw), twoFactorPendingTTL); err != nil {
+		p.log.Error("create pending login failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, p.twoFactorCookie(raw, int(twoFactorPendingTTL/time.Second)))
+	http.Redirect(w, r, "/login/2fa", http.StatusFound)
+}
+
+func (p *portal) handleLogin2FAForm(w http.ResponseWriter, r *http.Request) {
+	if _, err := r.Cookie(twoFactorCookieName); err != nil {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	p.render(w, r, "login_2fa.html", nil)
+}
+
+func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
+	expired := func() {
+		http.SetCookie(w, p.twoFactorCookie("", -1))
+		http.Redirect(w, r, "/login?msg="+url.QueryEscape("That login took too long. Please log in again."), http.StatusFound)
+	}
+	c, err := r.Cookie(twoFactorCookieName)
+	if err != nil {
+		expired()
+		return
+	}
+	pending := HashToken(c.Value)
+	accountID, err := p.store.PeekToken(r.Context(), TokenPurposeLogin2FA, pending)
+	if errors.Is(err, ErrNotFound) {
+		expired()
+		return
+	}
+	if err != nil {
+		p.log.Error("pending login lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	acct, err := p.store.AccountByID(r.Context(), accountID)
+	if err != nil || acct.Status != StatusActive {
+		expired()
+		return
+	}
+	used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), true)
+	switch {
+	case errors.Is(err, errTooManyCodes):
+		http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
+		return
+	case err != nil:
+		p.log.Error("second factor check failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	case used == factorNone:
+		p.render(w, r, "login_2fa.html", "error: that code is not right")
+		return
+	}
+	// The pending login is used up with the code: one accepted code, one
+	// session.
+	if _, err := p.store.ConsumeToken(r.Context(), TokenPurposeLogin2FA, pending); err != nil {
+		expired()
+		return
+	}
+	http.SetCookie(w, p.twoFactorCookie("", -1))
+	if used == factorRecovery {
+		left, _ := p.store.RecoveryCodesLeft(r.Context(), acct.ID)
+		if err := p.store.AppendAudit(r.Context(), acct.ID, "account.2fa_recovery_used",
+			fmt.Sprintf("account:%d", acct.ID), fmt.Sprintf("ip=%s left=%d", p.clientIP(r), left)); err != nil {
+			p.log.Warn("audit failed", slog.Any("err", err))
+		}
+	}
+	p.startSession(w, r, acct)
+}
+
+// twoFactorData is what the settings page shows. Secret and URL are set
+// only while a setup waits to be confirmed; RecoveryCodes only on the
+// reply that made them.
+type twoFactorData struct {
+	Enabled       bool
+	Pending       bool
+	Secret        string
+	URL           template.URL
+	RecoveryCodes []string
+	CodesLeft     int
+	Err           string
+}
+
+func (p *portal) renderTwoFactor(w http.ResponseWriter, r *http.Request, errMsg string, codes []string) {
+	acct := ctxAccount(r)
+	data := twoFactorData{Err: errMsg, RecoveryCodes: codes}
+	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		p.log.Error("two-factor lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	case tf.Enabled:
+		data.Enabled = true
+		if data.CodesLeft, err = p.store.RecoveryCodesLeft(r.Context(), acct.ID); err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+	default:
+		secret, err := p.box.open(acct.ID, tf.Secret)
+		if err != nil {
+			p.log.Error("two-factor secret unreadable", slog.Any("err", err))
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		data.Pending = true
+		data.Secret = groupSecret(secret)
+		// Built here from the issuer, the account's address and a base32
+		// secret, all escaped: safe to mark as a URL (html/template would
+		// otherwise refuse the otpauth scheme).
+		data.URL = template.URL(otpauthURL(twoFactorIssuer, acct.Email, secret))
+	}
+	// The page can carry the secret or the recovery codes.
+	w.Header().Set("Cache-Control", "no-store")
+	p.render(w, r, "twofa.html", data)
+}
+
+func (p *portal) handleTwoFactorPage(w http.ResponseWriter, r *http.Request) {
+	p.renderTwoFactor(w, r, "", nil)
+}
+
+// handleTwoFactorSetup makes a new secret that waits to be confirmed. It
+// changes nothing about how the account logs in.
+func (p *portal) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
+	acct := ctxAccount(r)
+	err := p.store.SetPendingTwoFactor(r.Context(), acct.ID, p.box.seal(acct.ID, newTOTPSecret()))
+	if err != nil && !errors.Is(err, ErrTwoFactorEnabled) {
+		p.log.Error("two-factor setup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/settings/2fa", http.StatusFound)
+}
+
+func (p *portal) currentPasswordOK(r *http.Request, acct *PortalAccount) bool {
+	ok, err := VerifyPassword(r.FormValue("current"), acct.PasswordHash)
+	return err == nil && ok
+}
+
+func (p *portal) auditSelf(r *http.Request, acct *PortalAccount, action string) {
+	if err := p.store.AppendAudit(r.Context(), acct.ID, action,
+		fmt.Sprintf("account:%d", acct.ID), "ip="+p.clientIP(r)); err != nil {
+		p.log.Warn("audit failed", slog.Any("err", err))
+	}
+}
+
+// handleTwoFactorEnable turns the pending secret on. It asks for the
+// password as well as a code, so that a session somebody else got hold of
+// cannot lock the owner out, and it ends the account's other sessions:
+// they were opened with the password alone.
+func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
+	acct := ctxAccount(r)
+	if !p.currentPasswordOK(r, acct) {
+		p.renderTwoFactor(w, r, "your current password is wrong", nil)
+		return
+	}
+	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
+	if errors.Is(err, ErrNotFound) || (err == nil && tf.Enabled) {
+		http.Redirect(w, r, "/settings/2fa", http.StatusFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	key := twoFactorLimitKey(acct.ID)
+	if !p.rl.allow(key, twoFactorLimit, twoFactorWindow) {
+		http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
+		return
+	}
+	secret, err := p.box.open(acct.ID, tf.Secret)
+	if err != nil {
+		p.log.Error("two-factor secret unreadable", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	step, ok := verifyTOTP(secret, cleanCode(r.FormValue("code")), p.now(), 0)
+	if !ok {
+		p.renderTwoFactor(w, r, "that code is not right — check that the clock of your device is correct", nil)
+		return
+	}
+	codes, hashes := newRecoveryCodes()
+	if err := p.store.EnableTwoFactor(r.Context(), acct.ID, step, hashes); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			http.Redirect(w, r, "/settings/2fa", http.StatusFound)
+			return
+		}
+		p.log.Error("enable two-factor failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	p.rl.forget(key)
+	if c, err := r.Cookie(sessionCookieName); err == nil {
+		if err := p.store.DeleteAccountSessionsExcept(r.Context(), acct.ID, HashToken(c.Value)); err != nil {
+			p.log.Warn("session sweep failed", slog.Any("err", err))
+		}
+	}
+	p.auditSelf(r, acct, "account.2fa_enable")
+	p.renderTwoFactor(w, r, "", codes)
+}
+
+// secondFactorForm is the shared head of the two forms that change a
+// two-factor setup that is on: the password, then a code.
+func (p *portal) secondFactorForm(w http.ResponseWriter, r *http.Request, allowRecovery bool) bool {
+	acct := ctxAccount(r)
+	if !p.currentPasswordOK(r, acct) {
+		p.renderTwoFactor(w, r, "your current password is wrong", nil)
+		return false
+	}
+	used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), allowRecovery)
+	switch {
+	case errors.Is(err, errTooManyCodes):
+		http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
+		return false
+	case err != nil:
+		p.log.Error("second factor check failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	case used == factorNone:
+		p.renderTwoFactor(w, r, "that code is not right", nil)
+		return false
+	}
+	return true
+}
+
+func (p *portal) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) {
+	if !p.secondFactorForm(w, r, true) {
+		return
+	}
+	acct := ctxAccount(r)
+	if err := p.store.DeleteTwoFactor(r.Context(), acct.ID); err != nil {
+		p.log.Error("disable two-factor failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	p.auditSelf(r, acct, "account.2fa_disable")
+	http.Redirect(w, r, "/settings/2fa?msg="+url.QueryEscape("Two-factor login is off."), http.StatusFound)
+}
+
+// handleTwoFactorRecoveryCodes replaces the recovery codes. It takes a
+// code from the authenticator only: a recovery code must not be able to
+// mint ten more.
+func (p *portal) handleTwoFactorRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	if !p.secondFactorForm(w, r, false) {
+		return
+	}
+	acct := ctxAccount(r)
+	codes, hashes := newRecoveryCodes()
+	if err := p.store.ReplaceRecoveryCodes(r.Context(), acct.ID, hashes); err != nil {
+		p.log.Error("replace recovery codes failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	p.auditSelf(r, acct, "account.2fa_recovery_codes")
+	p.renderTwoFactor(w, r, "", codes)
+}

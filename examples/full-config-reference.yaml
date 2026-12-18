@@ -509,6 +509,22 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+  # Two-factor login for the portal (TOTP: a code from an authenticator app as
+  # well as the password). Any account can turn it on under Settings; these keys
+  # are not needed for that. It covers the website only: the game client sends a
+  # password and nothing else.
+  two_factor:
+    # Close the portal's admin pages to an admin account that has not turned
+    # two-factor login on. The admin gRPC surface (admin_token) is not affected.
+    # CLI: --account.two-factor-admin-required (default: false)
+    admin_required: false
+    # Encrypt authenticator secrets at rest (AES-256-GCM): 32 random bytes,
+    # base64 (openssl rand -base64 32). Empty = stored as they are. Secrets
+    # stored before the key was set stay readable. Once secrets are stored with
+    # it, the key must stay: without it those accounts cannot pass the code step
+    # until an admin turns their two-factor login off. YAML-only (secret); no
+    # CLI flag.
+    encryption_key: ""
   # Portal cookie session bounds: a session expires idle_ttl after last use,
   # and unconditionally absolute_ttl after login.
   session:
