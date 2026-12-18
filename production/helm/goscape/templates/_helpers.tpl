@@ -145,6 +145,15 @@ account:
   grpc_listen_port: {{ $g.ports.accountGRPC }}
   public_url: {{ required "goscape.account.publicUrl is required when goscape.account.enabled (it is the base of every emailed link and the OAuth redirect)" $acct.publicUrl | quote }}
   character_limit: {{ $acct.characterLimit }}
+  {{- with $acct.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  two_factor:
+    admin_required: {{ $acct.twoFactor.adminRequired }}
+    {{- if $acct.existingSecret }}
+    encryption_key: "${GOSCAPE_ACCOUNT_TWO_FACTOR_ENCRYPTION_KEY}"
+    {{- end }}
   gate:
     providers:
       {{- toYaml $acct.gate.providers | nindent 6 }}
@@ -276,6 +285,12 @@ spec:
             secretKeyRef:
               name: {{ $acct.existingSecret }}
               key: discord-client-secret
+              optional: true
+        - name: GOSCAPE_ACCOUNT_TWO_FACTOR_ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ $acct.existingSecret }}
+              key: two-factor-encryption-key
               optional: true
         {{- end }}
         {{- with $w.extraEnv }}
