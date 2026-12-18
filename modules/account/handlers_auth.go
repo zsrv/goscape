@@ -47,7 +47,7 @@ func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.allow("register:"+clientIP(r), registerLimit, registerWindow) {
+	if !p.rl.allow("register:"+p.clientIP(r), registerLimit, registerWindow) {
 		http.Error(w, "too many registrations from this address — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -82,7 +82,7 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if err := p.store.AppendAudit(r.Context(), 0, "account.register", fmt.Sprintf("account:%d", id), "ip="+clientIP(r)); err != nil {
+	if err := p.store.AppendAudit(r.Context(), 0, "account.register", fmt.Sprintf("account:%d", id), "ip="+p.clientIP(r)); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
 	acct, err := p.store.AccountByID(r.Context(), id)
@@ -106,7 +106,7 @@ func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 
 func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	email := NormalizeEmail(r.FormValue("email"))
-	if !p.rl.allow("login:"+clientIP(r)+":"+email, loginLimit, loginWindow) {
+	if !p.rl.allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
 		http.Error(w, "too many login attempts — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -145,7 +145,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if err := p.store.CreateSession(r.Context(), acct.ID, HashToken(raw), clientIP(r), r.UserAgent(), p.cfg.Session); err != nil {
+	if err := p.store.CreateSession(r.Context(), acct.ID, HashToken(raw), p.clientIP(r), r.UserAgent(), p.cfg.Session); err != nil {
 		p.log.Error("create session failed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -242,7 +242,7 @@ func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.allow("mail:"+clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
