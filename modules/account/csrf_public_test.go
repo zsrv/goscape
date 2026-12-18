@@ -100,7 +100,8 @@ func TestLogin_RotatesExistingSession(t *testing.T) {
 	p, s := newTestPortal(t)
 	srv, client := portalClient(t, p)
 	phc, _ := HashPassword("hunter22!", testArgon2())
-	_, _ = s.CreateAccount(t.Context(), "a@example.com", phc)
+	id, _ := s.CreateAccount(t.Context(), "a@example.com", phc)
+	_ = s.SetEmailVerified(t.Context(), id)
 
 	login := func() string {
 		t.Helper()
