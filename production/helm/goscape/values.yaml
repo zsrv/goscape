@@ -163,6 +163,19 @@ goscape:
     publicUrl: ""
     # -- Maximum characters per portal account
     characterLimit: 5
+    # -- Reverse proxies in front of the portal, as CIDRs (sets
+    # account.trusted_proxies). Behind an Ingress every connection reaches the
+    # portal from the ingress controller, so with this empty the portal's
+    # per-address limits (registrations, logins, mail) are one bucket for the
+    # whole site. List the controller's pods here (their pod CIDR, or the
+    # cluster's): the portal then takes the client from X-Forwarded-For, and
+    # only on connections from these addresses.
+    trustedProxies: []
+    twoFactor:
+      # -- Close the portal's admin pages to an admin account that has not
+      # turned two-factor login on (sets account.two_factor.admin_required).
+      # Players can turn two-factor login on for themselves either way.
+      adminRequired: false
     gate:
       # -- Character creation requires a linked identity from one of these
       # providers, or membership of the manually_approved group. Empty means
@@ -184,9 +197,11 @@ goscape:
         clientId: ""
     # -- Existing Secret holding the portal's secrets. Read keys (each optional,
     # so one Secret can carry only what you use): `admin-token` guards the admin
-    # gRPC surface, `smtp-password` authenticates the mail relay, and
-    # `discord-client-secret` is the OAuth2 app secret. A key that is absent
-    # leaves that feature off. Empty disables all three.
+    # gRPC surface, `smtp-password` authenticates the mail relay,
+    # `discord-client-secret` is the OAuth2 app secret, and
+    # `two-factor-encryption-key` (32 random bytes, base64) encrypts the
+    # authenticator secrets of two-factor login at rest. A key that is absent
+    # leaves that feature off. Empty disables all four.
     existingSecret: ""
     # -- Authenticate game logins against portal accounts: sets
     # login.auth_mode=account, points login at the local AccountService, and
