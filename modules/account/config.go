@@ -43,6 +43,8 @@ type Config struct {
 	// X-Forwarded-For header read (see clientIPFrom). Empty = the peer
 	// address is the client. YAML-only (list).
 	TrustedProxies []string `yaml:"trusted_proxies"`
+	// TwoFactor configures two-factor login (TOTP) for the portal.
+	TwoFactor TwoFactorConfig `yaml:"two_factor"`
 	// AdminToken guards the admin gRPC surface (bearer token in
 	// metadata). Empty disables every admin RPC. YAML-only (secret).
 	AdminToken string          `yaml:"admin_token"`
@@ -70,6 +72,19 @@ type Argon2Config struct {
 
 // SessionConfig bounds portal cookie sessions: a session expires
 // IdleTTL after last use, and unconditionally AbsoluteTTL after login.
+// TwoFactorConfig configures two-factor login. Any account can turn it
+// on for itself; nothing here is needed for that.
+type TwoFactorConfig struct {
+	// AdminRequired closes the portal's admin pages to an admin account
+	// that has not turned two-factor login on.
+	AdminRequired bool `yaml:"admin_required"`
+	// EncryptionKey, when set, encrypts authenticator secrets at rest
+	// (AES-256-GCM): 32 random bytes, base64. Secrets stored before it
+	// was set stay readable; once secrets are stored with it, it must
+	// stay. YAML-only (secret).
+	EncryptionKey string `yaml:"encryption_key"`
+}
+
 type SessionConfig struct {
 	IdleTTL     time.Duration `yaml:"idle_ttl"`
 	AbsoluteTTL time.Duration `yaml:"absolute_ttl"`
@@ -111,13 +126,14 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.MemoryKiB, "account.argon2-memory-kib", 65536, "argon2id memory cost in KiB.")
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
+	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login.")
 	f.DurationVar(&c.Session.IdleTTL, "account.session-idle-ttl", 168*time.Hour, "Portal session idle expiry.")
 	f.DurationVar(&c.Session.AbsoluteTTL, "account.session-absolute-ttl", 720*time.Hour, "Portal session absolute expiry.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
-	// YAML-only (no flags): trusted_proxies, admin_token, gate.providers, smtp
+	// YAML-only (no flags): trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
 	c.Gate.Providers = []string{"discord"}
@@ -161,6 +177,9 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
 	}
 	if _, err := parseTrustedProxies(c.TrustedProxies); err != nil {
+		return err
+	}
+	if _, err := newSecretBox(c.TwoFactor.EncryptionKey); err != nil {
 		return err
 	}
 	for _, p := range c.Gate.Providers {

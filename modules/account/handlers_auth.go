@@ -193,6 +193,24 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		fail("error: this account is disabled — contact an admin")
 		return
 	}
+	// Two-factor login: the password is only the first half. No session
+	// is made here; see beginSecondFactor.
+	twoFactor, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+	if err != nil {
+		p.log.Error("two-factor lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if twoFactor {
+		p.beginSecondFactor(w, r, acct)
+		return
+	}
+	p.startSession(w, r, acct)
+}
+
+// startSession logs the browser in as acct: the last step of a login,
+// after the password and, where the account has one, the second factor.
+func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *PortalAccount) {
 	// SEC1 M-8: rotate — any session the browser already holds is
 	// dropped so a login cannot be fixated onto a pre-set cookie.
 	if c, err := r.Cookie(sessionCookieName); err == nil {
