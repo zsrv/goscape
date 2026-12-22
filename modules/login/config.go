@@ -39,6 +39,12 @@ type Config struct {
 	// GRPCListenAddress:GRPCListenPort, and GRPCListenPort is ignored.
 	// Set by embedders running login on an in-memory transport.
 	Listener net.Listener `yaml:"-"`
+
+	// InternalToken is the shared secret of the top-level internal_grpc
+	// section (pkg/grpcauth), copied here by the app root. When set, the
+	// login server asks every caller for it and presents it to the account
+	// service. Empty = no check, as before the section existed.
+	InternalToken string `yaml:"-"`
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {

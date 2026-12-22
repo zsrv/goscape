@@ -12,6 +12,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
@@ -23,12 +24,18 @@ type grpcServer struct {
 func newGRPCServer(cfg Config, db *gamedb.DB, acct accountpb.AccountServiceClient, log *slog.Logger) *grpcServer {
 	// arch-29.2: permit the world's 30s keepalive probes (default
 	// EnforcementPolicy MinTime is 5m and would GOAWAY the client).
-	s := grpc.NewServer(
+	opts := []grpc.ServerOption{
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			MinTime:             15 * time.Second,
 			PermitWithoutStream: true,
 		}),
-	)
+	}
+	// Every RPC here trusts its caller to be a world: PlayerBan, PlayerMute
+	// and PlayerForceLogout act on any account by name, PlayerLogout stores
+	// whatever save it is handed. The shared secret is what makes a caller a
+	// world (pkg/grpcauth); the health service stays open for probes.
+	opts = append(opts, grpcauth.ServerOptions(cfg.InternalToken, log)...)
+	s := grpc.NewServer(opts...)
 	loginpb.RegisterLoginServiceServer(s, &handler{
 		db:   db,
 		cfg:  cfg,
@@ -52,6 +59,7 @@ func (s *grpcServer) listen(cfg Config) (net.Listener, error) {
 		return nil, fmt.Errorf("grpc listen %s: %w", addr, err)
 	}
 	s.log.Info("login gRPC server listening", slog.String("addr", addr))
+	grpcauth.WarnIfOpen(s.log, "login", cfg.InternalToken, cfg.GRPCListenAddress)
 	return lis, nil
 }
 
