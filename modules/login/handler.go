@@ -483,6 +483,7 @@ func (h *handler) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) 
 	if err := setAccountBanned(ctx, h.db, req.Username, req.Until.AsTime()); err != nil {
 		return nil, status.Errorf(codes.Internal, "setAccountBanned: %v", err)
 	}
+	h.recordModeration(ctx, moderationBan, req.Staff, req.Username, req.Until.AsTime())
 	return &loginpb.PlayerBanResponse{}, nil
 }
 
@@ -491,7 +492,36 @@ func (h *handler) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest
 	if err := setAccountMuted(ctx, h.db, req.Username, req.Until.AsTime()); err != nil {
 		return nil, status.Errorf(codes.Internal, "setAccountMuted: %v", err)
 	}
+	h.recordModeration(ctx, moderationMute, req.Staff, req.Username, req.Until.AsTime())
 	return &loginpb.PlayerMuteResponse{}, nil
+}
+
+// recordModeration leaves a record of a ban or mute that came from the game:
+// a line in the log and a row in the audit log the portal's admin pages show.
+//
+// TS LoginServer.ts has `// todo: audit log` at both spots and reads `_staff`
+// off the message without using it; this is that record. It changes nothing a
+// player or a world can observe: the ban or mute has already been stored when
+// this runs, and a failure here is logged and otherwise ignored — a moderation
+// action must not be lost because its paper trail could not be written.
+func (h *handler) recordModeration(ctx context.Context, kind moderationKind, staff, username string, until time.Time) {
+	action := kind.action(until, time.Now())
+	recorded, err := appendModerationAudit(ctx, h.db, action, staff, username, until)
+	if err != nil {
+		h.log.Error("moderation audit row not written",
+			slog.String("action", action), slog.String("staff", staff),
+			slog.String("username", username), slog.Time("until", until.UTC()), slog.Any("err", err))
+		return
+	}
+	if !recorded {
+		// No such account: the UPDATE matched nothing, so nothing happened.
+		h.log.Warn("moderation action named an unknown account",
+			slog.String("action", action), slog.String("staff", staff), slog.String("username", username))
+		return
+	}
+	h.log.Info("moderation action",
+		slog.String("action", action), slog.String("staff", staff),
+		slog.String("username", username), slog.Time("until", until.UTC()))
 }
 
 // writeSave atomically and durably writes save bytes to

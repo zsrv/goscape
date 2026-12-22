@@ -155,4 +155,21 @@ func TestStore_Audit(t *testing.T) {
 	if err != nil || len(only) != 2 {
 		t.Fatalf("target filter: n=%d err=%v", len(only), err)
 	}
+
+	// Several targets: entries about any of them, and nothing else.
+	for _, target := range []string{"character:a", "character:b", "character:c"} {
+		if err := s.AppendAudit(ctx, 0, "character.ban", target, ""); err != nil {
+			t.Fatalf("append %s: %v", target, err)
+		}
+	}
+	some, err := s.RecentAudit(ctx, 10, "character:a", "", "character:c")
+	if err != nil || len(some) != 2 {
+		t.Fatalf("two targets: n=%d err=%v", len(some), err)
+	}
+	if some[0].Target != "character:c" || some[1].Target != "character:a" {
+		t.Fatalf("two targets, newest first: %q, %q", some[0].Target, some[1].Target)
+	}
+	if all, err := s.RecentAudit(ctx, 10, "", ""); err != nil || len(all) != 5 {
+		t.Fatalf("only empty targets must mean the whole log: n=%d err=%v", len(all), err)
+	}
 }
