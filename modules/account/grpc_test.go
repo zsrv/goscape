@@ -141,10 +141,60 @@ func TestAdminRPCsRequireToken(t *testing.T) {
 		t.Fatalf("good bearer: %v", err)
 	}
 
-	// VerifyGameLogin never needs the token.
+	// VerifyGameLogin never needs the admin token.
 	if _, err = client.VerifyGameLogin(t.Context(), &accountpb.VerifyGameLoginRequest{
 		CharacterName: "nobody", Password: "x",
 	}); err != nil {
 		t.Fatalf("VerifyGameLogin must bypass admin auth: %v", err)
+	}
+}
+
+// TestVerifyGameLoginNeedsTheInternalToken pins the second secret on this
+// server. VerifyGameLogin is the login server's RPC: when the services share
+// internal_grpc.token the caller must present it, and neither secret opens the
+// other's RPCs — the login server's token is not an administrator's, and an
+// administrator's is not the login server's.
+func TestVerifyGameLoginNeedsTheInternalToken(t *testing.T) {
+	const internal = "0123456789abcdef0123456789abcdef"
+	s := openTestStore(t)
+	seedVerifiedAccountWithCharacter(t, s, "tok@example.com", "tokhero")
+
+	cfg := defaultConfig(t)
+	cfg.AdminToken = "sekrit"
+	cfg.InternalToken = internal
+	client := startBufconnServer(t, cfg, s)
+	verify := &accountpb.VerifyGameLoginRequest{CharacterName: "tokhero", Password: "hunter22!"}
+	withBearer := func(tok string) context.Context {
+		return metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+tok)
+	}
+
+	if _, err := client.VerifyGameLogin(t.Context(), verify); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("VerifyGameLogin without a token: got %v, want Unauthenticated", err)
+	}
+	if _, err := client.VerifyGameLogin(withBearer("sekrit"), verify); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("VerifyGameLogin with the ADMIN token: got %v, want Unauthenticated", err)
+	}
+	resp, err := client.VerifyGameLogin(withBearer(internal), verify)
+	if err != nil {
+		t.Fatalf("VerifyGameLogin with the internal token: %v", err)
+	}
+	if resp.Result != accountpb.VerifyResult_VERIFY_RESULT_OK {
+		t.Fatalf("VerifyGameLogin result = %v, want OK", resp.Result)
+	}
+
+	// The internal token does not open the admin surface.
+	if _, err := client.SearchAccounts(withBearer(internal), &accountpb.SearchAccountsRequest{Query: "x"}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("SearchAccounts with the INTERNAL token: got %v, want Unauthenticated", err)
+	}
+	if _, err := client.SearchAccounts(withBearer("sekrit"), &accountpb.SearchAccountsRequest{Query: "x"}); err != nil {
+		t.Fatalf("SearchAccounts with the admin token: %v", err)
+	}
+
+	// And with an internal token but NO admin token, the admin surface stays
+	// disabled outright rather than falling back to the internal one.
+	cfg.AdminToken = ""
+	client = startBufconnServer(t, cfg, s)
+	if _, err := client.SearchAccounts(withBearer(internal), &accountpb.SearchAccountsRequest{Query: "x"}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("SearchAccounts, no admin token configured: got %v, want PermissionDenied", err)
 	}
 }

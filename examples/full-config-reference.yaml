@@ -233,6 +233,30 @@ ondemand:
 
 
 # ----------------------------------------------------------------------------
+# internal_grpc — shared secret between goscape's own services
+# ----------------------------------------------------------------------------
+# The world calls the login and friends servers over gRPC, and the login server
+# calls the account service. Those RPCs ban, mute and kick players, load and
+# store saves, and check passwords, and by default the listeners accept any
+# caller that can reach them. Set a token and they refuse every call that does
+# not carry it; only the gRPC health service stays open, for probes.
+#
+# Give EVERY goscape process the same value, whichever modules it runs: a
+# process uses it both to check its callers and to call the others. A world
+# without it, or with a different one, is refused and its players are told the
+# login server is offline.
+#
+# The token is sent in clear text (these services dial each other without
+# TLS). It stops a caller that can merely reach the port, not one that can read
+# the traffic between your services: keep the private network as well.
+internal_grpc:
+  # 32 or more printable characters without spaces (openssl rand -hex 32).
+  # Empty = no check, nothing sent. YAML-only (secret); no CLI flag. With
+  # --config.expand-env=true: token: ${GOSCAPE_INTERNAL_GRPC_TOKEN}
+  token: ""
+
+
+# ----------------------------------------------------------------------------
 # database — central database shared by login + friends + account + hiscore
 # ----------------------------------------------------------------------------
 # Central database shared by the login, friends, account and hiscore services.
