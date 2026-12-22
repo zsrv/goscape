@@ -47,12 +47,17 @@ type Config struct {
 	TwoFactor TwoFactorConfig `yaml:"two_factor"`
 	// AdminToken guards the admin gRPC surface (bearer token in
 	// metadata). Empty disables every admin RPC. YAML-only (secret).
-	AdminToken string          `yaml:"admin_token"`
-	Gate       GateConfig      `yaml:"gate"`
-	Argon2     Argon2Config    `yaml:"argon2"`
-	Session    SessionConfig   `yaml:"session"`
-	SMTP       SMTPConfig      `yaml:"smtp"`
-	Providers  ProvidersConfig `yaml:"providers"`
+	AdminToken string `yaml:"admin_token"`
+	// InternalToken is the shared secret of the top-level internal_grpc
+	// section (pkg/grpcauth), copied here by the app root. When set,
+	// VerifyGameLogin asks its caller (the login server) for it. Empty =
+	// VerifyGameLogin is open to any caller, as before the section existed.
+	InternalToken string          `yaml:"-"`
+	Gate          GateConfig      `yaml:"gate"`
+	Argon2        Argon2Config    `yaml:"argon2"`
+	Session       SessionConfig   `yaml:"session"`
+	SMTP          SMTPConfig      `yaml:"smtp"`
+	Providers     ProvidersConfig `yaml:"providers"`
 }
 
 // GateConfig controls the character-creation gate. An account may create

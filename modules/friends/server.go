@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 )
 
 // defaultGracefulStopBound caps how long shutdown waits for GracefulStop
@@ -45,12 +46,20 @@ type grpcServer struct {
 func newGRPCServer(cfg Config, repos *repositories, subs *subscriptions, worldSubs *worldSubscriptions, log *slog.Logger) *grpcServer {
 	// arch-29.2: permit the world's 30s keepalive probes (default
 	// EnforcementPolicy MinTime is 5m and would GOAWAY the client).
-	s := grpc.NewServer(
+	opts := []grpc.ServerOption{
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			MinTime:             15 * time.Second,
 			PermitWithoutStream: true,
 		}),
-	)
+	}
+	// Every RPC here trusts its caller to be a world. The Relay* family in
+	// particular forwards a mute, kick, shutdown, broadcast, reload or
+	// queued script to whichever world the request names, with no further
+	// check. The shared secret is what makes a caller a world
+	// (pkg/grpcauth); it covers the two subscription streams as well, and
+	// the health service stays open for probes.
+	opts = append(opts, grpcauth.ServerOptions(cfg.InternalToken, log)...)
+	s := grpc.NewServer(opts...)
 	friendspb.RegisterFriendsServiceServer(s, &handler{
 		repos:     repos,
 		subs:      subs,
@@ -83,6 +92,7 @@ func (s *grpcServer) listen(cfg Config) (net.Listener, error) {
 		return nil, fmt.Errorf("grpc listen %s: %w", addr, err)
 	}
 	s.log.Info("friends gRPC server listening", slog.String("addr", addr))
+	grpcauth.WarnIfOpen(s.log, "friends", cfg.InternalToken, cfg.GRPCListenAddress)
 	return lis, nil
 }
 

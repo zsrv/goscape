@@ -55,13 +55,18 @@ type Config struct {
 	// when a dialer is supplied.
 	LoginServerDialer   func(context.Context, string) (net.Conn, error) `yaml:"-"`
 	FriendsServerDialer func(context.Context, string) (net.Conn, error) `yaml:"-"`
-	LogLevel            *log.Level                                      `yaml:"log_level"`
-	NodeDebugprocChar   string                                          `yaml:"node_debugproc_char"`
-	TCPListenNetwork    string                                          `yaml:"tcp_listen_network"`
-	TCPListenAddress    string                                          `yaml:"tcp_listen_address"`
-	NodeProfile         string                                          `yaml:"node_profile"`
-	CachePath           string                                          `yaml:"cache_path"`
-	ContentPath         string                                          `yaml:"content_path"`
+	// InternalToken is the shared secret of the top-level internal_grpc
+	// section (pkg/grpcauth), copied here by the app root. When set, the
+	// world presents it on every RPC to the login and friends servers.
+	// Empty = nothing is sent, as before the section existed.
+	InternalToken     string     `yaml:"-"`
+	LogLevel          *log.Level `yaml:"log_level"`
+	NodeDebugprocChar string     `yaml:"node_debugproc_char"`
+	TCPListenNetwork  string     `yaml:"tcp_listen_network"`
+	TCPListenAddress  string     `yaml:"tcp_listen_address"`
+	NodeProfile       string     `yaml:"node_profile"`
+	CachePath         string     `yaml:"cache_path"`
+	ContentPath       string     `yaml:"content_path"`
 	// RSAPrivateKeyPath optionally points to a PEM-encoded RSA private key
 	// (PKCS#1 or PKCS#8) used to decrypt the login block, replacing the
 	// built-in default key in pkg/io/protocol/rsakey.go. Empty (default) uses
