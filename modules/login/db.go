@@ -294,3 +294,64 @@ func setAccountMuted(ctx context.Context, db *gamedb.DB, username string, until 
 	}
 	return nil
 }
+
+// moderationKind is what an in-game moderation RPC did to an account.
+type moderationKind int
+
+const (
+	moderationBan moderationKind = iota
+	moderationMute
+)
+
+// action names the audit action for a moderation RPC. A ban or mute whose
+// end is not in the future lifts one, which is how staff undo them in game,
+// so it is recorded as what it is.
+func (k moderationKind) action(until, now time.Time) string {
+	lifted := !until.After(now)
+	switch {
+	case k == moderationBan && lifted:
+		return "character.unban"
+	case k == moderationBan:
+		return "character.ban"
+	case lifted:
+		return "character.unmute"
+	default:
+		return "character.mute"
+	}
+}
+
+// appendModerationAudit writes one row to portal_audit_log for a ban or mute
+// issued from the game, and reports whether it did: there is no row when
+// username names no account, because then nothing was banned or muted.
+//
+// The table belongs to the account module's portal, but it lives in the
+// central database every deployment migrates, portal enabled or not, so the
+// row is written either way and is there when the portal is turned on.
+//
+// The actor is the portal account that owns the staff character, when one
+// does; with login.auth_mode=local, or for the automated bans the world issues
+// itself, there is none and the column stays NULL. The staff name as the world
+// sent it is always in details.
+func appendModerationAudit(ctx context.Context, db *gamedb.DB, action, staff, username string, until time.Time) (bool, error) {
+	// One row when the target exists, carrying the staff character's portal
+	// account or NULL; no row when it does not.
+	var actor sql.NullInt64
+	err := db.QueryRowContext(ctx, db.Rebind(
+		`SELECT (SELECT account_id FROM portal_character WHERE username = ?)
+		 FROM account WHERE username = ?`), staff, username).Scan(&actor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("appendModerationAudit: look up accounts: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, db.Rebind(
+		`INSERT INTO portal_audit_log (actor_account_id, action, target, details, created_at)
+		 VALUES (?, ?, ?, ?, ?)`),
+		actor, action, "character:"+username,
+		fmt.Sprintf("in game, staff=%s until=%s", staff, until.UTC().Format(time.RFC3339)),
+		time.Now().UTC()); err != nil {
+		return false, fmt.Errorf("appendModerationAudit: %w", err)
+	}
+	return true, nil
+}
