@@ -14,6 +14,7 @@ import (
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 )
 
 // accountClientKeepaliveParams mirrors modules/world/grpc_keepalive.go's
@@ -88,9 +89,14 @@ func (l *Login) starting(ctx context.Context) error {
 
 	var acct accountpb.AccountServiceClient
 	if l.cfg.AuthMode == AuthModeAccount {
-		conn, err := grpc.NewClient(l.cfg.AccountGRPCAddress,
+		dialOpts := []grpc.DialOption{
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			grpc.WithKeepaliveParams(accountClientKeepaliveParams()))
+			grpc.WithKeepaliveParams(accountClientKeepaliveParams()),
+		}
+		// The account service asks for the shared secret on VerifyGameLogin
+		// when one is configured (pkg/grpcauth).
+		dialOpts = append(dialOpts, grpcauth.DialOptions(l.cfg.InternalToken)...)
+		conn, err := grpc.NewClient(l.cfg.AccountGRPCAddress, dialOpts...)
 		if err != nil {
 			db.Close()
 			return fmt.Errorf("dial account service: %w", err)
