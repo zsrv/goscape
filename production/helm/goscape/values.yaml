@@ -116,6 +116,18 @@ goscape:
   friendsServerAddress: ""
   # -- Free-form map deep-merged over the generated config.yaml (escape hatch for any flag)
   extraConfig: {}
+  # -- Shared secret the goscape services present to each other over gRPC
+  #    (sets internal_grpc.token, all modes). With it, login and friends refuse
+  #    any caller that cannot present it, and the account service asks the login
+  #    server for it. Give every release that talks to another the same Secret
+  #    value: a World release and its Management release. Leave existingSecret
+  #    empty and the gRPC ports accept any caller that can reach them, so use
+  #    networkPolicy.enabled at least.
+  internalGrpc:
+    # -- Name of an existing Secret holding the token (32+ printable characters; `openssl rand -hex 32`). Empty disables the check.
+    existingSecret: ""
+    # -- Key within existingSecret holding the token.
+    secretKey: token
   # -- RSA private key the world server uses to decrypt RuneScape login packets
   #    (World / SingleBinary modes; sets world.rsa_private_key_path). Leave
   #    existingSecret empty to use the built-in default key. The Java client must
