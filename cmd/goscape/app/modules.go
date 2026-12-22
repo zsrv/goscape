@@ -177,7 +177,9 @@ func (g *App) initLogin() (services.Service, error) {
 	}
 	logger = logger.With("component", "login")
 
-	l, err := login.New(g.cfg.Login, g.cfg.Database, logger)
+	cfg := g.cfg.Login
+	cfg.InternalToken = g.cfg.InternalGRPC.Token
+	l, err := login.New(cfg, g.cfg.Database, logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create login: %w", err)
 	}
@@ -204,7 +206,9 @@ func (g *App) initFriends() (services.Service, error) {
 	}
 	logger = logger.With("component", "friends")
 
-	f, err := friends.New(g.cfg.Friends, g.cfg.Database, logger)
+	cfg := g.cfg.Friends
+	cfg.InternalToken = g.cfg.InternalGRPC.Token
+	f, err := friends.New(cfg, g.cfg.Database, logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create friends: %w", err)
 	}
@@ -231,7 +235,9 @@ func (g *App) initAccount() (services.Service, error) {
 	}
 	logger = logger.With("component", "account")
 
-	a, err := account.New(g.cfg.Account, g.cfg.Database, logger)
+	cfg := g.cfg.Account
+	cfg.InternalToken = g.cfg.InternalGRPC.Token
+	a, err := account.New(cfg, g.cfg.Database, logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create account: %w", err)
 	}
@@ -374,7 +380,9 @@ func (g *App) initWorld() (services.Service, error) {
 	// The DAG declares World: {..., PacketCapture}, so g.packetcapture has
 	// been initialised by the time we get here; Capture() is the no-op
 	// Tapper unless the capture module is enabled.
-	w, err := world.New(g.cfg.World, logger, g.packetcapture.Capture())
+	cfg := g.cfg.World
+	cfg.InternalToken = g.cfg.InternalGRPC.Token
+	w, err := world.New(cfg, logger, g.packetcapture.Capture())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create world: %w", err)
 	}

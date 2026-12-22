@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 )
 
 // grpcHandler implements accountpb.AccountServiceServer. Admin RPCs are
@@ -37,7 +38,7 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger) *grpc.Server {
 			MinTime:             15 * time.Second,
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken)),
+		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken)),
 	)
 	accountpb.RegisterAccountServiceServer(s, &grpcHandler{cfg: cfg, store: store, log: log})
 	reflection.Register(s)
@@ -57,12 +58,21 @@ var healthMethodPrefix = "/" + grpc_health_v1.Health_ServiceDesc.ServiceName + "
 // configured token = admin surface disabled (PermissionDenied), distinct from
 // a bad credential (Unauthenticated).
 //
+// VerifyGameLogin is the login server's RPC, not an administrator's, so the
+// admin token is not what it asks for. It checks a password for anyone who
+// calls it, with none of the portal's rate limits in the way, so when the
+// services share a secret (internal_grpc.token, pkg/grpcauth) the caller must
+// present that one. With no shared secret it stays open, as it always was.
+//
 // This is a unary interceptor only, which is enough: the health service's one
 // streaming method, Watch, is deliberately unimplemented (see
 // pkg/dskit/grpcutil).
-func adminAuthInterceptor(token string) grpc.UnaryServerInterceptor {
+func adminAuthInterceptor(token, internalToken string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		if info.FullMethod == accountpb.AccountService_VerifyGameLogin_FullMethodName {
+			if err := grpcauth.Check(ctx, internalToken); err != nil {
+				return nil, err
+			}
 			return handler(ctx, req)
 		}
 		if strings.HasPrefix(info.FullMethod, healthMethodPrefix) {

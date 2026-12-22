@@ -18,9 +18,10 @@ documentation only.
 
 ## Trust model
 
-**This server assumes a trusted network between its own modules.** Only some of
-its listeners are meant to face the internet. Getting this wrong is the most
-likely way to be compromised, so it is written out here rather than left implied.
+**By default this server assumes a trusted network between its own modules.**
+Only some of its listeners are meant to face the internet. Getting this wrong is
+the most likely way to be compromised, so it is written out here rather than
+left implied.
 
 | Listener | Default port | Exposure |
 |---|---|---|
@@ -32,29 +33,47 @@ likely way to be compromised, so it is written out here rather than left implied
 | `friends` gRPC | 2005 | **Internal only** |
 | `account` gRPC | 2006 | **Internal only** |
 
-`login` and `friends` have **no authentication and no transport security**. Any
-client that can reach those ports can do everything a world node can do: read and
-modify accounts, saves, and friends data. `login` also registers gRPC server
-reflection, so its full schema is discoverable.
+Out of the box `login` and `friends` have **no authentication and no transport
+security**. Any client that can reach those ports can do everything a world node
+can do: read and modify accounts, saves, and friends data, and ban, mute or kick
+players. `login` also registers gRPC server reflection, so its full schema is
+discoverable.
 
-`account`'s gRPC surface authenticates its admin RPCs with a bearer token
-(`account.admin_token`; when empty, every admin RPC is refused). `VerifyGameLogin`
-is deliberately exempt, because the login module calls it on every game login —
-so anyone who can reach port 2006 can test passwords against it directly.
+**Set `internal_grpc.token` to close that.** It is one shared secret, the same
+value on every goscape process. With it, `login` and `friends` refuse every call
+that does not carry it (the two streams and reflection included), the world
+presents it, and the account service asks the login server for it. Only the gRPC
+health service stays open, because a probe cannot send a token. A world that
+lacks the token, or holds a different one, is refused, and its players are told
+the login server is offline. A service that listens on a non-loopback address
+without a token says so in its log at startup.
+
+The token travels in clear text, since the services dial each other without TLS.
+It stops a caller that can merely reach the port; it does not stop one that can
+read the traffic between your services. Keep the private network, the VPN or the
+network policy as well.
+
+`account`'s gRPC surface authenticates its admin RPCs with a separate bearer
+token (`account.admin_token`; when empty, every admin RPC is refused).
+`VerifyGameLogin` is the login module's RPC, called on every game login, and the
+admin token does not apply to it. Without `internal_grpc.token`, anyone who can
+reach port 2006 can test passwords against it directly, with none of the
+portal's limits in the way. Neither token opens the other's RPCs.
 
 Every module defaults to binding `127.0.0.1`. A single-host deployment running
 `--target all` is therefore closed by default, and it stays that way as long as
 you do not move those three gRPC listeners onto a public address. If you split
-modules across hosts, put them on a private network or a VPN; there is no
-in-protocol authentication to fall back on.
+modules across hosts, set `internal_grpc.token` and put them on a private
+network or a VPN.
 
 ### Kubernetes
 
 The Helm chart binds every module to `0.0.0.0` inside the pod, which is normal —
 the pod boundary is the isolation. But `networkPolicy.enabled` defaults to
 `false`, so on a cluster with no default-deny policy, any pod can reach the
-login/friends gRPC ports. Set `networkPolicy.enabled=true` in `Management` mode,
-and see the chart README for what the policy does and does not cover.
+login/friends gRPC ports. Set `goscape.internalGrpc.existingSecret` (the chart's
+value for `internal_grpc.token`) on every release, and `networkPolicy.enabled=true`
+in `Management` mode; see the chart README for what each does and does not cover.
 
 ## Known weak defaults
 

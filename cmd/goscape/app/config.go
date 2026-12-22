@@ -15,6 +15,7 @@ import (
 	"github.com/zsrv/goscape/modules/world"
 	"github.com/zsrv/goscape/pkg/admin"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -36,6 +37,12 @@ type Config struct {
 	ShutdownDelay time.Duration `yaml:"shutdown_delay,omitempty"`
 
 	Database gamedb.Config `yaml:"database,omitempty"`
+
+	// InternalGRPC is the shared secret the game services present to each
+	// other over gRPC (pkg/grpcauth). It is one top-level value, not a key
+	// per module, because it only works when every service holds the same
+	// one. The init functions hand it to the modules that listen or dial.
+	InternalGRPC grpcauth.Config `yaml:"internal_grpc,omitempty"`
 
 	OnDemand ondemand.Config `yaml:"ondemand,omitempty"`
 	Friends  friends.Config  `yaml:"friends,omitempty"`
@@ -104,6 +111,9 @@ func (c *Config) Validate() error {
 	// .Enable of its own (login and friends opt into the shared
 	// database instead), so it always requires a valid backend.
 	if err := c.Database.Validate(); err != nil {
+		return err
+	}
+	if err := c.InternalGRPC.Validate(); err != nil {
 		return err
 	}
 	// CFG-2 (Arc 18): fan out world.Validate so port-range, cache-path,
