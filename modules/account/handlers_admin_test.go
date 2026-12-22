@@ -147,3 +147,34 @@ func TestAdminMailActions(t *testing.T) {
 		t.Fatalf("send-reset: %d", resp.StatusCode)
 	}
 }
+
+// A ban or mute issued in game is recorded against the character
+// (modules/login writes target "character:<name>"). The owning account's
+// admin page shows it beside the account's own entries, and not the entries of
+// somebody else's character.
+func TestAdminAccountPage_ShowsItsCharactersModeration(t *testing.T) {
+	_, s, srv, client, _ := adminPortal(t)
+	targetID := seedVerifiedAccountWithCharacter(t, s, "player@example.com", "zezima")
+	seedVerifiedAccountWithCharacter(t, s, "other@example.com", "durial")
+	ctx := t.Context()
+	for _, e := range []struct{ target, details string }{
+		{"character:zezima", "in game, staff=mod1 until=2030-01-15T12:00:00Z"},
+		{"character:durial", "in game, staff=mod9 until=2031-02-16T12:00:00Z"},
+	} {
+		if err := s.AppendAudit(ctx, 0, "character.ban", e.target, e.details); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	resp, err := client.Get(fmt.Sprintf("%s/admin/accounts/%d", srv.URL, targetID))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("detail: %v %d", err, resp.StatusCode)
+	}
+	body := readBody(t, resp)
+	if !strings.Contains(body, "character.ban") || !strings.Contains(body, "staff=mod1") {
+		t.Errorf("the account page does not show its character's ban:\n%s", body)
+	}
+	if strings.Contains(body, "staff=mod9") {
+		t.Errorf("the account page shows another account's character's ban")
+	}
+}
