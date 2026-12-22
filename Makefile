@@ -81,7 +81,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc
 
 #############
 # Variables #
@@ -186,6 +186,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 		--set goscape.friendsServerAddress=mgmt:2005 >/dev/null
 	$(MAKE) helm-test-account
 	$(MAKE) helm-test-networkpolicy
+	$(MAKE) helm-test-internal-grpc
 
 # The probes hit the admin container port, which the NetworkPolicy deliberately
 # leaves closed: kubelet probes come from the node the pod runs on, and
@@ -217,6 +218,34 @@ helm-test-networkpolicy: ## the admin port stays out of the NetworkPolicy in eve
 		echo "$$wl" | grep -q 'containerPort: $(ADMIN_PORT)'; \
 		echo "$$wl" | grep -A1 'path: /readyz' | grep -q 'port: admin'; \
 		echo "$$wl" | grep -A1 'path: /healthz' | grep -q 'port: admin'; \
+	done
+
+# The shared secret between the services (internal_grpc.token) only works when
+# every pod of every release gets it: a mode that rendered the config key
+# without the environment variable would boot with an empty token and the check
+# off, and one that rendered neither would be locked out by the others.
+helm-test-internal-grpc: ## the shared secret reaches the config and the environment in every deployment mode
+	@set -e; \
+	for mode in single-binary management world; do \
+		case $$mode in \
+		world) addr="--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005";; \
+		*) addr="";; \
+		esac; \
+		echo "  $$mode: token in the config and in the environment"; \
+		out=$$(helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml \
+			$$addr --set goscape.internalGrpc.existingSecret=goscape-internal); \
+		echo "$$out" | grep -A1 '^ *internal_grpc:$$' | grep -q 'token: $${GOSCAPE_INTERNAL_GRPC_TOKEN}'; \
+		echo "$$out" | grep -A3 'name: GOSCAPE_INTERNAL_GRPC_TOKEN' | grep -q 'name: goscape-internal'; \
+		if echo "$$out" | grep -A5 'name: GOSCAPE_INTERNAL_GRPC_TOKEN' | grep -q 'optional: true'; then \
+			echo "    FAIL: $$mode marks the token optional, so a missing key would start the pod unprotected"; \
+			exit 1; \
+		fi; \
+		echo "  $$mode: default render has neither"; \
+		if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml $$addr \
+			| grep -qi 'internal_grpc'; then \
+			echo "    FAIL: $$mode default render mentions internal_grpc"; \
+			exit 1; \
+		fi; \
 	done
 
 # The account module is opt-in and has guard rails the other modules do not
