@@ -82,7 +82,13 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	audit, err := p.store.RecentAudit(r.Context(), 25, fmt.Sprintf("account:%d", acct.ID))
+	// The account's own entries, and those about its characters: a ban or
+	// mute issued in game is recorded against the character (modules/login).
+	auditTargets := []string{fmt.Sprintf("account:%d", acct.ID)}
+	for _, c := range chars {
+		auditTargets = append(auditTargets, "character:"+c.Username)
+	}
+	audit, err := p.store.RecentAudit(r.Context(), 25, auditTargets...)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
