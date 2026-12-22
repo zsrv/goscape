@@ -85,6 +85,13 @@ shutdown_delay: {{ $g.shutdownDelay | quote }}
 admin:
   listen: {{ printf ":%d" (int .Values.admin.port) | quote }}
 {{- end }}
+{{- if $g.internalGrpc.existingSecret }}
+# Shared secret the goscape services present to each other over gRPC. Every
+# release that talks to another one (a World release and its Management
+# release) must be given the same value.
+internal_grpc:
+  token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"
+{{- end }}
 ondemand:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "World") }}
   http_listen_network: tcp
@@ -219,6 +226,7 @@ world:
 {{- $acct := $g.account -}}
 {{- $acctActive := and $acct.enabled (or (eq $mode "SingleBinary") (eq $mode "Management")) -}}
 {{- $acctSecret := and $acctActive $acct.existingSecret -}}
+{{- $internalSecret := $g.internalGrpc.existingSecret -}}
 metadata:
   annotations:
     checksum/config: {{ include "goscape.config" $ctx | sha256sum }}
@@ -254,8 +262,17 @@ spec:
         {{- with $w.extraArgs }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- if or $pgActive $acctSecret $w.extraEnv }}
+      {{- if or $pgActive $acctSecret $internalSecret $w.extraEnv }}
       env:
+        {{- if $internalSecret }}
+        {{- /* Not optional: a missing key must stop the pod, never start it
+               with the check silently off. */}}
+        - name: GOSCAPE_INTERNAL_GRPC_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ $internalSecret }}
+              key: {{ $g.internalGrpc.secretKey }}
+        {{- end }}
         {{- if $pgActive }}
         - name: GOSCAPE_DB_PASSWORD
           valueFrom:

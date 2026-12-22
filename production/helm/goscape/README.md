@@ -74,6 +74,22 @@ helm upgrade --install <release> ./goscape \
 
 The Secret is mounted read-only at `/etc/goscape-login-rsa` and wired into `world.rsa_private_key_path`. The matching public key must be baked into the Java client (`Client.java` `LOGIN_RSAN` / `LOGIN_RSAE`), or every login fails. Leave `existingSecret` empty to keep the built-in key.
 
+### Shared secret between the services
+
+The world calls the login and friends servers over gRPC, and by default those ports accept any caller that can reach them — including RPCs that ban, mute and kick players. Give the services a shared secret and they refuse every call that does not carry it:
+
+```bash
+kubectl create secret generic goscape-internal --from-literal=token="$(openssl rand -hex 32)"
+helm upgrade --install <release> ./goscape \
+  --set goscape.internalGrpc.existingSecret=goscape-internal
+```
+
+The Secret's `token` key (rename it with `goscape.internalGrpc.secretKey`) becomes `internal_grpc.token` in every pod of the release. **Every release that talks to another must be given the same value**: set it on the Management release and on each World release, and copy the Secret into each namespace they run in. A World release without it, or with a different value, is refused by the Management release, and its players are told the login server is offline. The pod does not start if the Secret or the key is missing.
+
+Roll it out in one step. A release that has the token refuses callers that do not, so upgrading the Management release first locks the World releases out until they are upgraded too; plan a short maintenance window, or upgrade them together.
+
+The token is sent in clear text inside the cluster. It stops a pod that can merely reach the ports; use `networkPolicy.enabled` (or a mesh) as well.
+
 > **NetworkPolicy is same-namespace.** When `networkPolicy.enabled=true` in Management mode, only goscape pods carrying `app.kubernetes.io/name: goscape` in the **same namespace** may reach the login/friends gRPC ports. Install World releases in the same namespace as the Management release (or adjust the policy). The hiscore HTTP port has its own rule — see `hiscoreGateway` below.
 
 ### Account portal
