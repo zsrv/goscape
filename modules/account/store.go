@@ -216,13 +216,20 @@ func (s *Store) AppendAudit(ctx context.Context, actor int64, action, target, de
 	return nil
 }
 
-func (s *Store) RecentAudit(ctx context.Context, limit int, target string) ([]AuditEntry, error) {
+// RecentAudit returns the newest audit entries, newest first. With targets it
+// returns only the entries about one of them; an empty target is ignored, so
+// RecentAudit(ctx, n, "") is the whole log.
+func (s *Store) RecentAudit(ctx context.Context, limit int, targets ...string) ([]AuditEntry, error) {
 	q := `SELECT id, actor_account_id, action, target, details, created_at
 	      FROM portal_audit_log`
 	args := []any{}
-	if target != "" {
-		q += ` WHERE target = ?`
-		args = append(args, target)
+	for _, target := range targets {
+		if target != "" {
+			args = append(args, target)
+		}
+	}
+	if len(args) > 0 {
+		q += ` WHERE target IN (?` + strings.Repeat(`, ?`, len(args)-1) + `)`
 	}
 	q += ` ORDER BY id DESC LIMIT ?`
 	args = append(args, limit)
