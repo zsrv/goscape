@@ -31,6 +31,49 @@ jobs:
       - name: Format and vet
         run: test -z "$(gofmt -l .)" && go vet ./...
 
+  # The central database has two backends and two migration lineages
+  # (pkg/gamedb/migrations/{sqlite,postgres}). Every other job here runs the
+  # database-backed suites on in-memory SQLite, so without this one the
+  # PostgreSQL files and every query's PostgreSQL form would only ever run on
+  # a developer's machine that happens to have GOSCAPE_TEST_POSTGRES_DSN set.
+  # With the variable set, each test gets its own throwaway schema
+  # (pkg/gamedb/gamedbtest), so the packages can share the one database.
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: goscape
+          POSTGRES_PASSWORD: goscape
+          POSTGRES_DB: goscape_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U goscape -d goscape_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      GOSCAPE_TEST_POSTGRES_DSN: postgres://goscape:goscape@localhost:5432/goscape_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Database-backed packages on PostgreSQL
+        run: go test ./pkg/gamedb/... ./modules/login/... ./modules/friends/... ./modules/account/... ./modules/hiscore/...
+
+  # The chart is only ever rendered, never installed, by these targets, so
+  # they need no cluster: lint each example values file, then render every
+  # deployment mode and check the guard rails (see the Makefile's helm-test*).
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint and render the Helm chart
+        run: make helm-lint helm-test
+
   race:
     runs-on: ubuntu-latest
     steps:
