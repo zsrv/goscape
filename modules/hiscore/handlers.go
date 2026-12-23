@@ -2,6 +2,7 @@ package hiscore
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,13 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
+
+// openAPISpec is the OpenAPI description of this API, served as it is at
+// /v1/openapi.yaml. openapi_test.go holds it to the handlers: every route
+// here is in it, and what the handlers answer validates against its schemas.
+//
+//go:embed openapi.yaml
+var openAPISpec []byte
 
 // Error codes. These are part of the public contract.
 const (
@@ -72,6 +80,7 @@ func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/skills", a.guard(a.handleSkills))
 	mux.HandleFunc("GET /v1/players/{name}", a.guard(a.handlePlayer))
 	mux.HandleFunc("GET /v1/leaderboards/{skill}", a.guard(a.handleLeaderboard))
+	mux.HandleFunc("GET /v1/openapi.yaml", a.guard(a.handleOpenAPI))
 	// A catch-all so unmatched paths get the JSON error shape rather
 	// than net/http's text 404.
 	mux.HandleFunc("/", a.guard(func(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +123,17 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		h(w, r)
+	}
+}
+
+// handleOpenAPI serves the API's own description.
+func (a *api) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "application/yaml; charset=utf-8")
+	h.Set("Cache-Control", "public, max-age="+strconv.Itoa(int(a.cfg.CacheMaxAge.Seconds())))
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(openAPISpec); err != nil {
+		a.log.Debug("hiscore: writing response", slog.Any("err", err))
 	}
 }
 
