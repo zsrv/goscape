@@ -29,6 +29,10 @@ func TestEnvelopeTopLevelFields(t *testing.T) {
 		fields []envelopeField
 	}{
 		{
+			// The auth envelope alone names the portal account that owns
+			// the character (tag 8): the login service is where a
+			// character is tied to its owner, and the other topics join
+			// on account_id.
 			name: "AuthEnvelope",
 			msg:  &eventspb.AuthEnvelope{},
 			fields: []envelopeField{
@@ -39,6 +43,7 @@ func TestEnvelopeTopLevelFields(t *testing.T) {
 				{5, "world_id", protoreflect.Int32Kind},
 				{6, "revision", protoreflect.Uint32Kind},
 				{7, "profile", protoreflect.StringKind},
+				{8, "portal_account_id", protoreflect.Int64Kind},
 			},
 		},
 		{

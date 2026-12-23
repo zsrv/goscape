@@ -1,11 +1,13 @@
 package login
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -212,5 +214,198 @@ func TestPlayerBanAndMute_EmitRestrictionEvents(t *testing.T) {
 		if env.EventId == "" || env.Ts == nil || env.SchemaVersion != 1 {
 			t.Errorf("envelope is missing its id, time or schema version: %v", env)
 		}
+	}
+}
+
+// seedOwnedCharacter makes a portal account and a character of it, the way
+// the portal's character creation does, and returns (game account, portal
+// account).
+func seedOwnedCharacter(t *testing.T, h *handler, email, name string) (gameID, portalID int64) {
+	t.Helper()
+	ctx := t.Context()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := h.db.ExecContext(ctx, h.db.Rebind(q), args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+	      VALUES (?, 1, 'x', 'active', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`, email)
+	if err := h.db.QueryRowContext(ctx, h.db.Rebind(`SELECT id FROM portal_account WHERE email = ?`), email).Scan(&portalID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO account (username, password, registration_ip) VALUES (?, '!portal-managed!', 'portal')`, name)
+	if err := h.db.QueryRowContext(ctx, h.db.Rebind(`SELECT id FROM account WHERE username = ?`), name).Scan(&gameID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO portal_character (account_id, username, game_account_id, created_at)
+	      VALUES (?, ?, ?, '2026-12-23 00:00:00')`, portalID, name, gameID)
+	return gameID, portalID
+}
+
+// With auth_mode: account every auth event says which portal account owns
+// the character: the person, where the game account is one of their
+// characters. That holds for a login that was admitted and for every
+// refusal that names a character somebody owns — the account service's own
+// refusals included, which answer with a result and no ids.
+func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
+	h, _ := newTestHandler(t)
+	h.cfg.AuthMode = AuthModeAccount
+	h.cfg.AutoRegister = false
+	// Two game accounts nobody owns and a first portal account, so that
+	// portal ids and game ids differ and a mix-up between the two cannot
+	// pass.
+	insertTestAccount(t, h.db, "padding1", "pw")
+	insertTestAccount(t, h.db, "padding2", "pw")
+	seedOwnedCharacter(t, h, "first@example.com", "filler")
+	_, otherOwner := seedOwnedCharacter(t, h, "other@example.com", "other1")
+	gameID, portalID := seedOwnedCharacter(t, h, "owner@example.com", "zezima")
+	altID, altOwner := seedOwnedCharacter2(t, h, portalID, "zezima_alt")
+	if altOwner != portalID || gameID == portalID || otherOwner == portalID {
+		t.Fatalf("seed: game %d portal %d alt owner %d other owner %d", gameID, portalID, altOwner, otherOwner)
+	}
+
+	stub := &stubAccountService{}
+	h.acct = stubAccountClient(t, stub)
+	login := func(name string) *eventspb.AuthEnvelope {
+		t.Helper()
+		cap := capture(t)
+		if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+			NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
+			Username: name, Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
+		}); err != nil {
+			t.Fatalf("PlayerLogin(%s): %v", name, err)
+		}
+		if len(cap.envelopes) != 1 {
+			t.Fatalf("PlayerLogin(%s): %d envelopes, want 1", name, len(cap.envelopes))
+		}
+		return cap.envelopes[0]
+	}
+
+	// Admitted: the account service names both ids.
+	stub.resp = &accountpb.VerifyGameLoginResponse{
+		Result: accountpb.VerifyResult_VERIFY_RESULT_OK, GameAccountId: gameID, PortalAccountId: portalID}
+	env := login("zezima")
+	if env.GetLogin() == nil || env.AccountId != gameID || env.PortalAccountId != portalID {
+		t.Fatalf("login event: account %d portal %d payload %T; want %d, %d, a login", env.AccountId, env.PortalAccountId, env.Payload, gameID, portalID)
+	}
+
+	// Refused by the account service, which answers with the result alone.
+	for _, tc := range []struct {
+		verify accountpb.VerifyResult
+		want   eventspb.LoginFailedEvent_Reason
+	}{
+		{accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS, eventspb.LoginFailedEvent_REASON_INVALID_CREDENTIALS},
+		{accountpb.VerifyResult_VERIFY_RESULT_THROTTLED, eventspb.LoginFailedEvent_REASON_RATE_LIMITED},
+		{accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED, eventspb.LoginFailedEvent_REASON_ACCOUNT_DISABLED},
+	} {
+		stub.resp = &accountpb.VerifyGameLoginResponse{Result: tc.verify}
+		env := login("zezima_alt")
+		ev := env.GetLoginFailed()
+		if ev == nil || ev.Reason != tc.want {
+			t.Fatalf("%v: event %v, want a failed login with reason %v", tc.verify, env, tc.want)
+		}
+		if env.AccountId != altID || env.PortalAccountId != portalID {
+			t.Errorf("%v: account %d portal %d; want the character %d and its owner %d", tc.verify, env.AccountId, env.PortalAccountId, altID, portalID)
+		}
+	}
+
+	// A name that is nobody's character names nobody.
+	stub.resp = &accountpb.VerifyGameLoginResponse{Result: accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS}
+	env = login("nobody")
+	if env.GetLoginFailed() == nil || env.AccountId != 0 || env.PortalAccountId != 0 {
+		t.Errorf("unknown name: account %d portal %d, want 0 and 0", env.AccountId, env.PortalAccountId)
+	}
+}
+
+// seedOwnedCharacter2 adds another character to an existing portal account.
+func seedOwnedCharacter2(t *testing.T, h *handler, portalID int64, name string) (gameID, owner int64) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := h.db.ExecContext(ctx, h.db.Rebind(
+		`INSERT INTO account (username, password, registration_ip) VALUES (?, '!portal-managed!', 'portal')`), name); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.QueryRowContext(ctx, h.db.Rebind(`SELECT id FROM account WHERE username = ?`), name).Scan(&gameID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.ExecContext(ctx, h.db.Rebind(
+		`INSERT INTO portal_character (account_id, username, game_account_id, created_at)
+		 VALUES (?, ?, ?, '2026-12-23 00:00:00')`), portalID, name, gameID); err != nil {
+		t.Fatal(err)
+	}
+	return gameID, portalID
+}
+
+// The default auth_mode: local does not look at the portal's tables for a
+// login: its events are what they were, with no owner, even when a portal
+// account happens to own a character of that name.
+func TestLocalMode_LoginEventsNameNoOwner(t *testing.T) {
+	h, _ := newTestHandler(t)
+	insertTestAccount(t, h.db, "localpw", "rightpw")
+	h.cfg.AutoRegister = false
+	seedOwnedCharacter(t, h, "first@example.com", "filler")
+	gameID, _ := seedOwnedCharacter(t, h, "owner@example.com", "zezima")
+	// A password the local check can refuse: the portal's placeholder is
+	// not a hash.
+	if _, err := h.db.ExecContext(t.Context(), h.db.Rebind(
+		`UPDATE account SET password = (SELECT password FROM account WHERE username = ?) WHERE id = ?`), "localpw", gameID); err != nil {
+		t.Fatal(err)
+	}
+
+	cap := capture(t)
+	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		NodeId: 9, Profile: "beta", NodeMembers: true,
+		Username: "zezima", Password: "wrongpw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
+	})
+	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
+		t.Fatalf("PlayerLogin: %v %v", resp, err)
+	}
+	if len(cap.envelopes) != 1 {
+		t.Fatalf("%d envelopes, want 1", len(cap.envelopes))
+	}
+	env := cap.envelopes[0]
+	if env.GetLoginFailed() == nil || env.AccountId != gameID || env.PortalAccountId != 0 {
+		t.Errorf("local mode: account %d portal %d; want %d and no owner", env.AccountId, env.PortalAccountId, gameID)
+	}
+}
+
+// A ban or mute names the owner of the character it was put on. It is put
+// on that character alone: the owner's other characters are not touched.
+func TestRestrictionEvent_NamesTheOwnerAndStaysOnTheCharacter(t *testing.T) {
+	h, _ := newTestHandler(t)
+	insertTestAccount(t, h.db, "mod1", "pw")
+	insertTestAccount(t, h.db, "padding", "pw")
+	seedOwnedCharacter(t, h, "first@example.com", "filler")
+	gameID, portalID := seedOwnedCharacter(t, h, "owner@example.com", "zezima")
+	altID, _ := seedOwnedCharacter2(t, h, portalID, "zezima_alt")
+	cap := capture(t)
+
+	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+		Staff: "mod1", Username: "zezima", Until: timestamppb.New(until),
+	}); err != nil {
+		t.Fatalf("PlayerBan: %v", err)
+	}
+	if len(cap.envelopes) != 1 || cap.envelopes[0].GetRestriction() == nil {
+		t.Fatalf("envelopes: %v", cap.envelopes)
+	}
+	if env := cap.envelopes[0]; env.AccountId != gameID || env.PortalAccountId != portalID {
+		t.Errorf("restriction: account %d portal %d; want %d and its owner %d", env.AccountId, env.PortalAccountId, gameID, portalID)
+	}
+	// The ban is the character's, not the person's.
+	banned := func(id int64) bool {
+		var until sql.NullTime
+		if err := h.db.QueryRowContext(t.Context(), h.db.Rebind(
+			`SELECT banned_until FROM account WHERE id = ?`), id).Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		return until.Valid && until.Time.After(time.Now())
+	}
+	if !banned(gameID) {
+		t.Fatal("the character was not banned")
+	}
+	if banned(altID) {
+		t.Fatal("a ban on one character reached the owner's other character")
 	}
 }
