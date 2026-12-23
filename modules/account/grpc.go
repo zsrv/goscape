@@ -29,6 +29,7 @@ type grpcHandler struct {
 	store *Store
 	log   *slog.Logger
 	guard *loginGuard   // every check of a password goes through it; see throttle.go
+	gate  *addressGate  // whether a game login may come from where it does; see gameaddress.go
 	games *gameSessions // logs an account's characters out of the game; nil-safe
 }
 
@@ -39,6 +40,12 @@ type grpcOption func(*grpcHandler)
 // game passwords puts an account into a wait (the module mails the owner).
 func withLockNotice(notify func(accountID int64, via string)) grpcOption {
 	return func(h *grpcHandler) { h.guard.onLock = notify }
+}
+
+// withApprovalNotice has the handler tell notify when a game login is held
+// for its owner's approval (the module mails the owner).
+func withApprovalNotice(notify func(approvalNotice)) grpcOption {
+	return func(h *grpcHandler) { h.gate.notify = notify }
 }
 
 // withGameSessions gives the handler the means to log a disabled account's
@@ -57,7 +64,11 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 		}),
 		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken)),
 	)
-	h := &grpcHandler{cfg: cfg, store: store, log: log, guard: newLoginGuard(cfg, store, log)}
+	h := &grpcHandler{
+		cfg: cfg, store: store, log: log,
+		guard: newLoginGuard(cfg, store, log),
+		gate:  newAddressGate(cfg, store, log),
+	}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -155,6 +166,16 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 	}
 	if !acct.EmailVerified {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED), nil
+	}
+	// The password is right and the account may play. What is left is the
+	// second factor of a game login: whether the owner has approved the
+	// place it comes from.
+	admitted, err := h.gate.admit(ctx, acct.ID, ch.Username, req.RemoteAddress)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "address gate: %v", err)
+	}
+	if !admitted {
+		return fail(accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED), nil
 	}
 	h.guard.seen(ctx, acct.ID, req.RemoteAddress)
 	return &accountpb.VerifyGameLoginResponse{

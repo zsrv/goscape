@@ -33,6 +33,11 @@ enum LoginResult {
   // rev-244: 45s world-hop timer (TS LoginServer.ts:366-379,
   // response 6 -> client byte 9).
   LOGIN_RESULT_HOP_TIMER = 11;
+  // goscape extension (auth_mode: account): the password was right, but the
+  // account's owner has not approved game logins from this network. The
+  // client is sent byte 11, "Login server rejected session. Please try
+  // again." — the nearest thing it can say.
+  LOGIN_RESULT_ADDRESS_UNCONFIRMED = 12;
 }
 
 message WorldStartupRequest {

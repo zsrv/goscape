@@ -35,6 +35,7 @@ type portal struct {
 	pages    map[string]*template.Template
 	rl       *rateLimiter
 	guard    *loginGuard    // the per-account limit on password guessing; see throttle.go
+	gate     *addressGate   // the networks game logins are approved for; see gameaddress.go
 	games    *gameSessions  // logs an account's characters out of the game; nil when not wired
 	ghosts   *ghostThrottle // the same limit for addresses that have no account
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
@@ -88,6 +89,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		pages:          pages,
 		rl:             newRateLimiter(),
 		guard:          newLoginGuard(cfg, store, log),
+		gate:           newAddressGate(cfg, store, log),
 		ghosts:         newGhostThrottle(),
 		dummyPHC:       dummy,
 		disc:           newDiscordClient(cfg.Providers.Discord),
@@ -96,6 +98,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		now:            time.Now,
 	}
 	p.guard.onLock = p.notifyLoginLock
+	p.gate.notify = p.notifyLoginApproval
 	return p, nil
 }
 
@@ -178,6 +181,11 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("GET /link/discord", p.authed(p.handleLinkDiscord))
 	mux.HandleFunc("GET /oauth/discord/callback", p.authed(p.handleDiscordCallback))
 	mux.HandleFunc("GET /dashboard", p.authed(p.handleDashboard))
+	mux.HandleFunc("POST /game-logins/approve", p.authed(p.handleGameLoginApprove))
+	mux.HandleFunc("POST /game-logins/refuse", p.authed(p.handleGameLoginRefuse))
+	mux.HandleFunc("POST /game-logins/forget", p.authed(p.handleGameLoginForget))
+	mux.HandleFunc("GET /approve-login", p.public(p.handleApproveLoginForm))
+	mux.HandleFunc("POST /approve-login", p.publicForm(p.handleApproveLogin))
 	mux.HandleFunc("GET /characters/new", p.authed(p.handleCharacterForm))
 	mux.HandleFunc("POST /characters/new", p.authed(p.handleCharacterCreate))
 	mux.HandleFunc("GET /settings/password", p.authed(p.handleSettingsForm))

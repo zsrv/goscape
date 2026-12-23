@@ -138,6 +138,10 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 		// The account service is holding back guesses at this account's
 		// password: the client is told its attempts are exceeded.
 		{accountpb.VerifyResult_VERIFY_RESULT_THROTTLED, loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED},
+		// The password was right; the owner has not approved game logins
+		// from this network. Its own result, so that neither the client
+		// nor the event stream takes it for a wrong password or a ban.
+		{accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED, loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED},
 	}
 	for _, tc := range cases {
 		stub.resp = &accountpb.VerifyGameLoginResponse{Result: tc.verify}

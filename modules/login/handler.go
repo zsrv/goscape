@@ -180,6 +180,14 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			return &loginpb.PlayerLoginResponse{
 				Result: loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED,
 			}, nil
+		case accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED:
+			// The password was right, but the account's owner has not
+			// approved game logins from this network. The account service
+			// has the login on record and has told the owner; the player
+			// approves it on the website and logs in again.
+			return &loginpb.PlayerLoginResponse{
+				Result: loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED,
+			}, nil
 		case accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED,
 			accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED:
 			// Both render as the client's "account disabled" screen; the

@@ -255,6 +255,9 @@ func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *Port
 	// A completed login: this visitor's network is one the account has
 	// logged in from, which the guessing limit counts apart from the rest.
 	p.guard.seen(r.Context(), acct.ID, p.clientIP(r))
+	// For an account with two-factor login the second factor has just been
+	// proved from here: game logins from this network need not ask again.
+	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaWebLogin)
 	p.setSessionCookie(w, raw)
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
 }
@@ -324,6 +327,10 @@ func (p *portal) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// Whoever pressed the button holds a link from the account's mailbox,
+	// which is what approves a game login for an account without two-factor
+	// login: a new account's first login from here need not ask again.
+	p.gate.trustAfterMailbox(r.Context(), accountID, p.clientIP(r), trustViaEmailVerification)
 	p.render(w, r, "message.html", "Your email is verified. You can now log in and create characters (once your account passes the gate).")
 }
 
@@ -464,6 +471,10 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	// is told to do when it did not ask for the change.
 	if err := p.store.CancelEmailChange(r.Context(), accountID); err != nil {
 		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
+	}
+	// Game logins that wait for approval were made with the old password.
+	if err := p.store.DeleteLoginApprovals(r.Context(), accountID); err != nil {
+		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
 	}
 	// Whoever is in the game on the old password leaves it, as every
 	// portal session just did.
