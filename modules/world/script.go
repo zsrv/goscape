@@ -428,6 +428,11 @@ func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, er
 		"pc", state.PC,
 		"err", err,
 		"backtrace", script.Backtrace(state))
+	// The same record also leaves the process as a ScriptErrorEvent: every
+	// script failure is logged here, so this is the one place that sees them
+	// all. It is about the entity the script was STARTED on, the rule
+	// reportScriptError follows.
+	s.emitScriptError(state, err, "", state.Starter, state.StarterNpc)
 }
 
 // scriptCPUWarnThreshold is the run time above which a debug-profile world

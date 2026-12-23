@@ -34,6 +34,7 @@ message WorldEnvelope {
     NpcDespawnEvent npc_despawn = 105;
     DoorStateEvent door_state = 106;
     PacketReceivedEvent packet_received = 107;
+    ScriptErrorEvent script_error = 108;
   }
 }
 
@@ -97,4 +98,48 @@ message DoorStateEvent {
 message PacketReceivedEvent {
   uint32 opcode = 1;
   uint32 size = 2;
+}
+
+// ScriptErrorEvent is a script the engine could not finish: the record of
+// the reference's ScriptRunner catch block, which until now reached only the
+// server's log and, for a player's script, that player's chat box.
+//
+// The envelope's account_id is the player the script was started for, or 0
+// when it was an npc's script or nobody's.
+message ScriptErrorEvent {
+  // Subject is whose script it was: the entity it was STARTED for, which is
+  // also who the engine holds responsible (a player is told, and in
+  // production logged out; an npc is, in production, removed).
+  enum Subject {
+    SUBJECT_UNSPECIFIED = 0;
+    SUBJECT_PLAYER = 1;
+    SUBJECT_NPC = 2;
+    // A script of nobody: one the world itself queued.
+    SUBJECT_WORLD = 3;
+  }
+  Subject subject = 1;
+  // script is the script that was executing when the error was raised, and
+  // file the source file it was compiled from.
+  string script = 2;
+  string file = 3;
+  // root_script is the script the run began with; it differs from script
+  // when the error was raised in a procedure called from it.
+  string root_script = 4;
+  // error is the error's text, opcode prefix included.
+  string error = 5;
+  // report is what the server prints for the error, line for line and
+  // newline-separated: who it concerns, the error, the file, and the stack of
+  // scripts with their line numbers.
+  string report = 6;
+  // coord is coordgrid.PackCoord(level, x, z) of the subject when the error
+  // was raised; 0 for a script of nobody.
+  int32 coord = 7;
+  // session_uuid is the player's per-login session, the key a recorded
+  // session is stored under; empty when the subject is not a player.
+  string session_uuid = 8;
+  // npc_id and npc_type identify the npc when the subject is one.
+  int32 npc_id = 9;
+  int32 npc_type = 10;
+  // tick is the world's cycle counter when the error was raised.
+  int64 tick = 11;
 }
