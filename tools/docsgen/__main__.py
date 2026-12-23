@@ -15,6 +15,7 @@ WORKTREE_STEPS = {"icons", "unpack", "configs", "commands"}
 
 FLOOR_ITEMS = 1000
 FLOOR_COMMANDS = 20
+FLOOR_ENGINE_COMMANDS = 20
 
 # Golden facts (id: debugname) per revision, gating icons.map_records's
 # id-density mapping for the four cache-backed revisions (see each rev's
@@ -174,10 +175,20 @@ def run_revision(rev: str, cfg: dict, steps: list[str]) -> dict[str, int]:
             if "commands" in steps:
                 go_src = (wt / "modules" / "world"
                           / "handlers_game.go").read_text()
-                cheats = commands.parse_go_cheats(go_src)
+                cheats = commands.parse_go_cheat_gates(go_src)
+                # The engine commands have a floor of their own: the script
+                # commands alone clear FLOOR_COMMANDS, so a parser that had
+                # stopped matching the server's dispatch switch would
+                # otherwise publish a page with no engine command on it.
+                if len(cheats) < FLOOR_ENGINE_COMMANDS:
+                    raise SystemExit(
+                        f"rev-{rev}: only {len(cheats)} engine commands found in "
+                        f"handlers_game.go — floor is {FLOOR_ENGINE_COMMANDS}"
+                    )
                 debugprocs = commands.scan_debugprocs(Path(cfg["content_dir"]))
                 counts["commands"] = commands.render_commands_page(
                     cheats, debugprocs, overlay / "player" / "commands.md",
+                    commands.parse_debugproc_gate(go_src),
                 )
                 if counts["commands"] < FLOOR_COMMANDS:
                     raise SystemExit(

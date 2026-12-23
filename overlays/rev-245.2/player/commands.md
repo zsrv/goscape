@@ -5,53 +5,54 @@
 ## Engine cheat commands
 
 Built into the server engine (`modules/world/handlers_game.go`).
-Gating varies by command: most require staff mod level 2, 3, or 4,
-and some additionally require a non-production world; a few (like
-`::say`) are ungated. See `modules/world/handlers_game.go` for each
-command's exact gate.
+Each needs a minimum **staff level** on the account that types it; a
+command typed without it does nothing. Some also depend on the
+**world**: a *production* world is one started with
+`world.node_production: true`, a *development* world one started
+without it (the default).
 
-| Command |
-|---|
-| `::advancestat` |
-| `::ban` |
-| `::broadcast` |
-| `::fly` |
-| `::getcoord` |
-| `::getvar` |
-| `::getvarother` |
-| `::give` |
-| `::givecrap` |
-| `::givemany` |
-| `::giveother` |
-| `::kick` |
-| `::locadd` |
-| `::minme` |
-| `::mute` |
-| `::naive` |
-| `::npcadd` |
-| `::openmain` |
-| `::random` |
-| `::reboot` |
-| `::rebuild` |
-| `::reload` |
-| `::say` |
-| `::serverdrop` |
-| `::setstat` |
-| `::setvar` |
-| `::setvarother` |
-| `::setvis` |
-| `::slowreboot` |
-| `::snapshot` |
-| `::speed` |
-| `::tele` |
-| `::teleother` |
-| `::teleto` |
+| Command | Staff level | World |
+|---|---|---|
+| `::advancestat` | 3 (administrator) | any |
+| `::ban` | 2 (moderator) | production only |
+| `::broadcast` | 3 (administrator) | production only |
+| `::fly` | 4 (developer) | development only |
+| `::getcoord` | 2 (moderator) | any |
+| `::getvar` | 3 (administrator) | any |
+| `::getvarother` | 3 (administrator) | production only |
+| `::give` | 3 (administrator) | any |
+| `::givecrap` | 3 (administrator) | any |
+| `::givemany` | 3 (administrator) | any |
+| `::giveother` | 3 (administrator) | production only |
+| `::kick` | 2 (moderator) | production only |
+| `::locadd` | 3 (administrator) | any |
+| `::minme` | 3 (administrator) | any |
+| `::mute` | 2 (moderator) | production only |
+| `::naive` | 4 (developer) | development only |
+| `::npcadd` | 3 (administrator) | any |
+| `::openmain` | 3 (administrator) | any |
+| `::random` | 4 (developer) | development only |
+| `::reboot` | 3 (administrator) | production only |
+| `::rebuild` | 4 (developer) | development only |
+| `::reload` | 4 (developer) | development only |
+| `::serverdrop` | 3 (administrator) | any |
+| `::setstat` | 3 (administrator) | any |
+| `::setvar` | 3 (administrator) | any |
+| `::setvarother` | 3 (administrator) | production only |
+| `::setvis` | 2 (moderator) | production only |
+| `::slowreboot` | 3 (administrator) | production only |
+| `::snapshot` | 3 (administrator) | any |
+| `::speed` | 4 (developer) | development only |
+| `::tele` | 2 (moderator) | any |
+| `::teleother` | 3 (administrator) | production only |
+| `::teleto` | 2 (moderator) | production only |
 
 ## Script commands (debugprocs)
 
 Defined in RuneScript content as `[debugproc,name]`. Invoked with the
 debugproc prefix (default `~`, configurable via
-`world.node-debugproc-char`).
+`world.node_debugproc_char`).
+They can be run by staff level 4 or higher, on a development world only.
 
 | Command |
 |---|

@@ -77,9 +77,11 @@ between revisions, see [Revision comparison](revision-comparison.md).
 - **[Commands](commands.md)** — the text commands you can type in chat. These come
   in two families: `::` **engine cheat commands** (built into the server engine)
   and `~` **debugproc commands** (defined in the game's RuneScript content; the
-  `~` prefix is itself configurable by the operator). Most commands are gated
-  behind **staff moderator levels** and exist for administration and testing — an
-  ordinary player account cannot run the bulk of them.
+  `~` prefix is itself configurable by the operator). All of them are gated
+  behind **staff levels** and exist for administration and testing — an
+  ordinary player account cannot run any of them. The page lists, for each
+  engine command, the staff level it needs and whether it works on a
+  production world, a development world or both.
 - **[Items](items/index.md)** — every object in the game, from coins to equipment,
   with each one's description, shop value, and properties, spread across several
   pages.
