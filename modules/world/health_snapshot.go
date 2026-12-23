@@ -57,13 +57,12 @@ func (s *Server) HealthSnapshot() HealthSnapshot {
 //	    printDebug(`${world} ms world | ${clientIn} ms client in | ... | ${cleanup} ms cleanup`);
 //	}
 //
-// One info record for the tick and one debug record for the population.
-// World.PLAYERS is Environment.NODE_MAX_PLAYERS (World.ts:117), which at this
-// pin TS reads for this line only — the player array is a fixed 2048
-// (World.ts:148) — so node_max_players is reported as configured. Not
-// included: the zone, loc and obj totals of the second line (the zone map
-// has no counters for them) and the third line altogether — rev-225 goscape
-// does not time the phases of a tick.
+// One info record for the tick and one debug record each for the population
+// and the per-phase times. World.PLAYERS is Environment.NODE_MAX_PLAYERS
+// (World.ts:117), which at this pin TS reads for this line only — the player
+// array is a fixed 2048 (World.ts:148) — so node_max_players is reported as
+// configured. Not included: the zone, loc and obj totals of the second line
+// (the zone map has no counters for them).
 func (s *Server) logCycleProfile(cycleMillis int64) {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
@@ -76,5 +75,11 @@ func (s *Server) logCycleProfile(cycleMillis int64) {
 	s.logTick.Debug("tick profile: population",
 		"players", s.getTotalPlayers(), "max_players", s.cfg.NodeMaxPlayers, // World.PLAYERS
 		"npcs", len(s.npcLoop), "max_npcs", s.npcListSize(), // World.NPCS
+	)
+	st := &s.cycleStats
+	s.logTick.Debug("tick profile: phases",
+		"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
+		"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
+		"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
 	)
 }

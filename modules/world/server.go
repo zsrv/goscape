@@ -166,6 +166,14 @@ type Server struct {
 	currentTickAtomic atomic.Int64 // snapshot of s.currentTick
 	lastCycleMillis   atomic.Int64 // last tick's wall-clock work duration in ms
 
+	// cycleStats is TS World.cycleStats (World.ts:161 @e1dea19f): what the
+	// current cycle spent in each of its phases, in ms, and the bytes it
+	// read from and wrote to clients. Indexed by the stat* constants
+	// (world_stats.go). Tick goroutine only. TS's second array,
+	// lastCycleStats (World.ts:160), is not kept: at this pin TS copies
+	// into it at the end of the cycle and nothing reads it.
+	cycleStats [numWorldStats]uint16
+
 	// playerCount is the live player count HealthSnapshot reports as
 	// PlayersOnline (arch-29.6). rev-225 stores players in a bare
 	// [2048]*Player array (no playerList wrapper with an atomic count), so

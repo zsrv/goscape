@@ -2273,9 +2273,9 @@ func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
 	}
 }
 
-// TestLogCycleProfile pins the records a debug-profile world logs at the end
-// of each cycle (TS World.ts:493-495 @e1dea19f): the tick line and the
-// population line, with World.PLAYERS as configured.
+// TestLogCycleProfile pins the three records a debug-profile world logs at
+// the end of each cycle (TS World.ts:493-499 @e1dea19f): the tick line, the
+// population line with World.PLAYERS as configured, and the per-phase times.
 func TestLogCycleProfile(t *testing.T) {
 	var buf bytes.Buffer
 	s := newTestServer(t)
@@ -2283,6 +2283,7 @@ func TestLogCycleProfile(t *testing.T) {
 	s.currentTick = 42
 	s.tickRate = 600 * time.Millisecond
 	s.cfg.NodeMaxPlayers = 2047
+	s.cycleStats = [numWorldStats]uint16{7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
 
 	s.logCycleProfile(7)
 
@@ -2290,6 +2291,8 @@ func TestLogCycleProfile(t *testing.T) {
 	for _, want := range []string{
 		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
 		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"npcs":0`, `"max_npcs":8191`,
+		`"msg":"tick profile: phases"`, `"world_ms":1`, `"client_in_ms":2`, `"npc_ms":3`, `"player_ms":4`,
+		`"logout_ms":5`, `"login_ms":6`, `"zone_ms":7`, `"client_out_ms":8`, `"cleanup_ms":9`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("profile log missing %s:\n%s", want, out)

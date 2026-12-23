@@ -231,6 +231,7 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 				}
 				handled = 0
 				buffered := p.client.in.Len()
+				s.cycleStats[statBandwidthIn] = 0
 				p.lastResponse = -1
 
 				p.processIn(tick)
@@ -245,11 +246,14 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 				if got := !p.client.connected(); got != want.Closed {
 					t.Errorf("tick %d: connection closed = %v, TS %v", tick, got, want.Closed)
 				}
-				// TS counts `bytesStart - this.client.in.pos`; this branch keeps
-				// no bandwidth statistic, so the same number is taken from the
-				// buffer.
+				// TS counts `bytesStart - this.client.in.pos`, and adds it to
+				// cycleStats[BANDWIDTH_IN] (NetworkPlayer.ts:79-81): the same
+				// number, once from the buffer and once from the statistic.
 				if got := buffered - p.client.in.Len(); got != want.Read {
 					t.Errorf("tick %d: bytes read = %d, TS %d", tick, got, want.Read)
+				}
+				if got := int(s.cycleStats[statBandwidthIn]); got != want.Read {
+					t.Errorf("tick %d: BANDWIDTH_IN = %d, TS read %d bytes", tick, got, want.Read)
 				}
 				if got := p.lastResponse == tick; got != want.Responded {
 					t.Errorf("tick %d: lastResponse refreshed = %v, TS %v", tick, got, want.Responded)

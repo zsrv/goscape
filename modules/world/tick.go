@@ -129,10 +129,12 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		drift := max(start.Sub(nextTick), 0)
 
 		s.tickBodyFn()
-		// This tick's wall-clock work duration — the equivalent of TS
-		// cycleStats[WorldStat.CYCLE] (World.ts:459 @e1dea19f), which
-		// rev-225 has no array for.
+		// This tick's wall-clock work duration: TS
+		// cycleStats[WorldStat.CYCLE] (World.ts:459 @e1dea19f), set here,
+		// "before telemetry", as there. The health snapshot keeps the
+		// unwrapped value.
 		cycleMillis := time.Since(start).Milliseconds()
+		s.cycleStats[statCycle] = uint16(cycleMillis)
 		if s.cfg.NodeDebugProfile {
 			s.logCycleProfile(cycleMillis) // World.ts:493-499, before currentTick++
 		}
@@ -175,6 +177,11 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 // (e.g. one that panics) without perturbing the surrounding sleep/drift/
 // quit bookkeeping, which stays in the loop.
 func (s *Server) tickOnce() {
+	// Zero the ten timing entries of the cycle statistics; each phase below
+	// adds what it took. The two byte counts are reset at their own TS
+	// points (World.ts:601, 1088).
+	s.resetCycleTimes()
+
 	// The order below is TS World.cycle (World.ts:338-378 @e1dea19f):
 	//
 	//	processWorld();          // world queue, delayed objs, npc player-hunt
@@ -192,6 +199,7 @@ func (s *Server) tickOnce() {
 
 	// ── WORLD (TS World.processWorld, World.ts:530-592) ──────────────
 	// - world queue
+	t0 := time.Now()
 	s.processWorldQueue()
 	// - add objs delayed
 	s.processObjDelayedQueue()
@@ -199,32 +207,74 @@ func (s *Server) tickOnce() {
 	// npcs is consumed into an interaction by the same tick's
 	// consumeHuntTarget inside turn().
 	s.processNpcHuntPlayers()
+	s.addCycleTime(statWorld, t0)
 
 	// ── CLIENT_IN (TS World.processClientsIn, World.ts:598-662) ──────
+	// BANDWIDTH_IN is reset where TS resets it (World.ts:601), before the
+	// player loop that counts the bytes read.
+	t0 = time.Now()
+	s.cycleStats[statBandwidthIn] = 0
 	s.processClientsIn()
+	s.addCycleTime(statClientIn, t0)
 
-	// Spawn triggers, despawn triggers (TS World.ts:354).
+	// Spawn triggers, despawn triggers (TS World.ts:354). TS times no stat
+	// for it; counted with WORLD.
+	t0 = time.Now()
 	s.processNpcEventQueue()
+	s.addCycleTime(statWorld, t0)
 
 	// ── NPC (TS World.processNpcs, World.ts:681-692) ─────────────────
 	// Before the players: a player's processInteraction must see where the
 	// npcs are THIS tick (NAI-217).
+	t0 = time.Now()
 	s.processNpcs()
+	s.addCycleTime(statNpc, t0)
 
 	// ── PLAYER (TS World.processPlayers, World.ts:703-746) ───────────
+	t0 = time.Now()
 	s.processPlayers()
+	s.addCycleTime(statPlayer, t0)
 
+	// ── LOGOUT (TS World.processLogouts, World.ts:748-816) ───────────
+	t0 = time.Now()
 	s.processLogouts()
+	s.addCycleTime(statLogout, t0)
+
+	// ── LOGIN (TS World.processLogins, World.ts:818-957) ─────────────
+	t0 = time.Now()
 	s.processLogins()
+	s.addCycleTime(statLogin, t0)
+
 	// L2 DEVIATION (accepted, documented NAI-93): TS runs processZones
 	// (W.ts:388) BEFORE processInfo (W.ts:395); goscape runs processInfo
 	// first so rebuildNormal (TS BuildArea slot, W.ts:996) settles before
 	// zone compute. Cost is a 1-tick facing artifact for a just-revealed
 	// zone — see the NAI-93 notes in player.go / processInfo below.
+	// TS times no stat for processInfo; goscape counts it with CLIENT_OUT,
+	// the phase that sends what it computes, so that the time is not
+	// invisible. goscape's CLIENT_OUT therefore reads a little higher than
+	// TS's, which times processClientsOut alone.
+	t0 = time.Now()
 	s.processInfo()
+	s.addCycleTime(statClientOut, t0)
+
+	// ── ZONE (TS World.processZones, World.ts:961-986) ───────────────
+	t0 = time.Now()
 	s.processZones() // compute ComputeShared before delivery
+	s.addCycleTime(statZone, t0)
+
+	// ── CLIENT_OUT (TS World.processClientsOut, World.ts:1085-1122) ──
+	t0 = time.Now()
 	s.processClientsOut()
+	s.addCycleTime(statClientOut, t0)
+
+	// ── CLEANUP (TS World.processCleanup, World.ts:1128-1196) ────────
+	t0 = time.Now()
 	s.processCleanup()
+	s.addCycleTime(statCleanup, t0)
+
+	// The session-log flush counts toward CYCLE only, as TS's block does:
+	// it runs after CLEANUP and before the CYCLE measurement.
 	s.processSessionLogs() // NAI-74: TS World.cycle session-log block (W.ts:428-442)
 }
 
@@ -946,6 +996,19 @@ func (s *Server) processPlayerTimersOf(p *Player, filterType script.PlayerTimerT
 }
 
 func (s *Server) processClientsOut() {
+	// TS World.processClientsOut opens with
+	//
+	//	this.cycleStats[WorldStat.BANDWIDTH_OUT] = 0; // reset bandwidth counter
+	//
+	// (World.ts:1088 @e1dea19f). TS, like goscape, writes packets all
+	// through the cycle and counts each as it is written
+	// (NetworkPlayer.ts:231), so this reset discards whatever was counted
+	// before client-out: the stat a cycle reports is the bytes written from
+	// here to the end of the cycle — the info, zone, inventory and stat
+	// updates — and not the login burst, script output or relayed chat
+	// written earlier.
+	s.cycleStats[statBandwidthOut] = 0
+
 	players := s.snapshotPlayers()
 
 	for _, p := range players {

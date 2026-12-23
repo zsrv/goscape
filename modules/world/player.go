@@ -610,6 +610,12 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 		n += 2 // 2-byte length prefix
 	}
 	c.outPos = n
+	// TS NetworkPlayer.ts:231 @e1dea19f —
+	// World.cycleStats[WorldStat.BANDWIDTH_OUT] += buf.pos, the whole framed
+	// message. c.server may be nil in unit tests.
+	if c.server != nil {
+		c.server.cycleStats[statBandwidthOut] += uint16(n)
+	}
 }
 
 // WriteEnableTracking sends the EnableTracking server packet (op 226,
@@ -1242,13 +1248,19 @@ func (p *Player) processIn(currentTick int) {
 		}
 		readAny = true
 	}
-	if c.in.Pos-posBefore > 0 {
+	if delta := c.in.Pos - posBefore; delta > 0 {
 		// gap-configs-snapshot-netbase-3: refresh on any bytes
 		// consumed off c.in, including partial packets whose payload
 		// hasn't arrived yet (TS NetworkPlayer.ts:78-83 keys on the
 		// `bytesStart - this.client.in.pos` delta, not on
 		// complete-packet boundaries).
 		p.lastResponse = currentTick
+		// TS NetworkPlayer.ts:81 —
+		// World.cycleStats[WorldStat.BANDWIDTH_IN] += bytesRead. c.server
+		// may be nil in unit tests.
+		if c.server != nil {
+			c.server.cycleStats[statBandwidthIn] += uint16(delta)
+		}
 	}
 	p.decodedThisTick = readAny // NAI-146 T1: TS decodeIn() return value
 
