@@ -33,6 +33,7 @@ type Account struct {
 	db      *gamedb.DB
 	store   *Store
 	portal  *portal
+	games   *gameSessions
 	grpcSrv *grpc.Server
 	grpcLis net.Listener
 	httpSrv *http.Server
@@ -78,13 +79,21 @@ func (a *Account) starting(ctx context.Context) error {
 		return fmt.Errorf("portal: %w", err)
 	}
 
-	grpcSrv := newGRPCServer(a.cfg, store, a.log, withLockNotice(p.notifyLoginLock))
+	games, err := newGameSessions(a.cfg, store, a.log)
+	if err != nil {
+		db.Close()
+		return err
+	}
+	p.games = games
+
+	grpcSrv := newGRPCServer(a.cfg, store, a.log, withLockNotice(p.notifyLoginLock), withGameSessions(games))
 	for _, register := range a.extraGRPC {
 		register(grpcSrv)
 	}
 	grpcAddr := fmt.Sprintf("%s:%d", a.cfg.GRPCListenAddress, a.cfg.GRPCListenPort)
 	grpcLis, err := net.Listen("tcp", grpcAddr)
 	if err != nil {
+		games.close()
 		db.Close()
 		return fmt.Errorf("grpc listen %s: %w", grpcAddr, err)
 	}
@@ -93,6 +102,7 @@ func (a *Account) starting(ctx context.Context) error {
 	httpLis, err := net.Listen("tcp", httpAddr)
 	if err != nil {
 		grpcLis.Close()
+		games.close()
 		db.Close()
 		return fmt.Errorf("http listen %s: %w", httpAddr, err)
 	}
@@ -100,6 +110,7 @@ func (a *Account) starting(ctx context.Context) error {
 	a.db = db
 	a.store = store
 	a.portal = p
+	a.games = games
 	a.grpcSrv = grpcSrv
 	a.grpcLis = grpcLis
 	a.httpSrv = &http.Server{
@@ -185,6 +196,10 @@ func (a *Account) stopping(_ error) error {
 			a.log.Warn("timed out draining outbound-mail goroutines")
 		}
 	}
+	// Game logouts under way use the pool too: let them finish (each is
+	// bounded by its own timeout; a second pass that is only waiting gives
+	// up at once).
+	a.games.close()
 	if a.db != nil {
 		a.db.Close()
 	}

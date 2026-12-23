@@ -459,6 +459,9 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
 	}
+	// Whoever is in the game on the old password leaves it, as every
+	// portal session just did.
+	p.games.end(accountID, "password reset")
 	// The old password is gone, and so is every count of guesses at it.
 	// This is also the owner's way out of a wait someone else's guessing
 	// put the account in: the link proves the mailbox, and the network it

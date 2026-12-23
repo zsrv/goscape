@@ -181,6 +181,9 @@ goscape:
     publicUrl: ""
     # -- Maximum characters per portal account
     characterLimit: 5
+    # (No key for account.friends_server_addresses: the chart points it at
+    # the friends service of the same pod, so that disabling an account or
+    # replacing its password also logs its characters out of the game.)
     # -- Reverse proxies in front of the portal, as CIDRs (sets
     # account.trusted_proxies). Behind an Ingress every connection reaches the
     # portal from the ingress controller, so with this empty the portal's
