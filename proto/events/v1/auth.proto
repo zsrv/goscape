@@ -100,6 +100,9 @@ message LoginFailedEvent {
     REASON_RATE_LIMITED = 7;
     // The account left another world too recently.
     REASON_HOP_TIMER = 8;
+    // The password was right, but the login came from a network the portal
+    // account's owner has not approved for game logins.
+    REASON_ADDRESS_UNCONFIRMED = 9;
   }
   string ip = 1;
   // uid is the raw client login-protocol UID, as on LoginEvent.

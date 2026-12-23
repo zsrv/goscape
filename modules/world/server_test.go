@@ -1102,6 +1102,17 @@ func TestLoginResultToRS2_Rev244RateLimits(t *testing.T) {
 	}
 }
 
+// goscape extension, no TS counterpart: a login the account service held
+// because its owner has not approved the network it came from reaches the
+// client as byte 11 ("Login server rejected session. Please try again.").
+// Not byte 3 (wrong password), not byte 4 (account disabled), and not the
+// default byte 9 an unmapped result falls to (too many connections).
+func TestLoginResultToRS2_AddressUnconfirmed(t *testing.T) {
+	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED); got != loginresp.OpLoginServerRejected.Opcode || got != 11 {
+		t.Errorf("ADDRESS_UNCONFIRMED: got byte %d, want %d", got, loginresp.OpLoginServerRejected.Opcode)
+	}
+}
+
 // A player has no orientation from login until their first focus():
 // Engine-TS's only unfocus() caller is resetEntity(true), which World calls
 // for npcs alone (World.ts:1318 @3c16994c), so faceAngleX/Z are still -1

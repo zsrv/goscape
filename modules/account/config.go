@@ -66,10 +66,13 @@ type Config struct {
 	// rest. See throttle.go.
 	LoginThrottle LoginThrottleConfig `yaml:"login_throttle"`
 	Network       NetworkConfig       `yaml:"network"`
-	Argon2        Argon2Config        `yaml:"argon2"`
-	Session       SessionConfig       `yaml:"session"`
-	SMTP          SMTPConfig          `yaml:"smtp"`
-	Providers     ProvidersConfig     `yaml:"providers"`
+	// GameLogin holds game logins from a network the account's owner has
+	// not approved: the second factor of a game login. See gameaddress.go.
+	GameLogin GameLoginConfig `yaml:"game_login"`
+	Argon2    Argon2Config    `yaml:"argon2"`
+	Session   SessionConfig   `yaml:"session"`
+	SMTP      SMTPConfig      `yaml:"smtp"`
+	Providers ProvidersConfig `yaml:"providers"`
 }
 
 // GateConfig controls the character-creation gate. An account may create
@@ -152,6 +155,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Network.IPv6Prefix, "account.network-ipv6-prefix", 64, "Prefix length that makes two IPv6 addresses the same network for an account's known networks.")
 	f.DurationVar(&c.Session.IdleTTL, "account.session-idle-ttl", 168*time.Hour, "Portal session idle expiry.")
 	f.DurationVar(&c.Session.AbsoluteTTL, "account.session-absolute-ttl", 720*time.Hour, "Portal session absolute expiry.")
+	f.StringVar(&c.GameLogin.ConfirmNewAddress, "account.game-login-confirm-new-address", ConfirmTwoFactor, "Whose game logins from a network the account has not approved are refused until its owner approves them: \"off\" (nobody's), \"two_factor\" (accounts with two-factor login; approved on the website) or \"all\" (every account; those without two-factor login approve by a mailed link, which needs smtp.host).")
+	f.DurationVar(&c.GameLogin.TrustTTL, "account.game-login-trust-ttl", 90*24*time.Hour, "How long an approved network stays approved without a game login from it. 0: it does not lapse.")
+	f.DurationVar(&c.GameLogin.ApprovalTTL, "account.game-login-approval-ttl", time.Hour, "How long a refused game login can be approved for.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
@@ -209,6 +215,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Network.validate(); err != nil {
+		return err
+	}
+	if err := c.GameLogin.validate(c.SMTP.Host); err != nil {
 		return err
 	}
 	if _, err := newSecretBox(c.TwoFactor.EncryptionKey); err != nil {

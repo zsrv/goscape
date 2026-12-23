@@ -103,6 +103,54 @@ func TestMigration000007_EmailChangeTable(t *testing.T) {
 	}
 }
 
+// 000008: the networks an account's game logins are approved for, and the
+// logins that wait for approval. One row per (account, network) in each; a
+// mailed token names one request; both go with the account.
+func TestMigration000008_GameLoginApprovalTables(t *testing.T) {
+	db := openMigratedSQLite(t)
+	ctx := t.Context()
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, db.Rebind(q), args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	mustFail := func(why, q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err == nil {
+			t.Fatal(why)
+		}
+	}
+	for _, email := range []string{"a@example.com", "b@example.com"} {
+		mustExec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+		          VALUES (?, 1, 'x', 'active', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`, email)
+	}
+	const trust = `INSERT INTO portal_trusted_network (account_id, network, approved_at, approved_via, last_used_at) VALUES `
+	mustExec(trust + `(1, '203.0.113.0/24', '2026-12-23 00:00:00', 'dashboard', '2026-12-23 00:00:00')`)
+	mustExec(trust + `(2, '203.0.113.0/24', '2026-12-23 00:00:00', 'email', '2026-12-23 00:00:00')`)
+	mustFail("one network approved twice for one account must violate the primary key",
+		trust+`(1, '203.0.113.0/24', '2026-12-23 00:00:00', 'email', '2026-12-23 00:00:00')`)
+
+	const wait = `INSERT INTO portal_login_approval (account_id, network, address, character_name, token_hash, created_at, last_attempt_at, expires_at) VALUES `
+	const times = `'2026-12-23 00:00:00', '2026-12-23 00:00:00', '2026-12-23 01:00:00')`
+	// No link mailed yet: token_hash is NULL, and any number of rows may be.
+	mustExec(wait + `(1, '198.51.100.0/24', '198.51.100.7', 'zezima', NULL, ` + times)
+	mustExec(wait + `(2, '198.51.100.0/24', '198.51.100.7', 'durial', NULL, ` + times)
+	mustExec(wait + `(1, '192.0.2.0/24', '192.0.2.1', 'zezima', 'h1', ` + times)
+	mustFail("two requests of one account for one network must violate the primary key",
+		wait+`(1, '198.51.100.0/24', '198.51.100.9', 'zezima', NULL, `+times)
+	mustFail("two requests with one token hash must violate UNIQUE",
+		wait+`(2, '192.0.2.0/24', '192.0.2.1', 'durial', 'h1', `+times)
+
+	mustExec(`DELETE FROM portal_account WHERE id = 1`)
+	for table, want := range map[string]int{"portal_trusted_network": 1, "portal_login_approval": 1} {
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s after the account was deleted: n=%d err=%v, want %d", table, n, err, want)
+		}
+	}
+}
+
 func TestMigration000003_PortalTables(t *testing.T) {
 	db := openMigratedSQLite(t)
 	ctx := t.Context()

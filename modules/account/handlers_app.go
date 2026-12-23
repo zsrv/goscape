@@ -94,6 +94,7 @@ type dashboardData struct {
 	Eligible          bool
 	CharacterLimit    int
 	DiscordConfigured bool
+	GameLogins        gameLoginsData
 }
 
 func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +123,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		Eligible:          eligible && acct.EmailVerified,
 		CharacterLimit:    p.cfg.CharacterLimit,
 		DiscordConfigured: p.disc.configured(),
+		GameLogins:        p.gameLogins(r.Context(), acct.ID),
 	})
 }
 
@@ -207,6 +209,10 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 	// not confirmed yet is dropped with it.
 	if err := p.store.CancelEmailChange(r.Context(), acct.ID); err != nil {
 		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
+	}
+	// Game logins that wait for approval were made with the old password.
+	if err := p.store.DeleteLoginApprovals(r.Context(), acct.ID); err != nil {
+		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
 	}
 	// The password is also the game password: characters that are in the
 	// game on the old one leave it, like the portal sessions above.
