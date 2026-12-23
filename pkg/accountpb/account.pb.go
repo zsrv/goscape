@@ -30,6 +30,9 @@ const (
 	VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS VerifyResult = 2
 	VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED    VerifyResult = 3
 	VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED    VerifyResult = 4
+	// Too many wrong passwords in a row for this account: the password was
+	// not looked at, and will not be until the wait is over.
+	VerifyResult_VERIFY_RESULT_THROTTLED VerifyResult = 5
 )
 
 // Enum value maps for VerifyResult.
@@ -40,6 +43,7 @@ var (
 		2: "VERIFY_RESULT_INVALID_CREDENTIALS",
 		3: "VERIFY_RESULT_ACCOUNT_DISABLED",
 		4: "VERIFY_RESULT_EMAIL_UNVERIFIED",
+		5: "VERIFY_RESULT_THROTTLED",
 	}
 	VerifyResult_value = map[string]int32{
 		"VERIFY_RESULT_UNSPECIFIED":         0,
@@ -47,6 +51,7 @@ var (
 		"VERIFY_RESULT_INVALID_CREDENTIALS": 2,
 		"VERIFY_RESULT_ACCOUNT_DISABLED":    3,
 		"VERIFY_RESULT_EMAIL_UNVERIFIED":    4,
+		"VERIFY_RESULT_THROTTLED":           5,
 	}
 )
 
@@ -81,7 +86,10 @@ type VerifyGameLoginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CharacterName string                 `protobuf:"bytes,1,opt,name=character_name,json=characterName,proto3" json:"character_name,omitempty"` // safe-name normalized by the login module
 	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`                                // verbatim from the client (post-RSA decode)
-	RemoteAddress string                 `protobuf:"bytes,3,opt,name=remote_address,json=remoteAddress,proto3" json:"remote_address,omitempty"` // audit context
+	// The player's address as the world saw it ("ip" or "ip:port"). The
+	// limit on password guessing uses it to tell a network the account has
+	// logged in from before from every other one.
+	RemoteAddress string `protobuf:"bytes,3,opt,name=remote_address,json=remoteAddress,proto3" json:"remote_address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1031,13 +1039,14 @@ const file_account_account_proto_rawDesc = "" +
 	"\x1aAdminResetPasswordResponse\x12\x1b\n" +
 	"\treset_url\x18\x01 \x01(\tR\bresetUrl\"-\n" +
 	"\x15BootstrapAdminRequest\x12\x14\n" +
-	"\x05email\x18\x01 \x01(\tR\x05email*\xb2\x01\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email*\xcf\x01\n" +
 	"\fVerifyResult\x12\x1d\n" +
 	"\x19VERIFY_RESULT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10VERIFY_RESULT_OK\x10\x01\x12%\n" +
 	"!VERIFY_RESULT_INVALID_CREDENTIALS\x10\x02\x12\"\n" +
 	"\x1eVERIFY_RESULT_ACCOUNT_DISABLED\x10\x03\x12\"\n" +
-	"\x1eVERIFY_RESULT_EMAIL_UNVERIFIED\x10\x042\x86\x06\n" +
+	"\x1eVERIFY_RESULT_EMAIL_UNVERIFIED\x10\x04\x12\x1b\n" +
+	"\x17VERIFY_RESULT_THROTTLED\x10\x052\x86\x06\n" +
 	"\x0eAccountService\x12Z\n" +
 	"\x0fVerifyGameLogin\x12\".account.v1.VerifyGameLoginRequest\x1a#.account.v1.VerifyGameLoginResponse\x12W\n" +
 	"\x0eSearchAccounts\x12!.account.v1.SearchAccountsRequest\x1a\".account.v1.SearchAccountsResponse\x12K\n" +

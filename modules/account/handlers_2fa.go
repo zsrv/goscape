@@ -249,9 +249,35 @@ func (p *portal) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/settings/2fa", http.StatusFound)
 }
 
-func (p *portal) currentPasswordOK(r *http.Request, acct *PortalAccount) bool {
+// Answers of currentPassword that are not "it is right".
+const (
+	currentPasswordWrongMsg = "your current password is wrong"
+	currentPasswordHeldMsg  = "too many wrong passwords — try again later"
+)
+
+// currentPassword checks the password a logged-in visitor typed to confirm
+// a change to the account (form field "current"). It returns "" when the
+// password is right, and otherwise what to tell the visitor.
+//
+// It goes through the login guard like the login form does: a session is
+// not proof of the password (that is why these forms ask for it), so
+// somebody holding one must not get unlimited guesses at it here.
+func (p *portal) currentPassword(r *http.Request, acct *PortalAccount) string {
+	attempt, err := p.guard.begin(r.Context(), acct.ID, p.clientIP(r), viaWeb)
+	if errors.Is(err, errLoginThrottled) {
+		return currentPasswordHeldMsg
+	}
+	if err != nil {
+		p.log.Error("login guard failed", slog.Any("err", err))
+		return currentPasswordHeldMsg
+	}
 	ok, err := VerifyPassword(r.FormValue("current"), acct.PasswordHash)
-	return err == nil && ok
+	if err != nil || !ok {
+		attempt.failed(r.Context())
+		return currentPasswordWrongMsg
+	}
+	attempt.passed(r.Context())
+	return ""
 }
 
 func (p *portal) auditSelf(r *http.Request, acct *PortalAccount, action string) {
@@ -267,8 +293,8 @@ func (p *portal) auditSelf(r *http.Request, acct *PortalAccount, action string) 
 // they were opened with the password alone.
 func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
-	if !p.currentPasswordOK(r, acct) {
-		p.renderTwoFactor(w, r, "your current password is wrong", nil)
+	if msg := p.currentPassword(r, acct); msg != "" {
+		p.renderTwoFactor(w, r, msg, nil)
 		return
 	}
 	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
@@ -320,8 +346,8 @@ func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 // two-factor setup that is on: the password, then a code.
 func (p *portal) secondFactorForm(w http.ResponseWriter, r *http.Request, allowRecovery bool) bool {
 	acct := ctxAccount(r)
-	if !p.currentPasswordOK(r, acct) {
-		p.renderTwoFactor(w, r, "your current password is wrong", nil)
+	if msg := p.currentPassword(r, acct); msg != "" {
+		p.renderTwoFactor(w, r, msg, nil)
 		return false
 	}
 	used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), allowRecovery)

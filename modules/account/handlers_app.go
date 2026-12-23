@@ -178,9 +178,8 @@ func (p *portal) handleSettingsForm(w http.ResponseWriter, r *http.Request) {
 func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
 	fail := func(msg string) { p.render(w, r, "settings.html", msg) }
-	ok, err := VerifyPassword(r.FormValue("current"), acct.PasswordHash)
-	if err != nil || !ok {
-		fail("your current password is wrong")
+	if msg := p.currentPassword(r, acct); msg != "" {
+		fail(msg)
 		return
 	}
 	newPW := r.FormValue("password")
