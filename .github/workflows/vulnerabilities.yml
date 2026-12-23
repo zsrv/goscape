@@ -1,0 +1,43 @@
+name: vulnerabilities
+
+# Each revision branch scans itself for known vulnerabilities when it changes
+# (the `vulnerabilities` job in its go.yml). That is not enough on its own: a
+# new advisory can make a commit vulnerable that nobody has touched for
+# months. So the same scan also runs here once a day, for every revision
+# branch.
+#
+# It lives on this branch, which has no Go code of its own, because GitHub
+# runs scheduled workflows from the default branch only. Each job checks out
+# one revision branch and runs that branch's own `make vulncheck`, so the
+# scanner version is the one the branch pins.
+#
+# A red run names the module to raise, or says that the fix is a newer Go
+# release. check-latest makes the scan use the newest Go patch release, so a
+# standard-library finding means that no fixed Go exists yet.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      # One branch's finding must not hide another's.
+      fail-fast: false
+      matrix:
+        branch: [rev-225, rev-244, rev-245.2, rev-254, rev-274]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Known vulnerabilities on ${{ matrix.branch }}
+        run: make vulncheck

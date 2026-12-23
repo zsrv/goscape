@@ -56,6 +56,23 @@ The full verification gate that porting work is held to —
 `go test -race` on touched packages — is documented in the
 [Porting lessons](porting-lessons.md) (§5, "Verification").
 
+CI holds every revision branch to two more things, and both can be run
+locally:
+
+- **No known vulnerability the code can reach.** `make vulncheck` runs
+  [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) against
+  the Go vulnerability database (it needs the network). It follows the call
+  graph, so it reports a flaw only when goscape calls the affected function;
+  a finding names the module to raise, or says the fix is a newer Go release.
+  CI runs it on every push, and once a day for all revision branches, because
+  a new advisory can arrive against code nobody has changed.
+- **Third-party actions pinned by commit.** Every action a workflow uses is
+  written as `owner/repo@<full commit hash> # vX.Y.Z`, never as `@v7`: a tag
+  can be moved to other code by whoever controls the action, a commit cannot.
+  A test fails on anything else (`go test ./cmd/goscape/app/ -run
+  TestWorkflowActionsArePinnedByCommit`). To move to a newer version of an
+  action, replace the hash and the comment together.
+
 ## Engine: packing the game cache
 
 The server reads a **packed cache** (configs, compiled RuneScript, and maps)
