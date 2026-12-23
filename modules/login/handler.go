@@ -69,11 +69,41 @@ func (h *handler) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	// the server's failure, not a refused login, and is not reported here.
 	if err == nil && resp != nil {
 		if reason, refused := loginFailedReason(resp.Result); refused {
-			emitLoginFailed(int64(resp.AccountId), req.NodeId, req.GetRevision(), req.Profile,
+			accountID, portalAccountID := h.refusedAccount(ctx, req.Username, int64(resp.AccountId))
+			emitLoginFailed(accountID, portalAccountID, req.NodeId, req.GetRevision(), req.Profile,
 				extractIP(req.RemoteAddress), req.Uid, reason)
 		}
 	}
 	return resp, err
+}
+
+// refusedAccount says whose login was refused, for the event: the game
+// account, and the portal account that owns it.
+//
+// known is the game account the reply itself names (0 when it names none).
+// With auth_mode: account most refusals come from the account service, which
+// answers with a result and nothing else, so the reply names nobody; but the
+// name the world sent is then a character name some portal account may own,
+// and the central database says which. With auth_mode: local there are no
+// portal accounts and the reply is all there is.
+//
+// A lookup that fails is logged and the event goes out without the ids: the
+// refusal itself has already been answered.
+func (h *handler) refusedAccount(ctx context.Context, username string, known int64) (accountID, portalAccountID int64) {
+	if h.cfg.AuthMode != AuthModeAccount {
+		return known, 0
+	}
+	gameID, portalID, found, err := portalOwner(ctx, h.db, username)
+	if err != nil {
+		if ctx.Err() == nil {
+			h.log.Warn("refused login: owner not looked up", slog.Any("err", err))
+		}
+		return known, 0
+	}
+	if !found || (known != 0 && known != gameID) {
+		return known, 0
+	}
+	return gameID, portalID
 }
 
 // playerLogin is the PlayerLogin RPC: the port of the reference's
@@ -106,6 +136,10 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 
 	// 3/4. Credential verification — mode-dispatched.
 	var account *accountRow
+	// The portal account that owns the character: known only with
+	// auth_mode: account, where the account service names it. It goes into
+	// the login event and nowhere else.
+	var portalAccountID int64
 	if h.cfg.AuthMode == AuthModeAccount {
 		// 3/4 (account mode): delegate credential verification to the
 		// account module. Password travels VERBATIM — the TS lowercase
@@ -125,6 +159,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		}
 		switch vresp.Result {
 		case accountpb.VerifyResult_VERIFY_RESULT_OK:
+			portalAccountID = vresp.PortalAccountId
 			// fall through to row load below
 		case accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS:
 			return &loginpb.PlayerLoginResponse{
@@ -342,7 +377,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	}
 	committed = true
 
-	emitLogin(int64(account.ID), req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
+	emitLogin(int64(account.ID), portalAccountID, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
 
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {

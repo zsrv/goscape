@@ -143,6 +143,15 @@ to the login binary's own when a pre-upgrade world sends `0`) — so one
 revision-agnostic login server may serve worlds of other revisions without
 misattributing their events to itself.
 
+`AuthEnvelope` alone also carries `portal_account_id` (tag 8): the portal account that owns the
+character `account_id` names — the person, where the game `account` row is one of their characters.
+`modules/login` sets it on all three auth events (from the account service's answer on a login, from
+`portal_character` by name on a refusal and on a ban or mute); `0` means none is known, which is always
+the case for a login under the default `login.auth_mode: local`. The other envelopes carry `account_id`
+only and are joined to the owner through the auth topic. By decision (2026-12-23) bans, mutes and
+`staff_mod_level` stay on the character: do not make any of them follow the portal account. The
+account-wide control is the portal account's `disabled` status.
+
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from
 `logScriptExecuteError`), `AuthEnvelope.login_failed` (every login the login
