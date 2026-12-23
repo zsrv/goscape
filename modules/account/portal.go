@@ -182,6 +182,12 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /characters/new", p.authed(p.handleCharacterCreate))
 	mux.HandleFunc("GET /settings/password", p.authed(p.handleSettingsForm))
 	mux.HandleFunc("POST /settings/password", p.authed(p.handleSettingsPassword))
+	// Changing the account's address: asked for here, carried out by the
+	// link mailed to the new address (handlers_email.go).
+	mux.HandleFunc("POST /settings/email", p.authed(p.handleSettingsEmail))
+	mux.HandleFunc("POST /settings/email/cancel", p.authed(p.handleSettingsEmailCancel))
+	mux.HandleFunc("GET /confirm-email", p.public(p.handleConfirmEmailForm))
+	mux.HandleFunc("POST /confirm-email", p.publicForm(p.handleConfirmEmail))
 	mux.HandleFunc("GET /login/2fa", p.public(p.handleLogin2FAForm))
 	mux.HandleFunc("POST /login/2fa", p.publicForm(p.handleLogin2FA))
 	mux.HandleFunc("GET /settings/2fa", p.authed(p.handleTwoFactorPage))
