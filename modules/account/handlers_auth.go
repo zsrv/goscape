@@ -152,6 +152,14 @@ func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAcc
 }
 
 func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
+	// A browser that is already logged in and was sent here by the website
+	// to log in goes straight back.
+	if ctxAccount(r) != nil {
+		if to := p.returnTarget(r.FormValue("return_to")); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+	}
 	p.render(w, r, "login.html", nil)
 }
 
@@ -259,7 +267,7 @@ func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *Port
 	// proved from here: game logins from this network need not ask again.
 	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaWebLogin)
 	p.setSessionCookie(w, raw)
-	http.Redirect(w, r, "/dashboard", http.StatusFound)
+	http.Redirect(w, r, p.returnOr(r, "/dashboard"), http.StatusFound)
 }
 
 // notifyLoginLock tells an account's owner, once for a run of wrong
@@ -291,7 +299,7 @@ func (p *portal) handleLogout(w http.ResponseWriter, r *http.Request) {
 		_ = p.store.DeleteSession(r.Context(), HashToken(c.Value))
 	}
 	p.clearSessionCookie(w)
-	http.Redirect(w, r, "/?msg=Logged+out", http.StatusFound)
+	http.Redirect(w, r, p.returnOr(r, "/?msg=Logged+out"), http.StatusFound)
 }
 
 // handleVerifyEmailForm shows the confirm button. It deliberately

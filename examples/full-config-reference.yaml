@@ -664,6 +664,29 @@ account:
     idle_ttl: 168h
     # CLI: --account.session-absolute-ttl (default: 720h)
     absolute_ttl: 720h
+    # Domain of the session cookie: the portal's own host, or a parent of it.
+    # With a parent ("example.com" for a portal at account.example.com) the
+    # browser sends the cookie to the sibling hosts too, which is how the
+    # game website's own server learns who is logged in (it passes the cookie
+    # on to GET /api/v1/session). Every host under that domain is then sent
+    # the session cookie, so name a domain you control all of. Empty: the
+    # portal's host alone.
+    # CLI: --account.session-cookie-domain (default: "")
+    cookie_domain: ""
+  # The game website that shares the portal's login. The portal keeps the
+  # login pages and the session; the website sends people to
+  # <public_url>/login?return_to=<address> and asks GET /api/v1/session whose
+  # session the browser has (contract: GET /api/v1/openapi.yaml).
+  website:
+    # The website's origins, exactly as a browser sends them: lower case,
+    # scheme and host, no path, no trailing slash, no default port; https
+    # when public_url is https. Each may read the session call from the
+    # browser (CORS with credentials) and is somewhere return_to may point.
+    # The website has to be on the same site as the portal (the same
+    # registrable domain): browsers do not send the session cookie along
+    # from another site. Empty: nobody but the portal's own pages.
+    # Example: ["https://www.example.com"]
+    origins: []
   # SMTP relay for verification/reset email. Empty host disables outbound
   # mail (links are logged instead).
   smtp:

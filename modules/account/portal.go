@@ -52,7 +52,11 @@ type pageData struct {
 	Account *PortalAccount // nil when unauthenticated
 	CSRF    string         // per-session CSRF token, "" when no session
 	Msg     string         // flash message from ?msg= query param
-	Data    any            // page-specific payload
+	// ReturnTo is the request's return_to when it is somewhere the portal
+	// sends people (see returnTarget), "" otherwise: the login pages carry
+	// it from one step to the next.
+	ReturnTo string
+	Data     any // page-specific payload
 }
 
 func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*portal, error) {
@@ -106,7 +110,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 // header is written are unrecoverable, so pages render to a buffer
 // first.
 func (p *portal) render(w http.ResponseWriter, r *http.Request, page string, data any) {
-	pd := pageData{Account: ctxAccount(r), Msg: r.URL.Query().Get("msg"), Data: data}
+	pd := pageData{Account: ctxAccount(r), Msg: r.URL.Query().Get("msg"), Data: data, ReturnTo: p.returnTarget(r.FormValue("return_to"))}
 	if c, err := r.Cookie(sessionCookieName); err == nil && pd.Account != nil {
 		pd.CSRF = csrfToken(c.Value)
 	} else {
@@ -163,6 +167,9 @@ func (p *portal) routes() http.Handler {
 		_, _ = w.Write([]byte("ok"))
 	})
 	mux.Handle("GET /static/", http.FileServerFS(assetsFS))
+	mux.HandleFunc("GET /api/v1/session", p.public(p.handleAPISession))
+	mux.HandleFunc("OPTIONS /api/v1/session", p.handleAPISessionPreflight)
+	mux.HandleFunc("GET /api/v1/openapi.yaml", p.handleAPIOpenAPI)
 	mux.HandleFunc("GET /{$}", p.public(p.handleHome))
 	mux.HandleFunc("GET /register", p.public(p.handleRegisterForm))
 	mux.HandleFunc("POST /register", p.publicForm(p.handleRegister))
