@@ -197,6 +197,26 @@ graph LR
 *Figure 3: N world hosts dial one management host's login and friends gRPC
 endpoints; login and friends share one PostgreSQL database.*
 
+!!! warning "Give the services a shared secret"
+    In this layout the login and friends servers listen on an address other
+    hosts can reach, and by default they answer **any** caller that can connect:
+    one that can reach the login port can ask it to log a player in, save over a
+    player or ban one, and one that can reach the friends port can send messages
+    as any player. Set the same secret on every host:
+
+    ```yaml
+    internal_grpc:
+      token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"   # with --config.expand-env=true
+    ```
+
+    With it set, login and friends refuse a caller that does not present it and
+    each world presents it on every call. Generate it with something like
+    `openssl rand -hex 32`, give every process the same value, and change it by
+    restarting all of them together — a process holding the old value is refused
+    by one holding the new. The secret proves the caller is one of yours; it does
+    not encrypt the connection, so keep these ports on a private network as well.
+    Empty (the default) keeps the old behaviour: no check.
+
 !!! note "Match the friends profile to the world profile"
     The friends server serves a single `profile` and rejects a world whose profile
     does not match. Keep the world module's `node_profile` (default `main`) and the
@@ -280,6 +300,14 @@ operators:
   `/etc/goscape-login-rsa` and wires it into `world.rsa_private_key_path`. The Java
   client must carry the matching public key or every login fails; leave
   `existingSecret` empty to keep the built-in key.
+- **The shared secret between releases is a referenced Secret.** A `World`
+  release dials the login and friends servers of a `Management` release, and
+  those answer any caller unless they share a secret (see the warning in the
+  multi-host section above). Create one Secret with a `token` key, name it in
+  `goscape.internalGrpc.existingSecret` on **every** release, and roll the
+  releases out together; the chart passes it to the server as
+  `internal_grpc.token`. It is worth setting on a `SingleBinary` release too,
+  where the services talk over the loopback address inside one pod.
 
 For PostgreSQL, set `goscape.database.backend=postgres` (in `Management` or
 `SingleBinary` mode) and supply the password through a referenced Secret rather than

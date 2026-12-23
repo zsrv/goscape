@@ -152,12 +152,12 @@ connections but has stopped processing — a failure a plain port check cannot s
 
 !!! note "This is a readiness signal, not liveness"
     A `503` means "do not send this instance traffic right now"; it does not mean
-    "restart me". In the Helm chart `/healthz` is wired only as a `readinessProbe`
-    (for the SingleBinary and World deployment modes, which always run OnDemand
-    alongside the world). A `503` removes the pod from the Service endpoints and it
-    self-heals on the next healthy tick — it never triggers a restart. Management-only
-    pods (login + friends, with no OnDemand HTTP port) use a coarser TCP readiness
-    check on the login port instead. No liveness probe is configured.
+    "restart me": the instance should be taken out of rotation and it heals
+    itself on the next healthy tick. The Helm chart no longer probes this route by
+    default — it probes the admin listener described below, which applies the
+    same tick check to every deployment mode, Management included. With
+    `admin.enabled: false` the chart falls back to this route as the readiness
+    probe of the modes that run OnDemand.
 
 ### The `/debug/status` endpoint
 
@@ -178,6 +178,83 @@ eyeballing tick health and load:
 `tick_ms` is the duration of the last tick cycle (the target cadence is ~600 ms), and
 `last_tick_age_ms` is how long ago the last tick landed — a rising value is the same
 signal `/healthz` turns into a `503`.
+
+### The admin listener: `/healthz` and `/readyz` for every target
+
+The OnDemand routes above exist only where OnDemand runs. A host running just
+`target: login` or `target: friends` serves no HTTP at all. The **admin
+listener** gives every target the same two probe routes on a port of its own:
+
+```yaml
+admin:
+  listen: "127.0.0.1:9100"   # empty (the default) = off
+```
+
+| Route | Meaning |
+|-------|---------|
+| `GET /healthz` | **Liveness.** `200` as soon as the process is up. It checks nothing else, on purpose: a process that is only not ready should be taken out of rotation, not restarted. |
+| `GET /readyz` | **Readiness.** `200` when no shutdown is in progress, every module is running and — where a world runs — its tick loop ticked recently; otherwise `503` with a reason and each module's state. |
+
+Bind it where only you and your supervisor can reach it: `/readyz` names the
+modules a process runs and the state of each. The Helm chart turns it on by
+default (`admin.enabled`, port 8083) and points every workload's liveness and
+readiness probes at it; the port is in no Service.
+
+The login, friends and account gRPC ports also answer the standard
+`grpc.health.v1` health check, with the same whole-process verdict.
+
+### Metrics
+
+With the telemetry module on, the server exports OpenTelemetry metrics to the
+collector you name:
+
+```yaml
+telemetry:
+  enabled: true
+  otlp:
+    endpoint: "otel-collector:4317"
+```
+
+A world then reports on itself. All durations are in milliseconds:
+
+| Metric | What it tells you |
+|--------|-------------------|
+| `goscape.world.players`, `goscape.world.npcs` | How many players and NPCs are in the world. |
+| `goscape.world.cycle.duration` | How long each game cycle (tick) took. The budget is 600 ms; a world that regularly comes near it is overloaded. |
+| `goscape.world.cycle.phase.duration` | The same, split by `goscape.world.cycle.phase`: `world`, `client_in`, `npc`, `player`, `logout`, `login`, `zone`, `client_out`, `cleanup`. This is where to look when the cycle is slow. |
+| `goscape.world.network.io` | Bytes received from and sent to game clients, by `network.io.direction`. |
+| `goscape.world.login.duration` | How long the login server took to answer each login. Its count is the number of login attempts. |
+| `goscape.world.script.duration`, `.instructions`, `.runs` | What the content scripts cost, by `goscape.script.name`, for the 20 most expensive scripts of each minute; everything else is added up under `(other)`. A script that suddenly leads this list is the usual reason for a slow `player` or `npc` phase. |
+
+The first five are the metrics the upstream engine keeps, under OpenTelemetry
+names; the script costs are a goscape addition. With telemetry off, the default,
+nothing is measured.
+
+### Profiling
+
+The metrics tell you *that* a cycle is slow or that memory grows. To see
+*where*, turn on the Go profiler on the admin listener:
+
+```yaml
+admin:
+  listen: "127.0.0.1:9100"
+  pprof: true                # default false; needs `listen`
+```
+
+```bash
+go tool pprof 'http://127.0.0.1:9100/debug/pprof/profile?seconds=30'   # CPU, 30 s
+go tool pprof http://127.0.0.1:9100/debug/pprof/heap                   # memory
+curl 'http://127.0.0.1:9100/debug/pprof/goroutine?debug=2'             # what every goroutine is doing
+```
+
+In Kubernetes, set the chart's `admin.pprof: true` and reach the port with
+`kubectl port-forward`.
+
+!!! warning "Leave it off when you are not using it"
+    A heap profile shows what the process holds in memory and a CPU profile
+    costs the process time for as long as the caller asks. Turn the profiler on
+    only while the admin listener cannot be reached from outside the host or
+    pod. The server refuses to start with `pprof: true` and no `listen`.
 
 ### Logs
 
