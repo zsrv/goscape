@@ -535,6 +535,17 @@ account:
   # runs behind a proxy: otherwise every visitor shares the proxy's address and
   # the per-address limits apply to the whole site. YAML-only (list); no CLI flag.
   trusted_proxies: []
+  # Friends services ("host:port") the account module asks to log an account's
+  # characters out of the game. It does so when an admin disables the account
+  # and when its password is replaced (changed by the owner, or reset by
+  # emailed link): until then a character that was already in the game stayed
+  # in it, for as long as it liked. The request is the relay a staff member's
+  # kick already uses, so the worlds need nothing new; it carries
+  # internal_grpc.token. Empty (the default) = nobody is asked. List every
+  # friends service whose worlds can hold a character of these accounts: one
+  # per profile on a deployment that runs a friends service per profile.
+  # YAML-only (list); no CLI flag.
+  friends_server_addresses: []
   # Bearer token guarding the admin gRPC surface. Empty disables every admin
   # RPC. YAML-only (secret); no CLI flag.
   admin_token: ""
