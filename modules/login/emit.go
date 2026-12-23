@@ -36,18 +36,23 @@ import (
 // event falls back to this login binary's own revision.Expected — the value
 // stamped before the field existed, which is correct for the deployments that
 // have one login server per revision.
-func emitLogin(accountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32) {
+//
+// portalAccountID is the portal account that owns the character, as the
+// account service returned it with auth_mode: account; 0 with auth_mode:
+// local, where there is none.
+func emitLogin(accountID, portalAccountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32) {
 	if worldRevision == 0 {
 		worldRevision = revision.Expected
 	}
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
-		SchemaVersion: 1,
-		EventId:       uuid.New().String(),
-		Ts:            timestamppb.Now(),
-		AccountId:     accountID,
-		WorldId:       worldID,
-		Revision:      worldRevision,
-		Profile:       profile,
+		SchemaVersion:   1,
+		EventId:         uuid.New().String(),
+		Ts:              timestamppb.Now(),
+		AccountId:       accountID,
+		PortalAccountId: portalAccountID,
+		WorldId:         worldID,
+		Revision:        worldRevision,
+		Profile:         profile,
 		Payload: &eventspb.AuthEnvelope_Login{
 			Login: &eventspb.LoginEvent{Ip: ip, Uid: uid},
 		},
@@ -89,18 +94,21 @@ func loginFailedReason(result loginpb.LoginResult) (eventspb.LoginFailedEvent_Re
 // world's, off the request, exactly as for emitLogin. accountID is 0 when the
 // login service does not know which account the attempt named; the name the
 // client typed is never sent (people type passwords into the name field).
-func emitLoginFailed(accountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32, reason eventspb.LoginFailedEvent_Reason) {
+// portalAccountID is the portal account that owns the character named, 0 when
+// none is known (see refusedAccount).
+func emitLoginFailed(accountID, portalAccountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32, reason eventspb.LoginFailedEvent_Reason) {
 	if worldRevision == 0 {
 		worldRevision = revision.Expected
 	}
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
-		SchemaVersion: 1,
-		EventId:       uuid.New().String(),
-		Ts:            timestamppb.Now(),
-		AccountId:     accountID,
-		WorldId:       worldID,
-		Revision:      worldRevision,
-		Profile:       profile,
+		SchemaVersion:   1,
+		EventId:         uuid.New().String(),
+		Ts:              timestamppb.Now(),
+		AccountId:       accountID,
+		PortalAccountId: portalAccountID,
+		WorldId:         worldID,
+		Revision:        worldRevision,
+		Profile:         profile,
 		Payload: &eventspb.AuthEnvelope_LoginFailed{
 			LoginFailed: &eventspb.LoginFailedEvent{Ip: ip, Uid: uid, Reason: reason},
 		},
@@ -116,7 +124,7 @@ func emitLoginFailed(accountID int64, worldID int32, worldRevision uint32, profi
 // A failed lookup is logged and the event dropped; the restriction itself is
 // already in place.
 func (h *handler) emitRestriction(ctx context.Context, kind moderationKind, staff, username string, until, now time.Time) {
-	target, staffID, found, err := moderationAccounts(ctx, h.db, staff, username)
+	target, staffID, owner, found, err := moderationAccounts(ctx, h.db, staff, username)
 	if err != nil {
 		h.log.Warn("restriction event not sent", slog.String("username", username), slog.Any("err", err))
 		return
@@ -129,13 +137,14 @@ func (h *handler) emitRestriction(ctx context.Context, kind moderationKind, staf
 		evKind = eventspb.RestrictionEvent_KIND_BAN
 	}
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
-		SchemaVersion: 1,
-		EventId:       uuid.New().String(),
-		Ts:            timestamppb.New(now),
-		AccountId:     target,
-		WorldId:       0,
-		Revision:      revision.Expected,
-		Profile:       "",
+		SchemaVersion:   1,
+		EventId:         uuid.New().String(),
+		Ts:              timestamppb.New(now),
+		AccountId:       target,
+		PortalAccountId: owner,
+		WorldId:         0,
+		Revision:        revision.Expected,
+		Profile:         "",
 		Payload: &eventspb.AuthEnvelope_Restriction{
 			Restriction: &eventspb.RestrictionEvent{
 				Kind:           evKind,
