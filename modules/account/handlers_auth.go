@@ -157,13 +157,25 @@ func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 
 func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	email := NormalizeEmail(r.FormValue("email"))
-	if !p.rl.allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
+	// One answer for every refusal to look at the password, whichever
+	// limit made it: the per-address one here or the per-account one below.
+	throttled := func() {
 		http.Error(w, "too many login attempts — try again later", http.StatusTooManyRequests)
+	}
+	if !p.rl.allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
+		throttled()
 		return
 	}
 	fail := func(msg string) { p.render(w, r, "login.html", msg) }
 	acct, err := p.store.AccountByEmail(r.Context(), email)
 	if errors.Is(err, ErrNotFound) {
+		// An address with no account is held back exactly as one with an
+		// account would be, or the refusal itself would say which
+		// addresses are registered.
+		if !p.ghosts.attempt(email, p.cfg.LoginThrottle, p.guard.now().UTC()) {
+			throttled()
+			return
+		}
 		// Anti-enumeration timing pad: burn the same argon2id cost that
 		// the wrong-password path below pays via VerifyPassword, so an
 		// unknown email can't be distinguished from a wrong password by
@@ -177,11 +189,25 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// The per-account limit on guessing: counted across the website and
+	// the game, and across every address the guesses come from.
+	attempt, err := p.guard.begin(r.Context(), acct.ID, p.clientIP(r), viaWeb)
+	if errors.Is(err, errLoginThrottled) {
+		throttled()
+		return
+	}
+	if err != nil {
+		p.log.Error("login guard failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	ok, err := VerifyPassword(r.FormValue("password"), acct.PasswordHash)
 	if err != nil || !ok {
+		attempt.failed(r.Context())
 		fail(loginFailedMsg)
 		return
 	}
+	attempt.passed(r.Context())
 	// No session before the address is verified, and the same reply as
 	// for a wrong password: see handleRegister. The visitor gets a new
 	// link from /verify-email/resend.
@@ -226,8 +252,35 @@ func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *Port
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// A completed login: this visitor's network is one the account has
+	// logged in from, which the guessing limit counts apart from the rest.
+	p.guard.seen(r.Context(), acct.ID, p.clientIP(r))
 	p.setSessionCookie(w, raw)
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
+}
+
+// notifyLoginLock tells an account's owner, once for a run of wrong
+// passwords, that attempts on the account are being held back. The guard
+// calls it from the website's login and from the game's.
+func (p *portal) notifyLoginLock(accountID int64, via string) {
+	p.mailAsync(func(ctx context.Context) error {
+		acct, err := p.store.AccountByID(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		where := "on the website"
+		if via == viaGame {
+			where = "in the game"
+		}
+		t := p.cfg.LoginThrottle
+		body := fmt.Sprintf("The wrong password was entered for your goscape account %d times in a row, most recently %s.\r\n\r\n"+
+			"Further attempts now have to wait: %s at first, longer after each wrong password, up to %s. "+
+			"Places you have logged in from before are counted separately, so this does not stop you from logging in where you usually do.\r\n\r\n"+
+			"If it was you, wait and try again, or set a new password here:\r\n\r\n%s/forgot-password\r\n\r\n"+
+			"If it was not you, your password has not been guessed and nothing has changed. Turning on two-factor login under Settings protects the account further.\r\n",
+			t.Threshold, where, t.BaseDelay, t.MaxDelay, p.cfg.PublicURL)
+		return p.mailer.Send(acct.Email, "Wrong passwords were entered for your goscape account", body)
+	})
 }
 
 func (p *portal) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -406,6 +459,14 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
 	}
+	// The old password is gone, and so is every count of guesses at it.
+	// This is also the owner's way out of a wait someone else's guessing
+	// put the account in: the link proves the mailbox, and the network it
+	// was opened from becomes one the account has logged in from.
+	if err := p.store.ClearAllLoginThrottles(r.Context(), accountID); err != nil {
+		p.log.Warn("login counter not cleared", slog.Any("err", err))
+	}
+	p.guard.seen(r.Context(), accountID, p.clientIP(r))
 	if err := p.store.AppendAudit(r.Context(), 0, "account.password_reset", fmt.Sprintf("account:%d", accountID), "self-service"); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}

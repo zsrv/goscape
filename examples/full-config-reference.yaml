@@ -565,6 +565,42 @@ account:
     # until an admin turns their two-factor login off. YAML-only (secret); no
     # CLI flag.
     encryption_key: ""
+  # The limit on guessing one account's password. It is per account, and one
+  # count covers the website's login form and the game's login together,
+  # whatever addresses the attempts come from. After `threshold` wrong
+  # passwords in a row, further attempts are refused without the password being
+  # looked at until a wait is over: base_delay after the threshold-th wrong
+  # password, doubling with each further one, up to max_delay. The right
+  # password ends the run; so does reset_after without an attempt; so does a
+  # password reset by emailed link. While an account waits, the website answers
+  # 429 and the game client shows "Login attempts exceeded". The owner is
+  # mailed once per run (when smtp is configured) and the audit log gets one
+  # `login.throttled` row.
+  #
+  # Attempts from a network the account has logged in from before are counted
+  # on their own (see `network`), so someone guessing from elsewhere cannot
+  # keep the owner out where they usually play. The per-address limits (the
+  # world's and the portal's) stay in front of this one.
+  login_throttle:
+    # Wrong passwords in a row before waits begin. 0 turns the limit off.
+    # CLI: --account.login-throttle-threshold (default: 5)
+    threshold: 5
+    # CLI: --account.login-throttle-base-delay (default: 30s)
+    base_delay: 30s
+    # CLI: --account.login-throttle-max-delay (default: 15m)
+    max_delay: 15m
+    # CLI: --account.login-throttle-reset-after (default: 24h)
+    reset_after: 24h
+  # What counts as "the same place" for an account's known networks: two
+  # addresses are one network when they share a prefix of this length. The
+  # defaults treat a home connection whose address changes within its
+  # provider's block (IPv4 /24) or its delegated prefix (IPv6 /64) as one
+  # place. Up to 32 networks are remembered per account, most recent first.
+  network:
+    # CLI: --account.network-ipv4-prefix (default: 24)
+    ipv4_prefix: 24
+    # CLI: --account.network-ipv6-prefix (default: 64)
+    ipv6_prefix: 64
   # Portal cookie session bounds: a session expires idle_ttl after last use,
   # and unconditionally absolute_ttl after login.
   session:

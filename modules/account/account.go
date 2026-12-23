@@ -78,7 +78,7 @@ func (a *Account) starting(ctx context.Context) error {
 		return fmt.Errorf("portal: %w", err)
 	}
 
-	grpcSrv := newGRPCServer(a.cfg, store, a.log)
+	grpcSrv := newGRPCServer(a.cfg, store, a.log, withLockNotice(p.notifyLoginLock))
 	for _, register := range a.extraGRPC {
 		register(grpcSrv)
 	}

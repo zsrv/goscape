@@ -34,6 +34,8 @@ type portal struct {
 	log      *slog.Logger
 	pages    map[string]*template.Template
 	rl       *rateLimiter
+	guard    *loginGuard    // the per-account limit on password guessing; see throttle.go
+	ghosts   *ghostThrottle // the same limit for addresses that have no account
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
 	disc     *discordClient
@@ -80,16 +82,20 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	if err != nil {
 		return nil, err
 	}
-	return &portal{
+	p := &portal{
 		cfg: cfg, store: store, mailer: mailer, log: log,
 		pages:          pages,
 		rl:             newRateLimiter(),
+		guard:          newLoginGuard(cfg, store, log),
+		ghosts:         newGhostThrottle(),
 		dummyPHC:       dummy,
 		disc:           newDiscordClient(cfg.Providers.Discord),
 		trustedProxies: trusted,
 		box:            box,
 		now:            time.Now,
-	}, nil
+	}
+	p.guard.onLock = p.notifyLoginLock
+	return p, nil
 }
 
 // render executes a page template inside base.html. Errors after the
