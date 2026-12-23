@@ -327,6 +327,23 @@ func (k moderationKind) action(until, now time.Time) string {
 	}
 }
 
+// moderationAccounts resolves the two names of a ban or mute to game account
+// ids: the account restricted, and the staff member's character (0 when that
+// name belongs to no account). found is false when username names no account,
+// in which case nothing was banned or muted.
+func moderationAccounts(ctx context.Context, db *gamedb.DB, staff, username string) (target, staffID int64, found bool, err error) {
+	err = db.QueryRowContext(ctx, db.Rebind(
+		`SELECT id, COALESCE((SELECT id FROM account WHERE username = ?), 0)
+		 FROM account WHERE username = ?`), staff, username).Scan(&target, &staffID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("moderationAccounts: %w", err)
+	}
+	return target, staffID, true, nil
+}
+
 // appendModerationAudit writes one row to portal_audit_log for a ban or mute
 // issued from the game, and reports whether it did: there is no row when
 // username names no account, because then nothing was banned or muted.

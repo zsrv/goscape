@@ -139,6 +139,15 @@ to the login binary's own when a pre-upgrade world sends `0`) — so one
 revision-agnostic login server may serve worlds of other revisions without
 misattributing their events to itself.
 
+Three event kinds are goscape's own operational records, not gameplay:
+`WorldEnvelope.script_error` (every script the engine could not finish, from
+`logScriptError`), `AuthEnvelope.login_failed` (every login the login
+service refused, from the `PlayerLogin` wrapper — it carries the account id
+when known and never the name the client typed) and `AuthEnvelope.restriction`
+(a ban or mute issued in game, beside its audit row). A consumer that does not
+know a payload kind sees an envelope with no payload, so a new kind can ship
+before its consumers do.
+
 Adding a new module: register it in `modules.go`, wire its dependencies, and add its config to `cmd/goscape/app/config.go`.
 
 ### Health checking

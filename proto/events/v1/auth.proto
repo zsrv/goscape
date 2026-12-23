@@ -31,6 +31,8 @@ message AuthEnvelope {
   oneof payload {
     LoginEvent login = 100;
     LogoutEvent logout = 101;
+    LoginFailedEvent login_failed = 102;
+    RestrictionEvent restriction = 103;
   }
 }
 
@@ -58,4 +60,64 @@ message LogoutEvent {
   }
   Reason reason = 1;
   uint32 session_seconds = 2;
+}
+
+// LoginFailedEvent is a login the login service refused. Only a completed
+// login used to leave an event, so a run of wrong passwords was invisible.
+//
+// The envelope's account_id is the account the attempt named when the login
+// service knows it, and 0 otherwise: a name that belongs to no account, an
+// address refused before the account was looked up, or a refusal by the
+// account service (auth_mode: account), which does not say which account it
+// was. The name the client typed is deliberately NOT carried: people type
+// passwords into the name field.
+//
+// Refusals the world makes on its own before asking the login service (a
+// full world, an out-of-date client, its own rate limits) are not here.
+message LoginFailedEvent {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // Wrong password, or no such account.
+    REASON_INVALID_CREDENTIALS = 1;
+    // The account is banned.
+    REASON_ACCOUNT_DISABLED = 2;
+    // The address is banned.
+    REASON_IP_BANNED = 3;
+    REASON_ALREADY_LOGGED_IN = 4;
+    REASON_NOT_A_MEMBER = 5;
+    // Another login for the same name was still being processed.
+    REASON_LOGIN_IN_PROGRESS = 6;
+    REASON_RATE_LIMITED = 7;
+    // The account left another world too recently.
+    REASON_HOP_TIMER = 8;
+  }
+  string ip = 1;
+  // uid is the raw client login-protocol UID, as on LoginEvent.
+  int32 uid = 2;
+  Reason reason = 3;
+}
+
+// RestrictionEvent is a ban or a mute that a staff member issued from the
+// game, or the lifting of one. The envelope's account_id is the account
+// restricted.
+//
+// A ban or mute belongs to the account, not to one world or profile, and the
+// request that carries it names neither, so the envelope's world_id is 0 and
+// its profile is empty; its revision is the login service's own.
+message RestrictionEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_BAN = 1;
+    KIND_MUTE = 2;
+  }
+  Kind kind = 1;
+  // lifted is true when the action removed the restriction: staff lift a ban
+  // or mute by issuing one that ends at once.
+  bool lifted = 2;
+  // until_unix_ms is when the restriction ends, in milliseconds since the
+  // Unix epoch. For a lifted one it is the (past) time that was sent.
+  int64 until_unix_ms = 3;
+  // staff_account_id is the game account of the staff member's character,
+  // or 0 when the name the world sent belongs to no account.
+  int64 staff_account_id = 4;
 }

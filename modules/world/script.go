@@ -436,6 +436,15 @@ func (s *Server) logScriptError(state *script.ScriptState, err error, player scr
 		"script", state.Script.Name,
 		"pc", state.PC,
 	)
+	// The same record also leaves the process as a ScriptErrorEvent: every
+	// script failure is logged here, so this is the one place that sees them
+	// all. The headline is the reference's first line, which it prints only
+	// for a script that has an owner.
+	headline := ""
+	if player != nil || npc != nil {
+		headline = msg
+	}
+	s.emitScriptError(state, err, headline, player, npc)
 }
 
 // scriptCPUWarnThreshold is the run time above which a debug-profile world
