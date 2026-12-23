@@ -101,6 +101,17 @@ they arrive as dependencies of `login` and `world`, and each runs only when its
 own `enabled:` (not `enable:`) is true. Both default to off, and with them off
 `world` receives the no-op `pkg/tapper.Tapper` and no Kafka client is created.
 
+The world's own metrics live in `modules/world/metrics.go` (`goscape.world.*`):
+Engine-TS's `Metrics.ts` set — players, NPCs, cycle and per-phase time, bytes
+in and out, login time — recorded from the same `cycleStats` at the same point
+of the cycle, plus a goscape-only breakdown of what scripts cost. They are
+recorded only when the app root hands the world a meter (`Config.Meter`), which
+it does exactly when `telemetry.enabled` is true; every call site checks
+`s.metrics != nil`. Script names are a metric attribute only for the most
+expensive scripts of each one-minute window (`scriptTopN`), the rest are summed
+under `(other)` — do not add a per-script or per-player attribute without a
+bound like that.
+
 Every event envelope in `pkg/eventspb` carries two **origin** fields beside
 `world_id`/`account_id`: `revision`, the wire revision of the binary that
 emitted it (`revision.Expected`), and `profile`, the emitting module's

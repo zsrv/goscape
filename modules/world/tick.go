@@ -135,6 +135,10 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		// unwrapped value.
 		cycleMillis := time.Since(start).Milliseconds()
 		s.cycleStats[statCycle] = uint16(cycleMillis)
+		if s.metrics != nil {
+			// TS W.ts:474-491, "push stats to prometheus".
+			s.metrics.recordCycle(&s.cycleStats, s.getTotalPlayers(), len(s.npcLoop))
+		}
 		if s.cfg.NodeDebugProfile {
 			s.logCycleProfile(cycleMillis) // World.ts:493-499, before currentTick++
 		}

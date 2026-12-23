@@ -59,6 +59,10 @@ type Server struct {
 	// module. Nil in test paths (newTestServer); production always non-nil via
 	// NewServer. Threaded onto per-connection client.tap in handleTCPConn.
 	tap tapper.Tapper
+
+	// metrics is nil unless cfg.Meter was given (telemetry on): see
+	// metrics.go. Every use checks for nil.
+	metrics *worldMetrics
 	// friendsClient is the gRPC seam to the friends server. Nil when
 	// FriendsServerEnabled=false; in that case s.friendsBridge resolves
 	// to noopBridges{} via defaultFriendsBridge.
@@ -547,6 +551,9 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		// is ≈ process start and precedes the slow startingFn work (cache
 		// load, Listen, WorldStartup) the grace is meant to cover.
 		bootTime: time.Now(),
+	}
+	if err := s.initMetrics(cfg.Meter); err != nil {
+		return nil, err
 	}
 	// pmCount inits to 1 per TS World.ts:167 ("can't be 0 as clients will
 	// ignore the pm, their array is filled with 0 as default"). R4: atomic
