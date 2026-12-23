@@ -68,7 +68,7 @@ Verify a config file without starting: `--config.verify=true`. Expand env vars i
 
 The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
 
-The top-level `internal_grpc.token` is the shared secret goscape's own services present to each other over gRPC (`pkg/grpcauth`): `login` and `friends` ask every caller for it, `world` sends it to both, `login` sends it to `account`, and `account` asks for it on `VerifyGameLogin` (its admin RPCs keep their own `account.admin_token`). Empty, the default, means no check — the pre-existing behaviour. It is one top-level value because it only works when every process holds the same one; `cmd/goscape/app/modules.go` copies it into each module's `Config.InternalToken` (`yaml:"-"`), so a module that gains an internal gRPC listener or dial must be added there. The gRPC health service is always exempt.
+The top-level `internal_grpc.token` is the shared secret goscape's own services present to each other over gRPC (`pkg/grpcauth`): `login` and `friends` ask every caller for it, `world` sends it to both, `login` sends it to `account`, `account` sends it to `friends` (the kick relay, `account.friends_server_addresses`), and `account` asks for it on `VerifyGameLogin` (its admin RPCs keep their own `account.admin_token`). Empty, the default, means no check — the pre-existing behaviour. It is one top-level value because it only works when every process holds the same one; `cmd/goscape/app/modules.go` copies it into each module's `Config.InternalToken` (`yaml:"-"`), so a module that gains an internal gRPC listener or dial must be added there. The gRPC health service is always exempt.
 
 `account` and `hiscore` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). Both default to `enable: false`; `account` additionally requires `public_url` when enabled, and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
 
@@ -149,6 +149,15 @@ the case for a login under the default `login.auth_mode: local`. The other envel
 only and are joined to the owner through the auth topic. By decision (2026-12-23) bans, mutes and
 `staff_mod_level` stay on the character: do not make any of them follow the portal account. The
 account-wide control is the portal account's `disabled` status.
+
+A character in the game is a connection a world holds, not a row the account module can delete, so
+`modules/account/gamesessions.go` (`gameSessions.end`) asks the friends service to relay a kick for every
+character of an account that is logged in. Call it wherever an account's password stops being the way
+in — today: disabling the account (gRPC and admin page), a password reset, a password change. It is
+inert (and nil-safe) unless `account.friends_server_addresses` is set. `modules/account`, `pkg/accountpb`
+and the portal migrations are kept byte-identical on all five revision branches; where the branches'
+protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
+than by forking it.
 
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from
