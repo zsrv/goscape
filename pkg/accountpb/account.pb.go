@@ -33,6 +33,10 @@ const (
 	// Too many wrong passwords in a row for this account: the password was
 	// not looked at, and will not be until the wait is over.
 	VerifyResult_VERIFY_RESULT_THROTTLED VerifyResult = 5
+	// The password was right, but the login came from a network the account's
+	// owner has not approved (account.game_login.confirm_new_address). The
+	// login is on record as waiting for the owner, who has been told.
+	VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED VerifyResult = 6
 )
 
 // Enum value maps for VerifyResult.
@@ -44,6 +48,7 @@ var (
 		3: "VERIFY_RESULT_ACCOUNT_DISABLED",
 		4: "VERIFY_RESULT_EMAIL_UNVERIFIED",
 		5: "VERIFY_RESULT_THROTTLED",
+		6: "VERIFY_RESULT_ADDRESS_UNCONFIRMED",
 	}
 	VerifyResult_value = map[string]int32{
 		"VERIFY_RESULT_UNSPECIFIED":         0,
@@ -52,6 +57,7 @@ var (
 		"VERIFY_RESULT_ACCOUNT_DISABLED":    3,
 		"VERIFY_RESULT_EMAIL_UNVERIFIED":    4,
 		"VERIFY_RESULT_THROTTLED":           5,
+		"VERIFY_RESULT_ADDRESS_UNCONFIRMED": 6,
 	}
 )
 
@@ -1039,14 +1045,15 @@ const file_account_account_proto_rawDesc = "" +
 	"\x1aAdminResetPasswordResponse\x12\x1b\n" +
 	"\treset_url\x18\x01 \x01(\tR\bresetUrl\"-\n" +
 	"\x15BootstrapAdminRequest\x12\x14\n" +
-	"\x05email\x18\x01 \x01(\tR\x05email*\xcf\x01\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email*\xf6\x01\n" +
 	"\fVerifyResult\x12\x1d\n" +
 	"\x19VERIFY_RESULT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10VERIFY_RESULT_OK\x10\x01\x12%\n" +
 	"!VERIFY_RESULT_INVALID_CREDENTIALS\x10\x02\x12\"\n" +
 	"\x1eVERIFY_RESULT_ACCOUNT_DISABLED\x10\x03\x12\"\n" +
 	"\x1eVERIFY_RESULT_EMAIL_UNVERIFIED\x10\x04\x12\x1b\n" +
-	"\x17VERIFY_RESULT_THROTTLED\x10\x052\x86\x06\n" +
+	"\x17VERIFY_RESULT_THROTTLED\x10\x05\x12%\n" +
+	"!VERIFY_RESULT_ADDRESS_UNCONFIRMED\x10\x062\x86\x06\n" +
 	"\x0eAccountService\x12Z\n" +
 	"\x0fVerifyGameLogin\x12\".account.v1.VerifyGameLoginRequest\x1a#.account.v1.VerifyGameLoginResponse\x12W\n" +
 	"\x0eSearchAccounts\x12!.account.v1.SearchAccountsRequest\x1a\".account.v1.SearchAccountsResponse\x12K\n" +

@@ -171,7 +171,7 @@ goscape:
   #    unlike the other modules the portal cannot run on defaults alone, since
   #    publicUrl has no sensible default and the module refuses to start
   #    without it. Settings without a key here (argon2 cost, session TTLs, the
-  #    login_throttle schedule) go in goscape.extraConfig.
+  #    login_throttle schedule, game_login) go in goscape.extraConfig.
   account:
     # -- Run the player portal and AccountService
     enabled: false
