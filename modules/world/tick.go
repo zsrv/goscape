@@ -116,6 +116,10 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		// snapshot rather than a partially-updated current tick.
 		s.cycleStats[statCycle] = uint16(time.Since(start).Milliseconds()) // TS W.ts:487
 		s.snapshotCycleStats()                                             // TS W.ts:489-500
+		if s.metrics != nil {
+			// TS W.ts:476-493, "push stats to prometheus".
+			s.metrics.recordCycle(&s.cycleStats, s.getTotalPlayers(), len(s.npcLoop))
+		}
 		if s.cfg.NodeDebugProfile {
 			s.logCycleProfile()
 		}
