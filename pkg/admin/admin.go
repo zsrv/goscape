@@ -1,12 +1,14 @@
 // Package admin provides the optional supervisor HTTP listener: a tiny server
-// that answers exactly two routes, meant to be wired as a container's
-// Kubernetes probes.
+// that answers two routes, meant to be wired as a container's Kubernetes
+// probes, and — only when asked to — the Go profiler.
 //
 //	GET /healthz — liveness. 200 as soon as the process is up. It deliberately
 //	               checks nothing: a process that is merely not ready must be
 //	               taken out of Service endpoints, never restart-looped.
 //	GET /readyz  — readiness. 200 only when the whole process is ready, else
 //	               503 with a short reason and the state of every module.
+//	/debug/pprof/ — the runtime profiler (net/http/pprof), only with
+//	               admin.pprof: true. See Config.Pprof.
 //
 // Bind it to a cluster-internal or loopback address inside the pod
 // (admin.listen: ":PORT") and probe it from the kubelet. Never publish it
@@ -29,9 +31,11 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"time"
 )
 
@@ -42,13 +46,33 @@ const readHeaderTimeout = 5 * time.Second
 // Config configures the admin HTTP listener. An empty Listen disables it.
 type Config struct {
 	Listen string `yaml:"listen"`
+	// Pprof also serves the Go runtime profiler under /debug/pprof/ on this
+	// listener: CPU, heap, goroutine, block and mutex profiles and execution
+	// traces, the input of `go tool pprof`. Off by default, and a separate
+	// switch from Listen on purpose: a heap profile shows what the process
+	// holds in memory, a goroutine dump shows what every connection is
+	// doing, and a CPU profile or a trace costs the process time for as long
+	// as the caller asks. None of that belongs on a port that anything but
+	// an operator can reach.
+	Pprof bool `yaml:"pprof"`
 }
 
-// RegisterFlagsAndApplyDefaults registers --admin.listen. The default is
-// empty: nothing binds unless an operator asks for it.
+// RegisterFlagsAndApplyDefaults registers --admin.listen and --admin.pprof.
+// The defaults are empty and false: nothing binds unless an operator asks.
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.Listen, "admin.listen", "",
 		"Address for the admin HTTP listener serving GET /healthz (liveness) and GET /readyz (readiness). Empty disables it. Bind it inside the pod only — /readyz reports module names and states.")
+	f.BoolVar(&c.Pprof, "admin.pprof", false,
+		"Also serve the Go runtime profiler under /debug/pprof/ on the admin listener. Needs admin.listen. Profiles show what the process holds in memory; keep the listener unreachable from outside.")
+}
+
+// Validate refuses a profiler with nowhere to serve it: the setting would
+// otherwise do nothing, silently.
+func (c *Config) Validate() error {
+	if c.Pprof && c.Listen == "" {
+		return errors.New("admin.pprof is on but admin.listen is empty: the profiler is served on the admin listener")
+	}
+	return nil
 }
 
 // ReadyFunc reports process readiness, a short human reason when not ready
@@ -60,6 +84,7 @@ type ReadyFunc func(ctx context.Context) (ready bool, reason string, modules map
 type Server struct {
 	addr  string
 	ready ReadyFunc
+	pprof bool
 
 	ln  net.Listener
 	srv *http.Server
@@ -70,6 +95,10 @@ type Server struct {
 func NewServer(addr string, ready ReadyFunc) *Server {
 	return &Server{addr: addr, ready: ready}
 }
+
+// EnablePprof makes the server also answer /debug/pprof/ (Config.Pprof). Call
+// it before Start or Handler.
+func (s *Server) EnablePprof() { s.pprof = true }
 
 // readyzResponse is the GET /readyz body. Reason is omitted when the process
 // is ready; Modules is always an object, never null.
@@ -109,6 +138,20 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(body)
 	})
+	if s.pprof {
+		// The routes net/http/pprof registers on http.DefaultServeMux,
+		// minus /debug/pprof/cmdline: `go tool pprof` does not need it, and
+		// a command line can carry a secret passed as a flag. (Importing
+		// the package registers its handlers on DefaultServeMux too;
+		// nothing in goscape serves that mux — pinned by
+		// TestNothingServesTheDefaultMux.)
+		mux.HandleFunc("GET /debug/pprof/", pprof.Index) // index and the named profiles (heap, goroutine, ...)
+		mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+		mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("POST /debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("GET /debug/pprof/cmdline", http.NotFound)
+	}
 	return mux
 }
 

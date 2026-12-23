@@ -342,3 +342,54 @@ func TestGRPCHealthOnLogin(t *testing.T) {
 		t.Fatalf("health during shutdown = %v, want NOT_SERVING", got)
 	}
 }
+
+// admin.pprof is off by default and refused without a listener.
+func TestAdminPprofConfig(t *testing.T) {
+	cfg := NewDefaultConfig()
+	if cfg.Admin.Pprof {
+		t.Fatal("default admin.pprof = true, want false")
+	}
+	if err := cfg.Admin.Validate(); err != nil {
+		t.Fatalf("default admin config: %v", err)
+	}
+	cfg.Admin.Pprof = true
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "admin.pprof") {
+		t.Fatalf("Validate with pprof on and no listener = %v, want an admin.pprof error", err)
+	}
+}
+
+// TestAdminPprofIsServedOnlyWhenAsked runs the app twice: the profiler is on
+// the admin listener with admin.pprof set, and absent without it.
+func TestAdminPprofIsServedOnlyWhenAsked(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		a, _ := newHealthApp(t, func(c *Config) {
+			c.Target = "idle"
+			c.Admin.Listen = "127.0.0.1:0"
+			c.Admin.Pprof = on
+		})
+		withIdleModule(t, a, "idle")
+		runDone := make(chan error, 1)
+		go func() { runDone <- a.Run() }()
+		addr := awaitAdminAddr(t, a)
+
+		resp, err := http.Get("http://" + addr + "/debug/pprof/goroutine?debug=1")
+		if err != nil {
+			t.Fatalf("pprof=%v: GET /debug/pprof/goroutine: %v", on, err)
+		}
+		resp.Body.Close()
+		want := http.StatusNotFound
+		if on {
+			want = http.StatusOK
+		}
+		if resp.StatusCode != want {
+			t.Errorf("pprof=%v: GET /debug/pprof/goroutine = %d, want %d", on, resp.StatusCode, want)
+		}
+
+		a.Stop()
+		select {
+		case <-runDone:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("pprof=%v: Run did not return within 5s", on)
+		}
+	}
+}

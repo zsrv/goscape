@@ -154,7 +154,12 @@ That verdict reaches operators over three surfaces:
   the module graph, because each goscape module owns its own listener: a
   `--target=login` host has no HTTP surface at all, and the probes must answer
   before, during and after module init. It is Loki's `internal_server`. Bind it
-  inside the pod only — `/readyz` names modules and states.
+  inside the pod only — `/readyz` names modules and states. With
+  `admin.pprof: true` (default off; refused without `admin.listen`) it also
+  serves the Go profiler under `/debug/pprof/`, minus `cmdline`. `pkg/admin`
+  therefore imports `net/http/pprof`, whose `init` fills
+  `http.DefaultServeMux`: no goscape server may serve that mux
+  (`TestNothingServesTheDefaultMux`).
 - `grpc.health.v1` on every gRPC server (login, friends, account), via
   `pkg/dskit/grpcutil` (a port of dskit's `grpcutil.HealthCheck`). Whole-process
   status; the request's `service` field is ignored, as in dskit. Registration is

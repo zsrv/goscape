@@ -112,6 +112,9 @@ func (c *Config) Validate() error {
 	if err := c.InternalGRPC.Validate(); err != nil {
 		return err
 	}
+	if err := c.Admin.Validate(); err != nil {
+		return err
+	}
 	// CFG-2 (Arc 18): fan out world.Validate so port-range, cache-path,
 	// and content-watch/content-path coupling are caught at startup.
 	if err := c.World.Validate(); err != nil {

@@ -130,6 +130,22 @@ admin:
   # binds nothing. CLI: --admin.listen
   listen: ""
 
+  # Also serve the Go runtime profiler on this listener, under /debug/pprof/:
+  # CPU, heap, goroutine, block and mutex profiles and execution traces. It
+  # is what tells you WHERE a slow tick or a growing heap comes from, e.g.
+  #
+  #   go tool pprof http://127.0.0.1:9100/debug/pprof/profile?seconds=30
+  #   go tool pprof http://127.0.0.1:9100/debug/pprof/heap
+  #
+  # (in Kubernetes: `kubectl port-forward` to the admin port first).
+  # Off by default and separate from `listen` on purpose: a heap profile shows
+  # what the process holds in memory, and a CPU profile costs the process time
+  # for as long as the caller asks. Turn it on only while the listener cannot
+  # be reached from outside the pod or host. Needs `listen`; the process
+  # refuses to start with pprof on and no listener.
+  # CLI: --admin.pprof (default: false)
+  pprof: false
+
 
 # ----------------------------------------------------------------------------
 # ondemand — HTTP OnDemand server (serves the client cache + /rs2.cgi bootstrap,
