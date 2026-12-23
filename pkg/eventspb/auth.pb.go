@@ -82,6 +82,127 @@ func (LogoutEvent_Reason) EnumDescriptor() ([]byte, []int) {
 	return file_events_v1_auth_proto_rawDescGZIP(), []int{2, 0}
 }
 
+type LoginFailedEvent_Reason int32
+
+const (
+	LoginFailedEvent_REASON_UNSPECIFIED LoginFailedEvent_Reason = 0
+	// Wrong password, or no such account.
+	LoginFailedEvent_REASON_INVALID_CREDENTIALS LoginFailedEvent_Reason = 1
+	// The account is banned.
+	LoginFailedEvent_REASON_ACCOUNT_DISABLED LoginFailedEvent_Reason = 2
+	// The address is banned.
+	LoginFailedEvent_REASON_IP_BANNED         LoginFailedEvent_Reason = 3
+	LoginFailedEvent_REASON_ALREADY_LOGGED_IN LoginFailedEvent_Reason = 4
+	LoginFailedEvent_REASON_NOT_A_MEMBER      LoginFailedEvent_Reason = 5
+	// Another login for the same name was still being processed.
+	LoginFailedEvent_REASON_LOGIN_IN_PROGRESS LoginFailedEvent_Reason = 6
+	LoginFailedEvent_REASON_RATE_LIMITED      LoginFailedEvent_Reason = 7
+	// The account left another world too recently.
+	LoginFailedEvent_REASON_HOP_TIMER LoginFailedEvent_Reason = 8
+)
+
+// Enum value maps for LoginFailedEvent_Reason.
+var (
+	LoginFailedEvent_Reason_name = map[int32]string{
+		0: "REASON_UNSPECIFIED",
+		1: "REASON_INVALID_CREDENTIALS",
+		2: "REASON_ACCOUNT_DISABLED",
+		3: "REASON_IP_BANNED",
+		4: "REASON_ALREADY_LOGGED_IN",
+		5: "REASON_NOT_A_MEMBER",
+		6: "REASON_LOGIN_IN_PROGRESS",
+		7: "REASON_RATE_LIMITED",
+		8: "REASON_HOP_TIMER",
+	}
+	LoginFailedEvent_Reason_value = map[string]int32{
+		"REASON_UNSPECIFIED":         0,
+		"REASON_INVALID_CREDENTIALS": 1,
+		"REASON_ACCOUNT_DISABLED":    2,
+		"REASON_IP_BANNED":           3,
+		"REASON_ALREADY_LOGGED_IN":   4,
+		"REASON_NOT_A_MEMBER":        5,
+		"REASON_LOGIN_IN_PROGRESS":   6,
+		"REASON_RATE_LIMITED":        7,
+		"REASON_HOP_TIMER":           8,
+	}
+)
+
+func (x LoginFailedEvent_Reason) Enum() *LoginFailedEvent_Reason {
+	p := new(LoginFailedEvent_Reason)
+	*p = x
+	return p
+}
+
+func (x LoginFailedEvent_Reason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LoginFailedEvent_Reason) Descriptor() protoreflect.EnumDescriptor {
+	return file_events_v1_auth_proto_enumTypes[1].Descriptor()
+}
+
+func (LoginFailedEvent_Reason) Type() protoreflect.EnumType {
+	return &file_events_v1_auth_proto_enumTypes[1]
+}
+
+func (x LoginFailedEvent_Reason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LoginFailedEvent_Reason.Descriptor instead.
+func (LoginFailedEvent_Reason) EnumDescriptor() ([]byte, []int) {
+	return file_events_v1_auth_proto_rawDescGZIP(), []int{3, 0}
+}
+
+type RestrictionEvent_Kind int32
+
+const (
+	RestrictionEvent_KIND_UNSPECIFIED RestrictionEvent_Kind = 0
+	RestrictionEvent_KIND_BAN         RestrictionEvent_Kind = 1
+	RestrictionEvent_KIND_MUTE        RestrictionEvent_Kind = 2
+)
+
+// Enum value maps for RestrictionEvent_Kind.
+var (
+	RestrictionEvent_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_BAN",
+		2: "KIND_MUTE",
+	}
+	RestrictionEvent_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_BAN":         1,
+		"KIND_MUTE":        2,
+	}
+)
+
+func (x RestrictionEvent_Kind) Enum() *RestrictionEvent_Kind {
+	p := new(RestrictionEvent_Kind)
+	*p = x
+	return p
+}
+
+func (x RestrictionEvent_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RestrictionEvent_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_events_v1_auth_proto_enumTypes[2].Descriptor()
+}
+
+func (RestrictionEvent_Kind) Type() protoreflect.EnumType {
+	return &file_events_v1_auth_proto_enumTypes[2]
+}
+
+func (x RestrictionEvent_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RestrictionEvent_Kind.Descriptor instead.
+func (RestrictionEvent_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_events_v1_auth_proto_rawDescGZIP(), []int{4, 0}
+}
+
 // AuthEnvelope wraps every event published to the events.auth Kafka topic.
 // Envelope fields use tags 1-99; oneof payload variants use tags 100+.
 // Never reuse a tag. New fields must be optional (proto3 default).
@@ -106,6 +227,8 @@ type AuthEnvelope struct {
 	//
 	//	*AuthEnvelope_Login
 	//	*AuthEnvelope_Logout
+	//	*AuthEnvelope_LoginFailed
+	//	*AuthEnvelope_Restriction
 	Payload       isAuthEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -215,6 +338,24 @@ func (x *AuthEnvelope) GetLogout() *LogoutEvent {
 	return nil
 }
 
+func (x *AuthEnvelope) GetLoginFailed() *LoginFailedEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*AuthEnvelope_LoginFailed); ok {
+			return x.LoginFailed
+		}
+	}
+	return nil
+}
+
+func (x *AuthEnvelope) GetRestriction() *RestrictionEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*AuthEnvelope_Restriction); ok {
+			return x.Restriction
+		}
+	}
+	return nil
+}
+
 type isAuthEnvelope_Payload interface {
 	isAuthEnvelope_Payload()
 }
@@ -227,9 +368,21 @@ type AuthEnvelope_Logout struct {
 	Logout *LogoutEvent `protobuf:"bytes,101,opt,name=logout,proto3,oneof"`
 }
 
+type AuthEnvelope_LoginFailed struct {
+	LoginFailed *LoginFailedEvent `protobuf:"bytes,102,opt,name=login_failed,json=loginFailed,proto3,oneof"`
+}
+
+type AuthEnvelope_Restriction struct {
+	Restriction *RestrictionEvent `protobuf:"bytes,103,opt,name=restriction,proto3,oneof"`
+}
+
 func (*AuthEnvelope_Login) isAuthEnvelope_Payload() {}
 
 func (*AuthEnvelope_Logout) isAuthEnvelope_Payload() {}
+
+func (*AuthEnvelope_LoginFailed) isAuthEnvelope_Payload() {}
+
+func (*AuthEnvelope_Restriction) isAuthEnvelope_Payload() {}
 
 type LoginEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -369,11 +522,165 @@ func (x *LogoutEvent) GetSessionSeconds() uint32 {
 	return 0
 }
 
+// LoginFailedEvent is a login the login service refused. Only a completed
+// login used to leave an event, so a run of wrong passwords was invisible.
+//
+// The envelope's account_id is the account the attempt named when the login
+// service knows it, and 0 otherwise: a name that belongs to no account, an
+// address refused before the account was looked up, or a refusal by the
+// account service (auth_mode: account), which does not say which account it
+// was. The name the client typed is deliberately NOT carried: people type
+// passwords into the name field.
+//
+// Refusals the world makes on its own before asking the login service (a
+// full world, an out-of-date client, its own rate limits) are not here.
+type LoginFailedEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ip    string                 `protobuf:"bytes,1,opt,name=ip,proto3" json:"ip,omitempty"`
+	// uid is the raw client login-protocol UID, as on LoginEvent.
+	Uid           int32                   `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	Reason        LoginFailedEvent_Reason `protobuf:"varint,3,opt,name=reason,proto3,enum=events.v1.LoginFailedEvent_Reason" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginFailedEvent) Reset() {
+	*x = LoginFailedEvent{}
+	mi := &file_events_v1_auth_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginFailedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginFailedEvent) ProtoMessage() {}
+
+func (x *LoginFailedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_auth_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginFailedEvent.ProtoReflect.Descriptor instead.
+func (*LoginFailedEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_auth_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *LoginFailedEvent) GetIp() string {
+	if x != nil {
+		return x.Ip
+	}
+	return ""
+}
+
+func (x *LoginFailedEvent) GetUid() int32 {
+	if x != nil {
+		return x.Uid
+	}
+	return 0
+}
+
+func (x *LoginFailedEvent) GetReason() LoginFailedEvent_Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return LoginFailedEvent_REASON_UNSPECIFIED
+}
+
+// RestrictionEvent is a ban or a mute that a staff member issued from the
+// game, or the lifting of one. The envelope's account_id is the account
+// restricted.
+//
+// A ban or mute belongs to the account, not to one world or profile, and the
+// request that carries it names neither, so the envelope's world_id is 0 and
+// its profile is empty; its revision is the login service's own.
+type RestrictionEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  RestrictionEvent_Kind  `protobuf:"varint,1,opt,name=kind,proto3,enum=events.v1.RestrictionEvent_Kind" json:"kind,omitempty"`
+	// lifted is true when the action removed the restriction: staff lift a ban
+	// or mute by issuing one that ends at once.
+	Lifted bool `protobuf:"varint,2,opt,name=lifted,proto3" json:"lifted,omitempty"`
+	// until_unix_ms is when the restriction ends, in milliseconds since the
+	// Unix epoch. For a lifted one it is the (past) time that was sent.
+	UntilUnixMs int64 `protobuf:"varint,3,opt,name=until_unix_ms,json=untilUnixMs,proto3" json:"until_unix_ms,omitempty"`
+	// staff_account_id is the game account of the staff member's character,
+	// or 0 when the name the world sent belongs to no account.
+	StaffAccountId int64 `protobuf:"varint,4,opt,name=staff_account_id,json=staffAccountId,proto3" json:"staff_account_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RestrictionEvent) Reset() {
+	*x = RestrictionEvent{}
+	mi := &file_events_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestrictionEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestrictionEvent) ProtoMessage() {}
+
+func (x *RestrictionEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestrictionEvent.ProtoReflect.Descriptor instead.
+func (*RestrictionEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RestrictionEvent) GetKind() RestrictionEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return RestrictionEvent_KIND_UNSPECIFIED
+}
+
+func (x *RestrictionEvent) GetLifted() bool {
+	if x != nil {
+		return x.Lifted
+	}
+	return false
+}
+
+func (x *RestrictionEvent) GetUntilUnixMs() int64 {
+	if x != nil {
+		return x.UntilUnixMs
+	}
+	return 0
+}
+
+func (x *RestrictionEvent) GetStaffAccountId() int64 {
+	if x != nil {
+		return x.StaffAccountId
+	}
+	return 0
+}
+
 var File_events_v1_auth_proto protoreflect.FileDescriptor
 
 const file_events_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x02\n" +
+	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdb\x03\n" +
 	"\fAuthEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -384,7 +691,9 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x18\n" +
 	"\aprofile\x18\a \x01(\tR\aprofile\x12-\n" +
 	"\x05login\x18d \x01(\v2\x15.events.v1.LoginEventH\x00R\x05login\x120\n" +
-	"\x06logout\x18e \x01(\v2\x16.events.v1.LogoutEventH\x00R\x06logoutB\t\n" +
+	"\x06logout\x18e \x01(\v2\x16.events.v1.LogoutEventH\x00R\x06logout\x12@\n" +
+	"\flogin_failed\x18f \x01(\v2\x1b.events.v1.LoginFailedEventH\x00R\vloginFailed\x12?\n" +
+	"\vrestriction\x18g \x01(\v2\x1b.events.v1.RestrictionEventH\x00R\vrestrictionB\t\n" +
 	"\apayload\"\xb3\x01\n" +
 	"\n" +
 	"LoginEvent\x12\x0e\n" +
@@ -406,7 +715,30 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x13REASON_IDLE_TIMEOUT\x10\x02\x12\x11\n" +
 	"\rREASON_KICKED\x10\x03\x12\x1a\n" +
 	"\x16REASON_CONNECTION_LOST\x10\x04\x12\x1a\n" +
-	"\x16REASON_SERVER_SHUTDOWN\x10\x05B&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
+	"\x16REASON_SERVER_SHUTDOWN\x10\x05\"\xea\x02\n" +
+	"\x10LoginFailedEvent\x12\x0e\n" +
+	"\x02ip\x18\x01 \x01(\tR\x02ip\x12\x10\n" +
+	"\x03uid\x18\x02 \x01(\x05R\x03uid\x12:\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\".events.v1.LoginFailedEvent.ReasonR\x06reason\"\xf7\x01\n" +
+	"\x06Reason\x12\x16\n" +
+	"\x12REASON_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aREASON_INVALID_CREDENTIALS\x10\x01\x12\x1b\n" +
+	"\x17REASON_ACCOUNT_DISABLED\x10\x02\x12\x14\n" +
+	"\x10REASON_IP_BANNED\x10\x03\x12\x1c\n" +
+	"\x18REASON_ALREADY_LOGGED_IN\x10\x04\x12\x17\n" +
+	"\x13REASON_NOT_A_MEMBER\x10\x05\x12\x1c\n" +
+	"\x18REASON_LOGIN_IN_PROGRESS\x10\x06\x12\x17\n" +
+	"\x13REASON_RATE_LIMITED\x10\a\x12\x14\n" +
+	"\x10REASON_HOP_TIMER\x10\b\"\xe9\x01\n" +
+	"\x10RestrictionEvent\x124\n" +
+	"\x04kind\x18\x01 \x01(\x0e2 .events.v1.RestrictionEvent.KindR\x04kind\x12\x16\n" +
+	"\x06lifted\x18\x02 \x01(\bR\x06lifted\x12\"\n" +
+	"\runtil_unix_ms\x18\x03 \x01(\x03R\vuntilUnixMs\x12(\n" +
+	"\x10staff_account_id\x18\x04 \x01(\x03R\x0estaffAccountId\"9\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\f\n" +
+	"\bKIND_BAN\x10\x01\x12\r\n" +
+	"\tKIND_MUTE\x10\x02B&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
 
 var (
 	file_events_v1_auth_proto_rawDescOnce sync.Once
@@ -420,25 +752,33 @@ func file_events_v1_auth_proto_rawDescGZIP() []byte {
 	return file_events_v1_auth_proto_rawDescData
 }
 
-var file_events_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_events_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_events_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_events_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_events_v1_auth_proto_goTypes = []any{
 	(LogoutEvent_Reason)(0),       // 0: events.v1.LogoutEvent.Reason
-	(*AuthEnvelope)(nil),          // 1: events.v1.AuthEnvelope
-	(*LoginEvent)(nil),            // 2: events.v1.LoginEvent
-	(*LogoutEvent)(nil),           // 3: events.v1.LogoutEvent
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
+	(LoginFailedEvent_Reason)(0),  // 1: events.v1.LoginFailedEvent.Reason
+	(RestrictionEvent_Kind)(0),    // 2: events.v1.RestrictionEvent.Kind
+	(*AuthEnvelope)(nil),          // 3: events.v1.AuthEnvelope
+	(*LoginEvent)(nil),            // 4: events.v1.LoginEvent
+	(*LogoutEvent)(nil),           // 5: events.v1.LogoutEvent
+	(*LoginFailedEvent)(nil),      // 6: events.v1.LoginFailedEvent
+	(*RestrictionEvent)(nil),      // 7: events.v1.RestrictionEvent
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_events_v1_auth_proto_depIdxs = []int32{
-	4, // 0: events.v1.AuthEnvelope.ts:type_name -> google.protobuf.Timestamp
-	2, // 1: events.v1.AuthEnvelope.login:type_name -> events.v1.LoginEvent
-	3, // 2: events.v1.AuthEnvelope.logout:type_name -> events.v1.LogoutEvent
-	0, // 3: events.v1.LogoutEvent.reason:type_name -> events.v1.LogoutEvent.Reason
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	8, // 0: events.v1.AuthEnvelope.ts:type_name -> google.protobuf.Timestamp
+	4, // 1: events.v1.AuthEnvelope.login:type_name -> events.v1.LoginEvent
+	5, // 2: events.v1.AuthEnvelope.logout:type_name -> events.v1.LogoutEvent
+	6, // 3: events.v1.AuthEnvelope.login_failed:type_name -> events.v1.LoginFailedEvent
+	7, // 4: events.v1.AuthEnvelope.restriction:type_name -> events.v1.RestrictionEvent
+	0, // 5: events.v1.LogoutEvent.reason:type_name -> events.v1.LogoutEvent.Reason
+	1, // 6: events.v1.LoginFailedEvent.reason:type_name -> events.v1.LoginFailedEvent.Reason
+	2, // 7: events.v1.RestrictionEvent.kind:type_name -> events.v1.RestrictionEvent.Kind
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_auth_proto_init() }
@@ -449,14 +789,16 @@ func file_events_v1_auth_proto_init() {
 	file_events_v1_auth_proto_msgTypes[0].OneofWrappers = []any{
 		(*AuthEnvelope_Login)(nil),
 		(*AuthEnvelope_Logout)(nil),
+		(*AuthEnvelope_LoginFailed)(nil),
+		(*AuthEnvelope_Restriction)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_auth_proto_rawDesc), len(file_events_v1_auth_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   3,
+			NumEnums:      3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
