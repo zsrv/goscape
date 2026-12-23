@@ -273,7 +273,11 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 	// shipped in Arc 19 R3 for friends/login bridges.
 	ctx, cancel := context.WithTimeout(c.server.bridgesCtx, bridgeCallTimeout)
 	defer cancel()
+	loginStart := time.Now()
 	resp, err := c.server.loginClient.PlayerLogin(ctx, req)
+	if c.server.metrics != nil {
+		c.server.metrics.recordLogin(time.Since(loginStart))
+	}
 	if err != nil {
 		c.log.Warn("PlayerLogin RPC failed", "error", err)
 		// login-server-5: TS LoginServer's rejectLoginForSafety
