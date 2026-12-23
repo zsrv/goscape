@@ -84,7 +84,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof
 
 #############
 # Variables #
@@ -198,6 +198,35 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-account
 	$(MAKE) helm-test-networkpolicy
 	$(MAKE) helm-test-internal-grpc
+	$(MAKE) helm-test-admin-pprof
+
+# The profiler shows what the process holds in memory, so it is opt-in: a
+# default render must not turn it on, the value must reach the config when it
+# is set, and it must not be accepted with the admin listener off (the server
+# would refuse to start).
+helm-test-admin-pprof: ## the profiler is off unless asked for, in every deployment mode
+	@set -e; \
+	for mode in single-binary management world; do \
+		case $$mode in \
+		world) addr="--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005";; \
+		*) addr="";; \
+		esac; \
+		echo "  $$mode: default render has no pprof"; \
+		if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml $$addr \
+			| grep -q 'pprof'; then \
+			echo "    FAIL: $$mode default render mentions pprof"; \
+			exit 1; \
+		fi; \
+		echo "  $$mode: admin.pprof=true reaches the config"; \
+		helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml \
+			$$addr --set admin.pprof=true | grep -A2 '^ *admin:$$' | grep -q '^ *pprof: true$$'; \
+		echo "  $$mode: admin.pprof=true with the listener off is refused"; \
+		if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml \
+			$$addr --set admin.pprof=true --set admin.enabled=false >/dev/null 2>&1; then \
+			echo "    FAIL: $$mode renders with pprof on and the admin listener off"; \
+			exit 1; \
+		fi; \
+	done
 
 # The probes hit the admin container port, which the NetworkPolicy deliberately
 # leaves closed: kubelet probes come from the node the pod runs on, and

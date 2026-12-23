@@ -84,6 +84,11 @@ shutdown_delay: {{ $g.shutdownDelay | quote }}
 # Service.
 admin:
   listen: {{ printf ":%d" (int .Values.admin.port) | quote }}
+  {{- if .Values.admin.pprof }}
+  pprof: true
+  {{- end }}
+{{- else if .Values.admin.pprof }}
+{{- fail "admin.pprof needs admin.enabled: the profiler is served on the admin listener" }}
 {{- end }}
 {{- if $g.internalGrpc.existingSecret }}
 # Shared secret the goscape services present to each other over gRPC. Every
