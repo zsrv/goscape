@@ -7,6 +7,8 @@ import (
 	"net"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/io/protocol"
 	"github.com/zsrv/goscape/pkg/pack"
@@ -59,15 +61,19 @@ type Config struct {
 	// section (pkg/grpcauth), copied here by the app root. When set, the
 	// world presents it on every RPC to the login and friends servers.
 	// Empty = nothing is sent, as before the section existed.
-	InternalToken     string     `yaml:"-"`
-	LogLevel          *log.Level `yaml:"log_level"`
-	LogFormat         string     `yaml:"log_format"`
-	NodeDebugprocChar string     `yaml:"node_debugproc_char"`
-	TCPListenNetwork  string     `yaml:"tcp_listen_network"`
-	TCPListenAddress  string     `yaml:"tcp_listen_address"`
-	NodeProfile       string     `yaml:"node_profile"`
-	CachePath         string     `yaml:"cache_path"`
-	ContentPath       string     `yaml:"content_path"`
+	InternalToken string `yaml:"-"`
+	// Meter is where the world records its metrics (metrics.go): the meter
+	// of the telemetry module, handed over by the app root when that module
+	// is on. nil = the world records none and does not time its scripts.
+	Meter             metric.Meter `yaml:"-"`
+	LogLevel          *log.Level   `yaml:"log_level"`
+	LogFormat         string       `yaml:"log_format"`
+	NodeDebugprocChar string       `yaml:"node_debugproc_char"`
+	TCPListenNetwork  string       `yaml:"tcp_listen_network"`
+	TCPListenAddress  string       `yaml:"tcp_listen_address"`
+	NodeProfile       string       `yaml:"node_profile"`
+	CachePath         string       `yaml:"cache_path"`
+	ContentPath       string       `yaml:"content_path"`
 	// RSAPrivateKeyPath optionally points to a PEM-encoded RSA private key
 	// (PKCS#1 or PKCS#8) used to decrypt the login block, replacing the
 	// built-in default key in pkg/io/protocol/rsakey.go. Empty (default) uses

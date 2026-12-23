@@ -675,6 +675,12 @@ hiscore:
 # and events keep landing in the built-in no-op sink. Disabled — the default —
 # there are no providers, no Emitter and no Kafka client at all.
 #
+# Enabling it is also what makes a world record its own metrics
+# (goscape.world.*): players and NPCs in the world, the time each cycle and
+# each of its phases took, bytes exchanged with clients, how long the login
+# server took to answer, and what the most expensive scripts cost. There is
+# no separate switch; with the module off the world measures nothing.
+#
 # NOTE: the switch is spelled `enabled:` here, not `enable:` as the game
 # modules above spell it.
 telemetry:

@@ -491,15 +491,25 @@ var scriptCPUWarnThreshold = 1000 * time.Microsecond
 // The check sits inside TS's try, after the interpreter loop, so a script
 // that throws is not reported. self is the script's subject when that is a
 // player; an npc's or the world's script is reported to the log.
+//
+// With metrics on, the run is also added to the script-cost window
+// (worldMetrics.recordScript) — every run, one that throws included: the
+// time was spent either way. That part has no TS counterpart.
 func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlayer) error {
-	if !s.cfg.NodeDebugProfile {
+	if !s.cfg.NodeDebugProfile && s.metrics == nil {
 		return script.Execute(state)
 	}
+	root, opsBefore := scriptRoot(state), state.OpCount
 	start := time.Now()
-	if err := script.Execute(state); err != nil {
+	err := script.Execute(state)
+	elapsed := time.Since(start)
+	if s.metrics != nil {
+		s.metrics.recordScript(root, elapsed, state.OpCount-opsBefore)
+	}
+	if err != nil {
 		return err
 	}
-	if elapsed := time.Since(start); elapsed > scriptCPUWarnThreshold {
+	if s.cfg.NodeDebugProfile && elapsed > scriptCPUWarnThreshold {
 		message := fmt.Sprintf("Warning [cpu time]: Script: %s, time: %dus, opcount: %d",
 			state.Script.Name, elapsed.Microseconds(), state.OpCount)
 		if p, ok := self.(*Player); ok && p != nil {
