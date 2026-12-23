@@ -15,6 +15,7 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
+	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/rsbuf"
@@ -1071,5 +1072,15 @@ func TestAddPlayerLeavesOrientationUnset(t *testing.T) {
 	// What that fallback puts on the wire for this tile.
 	if x, z := coordgrid.Fine(p.x, 1), coordgrid.Fine(p.z, 1); x != 0x192f || z != 0x192d {
 		t.Errorf("own-tile fine coord = (%#x,%#x), want (0x192f,0x192d)", x, z)
+	}
+}
+
+// goscape extension, no TS counterpart at this revision: a login the account
+// service held back because the account's password is being guessed at
+// reaches the client as byte 16 ("Login attempts exceeded."), as on the
+// later revisions — not as the default byte 9 an unmapped result falls to.
+func TestLoginResultToRS2_AccountThrottle(t *testing.T) {
+	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED); got != loginresp.OpTooManyAttempts.Opcode || got != 16 {
+		t.Errorf("RATE_LIMITED: got byte %d, want %d", got, loginresp.OpTooManyAttempts.Opcode)
 	}
 }

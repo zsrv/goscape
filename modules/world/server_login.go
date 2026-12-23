@@ -328,6 +328,12 @@ func loginResultToRS2(result loginpb.LoginResult) byte {
 		return loginresp.OpTooManyAttempts.Opcode
 	case loginpb.LoginResult_LOGIN_RESULT_IP_BANNED:
 		return loginresp.OpLoginServerRejected.Opcode
+	case loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED:
+		// goscape extension (login.auth_mode: account), no TS counterpart
+		// at this revision: the account service is holding back guesses at
+		// the account's password. Byte 16, "Login attempts exceeded.", as
+		// on the later revisions.
+		return loginresp.OpTooManyAttempts.Opcode
 	default:
 		// UNSPECIFIED / unknown future values
 		return loginresp.OpIPLimit.Opcode

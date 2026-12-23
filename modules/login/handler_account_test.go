@@ -135,6 +135,9 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 		{accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS, loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS},
 		{accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED, loginpb.LoginResult_LOGIN_RESULT_ACCOUNT_DISABLED},
 		{accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED, loginpb.LoginResult_LOGIN_RESULT_ACCOUNT_DISABLED},
+		// The account service is holding back guesses at this account's
+		// password: the client is told its attempts are exceeded.
+		{accountpb.VerifyResult_VERIFY_RESULT_THROTTLED, loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED},
 	}
 	for _, tc := range cases {
 		stub.resp = &accountpb.VerifyGameLoginResponse{Result: tc.verify}
