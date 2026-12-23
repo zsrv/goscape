@@ -63,6 +63,12 @@ admin:
   # (ondemand 8080, account 8081, hiscore 8082) and clashes with no other
   # container port in this chart.
   port: 8083
+  # -- Also serve the Go runtime profiler (/debug/pprof/) on the admin port
+  # (sets admin.pprof). Reach it with `kubectl port-forward`; the port is
+  # in no Service and no NetworkPolicy rule. Leave it off unless you are
+  # looking into a slow or growing process: a heap profile shows what the
+  # process holds in memory. Needs `enabled: true`.
+  pprof: false
 
 # goscape application config (rendered into config.yaml)
 goscape:
