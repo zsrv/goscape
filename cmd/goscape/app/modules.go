@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"os"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/zsrv/goscape/modules/account"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
@@ -387,6 +389,13 @@ func (g *App) initWorld() (services.Service, error) {
 	// Tapper unless the capture module is enabled.
 	cfg := g.cfg.World
 	cfg.InternalToken = g.cfg.InternalGRPC.Token
+	if g.cfg.Telemetry.Enabled {
+		// The global provider hands out a meter that starts recording once
+		// the telemetry module has installed the real one, so asking for it
+		// here, before any service has started, is fine. With telemetry off
+		// the world gets no meter and measures nothing.
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/world")
+	}
 	w, err := world.New(cfg, logger, g.packetcapture.Capture())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create world: %w", err)
