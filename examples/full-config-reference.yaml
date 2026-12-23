@@ -616,6 +616,37 @@ account:
     ipv4_prefix: 24
     # CLI: --account.network-ipv6-prefix (default: 64)
     ipv6_prefix: 64
+  # A second factor for game logins. The game client can only send a name
+  # and a password, so the account's owner approves the PLACE a game login
+  # comes from instead (a network, as defined by `network` above): a login
+  # from an approved network goes through on the password, a login from
+  # anywhere else is refused (the client shows "Login server rejected
+  # session. Please try again."), kept on record, and the owner is mailed.
+  # Only takes effect with login.auth_mode: account. It needs the player's
+  # real address to reach the world: behind a TCP load balancer that hides
+  # it, every player is one network and nothing is gained.
+  game_login:
+    # Whose logins are held:
+    #   off         nobody's; the password alone, as before.
+    #   two_factor  accounts with two-factor login. A place is approved by
+    #               completing a website login from it (second factor
+    #               included), by turning two-factor login on from it, or
+    #               with the button on the dashboard, from anywhere. Mail
+    #               never approves for these accounts.
+    #   all         every account. One without two-factor login approves
+    #               with a link mailed to its address, so this needs
+    #               smtp.host; verifying the address approves the place it
+    #               is done from, so a new account's first login works.
+    # CLI: --account.game-login-confirm-new-address (default: two_factor)
+    confirm_new_address: two_factor
+    # An approved network lapses after this long without a game login from
+    # it. 0: never. Up to 32 are kept per account, most recently used first.
+    # CLI: --account.game-login-trust-ttl (default: 2160h)
+    trust_ttl: 2160h
+    # How long a refused login can be approved for; a login after that opens
+    # a new request (and a new mail).
+    # CLI: --account.game-login-approval-ttl (default: 1h)
+    approval_ttl: 1h
   # Portal cookie session bounds: a session expires idle_ttl after last use,
   # and unconditionally absolute_ttl after login.
   session:

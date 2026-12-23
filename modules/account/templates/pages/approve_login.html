@@ -1,0 +1,12 @@
+{{define "title"}}Approve a game login — goscape{{end}}
+{{define "content"}}
+<h1>Approve a game login</h1>
+<p>Somebody logged in to the game as <strong>{{.Data.Character}}</strong> with your password, from <strong>{{.Data.Address}}</strong>. The login was refused and is waiting for you.</p>
+<p>If that was you, approve it. Game logins from there will then go through on your password alone.</p>
+<form class="stack" method="post" action="/approve-login">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="token" value="{{.Data.Token}}">
+  <button type="submit">Approve this login</button>
+</form>
+<p class="muted">If it was not you, do not approve it: somebody knows your password. <a href="/forgot-password">Set a new one</a>.</p>
+{{end}}

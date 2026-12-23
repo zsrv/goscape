@@ -34,6 +34,11 @@ enum LoginResult {
   // so that one login server can serve worlds of every revision; 11 is the
   // later revisions' LOGIN_RESULT_HOP_TIMER and is not defined here.
   LOGIN_RESULT_RATE_LIMITED = 10;
+  // goscape extension (auth_mode: account): the password was right, but the
+  // account's owner has not approved game logins from this network. The
+  // client is sent byte 11, "Login server rejected session. Please try
+  // again." — the nearest thing it can say.
+  LOGIN_RESULT_ADDRESS_UNCONFIRMED = 12;
 }
 
 message WorldStartupRequest {

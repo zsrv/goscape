@@ -34,6 +34,10 @@ enum VerifyResult {
   // Too many wrong passwords in a row for this account: the password was
   // not looked at, and will not be until the wait is over.
   VERIFY_RESULT_THROTTLED = 5;
+  // The password was right, but the login came from a network the account's
+  // owner has not approved (account.game_login.confirm_new_address). The
+  // login is on record as waiting for the owner, who has been told.
+  VERIFY_RESULT_ADDRESS_UNCONFIRMED = 6;
 }
 
 message VerifyGameLoginRequest {

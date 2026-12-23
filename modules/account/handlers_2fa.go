@@ -339,6 +339,10 @@ func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.auditSelf(r, acct, "account.2fa_enable")
+	// From now on the account's game logins are held for approval. The
+	// place two-factor login was turned on from is approved with it, or the
+	// owner would be turned away from the game where they sit.
+	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaTwoFactorSetup)
 	p.renderTwoFactor(w, r, "", codes)
 }
 

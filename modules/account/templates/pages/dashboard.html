@@ -22,6 +22,47 @@
 {{if .Data.DiscordConfigured}}<a class="button" href="/link/discord">Link Discord</a>{{end}}</p>
 {{end}}
 
+{{if .Data.GameLogins.Held}}
+<h2>Game logins</h2>
+{{if .Data.GameLogins.Pending}}
+<p class="flash error">A game login with your password is waiting for your approval.</p>
+<table><tr><th>Character</th><th>From</th><th>Last tried</th><th></th></tr>
+{{range .Data.GameLogins.Pending}}
+<tr><td>{{.Character}}</td><td>{{.Address}}</td><td>{{.LastAttemptAt.Format "2006-01-02 15:04"}} UTC</td>
+<td>
+{{if $.Data.GameLogins.TwoFactor}}
+<form class="inline" method="post" action="/game-logins/approve">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Network}}">
+  <button type="submit">It was me — approve</button>
+</form>
+{{end}}
+<form class="inline" method="post" action="/game-logins/refuse">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Network}}">
+  <button type="submit">Not me — refuse</button>
+</form>
+</td></tr>
+{{end}}</table>
+{{if .Data.GameLogins.TwoFactor}}
+<p class="muted">After approving, log in to the game again. If a login was not yours, somebody knows your password: <a href="/settings/password">change it</a>.</p>
+{{else}}
+<p class="muted">Approve it with the link we sent to your email address, then log in to the game again. If a login was not yours, somebody knows your password: <a href="/settings/password">change it</a>.</p>
+{{end}}
+{{end}}
+{{if .Data.GameLogins.Trusted}}
+<p>The game accepts your password from these places. A login from anywhere else is refused until you approve it{{if .Data.GameLogins.TwoFactor}} here{{else}} with a link we mail you{{end}}.</p>
+<table><tr><th>Network</th><th>Approved</th><th>Last game login</th><th></th></tr>
+{{range .Data.GameLogins.Trusted}}
+<tr><td>{{.Network}}</td><td>{{.ApprovedAt.Format "2006-01-02"}}</td><td>{{.LastUsedAt.Format "2006-01-02"}}</td>
+<td><form class="inline" method="post" action="/game-logins/forget">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Network}}">
+  <button type="submit">Forget</button>
+</form></td></tr>
+{{end}}</table>
+{{else}}
+<p class="muted">No place is approved for game logins yet. Your first login to the game will be refused, and you approve it {{if .Data.GameLogins.TwoFactor}}here{{else}}with a link we mail you{{end}}.</p>
+{{end}}
+{{end}}
+
 <h2>Characters ({{len .Data.Characters}}/{{.Data.CharacterLimit}})</h2>
 {{if .Data.Characters}}
 <table><tr><th>Name</th><th>Created</th></tr>

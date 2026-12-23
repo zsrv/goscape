@@ -334,6 +334,15 @@ func loginResultToRS2(result loginpb.LoginResult) byte {
 		// the account's password. Byte 16, "Login attempts exceeded.", as
 		// on the later revisions.
 		return loginresp.OpTooManyAttempts.Opcode
+	case loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED:
+		// goscape extension (login.auth_mode: account), no TS counterpart:
+		// the password was right, but the portal account's owner has not
+		// approved game logins from this network. The client has no screen
+		// for that; byte 11, "Login server rejected session. Please try
+		// again.", is the one that neither blames the password nor says
+		// the account is banned, and "try again" is what the player does
+		// once they have approved the login on the website.
+		return loginresp.OpLoginServerRejected.Opcode
 	default:
 		// UNSPECIFIED / unknown future values
 		return loginresp.OpIPLimit.Opcode
