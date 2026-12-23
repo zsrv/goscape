@@ -71,6 +71,38 @@ func TestMigration000006_LoginThrottleTables(t *testing.T) {
 	}
 }
 
+// 000007: one unconfirmed change of address per account, found by the hash
+// of its mailed token, gone with the account.
+func TestMigration000007_EmailChangeTable(t *testing.T) {
+	db := openMigratedSQLite(t)
+	ctx := t.Context()
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, db.Rebind(q), args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	for _, email := range []string{"a@example.com", "b@example.com"} {
+		mustExec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+		          VALUES (?, 1, 'x', 'active', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`, email)
+	}
+	mustExec(`INSERT INTO portal_email_change (account_id, new_email, token_hash, expires_at, created_at)
+	          VALUES (1, 'new@example.com', 'h1', '2026-12-23 01:00:00', '2026-12-23 00:00:00')`)
+	if _, err := db.ExecContext(ctx, `INSERT INTO portal_email_change (account_id, new_email, token_hash, expires_at, created_at)
+	          VALUES (1, 'other@example.com', 'h2', '2026-12-23 01:00:00', '2026-12-23 00:00:00')`); err == nil {
+		t.Fatal("a second pending change for one account must violate the primary key")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO portal_email_change (account_id, new_email, token_hash, expires_at, created_at)
+	          VALUES (2, 'other@example.com', 'h1', '2026-12-23 01:00:00', '2026-12-23 00:00:00')`); err == nil {
+		t.Fatal("two requests with one token hash must violate UNIQUE")
+	}
+	mustExec(`DELETE FROM portal_account WHERE id = 1`)
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM portal_email_change`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("after the account was deleted: n=%d err=%v", n, err)
+	}
+}
+
 func TestMigration000003_PortalTables(t *testing.T) {
 	db := openMigratedSQLite(t)
 	ctx := t.Context()

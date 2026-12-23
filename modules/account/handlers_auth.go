@@ -459,6 +459,12 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
 	}
+	// A change of address asked for under the old password and not yet
+	// confirmed is dropped: resetting the password is what the old address
+	// is told to do when it did not ask for the change.
+	if err := p.store.CancelEmailChange(r.Context(), accountID); err != nil {
+		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
+	}
 	// Whoever is in the game on the old password leaves it, as every
 	// portal session just did.
 	p.games.end(accountID, "password reset")

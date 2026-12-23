@@ -172,12 +172,12 @@ func (p *portal) handleCharacterCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleSettingsForm(w http.ResponseWriter, r *http.Request) {
-	p.render(w, r, "settings.html", nil)
+	p.renderSettings(w, r, "", "")
 }
 
 func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
-	fail := func(msg string) { p.render(w, r, "settings.html", msg) }
+	fail := func(msg string) { p.renderSettings(w, r, msg, "") }
 	if msg := p.currentPassword(r, acct); msg != "" {
 		fail(msg)
 		return
@@ -202,6 +202,11 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := p.store.DeleteAccountSessions(r.Context(), acct.ID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
+	}
+	// A change of address that was asked for under the old password and
+	// not confirmed yet is dropped with it.
+	if err := p.store.CancelEmailChange(r.Context(), acct.ID); err != nil {
+		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
 	}
 	// The password is also the game password: characters that are in the
 	// game on the old one leave it, like the portal sessions above.
