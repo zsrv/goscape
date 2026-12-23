@@ -455,16 +455,22 @@ func scriptErrorReport(state *script.ScriptState, err error) []string {
 // `printError("Player script error - username:${username}")` (the 244-era
 // pid attr was dropped upstream). NPC and world call sites pass nothing
 // extra (TS does not add a username for those paths).
+//
+// The same report also leaves the process as a ScriptErrorEvent
+// (emitScriptError): every script failure is logged here, so this is the one
+// place that sees them all.
 func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, err error, extra ...any) {
+	report := strings.Join(scriptErrorReport(state, err), "\n")
 	attrs := []any{
 		"script", state.Script.Name,
 		"file", state.Script.FileName,
 		"pc", state.PC,
 		"err", err,
-		"report", strings.Join(scriptErrorReport(state, err), "\n"),
+		"report", report,
 	}
 	attrs = append(attrs, extra...)
 	s.logScript.Warn(msg, attrs...)
+	s.emitScriptError(state, err, report)
 }
 
 // scriptCPUWarnThreshold is the run time above which a debug-profile world

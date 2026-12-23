@@ -69,6 +69,23 @@ func (h *handler) WorldStartup(ctx context.Context, req *loginpb.WorldStartupReq
 
 // PlayerLogin performs the full auth flow.
 func (h *handler) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginRequest) (*loginpb.PlayerLoginResponse, error) {
+	resp, err := h.playerLogin(ctx, req)
+	// A login the service refused leaves an event (goscape extension: TS
+	// records nothing for one). The reply is not touched. An RPC that failed
+	// instead of answering — the database, a save that cannot be trusted — is
+	// the server's failure, not a refused login, and is not reported here.
+	if err == nil && resp != nil {
+		if reason, refused := loginFailedReason(resp.Result); refused {
+			emitLoginFailed(int64(resp.AccountId), req.NodeId, req.GetRevision(), req.Profile,
+				extractIP(req.RemoteAddress), req.Uid, reason)
+		}
+	}
+	return resp, err
+}
+
+// playerLogin is the PlayerLogin RPC: the port of the reference's
+// player_login handler. PlayerLogin wraps it only to report refusals.
+func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginRequest) (*loginpb.PlayerLoginResponse, error) {
 	// 1. Duplicate in-flight check.
 	if _, loaded := h.loginRequests.LoadOrStore(req.Username, struct{}{}); loaded {
 		return &loginpb.PlayerLoginResponse{
@@ -505,7 +522,11 @@ func (h *handler) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest
 // this runs, and a failure here is logged and otherwise ignored — a moderation
 // action must not be lost because its paper trail could not be written.
 func (h *handler) recordModeration(ctx context.Context, kind moderationKind, staff, username string, until time.Time) {
-	action := kind.action(until, time.Now())
+	now := time.Now()
+	action := kind.action(until, now)
+	// The event first and on its own: it must not depend on the audit row,
+	// whose table belongs to the portal.
+	h.emitRestriction(ctx, kind, staff, username, until, now)
 	recorded, err := appendModerationAudit(ctx, h.db, action, staff, username, until)
 	if err != nil {
 		h.log.Error("moderation audit row not written",
