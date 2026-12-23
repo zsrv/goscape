@@ -1,0 +1,10 @@
+{{define "title"}}Confirm new email — goscape{{end}}
+{{define "content"}}
+<h1>Confirm your new email address</h1>
+<p>Click the button below to make this the email address of your goscape account. You will log in with it from now on, and the old address stops working.</p>
+<form class="stack" method="post" action="/confirm-email">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="token" value="{{.Data}}">
+  <button type="submit">Use this address</button>
+</form>
+{{end}}
