@@ -239,6 +239,9 @@ func (g *App) Run() error {
 	// is synchronous: a port clash fails the boot here, before any module
 	// has acquired a resource.
 	adminSrv := admin.NewServer(g.cfg.Admin.Listen, g.Ready)
+	if g.cfg.Admin.Pprof {
+		adminSrv.EnablePprof()
+	}
 	if err := adminSrv.Start(); err != nil {
 		return fmt.Errorf("admin listener: %w", err)
 	}

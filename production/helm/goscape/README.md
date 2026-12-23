@@ -186,6 +186,19 @@ and extends the same tick check to **Management**, which previously had nothing
 finer than a `tcpSocket` connect. The ondemand `/healthz` route itself is
 unchanged and still available.
 
+`admin.pprof` (default `false`) also serves the Go runtime profiler under
+`/debug/pprof/` on that port, for finding out where a slow tick or a growing
+heap comes from:
+
+```sh
+kubectl port-forward pod/<pod> 8083:8083
+go tool pprof 'http://127.0.0.1:8083/debug/pprof/profile?seconds=30'   # CPU
+go tool pprof http://127.0.0.1:8083/debug/pprof/heap                   # memory
+```
+
+Leave it off when you are not using it: a heap profile shows what the process
+holds in memory. The command line is never served.
+
 The admin port is a named `containerPort` only. It is deliberately absent from
 every Service, Ingress and Kong route, because `/readyz` reports the module
 names this pod runs and the state of each. It is likewise absent from the
