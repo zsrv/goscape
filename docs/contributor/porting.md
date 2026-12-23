@@ -2,9 +2,9 @@
 
 This page turns the branch model into an ordered recipe. It operationalizes the
 "Future revisions" section of the [References & pins](references-pins.md) lockfile
-and the porting workflow in the [Porting lessons](porting-lessons.md) (§2), and
-ends with the step that most recipes forget: adding the new revision to **this
-documentation site**. Read the [Porting lessons](porting-lessons.md) in full
+and the porting workflow in the [Porting lessons](porting-lessons.md) (§2),
+adds the audit that follows every port, and ends with the step that most
+recipes forget: adding the new revision to **this documentation site**. Read the [Porting lessons](porting-lessons.md) in full
 first — the per-step rules below assume its philosophy (§1) and its TS→Go gotcha
 catalogue (§3).
 
@@ -72,6 +72,72 @@ operation, not a rewrite.
    upstream-packed cache when the pack pipeline changed. Pin the TS-correct
    contract of each fix with a test — see the [Porting lessons](porting-lessons.md)
    §5.
+
+## Audit step
+
+Translating the diff is the port. The audit is a second, separate pass over the
+same code, done after the port builds and its tests pass, with one question
+only: **does each Go function do what its TS function does?** It has found real
+differences on every revision it was run on, in code whose tests were green.
+Do it before the documentation step, and do the same on the client side
+(`goscape-client` against Client-Java) when the client is ported.
+
+**Scope.** For a new revision the scope is the diffed code: every Go region the
+port touched (`git diff rev-<N-1> rev-N`) and every TS region in the upstream
+diff, whether or not you believe it needed a change. Add to that the pack
+pipeline if the diff touched it, and every tracker row that says *deferred*,
+*not ported* or *exception* for a region the new pin changed — the reason
+recorded for the old pin may no longer hold.
+
+**Method.** A side-by-side function walk, line by line: the Go function open
+next to its TS function, read together from the first statement to the last.
+
+- Compare the code, not its size. Matching instruction counts or matching
+  function lists prove nothing.
+- Do not trust a comment that says something is "done elsewhere", "handled by
+  the caller" or "what TS does". Go to the place it names and read it. Such
+  comments are the first suspects ([Porting lessons](porting-lessons.md) §3,
+  "Trust nothing that isn't the TS source").
+- For each function, check in particular: the order of the operations and of
+  the packets written; every condition, including whether a bound is `<` or
+  `<=`; the numeric behaviour (truncation, wrap-around, signedness, what an
+  unreadable argument becomes); the defaults for arguments that are absent;
+  every early return; and what happens on the error path — TS throwing is not
+  the same as TS returning.
+- A test that passes is not evidence either: a test can pin the bug it was
+  written around.
+
+**Record.** Write every difference down as you find it, before fixing
+anything, in two lists: *confirmed* (you can show Go and TS disagree) and
+*unconfirmed* (they look different, and you have not shown it yet). Work the
+unconfirmed list first, by writing the test or by asking the running reference,
+until every entry is either confirmed or struck.
+
+**Decide.** The default for a confirmed difference is to match TS, also where
+TS looks wrong: the aim is the behaviour of the original game, which is what
+upstream reproduces. The exceptions are the differences that protect the
+server or a player's data — a crash, a corrupted stream, a lost save. A
+difference that stays is an `EXCEPTION-DOCUMENTED` row in `PORTING.md` with an
+in-code `PORTING-EXCEPTION` marker; one that is fixed is a `FIXED` row.
+
+**Fix, most serious first.** Each fix comes with a test that pins the TS
+behaviour, and the test has to be shown to catch the defect: take the fix out,
+watch the test fail, put it back. Where the behaviour is a matter of bytes or
+numbers, do not derive the expected values by reading TS — record them from the
+running reference. Two mechanisms exist for that: tests that run only when the
+reference checkout is given (`GOSCAPE_REF<N>_DIR=<...>/engine go test ./...`),
+and fixtures written by a small script run inside the TS engine and committed
+with it (for example `modules/world/testdata/packetlimits/gen.ts` and its
+`expected.json`).
+
+**Sweep the other revisions.** A difference found in a function that exists on
+other revision branches is a question for each of them. Open the same function
+there, against *that* branch's pin, and fix it in the form that pin has — the
+pins differ, and a fix that is right for one is a new difference on another.
+
+**Close.** Run the whole gate again on every branch you touched — plain, with
+the reference given, and with the race detector — and leave the tracker saying,
+for each entry, what was found and what was done about it.
 
 ## Documentation step
 

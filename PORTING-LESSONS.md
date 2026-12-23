@@ -60,6 +60,10 @@ delta). That makes it a branch operation:
    with the branch; close rows using the closure shapes defined in
    `PORTING.md` §Tracking conventions (FIXED / EXCEPTION-DOCUMENTED /
    NO-DIVERGENCE / NOT-A-GAP).
+7. **Audit the port.** Once it builds and its tests pass, walk the diffed
+   code function by function against TS, line by line, as a separate pass.
+   The procedure is the "Audit step" of the porting guide
+   (`docs/contributor/porting.md`).
 
 ---
 
