@@ -27,6 +27,13 @@ message AuthEnvelope {
   // profile is what separates the same account seen under two deployments.
   // "" means the event was emitted by a build that predates this field.
   string profile = 7;
+  // portal_account_id is the portal account that owns the character
+  // account_id names: the person, where account_id is one of their
+  // characters. One portal account can own several characters, and this is
+  // what ties them together. 0 means none is known: the login service runs
+  // with auth_mode: local (there are no portal accounts then), the name
+  // belongs to no character, or the event predates this field.
+  int64 portal_account_id = 8;
 
   oneof payload {
     LoginEvent login = 100;
@@ -66,11 +73,14 @@ message LogoutEvent {
 // login used to leave an event, so a run of wrong passwords was invisible.
 //
 // The envelope's account_id is the account the attempt named when the login
-// service knows it, and 0 otherwise: a name that belongs to no account, an
-// address refused before the account was looked up, or a refusal by the
-// account service (auth_mode: account), which does not say which account it
-// was. The name the client typed is deliberately NOT carried: people type
-// passwords into the name field.
+// service knows it, and 0 otherwise. With auth_mode: account it is known
+// whenever the name is a character some portal account owns, whatever the
+// refusal was (a wrong password and a held-back guess included), and the
+// envelope's portal_account_id names that owner. With auth_mode: local it is
+// known only for refusals made after the account was looked up: not for a
+// name that belongs to no account, nor for an address refused first. The
+// name the client typed is deliberately NOT carried: people type passwords
+// into the name field.
 //
 // Refusals the world makes on its own before asking the login service (a
 // full world, an out-of-date client, its own rate limits) are not here.

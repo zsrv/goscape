@@ -300,19 +300,42 @@ func (k moderationKind) action(until, now time.Time) string {
 
 // moderationAccounts resolves the two names of a ban or mute to game account
 // ids: the account restricted, and the staff member's character (0 when that
-// name belongs to no account). found is false when username names no account,
-// in which case nothing was banned or muted.
-func moderationAccounts(ctx context.Context, db *gamedb.DB, staff, username string) (target, staffID int64, found bool, err error) {
+// name belongs to no account). owner is the portal account that owns the
+// restricted character (0 when none does). found is false when username names
+// no account, in which case nothing was banned or muted.
+func moderationAccounts(ctx context.Context, db *gamedb.DB, staff, username string) (target, staffID, owner int64, found bool, err error) {
 	err = db.QueryRowContext(ctx, db.Rebind(
-		`SELECT id, COALESCE((SELECT id FROM account WHERE username = ?), 0)
-		 FROM account WHERE username = ?`), staff, username).Scan(&target, &staffID)
+		`SELECT id,
+		        COALESCE((SELECT id FROM account WHERE username = ?), 0),
+		        COALESCE((SELECT account_id FROM portal_character WHERE username = ?), 0)
+		 FROM account WHERE username = ?`), staff, username, username).Scan(&target, &staffID, &owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, 0, false, fmt.Errorf("moderationAccounts: %w", err)
+	}
+	return target, staffID, owner, true, nil
+}
+
+// portalOwner resolves a character name to the game account it is and the
+// portal account that owns it. found is false when no portal account owns a
+// character of that name.
+//
+// portal_character belongs to the account module's portal, but it lives in
+// the central database every deployment migrates (see appendModerationAudit),
+// and the account service resolves a game login by this same column with the
+// name exactly as the world sent it.
+func portalOwner(ctx context.Context, db *gamedb.DB, username string) (gameID, portalID int64, found bool, err error) {
+	err = db.QueryRowContext(ctx, db.Rebind(
+		`SELECT game_account_id, account_id FROM portal_character WHERE username = ?`), username).Scan(&gameID, &portalID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, false, nil
 	}
 	if err != nil {
-		return 0, 0, false, fmt.Errorf("moderationAccounts: %w", err)
+		return 0, 0, false, fmt.Errorf("portalOwner: %w", err)
 	}
-	return target, staffID, true, nil
+	return gameID, portalID, true, nil
 }
 
 // appendModerationAudit writes one row to portal_audit_log for a ban or mute
