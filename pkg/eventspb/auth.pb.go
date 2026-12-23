@@ -223,6 +223,13 @@ type AuthEnvelope struct {
 	// profile is what separates the same account seen under two deployments.
 	// "" means the event was emitted by a build that predates this field.
 	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	// portal_account_id is the portal account that owns the character
+	// account_id names: the person, where account_id is one of their
+	// characters. One portal account can own several characters, and this is
+	// what ties them together. 0 means none is known: the login service runs
+	// with auth_mode: local (there are no portal accounts then), the name
+	// belongs to no character, or the event predates this field.
+	PortalAccountId int64 `protobuf:"varint,8,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*AuthEnvelope_Login
@@ -311,6 +318,13 @@ func (x *AuthEnvelope) GetProfile() string {
 		return x.Profile
 	}
 	return ""
+}
+
+func (x *AuthEnvelope) GetPortalAccountId() int64 {
+	if x != nil {
+		return x.PortalAccountId
+	}
+	return 0
 }
 
 func (x *AuthEnvelope) GetPayload() isAuthEnvelope_Payload {
@@ -526,11 +540,14 @@ func (x *LogoutEvent) GetSessionSeconds() uint32 {
 // login used to leave an event, so a run of wrong passwords was invisible.
 //
 // The envelope's account_id is the account the attempt named when the login
-// service knows it, and 0 otherwise: a name that belongs to no account, an
-// address refused before the account was looked up, or a refusal by the
-// account service (auth_mode: account), which does not say which account it
-// was. The name the client typed is deliberately NOT carried: people type
-// passwords into the name field.
+// service knows it, and 0 otherwise. With auth_mode: account it is known
+// whenever the name is a character some portal account owns, whatever the
+// refusal was (a wrong password and a held-back guess included), and the
+// envelope's portal_account_id names that owner. With auth_mode: local it is
+// known only for refusals made after the account was looked up: not for a
+// name that belongs to no account, nor for an address refused first. The
+// name the client typed is deliberately NOT carried: people type passwords
+// into the name field.
 //
 // Refusals the world makes on its own before asking the login service (a
 // full world, an out-of-date client, its own rate limits) are not here.
@@ -680,7 +697,7 @@ var File_events_v1_auth_proto protoreflect.FileDescriptor
 
 const file_events_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdb\x03\n" +
+	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x04\n" +
 	"\fAuthEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -689,7 +706,8 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"account_id\x18\x04 \x01(\x03R\taccountId\x12\x19\n" +
 	"\bworld_id\x18\x05 \x01(\x05R\aworldId\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x18\n" +
-	"\aprofile\x18\a \x01(\tR\aprofile\x12-\n" +
+	"\aprofile\x18\a \x01(\tR\aprofile\x12*\n" +
+	"\x11portal_account_id\x18\b \x01(\x03R\x0fportalAccountId\x12-\n" +
 	"\x05login\x18d \x01(\v2\x15.events.v1.LoginEventH\x00R\x05login\x120\n" +
 	"\x06logout\x18e \x01(\v2\x16.events.v1.LogoutEventH\x00R\x06logout\x12@\n" +
 	"\flogin_failed\x18f \x01(\v2\x1b.events.v1.LoginFailedEventH\x00R\vloginFailed\x12?\n" +
