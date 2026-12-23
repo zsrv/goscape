@@ -99,6 +99,9 @@ const (
 	LoginFailedEvent_REASON_RATE_LIMITED      LoginFailedEvent_Reason = 7
 	// The account left another world too recently.
 	LoginFailedEvent_REASON_HOP_TIMER LoginFailedEvent_Reason = 8
+	// The password was right, but the login came from a network the portal
+	// account's owner has not approved for game logins.
+	LoginFailedEvent_REASON_ADDRESS_UNCONFIRMED LoginFailedEvent_Reason = 9
 )
 
 // Enum value maps for LoginFailedEvent_Reason.
@@ -113,6 +116,7 @@ var (
 		6: "REASON_LOGIN_IN_PROGRESS",
 		7: "REASON_RATE_LIMITED",
 		8: "REASON_HOP_TIMER",
+		9: "REASON_ADDRESS_UNCONFIRMED",
 	}
 	LoginFailedEvent_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":         0,
@@ -124,6 +128,7 @@ var (
 		"REASON_LOGIN_IN_PROGRESS":   6,
 		"REASON_RATE_LIMITED":        7,
 		"REASON_HOP_TIMER":           8,
+		"REASON_ADDRESS_UNCONFIRMED": 9,
 	}
 )
 
@@ -733,11 +738,11 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x13REASON_IDLE_TIMEOUT\x10\x02\x12\x11\n" +
 	"\rREASON_KICKED\x10\x03\x12\x1a\n" +
 	"\x16REASON_CONNECTION_LOST\x10\x04\x12\x1a\n" +
-	"\x16REASON_SERVER_SHUTDOWN\x10\x05\"\xea\x02\n" +
+	"\x16REASON_SERVER_SHUTDOWN\x10\x05\"\x8a\x03\n" +
 	"\x10LoginFailedEvent\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12\x10\n" +
 	"\x03uid\x18\x02 \x01(\x05R\x03uid\x12:\n" +
-	"\x06reason\x18\x03 \x01(\x0e2\".events.v1.LoginFailedEvent.ReasonR\x06reason\"\xf7\x01\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\".events.v1.LoginFailedEvent.ReasonR\x06reason\"\x97\x02\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aREASON_INVALID_CREDENTIALS\x10\x01\x12\x1b\n" +
@@ -747,7 +752,8 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x13REASON_NOT_A_MEMBER\x10\x05\x12\x1c\n" +
 	"\x18REASON_LOGIN_IN_PROGRESS\x10\x06\x12\x17\n" +
 	"\x13REASON_RATE_LIMITED\x10\a\x12\x14\n" +
-	"\x10REASON_HOP_TIMER\x10\b\"\xe9\x01\n" +
+	"\x10REASON_HOP_TIMER\x10\b\x12\x1e\n" +
+	"\x1aREASON_ADDRESS_UNCONFIRMED\x10\t\"\xe9\x01\n" +
 	"\x10RestrictionEvent\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .events.v1.RestrictionEvent.KindR\x04kind\x12\x16\n" +
 	"\x06lifted\x18\x02 \x01(\bR\x06lifted\x12\"\n" +
