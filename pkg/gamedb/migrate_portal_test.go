@@ -26,6 +26,51 @@ func openMigratedSQLite(t *testing.T) *gamedb.DB {
 	return db
 }
 
+// 000006: the per-account limit on password guessing keeps one counter per
+// (account, scope) and one row per network an account has logged in from;
+// both go with the account.
+func TestMigration000006_LoginThrottleTables(t *testing.T) {
+	db := openMigratedSQLite(t)
+	ctx := t.Context()
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, db.Rebind(q), args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	mustExec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+	          VALUES ('a@example.com', 1, 'x', 'active', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`)
+	mustExec(`INSERT INTO portal_login_throttle (account_id, scope, failures, last_failure_at)
+	          VALUES (1, '', 3, '2026-12-23 00:00:00')`)
+	mustExec(`INSERT INTO portal_login_throttle (account_id, scope, failures, last_failure_at, locked_until)
+	          VALUES (1, '203.0.113.0/24', 5, '2026-12-23 00:00:00', '2026-12-23 00:00:30')`)
+	mustExec(`INSERT INTO portal_known_network (account_id, network, first_seen_at, last_seen_at)
+	          VALUES (1, '203.0.113.0/24', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`)
+
+	// One counter per (account, scope); one row per (account, network).
+	if _, err := db.ExecContext(ctx, `INSERT INTO portal_login_throttle (account_id, scope, failures, last_failure_at)
+	          VALUES (1, '', 1, '2026-12-23 00:00:00')`); err == nil {
+		t.Fatal("a second counter for the same (account, scope) must violate the primary key")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO portal_known_network (account_id, network, first_seen_at, last_seen_at)
+	          VALUES (1, '203.0.113.0/24', '2026-12-23 00:00:00', '2026-12-23 00:00:00')`); err == nil {
+		t.Fatal("a second row for the same (account, network) must violate the primary key")
+	}
+	// Neither may name an account that does not exist.
+	if _, err := db.ExecContext(ctx, `INSERT INTO portal_login_throttle (account_id, scope, failures, last_failure_at)
+	          VALUES (999, '', 1, '2026-12-23 00:00:00')`); err == nil {
+		t.Fatal("a counter for a missing account must violate the foreign key")
+	}
+	// Both go when the account goes.
+	mustExec(`DELETE FROM portal_account WHERE id = 1`)
+	for _, table := range []string{"portal_login_throttle", "portal_known_network"} {
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s after the account was deleted: n=%d err=%v", table, n, err)
+		}
+	}
+}
+
 func TestMigration000003_PortalTables(t *testing.T) {
 	db := openMigratedSQLite(t)
 	ctx := t.Context()

@@ -137,6 +137,14 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			return &loginpb.PlayerLoginResponse{
 				Result: loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS,
 			}, nil
+		case accountpb.VerifyResult_VERIFY_RESULT_THROTTLED:
+			// Too many wrong passwords in a row for the account: the
+			// account service did not look at this one. The client shows
+			// its "login attempts exceeded" screen, as for the world's
+			// own per-address limit.
+			return &loginpb.PlayerLoginResponse{
+				Result: loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED,
+			}, nil
 		case accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED,
 			accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED:
 			// Both render as the client's "account disabled" screen; the

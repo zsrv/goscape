@@ -3,6 +3,7 @@ package account
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,20 @@ func (m *recordingMailer) Send(to, subject, body string) error {
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, sentMail{to, subject, body})
 	return nil
+}
+
+// count is how many mails have been sent.
+func (m *recordingMailer) count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sent)
+}
+
+// all is a copy of every mail sent, oldest first.
+func (m *recordingMailer) all() []sentMail {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.sent)
 }
 
 func (m *recordingMailer) last(t *testing.T) sentMail {

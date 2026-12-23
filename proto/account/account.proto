@@ -31,12 +31,18 @@ enum VerifyResult {
   VERIFY_RESULT_INVALID_CREDENTIALS = 2;
   VERIFY_RESULT_ACCOUNT_DISABLED = 3;
   VERIFY_RESULT_EMAIL_UNVERIFIED = 4;
+  // Too many wrong passwords in a row for this account: the password was
+  // not looked at, and will not be until the wait is over.
+  VERIFY_RESULT_THROTTLED = 5;
 }
 
 message VerifyGameLoginRequest {
   string character_name = 1; // safe-name normalized by the login module
   string password = 2; // verbatim from the client (post-RSA decode)
-  string remote_address = 3; // audit context
+  // The player's address as the world saw it ("ip" or "ip:port"). The
+  // limit on password guessing uses it to tell a network the account has
+  // logged in from before from every other one.
+  string remote_address = 3;
 }
 
 message VerifyGameLoginResponse {

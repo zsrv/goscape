@@ -72,6 +72,8 @@ The top-level `internal_grpc.token` is the shared secret goscape's own services 
 
 `account` and `hiscore` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). Both default to `enable: false`; `account` additionally requires `public_url` when enabled, and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
 
+Every check of a portal account's password — the website's login form, its "confirm with your current password" forms (`currentPassword`) and the game's `VerifyGameLogin` — goes through one gate, `modules/account/throttle.go` `loginGuard`: `begin` (may the password be looked at now?), then exactly one of `failed` / `passed`, and `seen` once a login has completed. It keeps one count of wrong passwords per account across both surfaces (`account.login_throttle`: waits from the 5th in a row, 30s doubling to 15m) and counts a network the account has logged in from apart from all others (`account.network`), so guessing from elsewhere cannot lock the owner out at home. A new place that checks an account password must go through the guard too; `VERIFY_RESULT_THROTTLED` reaches the client as `LOGIN_RESULT_RATE_LIMITED`. The statements in `store_throttle.go` are kept plain on purpose (no `CASE` over bound parameters, no `RETURNING`): they must mean the same on SQLite and PostgreSQL, and only SQLite runs in the default test suite.
+
 ## Architecture
 
 ### Service Lifecycle (dskit)
