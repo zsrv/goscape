@@ -28,9 +28,19 @@ type grpcHandler struct {
 	cfg   Config
 	store *Store
 	log   *slog.Logger
+	guard *loginGuard // every check of a password goes through it; see throttle.go
 }
 
-func newGRPCServer(cfg Config, store *Store, log *slog.Logger) *grpc.Server {
+// grpcOption adjusts the handler newGRPCServer builds.
+type grpcOption func(*grpcHandler)
+
+// withLockNotice has the handler tell notify the first time a run of wrong
+// game passwords puts an account into a wait (the module mails the owner).
+func withLockNotice(notify func(accountID int64, via string)) grpcOption {
+	return func(h *grpcHandler) { h.guard.onLock = notify }
+}
+
+func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOption) *grpc.Server {
 	// Same keepalive posture as the login module (arch-29.2): permit
 	// the world's/login's 30s probes.
 	s := grpc.NewServer(
@@ -40,7 +50,11 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger) *grpc.Server {
 		}),
 		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken)),
 	)
-	accountpb.RegisterAccountServiceServer(s, &grpcHandler{cfg: cfg, store: store, log: log})
+	h := &grpcHandler{cfg: cfg, store: store, log: log, guard: newLoginGuard(cfg, store, log)}
+	for _, opt := range opts {
+		opt(h)
+	}
+	accountpb.RegisterAccountServiceServer(s, h)
 	reflection.Register(s)
 	return s
 }
@@ -96,6 +110,12 @@ func adminAuthInterceptor(token, internalToken string) grpc.UnaryServerIntercept
 // status. Returns statuses, never gRPC errors, for auth outcomes;
 // gRPC errors mean infrastructure failure (login maps them to
 // login-server-offline).
+//
+// The check goes through the login guard: after too many wrong passwords
+// in a row for the account, attempts are answered THROTTLED without the
+// password being looked at, until the wait is over. The right password
+// from the player's address makes that address's network one the account
+// has logged in from, which the guard counts apart from everyone else's.
 func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.VerifyGameLoginRequest) (*accountpb.VerifyGameLoginResponse, error) {
 	fail := func(r accountpb.VerifyResult) *accountpb.VerifyGameLoginResponse {
 		return &accountpb.VerifyGameLoginResponse{Result: r}
@@ -107,19 +127,29 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "character lookup: %v", err)
 	}
+	attempt, err := h.guard.begin(ctx, acct.ID, req.RemoteAddress, viaGame)
+	if errors.Is(err, errLoginThrottled) {
+		return fail(accountpb.VerifyResult_VERIFY_RESULT_THROTTLED), nil
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "login guard: %v", err)
+	}
 	ok, err := VerifyPassword(req.Password, acct.PasswordHash)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "password verify: %v", err)
 	}
 	if !ok {
+		attempt.failed(ctx)
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS), nil
 	}
+	attempt.passed(ctx)
 	if acct.Status != StatusActive {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED), nil
 	}
 	if !acct.EmailVerified {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED), nil
 	}
+	h.guard.seen(ctx, acct.ID, req.RemoteAddress)
 	return &accountpb.VerifyGameLoginResponse{
 		Result:          accountpb.VerifyResult_VERIFY_RESULT_OK,
 		GameAccountId:   ch.GameAccountID,

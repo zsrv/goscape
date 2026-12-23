@@ -52,12 +52,18 @@ type Config struct {
 	// section (pkg/grpcauth), copied here by the app root. When set,
 	// VerifyGameLogin asks its caller (the login server) for it. Empty =
 	// VerifyGameLogin is open to any caller, as before the section existed.
-	InternalToken string          `yaml:"-"`
-	Gate          GateConfig      `yaml:"gate"`
-	Argon2        Argon2Config    `yaml:"argon2"`
-	Session       SessionConfig   `yaml:"session"`
-	SMTP          SMTPConfig      `yaml:"smtp"`
-	Providers     ProvidersConfig `yaml:"providers"`
+	InternalToken string     `yaml:"-"`
+	Gate          GateConfig `yaml:"gate"`
+	// LoginThrottle limits how fast one account's password can be guessed,
+	// on the website and in the game together; Network says what counts as
+	// the same place when the limit tells the owner's networks from the
+	// rest. See throttle.go.
+	LoginThrottle LoginThrottleConfig `yaml:"login_throttle"`
+	Network       NetworkConfig       `yaml:"network"`
+	Argon2        Argon2Config        `yaml:"argon2"`
+	Session       SessionConfig       `yaml:"session"`
+	SMTP          SMTPConfig          `yaml:"smtp"`
+	Providers     ProvidersConfig     `yaml:"providers"`
 }
 
 // GateConfig controls the character-creation gate. An account may create
@@ -132,6 +138,12 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
 	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login.")
+	f.IntVar(&c.LoginThrottle.Threshold, "account.login-throttle-threshold", 5, "Wrong passwords in a row for one account, on the website and in the game together, after which further attempts must wait. 0 turns the limit off.")
+	f.DurationVar(&c.LoginThrottle.BaseDelay, "account.login-throttle-base-delay", 30*time.Second, "The wait after the threshold is reached; it doubles with each further wrong password.")
+	f.DurationVar(&c.LoginThrottle.MaxDelay, "account.login-throttle-max-delay", 15*time.Minute, "The longest wait between password attempts.")
+	f.DurationVar(&c.LoginThrottle.ResetAfter, "account.login-throttle-reset-after", 24*time.Hour, "A run of wrong passwords is forgotten after this long without an attempt.")
+	f.IntVar(&c.Network.IPv4Prefix, "account.network-ipv4-prefix", 24, "Prefix length that makes two IPv4 addresses the same network for an account's known networks.")
+	f.IntVar(&c.Network.IPv6Prefix, "account.network-ipv6-prefix", 64, "Prefix length that makes two IPv6 addresses the same network for an account's known networks.")
 	f.DurationVar(&c.Session.IdleTTL, "account.session-idle-ttl", 168*time.Hour, "Portal session idle expiry.")
 	f.DurationVar(&c.Session.AbsoluteTTL, "account.session-absolute-ttl", 720*time.Hour, "Portal session absolute expiry.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
@@ -182,6 +194,12 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
 	}
 	if _, err := parseTrustedProxies(c.TrustedProxies); err != nil {
+		return err
+	}
+	if err := c.LoginThrottle.validate(); err != nil {
+		return err
+	}
+	if err := c.Network.validate(); err != nil {
 		return err
 	}
 	if _, err := newSecretBox(c.TwoFactor.EncryptionKey); err != nil {
