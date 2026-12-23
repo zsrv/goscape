@@ -203,6 +203,9 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 	if err := p.store.DeleteAccountSessions(r.Context(), acct.ID); err != nil {
 		p.log.Warn("session sweep failed", slog.Any("err", err))
 	}
+	// The password is also the game password: characters that are in the
+	// game on the old one leave it, like the portal sessions above.
+	p.games.end(acct.ID, "password changed")
 	if err := p.store.AppendAudit(r.Context(), acct.ID, "account.password_change",
 		fmt.Sprintf("account:%d", acct.ID), ""); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))

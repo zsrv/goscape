@@ -35,6 +35,7 @@ type portal struct {
 	pages    map[string]*template.Template
 	rl       *rateLimiter
 	guard    *loginGuard    // the per-account limit on password guessing; see throttle.go
+	games    *gameSessions  // logs an account's characters out of the game; nil when not wired
 	ghosts   *ghostThrottle // the same limit for addresses that have no account
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
@@ -220,6 +221,8 @@ func (p *portal) routes() http.Handler {
 				if err := p.store.DeleteAccountSessions(r.Context(), target.ID); err != nil {
 					p.log.Warn("session sweep after disable failed", slog.Any("err", err))
 				}
+				// Its characters leave the game as well.
+				p.games.end(target.ID, "account disabled")
 			}
 			return status, nil
 		})))
