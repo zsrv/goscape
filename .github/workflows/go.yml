@@ -20,8 +20,8 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build
@@ -57,8 +57,8 @@ jobs:
     env:
       GOSCAPE_TEST_POSTGRES_DSN: postgres://goscape:goscape@localhost:5432/goscape_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Database-backed packages on PostgreSQL
@@ -70,15 +70,36 @@ jobs:
   helm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lint and render the Helm chart
         run: make helm-lint helm-test
+
+  # Known vulnerabilities this code can reach (see `make vulncheck`). A red
+  # run names the module to raise, or says that the fix is a newer Go.
+  # check-latest makes the scan use the newest Go patch release instead of
+  # whichever one the runner has cached, so a standard-library finding here
+  # means that no fixed Go exists yet. The release build asks for the same,
+  # so what is scanned is what is shipped.
+  #
+  # This job runs when the branch changes. New advisories arrive whether it
+  # changes or not, so the default branch also runs the same scan once a day
+  # for every revision branch (main:.github/workflows/vulnerabilities.yml).
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Known vulnerabilities
+        run: make vulncheck
 
   race:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Race-detector tests (concurrent packages)

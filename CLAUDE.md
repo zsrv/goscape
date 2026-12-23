@@ -30,7 +30,14 @@ make pack
 
 # Build container images (goscape + goscape-cli)
 make images
+
+# Known vulnerabilities the code can reach (needs the network; CI runs it too)
+make vulncheck
 ```
+
+Workflows under `.github/workflows/` name every third-party action by full
+commit hash with the version in a comment (`owner/repo@<hash> # vX.Y.Z`);
+`cmd/goscape/app/workflows_guard_test.go` fails on a tag or branch reference.
 
 `cmd/goscape-cli/` is the offline tooling binary. Subcommands: `pack`
 (game cache), `compile` (RuneScript), `rsa` (login key gen/info), `worldmap`,
