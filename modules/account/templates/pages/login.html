@@ -4,6 +4,7 @@
 {{if .Data}}<p class="flash error">{{.Data}}</p>{{end}}
 <form class="stack" method="post" action="/login">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{if .ReturnTo}}<input type="hidden" name="return_to" value="{{.ReturnTo}}">{{end}}
   <label>Email <input type="email" name="email" required maxlength="255"></label>
   <label>Password <input type="password" name="password" required maxlength="20"></label>
   <button type="submit">Log in</button>
