@@ -1,0 +1,214 @@
+openapi: 3.0.3
+info:
+  title: goscape account API
+  version: "1"
+  description: |
+    What the game website needs to share the account portal's login: one
+    call that says who the browser is logged in as.
+
+    The portal owns the login. It serves the pages a person logs in,
+    registers and manages their account on, and it holds the session, in a
+    cookie. A website that wants to know who is looking at it does not log
+    anybody in itself: it sends people to the portal's login page and asks
+    this API whose session the browser has.
+
+    How a website reaches the session:
+
+    - From the browser, with `fetch(url, {credentials: "include"})`. The
+      website's origin has to be listed in the portal's
+      `account.website.origins`; the portal then answers with the CORS
+      headers that let that origin read the reply. This works when the
+      website and the portal are on the same site (`www.example.com` and
+      `account.example.com`): browsers do not send the session cookie along
+      with a request from another site.
+    - From the website's own server, by passing on the `Cookie` header of the
+      request it is answering. For the website's server to be sent the cookie
+      at all, the portal sets it for the parent domain
+      (`account.session.cookie_domain`).
+
+    Sending people to log in and back: link to `urls.login` with a
+    `return_to` parameter holding the address to come back to. The portal
+    sends the browser there after a completed login, the second factor
+    included, if the address is on one of `account.website.origins` (or is a
+    path on the portal itself); otherwise the person lands on the portal's
+    dashboard. A browser that is already logged in is sent straight back.
+    Logging out is a form `POST` to `urls.logout` with the fields `csrf`
+    (the reply's `csrf_token`) and, optionally, `return_to`.
+
+    Things that hold for every operation:
+
+    - Replies are never to be cached (`Cache-Control: no-store`), except this
+      document.
+    - Timestamps are RFC 3339, in UTC.
+    - `account.id` is the stable identifier of the person. An email address
+      can change; the id does not, and it is what to key stored data on. (It
+      is also the id that game login events carry as `portal_account_id`.)
+
+    This document is served by the portal itself at `/api/v1/openapi.yaml`.
+servers:
+  - url: http://localhost:8081
+    description: The module's default listener. Replace it with the portal's public address (`account.public_url`).
+tags:
+  - name: session
+    description: Who the browser is logged in as.
+  - name: meta
+    description: The API's own description.
+paths:
+  /api/v1/session:
+    get:
+      tags: [session]
+      operationId: getSession
+      summary: Whose session the browser has
+      description: |
+        Answers `200` whether or not anybody is logged in; `authenticated`
+        says which. A session of an account that has been disabled counts as
+        nobody.
+
+        Asking counts as use of the session: it does not go idle while a
+        page keeps asking.
+      parameters:
+        - name: Cookie
+          in: header
+          required: false
+          description: The portal's session cookie, `goscape_session`. A browser sends it by itself; a server passes on the one it was sent.
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Sent by browsers on a request from another origin. One of `account.website.origins` is answered with the headers that let it read the reply.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The session, or the fact that there is none.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              description: The request's `Origin`, when it is one of `account.website.origins`. Absent otherwise.
+              schema:
+                type: string
+            Access-Control-Allow-Credentials:
+              description: "`true`, together with `Access-Control-Allow-Origin`."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "500":
+          description: The portal could not read the session.
+          content:
+            text/plain:
+              schema:
+                type: string
+    options:
+      tags: [session]
+      operationId: preflightSession
+      summary: CORS preflight for getSession
+      description: Answers `204` with the CORS headers for an `Origin` that is one of `account.website.origins`, and without them for any other.
+      responses:
+        "204":
+          description: No body.
+  /api/v1/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getOpenAPI
+      summary: This document
+      responses:
+        "200":
+          description: The OpenAPI description of this API.
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  schemas:
+    Session:
+      type: object
+      additionalProperties: false
+      required: [authenticated, account, characters, csrf_token, urls]
+      properties:
+        authenticated:
+          type: boolean
+          description: Whether the browser is logged in to an account that is in good standing.
+        account:
+          description: The account. `null` when nobody is logged in.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Account"
+        characters:
+          type: array
+          description: The account's game characters, oldest first. Empty when nobody is logged in.
+          items:
+            $ref: "#/components/schemas/Character"
+        csrf_token:
+          type: string
+          description: |
+            The value to send as the `csrf` field of a form posted to the
+            portal for this session (`urls.logout`). Empty when nobody is
+            logged in. It is bound to the session and useless without the
+            session cookie.
+        urls:
+          $ref: "#/components/schemas/URLs"
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, email, email_verified, two_factor, admin, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The stable identifier of the person.
+        email:
+          type: string
+          description: The address the account logs in with. It can change.
+        email_verified:
+          type: boolean
+        two_factor:
+          type: boolean
+          description: Whether the account has two-factor login turned on.
+        admin:
+          type: boolean
+          description: |
+            Whether the account administers the portal. This says nothing
+            about staff rights in the game, which belong to a character and
+            not to the account.
+        created_at:
+          type: string
+          format: date-time
+    Character:
+      type: object
+      additionalProperties: false
+      required: [name, created_at]
+      properties:
+        name:
+          type: string
+          description: The character's login name, lower case with `_` for a space. It is the name the hiscores API takes.
+        created_at:
+          type: string
+          format: date-time
+    URLs:
+      type: object
+      description: Where on the portal to send people. Absolute addresses, built from `account.public_url`.
+      additionalProperties: false
+      required: [login, logout, register, dashboard, settings]
+      properties:
+        login:
+          type: string
+          description: The login page. Takes `return_to`.
+        logout:
+          type: string
+          description: Where to `POST` the logout form (`csrf`, and optionally `return_to`).
+        register:
+          type: string
+          description: The page an account is made on.
+        dashboard:
+          type: string
+          description: The account's own page, with its characters and where new ones are made.
+        settings:
+          type: string
+          description: Password, email address and two-factor login.

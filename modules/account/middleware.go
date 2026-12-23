@@ -183,23 +183,39 @@ func (p *portal) admin(h http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
-func (p *portal) setSessionCookie(w http.ResponseWriter, raw string) {
-	http.SetCookie(w, &http.Cookie{
+// sessionCookie builds the session cookie for domain; "" is the portal's
+// own host and nothing else.
+func (p *portal) sessionCookie(value string, maxAge int, domain string) *http.Cookie {
+	return &http.Cookie{
 		Name:     sessionCookieName,
-		Value:    raw,
+		Value:    value,
 		Path:     "/",
-		MaxAge:   int(p.cfg.Session.AbsoluteTTL / time.Second),
+		Domain:   domain,
+		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   strings.HasPrefix(p.cfg.PublicURL, "https://"),
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
+}
+
+// A cookie set for the portal's host alone and one set for a domain are two
+// cookies of one name, and a browser that holds both sends both, the older
+// first. So with session.cookie_domain set, setting the cookie also removes
+// a host-only one left from before the setting, and clearing clears both.
+
+func (p *portal) setSessionCookie(w http.ResponseWriter, raw string) {
+	domain := p.cfg.Session.CookieDomain
+	if domain != "" {
+		http.SetCookie(w, p.sessionCookie("", -1, ""))
+	}
+	http.SetCookie(w, p.sessionCookie(raw, int(p.cfg.Session.AbsoluteTTL/time.Second), domain))
 }
 
 func (p *portal) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: strings.HasPrefix(p.cfg.PublicURL, "https://"), SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, p.sessionCookie("", -1, ""))
+	if domain := p.cfg.Session.CookieDomain; domain != "" {
+		http.SetCookie(w, p.sessionCookie("", -1, domain))
+	}
 }
 
 // rateLimiter is a fixed-window in-memory counter: cheap, per-process,

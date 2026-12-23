@@ -69,6 +69,9 @@ type Config struct {
 	// GameLogin holds game logins from a network the account's owner has
 	// not approved: the second factor of a game login. See gameaddress.go.
 	GameLogin GameLoginConfig `yaml:"game_login"`
+	// Website names the game website that shares the portal's login. See
+	// site.go.
+	Website   WebsiteConfig   `yaml:"website"`
 	Argon2    Argon2Config    `yaml:"argon2"`
 	Session   SessionConfig   `yaml:"session"`
 	SMTP      SMTPConfig      `yaml:"smtp"`
@@ -108,6 +111,13 @@ type TwoFactorConfig struct {
 type SessionConfig struct {
 	IdleTTL     time.Duration `yaml:"idle_ttl"`
 	AbsoluteTTL time.Duration `yaml:"absolute_ttl"`
+	// CookieDomain, when set, is the Domain of the session cookie: the
+	// portal's own host or a parent of it. With a parent ("example.com" for
+	// a portal at account.example.com) the browser sends the cookie to the
+	// sibling hosts too, which is how the game website's server learns who
+	// is logged in. Empty: the cookie goes to the portal's host alone. See
+	// site.go.
+	CookieDomain string `yaml:"cookie_domain"`
 }
 
 // SMTPConfig configures the mailer. net/smtp negotiates STARTTLS
@@ -162,7 +172,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
-	// YAML-only (no flags): trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, smtp
+	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
+	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
 	c.Gate.Providers = []string{"discord"}
@@ -218,6 +229,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.GameLogin.validate(c.SMTP.Host); err != nil {
+		return err
+	}
+	if err := c.validateSharedLogin(); err != nil {
 		return err
 	}
 	if _, err := newSecretBox(c.TwoFactor.EncryptionKey); err != nil {
