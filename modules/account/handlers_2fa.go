@@ -117,12 +117,12 @@ func (p *portal) beginSecondFactor(w http.ResponseWriter, r *http.Request, acct 
 		return
 	}
 	http.SetCookie(w, p.twoFactorCookie(raw, int(twoFactorPendingTTL/time.Second)))
-	http.Redirect(w, r, "/login/2fa", http.StatusFound)
+	http.Redirect(w, r, p.withReturn(r, "/login/2fa"), http.StatusFound)
 }
 
 func (p *portal) handleLogin2FAForm(w http.ResponseWriter, r *http.Request) {
 	if _, err := r.Cookie(twoFactorCookieName); err != nil {
-		http.Redirect(w, r, "/login", http.StatusFound)
+		http.Redirect(w, r, p.withReturn(r, "/login"), http.StatusFound)
 		return
 	}
 	p.render(w, r, "login_2fa.html", nil)
@@ -131,7 +131,7 @@ func (p *portal) handleLogin2FAForm(w http.ResponseWriter, r *http.Request) {
 func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	expired := func() {
 		http.SetCookie(w, p.twoFactorCookie("", -1))
-		http.Redirect(w, r, "/login?msg="+url.QueryEscape("That login took too long. Please log in again."), http.StatusFound)
+		http.Redirect(w, r, p.withReturn(r, "/login?msg="+url.QueryEscape("That login took too long. Please log in again.")), http.StatusFound)
 	}
 	c, err := r.Cookie(twoFactorCookieName)
 	if err != nil {
