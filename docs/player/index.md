@@ -66,6 +66,27 @@ Whether auto-registration is on is the operator's choice; it is one of the login
 settings documented in the Administrator's Guide
 [Config reference](../admin/config-reference.md).
 
+### On a server with accounts
+
+An operator can instead run the **account portal**, a website where you register
+with an email address and create your characters. On such a server:
+
+- You log in to the game with a **character's name** and **your account's
+  password** — the same password as the website's, and this one is
+  case-sensitive. Nothing is created by a first login; make the character on the
+  website first, and verify your email address.
+- After several wrong passwords in a row the server makes you wait, and the
+  client says "Login attempts exceeded." By default the wait starts at half a
+  minute and grows; the right password, once the wait is over, ends it.
+- "Login server rejected session. Please try again." can mean the server is
+  waiting for you to **approve the place you are logging in from**. Log in to
+  the website from there — or, if you were mailed a link, open it — and try
+  again. By default this applies to accounts with two-factor login.
+- Changing your password, or resetting it, normally logs your characters out of
+  the game.
+
+The operator's side of this is [Accounts and the portal](../admin/accounts.md).
+
 ## Reference tour
 
 The rest of the Player's Guide is generated directly from the server's game data

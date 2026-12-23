@@ -32,21 +32,26 @@ likely way to be compromised, so it is written out here rather than left implied
 | `friends` gRPC | 2005 | **Internal only** |
 | `account` gRPC | 2006 | **Internal only** |
 
-`login` and `friends` have **no authentication and no transport security**. Any
-client that can reach those ports can do everything a world node can do: read and
-modify accounts, saves, and friends data. `login` also registers gRPC server
-reflection, so its full schema is discoverable.
+`login` and `friends` have **no transport security, and no authentication unless
+you set `internal_grpc.token`** (empty by default). Without it, any client that
+can reach those ports can do everything a world node can do: read and modify
+accounts, saves, and friends data. With it, both refuse a caller that does not
+present the same secret. `login` also registers gRPC server reflection, so its
+full schema is discoverable.
 
 `account`'s gRPC surface authenticates its admin RPCs with a bearer token
 (`account.admin_token`; when empty, every admin RPC is refused). `VerifyGameLogin`
-is deliberately exempt, because the login module calls it on every game login —
-so anyone who can reach port 2006 can test passwords against it directly.
+does not take that token, because the login module calls it on every game login;
+it asks for `internal_grpc.token` instead, when one is set. Without one, anyone
+who can reach port 2006 can test passwords against it directly, slowed only by
+the per-account limit on guessing (`account.login_throttle`).
 
 Every module defaults to binding `127.0.0.1`. A single-host deployment running
 `--target all` is therefore closed by default, and it stays that way as long as
 you do not move those three gRPC listeners onto a public address. If you split
-modules across hosts, put them on a private network or a VPN; there is no
-in-protocol authentication to fall back on.
+modules across hosts, put them on a private network or a VPN **and** set
+`internal_grpc.token`: the shared secret is the only in-protocol authentication
+there is, and it travels unencrypted.
 
 ### Kubernetes
 
@@ -67,10 +72,17 @@ and see the chart README for what the policy does and does not cover.
 - **`login.auth_mode: local` hashes with bcrypt** and auto-registers accounts on
   first login by default (`login.auto_register`). The portal path
   (`auth_mode: account`) uses argon2id and does not auto-register.
-- **Two-factor login covers the portal only, and is off until an account turns
-  it on.** A portal account can add a code from an authenticator app (TOTP) to
-  its website login under Settings. The game client's login is the password
-  alone, and a password reset by email sets a new game password without a code.
+- **Two-factor login is off until an account turns it on, and in the game it is
+  the place, not a code.** A portal account can add a code from an authenticator
+  app (TOTP) to its website login under Settings. The game client can send a
+  name and a password and nothing else, so for such an account a game login is
+  let through only from a network its owner has approved
+  (`account.game_login.confirm_new_address`, default `two_factor`; `all`
+  extends it to every account, by mailed link; `off` is the password alone).
+  This needs the world to see the player's real address: behind a TCP load
+  balancer that hides it, every player is one network and nothing is gained. A
+  password reset by email sets a new game password without a code, but does not
+  approve a place.
   `account.two_factor.admin_required` makes it a condition for the portal's
   admin pages; `account.two_factor.encryption_key` encrypts the stored secrets.
   Someone who has lost the authenticator and the recovery codes is let back in
@@ -80,6 +92,16 @@ and see the chart README for what the policy does and does not cover.
   connection's peer address for the client's. Behind a reverse proxy that is the
   proxy for every visitor, and the per-address limits (registrations, logins,
   mail) become one bucket for the whole site: list the proxy there.
+- **Guessing an account's password is limited per account**, across the website
+  and the game together (`account.login_throttle`: waits from the fifth wrong
+  password in a row, 30 seconds doubling to 15 minutes). It applies to portal
+  accounts only; `login.auth_mode: local` has the per-address limits and nothing
+  else.
+- **`account.website.origins` and `account.session.cookie_domain` widen who is
+  shown a session.** Each listed origin may read `GET /api/v1/session` with the
+  visitor's cookie and may be the target of a post-login redirect; a cookie
+  domain sends the session cookie to every host under it. Both are empty by
+  default. List only origins, and name only a domain, that you control all of.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

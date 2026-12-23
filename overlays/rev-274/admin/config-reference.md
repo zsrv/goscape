@@ -41,8 +41,10 @@ Every option at its default, as shipped on `rev-274`.
 # file is a coherent "run the game server" config (the code default for each is
 # `false`). The two extension modules, `account` and `hiscore`, are left at their
 # code default of `false`: neither is needed to run the game, and `account`
-# additionally requires `public_url` before it will validate. A module runs only
-# when BOTH its `enable:` is true AND it is included by the active `target`.
+# additionally requires `public_url` before it will validate. The two
+# event-export modules, `telemetry` and `packetcapture`, spell their switch
+# `enabled:` rather than `enable:` and are likewise left off. A module runs only
+# when BOTH its switch is true AND it is included by the active `target`.
 # =============================================================================
 
 
@@ -50,13 +52,15 @@ Every option at its default, as shipped on `rev-274`.
 # Global settings (top level)
 # ----------------------------------------------------------------------------
 
-# Which module(s) to run. The selected target pulls in its dependencies.
-#   ondemand  HTTP OnDemand server only
-#   world     TCP game server only
-#   login     gRPC login service only
-#   friends   friends server only
-#   account   player portal + AccountService gRPC only
-#   hiscore   read-only hiscores JSON API only
+# Which module(s) to run. The selected target pulls in its dependencies, and
+# each module in that set still runs only if its own `enable:` is true — e.g.
+# `target: world` with `login.enable: true` also starts login in-process.
+#   ondemand  HTTP OnDemand server (pulls in world)
+#   world     TCP game server (pulls in login, friends)
+#   login     gRPC login service
+#   friends   friends server
+#   account   player portal + AccountService gRPC
+#   hiscore   read-only hiscores JSON API
 #   all       run everything (default)
 # CLI: --target
 target: all
@@ -77,6 +81,77 @@ log_format: text
 #             import-path-rooted under -trimpath builds
 # CLI: --log.source   (default: relative)
 log_source: relative
+
+# How long to wait between receiving SIGTERM and actually stopping the modules.
+# For the whole of this window the process keeps serving players, but /readyz
+# answers 503 ("shutting down") and every gRPC server's grpc.health.v1 service
+# answers NOT_SERVING — so an orchestrator removes this pod from its Service
+# endpoints BEFORE it stops accepting. Pair it with a container
+# terminationGracePeriodSeconds comfortably larger than this value plus the
+# time the modules themselves need to stop. 0 (the default) stops immediately,
+# exactly as before.
+# CLI: --shutdown-delay   (default: 0s)
+shutdown_delay: 0s
+
+
+# ----------------------------------------------------------------------------
+# admin — supervisor HTTP listener (Kubernetes liveness / readiness probes)
+# ----------------------------------------------------------------------------
+# A tiny HTTP listener, owned by the process root rather than by any module,
+# serving exactly two routes:
+#
+#   GET /healthz  liveness. Always 200 with the body "ok\n" as soon as the
+#                 process is up. It deliberately checks nothing: a process
+#                 that is merely not ready must be drained, never
+#                 restart-looped.
+#   GET /readyz   readiness. 200 with {"status":"ready","modules":{...}}, or
+#                 503 with {"status":"not ready","reason":"...","modules":{...}}.
+#                 It checks, in order: (1) no shutdown has been requested,
+#                 (2) the service manager is built and every module is
+#                 Running, (3) the world (when this target runs one) has
+#                 completed a recent tick — the same tick-loop check the
+#                 ondemand /healthz route uses, except that a world still
+#                 inside its 30s boot grace counts as NOT ready here, since a
+#                 pod must not receive players before its first tick.
+#                 `modules` maps each module in this target to its dskit
+#                 state (New/Starting/Running/Stopping/Terminated/Failed).
+#
+# Why it exists: every goscape module owns its own listener, so a host running
+# only `target: login` or `target: friends` serves no HTTP at all and could
+# previously be probed no better than with a bare TCP connect. This listener
+# gives every target the same probe surface. It is the counterpart of Grafana
+# Loki's internal_server.
+#
+# Kubernetes: livenessProbe -> httpGet /healthz, readinessProbe -> httpGet
+# /readyz, both on this port. Bind it INSIDE the pod (":9100" or
+# "127.0.0.1:9100") and never expose it through a Service, Ingress or gateway:
+# /readyz names the modules this process runs and the state each is in.
+#
+# gRPC hosts get the same verdict for free: login, friends and account each
+# register the standard grpc.health.v1 Health service on their existing gRPC
+# port, reporting the health of the WHOLE process (the request's `service`
+# field is ignored, as in dskit). grpc_health_probe and service meshes can use
+# that with no extra configuration and no extra port.
+admin:
+  # Address for the admin HTTP listener. Empty (the default) disables it and
+  # binds nothing. CLI: --admin.listen
+  listen: ""
+
+  # Also serve the Go runtime profiler on this listener, under /debug/pprof/:
+  # CPU, heap, goroutine, block and mutex profiles and execution traces. It
+  # is what tells you WHERE a slow tick or a growing heap comes from, e.g.
+  #
+  #   go tool pprof http://127.0.0.1:9100/debug/pprof/profile?seconds=30
+  #   go tool pprof http://127.0.0.1:9100/debug/pprof/heap
+  #
+  # (in Kubernetes: `kubectl port-forward` to the admin port first).
+  # Off by default and separate from `listen` on purpose: a heap profile shows
+  # what the process holds in memory, and a CPU profile costs the process time
+  # for as long as the caller asks. Turn it on only while the listener cannot
+  # be reached from outside the pod or host. Needs `listen`; the process
+  # refuses to start with pprof on and no listener.
+  # CLI: --admin.pprof (default: false)
+  pprof: false
 
 
 # ----------------------------------------------------------------------------
@@ -155,17 +230,13 @@ ondemand:
     # TCP connection handler. CLI: --ondemand.websocket-enable (default: true)
     enable: true
     # Explicit Origin allowlist. Empty => allow all (TS default). Non-empty =>
-    # the Origin header must exactly match an entry or the upgrade is rejected.
-    # (yaml-only; no CLI flag.)
+    # the Origin header must exactly match an entry or the upgrade is refused
+    # with 401. (yaml-only; no CLI flag.)
     allowed_origins: []
-    # Max size of a single inbound WS message, in bytes.
-    # CLI: --ondemand.websocket-max-payload-bytes (default: 2000)
-    max_payload_bytes: 2000
-    # Mirror of TS NODE_WS_ONDEMAND: permit WS-originated connections to enter
-    # the OnDemand (state-2) path. NOTE: not enforced at the proxy layer today
-    # (see PORTING.md rev244-b3-ws-ondemand-gate); recorded for parity.
-    # CLI: --ondemand.websocket-ws-ondemand (default: false)
-    ws_ondemand: false
+    # Max size of a single inbound WS message, in bytes. A larger message
+    # closes the connection.
+    # CLI: --ondemand.websocket-max-payload-bytes (default: 1600)
+    max_payload_bytes: 1600
 
   # Inject a per-deployment token cookie into the rs2.cgi client page. When
   # true, pub_pem (below) MUST be set and parse as an RSA public key.
@@ -193,6 +264,30 @@ ondemand:
   #log_request_exclude_headers_list: ""
   # Strip this prefix from incoming request paths before routing.
   #http_path_prefix: ""
+
+
+# ----------------------------------------------------------------------------
+# internal_grpc — shared secret between goscape's own services
+# ----------------------------------------------------------------------------
+# The world calls the login and friends servers over gRPC, and the login server
+# calls the account service. Those RPCs ban, mute and kick players, load and
+# store saves, and check passwords, and by default the listeners accept any
+# caller that can reach them. Set a token and they refuse every call that does
+# not carry it; only the gRPC health service stays open, for probes.
+#
+# Give EVERY goscape process the same value, whichever modules it runs: a
+# process uses it both to check its callers and to call the others. A world
+# without it, or with a different one, is refused and its players are told the
+# login server is offline.
+#
+# The token is sent in clear text (these services dial each other without
+# TLS). It stops a caller that can merely reach the port, not one that can read
+# the traffic between your services: keep the private network as well.
+internal_grpc:
+  # 32 or more printable characters without spaces (openssl rand -hex 32).
+  # Empty = no check, nothing sent. YAML-only (secret); no CLI flag. With
+  # --config.expand-env=true: token: ${GOSCAPE_INTERNAL_GRPC_TOKEN}
+  token: ""
 
 
 # ----------------------------------------------------------------------------
@@ -306,8 +401,6 @@ world:
   # closed. Socket writes run on a per-client writer goroutine, never on
   # the world tick goroutine (SEC1 M-2).
   tcp_server_write_timeout: 2s
-  # CLI: --world.tcp-idle-timeout (default: 120s)
-  tcp_server_idle_timeout: 120s
   # TCP keepalive idle period before the first probe; 0 disables.
   # CLI: --world.tcp-keepalive-period (default: 30s)
   tcp_keepalive_period: 30s
@@ -323,6 +416,30 @@ world:
   # Watch content_path subdirs and auto-::rebuild on change (debounced 1s).
   # Requires content_path to be set. CLI: --world.content-watch (default: false)
   content_watch: false
+  # Build verification for the in-process pack above (::rebuild, content_watch).
+  # These are Engine-TS's build.verify / build.verifyFolder / build.verifyPack
+  # (BUILD_VERIFY, BUILD_VERIFY_FOLDER, BUILD_VERIFY_PACK), on by default as
+  # there. A pack that fails one is abandoned: the error is logged and
+  # broadcast, and the world keeps running on the cache it has.
+  # `goscape-cli pack` takes the same three as --verify, --verify-folder and
+  # --verify-pack.
+  #
+  # build_verify: every packed archive (title, config, interface, textures,
+  # wordenc, sounds) must match the checksum pinned for the reference content
+  # tree, and every transmitted config (flo, idk, loc, npc, obj, seq, spotanim,
+  # varp, varbit) must have a line in pack/<type>.pack and vice versa. Content
+  # that is not exactly the pinned reference tree CANNOT pass this: set it to
+  # false, as with Engine-TS. New transmitted configs are then given the next
+  # free id and written to the .pack file.
+  # CLI: --world.build-verify (default: true)
+  build_verify: true
+  # build_verify_folder: scripts must be in a directory named "scripts",
+  # configs in one named "configs" and interfaces in one named "interfaces"
+  # (or one level below it). CLI: --world.build-verify-folder (default: true)
+  build_verify_folder: true
+  # build_verify_pack: every name in pack/texture.pack must have a .png under
+  # textures/. CLI: --world.build-verify-pack (default: true)
+  build_verify_pack: true
   # Optional PEM RSA private key (PKCS#1/PKCS#8) to decrypt the login block,
   # replacing the built-in default key. The Java client must carry the matching
   # public key. Empty uses the built-in key.
@@ -351,19 +468,12 @@ world:
   node_id: 10
   # Whether members content is available. CLI: --world.node-members (default: true)
   node_members: true
-  # Auto-upgrade accounts that log into this world to members.
-  # CLI: --world.node-auto-subscribe-members (default: true)
-  node_auto_subscribe_members: true
   # addxp multiplier. CLI: --world.node-xp-rate (default: 1)
   node_xp_rate: 1
-  # Max live NPCs. CLI: --world.node-max-npcs (default: 16383)
-  node_max_npcs: 16383
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
-  # WalkTrigger dispatch mode: 0=PLAYERPACKET (default), 1=PLAYERSETUP,
-  # 2=PLAYERMOVEMENT. CLI: --world.node-walk-trigger-setting (default: 0)
-  node_walktrigger_setting: 0
-  # Min wealth value for the wealth event. CLI: --world.node-minimum-wealth-value-event (default: 10)
+  # A drop or pickup worth less than this is not recorded as a wealth event.
+  # CLI: --world.node-minimum-wealth-value-event (default: 10)
   node_minimum_wealth_value_event: 10
   # Run in production mode (gates the login rate limits below).
   # CLI: --world.node-production (default: false)
@@ -384,7 +494,8 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
-  # CLI: --world.node-debug-profile (default: false)
+  # Log each tick's timings, and warn about any script that takes more than
+  # 1ms. CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
   node_debug_socket: false
@@ -393,15 +504,6 @@ world:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
-  # TCP read-header timeout (yaml-only; default: 0 = none).
-  #tcp_server_read_header_timeout: 0s
-
-  # --- Deprecated / unused (accepted but read by no live code path) ---
-  # DEPRECATED: TS hardcoded World.PLAYERS=2047 at rev-274; nothing reads this.
-  #node_max_players: 2047
-  # Unused at rev-254 (TS still defines the env var; nothing reads it).
-  #node_submit_input: false
-  #node_limit_bytes_per_tracking_session: 50000
 
 
 # ----------------------------------------------------------------------------
@@ -429,6 +531,24 @@ account:
   # Maximum characters per portal account.
   # CLI: --account.character-limit (default: 5)
   character_limit: 5
+  # Reverse proxies in front of the portal, as CIDRs. X-Forwarded-For is read
+  # only when the peer address is in this list; the client address (rate
+  # limits, audit rows, sessions) is then the right-most hop that is not itself
+  # in the list. Empty = the peer address is the client. Set it when the portal
+  # runs behind a proxy: otherwise every visitor shares the proxy's address and
+  # the per-address limits apply to the whole site. YAML-only (list); no CLI flag.
+  trusted_proxies: []
+  # Friends services ("host:port") the account module asks to log an account's
+  # characters out of the game. It does so when an admin disables the account
+  # and when its password is replaced (changed by the owner, or reset by
+  # emailed link): until then a character that was already in the game stayed
+  # in it, for as long as it liked. The request is the relay a staff member's
+  # kick already uses, so the worlds need nothing new; it carries
+  # internal_grpc.token. Empty (the default) = nobody is asked. List every
+  # friends service whose worlds can hold a character of these accounts: one
+  # per profile on a deployment that runs a friends service per profile.
+  # YAML-only (list); no CLI flag.
+  friends_server_addresses: []
   # Bearer token guarding the admin gRPC surface. Empty disables every admin
   # RPC. YAML-only (secret); no CLI flag.
   admin_token: ""
@@ -447,6 +567,89 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+  # Two-factor login for the portal (TOTP: a code from an authenticator app as
+  # well as the password). Any account can turn it on under Settings; these keys
+  # are not needed for that. It covers the website only: the game client sends a
+  # password and nothing else.
+  two_factor:
+    # Close the portal's admin pages to an admin account that has not turned
+    # two-factor login on. The admin gRPC surface (admin_token) is not affected.
+    # CLI: --account.two-factor-admin-required (default: false)
+    admin_required: false
+    # Encrypt authenticator secrets at rest (AES-256-GCM): 32 random bytes,
+    # base64 (openssl rand -base64 32). Empty = stored as they are. Secrets
+    # stored before the key was set stay readable. Once secrets are stored with
+    # it, the key must stay: without it those accounts cannot pass the code step
+    # until an admin turns their two-factor login off. YAML-only (secret); no
+    # CLI flag.
+    encryption_key: ""
+  # The limit on guessing one account's password. It is per account, and one
+  # count covers the website's login form and the game's login together,
+  # whatever addresses the attempts come from. After `threshold` wrong
+  # passwords in a row, further attempts are refused without the password being
+  # looked at until a wait is over: base_delay after the threshold-th wrong
+  # password, doubling with each further one, up to max_delay. The right
+  # password ends the run; so does reset_after without an attempt; so does a
+  # password reset by emailed link. While an account waits, the website answers
+  # 429 and the game client shows "Login attempts exceeded". The owner is
+  # mailed once per run (when smtp is configured) and the audit log gets one
+  # `login.throttled` row.
+  #
+  # Attempts from a network the account has logged in from before are counted
+  # on their own (see `network`), so someone guessing from elsewhere cannot
+  # keep the owner out where they usually play. The per-address limits (the
+  # world's and the portal's) stay in front of this one.
+  login_throttle:
+    # Wrong passwords in a row before waits begin. 0 turns the limit off.
+    # CLI: --account.login-throttle-threshold (default: 5)
+    threshold: 5
+    # CLI: --account.login-throttle-base-delay (default: 30s)
+    base_delay: 30s
+    # CLI: --account.login-throttle-max-delay (default: 15m)
+    max_delay: 15m
+    # CLI: --account.login-throttle-reset-after (default: 24h)
+    reset_after: 24h
+  # What counts as "the same place" for an account's known networks: two
+  # addresses are one network when they share a prefix of this length. The
+  # defaults treat a home connection whose address changes within its
+  # provider's block (IPv4 /24) or its delegated prefix (IPv6 /64) as one
+  # place. Up to 32 networks are remembered per account, most recent first.
+  network:
+    # CLI: --account.network-ipv4-prefix (default: 24)
+    ipv4_prefix: 24
+    # CLI: --account.network-ipv6-prefix (default: 64)
+    ipv6_prefix: 64
+  # A second factor for game logins. The game client can only send a name
+  # and a password, so the account's owner approves the PLACE a game login
+  # comes from instead (a network, as defined by `network` above): a login
+  # from an approved network goes through on the password, a login from
+  # anywhere else is refused (the client shows "Login server rejected
+  # session. Please try again."), kept on record, and the owner is mailed.
+  # Only takes effect with login.auth_mode: account. It needs the player's
+  # real address to reach the world: behind a TCP load balancer that hides
+  # it, every player is one network and nothing is gained.
+  game_login:
+    # Whose logins are held:
+    #   off         nobody's; the password alone, as before.
+    #   two_factor  accounts with two-factor login. A place is approved by
+    #               completing a website login from it (second factor
+    #               included), by turning two-factor login on from it, or
+    #               with the button on the dashboard, from anywhere. Mail
+    #               never approves for these accounts.
+    #   all         every account. One without two-factor login approves
+    #               with a link mailed to its address, so this needs
+    #               smtp.host; verifying the address approves the place it
+    #               is done from, so a new account's first login works.
+    # CLI: --account.game-login-confirm-new-address (default: two_factor)
+    confirm_new_address: two_factor
+    # An approved network lapses after this long without a game login from
+    # it. 0: never. Up to 32 are kept per account, most recently used first.
+    # CLI: --account.game-login-trust-ttl (default: 2160h)
+    trust_ttl: 2160h
+    # How long a refused login can be approved for; a login after that opens
+    # a new request (and a new mail).
+    # CLI: --account.game-login-approval-ttl (default: 1h)
+    approval_ttl: 1h
   # Portal cookie session bounds: a session expires idle_ttl after last use,
   # and unconditionally absolute_ttl after login.
   session:
@@ -454,6 +657,29 @@ account:
     idle_ttl: 168h
     # CLI: --account.session-absolute-ttl (default: 720h)
     absolute_ttl: 720h
+    # Domain of the session cookie: the portal's own host, or a parent of it.
+    # With a parent ("example.com" for a portal at account.example.com) the
+    # browser sends the cookie to the sibling hosts too, which is how the
+    # game website's own server learns who is logged in (it passes the cookie
+    # on to GET /api/v1/session). Every host under that domain is then sent
+    # the session cookie, so name a domain you control all of. Empty: the
+    # portal's host alone.
+    # CLI: --account.session-cookie-domain (default: "")
+    cookie_domain: ""
+  # The game website that shares the portal's login. The portal keeps the
+  # login pages and the session; the website sends people to
+  # <public_url>/login?return_to=<address> and asks GET /api/v1/session whose
+  # session the browser has (contract: GET /api/v1/openapi.yaml).
+  website:
+    # The website's origins, exactly as a browser sends them: lower case,
+    # scheme and host, no path, no trailing slash, no default port; https
+    # when public_url is https. Each may read the session call from the
+    # browser (CORS with credentials) and is somewhere return_to may point.
+    # The website has to be on the same site as the portal (the same
+    # registrable domain): browsers do not send the session cookie along
+    # from another site. Empty: nobody but the portal's own pages.
+    # Example: ["https://www.example.com"]
+    origins: []
   # SMTP relay for verification/reset email. Empty host disables outbound
   # mail (links are logged instead).
   smtp:
@@ -550,22 +776,106 @@ hiscore:
 
 
 # ----------------------------------------------------------------------------
-# NOT a config section: pkg/telemetry exists in the codebase but is NOT wired
-# into the application config. There is no top-level `telemetry:` block — adding
-# one fails strict decoding. This is intentional, not a TODO:
-#
-#   - pkg/telemetry is a dormant emit seam. The engine calls
-#     telemetry.Get().Emit*(...) in a few places (login, world, wealth), but the
-#     default Emitter is a no-op and nothing in THIS build calls telemetry.Set()
-#     or InitProviders() outside tests — so every event lands in the no-op sink.
-#   - app.Config only aggregates configs for modules that run here, and there is
-#     no telemetry module. No code path reads telemetry.Config to construct a
-#     real Emitter, so a `telemetry:` block would configure nothing.
-#   - A real Emitter / transport (OTLP, Kafka, …) is supplied out-of-tree; that
-#     is where telemetry.Config is consumed. The public core keeps only the
-#     interface, the call sites, and the pkg/eventspb schema.
-#
-# Wiring telemetry.Config in here would surface keys (kafka / otlp / …) that do
-# nothing in this build — strictly worse under strict decoding than omitting it.
+# telemetry — OpenTelemetry providers + optional Kafka event export
 # ----------------------------------------------------------------------------
+# An invisible module: it is never a `target`, it is pulled in by login and
+# world, and it runs whenever its own `enabled:` is true. Enabling it boots the
+# global OTel meter / tracer / logger providers and, when `kafka.brokers` is
+# non-empty, installs the buffering Emitter that the engine's emit call sites
+# (login, world, wealth) write to. With `brokers` left empty the module is
+# otlp-only: metrics, traces and logs are exported, no Kafka client is created,
+# and events keep landing in the built-in no-op sink. Disabled — the default —
+# there are no providers, no Emitter and no Kafka client at all.
+#
+# Enabling it is also what makes a world record its own metrics
+# (goscape.world.*): players and NPCs in the world, the time each cycle and
+# each of its phases took, bytes exchanged with clients, how long the login
+# server took to answer, and what the most expensive scripts cost. There is
+# no separate switch; with the module off the world measures nothing.
+#
+# NOTE: the switch is spelled `enabled:` here, not `enable:` as the game
+# modules above spell it.
+telemetry:
+  # CLI: --telemetry.enabled (default: false)
+  enabled: false
+
+  kafka:
+    # Seed brokers (host:port). Empty selects otlp-only mode, above; at least
+    # one entry is required to export events. (yaml-only; no CLI flag.)
+    brokers: []
+    # CLI: --telemetry.kafka.client-id (default: goscape)
+    client_id: goscape
+
+  otlp:
+    # OTLP gRPC collector endpoint; required whenever the module is enabled.
+    # CLI: --telemetry.otlp.endpoint (default: localhost:4317)
+    endpoint: localhost:4317
+    # Connect to the collector without TLS.
+    # CLI: --telemetry.otlp.insecure (default: true)
+    insecure: true
+    # Trace sampling ratio, in [0.0, 1.0].
+    # CLI: --telemetry.otlp.sample-ratio (default: 0.01)
+    sample_ratio: 0.01
+
+  # Capacity of the in-process event buffer. It drops the oldest record when
+  # full, so an unreachable broker costs events, never game ticks.
+  # CLI: --telemetry.ring-buffer-size (default: 65536)
+  ring_buffer_size: 65536
+  # Cadence at which the shipper drains that buffer into Kafka.
+  # CLI: --telemetry.drain-interval (default: 10ms)
+  drain_interval: 10ms
+  # Maximum records drained per tick.
+  # CLI: --telemetry.drain-batch-max (default: 1024)
+  drain_batch_max: 1024
+  # Budget for the final flush at shutdown.
+  # CLI: --telemetry.stop-timeout (default: 5s)
+  stop_timeout: 5s
+
+
+# ----------------------------------------------------------------------------
+# packetcapture — optional wire-packet export to Kafka (pkg/tapper implementation)
+# ----------------------------------------------------------------------------
+# An invisible module pulled in by world. Enabled, it supplies the Tapper the
+# world module hands every inbound and outbound game packet to, encodes them as
+# events.v1 envelopes and ships them to Kafka. Disabled — the default — world
+# gets the built-in no-op Tapper and the tap costs one interface call per
+# packet. Like telemetry, the switch is spelled `enabled:`.
+packetcapture:
+  # CLI: --packetcapture.enabled (default: false)
+  enabled: false
+  # Wire-protocol revision stamped on captured packets. Must equal the revision
+  # this binary speaks (274 on this branch) or startup fails: a capture tagged
+  # with a revision the decoder does not speak cannot be read back.
+  # CLI: --packetcapture.revision (default: 274)
+  revision: 274
+  # Capacity of the capture buffer (valid 1..1048576). Drops the oldest record
+  # when full, so an unreachable broker never stalls the world tick.
+  # CLI: --packetcapture.ring-buffer-size (default: 65536)
+  ring_buffer_size: 65536
+  # Cadence at which the shipper drains that buffer into Kafka.
+  # CLI: --packetcapture.drain-interval (default: 10ms)
+  drain_interval: 10ms
+  # Maximum records drained per tick.
+  # CLI: --packetcapture.drain-batch-max (default: 1024)
+  drain_batch_max: 1024
+  # Budget for the final flush at shutdown.
+  # CLI: --packetcapture.stop-timeout (default: 5s)
+  stop_timeout: 5s
+  # World ID stamped on captured packets. Accepted but inert: the value is
+  # taken from world.node_id at startup. (yaml-only; no CLI flag.)
+  world_id: 0
+  # Deployment profile stamped on captured packets. Accepted but inert: the
+  # value is taken from world.node_profile at startup. (yaml-only; no CLI flag.)
+  profile: ""
+  kafka:
+    # Seed brokers (host:port). Empty inherits telemetry.kafka.brokers, so on a
+    # server that already exports events the only knob to flip is
+    # packetcapture.enabled. (yaml-only; no CLI flag.)
+    brokers: []
+    # CLI: --packetcapture.kafka.client-id (default: goscape)
+    client_id: goscape
+    # Destination topic. Consumers are keyed on this name; change it only
+    # together with them.
+    # CLI: --packetcapture.kafka.topic (default: events.replay_packets)
+    topic: events.replay_packets
 ```

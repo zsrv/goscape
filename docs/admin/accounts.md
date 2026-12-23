@@ -1,0 +1,298 @@
+# Accounts and the portal
+
+`account` is the module that gives a person **one account** for everything:
+the website they register and manage it on (the *portal*), the game, and the
+game website that shares the portal's login. It is a **goscape extension** with
+no equivalent in upstream Engine-TS, where the only account is the row a first
+game login creates. This page covers turning it on, routing game logins through
+it, what protects an account's password, and how a website shares the login.
+
+## What an account is
+
+A portal account is a person: an email address, a password, and optionally
+two-factor login. It owns **characters** — the names that log in to the game,
+up to `account.character_limit` of them.
+
+- **One password.** With game login routed through the portal (below), a
+  character logs in with its own name and *the account's* password. There is
+  no second password to keep.
+- **Bans, mutes and staff level belong to the character**, not to the account.
+  A ban earned on one character does not touch the owner's other characters,
+  and a staff character's rights do not carry over to the same person's
+  ordinary characters.
+- **The account-wide control is disabling the account** (the portal's admin
+  page, or `goscape-cli account disable`). No character of a disabled account
+  can log in, and those that are in the game are logged out
+  ([when the portal is told where the friends service is](#changing-the-password-or-disabling-the-account-logs-characters-out)).
+
+## Enabling it
+
+The module ships disabled, and it is the one module that cannot run on defaults
+alone: `public_url` has no sensible default and the module refuses to start
+without it.
+
+```yaml
+account:
+  enable: true
+  public_url: https://account.example.com   # no trailing slash
+  http_listen_address: 127.0.0.1
+  http_listen_port: 8081
+  admin_token: "${ACCOUNT_ADMIN_TOKEN}"      # with --config.expand-env=true
+  smtp:
+    host: smtp.example.com
+    from: accounts@example.com
+```
+
+`public_url` is the address players actually reach: it is the base of every
+mailed link and of the OAuth redirect. The module needs the **central
+database** (the `database:` block shared with `login`, `friends` and
+`hiscore`); its tables are created and upgraded on start. Without `smtp.host`
+no mail is sent and the links are written to the log instead, which is enough
+for a development server and nothing more.
+
+The portal opens two listeners — the website (HTTP, `8081`) and
+`AccountService` (gRPC, `2006`). The website is public; **the gRPC port is
+internal only**. See [Network surfaces and ports](index.md#network-surfaces-and-ports).
+
+The first admin is made from the command line, once that person has registered:
+
+```bash
+GOSCAPE_ACCOUNT_TOKEN=... goscape-cli account bootstrap-admin someone@example.com
+```
+
+`goscape-cli account --help` lists the rest (search, show, approve, disable,
+reset a password, unlink an identity). Every one of them needs
+`account.admin_token`; with the token empty, every admin call is refused.
+
+On Kubernetes the chart renders all of this from `goscape.account.*` — see
+[the portal bullet in Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).
+
+## Routing game logins through the portal
+
+The portal running does not change how the game logs players in. That is a
+second, separate switch:
+
+```yaml
+login:
+  auth_mode: account
+  account_grpc_address: 127.0.0.1:2006
+  auto_register: false      # required: accounts are made on the portal now
+```
+
+With it, a game login is checked by the portal: the client sends a character
+name and a password, and the password is the owning account's
+(case-sensitive, unlike the default mode). An account has to have verified its
+email address before any of its characters can log in. The default,
+`auth_mode: local`, is the upstream behaviour and is untouched by everything on
+this page.
+
+!!! warning "Pick one mode for a live server"
+    Characters created by first login under `local` are not portal characters,
+    and there is no flow for claiming them into an account. Decide before
+    players arrive.
+
+## What protects an account's password
+
+One password opening both the website and the game makes that password worth
+more, so four things guard it. All four act only on accounts — a server on
+`auth_mode: local` sees none of them.
+
+### A limit on guessing
+
+After `account.login_throttle.threshold` wrong passwords in a row (default 5),
+further attempts are refused **without the password being looked at** until a
+wait is over: `base_delay` (30s) after the fifth, doubling with each further
+wrong one, up to `max_delay` (15m). The right password ends the run; so does
+`reset_after` (24h) without an attempt, and so does a password reset by mailed
+link.
+
+The count is **per account and covers the website and the game together**, so
+it cannot be dodged by switching between the two or by spreading guesses over
+many addresses. Attempts from a network the account has logged in from before
+are counted apart from all others, so somebody guessing from elsewhere cannot
+lock the owner out at home. What "the same network" means is
+`account.network` (an IPv4 `/24` or an IPv6 `/64` by default).
+
+While an account waits, the website answers `429` and the game client shows
+"Login attempts exceeded." The owner is mailed once per run and the audit log
+gets one `login.throttled` row. `threshold: 0` turns the limit off.
+
+### A second factor for game logins: the place
+
+The game client can send a name and a password and nothing else — there is
+nowhere to type a code. So the account's owner approves the **place** a game
+login comes from instead. A login from an approved network goes through on the
+password; a login from anywhere else is refused, kept on record, and the owner
+is told. The client shows "Login server rejected session. Please try again." —
+which is what the player does once the place is approved.
+
+`account.game_login.confirm_new_address` says whose logins are held:
+
+| Value | Whose game logins are held | How a place is approved |
+|---|---|---|
+| `off` | Nobody's. The password alone. | — |
+| `two_factor` (default) | Accounts with two-factor login. | Completing a website login from that place (code included), turning two-factor login on from it, or the button on the dashboard, from anywhere. |
+| `all` | Every account. | As above for accounts with two-factor login. For the others: a link mailed to the account's address, or verifying that address (so a new account's first login works). Needs `smtp.host`. |
+
+The rule underneath is that **a place is approved only by something besides
+the password**. For an account with two-factor login that is the second factor,
+and never the mailbox; for an account without it, the mailbox, and never
+anything a password alone can do. Somebody who has learned a password therefore
+cannot approve their own address.
+
+An approved network lapses after `trust_ttl` (90 days) without a game login
+from it; a refused login can be approved for `approval_ttl` (1h). The
+dashboard's *Game logins* section lists the approved places and the waiting
+requests, and lets the owner refuse a request or forget a place.
+
+!!! warning "The world has to see the player's real address"
+    The place is the address the world server sees the connection come from.
+    Behind a TCP load balancer that hides it, every player is one network and
+    this protection does nothing. The same goes for the guessing limit's
+    "known network" rule.
+
+!!! note "This changes behaviour on upgrade"
+    With the default, `two_factor`, an account that already has two-factor
+    login is refused at its next game login from a place it has not yet logged
+    in to the website from, until its owner approves it. Set `off` to keep the
+    password-only behaviour.
+
+### Changing the password or disabling the account logs characters out
+
+A character in the game is a connection a world holds, so it used to stay
+logged in for as long as it liked after its account was disabled or its
+password replaced. Now the portal asks the friends service to log every
+character of the account out — when an admin disables it, when the owner
+changes the password, and when a password is reset by mailed link. Name the
+friends services whose worlds can hold those characters:
+
+```yaml
+account:
+  friends_server_addresses: ["127.0.0.1:2005"]
+```
+
+Empty (the default) asks nobody. The Helm chart sets it for you. The request
+carries [`internal_grpc.token`](deployment.md#3-multi-host-central-management-plus-world-hosts)
+when one is set.
+
+### Changing the email address
+
+The address is the login name and where password-reset links go, so whoever
+controls it controls the account. Under *Settings*, a change asks for the
+current password (and the second factor where there is one), takes effect only
+when a link mailed to the **new** address is opened, and is told to the **old**
+address twice: when it is asked for, while there is still time to cancel it,
+and when it has happened. The link lasts an hour; setting a new password
+cancels a change that has not been confirmed.
+
+## Sharing the login with the game website
+
+The game website does not log anybody in. The portal keeps the login pages and
+the session, and the website asks the portal whose session the browser has.
+
+```yaml
+account:
+  public_url: https://account.example.com
+  session:
+    cookie_domain: example.com               # only for server-side reading
+  website:
+    origins: ["https://www.example.com"]
+```
+
+- **To send somebody to log in**, link to
+  `https://account.example.com/login?return_to=https://www.example.com/somewhere`.
+  After a completed login — the second factor included — the portal sends the
+  browser back. `return_to` is honoured only for an address on one of
+  `website.origins` (or a path on the portal itself); anything else lands on
+  the portal's dashboard. A browser that is already logged in is sent straight
+  back.
+- **To learn who is looking at a page**, call `GET /api/v1/session`:
+
+    ```js
+    const r = await fetch("https://account.example.com/api/v1/session",
+                          {credentials: "include"});
+    const s = await r.json();
+    ```
+
+    ```json
+    {
+      "authenticated": true,
+      "account": {"id": 42, "email": "someone@example.com", "email_verified": true,
+                  "two_factor": false, "admin": false,
+                  "created_at": "2026-12-23T10:00:00Z"},
+      "characters": [{"name": "some_name", "created_at": "2026-12-23T10:05:00Z"}],
+      "csrf_token": "…",
+      "urls": {"login": "…", "logout": "…", "register": "…",
+               "dashboard": "…", "settings": "…"}
+    }
+    ```
+
+    It answers `200` whether or not anybody is logged in; `authenticated` says
+    which. `account.id` is the stable identifier of the person — an email
+    address can change, the id does not, so key stored data on it. `admin`
+    means the portal's admin group and says nothing about staff rights in the
+    game, which belong to a character.
+- **To log out**, post a form to `urls.logout` with the field `csrf` (the
+  reply's `csrf_token`) and, optionally, `return_to`.
+
+The website's own server can ask the same question by passing on the `Cookie`
+header of the request it is answering. For it to be sent the cookie at all, the
+portal has to set it for the parent domain — that is `session.cookie_domain`.
+Every host under that domain is then sent the session cookie, so name a domain
+you control all of.
+
+The full contract is OpenAPI 3.0, served by the portal itself at
+`/api/v1/openapi.yaml`.
+
+!!! warning "Same site only"
+    The website has to be on the same registrable domain as the portal
+    (`www.example.com` and `account.example.com`): browsers do not send the
+    session cookie along with a request from another site. Software on
+    **another** site cannot share the login this way; that needs an OpenID
+    Connect provider over the same accounts, which is not built yet. The
+    session call is shaped as that provider's userinfo answer would be, with
+    `account.id` as the subject.
+
+All three settings are off by default: with `website.origins` empty, only the
+portal's own pages can read the session and `return_to` can only point at the
+portal.
+
+## Behind a reverse proxy
+
+Every limit on this page that speaks of an address or a network needs the real
+one. Behind a reverse proxy or an Ingress, list the proxy in
+`account.trusted_proxies`; otherwise every visitor shares the proxy's address,
+the per-address limits become one bucket for the whole site, and every visitor
+looks like one network to the guessing limit.
+
+## What it records
+
+- **The audit log** (the portal's admin pages) has a row for each of the above:
+  `login.throttled`, `game_login.unconfirmed`, `game_login.approve` /
+  `refuse` / `forget`, `account.email_change_request` / `email_change` /
+  `email_change_cancel`, `account.password_change`, `account.password_reset`,
+  `account.game_logout`.
+- **Events.** With event export on, every auth event (login, refused login,
+  ban or mute) carries `portal_account_id` beside the character's
+  `account_id` — the person, where the character is one of theirs — so a
+  consumer can group a person's characters. It is `0` under `auth_mode: local`.
+  A refused login's reason says when it was the guessing limit
+  (`REASON_RATE_LIMITED`) or an unapproved place (`REASON_ADDRESS_UNCONFIRMED`).
+
+## Settings at a glance
+
+| Key | Default | What it does |
+|---|---|---|
+| `account.login_throttle.threshold` | `5` | Wrong passwords in a row before waits begin; `0` turns the limit off. |
+| `account.login_throttle.base_delay` / `max_delay` | `30s` / `15m` | The first wait, and the longest. |
+| `account.login_throttle.reset_after` | `24h` | A run of wrong passwords is forgotten after this long without an attempt. |
+| `account.network.ipv4_prefix` / `ipv6_prefix` | `24` / `64` | What counts as one network. |
+| `account.game_login.confirm_new_address` | `two_factor` | Whose game logins need an approved place: `off`, `two_factor`, `all`. |
+| `account.game_login.trust_ttl` | `2160h` | An approved place lapses after this long unused; `0` never. |
+| `account.game_login.approval_ttl` | `1h` | How long a refused login can be approved for. |
+| `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
+| `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
+| `account.website.origins` | `[]` | Origins that may read the session and be a `return_to` target. |
+
+Every `account.*` key at its default, with its command-line flag, is in the
+[Config reference](config-reference.md).

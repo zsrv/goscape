@@ -143,7 +143,9 @@ no listener until you turn it on. When enabled it opens two:
 | AccountService | `account` | gRPC | 2006 |
 
 Both are safe to enable alongside everything else: `2006` was chosen so the account
-module does not collide with the friends server on `2005`.
+module does not collide with the friends server on `2005`. What the module does,
+how game logins are routed through it and how a website shares its login are in
+[Accounts and the portal](accounts.md).
 
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a
