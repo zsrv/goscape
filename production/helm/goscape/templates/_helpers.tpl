@@ -158,6 +158,11 @@ account:
   grpc_listen_port: {{ $g.ports.accountGRPC }}
   public_url: {{ required "goscape.account.publicUrl is required when goscape.account.enabled (it is the base of every emailed link and the OAuth redirect)" $acct.publicUrl | quote }}
   character_limit: {{ $acct.characterLimit }}
+  # The friends service runs in this same pod (both need SingleBinary or
+  # Management): it is what tells a world to log a character out when the
+  # character's account is disabled or its password replaced.
+  friends_server_addresses:
+    - {{ printf "127.0.0.1:%d" (int $g.ports.friendsGRPC) | quote }}
   {{- with $acct.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}

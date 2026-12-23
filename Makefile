@@ -293,6 +293,9 @@ helm-test-account: ## render the account-enabled chart variants, including the g
 	echo "  portal on SingleBinary"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
 		$(ACCOUNT_ON) | grep -q 'public_url: https://portal.example.test'; \
+	echo "  portal reaches the pod's own friends service, to log characters out"; \
+	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
+		$(ACCOUNT_ON) | grep -A1 'friends_server_addresses:' | grep -q '127.0.0.1:'; \
 	echo "  portal on Management, with portal-password game login"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
 		$(ACCOUNT_ON) --set goscape.account.gameLogin=true | grep -q 'auth_mode: account'; \

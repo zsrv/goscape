@@ -155,6 +155,9 @@ func (h *grpcHandler) SetAccountStatus(ctx context.Context, req *accountpb.SetAc
 			h.log.Warn("clear sessions after status change failed",
 				slog.Int64("account_id", req.AccountId), slog.Any("err", err))
 		}
+		// And its characters leave the game: a disabled account cannot
+		// log in, and one that was already in must not stay.
+		h.games.end(req.AccountId, "account disabled")
 	}
 	return &emptypb.Empty{}, nil
 }

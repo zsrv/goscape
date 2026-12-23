@@ -28,7 +28,8 @@ type grpcHandler struct {
 	cfg   Config
 	store *Store
 	log   *slog.Logger
-	guard *loginGuard // every check of a password goes through it; see throttle.go
+	guard *loginGuard   // every check of a password goes through it; see throttle.go
+	games *gameSessions // logs an account's characters out of the game; nil-safe
 }
 
 // grpcOption adjusts the handler newGRPCServer builds.
@@ -38,6 +39,12 @@ type grpcOption func(*grpcHandler)
 // game passwords puts an account into a wait (the module mails the owner).
 func withLockNotice(notify func(accountID int64, via string)) grpcOption {
 	return func(h *grpcHandler) { h.guard.onLock = notify }
+}
+
+// withGameSessions gives the handler the means to log a disabled account's
+// characters out of the game.
+func withGameSessions(g *gameSessions) grpcOption {
+	return func(h *grpcHandler) { h.games = g }
 }
 
 func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOption) *grpc.Server {

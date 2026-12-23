@@ -54,6 +54,12 @@ type Config struct {
 	// VerifyGameLogin is open to any caller, as before the section existed.
 	InternalToken string     `yaml:"-"`
 	Gate          GateConfig `yaml:"gate"`
+	// FriendsServerAddresses are the friends services ("host:port") this
+	// module asks to log an account's characters out of the game when the
+	// account is disabled or its password replaced. Empty: nobody is asked,
+	// and a character already in the game stays until it leaves. See
+	// gamesessions.go.
+	FriendsServerAddresses []string `yaml:"friends_server_addresses"`
 	// LoginThrottle limits how fast one account's password can be guessed,
 	// on the website and in the game together; Network says what counts as
 	// the same place when the limit tells the owner's networks from the
@@ -194,6 +200,9 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
 	}
 	if _, err := parseTrustedProxies(c.TrustedProxies); err != nil {
+		return err
+	}
+	if err := validateFriendsAddresses(c.FriendsServerAddresses); err != nil {
 		return err
 	}
 	if err := c.LoginThrottle.validate(); err != nil {

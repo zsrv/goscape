@@ -270,6 +270,32 @@ func (s *Store) CharactersByAccount(ctx context.Context, accountID int64) ([]Cha
 	return out, rows.Err()
 }
 
+// LiveGameLogins lists the account's characters that are in the game now:
+// one entry per (character, profile) the login service has marked logged
+// in, with the world it is on. account_login is the login service's table;
+// it lives in the same central database.
+func (s *Store) LiveGameLogins(ctx context.Context, accountID int64) ([]gameLogin, error) {
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
+		`SELECT pc.username, al.profile, al.node_id
+		 FROM portal_character pc
+		 JOIN account_login al ON al.account_id = pc.game_account_id
+		 WHERE pc.account_id = ? AND al.logged_in = 1
+		 ORDER BY pc.username, al.profile`), accountID)
+	if err != nil {
+		return nil, fmt.Errorf("account: live game logins: %w", err)
+	}
+	defer rows.Close()
+	var out []gameLogin
+	for rows.Next() {
+		var l gameLogin
+		if err := rows.Scan(&l.Username, &l.Profile, &l.World); err != nil {
+			return nil, fmt.Errorf("account: live game logins: %w", err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
 // CharacterWithAccount resolves a game login: character name → owning
 // portal account. Used by VerifyGameLogin.
 func (s *Store) CharacterWithAccount(ctx context.Context, username string) (*Character, *PortalAccount, error) {
