@@ -24,6 +24,62 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Subject is whose script it was: the entity it was STARTED for, which is
+// also who the engine holds responsible (a player is told, and in
+// production logged out; an npc is, in production, removed).
+type ScriptErrorEvent_Subject int32
+
+const (
+	ScriptErrorEvent_SUBJECT_UNSPECIFIED ScriptErrorEvent_Subject = 0
+	ScriptErrorEvent_SUBJECT_PLAYER      ScriptErrorEvent_Subject = 1
+	ScriptErrorEvent_SUBJECT_NPC         ScriptErrorEvent_Subject = 2
+	// A script of nobody: one the world itself queued.
+	ScriptErrorEvent_SUBJECT_WORLD ScriptErrorEvent_Subject = 3
+)
+
+// Enum value maps for ScriptErrorEvent_Subject.
+var (
+	ScriptErrorEvent_Subject_name = map[int32]string{
+		0: "SUBJECT_UNSPECIFIED",
+		1: "SUBJECT_PLAYER",
+		2: "SUBJECT_NPC",
+		3: "SUBJECT_WORLD",
+	}
+	ScriptErrorEvent_Subject_value = map[string]int32{
+		"SUBJECT_UNSPECIFIED": 0,
+		"SUBJECT_PLAYER":      1,
+		"SUBJECT_NPC":         2,
+		"SUBJECT_WORLD":       3,
+	}
+)
+
+func (x ScriptErrorEvent_Subject) Enum() *ScriptErrorEvent_Subject {
+	p := new(ScriptErrorEvent_Subject)
+	*p = x
+	return p
+}
+
+func (x ScriptErrorEvent_Subject) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScriptErrorEvent_Subject) Descriptor() protoreflect.EnumDescriptor {
+	return file_events_v1_world_proto_enumTypes[0].Descriptor()
+}
+
+func (ScriptErrorEvent_Subject) Type() protoreflect.EnumType {
+	return &file_events_v1_world_proto_enumTypes[0]
+}
+
+func (x ScriptErrorEvent_Subject) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScriptErrorEvent_Subject.Descriptor instead.
+func (ScriptErrorEvent_Subject) EnumDescriptor() ([]byte, []int) {
+	return file_events_v1_world_proto_rawDescGZIP(), []int{9, 0}
+}
+
 type WorldEnvelope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
@@ -51,6 +107,7 @@ type WorldEnvelope struct {
 	//	*WorldEnvelope_NpcDespawn
 	//	*WorldEnvelope_DoorState
 	//	*WorldEnvelope_PacketReceived
+	//	*WorldEnvelope_ScriptError
 	Payload       isWorldEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -214,6 +271,15 @@ func (x *WorldEnvelope) GetPacketReceived() *PacketReceivedEvent {
 	return nil
 }
 
+func (x *WorldEnvelope) GetScriptError() *ScriptErrorEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*WorldEnvelope_ScriptError); ok {
+			return x.ScriptError
+		}
+	}
+	return nil
+}
+
 type isWorldEnvelope_Payload interface {
 	isWorldEnvelope_Payload()
 }
@@ -250,6 +316,10 @@ type WorldEnvelope_PacketReceived struct {
 	PacketReceived *PacketReceivedEvent `protobuf:"bytes,107,opt,name=packet_received,json=packetReceived,proto3,oneof"`
 }
 
+type WorldEnvelope_ScriptError struct {
+	ScriptError *ScriptErrorEvent `protobuf:"bytes,108,opt,name=script_error,json=scriptError,proto3,oneof"`
+}
+
 func (*WorldEnvelope_TilePosition) isWorldEnvelope_Payload() {}
 
 func (*WorldEnvelope_Combat) isWorldEnvelope_Payload() {}
@@ -265,6 +335,8 @@ func (*WorldEnvelope_NpcDespawn) isWorldEnvelope_Payload() {}
 func (*WorldEnvelope_DoorState) isWorldEnvelope_Payload() {}
 
 func (*WorldEnvelope_PacketReceived) isWorldEnvelope_Payload() {}
+
+func (*WorldEnvelope_ScriptError) isWorldEnvelope_Payload() {}
 
 type TilePositionEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -771,11 +843,155 @@ func (x *PacketReceivedEvent) GetSize() uint32 {
 	return 0
 }
 
+// ScriptErrorEvent is a script the engine could not finish: the record of
+// the reference's ScriptRunner catch block, which until now reached only the
+// server's log and, for a player's script, that player's chat box.
+//
+// The envelope's account_id is the player the script was started for, or 0
+// when it was an npc's script or nobody's.
+type ScriptErrorEvent struct {
+	state   protoimpl.MessageState   `protogen:"open.v1"`
+	Subject ScriptErrorEvent_Subject `protobuf:"varint,1,opt,name=subject,proto3,enum=events.v1.ScriptErrorEvent_Subject" json:"subject,omitempty"`
+	// script is the script that was executing when the error was raised, and
+	// file the source file it was compiled from.
+	Script string `protobuf:"bytes,2,opt,name=script,proto3" json:"script,omitempty"`
+	File   string `protobuf:"bytes,3,opt,name=file,proto3" json:"file,omitempty"`
+	// root_script is the script the run began with; it differs from script
+	// when the error was raised in a procedure called from it.
+	RootScript string `protobuf:"bytes,4,opt,name=root_script,json=rootScript,proto3" json:"root_script,omitempty"`
+	// error is the error's text, opcode prefix included.
+	Error string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	// report is what the server prints for the error, line for line and
+	// newline-separated: who it concerns, the error, the file, and the stack of
+	// scripts with their line numbers.
+	Report string `protobuf:"bytes,6,opt,name=report,proto3" json:"report,omitempty"`
+	// coord is coordgrid.PackCoord(level, x, z) of the subject when the error
+	// was raised; 0 for a script of nobody.
+	Coord int32 `protobuf:"varint,7,opt,name=coord,proto3" json:"coord,omitempty"`
+	// session_uuid is the player's per-login session, the key a recorded
+	// session is stored under; empty when the subject is not a player.
+	SessionUuid string `protobuf:"bytes,8,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
+	// npc_id and npc_type identify the npc when the subject is one.
+	NpcId   int32 `protobuf:"varint,9,opt,name=npc_id,json=npcId,proto3" json:"npc_id,omitempty"`
+	NpcType int32 `protobuf:"varint,10,opt,name=npc_type,json=npcType,proto3" json:"npc_type,omitempty"`
+	// tick is the world's cycle counter when the error was raised.
+	Tick          int64 `protobuf:"varint,11,opt,name=tick,proto3" json:"tick,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScriptErrorEvent) Reset() {
+	*x = ScriptErrorEvent{}
+	mi := &file_events_v1_world_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScriptErrorEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScriptErrorEvent) ProtoMessage() {}
+
+func (x *ScriptErrorEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_world_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScriptErrorEvent.ProtoReflect.Descriptor instead.
+func (*ScriptErrorEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_world_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ScriptErrorEvent) GetSubject() ScriptErrorEvent_Subject {
+	if x != nil {
+		return x.Subject
+	}
+	return ScriptErrorEvent_SUBJECT_UNSPECIFIED
+}
+
+func (x *ScriptErrorEvent) GetScript() string {
+	if x != nil {
+		return x.Script
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetRootScript() string {
+	if x != nil {
+		return x.RootScript
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetReport() string {
+	if x != nil {
+		return x.Report
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetCoord() int32 {
+	if x != nil {
+		return x.Coord
+	}
+	return 0
+}
+
+func (x *ScriptErrorEvent) GetSessionUuid() string {
+	if x != nil {
+		return x.SessionUuid
+	}
+	return ""
+}
+
+func (x *ScriptErrorEvent) GetNpcId() int32 {
+	if x != nil {
+		return x.NpcId
+	}
+	return 0
+}
+
+func (x *ScriptErrorEvent) GetNpcType() int32 {
+	if x != nil {
+		return x.NpcType
+	}
+	return 0
+}
+
+func (x *ScriptErrorEvent) GetTick() int64 {
+	if x != nil {
+		return x.Tick
+	}
+	return 0
+}
+
 var File_events_v1_world_proto protoreflect.FileDescriptor
 
 const file_events_v1_world_proto_rawDesc = "" +
 	"\n" +
-	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xee\x05\n" +
+	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb0\x06\n" +
 	"\rWorldEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -795,7 +1011,8 @@ const file_events_v1_world_proto_rawDesc = "" +
 	"npcDespawn\x12:\n" +
 	"\n" +
 	"door_state\x18j \x01(\v2\x19.events.v1.DoorStateEventH\x00R\tdoorState\x12I\n" +
-	"\x0fpacket_received\x18k \x01(\v2\x1e.events.v1.PacketReceivedEventH\x00R\x0epacketReceivedB\t\n" +
+	"\x0fpacket_received\x18k \x01(\v2\x1e.events.v1.PacketReceivedEventH\x00R\x0epacketReceived\x12@\n" +
+	"\fscript_error\x18l \x01(\v2\x1b.events.v1.ScriptErrorEventH\x00R\vscriptErrorB\t\n" +
 	"\apayload\"E\n" +
 	"\x11TilePositionEvent\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
@@ -830,7 +1047,26 @@ const file_events_v1_world_proto_rawDesc = "" +
 	"\x04open\x18\x05 \x01(\bR\x04open\"A\n" +
 	"\x13PacketReceivedEvent\x12\x16\n" +
 	"\x06opcode\x18\x01 \x01(\rR\x06opcode\x12\x12\n" +
-	"\x04size\x18\x02 \x01(\rR\x04sizeB&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
+	"\x04size\x18\x02 \x01(\rR\x04size\"\xa7\x03\n" +
+	"\x10ScriptErrorEvent\x12=\n" +
+	"\asubject\x18\x01 \x01(\x0e2#.events.v1.ScriptErrorEvent.SubjectR\asubject\x12\x16\n" +
+	"\x06script\x18\x02 \x01(\tR\x06script\x12\x12\n" +
+	"\x04file\x18\x03 \x01(\tR\x04file\x12\x1f\n" +
+	"\vroot_script\x18\x04 \x01(\tR\n" +
+	"rootScript\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x16\n" +
+	"\x06report\x18\x06 \x01(\tR\x06report\x12\x14\n" +
+	"\x05coord\x18\a \x01(\x05R\x05coord\x12!\n" +
+	"\fsession_uuid\x18\b \x01(\tR\vsessionUuid\x12\x15\n" +
+	"\x06npc_id\x18\t \x01(\x05R\x05npcId\x12\x19\n" +
+	"\bnpc_type\x18\n" +
+	" \x01(\x05R\anpcType\x12\x12\n" +
+	"\x04tick\x18\v \x01(\x03R\x04tick\"Z\n" +
+	"\aSubject\x12\x17\n" +
+	"\x13SUBJECT_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eSUBJECT_PLAYER\x10\x01\x12\x0f\n" +
+	"\vSUBJECT_NPC\x10\x02\x12\x11\n" +
+	"\rSUBJECT_WORLD\x10\x03B&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
 
 var (
 	file_events_v1_world_proto_rawDescOnce sync.Once
@@ -844,34 +1080,39 @@ func file_events_v1_world_proto_rawDescGZIP() []byte {
 	return file_events_v1_world_proto_rawDescData
 }
 
-var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_events_v1_world_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_events_v1_world_proto_goTypes = []any{
-	(*WorldEnvelope)(nil),         // 0: events.v1.WorldEnvelope
-	(*TilePositionEvent)(nil),     // 1: events.v1.TilePositionEvent
-	(*CombatEvent)(nil),           // 2: events.v1.CombatEvent
-	(*InteractionEvent)(nil),      // 3: events.v1.InteractionEvent
-	(*PublicChatEvent)(nil),       // 4: events.v1.PublicChatEvent
-	(*NpcSpawnEvent)(nil),         // 5: events.v1.NpcSpawnEvent
-	(*NpcDespawnEvent)(nil),       // 6: events.v1.NpcDespawnEvent
-	(*DoorStateEvent)(nil),        // 7: events.v1.DoorStateEvent
-	(*PacketReceivedEvent)(nil),   // 8: events.v1.PacketReceivedEvent
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(ScriptErrorEvent_Subject)(0), // 0: events.v1.ScriptErrorEvent.Subject
+	(*WorldEnvelope)(nil),         // 1: events.v1.WorldEnvelope
+	(*TilePositionEvent)(nil),     // 2: events.v1.TilePositionEvent
+	(*CombatEvent)(nil),           // 3: events.v1.CombatEvent
+	(*InteractionEvent)(nil),      // 4: events.v1.InteractionEvent
+	(*PublicChatEvent)(nil),       // 5: events.v1.PublicChatEvent
+	(*NpcSpawnEvent)(nil),         // 6: events.v1.NpcSpawnEvent
+	(*NpcDespawnEvent)(nil),       // 7: events.v1.NpcDespawnEvent
+	(*DoorStateEvent)(nil),        // 8: events.v1.DoorStateEvent
+	(*PacketReceivedEvent)(nil),   // 9: events.v1.PacketReceivedEvent
+	(*ScriptErrorEvent)(nil),      // 10: events.v1.ScriptErrorEvent
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_events_v1_world_proto_depIdxs = []int32{
-	9, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
-	1, // 1: events.v1.WorldEnvelope.tile_position:type_name -> events.v1.TilePositionEvent
-	2, // 2: events.v1.WorldEnvelope.combat:type_name -> events.v1.CombatEvent
-	3, // 3: events.v1.WorldEnvelope.interaction:type_name -> events.v1.InteractionEvent
-	4, // 4: events.v1.WorldEnvelope.public_chat:type_name -> events.v1.PublicChatEvent
-	5, // 5: events.v1.WorldEnvelope.npc_spawn:type_name -> events.v1.NpcSpawnEvent
-	6, // 6: events.v1.WorldEnvelope.npc_despawn:type_name -> events.v1.NpcDespawnEvent
-	7, // 7: events.v1.WorldEnvelope.door_state:type_name -> events.v1.DoorStateEvent
-	8, // 8: events.v1.WorldEnvelope.packet_received:type_name -> events.v1.PacketReceivedEvent
-	9, // [9:9] is the sub-list for method output_type
-	9, // [9:9] is the sub-list for method input_type
-	9, // [9:9] is the sub-list for extension type_name
-	9, // [9:9] is the sub-list for extension extendee
-	0, // [0:9] is the sub-list for field type_name
+	11, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
+	2,  // 1: events.v1.WorldEnvelope.tile_position:type_name -> events.v1.TilePositionEvent
+	3,  // 2: events.v1.WorldEnvelope.combat:type_name -> events.v1.CombatEvent
+	4,  // 3: events.v1.WorldEnvelope.interaction:type_name -> events.v1.InteractionEvent
+	5,  // 4: events.v1.WorldEnvelope.public_chat:type_name -> events.v1.PublicChatEvent
+	6,  // 5: events.v1.WorldEnvelope.npc_spawn:type_name -> events.v1.NpcSpawnEvent
+	7,  // 6: events.v1.WorldEnvelope.npc_despawn:type_name -> events.v1.NpcDespawnEvent
+	8,  // 7: events.v1.WorldEnvelope.door_state:type_name -> events.v1.DoorStateEvent
+	9,  // 8: events.v1.WorldEnvelope.packet_received:type_name -> events.v1.PacketReceivedEvent
+	10, // 9: events.v1.WorldEnvelope.script_error:type_name -> events.v1.ScriptErrorEvent
+	0,  // 10: events.v1.ScriptErrorEvent.subject:type_name -> events.v1.ScriptErrorEvent.Subject
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_world_proto_init() }
@@ -888,19 +1129,21 @@ func file_events_v1_world_proto_init() {
 		(*WorldEnvelope_NpcDespawn)(nil),
 		(*WorldEnvelope_DoorState)(nil),
 		(*WorldEnvelope_PacketReceived)(nil),
+		(*WorldEnvelope_ScriptError)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_world_proto_rawDesc), len(file_events_v1_world_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   9,
+			NumEnums:      1,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_events_v1_world_proto_goTypes,
 		DependencyIndexes: file_events_v1_world_proto_depIdxs,
+		EnumInfos:         file_events_v1_world_proto_enumTypes,
 		MessageInfos:      file_events_v1_world_proto_msgTypes,
 	}.Build()
 	File_events_v1_world_proto = out.File
