@@ -15,7 +15,7 @@ jobs:
   buf:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # buf breaking needs history
       # No breaking_against: the action already defaults to the pull request's
@@ -24,4 +24,4 @@ jobs:
       # evolves on its own — comparing every branch against rev-225, as this
       # workflow used to, asked "does this differ from the oldest revision?"
       # rather than "does this pull request break the branch it targets?".
-      - uses: bufbuild/buf-action@v1
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0

@@ -8,7 +8,11 @@ SHELL = /usr/bin/env bash -o pipefail
 CI ?= false
 
 # Ensure you run `make release-workflows` after changing this
-GO_VERSION         := 1.27.4
+GO_VERSION         := 1.27.5
+
+# The scanner `make vulncheck` runs. A fixed version, so that a scan result
+# changes only when the code or the vulnerability database does.
+GOVULNCHECK_VERSION := v1.11.0
 
 IMAGE_TAG          ?= $(shell ./tools/image-tag)
 GIT_REVISION       := $(shell git rev-parse --short HEAD)
@@ -521,6 +525,17 @@ dev-k3d-goscape:
 
 dev-k3d-down:
 	$(MAKE) -C $(CURDIR)/tools/dev/k3d down
+
+# Known vulnerabilities, from the Go vulnerability database, in the modules
+# this code requires and in the Go release that runs the scan. govulncheck
+# follows the call graph and reports only what the code can reach, so every
+# finding is one to act on: raise the module it names, or build with a newer
+# Go. CI runs this on each push to a revision branch and, from the default
+# branch, once a day for all of them (a new advisory can make an unchanged
+# commit vulnerable).
+.PHONY: vulncheck
+vulncheck: ## scan for known vulnerabilities the code can reach
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 # Snyk is used to scan for vulnerabilities
 .PHONY: snyk
