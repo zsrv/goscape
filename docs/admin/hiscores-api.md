@@ -63,7 +63,37 @@ for how `target` and each module's `enable` key combine.
 
 ## Endpoint reference
 
-All three endpoints are `GET`-only and served under `/v1`.
+Every endpoint is `GET`-only and served under `/v1`: three that return
+hiscore data, and one that returns the API's own description.
+
+### `GET /v1/openapi.yaml`
+
+The API describes itself in [OpenAPI](https://www.openapis.org/) 3.0: every
+endpoint below, its parameters, each response and the error shape, in a form
+that client generators, API browsers and gateways can read.
+
+```bash
+curl http://localhost:8082/v1/openapi.yaml
+```
+
+The document is built into the server, so it always belongs to the version
+that is answering. The server's tests validate every real response against
+it, which means a field cannot be added to or dropped from a response
+without the document changing too. In the source tree it is
+`modules/hiscore/openapi.yaml`.
+
+Two things to know when you hand it to a tool:
+
+- The page size limits (`limit` default 25, maximum 100), the depth limit on
+  `offset` (500000) and the cache lifetime (60 seconds) are written into it
+  as the **default** values. If you changed `hiscore.default_limit`,
+  `hiscore.max_limit`, `hiscore.leaderboard_max_rank` or
+  `hiscore.cache_max_age`, the server enforces your values and the document
+  still shows the defaults.
+- Its `servers` entry is `http://localhost:8082`. Point your tool at the
+  address you publish the API at.
+
+Like every other endpoint it is public and counts against the rate limit.
 
 ### `GET /v1/skills`
 
