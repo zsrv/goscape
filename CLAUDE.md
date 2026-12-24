@@ -172,6 +172,12 @@ directly (`TestLoggingOutIsOnlySetWithAReason`). It is not `client.closeReason`:
 somebody *asks* for a logout, which combat can refuse. Logins and logouts do not pair up one to one — a
 crashed world sends no logouts, and a login the world turns away has none.
 
+An item that reaches the ground because its owner died enters the world through
+`WorldVars.AddObjOnDeath`, not `AddObj`: the game treats both alike, but the mark ends up in
+the wealth event of whoever picks the item up (`ItemPickedUpEvent.dropped_on_death`). A new
+opcode that drops what a player carries on their death must use it too. `StakeLostEvent` is
+the third way wealth changes hands, beside trades and pickups.
+
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from
 `logScriptError`), `AuthEnvelope.login_failed` (every login the login

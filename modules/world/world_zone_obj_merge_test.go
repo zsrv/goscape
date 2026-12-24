@@ -141,3 +141,44 @@ func TestServerAddObj_DoesNotMergeWhenOverStackLimit(t *testing.T) {
 		t.Errorf("zone obj count: got %d, want 2 (over StackLimit doesn't merge)", got)
 	}
 }
+
+// TestDeathMarkOnMergedPiles: a pile is reported as a death's only if every
+// part of it is. The arrows somebody carried and those in their quiver land on
+// one pile and stay a death's; anything a player adds, or adds first, makes it
+// an ordinary drop, so that nobody can pass wealth on as a victim's loot.
+func TestDeathMarkOnMergedPiles(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		first, second bool // dropped by a death
+		want          bool
+	}{
+		{"death then death", true, true, true},
+		{"death then drop", true, false, false},
+		{"drop then death", false, true, false},
+		{"drop then drop", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := objMergeTestServer(t)
+			w := worldVarsView{s: s}
+			add := func(death bool, count int) {
+				if death {
+					w.AddObjOnDeath(0, 3200, 3200, 884, count, 200, zone.PublicReceiver, 7)
+				} else {
+					w.AddObj(0, 3200, 3200, 884, count, 200, zone.PublicReceiver, 7)
+				}
+			}
+			add(tc.first, 5)
+			pile := objsAt(s, 0, 3200, 3200)[0]
+			if pile.DroppedOnDeath() != tc.first || pile.DropperAccountID() != 7 {
+				t.Fatalf("first drop: on death = %t by %d, want %t by 7", pile.DroppedOnDeath(), pile.DropperAccountID(), tc.first)
+			}
+			add(tc.second, 3)
+			if objs := objsAt(s, 0, 3200, 3200); len(objs) != 1 || objs[0].Count != 8 {
+				t.Fatalf("piles = %v, want one of 8", objs)
+			}
+			if pile.DroppedOnDeath() != tc.want {
+				t.Errorf("merged pile on death = %t, want %t", pile.DroppedOnDeath(), tc.want)
+			}
+		})
+	}
+}

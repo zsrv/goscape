@@ -1025,6 +1025,11 @@ func (r *recObj) DropperAccountID() int64 {
 	return r.mockActiveObj.DropperAccountID()
 }
 
+func (r *recObj) DroppedOnDeath() bool {
+	r.rec.call(r.label, "DroppedOnDeath", true)
+	return r.mockActiveObj.DroppedOnDeath()
+}
+
 // recWorld logs every WorldVars call made on it, then lets mockWorld answer.
 type recWorld struct {
 	*mockWorld
@@ -1120,6 +1125,11 @@ func (r *recWorld) AddNpcAt(a0 int, a1 int, a2 int, a3 int, a4 int) (ActiveNpc, 
 func (r *recWorld) AddObj(a0 int, a1 int, a2 int, a3 int, a4 int, a5 int, a6 int, a7 int64) ActiveObj {
 	r.rec.call(r.label, "AddObj", true, a0, a1, a2, a3, a4, a5, a6, a7)
 	return r.mockWorld.AddObj(a0, a1, a2, a3, a4, a5, a6, a7)
+}
+
+// AddObjOnDeath is logged as the AddObj it is in Engine-TS.
+func (r *recWorld) AddObjOnDeath(a0 int, a1 int, a2 int, a3 int, a4 int, a5 int, a6 int, a7 int64) ActiveObj {
+	return r.AddObj(a0, a1, a2, a3, a4, a5, a6, a7)
 }
 
 func (r *recWorld) EnqueueObjDelayed(a0 int, a1 int, a2 int, a3 int, a4 int, a5 int, a6 int, a7 int, a8 int64) {
