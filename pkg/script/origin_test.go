@@ -124,6 +124,30 @@ func TestTradeEnvelopeCarriesOrigin(t *testing.T) {
 	assertWealthOrigin(t, cap.wealthCalls[0])
 }
 
+// TestStakeEnvelopeCarriesOrigin covers the StakeLost site in handlers_inv.go.
+func TestStakeEnvelopeCarriesOrigin(t *testing.T) {
+	cap := &capturingWealthEmitter{}
+	telemetry.Set(cap)
+	t.Cleanup(telemetry.Reset)
+
+	mc := newTestInvConfigs()
+	mc.invs[testInvMain].DebugName = "dueloffer"
+	mc.invs[testInvMain].Protect = false
+	mc.invs[testInvBank].Protect = false
+	lookup, self, self2 := newTwoPlayerInvFixture()
+	lookup.selfInvs[testInvMain].Items[0] = &inventory.Item{Id: testObjCoin, Count: 5}
+	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
+	world.nodeID = 7
+	world.nodeProfile = originProfile
+
+	runBothMoveInv(t, 0, []int{testInvMain, testInvBank}, lookup, mc, world, self, self2, false)
+
+	if len(cap.wealthCalls) != 1 {
+		t.Fatalf("EmitWealth calls: got %d, want 1", len(cap.wealthCalls))
+	}
+	assertWealthOrigin(t, cap.wealthCalls[0])
+}
+
 // TestWorldProfileWithoutWorld pins the nil-World degradation: a ScriptState
 // with no world wired stamps the empty profile rather than panicking.
 func TestWorldProfileWithoutWorld(t *testing.T) {

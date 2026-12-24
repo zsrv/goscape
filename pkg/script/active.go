@@ -1181,4 +1181,8 @@ type ActiveObj interface {
 	// respawned. Distinct from the visibility-window receiver hash64
 	// (ReceiverID). Required for cross-account drop+pickup attribution.
 	DropperAccountID() int64
+
+	// DroppedOnDeath reports whether the obj is on the ground because that
+	// player died, rather than because they dropped it.
+	DroppedOnDeath() bool
 }
