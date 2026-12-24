@@ -1912,6 +1912,28 @@ func handleBothMoveInv(s *ScriptState) error {
 				AccountValue:     fromTotal,
 				RecipientSession: toPlayer.RecipientSession(),
 			})
+			// goscape extension: the same fact for downstream consumers. The
+			// duel scripts run this as the loser, so the stake goes one way.
+			var stakeWorldID int32
+			if s.World != nil {
+				stakeWorldID = int32(s.World.NodeID())
+			}
+			telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
+				SchemaVersion: 1,
+				EventId:       uuid.New().String(),
+				Ts:            timestamppb.Now(),
+				AccountId:     fromPlayer.AccountID(),
+				WorldId:       stakeWorldID,
+				Revision:      revision.Expected,
+				Profile:       s.worldProfile(),
+				Payload: &eventspb.WealthEnvelope_StakeLost{
+					StakeLost: &eventspb.StakeLostEvent{
+						WinnerAccountId: toPlayer.AccountID(),
+						Items:           wealthItemsToStacks(fromItems),
+						Value:           int64(fromTotal),
+					},
+				},
+			})
 			if s.NodeDebug && s.Log != nil {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_stake",
 					"event_type", WealthEventTypeStake,
@@ -2328,8 +2350,21 @@ func handleBothDropSlot(s *ScriptState) error {
 	if !objType.Tradeable {
 		receiver = fromPlayer
 	}
-	s.World.AddObj(level, x, z, objID, completed, duration, receiver.Hash64(), s.activePlayer().AccountID())
+	dropObjAdder(s, invType)(level, x, z, objID, completed, duration, receiver.Hash64(), s.activePlayer().AccountID())
 	return nil
+}
+
+// dropObjAdder returns the way the objs of a dropped inventory enter the
+// world: as a death's when the inventory is one a player keeps (SCOPE_PERM:
+// what they carry and wear), which is the test TS itself uses to log these
+// drops as PVP or DEATH (InvOps.ts, BOTH_DROPSLOT and INV_DROPALL), and as any
+// other drop when it is not (a duel's winnings that do not fit). A goscape
+// extension; see WorldVars.AddObjOnDeath.
+func dropObjAdder(s *ScriptState, invType *objtype.InvType) func(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj {
+	if invType.Scope == objtype.InvTypeScopePerm {
+		return s.World.AddObjOnDeath
+	}
+	return s.World.AddObj
 }
 
 // handleInvDropAll (INV_DROPALL, opcode 4329). Walks every slot of the
@@ -2470,7 +2505,7 @@ func handleInvDropAll(s *ScriptState) error {
 		if !objType.Tradeable {
 			receiver = s.activePlayer().Hash64()
 		}
-		s.World.AddObj(level, x, z, objID, count, duration, receiver, s.activePlayer().AccountID())
+		dropObjAdder(s, invType)(level, x, z, objID, count, duration, receiver, s.activePlayer().AccountID())
 	}
 
 	// Post-loop: emit single Death event if anything was accumulated.

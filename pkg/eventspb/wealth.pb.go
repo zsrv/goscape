@@ -46,6 +46,7 @@ type WealthEnvelope struct {
 	//	*WealthEnvelope_TradeCompleted
 	//	*WealthEnvelope_ItemDropped
 	//	*WealthEnvelope_ItemPickedUp
+	//	*WealthEnvelope_StakeLost
 	Payload       isWealthEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -164,6 +165,15 @@ func (x *WealthEnvelope) GetItemPickedUp() *ItemPickedUpEvent {
 	return nil
 }
 
+func (x *WealthEnvelope) GetStakeLost() *StakeLostEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*WealthEnvelope_StakeLost); ok {
+			return x.StakeLost
+		}
+	}
+	return nil
+}
+
 type isWealthEnvelope_Payload interface {
 	isWealthEnvelope_Payload()
 }
@@ -180,11 +190,17 @@ type WealthEnvelope_ItemPickedUp struct {
 	ItemPickedUp *ItemPickedUpEvent `protobuf:"bytes,102,opt,name=item_picked_up,json=itemPickedUp,proto3,oneof"`
 }
 
+type WealthEnvelope_StakeLost struct {
+	StakeLost *StakeLostEvent `protobuf:"bytes,103,opt,name=stake_lost,json=stakeLost,proto3,oneof"`
+}
+
 func (*WealthEnvelope_TradeCompleted) isWealthEnvelope_Payload() {}
 
 func (*WealthEnvelope_ItemDropped) isWealthEnvelope_Payload() {}
 
 func (*WealthEnvelope_ItemPickedUp) isWealthEnvelope_Payload() {}
+
+func (*WealthEnvelope_StakeLost) isWealthEnvelope_Payload() {}
 
 type ItemStack struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -414,8 +430,13 @@ type ItemPickedUpEvent struct {
 	Y                  int32                  `protobuf:"varint,4,opt,name=y,proto3" json:"y,omitempty"`
 	Plane              int32                  `protobuf:"varint,5,opt,name=plane,proto3" json:"plane,omitempty"`
 	DroppedByAccountId int64                  `protobuf:"varint,6,opt,name=dropped_by_account_id,json=droppedByAccountId,proto3" json:"dropped_by_account_id,omitempty"` // 0 if unknown
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// dropped_on_death: the item was on the ground because the player in
+	// dropped_by_account_id died, not because they put it there. A stack that
+	// several drops grew into is marked only if all of them were deaths. A build
+	// that predates this field never sets it.
+	DroppedOnDeath bool `protobuf:"varint,7,opt,name=dropped_on_death,json=droppedOnDeath,proto3" json:"dropped_on_death,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ItemPickedUpEvent) Reset() {
@@ -490,11 +511,82 @@ func (x *ItemPickedUpEvent) GetDroppedByAccountId() int64 {
 	return 0
 }
 
+func (x *ItemPickedUpEvent) GetDroppedOnDeath() bool {
+	if x != nil {
+		return x.DroppedOnDeath
+	}
+	return false
+}
+
+// StakeLostEvent is a duel-arena stake changing hands: the envelope's
+// account_id lost the duel (killed, or gave up) and the items they had staked
+// went to the winner. The winner's own stake only goes back to them and has no
+// event, and neither has a duel the loser staked nothing on.
+type StakeLostEvent struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	WinnerAccountId int64                  `protobuf:"varint,1,opt,name=winner_account_id,json=winnerAccountId,proto3" json:"winner_account_id,omitempty"`
+	Items           []*ItemStack           `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	Value           int64                  `protobuf:"varint,3,opt,name=value,proto3" json:"value,omitempty"` // by configured item cost, like TradeCompletedEvent's
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *StakeLostEvent) Reset() {
+	*x = StakeLostEvent{}
+	mi := &file_events_v1_wealth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StakeLostEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StakeLostEvent) ProtoMessage() {}
+
+func (x *StakeLostEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_wealth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StakeLostEvent.ProtoReflect.Descriptor instead.
+func (*StakeLostEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_wealth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StakeLostEvent) GetWinnerAccountId() int64 {
+	if x != nil {
+		return x.WinnerAccountId
+	}
+	return 0
+}
+
+func (x *StakeLostEvent) GetItems() []*ItemStack {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *StakeLostEvent) GetValue() int64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
 var File_events_v1_wealth_proto protoreflect.FileDescriptor
 
 const file_events_v1_wealth_proto_rawDesc = "" +
 	"\n" +
-	"\x16events/v1/wealth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x03\n" +
+	"\x16events/v1/wealth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x88\x04\n" +
 	"\x0eWealthEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -506,7 +598,9 @@ const file_events_v1_wealth_proto_rawDesc = "" +
 	"\aprofile\x18\a \x01(\tR\aprofile\x12I\n" +
 	"\x0ftrade_completed\x18d \x01(\v2\x1e.events.v1.TradeCompletedEventH\x00R\x0etradeCompleted\x12@\n" +
 	"\fitem_dropped\x18e \x01(\v2\x1b.events.v1.ItemDroppedEventH\x00R\vitemDropped\x12D\n" +
-	"\x0eitem_picked_up\x18f \x01(\v2\x1c.events.v1.ItemPickedUpEventH\x00R\fitemPickedUpB\t\n" +
+	"\x0eitem_picked_up\x18f \x01(\v2\x1c.events.v1.ItemPickedUpEventH\x00R\fitemPickedUp\x12:\n" +
+	"\n" +
+	"stake_lost\x18g \x01(\v2\x19.events.v1.StakeLostEventH\x00R\tstakeLostB\t\n" +
 	"\apayload\"6\n" +
 	"\tItemStack\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x10\n" +
@@ -527,14 +621,19 @@ const file_events_v1_wealth_proto_rawDesc = "" +
 	"\x05plane\x18\x05 \x01(\x05R\x05plane\x12\x1d\n" +
 	"\n" +
 	"alch_value\x18\x06 \x01(\x03R\talchValue\x12!\n" +
-	"\fmarket_value\x18\a \x01(\x03R\vmarketValue\"\xa3\x01\n" +
+	"\fmarket_value\x18\a \x01(\x03R\vmarketValue\"\xcd\x01\n" +
 	"\x11ItemPickedUpEvent\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x05R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x05R\x03qty\x12\f\n" +
 	"\x01x\x18\x03 \x01(\x05R\x01x\x12\f\n" +
 	"\x01y\x18\x04 \x01(\x05R\x01y\x12\x14\n" +
 	"\x05plane\x18\x05 \x01(\x05R\x05plane\x121\n" +
-	"\x15dropped_by_account_id\x18\x06 \x01(\x03R\x12droppedByAccountIdB&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
+	"\x15dropped_by_account_id\x18\x06 \x01(\x03R\x12droppedByAccountId\x12(\n" +
+	"\x10dropped_on_death\x18\a \x01(\bR\x0edroppedOnDeath\"~\n" +
+	"\x0eStakeLostEvent\x12*\n" +
+	"\x11winner_account_id\x18\x01 \x01(\x03R\x0fwinnerAccountId\x12*\n" +
+	"\x05items\x18\x02 \x03(\v2\x14.events.v1.ItemStackR\x05items\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\x03R\x05valueB&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
 
 var (
 	file_events_v1_wealth_proto_rawDescOnce sync.Once
@@ -548,27 +647,30 @@ func file_events_v1_wealth_proto_rawDescGZIP() []byte {
 	return file_events_v1_wealth_proto_rawDescData
 }
 
-var file_events_v1_wealth_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_events_v1_wealth_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_events_v1_wealth_proto_goTypes = []any{
 	(*WealthEnvelope)(nil),        // 0: events.v1.WealthEnvelope
 	(*ItemStack)(nil),             // 1: events.v1.ItemStack
 	(*TradeCompletedEvent)(nil),   // 2: events.v1.TradeCompletedEvent
 	(*ItemDroppedEvent)(nil),      // 3: events.v1.ItemDroppedEvent
 	(*ItemPickedUpEvent)(nil),     // 4: events.v1.ItemPickedUpEvent
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*StakeLostEvent)(nil),        // 5: events.v1.StakeLostEvent
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_events_v1_wealth_proto_depIdxs = []int32{
-	5, // 0: events.v1.WealthEnvelope.ts:type_name -> google.protobuf.Timestamp
+	6, // 0: events.v1.WealthEnvelope.ts:type_name -> google.protobuf.Timestamp
 	2, // 1: events.v1.WealthEnvelope.trade_completed:type_name -> events.v1.TradeCompletedEvent
 	3, // 2: events.v1.WealthEnvelope.item_dropped:type_name -> events.v1.ItemDroppedEvent
 	4, // 3: events.v1.WealthEnvelope.item_picked_up:type_name -> events.v1.ItemPickedUpEvent
-	1, // 4: events.v1.TradeCompletedEvent.items_given:type_name -> events.v1.ItemStack
-	1, // 5: events.v1.TradeCompletedEvent.items_received:type_name -> events.v1.ItemStack
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	5, // 4: events.v1.WealthEnvelope.stake_lost:type_name -> events.v1.StakeLostEvent
+	1, // 5: events.v1.TradeCompletedEvent.items_given:type_name -> events.v1.ItemStack
+	1, // 6: events.v1.TradeCompletedEvent.items_received:type_name -> events.v1.ItemStack
+	1, // 7: events.v1.StakeLostEvent.items:type_name -> events.v1.ItemStack
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_wealth_proto_init() }
@@ -580,6 +682,7 @@ func file_events_v1_wealth_proto_init() {
 		(*WealthEnvelope_TradeCompleted)(nil),
 		(*WealthEnvelope_ItemDropped)(nil),
 		(*WealthEnvelope_ItemPickedUp)(nil),
+		(*WealthEnvelope_StakeLost)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -587,7 +690,7 @@ func file_events_v1_wealth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_wealth_proto_rawDesc), len(file_events_v1_wealth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

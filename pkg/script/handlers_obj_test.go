@@ -140,6 +140,7 @@ func TestHandleObjDel_PassesRespawnRateFromObjType(t *testing.T) {
 type fakeWorldAddObj struct {
 	*mockWorld
 	addedCalls             []addObjCall
+	deathObjs              []int // types of the objs added by AddObjOnDeath
 	enqueueObjDelayedCalls []enqueueObjDelayedCall
 }
 
@@ -158,6 +159,13 @@ type enqueueObjDelayedCall struct {
 func (f *fakeWorldAddObj) AddObj(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj {
 	f.addedCalls = append(f.addedCalls, addObjCall{level, x, z, typeID, count, duration, receiverID})
 	return &mockActiveObj{objType: typeID, x: x, z: z, level: level}
+}
+
+// AddObjOnDeath records an AddObj, which is what it is to the game, and beside
+// it that the obj was marked.
+func (f *fakeWorldAddObj) AddObjOnDeath(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj {
+	f.deathObjs = append(f.deathObjs, typeID)
+	return f.AddObj(level, x, z, typeID, count, duration, receiverID, dropperAccountID)
 }
 
 func (f *fakeWorldAddObj) EnqueueObjDelayed(level, x, z, typeID, count, duration, delay, receiverID int, dropperAccountID int64) {
