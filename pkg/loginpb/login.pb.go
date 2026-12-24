@@ -293,8 +293,12 @@ type PlayerLoginResponse struct {
 	Members       bool                   `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
 	MessageCount  int32                  `protobuf:"varint,7,opt,name=message_count,json=messageCount,proto3" json:"message_count,omitempty"`
 	SessionUuid   string                 `protobuf:"bytes,8,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// goscape extension (auth_mode: account): the portal account that owns the
+	// character, 0 when there is none. The world puts it on the logout event
+	// and uses it for nothing else.
+	PortalAccountId int64 `protobuf:"varint,10,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PlayerLoginResponse) Reset() {
@@ -381,6 +385,13 @@ func (x *PlayerLoginResponse) GetSessionUuid() string {
 		return x.SessionUuid
 	}
 	return ""
+}
+
+func (x *PlayerLoginResponse) GetPortalAccountId() int64 {
+	if x != nil {
+		return x.PortalAccountId
+	}
+	return 0
 }
 
 type PlayerLogoutRequest struct {
@@ -826,7 +837,7 @@ const file_login_login_proto_rawDesc = "" +
 	"\freconnecting\x18\t \x01(\bR\freconnecting\x12\x19\n" +
 	"\bhas_save\x18\n" +
 	" \x01(\bR\ahasSave\x12\x1a\n" +
-	"\brevision\x18\v \x01(\rR\brevisionJ\x04\b\a\x10\bR\x06socket\"\xe1\x02\n" +
+	"\brevision\x18\v \x01(\rR\brevisionJ\x04\b\a\x10\bR\x06socket\"\x8d\x03\n" +
 	"\x13PlayerLoginResponse\x12-\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x15.login.v1.LoginResultR\x06result\x12\x1d\n" +
 	"\n" +
@@ -837,7 +848,9 @@ const file_login_login_proto_rawDesc = "" +
 	"mutedUntil\x88\x01\x01\x12\x18\n" +
 	"\amembers\x18\x06 \x01(\bR\amembers\x12#\n" +
 	"\rmessage_count\x18\a \x01(\x05R\fmessageCount\x12!\n" +
-	"\fsession_uuid\x18\b \x01(\tR\vsessionUuidB\a\n" +
+	"\fsession_uuid\x18\b \x01(\tR\vsessionUuid\x12*\n" +
+	"\x11portal_account_id\x18\n" +
+	" \x01(\x03R\x0fportalAccountIdB\a\n" +
 	"\x05_saveB\x0e\n" +
 	"\f_muted_until\"x\n" +
 	"\x13PlayerLogoutRequest\x12\x17\n" +

@@ -267,13 +267,16 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 
 	stub := &stubAccountService{}
 	h.acct = stubAccountClient(t, stub)
+	var reply *loginpb.PlayerLoginResponse
 	login := func(name string) *eventspb.AuthEnvelope {
 		t.Helper()
 		cap := capture(t)
-		if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		var err error
+		reply, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
 			NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
 			Username: name, Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("PlayerLogin(%s): %v", name, err)
 		}
 		if len(cap.envelopes) != 1 {
@@ -288,6 +291,19 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 	env := login("zezima")
 	if env.GetLogin() == nil || env.AccountId != gameID || env.PortalAccountId != portalID {
 		t.Fatalf("login event: account %d portal %d payload %T; want %d, %d, a login", env.AccountId, env.PortalAccountId, env.Payload, gameID, portalID)
+	}
+	// The world is told as well: the logout event is its own to send.
+	if reply.PortalAccountId != portalID {
+		t.Errorf("login reply: portal account %d, want %d", reply.PortalAccountId, portalID)
+	}
+	// So is a world that asks on behalf of a client that reconnects. That
+	// reply is built on its own path and leaves no login event.
+	reply, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true, Reconnecting: true, HasSave: true,
+		Username: "zezima", Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
+	})
+	if err != nil || reply.Result != loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK || reply.PortalAccountId != portalID {
+		t.Errorf("reconnect reply: %v portal %d err %v; want RECONNECT_OK and %d", reply.GetResult(), reply.GetPortalAccountId(), err, portalID)
 	}
 
 	// Refused by the account service, which answers with the result alone.

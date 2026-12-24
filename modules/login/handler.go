@@ -145,7 +145,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	var account *accountRow
 	// The portal account that owns the character: known only with
 	// auth_mode: account, where the account service names it. It goes into
-	// the login event and nowhere else.
+	// the login event, and with the reply to the world for its logout event.
 	var portalAccountID int64
 	if h.cfg.AuthMode == AuthModeAccount {
 		// 3/4 (account mode): delegate credential verification to the
@@ -378,6 +378,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			return nil, status.Errorf(codes.Internal, "getUnreadMessageCount: %v", err)
 		}
 		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID)
+		resp.PortalAccountId = portalAccountID
 		resp.MessageCount = int32(mc)
 		return resp, nil
 	}
@@ -453,6 +454,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		return nil, status.Errorf(codes.Internal, "getUnreadMessageCount: %v", err)
 	}
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
+	resp.PortalAccountId = portalAccountID
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		// TS LoginServer.ts:405-414 @9aadcec4: the reply for an account
 		// with no save yet (response 4) carries account_id, staffmodlevel,
