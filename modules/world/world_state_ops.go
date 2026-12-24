@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -120,7 +121,7 @@ func (s *Server) KickPlayer(username37 uint64) {
 				slog.Uint64("username37", username37))
 			return
 		}
-		p.loggingOut = true
+		p.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 		p.setCloseReason(closeReasonCodeKick)
 		logoutAndClose(p) // TS World.ts:2012-2015 (RELAY_KICK)
 	})

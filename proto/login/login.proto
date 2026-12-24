@@ -80,6 +80,10 @@ message PlayerLoginResponse {
   // (now - NODE_HOP_TIME)); the world renders it as wire reply
   // [21, min(255, remaining/1000)] (World.ts:1861-1867 @2e3bcf43).
   int64 remaining_ms = 9;
+  // goscape extension (auth_mode: account): the portal account that owns the
+  // character, 0 when there is none. The world puts it on the logout event
+  // and uses it for nothing else.
+  int64 portal_account_id = 10;
 }
 
 message PlayerLogoutRequest {

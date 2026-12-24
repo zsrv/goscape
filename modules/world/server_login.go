@@ -378,6 +378,7 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		c.savePayload = resp.GetSave()
 		c.sessionUUID = resp.GetSessionUuid()
 		c.accountID = int64(resp.GetAccountId())
+		c.portalAccountID = resp.GetPortalAccountId()
 	}
 	return reply, nil
 }

@@ -105,6 +105,10 @@ type client struct {
 	// the world emits 0 for connections that bypass the login bridge
 	// (unit tests, standalone world). NAI-Phase2 backfill.
 	accountID int64
+	// portalAccountID is the portal account that owns the character, from
+	// the same reply; 0 with login.auth_mode: local. Copied onto Player for
+	// the logout event and read by nothing else.
+	portalAccountID int64
 	// hopRemainingMs is the hop-timer cooldown remainder (milliseconds)
 	// from the login server's PlayerLogin response, cached by
 	// callPlayerLoginRPC ONLY when result == LOGIN_RESULT_HOP_TIMER
