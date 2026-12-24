@@ -147,8 +147,9 @@ misattributing their events to itself.
 
 `AuthEnvelope` alone also carries `portal_account_id` (tag 8): the portal account that owns the
 character `account_id` names — the person, where the game `account` row is one of their characters.
-`modules/login` sets it on all three auth events (from the account service's answer on a login, from
-`portal_character` by name on a refusal and on a ban or mute); `0` means none is known, which is always
+`modules/login` sets it on its three auth events (from the account service's answer on a login, from
+`portal_character` by name on a refusal and on a ban or mute) and tells the world, which sets it on the
+logout event (`PlayerLoginResponse.portal_account_id`); `0` means none is known, which is always
 the case for a login under the default `login.auth_mode: local`. The other envelopes carry `account_id`
 only and are joined to the owner through the auth topic. By decision (2026-12-23) bans, mutes and
 `staff_mod_level` stay on the character: do not make any of them follow the portal account. The
@@ -162,6 +163,14 @@ inert (and nil-safe) unless `account.friends_server_addresses` is set. `modules/
 and the portal migrations are kept byte-identical on all five revision branches; where the branches'
 protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
 than by forking it.
+
+A player's departure is the world's to report, although a login is the login service's:
+`AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per
+stay (a reconnect does not end one), with the time spent in the world and why it ended. The reason is
+recorded where `loggingOut` is set, so set that flag through `Player.markLoggingOut(reason)` and never
+directly (`TestLoggingOutIsOnlySetWithAReason`). It is not `client.closeReason`: that one is written when
+somebody *asks* for a logout, which combat can refuse. Logins and logouts do not pair up one to one — a
+crashed world sends no logouts, and a login the world turns away has none.
 
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from

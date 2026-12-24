@@ -1446,7 +1446,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			}
 			username := args[0]
 			if other := p.client.server.LookupPlayerByUsername(username); other != nil {
-				other.loggingOut = true
+				other.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 				other.setCloseReason(closeReasonCodeKick)
 				logoutAndClose(other)
 				p.MessageGame(fmt.Sprintf("Player '%s' has been kicked from the game.", username))

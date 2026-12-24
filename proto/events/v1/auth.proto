@@ -56,16 +56,39 @@ message LoginEvent {
   int32 uid = 27;
 }
 
+// LogoutEvent is a player leaving the world. The world emits it when it
+// removes the player, so exactly one is sent per stay: a player whose
+// connection drops stays in the world for a while, and one who reconnects in
+// that time never left.
+//
+// It is not the mirror image of LoginEvent, which the login service emits
+// when it admits a login. A login the world then turns away (it is full, or
+// about to restart) has no logout, and neither do the players of a world
+// that crashed. A consumer that pairs the two must allow for a missing one;
+// session_seconds is there so that most need not pair them.
 message LogoutEvent {
   enum Reason {
     REASON_UNSPECIFIED = 0;
+    // The player used the logout button (or a script logged them out).
     REASON_USER_INITIATED = 1;
+    // The client reported that nobody has touched it for a while. On the
+    // revisions whose client must send its input when asked (225, 244,
+    // 245.2), also a client that did not.
     REASON_IDLE_TIMEOUT = 2;
+    // Staff kicked or banned the player, or their portal account was
+    // disabled or its password replaced.
     REASON_KICKED = 3;
+    // The connection closed, or went silent, and nobody came back.
     REASON_CONNECTION_LOST = 4;
     REASON_SERVER_SHUTDOWN = 5;
+    // The server failed on the player: a script it could not finish, or a
+    // fault in their turn.
+    REASON_SERVER_ERROR = 6;
   }
   Reason reason = 1;
+  // session_seconds is how long the player was in the world, by the clock:
+  // from entering it to being removed, reconnects included. After a lost
+  // connection that counts the time the world waited for them.
   uint32 session_seconds = 2;
 }
 

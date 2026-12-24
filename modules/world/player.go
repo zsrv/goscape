@@ -119,6 +119,9 @@ type Player struct {
 	// ground objs and hero points are keyed by). Used as the partition key on every telemetry envelope.
 	// Zero for connections that bypass the login bridge. NAI-Phase2.
 	accountID int64
+	// portalAccountID is the portal account that owns the character (0 =
+	// none known), for the logout event only: nothing in the game goes by it.
+	portalAccountID int64
 
 	// === coordinates & level (Entity) ===
 	x, z, level                     int
@@ -395,6 +398,8 @@ type Player struct {
 	playtime                                         int
 	lastResponse, lastConnected                      int
 	requestLogout, requestIdleLogout, loggingOut     bool
+	logoutReason                                     eventspb.LogoutEvent_Reason // why loggingOut was set; see markLoggingOut
+	enteredAt                                        time.Time                   // when processLogins let the player into the world
 	preventLogoutMessage                             string
 	preventLogoutUntil                               int
 	reconnecting, lowMemory, webClient               bool
@@ -757,6 +762,7 @@ func newPlayer(c *client) *Player {
 		lastZone:       -1, // NAI-142: sentinel; first updateBuildArea fires rebuildZones
 		lastMapZone:    -1, // NAI-145: sentinel; first updateBuildArea fires triggerMapzone (no exit)
 	}
+	p.portalAccountID = c.portalAccountID
 	// Allocate buildArea after the Player literal so the backref points
 	// at the just-allocated *Player. Mirrors TS Player.ts:320
 	// `buildArea: BuildArea = new BuildArea(this);`.
