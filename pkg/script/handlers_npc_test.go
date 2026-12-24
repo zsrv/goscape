@@ -3089,6 +3089,8 @@ type mockActiveObj struct {
 	reveal               int
 	respawnLifecycle     bool
 	foreverLifecycle     bool // neither RESPAWN nor DESPAWN
+	dropperAccountID     int64
+	droppedOnDeath       bool
 }
 
 func (m *mockActiveObj) ObjType() int              { return m.objType }
@@ -3107,7 +3109,8 @@ func (m *mockActiveObj) IsRespawnLifecycle() bool { return m.respawnLifecycle }
 func (m *mockActiveObj) IsDespawnLifecycle() bool {
 	return !m.respawnLifecycle && !m.foreverLifecycle
 }
-func (m *mockActiveObj) DropperAccountID() int64 { return 0 }
+func (m *mockActiveObj) DropperAccountID() int64 { return m.dropperAccountID }
+func (m *mockActiveObj) DroppedOnDeath() bool    { return m.droppedOnDeath }
 
 func TestNpcSetMode_ModeNoneClearsInteractionAndSetsOp(t *testing.T) {
 	npc := &mockNpc{}

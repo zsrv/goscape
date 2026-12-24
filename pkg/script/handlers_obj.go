@@ -337,6 +337,7 @@ func handleObjTakeItem(s *ScriptState) error {
 				Y:                  int32(z),
 				Plane:              int32(level),
 				DroppedByAccountId: s.activeObj().DropperAccountID(),
+				DroppedOnDeath:     s.activeObj().DroppedOnDeath(),
 			},
 		},
 	})

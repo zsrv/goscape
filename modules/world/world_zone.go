@@ -178,6 +178,9 @@ func (s *Server) AddObj(obj *entitypkg.Obj, receiverID, duration int, dropperAcc
 					// events a newly arriving player is sent) and moved the pile
 					// to the tail of the tracker.
 					existing.LifecycleTick = duration
+					// goscape extension: a pile is a death's only if every part of
+					// it is, or anything dropped onto it would pass for loot.
+					existing.SetDroppedOnDeath(existing.DroppedOnDeath() && obj.DroppedOnDeath())
 					return
 				}
 			}

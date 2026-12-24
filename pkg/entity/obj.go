@@ -36,6 +36,12 @@ type Obj struct {
 	// Unexported to avoid Go same-name field+method conflict; accessed via
 	// DropperAccountID() which satisfies script.ActiveObj.
 	dropperAccountID int64
+
+	// droppedOnDeath is true when the obj lies here because that player died,
+	// rather than because they dropped it. Read through DroppedOnDeath(). A
+	// goscape extension, like dropperAccountID: it is reported in the pickup's
+	// wealth event and decides nothing in the game.
+	droppedOnDeath bool
 }
 
 // NewObj constructs a 1×1 ground item with public visibility by default
@@ -137,4 +143,15 @@ func (o *Obj) DropperAccountID() int64 {
 // Called by Zone.AddObj when the caller supplies a non-zero dropperAccountID.
 func (o *Obj) SetDropperAccountID(id int64) {
 	o.dropperAccountID = id
+}
+
+// DroppedOnDeath reports whether the obj is here because the player in
+// DropperAccountID died. Satisfies script.ActiveObj.
+func (o *Obj) DroppedOnDeath() bool {
+	return o.droppedOnDeath
+}
+
+// SetDroppedOnDeath records whether the obj is here because a player died.
+func (o *Obj) SetDroppedOnDeath(v bool) {
+	o.droppedOnDeath = v
 }
