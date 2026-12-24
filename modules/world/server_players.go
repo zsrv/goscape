@@ -6,6 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/friendspb"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
@@ -329,6 +330,7 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	// world funnels through this function, so the log emits once per
 	// logout regardless of how the player left.
 	p.AddSessionLog(LoggerEventTypeModerator, "Logged out")
+	s.emitLogout(p)
 	s.removePlayerInternal(p)
 	// Last tick-side touch of this connection's buffers: drop the tick's
 	// ref (idempotent).
@@ -353,6 +355,7 @@ func (s *Server) saveAllOnShutdown() {
 	s.playersMu.RUnlock()
 	for _, p := range players {
 		if p.username != "" {
+			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
 			s.removePlayerOnTick(p)
 		}
 	}

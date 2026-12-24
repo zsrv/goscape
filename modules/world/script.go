@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
@@ -606,7 +607,7 @@ func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.
 		// goscape used to set requestLogout and send the packet at removal
 		// only — ticks later for a player who cannot leave yet.
 		p.logout()
-		p.loggingOut = true
+		p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_ERROR)
 	}
 }
 

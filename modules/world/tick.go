@@ -6,6 +6,7 @@ import (
 	"time"
 
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/inventory"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
@@ -442,6 +443,7 @@ func (s *Server) processLogins() {
 
 		p.lastConnected = s.currentTick
 		p.lastResponse = s.currentTick
+		p.enteredAt = time.Now()
 
 		// NAI-S2-D-PLAYERLOGIN-AT-PROCESSLOGINS: register the player on
 		// the friends server when they enter the world. Mirrors TS's
@@ -552,11 +554,11 @@ func (s *Server) processLogouts() {
 			// TS World.ts:743-746: `if (this.shutdown || this.currentTick -
 			// player.lastResponse >= World.TIMEOUT_NO_RESPONSE)` — "world
 			// shutdown or x-logged / timed out for 60s: force logout".
-			p.loggingOut = true
+			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
 			force = true
 			p.setCloseReason(closeReasonCodeShutdown)
 		} else if s.currentTick-p.lastResponse >= timeoutNoResponse {
-			p.loggingOut = true
+			p.markLoggingOut(eventspb.LogoutEvent_REASON_CONNECTION_LOST)
 			force = true
 			p.setCloseReason(closeReasonCodeTimeout)
 		} else if s.currentTick-p.lastConnected >= timeoutNoConnection {
@@ -566,7 +568,7 @@ func (s *Server) processLogouts() {
 
 		if p.requestLogout || p.requestIdleLogout {
 			if s.currentTick >= p.preventLogoutUntil {
-				p.loggingOut = true
+				p.markLoggingOut(s.requestedLogoutReason(p))
 			} else if p.requestLogout && p.preventLogoutMessage != "" {
 				// L7: within the prevent-logout window, surface the
 				// P_PREVENTLOGOUT message to the player and consume it.

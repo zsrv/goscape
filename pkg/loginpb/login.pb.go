@@ -298,9 +298,13 @@ type PlayerLoginResponse struct {
 	// `remaining` (LoginServer.ts:333-344 @2e3bcf43: logout_time -
 	// (now - NODE_HOP_TIME)); the world renders it as wire reply
 	// [21, min(255, remaining/1000)] (World.ts:1861-1867 @2e3bcf43).
-	RemainingMs   int64 `protobuf:"varint,9,opt,name=remaining_ms,json=remainingMs,proto3" json:"remaining_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RemainingMs int64 `protobuf:"varint,9,opt,name=remaining_ms,json=remainingMs,proto3" json:"remaining_ms,omitempty"`
+	// goscape extension (auth_mode: account): the portal account that owns the
+	// character, 0 when there is none. The world puts it on the logout event
+	// and uses it for nothing else.
+	PortalAccountId int64 `protobuf:"varint,10,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PlayerLoginResponse) Reset() {
@@ -392,6 +396,13 @@ func (x *PlayerLoginResponse) GetSessionUuid() string {
 func (x *PlayerLoginResponse) GetRemainingMs() int64 {
 	if x != nil {
 		return x.RemainingMs
+	}
+	return 0
+}
+
+func (x *PlayerLoginResponse) GetPortalAccountId() int64 {
+	if x != nil {
+		return x.PortalAccountId
 	}
 	return 0
 }
@@ -839,7 +850,7 @@ const file_login_login_proto_rawDesc = "" +
 	"\freconnecting\x18\t \x01(\bR\freconnecting\x12\x19\n" +
 	"\bhas_save\x18\n" +
 	" \x01(\bR\ahasSave\x12\x1a\n" +
-	"\brevision\x18\v \x01(\rR\brevisionJ\x04\b\a\x10\bR\x06socket\"\x84\x03\n" +
+	"\brevision\x18\v \x01(\rR\brevisionJ\x04\b\a\x10\bR\x06socket\"\xb0\x03\n" +
 	"\x13PlayerLoginResponse\x12-\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x15.login.v1.LoginResultR\x06result\x12\x1d\n" +
 	"\n" +
@@ -851,7 +862,9 @@ const file_login_login_proto_rawDesc = "" +
 	"\amembers\x18\x06 \x01(\bR\amembers\x12#\n" +
 	"\rmessage_count\x18\a \x01(\x05R\fmessageCount\x12!\n" +
 	"\fsession_uuid\x18\b \x01(\tR\vsessionUuid\x12!\n" +
-	"\fremaining_ms\x18\t \x01(\x03R\vremainingMsB\a\n" +
+	"\fremaining_ms\x18\t \x01(\x03R\vremainingMs\x12*\n" +
+	"\x11portal_account_id\x18\n" +
+	" \x01(\x03R\x0fportalAccountIdB\a\n" +
 	"\x05_saveB\x0e\n" +
 	"\f_muted_until\"x\n" +
 	"\x13PlayerLogoutRequest\x12\x17\n" +

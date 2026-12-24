@@ -27,12 +27,22 @@ const (
 type LogoutEvent_Reason int32
 
 const (
-	LogoutEvent_REASON_UNSPECIFIED     LogoutEvent_Reason = 0
-	LogoutEvent_REASON_USER_INITIATED  LogoutEvent_Reason = 1
-	LogoutEvent_REASON_IDLE_TIMEOUT    LogoutEvent_Reason = 2
-	LogoutEvent_REASON_KICKED          LogoutEvent_Reason = 3
+	LogoutEvent_REASON_UNSPECIFIED LogoutEvent_Reason = 0
+	// The player used the logout button (or a script logged them out).
+	LogoutEvent_REASON_USER_INITIATED LogoutEvent_Reason = 1
+	// The client reported that nobody has touched it for a while. On the
+	// revisions whose client must send its input when asked (225, 244,
+	// 245.2), also a client that did not.
+	LogoutEvent_REASON_IDLE_TIMEOUT LogoutEvent_Reason = 2
+	// Staff kicked or banned the player, or their portal account was
+	// disabled or its password replaced.
+	LogoutEvent_REASON_KICKED LogoutEvent_Reason = 3
+	// The connection closed, or went silent, and nobody came back.
 	LogoutEvent_REASON_CONNECTION_LOST LogoutEvent_Reason = 4
 	LogoutEvent_REASON_SERVER_SHUTDOWN LogoutEvent_Reason = 5
+	// The server failed on the player: a script it could not finish, or a
+	// fault in their turn.
+	LogoutEvent_REASON_SERVER_ERROR LogoutEvent_Reason = 6
 )
 
 // Enum value maps for LogoutEvent_Reason.
@@ -44,6 +54,7 @@ var (
 		3: "REASON_KICKED",
 		4: "REASON_CONNECTION_LOST",
 		5: "REASON_SERVER_SHUTDOWN",
+		6: "REASON_SERVER_ERROR",
 	}
 	LogoutEvent_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":     0,
@@ -52,6 +63,7 @@ var (
 		"REASON_KICKED":          3,
 		"REASON_CONNECTION_LOST": 4,
 		"REASON_SERVER_SHUTDOWN": 5,
+		"REASON_SERVER_ERROR":    6,
 	}
 )
 
@@ -489,10 +501,23 @@ func (x *LoginEvent) GetUid() int32 {
 	return 0
 }
 
+// LogoutEvent is a player leaving the world. The world emits it when it
+// removes the player, so exactly one is sent per stay: a player whose
+// connection drops stays in the world for a while, and one who reconnects in
+// that time never left.
+//
+// It is not the mirror image of LoginEvent, which the login service emits
+// when it admits a login. A login the world then turns away (it is full, or
+// about to restart) has no logout, and neither do the players of a world
+// that crashed. A consumer that pairs the two must allow for a missing one;
+// session_seconds is there so that most need not pair them.
 type LogoutEvent struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Reason         LogoutEvent_Reason     `protobuf:"varint,1,opt,name=reason,proto3,enum=events.v1.LogoutEvent_Reason" json:"reason,omitempty"`
-	SessionSeconds uint32                 `protobuf:"varint,2,opt,name=session_seconds,json=sessionSeconds,proto3" json:"session_seconds,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Reason LogoutEvent_Reason     `protobuf:"varint,1,opt,name=reason,proto3,enum=events.v1.LogoutEvent_Reason" json:"reason,omitempty"`
+	// session_seconds is how long the player was in the world, by the clock:
+	// from entering it to being removed, reconnects included. After a lost
+	// connection that counts the time the world waited for them.
+	SessionSeconds uint32 `protobuf:"varint,2,opt,name=session_seconds,json=sessionSeconds,proto3" json:"session_seconds,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -728,17 +753,18 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\vsoftware_id\x18\r \x01(\tR\n" +
 	"softwareId\x12\x10\n" +
 	"\x03uid\x18\x1b \x01(\x05R\x03uidJ\x04\b\x02\x10\n" +
-	"J\x04\b\x0e\x10\x1b\"\x8f\x02\n" +
+	"J\x04\b\x0e\x10\x1b\"\xa8\x02\n" +
 	"\vLogoutEvent\x125\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1d.events.v1.LogoutEvent.ReasonR\x06reason\x12'\n" +
-	"\x0fsession_seconds\x18\x02 \x01(\rR\x0esessionSeconds\"\x9f\x01\n" +
+	"\x0fsession_seconds\x18\x02 \x01(\rR\x0esessionSeconds\"\xb8\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15REASON_USER_INITIATED\x10\x01\x12\x17\n" +
 	"\x13REASON_IDLE_TIMEOUT\x10\x02\x12\x11\n" +
 	"\rREASON_KICKED\x10\x03\x12\x1a\n" +
 	"\x16REASON_CONNECTION_LOST\x10\x04\x12\x1a\n" +
-	"\x16REASON_SERVER_SHUTDOWN\x10\x05\"\x8a\x03\n" +
+	"\x16REASON_SERVER_SHUTDOWN\x10\x05\x12\x17\n" +
+	"\x13REASON_SERVER_ERROR\x10\x06\"\x8a\x03\n" +
 	"\x10LoginFailedEvent\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12\x10\n" +
 	"\x03uid\x18\x02 \x01(\x05R\x03uid\x12:\n" +
