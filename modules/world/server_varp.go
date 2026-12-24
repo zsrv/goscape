@@ -215,10 +215,22 @@ func (w worldVarsView) AddNpcAt(level, x, z, typeID, duration int) (script.Activ
 // PublicReceiver (-1) for everyone. TS `World.addObj(new Obj(...),
 // receiver64, duration)`.
 func (w worldVarsView) AddObj(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) script.ActiveObj {
+	return w.addObj(level, x, z, typeID, count, duration, receiverID, dropperAccountID, false)
+}
+
+// AddObjOnDeath implements script.WorldVars.AddObjOnDeath: AddObj for an item
+// its owner lost by dying.
+func (w worldVarsView) AddObjOnDeath(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) script.ActiveObj {
+	return w.addObj(level, x, z, typeID, count, duration, receiverID, dropperAccountID, true)
+}
+
+func (w worldVarsView) addObj(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64, onDeath bool) script.ActiveObj {
 	if w.s == nil {
 		return nil
 	}
 	obj := entitypkg.NewObj(level, x, z, entitypkg.LifecycleDespawn, typeID, count)
+	// Before the obj enters the world: Server.AddObj may merge it into a pile.
+	obj.SetDroppedOnDeath(onDeath)
 	w.s.AddObj(obj, receiverID, duration, dropperAccountID)
 	if w.s.cfg.NodeDebug && w.s.log != nil {
 		applog.Trace(w.s.log, "nai128.obj.add",

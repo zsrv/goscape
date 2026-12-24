@@ -130,6 +130,10 @@ func (m *mockWorld) AddObj(level, x, z, typeID, count, duration, receiverID int,
 	return nil
 }
 
+func (m *mockWorld) AddObjOnDeath(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj {
+	return nil
+}
+
 // NAI-134: default no-op stub for INV_DROPITEM_DELAYED test fixture.
 // Tests exercising EnqueueObjDelayed override via fakeWorldAddObj
 // (handlers_obj_test.go).

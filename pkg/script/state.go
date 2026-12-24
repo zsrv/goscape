@@ -137,6 +137,12 @@ type WorldVars interface {
 	// Used by OBJ_ADD, OBJ_ADDALL, INV_DROPSLOT.
 	AddObj(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj
 
+	// AddObjOnDeath is AddObj for an item its owner lost by dying. The game
+	// makes no difference between the two; the obj remembers it for the wealth
+	// event of whoever picks it up (ActiveObj.DroppedOnDeath).
+	// Used by INV_DROPALL and BOTH_DROPSLOT on what a player carries or wears.
+	AddObjOnDeath(level, x, z, typeID, count, duration, receiverID int, dropperAccountID int64) ActiveObj
+
 	// EnqueueObjDelayed appends an INV_DROPITEM_DELAYED request to the
 	// world's per-tick spawn-delay queue. The Obj is constructed at the
 	// implementation side (worldVarsView in modules/world). Mirrors TS
