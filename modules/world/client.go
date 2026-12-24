@@ -99,6 +99,10 @@ type client struct {
 	// the world emits 0 for connections that bypass the login bridge
 	// (unit tests, standalone world). NAI-Phase2 backfill.
 	accountID int64
+	// portalAccountID is the portal account that owns the character, from
+	// the same reply; 0 with login.auth_mode: local. Copied onto Player for
+	// the logout event and read by nothing else.
+	portalAccountID int64
 	// tap is the seam handle owned by the tapper dskit module;
 	// nil on tests that construct a client without a Server. Tap calls are
 	// always gated on (c.tap != nil && c.sessionID != "").

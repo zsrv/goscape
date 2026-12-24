@@ -17,11 +17,16 @@ import (
 // cross-goroutine use (smoke tests capture from gRPC handler goroutines).
 type captureEmitter struct {
 	mu              sync.Mutex
+	authEnvs        []*eventspb.AuthEnvelope
 	worldEnvs       []*eventspb.WorldEnvelope
 	playerInputEnvs []*eventspb.PlayerInputEnvelope
 }
 
-func (c *captureEmitter) EmitAuth(*eventspb.AuthEnvelope) {}
+func (c *captureEmitter) EmitAuth(env *eventspb.AuthEnvelope) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.authEnvs = append(c.authEnvs, env)
+}
 func (c *captureEmitter) EmitWorld(env *eventspb.WorldEnvelope) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

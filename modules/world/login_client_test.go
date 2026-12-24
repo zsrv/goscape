@@ -117,13 +117,20 @@ func TestHandleLogin_RequestCarriesWorldRevision(t *testing.T) {
 func TestCallPlayerLoginRPC_CapturesRequest(t *testing.T) {
 	fake := newFakeLoginClient()
 	fake.playerLoginResp = &loginpb.PlayerLoginResponse{
-		Result: loginpb.LoginResult_LOGIN_RESULT_OK,
+		Result:          loginpb.LoginResult_LOGIN_RESULT_OK,
+		AccountId:       991,
+		PortalAccountId: 17,
 	}
 	c, _ := newClientWithFakeLoginServer(t, fake)
 	req := sampleLoginReq(t, c)
 
 	if _, err := c.callPlayerLoginRPC(req, "test"); err != nil {
 		t.Fatalf("callPlayerLoginRPC: unexpected err %v", err)
+	}
+	// Both ids of the reply reach the Player: they name whose events the
+	// world sends.
+	if p := newPlayer(c); p.accountID != 991 || p.portalAccountID != 17 {
+		t.Errorf("player: account %d, portal account %d; want 991 and 17", p.accountID, p.portalAccountID)
 	}
 
 	got := fake.snapshotPlayerLoginReq()

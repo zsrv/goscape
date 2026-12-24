@@ -138,7 +138,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	var account *accountRow
 	// The portal account that owns the character: known only with
 	// auth_mode: account, where the account service names it. It goes into
-	// the login event and nowhere else.
+	// the login event, and with the reply to the world for its logout event.
 	var portalAccountID int64
 	if h.cfg.AuthMode == AuthModeAccount {
 		// 3/4 (account mode): delegate credential verification to the
@@ -324,7 +324,9 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			}
 			saveBytes = b
 		}
-		return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID), nil
+		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID)
+		resp.PortalAccountId = portalAccountID
+		return resp, nil
 	}
 
 	// 8. Record session + login row atomically (docs/PORTING.md Arc 18 DB-1).
@@ -388,6 +390,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	emitLogin(int64(account.ID), portalAccountID, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
 
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
+	resp.PortalAccountId = portalAccountID
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		// TS LoginServer.ts:350-359 @e1dea19f: the reply for an account
 		// with no save yet (response 4) carries account_id, staffmodlevel,

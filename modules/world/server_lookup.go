@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/zone"
 )
@@ -165,7 +166,7 @@ func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
 // teardown on the next pass rather than closing the socket inline.
 func (s *Server) notifyPlayerBan(staff, username string, until time.Time) {
 	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
-		other.loggingOut = true
+		other.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 		other.setCloseReason(closeReasonCodeKick)
 		logoutAndClose(other) // TS World.ts:2269-2272
 	}
