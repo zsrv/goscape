@@ -3005,7 +3005,7 @@ func TestHandleClientCheat_Debugproc_NonPrefix_FallsThroughToSwitch(t *testing.T
 }
 
 // TestHandleIdleTimer_RequestsLogoutUnlessNodeDebug pins M23: IDLE_TIMER
-// (opcode 70) must set requestIdleLogout=true so processLogouts tears the
+// must set requestIdleLogout=true so processLogouts tears the
 // idle client down, except under NodeDebug (developers stay logged in).
 // Mirrors Engine-TS IdleTimerHandler.ts:8-12.
 func TestHandleIdleTimer_RequestsLogoutUnlessNodeDebug(t *testing.T) {

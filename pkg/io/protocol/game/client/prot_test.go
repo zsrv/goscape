@@ -2,16 +2,16 @@ package client
 
 import "testing"
 
-// TestClientProt274 pins the full 274 client opcode table against the TS
-// ClientGameProt.ts contract at the 274 pin (dee467c8). All 82 entries must
-// be present with correct opcode, name, size, and category. 274 renumbers
-// every client->server opcode and DELETES EVENT_TRACKING (no replacement;
-// the four discrete event packets survive, renumbered). No new packets.
+// TestClientProt289 pins the full 289 client opcode table against the TS
+// ClientGameProt.ts contract at the 289 pin (d27dc320). All 82 entries must
+// be present with correct opcode, name, size, and category. 289 renumbers
+// every client->server opcode but MAP_BUILD_COMPLETE; packets and sizes are
+// those of 274.
 // Categories: the TS ctor is (id, length) only — categories come from the
 // model files (CLIENT_EVENT for the EVENT_* split packets per
 // model/EventMouseClick.ts etc.); MAP_BUILD_COMPLETE has no TS model
 // (ClientEvent by precedent).
-func TestClientProt274(t *testing.T) {
+func TestClientProt289(t *testing.T) {
 	type row struct {
 		opcode   uint8
 		name     string
@@ -118,102 +118,102 @@ func TestClientProt274(t *testing.T) {
 		{OpcMoveGameClick, "MOVE_GAMECLICK", -1, u},
 	}
 
-	// Pin the exact 274 wire opcode for every row (constants alone would let
+	// Pin the exact 289 wire opcode for every row (constants alone would let
 	// a const+table double-swap pass).
 	wantOpcode := map[string]uint8{
-		"NO_TIMEOUT": 120,
+		"NO_TIMEOUT": 181,
 
-		"IDLE_TIMER":            209,
-		"EVENT_MOUSE_CLICK":     20,
-		"EVENT_MOUSE_MOVE":      222,
-		"EVENT_APPLET_FOCUS":    73,
-		"EVENT_CAMERA_POSITION": 53,
+		"IDLE_TIMER":            145,
+		"EVENT_MOUSE_CLICK":     224,
+		"EVENT_MOUSE_MOVE":      229,
+		"EVENT_APPLET_FOCUS":    149,
+		"EVENT_CAMERA_POSITION": 193,
 
-		"ANTICHEAT_OPLOGIC1": 219,
-		"ANTICHEAT_OPLOGIC2": 201,
-		"ANTICHEAT_OPLOGIC3": 41,
-		"ANTICHEAT_OPLOGIC4": 80,
-		"ANTICHEAT_OPLOGIC5": 235,
-		"ANTICHEAT_OPLOGIC6": 250,
-		"ANTICHEAT_OPLOGIC7": 25,
-		"ANTICHEAT_OPLOGIC8": 0,
-		"ANTICHEAT_OPLOGIC9": 24,
+		"ANTICHEAT_OPLOGIC1": 195,
+		"ANTICHEAT_OPLOGIC2": 81,
+		"ANTICHEAT_OPLOGIC3": 122,
+		"ANTICHEAT_OPLOGIC4": 49,
+		"ANTICHEAT_OPLOGIC5": 46,
+		"ANTICHEAT_OPLOGIC6": 73,
+		"ANTICHEAT_OPLOGIC7": 133,
+		"ANTICHEAT_OPLOGIC8": 168,
+		"ANTICHEAT_OPLOGIC9": 88,
 
-		"ANTICHEAT_CYCLELOGIC1": 12,
-		"ANTICHEAT_CYCLELOGIC2": 149,
-		"ANTICHEAT_CYCLELOGIC3": 52,
-		"ANTICHEAT_CYCLELOGIC4": 230,
-		"ANTICHEAT_CYCLELOGIC5": 100,
-		"ANTICHEAT_CYCLELOGIC6": 188,
-		"ANTICHEAT_CYCLELOGIC7": 89,
+		"ANTICHEAT_CYCLELOGIC1": 130,
+		"ANTICHEAT_CYCLELOGIC2": 154,
+		"ANTICHEAT_CYCLELOGIC3": 125,
+		"ANTICHEAT_CYCLELOGIC4": 137,
+		"ANTICHEAT_CYCLELOGIC5": 85,
+		"ANTICHEAT_CYCLELOGIC6": 255,
+		"ANTICHEAT_CYCLELOGIC7": 232,
 
-		"OPOBJ1": 247,
-		"OPOBJ2": 169,
-		"OPOBJ3": 108,
-		"OPOBJ4": 62,
-		"OPOBJ5": 117,
-		"OPOBJT": 91,
-		"OPOBJU": 39,
+		"OPOBJ1": 97,
+		"OPOBJ2": 4,
+		"OPOBJ3": 110,
+		"OPOBJ4": 147,
+		"OPOBJ5": 22,
+		"OPOBJT": 241,
+		"OPOBJU": 55,
 
-		"OPNPC1": 236,
-		"OPNPC2": 233,
-		"OPNPC3": 223,
-		"OPNPC4": 147,
-		"OPNPC5": 189,
-		"OPNPCT": 181,
-		"OPNPCU": 150,
+		"OPNPC1": 252,
+		"OPNPC2": 21,
+		"OPNPC3": 178,
+		"OPNPC4": 30,
+		"OPNPC5": 247,
+		"OPNPCT": 108,
+		"OPNPCU": 160,
 
-		"OPLOC1": 215,
-		"OPLOC2": 103,
-		"OPLOC3": 187,
-		"OPLOC4": 157,
-		"OPLOC5": 127,
-		"OPLOCT": 213,
-		"OPLOCU": 60,
+		"OPLOC1": 10,
+		"OPLOC2": 45,
+		"OPLOC3": 196,
+		"OPLOC4": 53,
+		"OPLOC5": 126,
+		"OPLOCT": 218,
+		"OPLOCU": 184,
 
-		"OPPLAYER1": 109,
-		"OPPLAYER2": 166,
-		"OPPLAYER3": 196,
-		"OPPLAYER4": 98,
-		"OPPLAYER5": 174,
-		"OPPLAYERT": 240,
-		"OPPLAYERU": 36,
+		"OPPLAYER1": 220,
+		"OPPLAYER2": 51,
+		"OPPLAYER3": 13,
+		"OPPLAYER4": 189,
+		"OPPLAYER5": 69,
+		"OPPLAYERT": 138,
+		"OPPLAYERU": 16,
 
-		"OPHELD1": 185,
-		"OPHELD2": 2,
-		"OPHELD3": 123,
-		"OPHELD4": 216,
-		"OPHELD5": 42,
-		"OPHELDT": 135,
-		"OPHELDU": 136,
+		"OPHELD1": 76,
+		"OPHELD2": 177,
+		"OPHELD3": 40,
+		"OPHELD4": 191,
+		"OPHELD5": 79,
+		"OPHELDT": 112,
+		"OPHELDU": 200,
 
-		"INV_BUTTON1": 74,
-		"INV_BUTTON2": 82,
-		"INV_BUTTON3": 239,
-		"INV_BUTTON4": 179,
-		"INV_BUTTON5": 46,
+		"INV_BUTTON1": 44,
+		"INV_BUTTON2": 111,
+		"INV_BUTTON3": 124,
+		"INV_BUTTON4": 248,
+		"INV_BUTTON5": 227,
 
-		"IF_BUTTON":            9,
-		"RESUME_PAUSEBUTTON":   72,
-		"CLOSE_MODAL":          51,
-		"RESUME_P_COUNTDIALOG": 102,
-		"TUTORIAL_CLICKSIDE":   94,
+		"IF_BUTTON":            86,
+		"RESUME_PAUSEBUTTON":   166,
+		"CLOSE_MODAL":          93,
+		"RESUME_P_COUNTDIALOG": 180,
+		"TUTORIAL_CLICKSIDE":   146,
 
 		"MAP_BUILD_COMPLETE": 214,
-		"MOVE_OPCLICK":       138,
-		"REPORT_ABUSE":       137,
-		"MOVE_MINIMAPCLICK":  86,
-		"INV_BUTTOND":        93,
-		"IGNORELIST_DEL":     101,
-		"IGNORELIST_ADD":     255,
-		"IF_PLAYERDESIGN":    125,
-		"CHAT_SETMODE":       154,
-		"MESSAGE_PRIVATE":    139,
-		"FRIENDLIST_DEL":     106,
-		"FRIENDLIST_ADD":     13,
-		"CLIENT_CHEAT":       224,
-		"MESSAGE_PUBLIC":     253,
-		"MOVE_GAMECLICK":     207,
+		"MOVE_OPCLICK":       67,
+		"REPORT_ABUSE":       94,
+		"MOVE_MINIMAPCLICK":  236,
+		"INV_BUTTOND":        253,
+		"IGNORELIST_DEL":     251,
+		"IGNORELIST_ADD":     192,
+		"IF_PLAYERDESIGN":    27,
+		"CHAT_SETMODE":       161,
+		"MESSAGE_PRIVATE":    107,
+		"FRIENDLIST_DEL":     203,
+		"FRIENDLIST_ADD":     235,
+		"CLIENT_CHEAT":       34,
+		"MESSAGE_PUBLIC":     156,
+		"MOVE_GAMECLICK":     234,
 	}
 	if len(wantOpcode) != len(want) {
 		t.Fatalf("wantOpcode has %d entries, want rows = %d", len(wantOpcode), len(want))
@@ -224,7 +224,7 @@ func TestClientProt274(t *testing.T) {
 		if wire, ok := wantOpcode[w.name]; !ok {
 			t.Errorf("%s: missing wire-opcode pin", w.name)
 		} else if wire != w.opcode {
-			t.Errorf("%s: opcode constant = %d, want wire value %d (TS 274 pin)", w.name, w.opcode, wire)
+			t.Errorf("%s: opcode constant = %d, want wire value %d (TS 289 pin)", w.name, w.opcode, wire)
 		}
 		op := Ops[w.opcode]
 		if op.Name != w.name {
@@ -246,10 +246,10 @@ func TestClientProt274(t *testing.T) {
 		}
 	}
 	if count != 82 {
-		t.Errorf("Ops non-empty count = %d, want 82 (stale entries or missing 274 entries)", count)
+		t.Errorf("Ops non-empty count = %d, want 82 (stale entries or missing 289 entries)", count)
 	}
 
-	// Names removed/renamed before 274 must not appear anywhere in the table.
+	// Names removed/renamed before 289 must not appear anywhere in the table.
 	oldNames := map[string]bool{
 		"REBUILD_GETMAPS": true, // removed at 244
 		"IDK_SAVEDESIGN":  true, // renamed at 244 (IF_PLAYERDESIGN)
@@ -258,7 +258,7 @@ func TestClientProt274(t *testing.T) {
 	}
 	for i := range Ops {
 		if oldNames[Ops[i].Name] {
-			t.Errorf("Ops[%d].Name = %q: pre-274 name must not appear in 274 table", i, Ops[i].Name)
+			t.Errorf("Ops[%d].Name = %q: pre-289 name must not appear in 289 table", i, Ops[i].Name)
 		}
 	}
 }

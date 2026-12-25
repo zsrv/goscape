@@ -64,7 +64,8 @@ func (w *zoneWatcher) zoneStream(t *testing.T) []string {
 // (World.changeLoc, animMap, addLoc, animLoc, removeLoc, addObj, then
 // computeShared, updateZones for each watcher, zone.reset — the order of
 // World.cycle), with watchers that record what is written to them. The
-// ENCLOSED hex is the shared buffer byte for byte. Zone (401,401), loc types
+// ENCLOSED hex is the shared buffer byte for byte (the opcodes in it are
+// 289's, ServerGameZoneProt.ts @d27dc320). Zone (401,401), loc types
 // 58 / 105 / 106 (the first three 1x1 non-blocking ones in the reference
 // cache), coins 995.
 func TestUpdateZones_TicksWhoseOnlyEventIsEnclosed(t *testing.T) {
@@ -115,19 +116,19 @@ func TestUpdateZones_TicksWhoseOnlyEventIsEnclosed(t *testing.T) {
 	tick("t0 first sight, nothing happened", both("FULL(401,401)"))
 
 	s.ChangeLoc(staticLoc, typeB, 10, 1, 100)
-	tick("t1 only event: static loc changed", both("ENCLOSED(401,401,5b:8a00290069) PARTIAL(401,401)"))
+	tick("t1 only event: static loc changed", both("ENCLOSED(401,401,5b:5a00290069) PARTIAL(401,401)"))
 
 	tick("t2 quiet", both("-"))
 
 	s.AnimMap(0, x+2, z+3, 5, 0, 0)
-	tick("t3 only event: map anim", both("ENCLOSED(401,401,7b:55230005000000) PARTIAL(401,401)"))
+	tick("t3 only event: map anim", both("ENCLOSED(401,401,7b:e9230005000000) PARTIAL(401,401)"))
 
 	dyn := entitypkg.NewLoc(0, x+4, z+4, 1, 1, entitypkg.LifecycleDespawn, typeC, 10, 2)
 	s.AddLoc(dyn, 100)
-	tick("t4 only event: dynamic loc added", both("ENCLOSED(401,401,5b:8a442a006a) PARTIAL(401,401)"))
+	tick("t4 only event: dynamic loc added", both("ENCLOSED(401,401,5b:5a442a006a) PARTIAL(401,401)"))
 
 	s.AnimLoc(dyn, 7)
-	tick("t5 only event: loc anim", both("ENCLOSED(401,401,5b:30442a0007) PARTIAL(401,401)"))
+	tick("t5 only event: loc anim", both("ENCLOSED(401,401,5b:6a442a0007) PARTIAL(401,401)"))
 
 	// carol arrives on a tick whose only event is the dynamic loc going
 	// away: she is replayed the zone (the changed static loc), then gets the
@@ -135,16 +136,16 @@ func TestUpdateZones_TicksWhoseOnlyEventIsEnclosed(t *testing.T) {
 	carol := loginZoneWatcher(t, s, util.ToBase37("carol"), 13, x+2, z)
 	s.RemoveLoc(dyn, 0)
 	tick("t6 only event: dynamic loc removed; carol arrives", map[*zoneWatcher]string{
-		alice: "ENCLOSED(401,401,3b:ad442a) PARTIAL(401,401)",
-		bob:   "ENCLOSED(401,401,3b:ad442a) PARTIAL(401,401)",
-		carol: "FULL(401,401) LOC_ADD_CHANGE(c0,t105,s10,a1) ENCLOSED(401,401,3b:ad442a) PARTIAL(401,401)",
+		alice: "ENCLOSED(401,401,3b:c2442a) PARTIAL(401,401)",
+		bob:   "ENCLOSED(401,401,3b:c2442a) PARTIAL(401,401)",
+		carol: "FULL(401,401) LOC_ADD_CHANGE(c0,t105,s10,a1) ENCLOSED(401,401,3b:c2442a) PARTIAL(401,401)",
 	})
 
 	s.RemoveLoc(staticLoc, 50)
 	tick("t7 only event: static loc removed", map[*zoneWatcher]string{
-		alice: "ENCLOSED(401,401,3b:ad0029) PARTIAL(401,401)",
-		bob:   "ENCLOSED(401,401,3b:ad0029) PARTIAL(401,401)",
-		carol: "ENCLOSED(401,401,3b:ad0029) PARTIAL(401,401)",
+		alice: "ENCLOSED(401,401,3b:c20029) PARTIAL(401,401)",
+		bob:   "ENCLOSED(401,401,3b:c20029) PARTIAL(401,401)",
+		carol: "ENCLOSED(401,401,3b:c20029) PARTIAL(401,401)",
 	})
 
 	dave := loginZoneWatcher(t, s, util.ToBase37("dave"), 14, x+3, z)
@@ -161,7 +162,7 @@ func TestUpdateZones_TicksWhoseOnlyEventIsEnclosed(t *testing.T) {
 
 	s.ChangeLoc(staticLoc, typeC, 10, 3, 100)
 	s.AddObj(entitypkg.NewObj(0, x+1, z, entitypkg.LifecycleDespawn, 995, 4), zone.PublicReceiver, 100, 0)
-	tick("t10 loc change + public drop", both("ENCLOSED(401,401,11b:8a002b006a511003e30004) PARTIAL(401,401)"))
+	tick("t10 loc change + public drop", both("ENCLOSED(401,401,11b:5a002b006a3c1003e30004) PARTIAL(401,401)"))
 }
 
 // TestUpdateZones_ActiveZoneOrder: the order in which a player's active zones

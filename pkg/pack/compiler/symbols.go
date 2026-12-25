@@ -712,7 +712,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 // a component name was refused where an interface is wanted —
 // `def_interface $v = inventory:inv;`, `~u(inventory:inv)` for an interface
 // parameter, `if ($interface = inventory:inv)` — which the reference
-// compiles (RUN, testdata/literals274).
+// compiles (RUN, testdata/literals289).
 //
 // NAI-212-D-INTERFACE-FALLBACK-FROM-COMPONENTINFO: defensive fallback
 // when loaders.comp is empty or missing entries. When compile runs

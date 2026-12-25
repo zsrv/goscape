@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_npcops_vectors.txt
+//go:embed testdata/ts289_npcops_vectors.txt
 var npcOpsVectors string
 
 func vecNpcs(fx *vecFixture, fn func(n *recNpc)) {

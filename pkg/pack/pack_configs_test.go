@@ -839,35 +839,24 @@ func TestPackConfigsConfigJagCacheWrite(t *testing.T) {
 	}
 }
 
-// TestClientConfigCRCConstants_Rev274 pins the BUILD_VERIFY CRC magic
-// numbers to their rev-274 values (TS PackShared.ts @ dee467c8).
-//
-// History (254 @ 2e3bcf43 → 274 @ dee467c8):
-//
-//	seq       -716271600 →  -753410077 (PackShared.ts:610)
-//	loc       -826309209 →   452815002 (PackShared.ts:635)
-//	flo      -1566957964 →   960212554 (PackShared.ts:660)
-//	spotanim  -555849646 → -1587698939 (PackShared.ts:685)
-//	npc       1077655221 → -1249602232 (PackShared.ts:710)
-//	obj        535204494 →   128627047 (PackShared.ts:735)
-//	idk       -359342366 →  -359342366 (PackShared.ts:760) UNCHANGED
-//	varp      1039564548 →   703279713 (PackShared.ts:785)
-//	varbit   -1387031023 →  -234977015 (PackShared.ts:810)
-func TestClientConfigCRCConstants_Rev274(t *testing.T) {
+// TestClientConfigCRCConstants_Rev289 pins the BUILD_VERIFY CRC magic
+// numbers to their rev-289 values (TS tools/pack/config/codecs/*.ts
+// @d27dc320).
+func TestClientConfigCRCConstants_Rev289(t *testing.T) {
 	tests := []struct {
 		name string
 		got  int32
 		want int32
 	}{
-		{"seq", clientConfigCRCSeq, -753410077},
-		{"loc", clientConfigCRCLoc, 452815002},
+		{"seq", clientConfigCRCSeq, -2029399626},
+		{"loc", clientConfigCRCLoc, -795412965},
 		{"flo", clientConfigCRCFlo, 960212554},
-		{"spotanim", clientConfigCRCSpotAnim, -1587698939},
-		{"npc", clientConfigCRCNpc, -1249602232},
-		{"obj", clientConfigCRCObj, 128627047},
+		{"spotanim", clientConfigCRCSpotAnim, 1145838588},
+		{"npc", clientConfigCRCNpc, 424938091},
+		{"obj", clientConfigCRCObj, 1565507783},
 		{"idk", clientConfigCRCIdk, -359342366},
-		{"varp", clientConfigCRCVarp, 703279713},
-		{"varbit", clientConfigCRCVarbit, -234977015},
+		{"varp", clientConfigCRCVarp, 266133304},
+		{"varbit", clientConfigCRCVarbit, -1746090972},
 	}
 	for _, tc := range tests {
 		if tc.got != tc.want {

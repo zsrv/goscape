@@ -16,11 +16,11 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
-// The compiler fixture, testdata/literals274.
+// The compiler fixture, testdata/literals289.
 //
 // vectors.txt holds one-file sources and what the compiler this pin bundles
 // made of each: @lostcityrs/runescript 0.9.8, RUN through Engine-TS
-// fba2f4a3's own tools/pack/script/Compiler.ts, under node 26 with its tsx
+// d27dc320's own tools/pack/script/Compiler.ts, under node 26 with its tsx
 // loader, on a content tree made of the reference's pack/*.pack
 // name tables, its engine.rs2, its .constant files, scripts/literals.constant
 // and the one source as t.rs2, with pack/script.pack numbering the source's
@@ -35,7 +35,7 @@ import (
 //	        long, conditions, switch keys, assignments, returns, call
 //	        arguments, joined strings, chars, constants, names that are not
 //	        symbols of the wanted kind, interface and component names
-//	m-      one name for each set of symbol types sharing a name in the 274
+//	m-      one name for each set of symbol types sharing a name in the 289
 //	        content, in every hint position
 //	z-      commands and types: 21 literals as each kind of command argument,
 //	        44 names under 32 type hints, game variables, switch keys, long
@@ -68,11 +68,11 @@ import (
 // pack/, scripts/engine.rs2 and scripts/content.constant are cuts of the
 // reference content's: the lines whose name occurs in a source.
 // TestLiteralVectors_ReferenceTree runs the same vectors against the whole
-// reference tree when GOSCAPE_REF274_DIR is set; the vectors that need what
+// reference tree when GOSCAPE_REF289_DIR is set; the vectors that need what
 // only the packed configs know (a variable's or a param's type, a table's
 // columns, which inventories are protected) carry `tree` after the verdict
 // and are left to it.
-const literalsFixture = "testdata/literals274"
+const literalsFixture = "testdata/literals289"
 
 // literalsCount is the number of vectors in the fixture.
 const literalsCount = 9944
@@ -169,11 +169,11 @@ func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 
 // TestLiteralVectors_ReferenceTree: the same vectors, all of them, against
 // the symbols of the whole reference tree — the tree the reference compiler
-// was run on. Needs GOSCAPE_REF274_DIR (the reference `engine` directory).
+// was run on. Needs GOSCAPE_REF289_DIR (the reference `engine` directory).
 func TestLiteralVectors_ReferenceTree(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set")
+		t.Skip("GOSCAPE_REF289_DIR not set")
 	}
 	vs := readLiteralVectors(t)
 

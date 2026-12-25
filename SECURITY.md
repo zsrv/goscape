@@ -6,13 +6,13 @@ Report privately through GitHub: **Security → Report a vulnerability** on this
 repository. Please do not open a public issue for anything exploitable against a
 running server.
 
-Include the revision branch you are on (`rev-225` … `rev-274`), since the ports
+Include the revision branch you are on (`rev-225` … `rev-289`), since the ports
 share most of their code but not all of it.
 
 ## Supported branches
 
 Each `rev-N` branch is a complete, self-contained port of one game revision, and
-all of them are maintained. Fixes normally land on the newest branch (`rev-274`)
+all of them are maintained. Fixes normally land on the newest branch (`rev-289`)
 and are backported to the others where the code is shared. `main` carries
 documentation only.
 

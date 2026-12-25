@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_misc_errors.txt
+//go:embed testdata/ts289_misc_errors.txt
 var miscErrorVectors string
 
-// miscErrorMessage is the message testdata/ts274_misc_errors.txt records for
-// command provoked the given way (testdata/ts274gen/misc.mts).
+// miscErrorMessage is the message testdata/ts289_misc_errors.txt records for
+// command provoked the given way (testdata/ts289gen/misc.mts).
 func miscErrorMessage(t *testing.T, command, how string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(strings.TrimSpace(miscErrorVectors), "\n") {

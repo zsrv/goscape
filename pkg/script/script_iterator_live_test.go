@@ -660,7 +660,7 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			}
 			// the message names the reference's iterator class, not the
 			// command (ScriptIterators.ts @1d25566c)
-			// (ScriptIterators.ts @1d25566c), as RUN: testdata/ts274_misc_errors.txt
+			// (ScriptIterators.ts @1d25566c), as RUN: testdata/ts289_misc_errors.txt
 			command, made, _ := strings.Cut(name, " after ")
 			if made == "" {
 				made = map[string]string{"NPC_FINDNEXT": "NPC_FINDALLZONE", "HUNTNEXT": "HUNTALL", "LOC_FINDNEXT": "LOC_FINDALLZONE", "OBJ_FINDNEXT": "OBJ_FINDALLZONE"}[name]

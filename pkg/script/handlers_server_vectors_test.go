@@ -10,7 +10,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/routefinder"
 )
 
-//go:embed testdata/ts274_serverops_vectors.txt
+//go:embed testdata/ts289_serverops_vectors.txt
 var serverOpsVectors string
 
 // vecFlags holds the two collision maps the replays use — nothing allocated,

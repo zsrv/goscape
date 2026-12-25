@@ -1,7 +1,7 @@
 package world
 
 // ReportAbuseReason mirrors TS ReportAbuse.ts:4-17. Values 0-11 are
-// sent over the wire by REPORT_ABUSE (opcode 190); out-of-range values
+// sent over the wire by REPORT_ABUSE; out-of-range values
 // trigger an automated ban (per ReportAbuseHandler.ts:14).
 type ReportAbuseReason uint8
 

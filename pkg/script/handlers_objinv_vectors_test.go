@@ -15,12 +15,12 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-//go:embed testdata/ts274_objinv_vectors.txt
+//go:embed testdata/ts289_objinv_vectors.txt
 var objInvVectors string
 
 // TestObjInvHandlers_ReferenceVectors replays, against every obj and inv
-// command handler, the calls recorded in testdata/ts274_objinv_vectors.txt:
-// the real TS handlers RUN at the pin (testdata/ts274gen/objinv.mts) over a
+// command handler, the calls recorded in testdata/ts289_objinv_vectors.txt:
+// the real TS handlers RUN at the pin (testdata/ts289gen/objinv.mts) over a
 // matrix of inputs, with no player, with a player, with protected access, and
 // with both players, both / only one of them protected (the file's header
 // explains the notation).

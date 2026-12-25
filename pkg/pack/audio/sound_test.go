@@ -101,7 +101,7 @@ func TestPackSound_WritesToCache(t *testing.T) {
 // @1d25566c:
 //
 //	const packed = fs.readFileSync('data/pack/client/sounds');
-//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -759577225)) {
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -1491954823)) {
 //	    throw new Error('sounds checksum mismatch!...');
 //	}
 //	cache.write(0, 8, packed);

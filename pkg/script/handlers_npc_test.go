@@ -14,7 +14,7 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-//go:embed testdata/ts274_aiqueue.txt
+//go:embed testdata/ts289_aiqueue.txt
 var aiQueueVectors string
 
 // --- S7f: validator unit tests -----------------------------------------
@@ -3487,7 +3487,7 @@ func TestNpcWalkTrigger_PopOrderAndTransform(t *testing.T) {
 }
 
 // TestNpcQueueRange_Reference plays the ends of the range against what the
-// pin's handlers did (testdata/ts274_aiqueue.txt): the message, and the
+// pin's handlers did (testdata/ts289_aiqueue.txt): the message, and the
 // trigger queued or the walktrigger stored. modules/world's test of the same
 // name goes on to the npc's turn. It replaces TestHandleNpcQueueRejectsZero,
 // TestHandleNpcQueueAcceptsTwenty, TestHandleNpcWalkTriggerAcceptsTwenty,

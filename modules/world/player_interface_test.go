@@ -174,7 +174,7 @@ func TestIsComponentVisible_NoMatchReturnsFalse(t *testing.T) {
 	}
 }
 
-// TestMinimapToggle_WireEncoding pins MINIMAP_TOGGLE (opcode 194, PayloadSize=1):
+// TestMinimapToggle_WireEncoding pins MINIMAP_TOGGLE (PayloadSize=1):
 // MinimapToggle(2) must produce exactly 2 bytes — 1 encrypted opcode + 1 payload
 // byte holding the minimapType value. TS MinimapToggleEncoder.ts @dee467c8: buf.p1(type).
 func TestMinimapToggle_WireEncoding(t *testing.T) {

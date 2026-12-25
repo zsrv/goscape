@@ -26,8 +26,8 @@ import (
 //     active_npc; a gosub or jump is the callee's own flow (the compiler
 //     summarises it — required before set, set on every return, corrupted on
 //     some return — which is the same thing seen from the caller).
-//     testdata/ts274_command_pointers.json is ScriptOpcodePointers.ts, dumped
-//     by RUNNING it under node at the pin; testdata/ts274_trigger_pointers.json
+//     testdata/ts289_command_pointers.json is ScriptOpcodePointers.ts, dumped
+//     by RUNNING it under node at the pin; testdata/ts289_trigger_pointers.json
 //     is ServerTriggerType's `pointers`, read out of the pinned compiler
 //     bundle (node_modules/@lostcityrs/runescript/dist/runescript.js).
 //   - GOSCAPE's run-time state: what the require* helpers accept. The entity
@@ -114,11 +114,11 @@ func loadPtrTables(t testing.TB) *ptrTables {
 		Corrupt2    []string `json:"corrupt2"`
 		Conditional bool     `json:"conditional"`
 	}
-	readJSON(t, "testdata/ts274_command_pointers.json", &cmds)
+	readJSON(t, "testdata/ts289_command_pointers.json", &cmds)
 	var trigs map[string]struct {
 		Pointers []string `json:"pointers"`
 	}
-	readJSON(t, "testdata/ts274_trigger_pointers.json", &trigs)
+	readJSON(t, "testdata/ts289_trigger_pointers.json", &trigs)
 	tb := &ptrTables{commands: map[Opcode][2]*ptrCommand{}, triggers: map[string]ptrFacts{}}
 	for _, c := range cmds {
 		if c.Require == nil && c.Set == nil && c.Corrupt == nil {
@@ -550,9 +550,9 @@ func TestPointerFlow_SyntheticScripts(t *testing.T) {
 // TestPointerFlow_ReferenceContent walks every script of the reference pack.
 // No instruction the compiler accepted may find goscape's bits short.
 func TestPointerFlow_ReferenceContent(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set")
+		t.Skip("GOSCAPE_REF289_DIR not set")
 	}
 	pack := filepath.Join(ref, "data", "pack")
 	p := NewProvider()
@@ -617,8 +617,8 @@ func TestPointerFlow_ReferenceContent(t *testing.T) {
 		// What the guard cost while an NPC's script lost its protected bit at
 		// a suspension for good: the instructions after a p_delay or a
 		// dialogue in the scripts of the witch, Gujuo, the fight arena, ...
-		if tail && len(findings) != 55 {
-			t.Errorf("with the old bookkeeping modelled: %d findings, want the 55 of the pinned content", len(findings))
+		if tail && len(findings) != 59 {
+			t.Errorf("with the old bookkeeping modelled: %d findings, want the 59 of the pinned content", len(findings))
 		}
 		if len(w.rejected) != 0 {
 			t.Errorf("the model refuses %d instructions the reference compiler accepted: it is not the compiler's rule set", len(w.rejected))
@@ -650,7 +650,7 @@ func TestScriptOpcodePointers_MatchReferenceDump(t *testing.T) {
 		Corrupt2    []string `json:"corrupt2"`
 		Conditional bool     `json:"conditional"`
 	}
-	readJSON(t, "testdata/ts274_command_pointers.json", &ref)
+	readJSON(t, "testdata/ts289_command_pointers.json", &ref)
 	seen := 0
 	for name, r := range ref {
 		got, ok := ScriptOpcodePointers[Opcode(r.Op)]

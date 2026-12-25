@@ -196,6 +196,7 @@ type ObjType struct {
 	ResizeZ         int
 	Ambient         int8
 	Contrast        int8
+	Team            int // code 115, new in 289: the client treats players wearing the same team as allies
 
 	// server-side
 	WearPos     int
@@ -355,6 +356,9 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 	case 114:
 		// TS ObjType.ts:282-283 (244): signed byte
 		ot.Contrast = dat.G1B()
+	case 115:
+		// TS ObjType.ts:281-282 @d27dc320, new in 289
+		ot.Team = int(dat.G1())
 	case 201:
 		ot.RespawnRate = int(dat.G2())
 	case 249:

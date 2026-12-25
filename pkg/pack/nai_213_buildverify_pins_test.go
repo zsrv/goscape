@@ -34,6 +34,9 @@ import (
 // wordenc (1386621111) gained gates they never had. All five constants moved
 // into pkg/pack/build_verify.go so they sit together with the shared
 // VerifyChecksum helper.
+// Rev-289 (d27dc320): title 410306098 → -564448443, interface 2135735991 →
+// 123011849, media 1861649167 → -1710005394, wordenc 1386621111 → 455063218,
+// sounds -759577225 → -1491954823; textures unchanged.
 func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
 	raw, err := os.ReadFile("build_verify.go")
 	if err != nil {
@@ -42,11 +45,12 @@ func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
 	src := string(raw)
 
 	for _, literal := range []string{
-		"410306098",  // title
-		"2135735991", // interface
-		"915347346",  // textures
-		"1386621111", // wordenc
-		"-759577225", // sounds
+		"-564448443",  // title
+		"123011849",   // interface
+		"-1710005394", // media
+		"915347346",   // textures
+		"455063218",   // wordenc
+		"-1491954823", // sounds
 	} {
 		if count := strings.Count(src, literal); count != 1 {
 			t.Errorf("%q in build_verify.go: count=%d, want 1", literal, count)

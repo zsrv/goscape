@@ -126,7 +126,7 @@ func checkHitType(v int, op string) error {
 // only a hunt with find_newmode=queue20 can (Npc.ts:971-973) — and 0 is
 // accepted and does nothing: npc_queue(0) queues trigger 116, under which no
 // script can be looked up, and npc_walktrigger(0) stores -1, "no walktrigger"
-// (RUN: testdata/ts274_aiqueue.txt). The reference content uses ids 1..14 only.
+// (RUN: testdata/ts289_aiqueue.txt). The reference content uses ids 1..14 only.
 // To be revisited.
 func checkQueue(v int, op string) error {
 	if v < 0 || v > 19 {

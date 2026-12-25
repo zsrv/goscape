@@ -119,14 +119,14 @@ func goTriggers() []string {
 
 // TestServerTriggers_ReferenceBundle: every trigger — id, name, subject
 // mode, parameters, returns, pointers — is what the runescript release the
-// pinned Engine-TS bundles declares. Needs GOSCAPE_REF274_DIR (the reference
+// pinned Engine-TS bundles declares. Needs GOSCAPE_REF289_DIR (the reference
 // `engine` directory); the table is READ out of its
 // node_modules/@lostcityrs/runescript/dist/runescript.js, not out of a
 // RuneScriptTS source checkout, whose head is not the published release.
 func TestServerTriggers_ReferenceBundle(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set")
+		t.Skip("GOSCAPE_REF289_DIR not set")
 	}
 	want := bundleTriggers(t, filepath.Join(ref, "node_modules", "@lostcityrs", "runescript", "dist", "runescript.js"))
 	got := goTriggers()

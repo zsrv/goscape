@@ -13,106 +13,106 @@ const (
 	CategoryRestrictedEvent = 2 // limit 2/tick
 )
 
-// 274 wire opcodes. TS ClientGameProt.ts (274 pin dee467c8) — the TS ctor is
+// 289 wire opcodes. TS ClientGameProt.ts (289 pin d27dc320) — the TS ctor is
 // (id, length) only; categories come from the model files (ClientGameMessage
 // subclasses under network/game/client/model/). EVENT_TRACKING was DELETED at
 // 274 (no replacement; the four discrete event packets survive, renumbered) —
-// an unknown opcode from a 274 client is a protocol error, matching TS where
+// an unknown opcode from a client is a protocol error, matching TS where
 // ClientGameProt.byId has no row.
 const (
-	OpcNoTimeout uint8 = 120
+	OpcNoTimeout uint8 = 181
 
-	OpcIdleTimer           uint8 = 209
-	OpcEventMouseClick     uint8 = 20
-	OpcEventMouseMove      uint8 = 222
-	OpcEventAppletFocus    uint8 = 73
-	OpcEventCameraPosition uint8 = 53
+	OpcIdleTimer           uint8 = 145
+	OpcEventMouseClick     uint8 = 224
+	OpcEventMouseMove      uint8 = 229
+	OpcEventAppletFocus    uint8 = 149
+	OpcEventCameraPosition uint8 = 193
 
-	OpcAnticheatOplogic1 uint8 = 219
-	OpcAnticheatOplogic2 uint8 = 201
-	OpcAnticheatOplogic3 uint8 = 41
-	OpcAnticheatOplogic4 uint8 = 80
-	OpcAnticheatOplogic5 uint8 = 235
-	OpcAnticheatOplogic6 uint8 = 250
-	OpcAnticheatOplogic7 uint8 = 25
-	OpcAnticheatOplogic8 uint8 = 0
-	OpcAnticheatOplogic9 uint8 = 24
+	OpcAnticheatOplogic1 uint8 = 195
+	OpcAnticheatOplogic2 uint8 = 81
+	OpcAnticheatOplogic3 uint8 = 122
+	OpcAnticheatOplogic4 uint8 = 49
+	OpcAnticheatOplogic5 uint8 = 46
+	OpcAnticheatOplogic6 uint8 = 73
+	OpcAnticheatOplogic7 uint8 = 133
+	OpcAnticheatOplogic8 uint8 = 168
+	OpcAnticheatOplogic9 uint8 = 88
 
-	OpcAnticheatCyclelogic1 uint8 = 12
-	OpcAnticheatCyclelogic2 uint8 = 149
-	OpcAnticheatCyclelogic3 uint8 = 52
-	OpcAnticheatCyclelogic4 uint8 = 230
-	OpcAnticheatCyclelogic5 uint8 = 100
-	OpcAnticheatCyclelogic6 uint8 = 188
-	OpcAnticheatCyclelogic7 uint8 = 89
+	OpcAnticheatCyclelogic1 uint8 = 130
+	OpcAnticheatCyclelogic2 uint8 = 154
+	OpcAnticheatCyclelogic3 uint8 = 125
+	OpcAnticheatCyclelogic4 uint8 = 137
+	OpcAnticheatCyclelogic5 uint8 = 85
+	OpcAnticheatCyclelogic6 uint8 = 255
+	OpcAnticheatCyclelogic7 uint8 = 232
 
-	OpcOpObj1 uint8 = 247
-	OpcOpObj2 uint8 = 169
-	OpcOpObj3 uint8 = 108
-	OpcOpObj4 uint8 = 62
-	OpcOpObj5 uint8 = 117
-	OpcOpObjT uint8 = 91
-	OpcOpObjU uint8 = 39
+	OpcOpObj1 uint8 = 97
+	OpcOpObj2 uint8 = 4
+	OpcOpObj3 uint8 = 110
+	OpcOpObj4 uint8 = 147
+	OpcOpObj5 uint8 = 22
+	OpcOpObjT uint8 = 241
+	OpcOpObjU uint8 = 55
 
-	OpcOpNpc1 uint8 = 236
-	OpcOpNpc2 uint8 = 233
-	OpcOpNpc3 uint8 = 223
-	OpcOpNpc4 uint8 = 147
-	OpcOpNpc5 uint8 = 189
-	OpcOpNpcT uint8 = 181
-	OpcOpNpcU uint8 = 150
+	OpcOpNpc1 uint8 = 252
+	OpcOpNpc2 uint8 = 21
+	OpcOpNpc3 uint8 = 178
+	OpcOpNpc4 uint8 = 30
+	OpcOpNpc5 uint8 = 247
+	OpcOpNpcT uint8 = 108
+	OpcOpNpcU uint8 = 160
 
-	OpcOpLoc1 uint8 = 215
-	OpcOpLoc2 uint8 = 103
-	OpcOpLoc3 uint8 = 187
-	OpcOpLoc4 uint8 = 157
-	OpcOpLoc5 uint8 = 127
-	OpcOpLocT uint8 = 213
-	OpcOpLocU uint8 = 60
+	OpcOpLoc1 uint8 = 10
+	OpcOpLoc2 uint8 = 45
+	OpcOpLoc3 uint8 = 196
+	OpcOpLoc4 uint8 = 53
+	OpcOpLoc5 uint8 = 126
+	OpcOpLocT uint8 = 218
+	OpcOpLocU uint8 = 184
 
-	OpcOpPlayer1 uint8 = 109
-	OpcOpPlayer2 uint8 = 166
-	OpcOpPlayer3 uint8 = 196
-	OpcOpPlayer4 uint8 = 98
-	OpcOpPlayer5 uint8 = 174
-	OpcOpPlayerT uint8 = 240
-	OpcOpPlayerU uint8 = 36
+	OpcOpPlayer1 uint8 = 220
+	OpcOpPlayer2 uint8 = 51
+	OpcOpPlayer3 uint8 = 13
+	OpcOpPlayer4 uint8 = 189
+	OpcOpPlayer5 uint8 = 69
+	OpcOpPlayerT uint8 = 138
+	OpcOpPlayerU uint8 = 16
 
-	OpcOpHeld1 uint8 = 185
-	OpcOpHeld2 uint8 = 2
-	OpcOpHeld3 uint8 = 123
-	OpcOpHeld4 uint8 = 216
-	OpcOpHeld5 uint8 = 42
-	OpcOpHeldT uint8 = 135
-	OpcOpHeldU uint8 = 136
+	OpcOpHeld1 uint8 = 76
+	OpcOpHeld2 uint8 = 177
+	OpcOpHeld3 uint8 = 40
+	OpcOpHeld4 uint8 = 191
+	OpcOpHeld5 uint8 = 79
+	OpcOpHeldT uint8 = 112
+	OpcOpHeldU uint8 = 200
 
-	OpcInvButton1 uint8 = 74
-	OpcInvButton2 uint8 = 82
-	OpcInvButton3 uint8 = 239
-	OpcInvButton4 uint8 = 179
-	OpcInvButton5 uint8 = 46
+	OpcInvButton1 uint8 = 44
+	OpcInvButton2 uint8 = 111
+	OpcInvButton3 uint8 = 124
+	OpcInvButton4 uint8 = 248
+	OpcInvButton5 uint8 = 227
 
-	OpcIfButton           uint8 = 9
-	OpcResumePauseButton  uint8 = 72
-	OpcCloseModal         uint8 = 51
-	OpcResumePCountdialog uint8 = 102
-	OpcTutorialClickSide  uint8 = 94
+	OpcIfButton           uint8 = 86
+	OpcResumePauseButton  uint8 = 166
+	OpcCloseModal         uint8 = 93
+	OpcResumePCountdialog uint8 = 180
+	OpcTutorialClickSide  uint8 = 146
 
 	OpcMapBuildComplete uint8 = 214
-	OpcMoveOpClick      uint8 = 138
-	OpcReportAbuse      uint8 = 137
-	OpcMoveMinimapClick uint8 = 86
-	OpcInvButtonD       uint8 = 93
-	OpcIgnorelistDel    uint8 = 101
-	OpcIgnorelistAdd    uint8 = 255
-	OpcIfPlayerDesign   uint8 = 125
-	OpcChatSetmode      uint8 = 154
-	OpcMessagePrivate   uint8 = 139
-	OpcFriendlistDel    uint8 = 106
-	OpcFriendlistAdd    uint8 = 13
-	OpcClientCheat      uint8 = 224
-	OpcMessagePublic    uint8 = 253
-	OpcMoveGameClick    uint8 = 207
+	OpcMoveOpClick      uint8 = 67
+	OpcReportAbuse      uint8 = 94
+	OpcMoveMinimapClick uint8 = 236
+	OpcInvButtonD       uint8 = 253
+	OpcIgnorelistDel    uint8 = 251
+	OpcIgnorelistAdd    uint8 = 192
+	OpcIfPlayerDesign   uint8 = 27
+	OpcChatSetmode      uint8 = 161
+	OpcMessagePrivate   uint8 = 107
+	OpcFriendlistDel    uint8 = 203
+	OpcFriendlistAdd    uint8 = 235
+	OpcClientCheat      uint8 = 34
+	OpcMessagePublic    uint8 = 156
+	OpcMoveGameClick    uint8 = 234
 )
 
 // Ops is a 256-entry lookup table indexed by decrypted game opcode.

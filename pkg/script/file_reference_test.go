@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// decodeCanon is Decode's result in the form testdata/ts274gen/scriptdecode.mts
+// decodeCanon is Decode's result in the form testdata/ts289gen/scriptdecode.mts
 // prints the reference decoder's: every field of the script, or "throw".
 func decodeCanon(data []byte) string {
 	f, err := Decode(data)
@@ -55,15 +55,15 @@ func decodeCanon(data []byte) string {
 	}, " ")
 }
 
-// TestDecode_ReferenceCorpus replays testdata/ts274_scriptdecode.txt.gz: script
+// TestDecode_ReferenceCorpus replays testdata/ts289_scriptdecode.txt.gz: script
 // blobs — well-formed ones, every truncation of them, bit flips, overwritten
 // trailers, random bytes, and each of those that decodes with the right
 // instruction count in its trailer — each with what ScriptFile.decode of Engine-TS
-// fba2f4a3 made of it, RUN under node (testdata/ts274gen/scriptdecode.mts).
+// fba2f4a3 made of it, RUN under node (testdata/ts289gen/scriptdecode.mts).
 // Decode must return the same script, field for field, or fail where the
 // reference throws; and must never panic.
 func TestDecode_ReferenceCorpus(t *testing.T) {
-	file, err := os.Open("testdata/ts274_scriptdecode.txt.gz")
+	file, err := os.Open("testdata/ts289_scriptdecode.txt.gz")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,16 +123,16 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
-// TestLineNumber_ReferenceVectors replays testdata/ts274_linenumber.txt: what
+// TestLineNumber_ReferenceVectors replays testdata/ts289_linenumber.txt: what
 // `${script.lineNumber(pc)}` — the line a script error's backtrace prints
 // (ScriptRunner.ts:195,200 @1d25566c) — is for eleven line tables at twelve
-// pcs each, RUN under node at the pin by testdata/ts274gen/linenumber.mts on
+// pcs each, RUN under node at the pin by testdata/ts289gen/linenumber.mts on
 // scripts the reference decoded from the blobs in the file. A missing line is
 // "undefined" (an empty table, a first entry above the pc) and both columns
 // of the table are signed. goscape printed 0 for the first and read the
 // lines unsigned.
 func TestLineNumber_ReferenceVectors(t *testing.T) {
-	raw, err := os.ReadFile("testdata/ts274_linenumber.txt")
+	raw, err := os.ReadFile("testdata/ts289_linenumber.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

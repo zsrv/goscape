@@ -64,19 +64,19 @@ func TestUpdateInvFull_ClampsSizeToComponentGrid(t *testing.T) {
 	p.client.flushWrite()
 	got := <-received
 
-	// Wire: [enc opcode][len hi][len lo][com hi][com lo][size]...
-	if len(got) < 6 {
+	// Wire: [enc opcode][len hi][len lo][com hi][com lo][size hi][size lo]...
+	if len(got) < 7 {
 		t.Fatalf("packet too short: %d bytes", len(got))
 	}
-	if size := got[5]; size != 4 {
-		t.Errorf("UpdateInvFull size byte: got %d, want 4 (clamped to 2x2 component grid, not inv capacity 28)", size)
+	if size := int(got[5])<<8 | int(got[6]); size != 4 {
+		t.Errorf("UpdateInvFull size: got %d, want 4 (clamped to 2x2 component grid, not inv capacity 28)", size)
 	}
 }
 
 // TestUpdateInvFull_TrimsToLastUsedSlot pins TS UpdateInvFullEncoder.ts:17-25
 // @1d25566c: "only send up to the last slot in use (anything beyond is
-// cleared by the client)". The count byte is the index of the last occupied
-// slot plus one; an empty inventory sends a count of 0 and no slots.
+// cleared by the client)". The count (two bytes since 289) is the index of
+// the last occupied slot plus one; an empty inventory sends a count of 0 and no slots.
 func TestUpdateInvFull_TrimsToLastUsedSlot(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -104,17 +104,46 @@ func TestUpdateInvFull_TrimsToLastUsedSlot(t *testing.T) {
 			p.client.flushWrite()
 			got := <-received
 
-			if len(got) < 6 {
+			if len(got) < 7 {
 				t.Fatalf("packet too short: %d bytes", len(got))
 			}
-			if size := int(got[5]); size != tc.wantSize {
-				t.Errorf("size byte: got %d, want %d", size, tc.wantSize)
+			if size := int(got[5])<<8 | int(got[6]); size != tc.wantSize {
+				t.Errorf("size: got %d, want %d", size, tc.wantSize)
 			}
 			// 3 bytes per slot (p2 id+1, p1 count) for counts below 255.
-			if want := 6 + 3*tc.wantSize; len(got) != want {
+			if want := 7 + 3*tc.wantSize; len(got) != want {
 				t.Errorf("packet length: got %d, want %d", len(got), want)
 			}
 		})
+	}
+}
+
+// TestUpdateInvFull_CountIsTwoBytes: a grid with more than 255 slots in use is
+// sent whole. One count byte was all there was up to 274 (TS
+// UpdateInvFullEncoder.ts:27 @d27dc320: p2(max)).
+func TestUpdateInvFull_CountIsTwoBytes(t *testing.T) {
+	const slots = 300
+	s := newTestServer(t)
+	s.componentTypes = &objtype.ComponentTypeConfigs{Configs: make([]*objtype.ComponentType, 5001)}
+	s.componentTypes.Configs[5000] = &objtype.ComponentType{Width: 10, Height: 40}
+	p, cc := newInvListenerTestPlayer(t, s, 2)
+	inv := inventory.New(93, 400, inventory.StackNormal)
+	inv.Set(0, &inventory.Item{Id: 100, Count: 1})
+	inv.Set(slots-1, &inventory.Item{Id: 200, Count: 1})
+
+	received := drainConn(t, cc)
+	sendUpdateInvFullCom(p, 5000, inv)
+	p.client.flushWrite()
+	got := <-received
+
+	if want := 7 + 3*slots; len(got) != want {
+		t.Fatalf("packet length: got %d, want %d", len(got), want)
+	}
+	if size := int(got[5])<<8 | int(got[6]); size != slots {
+		t.Errorf("size: got %d, want %d", size, slots)
+	}
+	if last := got[len(got)-3:]; last[0] != 0 || last[1] != 201 || last[2] != 1 {
+		t.Errorf("last slot: got % x, want 00 c9 01", last)
 	}
 }
 
@@ -405,20 +434,24 @@ func TestUpdateInvsCrossPlayerNonSlotUID(t *testing.T) {
 
 // TestSendUpdateInvPartial_WireFormat pins the per-slot wire layout of
 // sendUpdateInvPartial byte-for-byte against TS UpdateInvPartialEncoder
-// (@dee467c8): p2(component), then per slot p1(slot); a populated slot writes
+// (@d27dc320): p2(component), then per slot psmarts(slot) — one byte below
+// 128, two with the top bit set from there on; a populated slot writes
 // p2(id+1) and p1(count) (or p1(255)+p4(count) for count>=255); an empty slot
 // writes p2(0)+p1(0).
 func TestSendUpdateInvPartial_WireFormat(t *testing.T) {
 	s := newTestServer(t)
 	p, cc := newInvListenerTestPlayer(t, s, 2)
 
-	inv := inventory.New(93, 28, inventory.StackNormal)
+	inv := inventory.New(93, 400, inventory.StackNormal)
 	inv.Items[1] = &inventory.Item{Id: 1000, Count: 7}   // small count
 	inv.Items[5] = &inventory.Item{Id: 2000, Count: 300} // big count (>=255)
 	// slot 9 left empty
+	inv.Items[127] = &inventory.Item{Id: 3000, Count: 1}
+	inv.Items[128] = &inventory.Item{Id: 3001, Count: 1}
+	inv.Items[351] = &inventory.Item{Id: 3002, Count: 1}
 
 	received := drainConn(t, cc)
-	sendUpdateInvPartial(p, 0x1234, inv, 1, 5, 9)
+	sendUpdateInvPartial(p, 0x1234, inv, 1, 5, 9, 127, 128, 351)
 	p.client.flushWrite()
 	got := <-received
 
@@ -441,6 +474,10 @@ func TestSendUpdateInvPartial_WireFormat(t *testing.T) {
 		5, 0x07, 0xD1, 255, 0x00, 0x00, 0x01, 0x2C,
 		// slot 9: p1(9), p2(0), p1(0)
 		9, 0x00, 0x00, 0,
+		// slot 127: the last of one byte; slots 128 and 351: 0x8000 + slot
+		0x7F, 0x0B, 0xB9, 1,
+		0x80, 0x80, 0x0B, 0xBA, 1,
+		0x81, 0x5F, 0x0B, 0xBB, 1,
 	}
 	if len(body) != len(want) {
 		t.Fatalf("body length: got %d, want %d\n got=%v\nwant=%v", len(body), len(want), body, want)
@@ -482,13 +519,13 @@ func TestUpdateInvs_FirstSeen_EmitsFull_SeenDirty_EmitsPartial(t *testing.T) {
 		200: {Type: 0, Com: 200, Source: -1, FirstSeen: true},
 	}
 
-	// Tick 1 — first-seen → UPDATE_INV_FULL (opcode 106).
+	// Tick 1 — first-seen → UPDATE_INV_FULL.
 	received1 := drainConn(t, vcc)
 	viewer.updateInvs()
 	viewer.client.flushWrite()
 	got1 := <-received1
-	if op := decodeFirstOpcode(seed, got1); op != 106 {
-		t.Fatalf("first-seen listener: opcode got %d, want 106 (UPDATE_INV_FULL)", op)
+	if op := decodeFirstOpcode(seed, got1); op != 107 {
+		t.Fatalf("first-seen listener: opcode got %d, want 107 (UPDATE_INV_FULL)", op)
 	}
 	if viewer.invListeners[200].FirstSeen {
 		t.Fatal("FirstSeen should flip to false after the full update")
@@ -500,7 +537,7 @@ func TestUpdateInvs_FirstSeen_EmitsFull_SeenDirty_EmitsPartial(t *testing.T) {
 	worldInv.ResetTracking()
 	worldInv.Set(5, &inventory.Item{Id: 2000, Count: 3})
 
-	// Tick 2 — seen + dirty → UPDATE_INV_PARTIAL (opcode 172) of just slot 5.
+	// Tick 2 — seen + dirty → UPDATE_INV_PARTIAL of just slot 5.
 	// The world branch emitted exactly one packet in tick 1, so the ISAAC
 	// keystream has advanced exactly once.
 	op2Decoder := io2.New(seed)
@@ -510,8 +547,8 @@ func TestUpdateInvs_FirstSeen_EmitsFull_SeenDirty_EmitsPartial(t *testing.T) {
 	viewer.client.flushWrite()
 	got2 := <-received2
 	op2 := byte((int(got2[0]) - int(op2Decoder.GetNext())) & 0xff)
-	if op2 != 172 {
-		t.Fatalf("seen+dirty listener: opcode got %d, want 172 (UPDATE_INV_PARTIAL)", op2)
+	if op2 != 76 {
+		t.Fatalf("seen+dirty listener: opcode got %d, want 76 (UPDATE_INV_PARTIAL)", op2)
 	}
 	if len(got2) >= fullLen {
 		t.Errorf("partial update (%d bytes) should be shorter than the full update (%d bytes)", len(got2), fullLen)

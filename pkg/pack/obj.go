@@ -35,6 +35,7 @@ var objNumberKeys = map[string]struct{}{
 	"resizez":     {},
 	"ambient":     {},
 	"contrast":    {},
+	"team":        {}, // new in 289
 }
 
 // objBooleanKeys is the set of keys parsed as IsConfigBoolean-gated
@@ -565,6 +566,10 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				case key == "contrast":
 					// TS ObjConfig.ts:412-414 (244): p1(114) p1(v)
 					client.P1(114)
+					client.P1(uint8(line.Value.(int)))
+				case key == "team":
+					// codecs/obj.ts:315-317 @d27dc320, new in 289.
+					client.P1(115)
 					client.P1(uint8(line.Value.(int)))
 				case key == "respawnrate":
 					server.P1(201)

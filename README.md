@@ -2,7 +2,7 @@
 
 A Go rewrite of the [Lost City](https://github.com/LostCityRS) TypeScript RuneScape server
 ([Engine-TS](https://github.com/LostCityRS/Engine-TS)), targeting wire-protocol
-**revision 274** and compatible with the Lost City Java client.
+**revision 289** and compatible with the Lost City Java client.
 
 The server is self-contained by default: login, friends, account and hiscore persist to a
 central database (SQLite by default, or PostgreSQL via `database.backend`), and the
@@ -16,7 +16,7 @@ The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/d
 | Target     | What it runs                                  |
 |------------|-----------------------------------------------|
 | `ondemand` | HTTP OnDemand server (client cache delivery)  |
-| `world`    | TCP game server (RS2 protocol, rev 274)       |
+| `world`    | TCP game server (RS2 protocol, rev 289)       |
 | `login`    | gRPC login service (central DB: SQLite/Postgres) |
 | `friends`  | friends/private-message server (central DB: SQLite/Postgres) |
 | `account`  | player portal (server-rendered web app) + AccountService gRPC |

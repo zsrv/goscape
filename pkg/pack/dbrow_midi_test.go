@@ -97,12 +97,12 @@ func TestPackDbRowConfigs_UnknownColumnErrors(t *testing.T) {
 	}
 }
 
-// ref274ContentDir resolves the Server274-ref content worktree from
-// GOSCAPE_REF274_DIR (pointing at .../engine, content derived as a
+// ref289ContentDir resolves the Server289-ref content worktree from
+// GOSCAPE_REF289_DIR (pointing at .../engine, content derived as a
 // sibling). Returns "" when the env var is unset or the derived content
 // dir does not exist.
-func ref274ContentDir() string {
-	if ref := os.Getenv("GOSCAPE_REF274_DIR"); ref != "" {
+func ref289ContentDir() string {
+	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
 		dir := filepath.Join(ref, "..", "content")
 		if _, err := os.Stat(dir); err == nil {
 			return dir
@@ -112,7 +112,7 @@ func ref274ContentDir() string {
 }
 
 // TestPackDbRow_RealLevelupContent is the A14 empirical proof: the
-// REAL Server274-ref levelup.dbtable + levelup.dbrow (the original
+// REAL Server289-ref levelup.dbtable + levelup.dbrow (the original
 // rev-254 pack blocker — `column=levelup_jingle,midi`) pack end-to-end
 // through goscape's dbtable → LoadDbTableTypes → dbrow pipeline with
 // every [levelup_*] row resolving its midi names against the real
@@ -120,9 +120,9 @@ func ref274ContentDir() string {
 // parse (unknown type "midi") and would have errored again at
 // [levelup_attack]'s `data=levelup_jingle,advance attack` value lookup.
 func TestPackDbRow_RealLevelupContent(t *testing.T) {
-	contentDir := ref274ContentDir()
+	contentDir := ref289ContentDir()
 	if contentDir == "" {
-		t.Skip("Server274-ref content not available (set GOSCAPE_REF274_DIR or provision the worktree)")
+		t.Skip("Server289-ref content not available (set GOSCAPE_REF289_DIR or provision the worktree)")
 	}
 	levelupDir := filepath.Join(contentDir, "scripts", "levelup", "configs")
 	if _, err := os.Stat(filepath.Join(levelupDir, "levelup.dbtable")); err != nil {

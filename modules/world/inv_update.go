@@ -9,7 +9,7 @@ import (
 // sendUpdateInvFullCom writes an UpdateInvFull packet for a single inventory
 // routed to the given UI component. Matches TS UpdateInvFullEncoder:
 //
-//	p2(com) p1(size)
+//	p2(com) p2(size)
 //	per slot: p2(id+1) p1(count) OR p1(255)+p4(count) for count >= 255,
 //	          or p2(0)+p1(0) for empty slots.
 func sendUpdateInvFullCom(p *Player, com int, inv *inventory.Inventory) {
@@ -44,25 +44,18 @@ func sendUpdateInvFullCom(p *Player, com int, inv *inventory.Inventory) {
 	//	// only send up to the last slot in use (anything beyond is cleared by the client)
 	//	let max = 0;
 	//	for (let slot = 0; slot < size; slot++) { if (inv.get(slot)) max = slot + 1; }
-	//	buf.p2(component); buf.p1(max);
+	//	buf.p2(component); buf.p2(max);
 	//
-	// goscape sent every slot up to `size`, so the packet for a nearly
-	// empty bank was hundreds of bytes of zeros.
-	//
-	// DEVIATION U19-D1: the count byte and the loop are capped at 255. TS
-	// writes p1(max) — max modulo 256 — and then still encodes `max` slots,
-	// which for max > 255 desynchronises the client's packet stream. No
-	// shipped interface has a grid that large in use; goscape keeps the
-	// packet well formed rather than reproduce a stream corruption.
+	// The slot count is two bytes since 289 (@d27dc320). It was one before,
+	// which is why the older branches cap it at 255 (DEVIATION U19-D1).
 	last := 0
 	for slot := range size {
 		if inv.Get(slot) != nil {
 			last = slot + 1
 		}
 	}
-	size = min(last, 0xff)
-	buf.P1(uint8(size))
-	for slot := range size {
+	buf.P2(uint16(last))
+	for slot := range last {
 		item := inv.Get(slot)
 		if item == nil {
 			buf.P2(0)
@@ -83,13 +76,16 @@ func sendUpdateInvFullCom(p *Player, com int, inv *inventory.Inventory) {
 
 // sendUpdateInvPartial writes an UpdateInvPartial packet for the listed slots.
 // Used by handleInvButtonD to revert the client drag visual when the player
-// is delayed. Mirrors TS UpdateInvPartialEncoder.ts:9-32.
+// is delayed. Mirrors TS UpdateInvPartialEncoder.ts:9-32. The slot number is
+// a smart since 289 (@d27dc320): one byte below 128, two from there on.
+// PSmart is TS psmarts; the two packages name the signed form the other way
+// round.
 func sendUpdateInvPartial(p *Player, com int, inv *inventory.Inventory, slots ...int) {
 	buf := packet.NewPacket(nil)
 	buf.P2(uint16(com))
 	for _, slot := range slots {
 		item := inv.Get(slot)
-		buf.P1(uint8(slot))
+		buf.PSmart(int32(slot))
 		if item != nil {
 			buf.P2(uint16(item.Id + 1))
 			if item.Count >= 255 {

@@ -21,7 +21,7 @@ import (
 // interaction, while MOVE_GAMECLICK (and MOVE_MINIMAPCLICK, which also
 // decodes opClick=false) still do.
 
-// TestMoveOpClickPreservesPendingAction pins that MOVE_OPCLICK (opcode 167)
+// TestMoveOpClickPreservesPendingAction pins that MOVE_OPCLICK
 // leaves a previously-set interaction target intact. The client always
 // follows an op-click move with a separate op packet that clears+sets the
 // interaction itself, so clearing it here would drop the target in the gap
@@ -48,7 +48,7 @@ func TestMoveOpClickPreservesPendingAction(t *testing.T) {
 	}
 }
 
-// TestMoveGameClickClearsPendingAction pins that MOVE_GAMECLICK (opcode 63)
+// TestMoveGameClickClearsPendingAction pins that MOVE_GAMECLICK
 // continues to clear a previously-set interaction target — the !opClick
 // branch of TS MoveClickHandler.ts:30-32 @4c95f87e.
 func TestMoveGameClickClearsPendingAction(t *testing.T) {

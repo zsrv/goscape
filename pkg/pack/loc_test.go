@@ -158,7 +158,7 @@ func TestPackLocConfigs_Name(t *testing.T) {
 	configs := map[string][]ConfigLine{
 		"table": {{Key: "name", Value: "Table"}},
 	}
-	server, client, err := packLocConfigs(configs, locPack, mp, nil)
+	server, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestPackLocConfigs_Width(t *testing.T) {
 	configs := map[string][]ConfigLine{
 		"block": {{Key: "width", Value: 3}},
 	}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestPackLocConfigs_Length(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "length", Value: 4}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestPackLocConfigs_BlockwalkFalse(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "blockwalk", Value: false}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestPackLocConfigs_BlockrangeFalse(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "blockrange", Value: false}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestPackLocConfigs_Active(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "active", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestPackLocConfigs_HillskewTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "hillskew", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestPackLocConfigs_SharelightTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "sharelight", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestPackLocConfigs_OccludeTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "occlude", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestPackLocConfigs_Anim(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "anim", Value: 7}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestPackLocConfigs_HasalphaRetired(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "hasalpha", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestPackLocConfigs_Wallwidth(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "wallwidth", Value: 5}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestPackLocConfigs_Ambient(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "ambient", Value: 9}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestPackLocConfigs_Contrast(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "contrast", Value: 4}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestPackLocConfigs_Op1(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "op1", Value: "use"}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func TestPackLocConfigs_RecolPair(t *testing.T) {
 			{Key: "recol1d", Value: 0x2222},
 		},
 	}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +408,7 @@ func TestPackLocConfigs_RetexPair(t *testing.T) {
 			{Key: "retex1d", Value: 8},
 		},
 	}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestPackLocConfigs_Mapfunction(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "mapfunction", Value: 0x1234}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestPackLocConfigs_Category(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "category", Value: 9}}}
-	server, client, err := packLocConfigs(configs, locPack, mp, nil)
+	server, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +456,7 @@ func TestPackLocConfigs_MirrorTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "mirror", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestPackLocConfigs_ShadowFalse(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "shadow", Value: false}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestPackLocConfigs_Resizex(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "resizex", Value: 100}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestPackLocConfigs_Resizey(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "resizey", Value: 100}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestPackLocConfigs_Resizez(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "resizez", Value: 100}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestPackLocConfigs_Mapscene(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "mapscene", Value: 4}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +540,7 @@ func TestPackLocConfigs_Forceapproach(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "forceapproach", Value: 0b1110}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func TestPackLocConfigs_Offsetx(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "offsetx", Value: 50}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func TestPackLocConfigs_Offsety(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "offsety", Value: 50}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -582,7 +582,7 @@ func TestPackLocConfigs_Offsetz(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "offsetz", Value: 50}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,7 +596,7 @@ func TestPackLocConfigs_ForcedecorTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "forcedecor", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -610,7 +610,7 @@ func TestPackLocConfigs_Desc(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "desc", Value: "A thing"}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,7 +630,7 @@ func TestPackLocConfigs_Models_ForceShape8(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("c")
 	configs := map[string][]ConfigLine{"c": {{Key: "model", Value: "chair"}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -657,7 +657,7 @@ func TestPackLocConfigs_Models_MixedShapesKeepCode1(t *testing.T) {
 	configs := map[string][]ConfigLine{
 		"mywall": {{Key: "model", Value: "wall"}},
 	}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -741,12 +741,62 @@ func TestPackLocConfigs_Raiseobject(t *testing.T) {
 	} {
 		locPack := locOneSlotPack("x")
 		configs := map[string][]ConfigLine{"x": {{Key: "raiseobject", Value: tc.val}}}
-		_, client, err := packLocConfigs(configs, locPack, mp, nil)
+		_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(client.Dat.Data, tc.want) {
 			t.Fatalf("raiseobject=%v: got % x, want % x", tc.val, client.Dat.Data, tc.want)
+		}
+	}
+}
+
+// TestPackLocConfigs_Multiloc: opcode 77 (codecs/loc.ts:188-200,279-286
+// @d27dc320) is p2(varbit), p1(the last index), p2 per value; a value without a
+// line packs as 65535. Without a name of its own such a loc gets none, although
+// a centrepiece model gives any other loc its debugname.
+func TestPackLocConfigs_Multiloc(t *testing.T) {
+	mp, cp, sp, tp, pt, lk := locTestRegistries(t)
+	parse := parseLocConfigFor(cp, sp, tp, lk, pt)
+	locPack := newTestPF("loc", map[int]string{0: "door", 1: "door_open"})
+	varbits := newTestPF("varbit", map[int]string{0x0103: "door_state"})
+	lines := func(kv ...string) []ConfigLine {
+		t.Helper()
+		var out []ConfigLine
+		for i := 0; i < len(kv); i += 2 {
+			v, accepted, err := parse(kv[i], kv[i+1])
+			if err != nil || !accepted {
+				t.Fatalf("%s=%s: accepted %v, err %v", kv[i], kv[i+1], accepted, err)
+			}
+			out = append(out, ConfigLine{Key: kv[i], Value: v})
+		}
+		return out
+	}
+
+	_, client, err := packLocConfigs(map[string][]ConfigLine{
+		"door": lines("multivar", "door_state", "multiloc", "2,door_open", "multiloc", "0,door", "model", "table"),
+	}, locPack, mp, varbits, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{
+		0x00, 0x02, // two locs
+		0x05, 0x01, 0x00, 0x00, // model, and no opcode 2 (name) after it
+		0x4D, 0x01, 0x03, 0x02, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x01,
+		0x00,
+		0x00,
+	}
+	if !bytes.Equal(client.Dat.Data, want) {
+		t.Errorf("client:\n got % x\nwant % x", client.Dat.Data, want)
+	}
+
+	for _, bad := range [][]ConfigLine{
+		lines("multivar", "nothing"),
+		lines("multivar", "door_state", "multiloc", "0,nothing"),
+		lines("multivar", "door_state", "multiloc", "0"),
+	} {
+		if _, _, err := packLocConfigs(map[string][]ConfigLine{"door": bad}, locPack, mp, varbits, nil); err == nil {
+			t.Errorf("%v: no error for a name that does not exist", bad)
 		}
 	}
 }
@@ -760,7 +810,7 @@ func TestPackLocConfigs_Param(t *testing.T) {
 			Value: ParamValue{ID: 7, Type: objtype.ScriptVarTypeInt, Value: 1},
 		}},
 	}
-	server, _, err := packLocConfigs(configs, locPack, mp, nil)
+	server, _, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -790,7 +840,7 @@ func TestPackLocConfigs_ParamString(t *testing.T) {
 			Value: ParamValue{ID: 6, Type: objtype.ScriptVarTypeString, Value: "hi"},
 		}},
 	}
-	server, _, err := packLocConfigs(configs, locPack, mp, nil)
+	server, _, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -816,7 +866,7 @@ func TestPackLocConfigs_DebugnameEmpty(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := newTestPF("loc", map[int]string{0: ""})
 	configs := map[string][]ConfigLine{}
-	server, _, err := packLocConfigs(configs, locPack, mp, nil)
+	server, _, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -914,7 +964,7 @@ func TestPackLocConfigs_MultiModelShapeSort_Bytes(t *testing.T) {
 	configs := map[string][]ConfigLine{
 		"myloc": {{Key: "model", Value: "a"}, {Key: "model2", Value: "b"}, {Key: "name", Value: "x"}},
 	}
-	_, client, err := packLocConfigs(configs, locPack, mp, make([]int, 3))
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, make([]int, 3))
 	if err != nil {
 		t.Fatalf("packLocConfigs: %v", err)
 	}
@@ -954,7 +1004,7 @@ func TestPackLocConfigs_BreakroutefindingTrue(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "breakroutefinding", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -972,7 +1022,7 @@ func TestPackLocConfigs_BreakroutefindingFalse(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("x")
 	configs := map[string][]ConfigLine{"x": {{Key: "breakroutefinding", Value: false}}}
-	_, client, err := packLocConfigs(configs, locPack, mp, nil)
+	_, client, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -991,7 +1041,7 @@ func TestPackLocConfigs_ModelFlags_NilSafe(t *testing.T) {
 		"myobj": {{Key: "model1", Value: "pillar"}},
 	}
 	// Must not panic.
-	_, _, err := packLocConfigs(configs, locPack, mp, nil)
+	_, _, err := packLocConfigs(configs, locPack, mp, nil, nil)
 	if err != nil {
 		t.Fatalf("packLocConfigs with nil modelFlags: %v", err)
 	}

@@ -9,7 +9,7 @@
 // Scripts are assembled here, instruction by instruction; P and Q are two
 // players in the world, N an npc. Each line of output is one case, with the
 // script it ran: see the header the script prints. The output is
-// modules/world/testdata/ts274_protect.txt, which goscape's
+// modules/world/testdata/ts289_protect.txt, which goscape's
 // TestProtectedAccess_ReferenceLifeCycle replays.
 await import('#/engine/World.js'); // first: the engine's modules import each other through it
 const { default: World } = await import('#/engine/World.js');

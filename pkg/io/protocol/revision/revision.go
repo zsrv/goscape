@@ -26,4 +26,6 @@ package revision
 // env override at WorldConfig.ts:231). 274 exceeds one byte, so the login
 // wire carries it as the 0xff escape marker + u2 (World.ts:2136-2138) —
 // see pkg/io/protocol/login/req.
-const Expected = 274
+//
+// rev-289: TS WorldConfig.ts:92 (d27dc320) sets engine.revision to 289.
+const Expected = 289

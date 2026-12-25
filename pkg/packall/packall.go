@@ -147,7 +147,7 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	// @lostcityrs/runescript compiler); goscape KEEPS the export as a
 	// documented Go-only feature — see the symbols-export-go-only
 	// exception in pkg/pack/compiler/symbols_export.go / docs/PORTING.md.
-	// The full-tree parity manifest (testdata/ref274_manifest.txt) EXCLUDES
+	// The full-tree parity manifest (testdata/ref289_manifest.txt) EXCLUDES
 	// data/symbols/ (no upstream baseline exists; the retired pre-254
 	// manifest included it).
 	if err := compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir); err != nil {

@@ -283,7 +283,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n", "Unsupported local variable type: [object Object]."},
 		// A switch case key that is neither a number, a boolean nor a
 		// symbol goes to idProvider.get, which throws. RUN, same compiler,
-		// same text — testdata/literals274 x-switch-31.
+		// same text — testdata/literals289 x-switch-31.
 		"switch key char": {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
 	} {
 		t.Run(name, func(t *testing.T) {

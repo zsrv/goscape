@@ -1,7 +1,7 @@
 # Release builds for goscape.
 #
 # Triggered by revision-namespaced tags of the form rev<N>-v<semver>, e.g.
-# `rev274-v1.0.0`, matching the convention goscape-client already uses. The
+# `rev289-v1.0.0`, matching the convention goscape-client already uses. The
 # revision lives in the tag name and the tag points at a commit on that
 # revision's branch, so releases across revisions never collide and every
 # artifact name carries its revision.
@@ -64,7 +64,7 @@ jobs:
 
           # Mirrors the Makefile's GO_LDFLAGS block — keep the two in sync, or
           # a released binary prints "unknown" for every -version field. The
-          # branch comes from the tag prefix (rev274-v1.0.0 -> rev-274, and
+          # branch comes from the tag prefix (rev289-v1.0.0 -> rev-289, and
           # rev245.2-v1.0.0 -> rev-245.2) because a tag is checked out
           # detached, so rev-parse --abbrev-ref HEAD would only say "HEAD".
           vprefix=github.com/zsrv/goscape/pkg/util/build

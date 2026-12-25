@@ -122,9 +122,9 @@ func TestHandlerResult_Messages(t *testing.T) {
 		handlerResult(t, true, "MessagePublicHandler.ts:43")(handleMessagePublic(p, msg(2, 1, text)))
 		handlerResult(t, false, "MessagePublicHandler.ts:15 (socialProtect)")(handleMessagePublic(p, msg(2, 1, text)))
 
-		handlerResult(t, true, "MessagePublicHandler.ts:43 (colour 11, effect 2)")(handleMessagePublic(fresh(), msg(11, 2, text)))
+		handlerResult(t, true, "MessagePublicHandler.ts:43 (colour 11, effect 5)")(handleMessagePublic(fresh(), msg(11, 5, text)))
 		handlerResult(t, false, "MessagePublicHandler.ts:15 (colour > 11)")(handleMessagePublic(fresh(), msg(12, 0, text)))
-		handlerResult(t, false, "MessagePublicHandler.ts:15 (effect > 2)")(handleMessagePublic(fresh(), msg(0, 3, text)))
+		handlerResult(t, false, "MessagePublicHandler.ts:15 (effect > 5)")(handleMessagePublic(fresh(), msg(0, 6, text)))
 		handlerResult(t, false, "MessagePublicHandler.ts:15 (input.length > 100)")(handleMessagePublic(fresh(), msg(0, 0, make([]byte, 101))))
 
 		p = fresh()

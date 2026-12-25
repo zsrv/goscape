@@ -872,6 +872,7 @@ func TestParseObjConfig_ResizeAmbientContrast(t *testing.T) {
 		{"resizez", "300", 300},
 		{"ambient", "10", 10},
 		{"contrast", "20", 20},
+		{"team", "3", 3},
 	}
 	for _, tc := range cases {
 		val, accepted, err := parse(tc.key, tc.input)
@@ -907,6 +908,7 @@ func TestPackObjConfigs_ResizeAmbientContrast(t *testing.T) {
 			{Key: "resizez", Value: 0x0506},
 			{Key: "ambient", Value: 7},
 			{Key: "contrast", Value: 8},
+			{Key: "team", Value: 9},
 		},
 	}
 	_, client, err := packObjConfigs(configs, objPack, nil)
@@ -920,6 +922,7 @@ func TestPackObjConfigs_ResizeAmbientContrast(t *testing.T) {
 		0x70, 0x05, 0x06, // resizez p2
 		0x71, 0x07, // ambient p1
 		0x72, 0x08, // contrast p1
+		0x73, 0x09, // team p1 (codecs/obj.ts:315-317 @d27dc320)
 		0x00,
 	}
 	if !bytes.Equal(client.Dat.Data, want) {

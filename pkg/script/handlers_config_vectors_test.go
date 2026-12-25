@@ -6,11 +6,11 @@ import (
 )
 
 var (
-	//go:embed testdata/ts274_locconfigops_vectors.txt
+	//go:embed testdata/ts289_locconfigops_vectors.txt
 	locConfigOpsVectors string
-	//go:embed testdata/ts274_npcconfigops_vectors.txt
+	//go:embed testdata/ts289_npcconfigops_vectors.txt
 	npcConfigOpsVectors string
-	//go:embed testdata/ts274_objconfigops_vectors.txt
+	//go:embed testdata/ts289_objconfigops_vectors.txt
 	objConfigOpsVectors string
 )
 
@@ -19,7 +19,7 @@ func TestLocConfigOps_ReferenceVectors(t *testing.T) {
 }
 
 func TestNpcConfigOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 184})
+	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 161})
 }
 
 func TestObjConfigOps_ReferenceVectors(t *testing.T) {

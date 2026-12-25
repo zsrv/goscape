@@ -481,7 +481,7 @@ func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 // an overlay is an `overlayinterface` symbol as well — tools/pack/Compiler.ts
 // :213-227 @ Engine-TS@1d25566c (`interfaceInfo.add(id, name); if (com.overlay)
 // overlayInfo.add(id, name);`). RUN: the reference compiles
-// `def_interface $v = inventory:inv;` (testdata/literals274, y-if-00);
+// `def_interface $v = inventory:inv;` (testdata/literals289, y-if-00);
 // goscape, which left the `a:b` names out, reported a type mismatch.
 func TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces(t *testing.T) {
 	componentInfo := newTypeInfo()

@@ -14,14 +14,14 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// ref274CacheDir is defined in testdata_path_test.go — it resolves the
-// Server274-ref reference cache (274 component layout) and skips when
+// ref289CacheDir is defined in testdata_path_test.go — it resolves the
+// Server289-ref reference cache (274 component layout) and skips when
 // the reference checkout is unavailable. The repo's own data/pack is not
 // used here because it may be a stale pack from another revision that
 // LoadComponentTypes can no longer decode.
 
 func TestReload_FreshLoad_PopulatesAllRegistries(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("Reload returned err: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestReload_FreshLoad_PopulatesAllRegistries(t *testing.T) {
 }
 
 func TestReload_PreservesIdentitySwap(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("first Reload: %v", err)
 	}
@@ -229,7 +229,7 @@ func makeInvConfigs(n int, scopes map[int]int) []*objtype.InvType {
 // A reload that works is silent, on a debug world too: Engine-TS fba2f4a3 no
 // longer broadcasts "Loaded N scripts.".
 func TestReload_ScriptsLoaded_TellsNobody(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	s.cfg.NodeDebug = true
 	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
 	if err := s.Reload(true); err != nil {
@@ -240,7 +240,7 @@ func TestReload_ScriptsLoaded_TellsNobody(t *testing.T) {
 // Only the parts a rebuild changed are read again, and the shops start over
 // only if the inv config is one of them (World.ts:212-254 @fba2f4a3).
 func TestReload_OnlyWhatChanged(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestReload_OnlyWhatChanged(t *testing.T) {
 // every loader except scripts succeeds. Copy real cache without
 // server/script.{dat,idx}.
 func TestReload_ScriptCount_NodeDebug_FailureBroadcast_PartialCache(t *testing.T) {
-	cacheDir := copyCacheExcept(t, ref274CacheDir(t), "server/script.dat", "server/script.idx")
+	cacheDir := copyCacheExcept(t, ref289CacheDir(t), "server/script.dat", "server/script.idx")
 	s := newTestServerWithCachePath(t, cacheDir)
 	s.cfg.NodeDebug = true
 	s.scriptProvider = script.NewProvider()
@@ -299,7 +299,7 @@ func TestReload_ScriptCount_NodeDebug_FailureBroadcast_PartialCache(t *testing.T
 }
 
 func TestReload_NotNodeDebug_DoesNotBroadcast(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	s.cfg.NodeDebug = false
 	var captured []string
 	s.broadcastMesFunc = func(msg string) { captured = append(captured, msg) }
@@ -312,7 +312,7 @@ func TestReload_NotNodeDebug_DoesNotBroadcast(t *testing.T) {
 }
 
 func TestReload_ClearInvsTrue_RebuildsSharedInvs(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	sentinel := &inventory.Inventory{}
 	s.invs = map[int]*inventory.Inventory{0xDEAD: sentinel}
 	if err := s.Reload(true); err != nil {
@@ -339,7 +339,7 @@ func TestReload_ClearInvsTrue_RebuildsSharedInvs(t *testing.T) {
 }
 
 func TestReload_ClearInvsFalse_LeavesInvsUntouched(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	sentinel := &inventory.Inventory{}
 	s.invs = map[int]*inventory.Inventory{42: sentinel}
 	if err := s.Reload(false); err != nil {
@@ -351,7 +351,7 @@ func TestReload_ClearInvsFalse_LeavesInvsUntouched(t *testing.T) {
 }
 
 func TestReload_ClearInvsTrue_DeletesTempScopeFromPlayer(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	// Suppress BroadcastMes → writeOut path; players[1] has no encryptor.
 	s.broadcastMesFunc = func(string) {}
 	if err := s.Reload(false); err != nil {
@@ -378,7 +378,7 @@ func TestReload_ClearInvsTrue_DeletesTempScopeFromPlayer(t *testing.T) {
 }
 
 func TestReload_VarSharedStringSlot_PreservedAcrossReload(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("priming reload: %v", err)
 	}
@@ -406,7 +406,7 @@ func TestReload_VarSharedStringSlot_PreservedAcrossReload(t *testing.T) {
 }
 
 func TestReload_CRCRegen_OverwritesGlobalCrcBuffer(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	// Pre-seed a sentinel snapshot. Reload's cache.MakeCRCs() must
 	// publish a fresh snapshot — the sentinel's pointer must no longer
 	// be observable via cache.CRC().
@@ -428,7 +428,7 @@ func TestReload_CRCRegen_OverwritesGlobalCrcBuffer(t *testing.T) {
 }
 
 func TestReload_GameMapTypesReInjected(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	gm := gamemap.New(s.log)
 	s.gamemap = gm
 	if err := s.Reload(true); err != nil {
@@ -443,7 +443,7 @@ func TestReload_GameMapTypesReInjected(t *testing.T) {
 }
 
 func TestReload_PreStep3LoaderError_LeavesRegistriesUnmutated(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("priming reload: %v", err)
 	}
@@ -469,7 +469,7 @@ func TestReload_PreStep3LoaderError_LeavesRegistriesUnmutated(t *testing.T) {
 }
 
 func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("priming reload: %v", err)
 	}
@@ -480,7 +480,7 @@ func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
 	// Reload will succeed through step 3 (swap) and fail at step 5.
 	// objTypes must be the NEW instance (mutated); locTypes also new.
 	// This documents DEVIATION-NAI-190-D2-HALF-SWAP.
-	cacheDir := copyCacheExcept(t, ref274CacheDir(t), "server/dbrow.dat")
+	cacheDir := copyCacheExcept(t, ref289CacheDir(t), "server/dbrow.dat")
 	s.cfg.CachePath = cacheDir
 	err := s.Reload(true)
 	if err == nil {
@@ -504,7 +504,7 @@ func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
 // TS ClientCheatHandler.ts:149-150.
 func TestHandleClientCheat_Reload_Dispatches(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	p.client.server = s
 	s.cfg.NodeDebug = true
 	s.cfg.NodeProduction = false
@@ -548,7 +548,7 @@ func TestHandleClientCheat_Reload_ErrorPath_LogsAndPrivateMes(t *testing.T) {
 // inventory in s.invs must be absent after the call.
 func TestHandleClientCheat_Reload_DefaultsClearInvsTrue(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	s := newTestServerWithCachePath(t, ref274CacheDir(t))
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
 	p.client.server = s
 	s.cfg.NodeProduction = false
 	p.staffModLevel = 4

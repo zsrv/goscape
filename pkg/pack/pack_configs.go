@@ -62,16 +62,29 @@ import (
 //	idkCRC       -359342366 →  -359342366 (PackShared.ts:760) UNCHANGED
 //	varpCRC      1039564548 →   703279713 (PackShared.ts:785)
 //	varbitCRC   -1387031023 →  -234977015 (PackShared.ts:810)
+//
+// 274 → 289 changes (updated at d27dc320, where each constant is in
+// tools/pack/config/codecs/<family>.ts):
+//
+//	seqCRC       -753410077 → -2029399626
+//	locCRC        452815002 →  -795412965
+//	floCRC        960212554 →   960212554 UNCHANGED
+//	spotanimCRC -1587698939 →  1145838588
+//	npcCRC      -1249602232 →   424938091
+//	objCRC        128627047 →  1565507783
+//	idkCRC       -359342366 →  -359342366 UNCHANGED
+//	varpCRC       703279713 →   266133304
+//	varbitCRC    -234977015 → -1746090972
 const (
-	clientConfigCRCSeq      int32 = -753410077
-	clientConfigCRCLoc      int32 = 452815002
+	clientConfigCRCSeq      int32 = -2029399626
+	clientConfigCRCLoc      int32 = -795412965
 	clientConfigCRCFlo      int32 = 960212554
-	clientConfigCRCSpotAnim int32 = -1587698939
-	clientConfigCRCNpc      int32 = -1249602232
-	clientConfigCRCObj      int32 = 128627047
+	clientConfigCRCSpotAnim int32 = 1145838588
+	clientConfigCRCNpc      int32 = 424938091
+	clientConfigCRCObj      int32 = 1565507783
 	clientConfigCRCIdk      int32 = -359342366
-	clientConfigCRCVarp     int32 = 703279713
-	clientConfigCRCVarbit   int32 = -234977015
+	clientConfigCRCVarp     int32 = 266133304
+	clientConfigCRCVarbit   int32 = -1746090972
 )
 
 // PackConfigsForRegistry runs the per-config packing pipeline,
@@ -457,7 +470,10 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	if _, err := reg.EnsureTexture(); err != nil {
 		return err
 	}
-	if err := packAndSaveLoc(srcDir, serverOut, reg.Loc, reg.Model, reg.Category, reg.Seq, reg.Texture, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
+	if _, err := reg.EnsureVarbit(); err != nil { // multivar, new at rev-289
+		return err
+	}
+	if err := packAndSaveLoc(srcDir, serverOut, reg.Loc, reg.Model, reg.Category, reg.Seq, reg.Texture, reg.Varbit, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
 		return err
 	}
 
@@ -868,13 +884,13 @@ func packAndSaveStruct(srcDir, serverOut string, pf *PackFile, paramTypes *objty
 // TS PackShared.ts:477 (rebuildClient=true ungates shouldBuild).
 //
 // TS source: tools/pack/config/LocConfig.ts:172-432.
-func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
+func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack, varbitPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseLocConfigFor(categoryPack, seqPack, texturePack, lk, paramTypes)
 	cfgs, err := readAndValidate(srcDir, ".loc", nil, parse, c, locPack, true)
 	if err != nil {
 		return err
 	}
-	server, client, err := packLocConfigs(cfgs, locPack, modelPack, modelFlags)
+	server, client, err := packLocConfigs(cfgs, locPack, modelPack, varbitPack, modelFlags)
 	if err != nil {
 		return err
 	}

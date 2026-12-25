@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_coreops_vectors.txt
+//go:embed testdata/ts289_coreops_vectors.txt
 var coreOpsVectors string
 
 // vecScripts are the scripts the call opcodes can name (core.mts SCRIPTS).

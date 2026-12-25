@@ -283,7 +283,7 @@ func TestPackTexture_WritesToCache(t *testing.T) {
 // @1d25566c:
 //
 //	const packed = fs.readFileSync('data/pack/client/title');
-//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 410306098)) {
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -564448443)) {
 //	    throw new Error('title checksum mismatch!...');
 //	}
 //	cache.write(0, 1, packed);

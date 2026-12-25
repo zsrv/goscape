@@ -19,18 +19,18 @@ import (
 	"github.com/zsrv/goscape/pkg/pack"
 )
 
-// TestPackAll_Ref274FullTreeParity is the full-tree byte-parity acceptance
-// gate. It runs PackAll over the real 274 content and asserts that the output
-// matches the reference cache built by Engine-TS fba2f4a3 from Content
-// 77056a8b9.
+// TestPackAll_Ref289FullTreeParity is the full-tree byte-parity acceptance
+// gate. It runs PackAll over the real 289 content and asserts that the output
+// matches the reference cache built by Engine-TS d27dc320 from Content
+// a922d4220.
 //
-// The test is skipped unless GOSCAPE_REF274_DIR is set to the engine directory
-// of a Server274-ref checkout, e.g.:
+// The test is skipped unless GOSCAPE_REF289_DIR is set to the engine directory
+// of a Server289-ref checkout, e.g.:
 //
-//	GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine go test ./pkg/packall/ \
-//	  -run Ref274FullTreeParity -v -count=1
+//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine go test ./pkg/packall/ \
+//	  -run Ref289FullTreeParity -v -count=1
 //
-// Content is derived as $GOSCAPE_REF274_DIR/../content and packed from a
+// Content is derived as $GOSCAPE_REF289_DIR/../content and packed from a
 // private copy: the packer regenerates pack/*.pack index files inside its
 // source tree, and the reference checkout must stay untouched. rawDir is the
 // repo's data/raw (contains the wordenc blob; not the engine copy).
@@ -44,7 +44,7 @@ import (
 // its own (server/maps, src/io/BlobStore.ts). goscape keeps a loose layout
 // (client/maps/*, server/maps/*) beside the Jag store. So what is compared is:
 //
-//   - by checksum, with testdata/ref274_manifest.txt: main_file_cache.dat +
+//   - by checksum, with testdata/ref289_manifest.txt: main_file_cache.dat +
 //     idx0-4 (the client's maps are in there too), client/*, server/*.dat /
 //     *.idx and mapview/worldmap.jag, 56 files;
 //   - the loose maps against the reference's server/maps (assertion C).
@@ -59,21 +59,21 @@ import (
 //   - server/maps/multiway.csv   — goscape-extra runtime copy; not in TS pack output.
 //     See pkg/pack/maps/pack.go for the deviation rationale.
 //   - client/maps/*, server/maps/* — goscape's own loose layout (assertion C).
-func TestPackAll_Ref274FullTreeParity(t *testing.T) {
+func TestPackAll_Ref289FullTreeParity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
 	}
 
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set; to run: " +
-			"GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine " +
-			"go test ./pkg/packall/ -run Ref274FullTreeParity -v -count=1")
+		t.Skip("GOSCAPE_REF289_DIR not set; to run: " +
+			"GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine " +
+			"go test ./pkg/packall/ -run Ref289FullTreeParity -v -count=1")
 	}
 
 	refContentDir := filepath.Join(ref, "..", "content")
 	if _, err := os.Stat(refContentDir); err != nil {
-		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF274_DIR/../content): %v", refContentDir, err)
+		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF289_DIR/../content): %v", refContentDir, err)
 	}
 	// Pack a private copy: PackAll writes the generated pack/*.pack indexes
 	// back into its source tree.
@@ -104,7 +104,7 @@ func TestPackAll_Ref274FullTreeParity(t *testing.T) {
 	}
 
 	// ── 1. Load manifest ────────────────────────────────────────────────────
-	manifest, err := loadRef274Manifest(t)
+	manifest, err := loadRef289Manifest(t)
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
@@ -344,16 +344,16 @@ func TestPackAll_OrigCacheParity(t *testing.T) {
 	orig := os.Getenv("GOSCAPE_ORIG_CACHE_DIR")
 	if orig == "" {
 		t.Skip("GOSCAPE_ORIG_CACHE_DIR not set; to run set " +
-			"both GOSCAPE_ORIG_CACHE_DIR and GOSCAPE_REF274_DIR")
+			"both GOSCAPE_ORIG_CACHE_DIR and GOSCAPE_REF289_DIR")
 	}
 	if _, err := os.Stat(filepath.Join(orig, "main_file_cache.dat")); err != nil {
 		t.Skipf("original cache absent (%s): %v", orig, err)
 	}
 
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set (needed for 274 content); to run set " +
-			"both GOSCAPE_REF274_DIR and GOSCAPE_ORIG_CACHE_DIR")
+		t.Skip("GOSCAPE_REF289_DIR not set (needed for 274 content); to run set " +
+			"both GOSCAPE_REF289_DIR and GOSCAPE_ORIG_CACHE_DIR")
 	}
 	// Pack a private copy (PackAll writes pack/*.pack into its source tree).
 	contentDir := filepath.Join(t.TempDir(), "content")
@@ -442,13 +442,13 @@ func TestPackAll_OrigCacheParity(t *testing.T) {
 	}
 }
 
-// loadRef274Manifest reads testdata/ref274_manifest.txt and returns a map from
+// loadRef289Manifest reads testdata/ref289_manifest.txt and returns a map from
 // manifest path (e.g. "data/pack/client/config") to its expected sha256 hex.
 // The map doubles as a membership set for "in manifest" queries in the
 // extra-files walk (presence check via _, ok := manifest[key]).
-func loadRef274Manifest(t *testing.T) (map[string]string, error) {
+func loadRef289Manifest(t *testing.T) (map[string]string, error) {
 	t.Helper()
-	f, err := os.Open(filepath.Join("testdata", "ref274_manifest.txt"))
+	f, err := os.Open(filepath.Join("testdata", "ref289_manifest.txt"))
 	if err != nil {
 		return nil, err
 	}

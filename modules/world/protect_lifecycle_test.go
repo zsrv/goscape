@@ -14,7 +14,7 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// TestProtectedAccess_ReferenceLifeCycle replays testdata/ts274_protect.txt:
+// TestProtectedAccess_ReferenceLifeCycle replays testdata/ts289_protect.txt:
 // small scripts RUN on the reference's own Player, Npc, World and command
 // handlers (Engine-TS 1d25566c, tools/serverdiff/ts/lift/protect.ts), each
 // with the state it left after its first run and after its resume — the
@@ -41,7 +41,7 @@ import (
 //   - a script error is told to the player the script was STARTED for, and
 //     to nobody when an npc started it — whoever resumed it.
 func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
-	data, err := os.ReadFile("testdata/ts274_protect.txt")
+	data, err := os.ReadFile("testdata/ts289_protect.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

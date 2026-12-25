@@ -601,7 +601,7 @@ func TestPack_254_ScriptOps14to20(t *testing.T) {
 // @1d25566c:
 //
 //	const packed = fs.readFileSync('data/pack/client/interface');
-//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 2135735991)) {
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 123011849)) {
 //	    throw new Error('interface checksum mismatch!...');
 //	}
 //	cache.write(0, 3, packed);

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_locops_vectors.txt
+//go:embed testdata/ts289_locops_vectors.txt
 var locOpsVectors string
 
 func TestLocOps_ReferenceVectors(t *testing.T) {

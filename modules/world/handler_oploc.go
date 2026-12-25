@@ -19,7 +19,10 @@ import (
 //  5. LocType not registered → UnsetMapFlag (goscape defensive; TS
 //     LocType.get(locId) cannot miss for a loc that exists).
 //  6. !locType.op || op[op-1] === null || op[op-1] === 'hidden' →
-//     UnsetMapFlag. TS:38-43 ("" is the Go encoding of TS null).
+//     UnsetMapFlag. TS:38-43 ("" is the Go encoding of TS null). Since 289
+//     the ops looked at are those of the loc the player sees, which for a
+//     multiloc depends on a varbit (TS OpLocHandler.ts:37-44 @d27dc320).
+//     The interaction itself is with the loc that is in the world.
 //
 // On success: clearPendingAction → SetInteraction(Engine, loc, op, -1) →
 // opcalled=true → targetSubject snapshot. TS:45-49.
@@ -84,7 +87,22 @@ func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 		return false, nil
 	}
 
-	// Gate 6: op slot check. TS OpLocHandler.ts:38-43 @2e3bcf43:
+	// TS OpLocHandler.ts:37-44 @d27dc320: a multiloc shows the player the loc
+	// their varbit selects; without one for that value, itself.
+	if locType.MultiVarBit != -1 {
+		state := int(p.GetVarBit(locType.MultiVarBit))
+		if state >= 0 && state < len(locType.MultiLoc) && locType.MultiLoc[state] != -1 {
+			id := locType.MultiLoc[state]
+			if id >= len(s.locTypes.Configs) || s.locTypes.Configs[id] == nil {
+				emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
+				sendUnsetMapFlag(p)
+				return false, nil
+			}
+			locType = s.locTypes.Configs[id]
+		}
+	}
+
+	// Gate 6: op slot check. TS OpLocHandler.ts:46-50 @d27dc320:
 	// `!locType.op || locType.op[message.op - 1] === null ||
 	//  locType.op[message.op - 1] === 'hidden'` — the explicit 'hidden'
 	// rejection is BACK (244 accepted it as truthy).

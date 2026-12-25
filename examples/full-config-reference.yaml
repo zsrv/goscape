@@ -843,10 +843,10 @@ packetcapture:
   # CLI: --packetcapture.enabled (default: false)
   enabled: false
   # Wire-protocol revision stamped on captured packets. Must equal the revision
-  # this binary speaks (274 on this branch) or startup fails: a capture tagged
+  # this binary speaks (289 on this branch) or startup fails: a capture tagged
   # with a revision the decoder does not speak cannot be read back.
-  # CLI: --packetcapture.revision (default: 274)
-  revision: 274
+  # CLI: --packetcapture.revision (default: 289)
+  revision: 289
   # Capacity of the capture buffer (valid 1..1048576). Drops the oldest record
   # when full, so an unreachable broker never stalls the world tick.
   # CLI: --packetcapture.ring-buffer-size (default: 65536)

@@ -1,0 +1,396 @@
+# One line per call of a real command handler of Engine-TS d27dc320 (the
+# rev-289 pin), RUN under node on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# StringOps.ts. prep split=two: splitPages [["a","b"],["c"]] with the mesanim
+# bound; split=four: one page of four lines; split=emptypage: one page of
+# none; split=none: no pages, no mesanim; splitanim=<id> overrides the mesanim.
+#tok FONT 1
+#tok FONTCOUNT 4
+#tok FONTQ 3
+#tok N -1
+#tok X 99999
+#cfg font {"id":1,"advance":[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,5,13,8,11,11,4,4,4,9,7,4,6,3,6,8,6,8,7,7,7,8,6,8,8,3,4,6,8,6,8,13,8,7,7,7,6,6,8,7,3,7,7,6,9,8,8,7,8,7,7,5,8,7,9,7,7,7,5,6,5,8,9,4,7,7,6,7,7,6,7,7,3,6,6,3,9,7,7,7,7,5,7,5,7,7,7,7,7,7,5,3,5,11,3,10,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,6,10,8,7,3,8,7,11,6,7,8,5,11,5,6,9,6,6,6,7,7,3,5,5,6,7,10,11,10,8,8,8,8,8,8,8,12,7,7,7,7,7,3,3,4,3,7,8,8,8,8,8,8,7,8,8,8,8,8,7,7,7,7,7,7,7,7,7,11,6,7,7,7,7,3,3,4,3,7,7,7,7,7,7,7,9,7,7,7,7,7,7,6,6]}
+#cfg font {"id":3,"advance":[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,7,4,6,8,8,14,11,3,4,4,9,7,3,5,4,7,9,6,9,9,8,9,9,7,9,9,4,4,6,6,6,7,14,9,11,10,13,12,10,11,12,7,8,12,9,15,14,12,12,12,12,9,12,11,11,16,12,11,10,4,7,4,5,8,4,7,7,7,8,7,5,8,7,3,4,7,3,12,9,7,7,7,7,6,5,9,7,10,8,9,7,5,3,5,8,3,10,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,7,10,8,13,3,8,8,11,6,7,13,6,11,7,6,6,6,6,6,7,12,4,5,5,6,7,10,10,10,7,9,9,9,9,9,9,16,10,10,10,10,10,6,6,6,6,13,14,11,11,11,11,12,7,12,10,10,10,11,10,8,7,7,7,7,7,7,7,10,6,7,7,7,7,4,4,5,3,7,7,7,7,7,7,7,7,7,7,7,7,7,8,6,9]}
+#cfg mesanim {"id":0,"debugname":"goblinchat","len":[580,581,582,583]}
+APPEND_NUM	0	-		5	["x"]	ok		["x5"]		
+APPEND_NUM	0	-		5	[""]	ok		["5"]		
+APPEND_NUM	0	-		0	["x"]	ok		["x0"]		
+APPEND_NUM	0	-		0	[""]	ok		["0"]		
+APPEND_NUM	0	-		-5	["x"]	ok		["x-5"]		
+APPEND_NUM	0	-		-5	[""]	ok		["-5"]		
+APPEND_NUM	0	-		N	["x"]	ok		["x-1"]		
+APPEND_NUM	0	-		N	[""]	ok		["-1"]		
+APPEND_NUM	0	-		2147483647	["x"]	ok		["x2147483647"]		
+APPEND_NUM	0	-		2147483647	[""]	ok		["2147483647"]		
+APPEND_NUM	0	-		-2147483648	["x"]	ok		["x-2147483648"]		
+APPEND_NUM	0	-		-2147483648	[""]	ok		["-2147483648"]		
+APPEND_SIGNNUM	0	-		5	["x"]	ok		["x+5"]		
+APPEND_SIGNNUM	0	-		5	[""]	ok		["+5"]		
+APPEND_SIGNNUM	0	-		0	["x"]	ok		["x+0"]		
+APPEND_SIGNNUM	0	-		0	[""]	ok		["+0"]		
+APPEND_SIGNNUM	0	-		-5	["x"]	ok		["x-5"]		
+APPEND_SIGNNUM	0	-		-5	[""]	ok		["-5"]		
+APPEND_SIGNNUM	0	-		N	["x"]	ok		["x-1"]		
+APPEND_SIGNNUM	0	-		N	[""]	ok		["-1"]		
+APPEND_SIGNNUM	0	-		2147483647	["x"]	ok		["x+2147483647"]		
+APPEND_SIGNNUM	0	-		2147483647	[""]	ok		["+2147483647"]		
+APPEND_SIGNNUM	0	-		-2147483648	["x"]	ok		["x-2147483648"]		
+APPEND_SIGNNUM	0	-		-2147483648	[""]	ok		["-2147483648"]		
+APPEND	0	-			["ab","cd"]	ok		["abcd"]		
+APPEND	0	-			["",""]	ok		[""]		
+APPEND	0	-			["ab",""]	ok		["ab"]		
+APPEND	0	-			["","cd"]	ok		["cd"]		
+APPEND	0	-			["é","ÿ"]	ok		["éÿ"]		
+LOWERCASE	0	-			["HeLLo W0rld"]	ok		["hello w0rld"]		
+LOWERCASE	0	-			[""]	ok		[""]		
+LOWERCASE	0	-			["ÀÉÎ"]	ok		["àéî"]		
+LOWERCASE	0	-			["ÞÐ×÷ßÿ"]	ok		["þð×÷ßÿ"]		
+LOWERCASE	0	-			["abc"]	ok		["abc"]		
+LOWERCASE	0	-			["µ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝ"]	ok		["µ¿àáâãäåæçèéêëìíîïñòóôõöøùúûüý"]		
+TOSTRING	0	-		5	[]	ok		["5"]		
+TOSTRING	0	-		0	[]	ok		["0"]		
+TOSTRING	0	-		-5	[]	ok		["-5"]		
+TOSTRING	0	-		N	[]	ok		["-1"]		
+TOSTRING	0	-		2147483647	[]	ok		["2147483647"]		
+TOSTRING	0	-		-2147483648	[]	ok		["-2147483648"]		
+COMPARE	0	-			["abc","abd"]	ok	-1	[]		
+COMPARE	0	-			["abc","abc"]	ok	0	[]		
+COMPARE	0	-			["abd","abc"]	ok	1	[]		
+COMPARE	0	-			["abc","abcd"]	ok	-1	[]		
+COMPARE	0	-			["abcd","abc"]	ok	1	[]		
+COMPARE	0	-			["",""]	ok	0	[]		
+COMPARE	0	-			["","a"]	ok	-1	[]		
+COMPARE	0	-			["a",""]	ok	1	[]		
+COMPARE	0	-			["A","a"]	ok	-32	[]		
+COMPARE	0	-			["a","é"]	ok	-136	[]		
+COMPARE	0	-			["é","a"]	ok	136	[]		
+COMPARE	0	-			["é","ÿ"]	ok	-22	[]		
+COMPARE	0	-			["aé","aÿ"]	ok	-22	[]		
+COMPARE	0	-			["","ÿ"]	ok	-127	[]		
+TEXT_SWITCH	0	-		1	["yes","no"]	ok		["yes"]		
+TEXT_SWITCH	0	-		0	["yes","no"]	ok		["no"]		
+TEXT_SWITCH	0	-		2	["yes","no"]	ok		["no"]		
+TEXT_SWITCH	0	-		N	["yes","no"]	ok		["no"]		
+APPEND_CHAR	0	-		65	["x"]	ok		["xA"]		
+APPEND_CHAR	0	-		65	[""]	ok		["A"]		
+APPEND_CHAR	0	-		0	["x"]	ok		["x\u0000"]		
+APPEND_CHAR	0	-		0	[""]	ok		["\u0000"]		
+APPEND_CHAR	0	-		32	["x"]	ok		["x "]		
+APPEND_CHAR	0	-		32	[""]	ok		[" "]		
+APPEND_CHAR	0	-		233	["x"]	ok		["xé"]		
+APPEND_CHAR	0	-		233	[""]	ok		["é"]		
+APPEND_CHAR	0	-		255	["x"]	ok		["xÿ"]		
+APPEND_CHAR	0	-		255	[""]	ok		["ÿ"]		
+APPEND_CHAR	0	-		256	["x"]	ok		["xĀ"]		
+APPEND_CHAR	0	-		256	[""]	ok		["Ā"]		
+APPEND_CHAR	0	-		8364	["x"]	ok		["x€"]		
+APPEND_CHAR	0	-		8364	[""]	ok		["€"]		
+APPEND_CHAR	0	-		65535	["x"]	ok		["x￿"]		
+APPEND_CHAR	0	-		65535	[""]	ok		["￿"]		
+APPEND_CHAR	0	-		65536	["x"]	ok		["x\u0000"]		
+APPEND_CHAR	0	-		65536	[""]	ok		["\u0000"]		
+APPEND_CHAR	0	-		65601	["x"]	ok		["xA"]		
+APPEND_CHAR	0	-		65601	[""]	ok		["A"]		
+APPEND_CHAR	0	-		N	["x"]	ok		["x￿"]		
+APPEND_CHAR	0	-		N	[""]	ok		["￿"]		
+APPEND_CHAR	0	-		128512	["x"]	ok		["x"]		
+APPEND_CHAR	0	-		128512	[""]	ok		[""]		
+APPEND_CHAR	0	-		-2147483648	["x"]	ok		["x\u0000"]		
+APPEND_CHAR	0	-		-2147483648	[""]	ok		["\u0000"]		
+STRING_LENGTH	0	-			["hello"]	ok	5	[]		
+STRING_LENGTH	0	-			[""]	ok	0	[]		
+STRING_LENGTH	0	-			["é"]	ok	1	[]		
+STRING_LENGTH	0	-			["aéb"]	ok	3	[]		
+SUBSTRING	0	-		1,3	["hello"]	ok		["el"]		
+SUBSTRING	0	-		1,3	[""]	ok		[""]		
+SUBSTRING	0	-		1,3	["éàx"]	ok		["àx"]		
+SUBSTRING	0	-		0,5	["hello"]	ok		["hello"]		
+SUBSTRING	0	-		0,5	[""]	ok		[""]		
+SUBSTRING	0	-		0,5	["éàx"]	ok		["éàx"]		
+SUBSTRING	0	-		0,0	["hello"]	ok		[""]		
+SUBSTRING	0	-		0,0	[""]	ok		[""]		
+SUBSTRING	0	-		0,0	["éàx"]	ok		[""]		
+SUBSTRING	0	-		3,1	["hello"]	ok		["el"]		
+SUBSTRING	0	-		3,1	[""]	ok		[""]		
+SUBSTRING	0	-		3,1	["éàx"]	ok		["àx"]		
+SUBSTRING	0	-		-1,3	["hello"]	ok		["hel"]		
+SUBSTRING	0	-		-1,3	[""]	ok		[""]		
+SUBSTRING	0	-		-1,3	["éàx"]	ok		["éàx"]		
+SUBSTRING	0	-		N,N	["hello"]	ok		[""]		
+SUBSTRING	0	-		N,N	[""]	ok		[""]		
+SUBSTRING	0	-		N,N	["éàx"]	ok		[""]		
+SUBSTRING	0	-		2,99	["hello"]	ok		["llo"]		
+SUBSTRING	0	-		2,99	[""]	ok		[""]		
+SUBSTRING	0	-		2,99	["éàx"]	ok		["x"]		
+SUBSTRING	0	-		99,100	["hello"]	ok		[""]		
+SUBSTRING	0	-		99,100	[""]	ok		[""]		
+SUBSTRING	0	-		99,100	["éàx"]	ok		[""]		
+SUBSTRING	0	-		5,5	["hello"]	ok		[""]		
+SUBSTRING	0	-		5,5	[""]	ok		[""]		
+SUBSTRING	0	-		5,5	["éàx"]	ok		[""]		
+SUBSTRING	0	-		0,N	["hello"]	ok		[""]		
+SUBSTRING	0	-		0,N	[""]	ok		[""]		
+SUBSTRING	0	-		0,N	["éàx"]	ok		[""]		
+SUBSTRING	0	-		4,2	["hello"]	ok		["ll"]		
+SUBSTRING	0	-		4,2	[""]	ok		[""]		
+SUBSTRING	0	-		4,2	["éàx"]	ok		["x"]		
+SUBSTRING	0	-		-5,-2	["hello"]	ok		[""]		
+SUBSTRING	0	-		-5,-2	[""]	ok		[""]		
+SUBSTRING	0	-		-5,-2	["éàx"]	ok		[""]		
+SUBSTRING	0	-		1,2	["hello"]	ok		["e"]		
+SUBSTRING	0	-		1,2	[""]	ok		[""]		
+SUBSTRING	0	-		1,2	["éàx"]	ok		["à"]		
+STRING_INDEXOF_CHAR	0	-		108	["hello"]	ok	2	[]		
+STRING_INDEXOF_CHAR	0	-		108	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		108	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		104	["hello"]	ok	0	[]		
+STRING_INDEXOF_CHAR	0	-		104	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		104	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		111	["hello"]	ok	4	[]		
+STRING_INDEXOF_CHAR	0	-		111	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		111	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		122	["hello"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		122	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		122	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		0	["hello"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		0	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		0	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		N	["hello"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		N	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		N	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		65644	["hello"]	ok	2	[]		
+STRING_INDEXOF_CHAR	0	-		65644	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		65644	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		233	["hello"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		233	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		233	["éaÿ"]	ok	0	[]		
+STRING_INDEXOF_CHAR	0	-		128512	["hello"]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		128512	[""]	ok	-1	[]		
+STRING_INDEXOF_CHAR	0	-		128512	["éaÿ"]	ok	-1	[]		
+STRING_INDEXOF_STRING	0	-			["ll","hello"]	ok	2	[]		
+STRING_INDEXOF_STRING	0	-			["","hello"]	ok	0	[]		
+STRING_INDEXOF_STRING	0	-			["hello","ll"]	ok	-1	[]		
+STRING_INDEXOF_STRING	0	-			["z","hello"]	ok	-1	[]		
+STRING_INDEXOF_STRING	0	-			["",""]	ok	0	[]		
+STRING_INDEXOF_STRING	0	-			["o","hello"]	ok	4	[]		
+STRING_INDEXOF_STRING	0	-			["hello","hello"]	ok	0	[]		
+STRING_INDEXOF_STRING	0	-			["é","aéb"]	ok	1	[]		
+STRING_INDEXOF_STRING	0	-			["b","aéb"]	ok	2	[]		
+SPLIT_INIT	0	-		200,2,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the","lazy dog and keeps running until"],["the line is far too long to fit."]]	
+SPLIT_INIT	0	-		200,2,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,2,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		200,2,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer. What","brings you to these parts on such"],["a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		200,2,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		200,2,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		200,2,FONT	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
+SPLIT_INIT	0	-		200,2,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough","@red@to wrap around the line at least"],["@red@once or twice, I hope"]]	
+SPLIT_INIT	0	-		200,2,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		200,2,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		200,2,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		200,2,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		200,2,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,2,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to","@bla@wrap around the line at least once"],["@bla@or twice"]]	
+SPLIT_INIT	0	-		0,2,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]]	
+SPLIT_INIT	0	-		0,2,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		0,2,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		0,2,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer. What brings you to these parts on such a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		0,2,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		0,2,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		0,2,FONT	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
+SPLIT_INIT	0	-		0,2,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]]	
+SPLIT_INIT	0	-		0,2,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		0,2,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		0,2,FONT	[" leading"]	ok		[]	split=[["","leading"]]	
+SPLIT_INIT	0	-		0,2,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		0,2,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		0,2,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]]	
+SPLIT_INIT	0	-		N,2,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]]	
+SPLIT_INIT	0	-		N,2,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		N,2,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		N,2,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer. What brings you to these parts on such a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		N,2,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		N,2,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		N,2,FONT	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
+SPLIT_INIT	0	-		N,2,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]]	
+SPLIT_INIT	0	-		N,2,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		N,2,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		N,2,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		N,2,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		N,2,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		N,2,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]]	
+SPLIT_INIT	0	-		200,1,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the"],["lazy dog and keeps running until"],["the line is far too long to fit."]]	
+SPLIT_INIT	0	-		200,1,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,1,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		200,1,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer. What"],["brings you to these parts on such"],["a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		200,1,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		200,1,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		200,1,FONT	["one|two|three"]	ok		[]	split=[["one"],["two"],["three"]]	
+SPLIT_INIT	0	-		200,1,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough"],["@red@to wrap around the line at least"],["@red@once or twice, I hope"]]	
+SPLIT_INIT	0	-		200,1,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		200,1,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		200,1,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		200,1,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		200,1,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,1,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to"],["@bla@wrap around the line at least once"],["@bla@or twice"]]	
+SPLIT_INIT	0	-		50,3,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The","quick","brown"],["fox","jumps","over the"],["lazy dog","and","keeps"],["running","until the","line is"],["far too","long to","fit."]]	
+SPLIT_INIT	0	-		50,3,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		50,3,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		50,3,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello","there,","adventurer. What brings you to these parts on such a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		50,3,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		50,3,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		50,3,FONT	["one|two|three"]	ok		[]	split=[["one","two","three"]]	
+SPLIT_INIT	0	-		50,3,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured","@red@text","@red@that is"],["@red@long","@red@enough","@red@to wrap"],["@red@around","@red@the line","@red@at least"],["@red@once or","@red@twice, I","@red@hope"]]	
+SPLIT_INIT	0	-		50,3,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		50,3,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		50,3,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		50,3,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		50,3,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		50,3,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck","@bla@text","@bla@that is"],["@bla@long","@bla@enough","@bla@to wrap"],["@bla@around","@bla@the line","@bla@at least"],["@bla@once or","@bla@twice"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer. What brings you to these parts on such a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		2147483647,4,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["one|two|three"]	ok		[]	split=[["one","two","three"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		2147483647,4,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps","over the lazy dog and keeps"],["running until the line is far","too long to fit."]]	
+SPLIT_INIT	0	-		200,2,FONTQ	[""]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["short"]	ok		[]	split=[["short"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	ok		[]	split=[["Hello there, adventurer.","What brings you to these"],["parts on such a fine day?"]]; splitanim=0	
+SPLIT_INIT	0	-		200,2,FONTQ	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long","@red@enough to wrap around the"],["@red@line at least once or twice, I","@red@hope"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["a  b"]	ok		[]	split=[["a  b"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	[" leading"]	ok		[]	split=[[" leading"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["trailing "]	ok		[]	split=[["trailing "]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["|"]	ok		[]	split=[[""]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long","@bla@enough to wrap around the"],["@bla@line at least once or twice"]]	
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	[""]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["short"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["<p,nosuchmesanim>Hello"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["<p,unterminated"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["one|two|three"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["a  b"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	[" leading"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["trailing "]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["|"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,FONTCOUNT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
+SPLIT_INIT	0	-		200,2,N	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	[""]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["short"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["<p,nosuchmesanim>Hello"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["<p,unterminated"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["one|two|three"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["a  b"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	[" leading"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["trailing "]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["|"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,N	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was -1.
+SPLIT_INIT	0	-		200,2,X	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	[""]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["short"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["<p,goblinchat>Hello there, adventurer. What brings you to these parts on such a fine day?"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["<p,nosuchmesanim>Hello"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["<p,unterminated"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["one|two|three"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["a  b"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	[" leading"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["trailing "]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["|"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_INIT	0	-		200,2,X	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 99999.
+SPLIT_GET	0	-	split=two	0,0	[]	ok		["a"]		
+SPLIT_GET	0	-	split=two	0,1	[]	ok		["b"]		
+SPLIT_GET	0	-	split=two	1,0	[]	ok		["c"]		
+SPLIT_GET	0	-	split=two	0,2	[]	ok		[null]		
+SPLIT_GET	0	-	split=two	1,1	[]	ok		[null]		
+SPLIT_GET	0	-	split=two	2,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=two	N,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=two	0,N	[]	ok		[null]		
+SPLIT_GET	0	-	split=two	99,99	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '99')
+SPLIT_GET	0	-	split=none	0,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '1')
+SPLIT_GET	0	-	split=none	1,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '2')
+SPLIT_GET	0	-	split=none	1,1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '1')
+SPLIT_GET	0	-	split=none	2,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	N,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '-1')
+SPLIT_GET	0	-	split=none	99,99	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '99')
+SPLIT_PAGECOUNT	0	-	split=two		[]	ok	2	[]		
+SPLIT_PAGECOUNT	0	-	split=none		[]	ok	0	[]		
+SPLIT_LINECOUNT	0	-	split=two	0	[]	ok	2	[]		
+SPLIT_LINECOUNT	0	-	split=two	1	[]	ok	1	[]		
+SPLIT_LINECOUNT	0	-	split=two	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=two	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=two	0	[]	ok	581	[]		
+SPLIT_GETANIM	0	-	split=two	1	[]	ok	580	[]		
+SPLIT_GETANIM	0	-	split=two	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=two	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=none	0	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=none	1	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=none	2	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=none	N	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=four	0	[]	ok	583	[]		
+SPLIT_GETANIM	0	-	split=four	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=four	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=four	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=emptypage	0	[]	ok	0	[]		
+SPLIT_GETANIM	0	-	split=emptypage	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=emptypage	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=emptypage	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=two splitanim=-1	0	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=two splitanim=-1	1	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=two splitanim=-1	2	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=two splitanim=-1	N	[]	ok	-1	[]		
+SPLIT_GETANIM	0	-	split=two splitanim=X	0	[]	throw:bad:mesanim		[]		An input for a Mesanim type was not valid to use. Input was 99999.
+SPLIT_GETANIM	0	-	split=two splitanim=X	1	[]	throw:bad:mesanim		[]		An input for a Mesanim type was not valid to use. Input was 99999.
+SPLIT_GETANIM	0	-	split=two splitanim=X	2	[]	throw:bad:mesanim		[]		An input for a Mesanim type was not valid to use. Input was 99999.
+SPLIT_GETANIM	0	-	split=two splitanim=X	N	[]	throw:bad:mesanim		[]		An input for a Mesanim type was not valid to use. Input was 99999.

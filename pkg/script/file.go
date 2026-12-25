@@ -110,7 +110,7 @@ func (r *scriptReader) gjstr() string {
 // an allocation of that size. A truncated blob panicked in pkg/io/packet.
 //
 // Differential-fuzzed against the reference decoder RUN under node:
-// testdata/ts274_scriptdecode.txt.gz.
+// testdata/ts289_scriptdecode.txt.gz.
 func Decode(data []byte) (f *ScriptFile, err error) {
 	defer func() {
 		if r := recover(); r != nil {

@@ -55,6 +55,8 @@ type LocType struct {
 	ForceDecor        bool     // code 73
 	BreakRouteFinding bool     // code 74, new in 245.2 (TS LocType.ts:194-195)
 	RaiseObject       int      // code 75, new in 254; default -1 (TS LocType.ts:104,205-206 @43e02957)
+	MultiVarBit       int      // code 77, new in 289; default -1 (TS LocType.ts:105 @d27dc320)
+	MultiLoc          []int    // code 77, indexed by the varbit's value; -1 = no loc for that value
 
 	// Server-side fields
 	Category int      // code 61
@@ -166,6 +168,20 @@ func (lt *LocType) Decode(code uint8, dat *packet2.Packet) error {
 		lt.BreakRouteFinding = true // TS LocType.ts:194-195, new in 245.2
 	case 75:
 		lt.RaiseObject = int(dat.G1()) // TS LocType.ts:205-206, new in 254
+	case 77:
+		// New in 289 (TS LocType.ts:207-217 @d27dc320): the loc a player
+		// sees follows a varbit. The count byte is the last index, so
+		// there is one entry more than it says.
+		lt.MultiVarBit = int(dat.G2())
+		count := int(dat.G1())
+		lt.MultiLoc = make([]int, count+1)
+		for i := range lt.MultiLoc {
+			id := int(dat.G2())
+			if id == 65535 {
+				id = -1
+			}
+			lt.MultiLoc[i] = id
+		}
 	case 249:
 		lt.Params = DecodeParams(dat)
 	case 250:
@@ -220,6 +236,7 @@ func NewLocType(id int) *LocType {
 		MapFunction: -1,
 		MapScene:    -1,
 		RaiseObject: -1,
+		MultiVarBit: -1,
 		Category:    -1,
 		Params:      make(ParamMap),
 	}

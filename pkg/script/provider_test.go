@@ -73,7 +73,7 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 // Engine-TS fba2f4a3 does with a pack, one case after the other on ONE
 // provider (the tables of a failed load are those of the load before). The
 // expected values are from RUNNING parse under node on the same bytes, and
-// then asking getByName / get (testdata/ts274gen/providerparse.mts).
+// then asking getByName / get (testdata/ts289gen/providerparse.mts).
 func TestProviderParse_ReferenceBehaviour(t *testing.T) {
 	be := func(n int) []byte { return binary.BigEndian.AppendUint32(nil, uint32(n)) }
 	mk := func(name string) []byte {
@@ -173,13 +173,13 @@ func TestProviderLoadRealCache(t *testing.T) {
 	// version 27) — the repo's own data/pack is revision-specific generated
 	// output that refreshes later in the migration (Task T24); per-branch
 	// reference pinning avoids the cross-revision-cache hazard.
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set; skipping real-cache load")
+		t.Skip("GOSCAPE_REF289_DIR not set; skipping real-cache load")
 	}
 	cacheDir := filepath.Join(ref, "data", "pack", "server")
 	if _, err := os.Stat(filepath.Join(cacheDir, "script.dat")); os.IsNotExist(err) {
-		t.Skip("Server274-ref cache not present; skipping")
+		t.Skip("Server289-ref cache not present; skipping")
 	}
 
 	p := NewProvider()

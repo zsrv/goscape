@@ -7,7 +7,7 @@
 //   cd $SERVERDIFF_WORK/ts && node --import tsx lift/mapchange.ts > mapchange.txt
 //
 // modules/world/map_update_test.go makes the same edits and compares, with the
-// output in modules/world/testdata/ts274_mapchange.txt.
+// output in modules/world/testdata/ts289_mapchange.txt.
 import zlib from 'zlib';
 
 import World from '#/engine/World.js';

@@ -286,6 +286,62 @@ func TestHandleOpLocRejectsHiddenOpSlot(t *testing.T) {
 	}
 }
 
+// TestHandleOpLocMultiLoc: for a loc with a multivarbit the ops looked at are
+// those of the loc the player's varbit selects (TS OpLocHandler.ts:37-44
+// @d27dc320) — what the client drew. The interaction stays with the loc that
+// is in the world, whatever its ops say.
+func TestHandleOpLocMultiLoc(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state int32
+		want  bool
+	}{
+		{"state 0: the selected loc has the op", 0, true},
+		{"state 1: the selected loc does not", 1, false},
+		{"state 2: no loc for the value, the loc itself has no op", 2, false},
+		{"state 3: beyond the list, the loc itself has no op", 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, p, loc, _ := makeOpLocFixture(t)
+			s.varpTypes = &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{{}}}
+			s.varbitTypes = &objtype.VarBitTypeConfigs{Configs: []*objtype.VarBitType{{Basevar: 0, Startbit: 4, Endbit: 7}}}
+			p.varps = []int32{tc.state << 4}
+			s.locTypes.Configs = append(s.locTypes.Configs,
+				&objtype.LocType{ID: 43, MultiVarBit: -1, Op: []string{"Open", "", "", "", ""}},
+				&objtype.LocType{ID: 44, MultiVarBit: -1})
+			s.locTypes.Configs[42].Op = nil
+			s.locTypes.Configs[42].MultiVarBit = 0
+			s.locTypes.Configs[42].MultiLoc = []int{43, 44, -1}
+
+			handled, err := handleOpLoc1(p, p2x3Payload(100, 100, 42))
+			if err != nil {
+				t.Fatalf("handleOpLoc1: %v", err)
+			}
+			if handled != tc.want {
+				t.Fatalf("handled: got %v, want %v", handled, tc.want)
+			}
+			if tc.want && (p.target != loc || p.targetSubject.typ != 42) {
+				t.Errorf("target: got %v type %d, want the loc in the world, type 42", p.target, p.targetSubject.typ)
+			}
+			if !tc.want && p.target != nil {
+				t.Errorf("target: got %v, want nil", p.target)
+			}
+		})
+	}
+
+	t.Run("without a loc for the value its own ops count", func(t *testing.T) {
+		s, p, loc, _ := makeOpLocFixture(t)
+		s.varpTypes = &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{{}}}
+		s.varbitTypes = &objtype.VarBitTypeConfigs{Configs: []*objtype.VarBitType{{Basevar: 0, Startbit: 0, Endbit: 3}}}
+		p.varps = []int32{0}
+		s.locTypes.Configs[42].MultiVarBit = 0
+		s.locTypes.Configs[42].MultiLoc = []int{-1}
+		if handled, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil || !handled || p.target != loc {
+			t.Errorf("got handled %v, err %v, target %v; want the interaction", handled, err, p.target)
+		}
+	})
+}
+
 // TestHandleOpLocViewportClearsPendingAction pins the 244 delta: viewport
 // rejects now call clearPendingAction (TS OpLocHandler.ts:25).
 func TestHandleOpLocViewportClearsPendingAction(t *testing.T) {

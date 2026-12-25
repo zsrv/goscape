@@ -74,7 +74,7 @@ func TestVisitBooleanLiteral_Enabled(t *testing.T) {
 // tests the literal's own type (unset before the visit), not its hint. RUN
 // against @lostcityrs/runescript 0.9.7 — `def_string $s = true;` is "Type
 // mismatch: 'boolean' was given but 'string' was expected." there
-// (testdata/literals274, k-a05); goscape typed it string.
+// (testdata/literals289, k-a05); goscape typed it string.
 func TestVisitBooleanLiteral_StringHintStaysBoolean(t *testing.T) {
 	for _, hint := range []typ.Type{typ.PrimitiveString, typ.PrimitiveInt, typ.PrimitiveBoolean} {
 		tc := newBasicCheckingFixture(t)

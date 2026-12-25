@@ -13,12 +13,12 @@ import (
 // failed init of a LATER module in the dskit DAG never leaks an
 // already-bound socket from this one.
 //
-// Uses the Server274-ref pack (see ref274CacheDir in testdata_path_test.go)
+// Uses the Server289-ref pack (see ref289CacheDir in testdata_path_test.go)
 // because NewServer performs full cache loading (loc/obj/npc/etc. types);
 // skips when the reference checkout is unavailable, mirroring
 // TestNewServer_LoadsWordencFilter in server_wordenc_test.go.
 func TestNewServerDoesNotBind(t *testing.T) {
-	cachePath := ref274CacheDir(t)
+	cachePath := ref289CacheDir(t)
 	// cfg.WordEncPath (set below to the world.wordenc-path default) is
 	// resolved by encfilter.Load relative to cwd — switch to the repo root
 	// so the committed data/raw/wordenc jagfile is reachable.

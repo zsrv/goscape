@@ -74,7 +74,7 @@ func handleOpPlayer3(p *Player, payload []byte) (bool, error) { return handleOpP
 func handleOpPlayer4(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 4) }
 func handleOpPlayer5(p *Player, payload []byte) (bool, error) { return handleOpPlayer(p, payload, 5) }
 
-// handleOpPlayerT is the handler for OPPLAYERT (opcode 73, 4-byte payload).
+// handleOpPlayerT is the handler for OPPLAYERT (4-byte payload).
 // Spell-on-Player: player drags a spell icon onto another player.
 // Payload = (playerSlot:G2, spellComponent:G2).
 //
@@ -136,7 +136,7 @@ func handleOpPlayerT(p *Player, payload []byte) (bool, error) {
 	return true, nil
 }
 
-// handleOpPlayerU is the handler for OPPLAYERU (opcode 48, 8-byte payload).
+// handleOpPlayerU is the handler for OPPLAYERU (8-byte payload).
 // Item-on-Player: player drags an inventory item onto another player.
 // Payload = (playerSlot:G2, useObj:G2, useSlot:G2, useComponent:G2).
 //

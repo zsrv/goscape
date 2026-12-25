@@ -183,7 +183,7 @@ func handleResumeCountDialog(p *Player, payload []byte) (bool, error) {
 	return p.client.server.handleResumeCountDialog(p, packet.NewPacket(payload))
 }
 
-// handleCloseModal handles client opcode 187 (CLOSE_MODAL). Zero-byte
+// handleCloseModal handles client packet CLOSE_MODAL. Zero-byte
 // payload. Sets requestModalClose so processPlayerQueue closes the modal
 // before queue scripts run this tick.
 // Mirrors TS CloseModalHandler.ts — the modal is NOT closed directly here.
@@ -237,7 +237,7 @@ func handleIfPlayerDesignGame(p *Player, payload []byte) (bool, error) {
 	return p.client.server.handleIfPlayerDesign(p, payload)
 }
 
-// handleIdleTimer is IDLE_TIMER (opcode 146). The Java client sends it after
+// handleIdleTimer is IDLE_TIMER. The Java client sends it after
 // 4500 idle input-cycles; TS IdleTimerHandler sets requestIdleLogout=true so
 // the next processLogouts pass tears the player down (unless NODE_DEBUG, which
 // keeps developers logged in). Mirrors Engine-TS IdleTimerHandler.ts:8-12.
@@ -256,12 +256,12 @@ func handleIdleTimer(p *Player, _ []byte) (bool, error) {
 	return true, nil
 }
 
-// handleMoveGameClick is the dispatch entry for MOVE_GAMECLICK (opcode 63).
+// handleMoveGameClick is the dispatch entry for MOVE_GAMECLICK.
 func handleMoveGameClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, false, 0)
 }
 
-// handleMoveOpClick is the dispatch entry for MOVE_OPCLICK (opcode 167).
+// handleMoveOpClick is the dispatch entry for MOVE_OPCLICK.
 func handleMoveOpClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, true, 0)
 }
@@ -399,14 +399,14 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 	return true, nil
 }
 
-// handleMessagePublic decodes a MESSAGE_PUBLIC packet (opcode 171) and sets
+// handleMessagePublic decodes a MESSAGE_PUBLIC packet and sets
 // MaskChat on the sender so the per-tick encoder propagates chat to tracked
 // observers via HighDefWithChatOf (NAI-32 Task 3 swap surface).
 //
 // Wire format (per Client-Java client.java:2903-2909):
 //
 //	byte 0: color (0..11)
-//	byte 1: effect (0=none, 1=wave, 2=scroll)
+//	byte 1: effect (0=none, 1=wave, 2=wave2, 3=shake, 4=scroll, 5=slide)
 //	bytes 2+: word-packed text (raw bytes; server transports unchanged,
 //	          receiving Java client decodes via WordPack.unpack).
 //
@@ -425,8 +425,9 @@ func handleMessagePublic(p *Player, payload []byte) (bool, error) {
 	rawPacked := payload[2:]
 
 	// TS MessagePublicHandler.ts:14 — gate on socialProtect, color (0..11),
-	// effect (0..2), and packed-input length (≤100). Reject silently on any.
-	if p.socialProtect || color < 0 || color > 11 || effect < 0 || effect > 2 || len(rawPacked) > 100 {
+	// effect (0..5 since 289), and packed-input length (≤100). Reject
+	// silently on any.
+	if p.socialProtect || color < 0 || color > 11 || effect < 0 || effect > 5 || len(rawPacked) > 100 {
 		return false, nil
 	}
 
@@ -1631,8 +1632,8 @@ func isHexDigit(b byte) bool {
 	return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
 }
 
-// handleMoveMinimapClick is the dispatch entry for MOVE_MINIMAPCLICK
-// (opcode 56). It routes to the shared inner handler with opClick=false
+// handleMoveMinimapClick is the dispatch entry for MOVE_MINIMAPCLICK. It
+// routes to the shared inner handler with opClick=false
 // — so the !opClick body fires (ClearPendingAction closes any open modal,
 // e.g. the bank, when the player walks away via the minimap) — and a
 // 14-byte trailer offset for the camera/compass bytes the client appends

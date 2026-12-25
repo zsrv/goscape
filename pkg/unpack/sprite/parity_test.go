@@ -8,10 +8,10 @@ import (
 )
 
 // TestSpriteMediaParity is the env-gated full sprite-media parity test.
-// It requires GOSCAPE_REF274_DIR to point at the engine directory of a
-// Server274-ref checkout. Run with:
+// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
+// Server289-ref checkout. Run with:
 //
-//	GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine \
+//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/sprite/ -run TestSpriteMediaParity -v -count=1 -timeout 900s
 func TestSpriteMediaParity(t *testing.T) {
@@ -55,10 +55,10 @@ func TestSpriteMediaParity(t *testing.T) {
 }
 
 // TestSpriteTexturesParity is the env-gated full sprite-textures parity test.
-// It requires GOSCAPE_REF274_DIR to point at the engine directory of a
-// Server274-ref checkout. Run with:
+// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
+// Server289-ref checkout. Run with:
 //
-//	GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine \
+//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/sprite/ -run TestSpriteTexturesParity -v -count=1 -timeout 900s
 func TestSpriteTexturesParity(t *testing.T) {
@@ -94,10 +94,10 @@ func TestSpriteTexturesParity(t *testing.T) {
 }
 
 // TestSpriteTitleParity is the env-gated full sprite-title parity test.
-// It requires GOSCAPE_REF274_DIR to point at the engine directory of a
-// Server274-ref checkout. Run with:
+// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
+// Server289-ref checkout. Run with:
 //
-//	GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine \
+//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/sprite/ -run TestSpriteTitleParity -v -count=1 -timeout 900s
 func TestSpriteTitleParity(t *testing.T) {

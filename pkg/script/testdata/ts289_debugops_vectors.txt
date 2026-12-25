@@ -1,0 +1,40 @@
+# One line per call of a real command handler of Engine-TS d27dc320 (the
+# rev-289 pin), RUN under node on a real ScriptState. Tab-separated:
+# 
+#   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
+#   outcome  ints left  strings left (JSON)  effects  thrown message
+# 
+# operand   the instruction's int operand (1 = the `.`-prefixed command)
+# set-up    what is bound to the script state, one letter each:
+#             p active_player       P ... with protected access
+#             q active_player2      Q ... with protected access
+#             n active_npc          m active_npc2
+#             l active_loc          k active_loc2
+#             o active_obj          j active_obj2
+#           "-" binds nothing.
+# prep      named preparations of the fixture (see the Go test);
+#           sop=<text> is the instruction's string operand, URI-encoded
+# ints      in push order; a token stands for the number given by its
+#           "#tok" line (N is -1, X an id no config has)
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
+# effects   what the handler did, in order, "; "-separated: calls it made
+#           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
+#           fields it assigned, then how the script state changed (exec,
+#           pc, ptr+/-, ap/ap2/an/an2/al/al2/ao/ao2 = the entity now bound,
+#           il/sl locals, ...). Calls made inside those calls are not listed.
+# 
+# "#cfg kind {...}" lines give the config entries the inputs refer to, as
+# the reference has them; the Go test builds its fixtures from them.
+# 
+# DebugOps.ts. GETTIMESPENT reads the clock: its result is written "*".
+#tok N -1
+ERROR	0	-			["boom"]	throw:other		[]		boom
+ERROR	0	-			[""]	throw:other		[]		
+CONSOLE	0	-			["hello"]	ok		[]	console "hello"	
+CONSOLE	0	-			[""]	ok		[]	console ""	
+TIMESPENT	0	-			[]	ok		[]		
+GETTIMESPENT	0	-		1	[]	ok	*	[]		
+GETTIMESPENT	0	-		0	[]	ok	*	[]		
+GETTIMESPENT	0	-		N	[]	ok	*	[]		
+GETTIMESPENT	0	-		2	[]	ok	*	[]		

@@ -6,11 +6,11 @@ import (
 )
 
 var (
-	//go:embed testdata/ts274_debugops_vectors.txt
+	//go:embed testdata/ts289_debugops_vectors.txt
 	debugOpsVectors string
-	//go:embed testdata/ts274_enumops_vectors.txt
+	//go:embed testdata/ts289_enumops_vectors.txt
 	enumOpsVectors string
-	//go:embed testdata/ts274_structops_vectors.txt
+	//go:embed testdata/ts289_structops_vectors.txt
 	structOpsVectors string
 )
 

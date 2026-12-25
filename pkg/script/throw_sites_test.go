@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_throw_sites.txt
+//go:embed testdata/ts289_throw_sites.txt
 var throwSites string
 
 // unreachedThrowSites are the throw statements of the reference no recorded
@@ -27,7 +27,7 @@ var unreachedThrowSites = []struct{ file, message, reason string }{
 // TestThrowSites_Coverage reads the list of every `throw` of the reference's
 // script runtime and of the entity code its handlers call into, with the
 // number of recorded calls that threw there — written by the run that wrote
-// the vectors (testdata/ts274gen/sites.mts). A statement is either reached,
+// the vectors (testdata/ts289gen/sites.mts). A statement is either reached,
 // and the replays hold goscape to its message, or no script can reach it, for
 // a reason given above.
 func TestThrowSites_Coverage(t *testing.T) {

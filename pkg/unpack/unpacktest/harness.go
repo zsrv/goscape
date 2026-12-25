@@ -30,30 +30,30 @@ import (
 //
 // Upstream deleted those tools (Engine-TS 8139461a), so the capture cannot be
 // made again and stays with the content of its day (2b62ae68d), while
-// GOSCAPE_REF274_DIR moves on with upstream. GOSCAPE_REF274_UNPACK_DIR names
+// GOSCAPE_REF289_DIR moves on with upstream. GOSCAPE_REF289_UNPACK_DIR names
 // the engine directory of the checkout with the capture; without it the one
-// of GOSCAPE_REF274_DIR is taken, if it has a capture.
+// of GOSCAPE_REF289_DIR is taken, if it has a capture.
 func RefDir(t *testing.T) string {
 	t.Helper()
-	env := cmp.Or(os.Getenv("GOSCAPE_REF274_UNPACK_DIR"), os.Getenv("GOSCAPE_REF274_DIR"))
+	env := cmp.Or(os.Getenv("GOSCAPE_REF289_UNPACK_DIR"), os.Getenv("GOSCAPE_REF289_DIR"))
 	if env == "" {
-		t.Skip("GOSCAPE_REF274_UNPACK_DIR and GOSCAPE_REF274_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
+		t.Skip("GOSCAPE_REF289_UNPACK_DIR and GOSCAPE_REF289_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
 	}
 	root := filepath.Dir(filepath.Clean(env))
 	if _, err := os.Stat(filepath.Join(root, "unpack-ref")); err != nil {
-		t.Skipf("no captured unpack output: %v (GOSCAPE_REF274_UNPACK_DIR names a checkout with one)", err)
+		t.Skipf("no captured unpack output: %v (GOSCAPE_REF289_UNPACK_DIR names a checkout with one)", err)
 	}
 	return root
 }
 
 // EngineDir returns the engine directory of the current reference build,
-// GOSCAPE_REF274_DIR, skipping the test when the variable is unset. Its
+// GOSCAPE_REF289_DIR, skipping the test when the variable is unset. Its
 // content tree is beside it.
 func EngineDir(t *testing.T) string {
 	t.Helper()
-	env := os.Getenv("GOSCAPE_REF274_DIR")
+	env := os.Getenv("GOSCAPE_REF289_DIR")
 	if env == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set; set it to the engine directory of a reference build")
+		t.Skip("GOSCAPE_REF289_DIR not set; set it to the engine directory of a reference build")
 	}
 	return filepath.Clean(env)
 }
@@ -245,13 +245,13 @@ type Result struct {
 	CachePostDir string   // the cache dir
 }
 
-// AssertManifest compares r against testdata/ref274/<family>.manifest.txt.
+// AssertManifest compares r against testdata/ref289/<family>.manifest.txt.
 // It resolves the manifest path relative to this package's source location.
 // All mismatches are reported with t.Errorf (not just the first).
 func AssertManifest(t *testing.T, refRoot, family string, r Result) {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
-	manifestPath := filepath.Join(filepath.Dir(thisFile), "..", "testdata", "ref274", family+".manifest.txt")
+	manifestPath := filepath.Join(filepath.Dir(thisFile), "..", "testdata", "ref289", family+".manifest.txt")
 	mismatches := assertManifestFile(t, manifestPath, refRoot, family, r)
 	for _, m := range mismatches {
 		t.Errorf("manifest mismatch: %s", m)

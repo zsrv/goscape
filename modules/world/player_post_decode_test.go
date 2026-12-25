@@ -49,7 +49,7 @@ func TestProcessIn_DecodedThisTickSetAfterRead(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// NO_TIMEOUT: opcode 107 (244), payload 0.
+	// NO_TIMEOUT: payload 0.
 	p.client.in.Write([]byte{encryptOpcode(enc, gameclient.OpcNoTimeout)})
 
 	p.processIn(0)

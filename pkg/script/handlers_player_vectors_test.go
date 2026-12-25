@@ -11,7 +11,7 @@ import (
 	"github.com/zsrv/goscape/pkg/colorconv"
 )
 
-//go:embed testdata/ts274_playerops_vectors.txt
+//go:embed testdata/ts289_playerops_vectors.txt
 var playerOpsVectors string
 
 // vecPlayers calls fn for every bound player.

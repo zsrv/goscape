@@ -17,7 +17,7 @@ import (
 // ground objs, started as NewServer starts one.
 func newMapWorld(t *testing.T) (*Server, string) {
 	t.Helper()
-	cacheDir := ref274CacheDir(t)
+	cacheDir := ref289CacheDir(t)
 	// goscape's loose maps next to the reference's versionlist, which gives the
 	// order the squares are loaded in and with it the npcs' ids.
 	dir := t.TempDir()
@@ -55,7 +55,7 @@ func newMapWorld(t *testing.T) (*Server, string) {
 // reference has. An edit that is taken back leaves the world as it was, but for
 // the npcs' ids.
 func TestApplyMapChanges_ReferenceBehaviour(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("testdata", "ts274_mapchange.txt"))
+	want, err := os.ReadFile(filepath.Join("testdata", "ts289_mapchange.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

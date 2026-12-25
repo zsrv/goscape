@@ -10,10 +10,10 @@ import (
 type socialListAction int
 
 const (
-	socialAddFriend    socialListAction = iota // op 118
-	socialRemoveFriend                         // op 11
-	socialAddIgnore                            // op 79
-	socialRemoveIgnore                         // op 171
+	socialAddFriend socialListAction = iota
+	socialRemoveFriend
+	socialAddIgnore
+	socialRemoveIgnore
 )
 
 // handleSocialList is the shared body of FRIENDLIST_ADD/DEL and

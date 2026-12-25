@@ -19,7 +19,7 @@ import (
 // overflow flush) live in InputTracking. The login reply's third byte
 // (=1) is what tells the 254 client to send these events.
 
-// handleEventMouseClick handles EVENT_MOUSE_CLICK (opcode 234, 4
+// handleEventMouseClick handles EVENT_MOUSE_CLICK (4
 // bytes). Decode per TS EventMouseClickDecoder.ts @43e02957: info = g4.
 // Dispatch per EventMouseClickHandler.ts: player.input.mouseClick.
 func handleEventMouseClick(p *Player, payload []byte) (bool, error) {
@@ -31,7 +31,7 @@ func handleEventMouseClick(p *Player, payload []byte) (bool, error) {
 	return true, nil
 }
 
-// handleEventMouseMove handles EVENT_MOUSE_MOVE (opcode 232, 1-byte
+// handleEventMouseMove handles EVENT_MOUSE_MOVE (1-byte
 // length prefix). Decode per TS EventMouseMoveDecoder.ts @43e02957:
 // data = the remaining payload bytes (gdata of len). Dispatch per
 // EventMouseMoveHandler.ts: player.input.mouseMove.
@@ -66,7 +66,7 @@ func handleEventMouseMove(p *Player, payload []byte) (bool, error) {
 	return true, nil
 }
 
-// handleEventAppletFocus handles EVENT_APPLET_FOCUS (opcode 8, 1 byte).
+// handleEventAppletFocus handles EVENT_APPLET_FOCUS (1 byte).
 // Decode per TS EventAppletFocusDecoder.ts @43e02957: focus = g1.
 // Dispatch per EventAppletFocusHandler.ts: player.input.appletFocus.
 func handleEventAppletFocus(p *Player, payload []byte) (bool, error) {

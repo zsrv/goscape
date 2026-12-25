@@ -95,7 +95,8 @@ var locNumberKeys = map[string]struct{}{
 // locStringKeys is the set of keys whose raw value passes through as a
 // string (subject to the 1000-char limit). model2..model5 joined at
 // rev-254 ("defer parsing to packing stage" — note model1 is NOT a
-// valid key). TS source: LocConfig.ts:37-42 @ 2e3bcf43.
+// valid key). multivar and multiloc joined at rev-289; the packer resolves
+// them. TS source: codecs/loc.ts:6 @d27dc320.
 var locStringKeys = map[string]struct{}{
 	"name":   {},
 	"desc":   {},
@@ -109,6 +110,9 @@ var locStringKeys = map[string]struct{}{
 	"model3": {},
 	"model4": {},
 	"model5": {},
+
+	"multivar": {},
+	"multiloc": {},
 }
 
 // parseLocConfigFor returns the per-key=value parser for .loc config
@@ -294,7 +298,7 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, debugname string)
 // (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/LocConfig.ts:170-434.
-func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
+func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack, varbitPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
 	server = NewPackedData(locPack.Max)
 	client = NewPackedData(locPack.Max)
 
@@ -310,6 +314,9 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 				active    = -1
 				desc      *string
 				params    []ParamValue
+
+				multiVarbit = -1
+				multiLoc    []int
 			)
 
 			// Walk lines, emitting client-side opcodes inline where TS does,
@@ -462,6 +469,30 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 					// TS source: tools/pack/config/LocConfig.ts:311-314 @ 2e3bcf43.
 					client.P1(75)
 					client.PBool(line.Value.(bool))
+				case line.Key == "multivar":
+					// codecs/loc.ts:188-193 @d27dc320.
+					multiVarbit = varbitPack.GetByName(line.Value.(string))
+					if multiVarbit == -1 {
+						return nil, nil, fmt.Errorf("%s: unknown multivar: %s", debugname, line.Value.(string))
+					}
+				case line.Key == "multiloc":
+					// codecs/loc.ts:194-200 @d27dc320: `multiloc=<varbit
+					// value>,<loc>`. A value without a line stays a hole,
+					// which packs as 65535.
+					index, loc, _ := strings.Cut(line.Value.(string), ",")
+					loc, _, _ = strings.Cut(loc, ",")
+					locID := locPack.GetByName(loc)
+					if locID == -1 {
+						return nil, nil, fmt.Errorf("%s: unknown multiloc: %s", debugname, loc)
+					}
+					idx, ok := keyIndex(index)
+					if !ok {
+						break
+					}
+					for len(multiLoc) <= idx {
+						multiLoc = append(multiLoc, 0xffff)
+					}
+					multiLoc[idx] = locID
 				}
 			}
 
@@ -515,7 +546,7 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 			}
 
 			// Name forced-transmit edge case (TS L376-394).
-			if name == nil && active != 0 {
+			if name == nil && active != 0 && multiVarbit == -1 {
 				shouldTransmit := active == 1
 				if active == -1 {
 					for _, m := range models {
@@ -539,6 +570,17 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 			if desc != nil {
 				client.P1(3)
 				client.PJStr(*desc)
+			}
+
+			// NEW at rev-289 (codecs/loc.ts:279-286 @d27dc320). The count
+			// is the last index, not the number of entries.
+			if multiVarbit != -1 {
+				client.P1(77)
+				client.P2(uint16(multiVarbit))
+				client.P1(uint8(len(multiLoc) - 1))
+				for _, id := range multiLoc {
+					client.P2(uint16(id))
+				}
 			}
 
 			// Params trailer (server).

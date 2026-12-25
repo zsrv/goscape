@@ -83,11 +83,11 @@ func TestCheckReadyUsesServerBootTime(t *testing.T) {
 // grace" the instant it starts, so a real world would answer "no first tick"
 // for the whole of its startup instead of "starting".
 //
-// NewServer performs full cache loading, so this shares the Server274-ref
+// NewServer performs full cache loading, so this shares the Server289-ref
 // fixture the other NewServer tests use (server_lifecycle_test.go) and skips
 // with them when it is unavailable.
 func TestNewServerStampsBootTime(t *testing.T) {
-	cachePath := ref274CacheDir(t)
+	cachePath := ref289CacheDir(t)
 	// cfg.WordEncPath is resolved by encfilter.Load relative to cwd — switch
 	// to the repo root so the committed data/raw/wordenc jagfile is reachable.
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))

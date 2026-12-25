@@ -29,7 +29,7 @@ func TestNAI95_StaticLocCollision_HansArea(t *testing.T) {
 	// reference engine cache; the loose server maps are packed from the 274
 	// Content tree (the reference keeps maps in one file, server/maps, not
 	// loose) via goscape's own packer — see packTestServerMapsLoose.
-	cacheDir := ref274CacheDir(t)
+	cacheDir := ref289CacheDir(t)
 	if _, err := os.Stat(filepath.Join(cacheDir, "server", "loc.dat")); err != nil {
 		t.Skipf("data/pack/server/loc.dat unavailable: %v", err)
 	}

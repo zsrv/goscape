@@ -11,7 +11,7 @@ import "github.com/zsrv/goscape/pkg/script"
 //	APPLAYERT    (93)     + 7 → OPPLAYERT    (100)
 //	APPLAYERU    (92)     + 7 → OPPLAYERU    (99)
 //
-// 254: the client sends OPPLAYER5 (opcode 230) for SET_PLAYER_OP slot 5;
+// 254: the client sends OPPLAYER5 for SET_PLAYER_OP slot 5;
 // TS OpPlayerHandler.ts:35-46 @43e02957 maps the final else of the op
 // dispatch to APPLAYER5, so op 5 is now a player-actor producer.
 func apPlayerTriggerForOp(op int) (script.ServerTriggerType, bool) {

@@ -16,13 +16,13 @@ import (
 // ScriptProvider.parse and World.reload (ScriptProvider.ts:41-91,
 // World.ts:272-285 @1d25566c) as RUN in pkg/script's
 // TestProviderParse_ReferenceBehaviour. The packs are the reference's own
-// (GOSCAPE_REF274_DIR), damaged here.
+// (GOSCAPE_REF289_DIR), damaged here.
 
 // brokenScriptPack returns a copy of the reference cache whose script.dat is
 // rewritten by damage.
 func brokenScriptPack(t *testing.T, damage func(dat []byte) []byte) string {
 	t.Helper()
-	src := ref274CacheDir(t)
+	src := ref289CacheDir(t)
 	dir := copyCacheExcept(t, src, "server/script.dat")
 	dat, err := os.ReadFile(filepath.Join(src, "server", "script.dat"))
 	if err != nil {
@@ -49,7 +49,7 @@ func otherCompilerVersion(dat []byte) []byte {
 func bootConfig(t *testing.T, cachePath string) Config {
 	t.Helper()
 	// the word filter lives next to the reference's pack: <engine>/data/raw/wordenc
-	wordenc := filepath.Join(filepath.Dir(ref274CacheDir(t)), "raw", "wordenc")
+	wordenc := filepath.Join(filepath.Dir(ref289CacheDir(t)), "raw", "wordenc")
 	return Config{CachePath: cachePath, WordEncPath: wordenc, TCPListenNetwork: "tcp", TCPListenAddress: "127.0.0.1", TCPListenPort: 0}
 }
 
@@ -86,7 +86,7 @@ func TestNewServer_EmptyScriptPack_DoesNotStart(t *testing.T) {
 // A reload that meets one bad script keeps every script of the last good
 // load, says so, and carries on.
 func TestReload_OneBrokenScript_KeepsThePreviousScripts(t *testing.T) {
-	good := ref274CacheDir(t)
+	good := ref289CacheDir(t)
 	s := newTestServerWithCachePath(t, good)
 	var said []string
 	s.broadcastMesFunc = func(msg string) { said = append(said, msg) }
@@ -125,7 +125,7 @@ func TestReload_OneBrokenScript_KeepsThePreviousScripts(t *testing.T) {
 // bytes cut out of script.dat.
 func withoutScripts(t *testing.T, names ...string) string {
 	t.Helper()
-	src := ref274CacheDir(t)
+	src := ref289CacheDir(t)
 	dir := copyCacheExcept(t, src, "server/script.dat", "server/script.idx")
 	dat, err := os.ReadFile(filepath.Join(src, "server", "script.dat"))
 	if err != nil {
@@ -170,7 +170,7 @@ func withoutScripts(t *testing.T, names ...string) string {
 // the whole pack both work again. 655 packets, identical.
 func TestReload_DeletedScriptsAreGone(t *testing.T) {
 	const proc, button = "[debugproc,bank]", "[if_button,controls:com_15]"
-	good := ref274CacheDir(t)
+	good := ref289CacheDir(t)
 	s := newTestServerWithCachePath(t, good)
 	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
 	reload := func(dir string) int {

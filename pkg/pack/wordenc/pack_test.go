@@ -68,7 +68,7 @@ func TestPack_MissingBlob_ReturnsError(t *testing.T) {
 
 // TestPack_VerifyRejectsForeignBlob pins TS chat/pack.ts:8-11 @1d25566c:
 //
-//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 1386621111)) {
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 455063218)) {
 //	    throw new Error('wordenc checksum mismatch!...');
 //	}
 //	cache.write(0, 7, packed);

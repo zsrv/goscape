@@ -23,7 +23,7 @@ func (s *Server) lookupComponent(id int) *objtype.ComponentType {
 	return s.componentTypes.Configs[id]
 }
 
-// handleIfButton handles client opcode 39 (IF_BUTTON).
+// handleIfButton handles client packet IF_BUTTON.
 // Body: u16 component-id.
 //
 // Gates per TS IfButtonHandler.ts:15-22 @2e3bcf43:
@@ -96,7 +96,7 @@ func (s *Server) debugNoTrigger(p *Player, trigger script.ServerTriggerType, sub
 	}
 }
 
-// handleIfPlayerDesign handles client opcode 8 (IF_PLAYERDESIGN).
+// handleIfPlayerDesign handles client packet IF_PLAYERDESIGN.
 // Body: u8 gender | u8[7] idkit (255 → -1) | u8[5] color.
 //
 // Validates allowDesign, gender ≤ 1, idk disable+type (via IdkType registry),
@@ -174,7 +174,7 @@ func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) (bool, error) {
 	return true, nil
 }
 
-// handleTutorialClickSide handles client opcode 233 (TUTORIAL_CLICKSIDE).
+// handleTutorialClickSide handles client packet TUTORIAL_CLICKSIDE.
 // Body: u8 sidebar tab index. Fires [tutorial] if tab is in [0,13].
 // Mirrors TS TutorialClickSideHandler.ts (9aadcec4).
 func (s *Server) handleTutorialClickSide(p *Player, payload []byte) (bool, error) {

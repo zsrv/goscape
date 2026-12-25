@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	//go:embed testdata/ts274_dbops_vectors.txt
+	//go:embed testdata/ts289_dbops_vectors.txt
 	dbOpsVectors string
 )
 

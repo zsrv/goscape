@@ -7,8 +7,8 @@ import (
 
 // Zone-nested opcode constants. Written by the zone subsystem (sub-spec 4b-3)
 // as a single byte before each encoder's payload when composing the shared
-// buffer delivered via UpdateZonePartialEnclosed (opcode 195, -2).
-// Values mirror ServerGameZoneProt.ts at Engine-TS rev 274 (dee467c8).
+// buffer delivered via UpdateZonePartialEnclosed (opcode 112, -2).
+// Values mirror ServerGameZoneProt.ts at Engine-TS rev 289 (d27dc320).
 // Must stay in sync with Op* vars in pkg/io/protocol/game/server — pinned by
 // TestZoneOpConsistency in zone_encoders_test.go, which compares against
 // those vars DIRECTLY. (Its predecessor compared against its own literal
@@ -16,16 +16,16 @@ import (
 // here; the live client smoke caught doors not opening — zone deltas were
 // undecodable until a level change forced a full rebuild.)
 const (
-	ZoneOpLocMerge     = 176
-	ZoneOpLocAnim      = 48
-	ZoneOpObjDel       = 52
-	ZoneOpObjReveal    = 219
-	ZoneOpLocAddChange = 138
-	ZoneOpMapProjAnim  = 107
-	ZoneOpLocDel       = 173
-	ZoneOpObjCount     = 95
-	ZoneOpMapAnim      = 85
-	ZoneOpObjAdd       = 81
+	ZoneOpLocMerge     = 83
+	ZoneOpLocAnim      = 106
+	ZoneOpObjDel       = 71
+	ZoneOpObjReveal    = 176
+	ZoneOpLocAddChange = 90
+	ZoneOpMapProjAnim  = 87
+	ZoneOpLocDel       = 194
+	ZoneOpObjCount     = 117
+	ZoneOpMapAnim      = 233
+	ZoneOpObjAdd       = 60
 )
 
 // packLocShapeAngle returns (shape<<2)|(angle&0x3), the common second byte
@@ -173,7 +173,7 @@ func EncodeZonePartialFollows(buf *packet.Packet, zoneX, zoneZ, originX, originZ
 }
 
 // EncodeZonePartialEnclosed writes the 2-byte header followed by the
-// precomputed shared-data bytes for UpdateZonePartialEnclosed (opcode 195, -2).
+// precomputed shared-data bytes for UpdateZonePartialEnclosed (opcode 112, -2).
 func EncodeZonePartialEnclosed(buf *packet.Packet, zoneX, zoneZ, originX, originZ int, data []byte) {
 	zoneRelHeader(buf, zoneX, zoneZ, originX, originZ)
 	buf.PData(data)

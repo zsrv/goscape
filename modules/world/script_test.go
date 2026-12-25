@@ -161,7 +161,7 @@ func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 	}
 	// The script has no line table, and ScriptFile.lineNumber then returns
 	// lines[-1]: `undefined` (ScriptFile.ts:141-149 @1d25566c; RUN,
-	// pkg/script/testdata/ts274_linenumber.txt). goscape printed 0.
+	// pkg/script/testdata/ts289_linenumber.txt). goscape printed 0.
 	want := []string{
 		"    1: bad - dir", "bad.rs2:undefined",
 	}

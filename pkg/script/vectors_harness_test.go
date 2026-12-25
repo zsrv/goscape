@@ -21,9 +21,9 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-// This file replays testdata/ts274_*_vectors.txt: calls of the real command
+// This file replays testdata/ts289_*_vectors.txt: calls of the real command
 // handlers of Engine-TS at the rev-274 pin (1d25566c), RUN under node on a
-// real ScriptState by testdata/ts274gen, one call per line. Each file starts
+// real ScriptState by testdata/ts289gen, one call per line. Each file starts
 // with a description of its columns. For every line the Go handler is given
 // the same operand, the same bound entities, the same stacks, and must leave
 // the same stacks, throw an error with the same message, make the same requests of
@@ -1269,7 +1269,7 @@ var vecSetupFacts = map[rune]string{
 var vecPtrTables *ptrTables
 
 // vecCheckCompilerPointers holds every replayed call against the compiler's
-// table (ScriptOpcodePointers.ts, testdata/ts274_command_pointers.json), to
+// table (ScriptOpcodePointers.ts, testdata/ts289_command_pointers.json), to
 // settle whether the run-time guard of DEVIATION SYNC289-D5 can refuse a
 // compiled script. The guard is three tests Engine-TS does not make:
 //

@@ -75,7 +75,7 @@ func TestReadPacketNoTimeoutConsumesAndResetsOpcode(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// NO_TIMEOUT: opcode 120 (274), payload size 0
+	// NO_TIMEOUT: payload size 0
 	p.client.in.Write([]byte{encryptOpcode(enc, gameclient.OpcNoTimeout)})
 
 	opcode, ok, _, err := p.readPacket()
@@ -101,7 +101,7 @@ func TestReadPacketMoveGameClickFullPacket(t *testing.T) {
 	s := newTestServer(t)
 	p.client.server = s
 
-	// MOVE_GAMECLICK: opcode 207 (274), 1-byte length prefix
+	// MOVE_GAMECLICK: 1-byte length prefix
 	// Payload: ctrlHeld(1) + startX G2(2) + startZ G2(2) = 5 bytes
 	payload := []byte{0, 0x0C, 0xA4, 0x0C, 0x8B}
 	var buf []byte
@@ -226,7 +226,7 @@ func TestProcessInUserEventRateLimit(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// CLOSE_MODAL: opcode 51 (274), USER_EVENT, 0-byte payload — just the opcode byte
+	// CLOSE_MODAL: USER_EVENT, 0-byte payload — just the opcode byte
 	var buf []byte
 	for range 6 {
 		buf = append(buf, encryptOpcode(enc, gameclient.OpcCloseModal))

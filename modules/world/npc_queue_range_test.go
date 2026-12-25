@@ -13,12 +13,12 @@ import (
 
 // TestNpcQueueRange_Reference takes npc_queue and npc_walktrigger at the ends
 // of their range to the npc's own turn, as the pin was RUN
-// (pkg/script/testdata/ts274gen/aiqueue.mts): which trigger the npc then
+// (pkg/script/testdata/ts289gen/aiqueue.mts): which trigger the npc then
 // looks a script up for and which script runs. Every [ai_queue1,_] to
 // [ai_queue20,_] exists here. Queue id 0 must end in no lookup or an empty
 // one — REVIEW (M14, queue-range), see checkQueue in pkg/script.
 func TestNpcQueueRange_Reference(t *testing.T) {
-	data, err := os.ReadFile("../../pkg/script/testdata/ts274_aiqueue.txt")
+	data, err := os.ReadFile("../../pkg/script/testdata/ts289_aiqueue.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,7 @@ import (
 // skipReason != "" the test should t.Skipf to keep CI-portable.
 func nai128CacheFixture(t *testing.T) (*Server, string) {
 	t.Helper()
-	cacheDir := ref274CacheDir(t)
+	cacheDir := ref289CacheDir(t)
 	for _, p := range []string{
 		filepath.Join(cacheDir, "server", "script.dat"),
 		filepath.Join(cacheDir, "server", "npc.dat"),
@@ -128,7 +128,7 @@ func nai128CacheFixture(t *testing.T) (*Server, string) {
 // See docs/superpowers/specs/2026-05-08-nai-128-rat-loot-cascade-investigation-design.md.
 func TestNAI128_RatLootCascade(t *testing.T) {
 	// rev-274 T21: this test executes script bytecode from the rev-274
-	// reference cache (ref274CacheDir → Server274-ref) through the VM. The
+	// reference cache (ref289CacheDir → Server289-ref) through the VM. The
 	// cache is packed with the rev-274 opcode numbering, so its script.dat
 	// bytecode matches the rev-274 dispatch table. (The deferral at T6 was
 	// for the now-resolved 254-cache-vs-274-enum mismatch: the rev-274
@@ -458,7 +458,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 
 		// G6 — worldVarsView.AddObj gateway. 274 content: ai_queue3 has a
 		// single obj_add (death_drop) — the 245.2-era raw_rat_meat add was
-		// removed upstream (tut_giant_rat.rs2:4-7 in Server274-ref).
+		// removed upstream (tut_giant_rat.rs2:4-7 in Server289-ref).
 		var addObjRecs []slog.Record
 		for _, r := range records {
 			if r.Message == "nai128.obj.add" {
@@ -491,7 +491,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("GroundObjs", func(t *testing.T) {
-		// 274 content (Server274-ref): the [ai_queue3,newbiegiantrat]
+		// 274 content (Server289-ref): the [ai_queue3,newbiegiantrat]
 		// script drops ONLY obj_add(npc_coord, npc_param(death_drop), ...)
 		// — the 245.2-era second obj_add(npc_coord, raw_rat_meat, ...) was
 		// removed upstream (tut_giant_rat.rs2:4-7). Expectation re-pinned

@@ -145,7 +145,7 @@ func TestMoveGameClickAdvancesPlayer(t *testing.T) {
 	p.x, p.z, p.level = 3094, 3106, 0
 	p.moveSpeed = MoveSpeedWalk
 
-	// MOVE_GAMECLICK: opcode 63 (244), 1-byte length prefix.
+	// MOVE_GAMECLICK: 1-byte length prefix.
 	// Payload: ctrlHeld(1) + startX G2(2) + startZ G2(2) = 5 bytes
 	// Move to (3094, 3107) — one tile north.
 	payload := []byte{

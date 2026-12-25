@@ -468,6 +468,21 @@ func TestObjTypeDecodeCode114ContrastPositive(t *testing.T) {
 	}
 }
 
+// TestObjTypeDecodeCode115Team pins the code-115 decoder (TS ObjType.ts:281-282
+// @d27dc320), new in 289.
+func TestObjTypeDecodeCode115Team(t *testing.T) {
+	ot := NewObjType(0)
+	if ot.Team != 0 {
+		t.Fatalf("default Team: got %d, want 0", ot.Team)
+	}
+	if err := ot.Decode(115, packet2.NewPacket([]byte{0xC8})); err != nil {
+		t.Fatal(err)
+	}
+	if ot.Team != 200 {
+		t.Errorf("Team: got %d, want 200", ot.Team)
+	}
+}
+
 func TestObjTypeDecodeCode114ContrastSigned(t *testing.T) {
 	ot := NewObjType(0)
 	if err := ot.Decode(114, packet2.NewPacket([]byte{0xFF})); err != nil {

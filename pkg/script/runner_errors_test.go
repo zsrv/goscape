@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts274_runner_errors.txt
+//go:embed testdata/ts289_runner_errors.txt
 var runnerErrorVectors string
 
-// runnerErrorCase is one line of testdata/ts274_runner_errors.txt (the
-// header of testdata/ts274gen/runner.mts describes the fields).
+// runnerErrorCase is one line of testdata/ts289_runner_errors.txt (the
+// header of testdata/ts289gen/runner.mts describes the fields).
 type runnerErrorCase struct {
 	Name    string `json:"name"`
 	Self    string `json:"self"`
@@ -34,7 +34,7 @@ type runnerErrorCase struct {
 }
 
 // TestExecute_ReferenceErrorReports runs, through Execute, the scripts that
-// testdata/ts274gen/runner.mts ran through ScriptRunner.execute of Engine-TS
+// testdata/ts289gen/runner.mts ran through ScriptRunner.execute of Engine-TS
 // fba2f4a3, and compares everything the reference's catch block produces:
 //
 //   - the message — the thrown text with the opcode at state.pc in front,

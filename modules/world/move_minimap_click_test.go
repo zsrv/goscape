@@ -7,7 +7,7 @@ import (
 	"github.com/zsrv/goscape/pkg/coordgrid"
 )
 
-// MOVE_MINIMAPCLICK (opcode 165) is a variable-length client packet that
+// MOVE_MINIMAPCLICK is a variable-length client packet that
 // carries a minimap click target plus an optional list of dx/dz waypoints,
 // terminated by a 14-byte trailer the client appends for this opcode only.
 // See Engine-TS MoveClickDecoder.ts:16 — "const offset = prot ===

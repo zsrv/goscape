@@ -6,16 +6,16 @@ import (
 	"testing"
 )
 
-// ref274PackDir resolves the Server274-ref cache-pack directory (the dir
+// ref289PackDir resolves the Server289-ref cache-pack directory (the dir
 // that contains client/title) for the rev-274 *_full 256-glyph fonts from
-// GOSCAPE_REF274_DIR (pointing at .../engine, pack derived as data/pack).
+// GOSCAPE_REF289_DIR (pointing at .../engine, pack derived as data/pack).
 // Returns "" when the env var is unset or its pack lacks client/title.
 //
 // The local repo data/pack is still 254-era (p11.dat etc., NO *_full)
 // until plan T21 refreshes it, so the real-cache Load tests must point at
 // the 274 ref cache to exercise the new contract.
-func ref274PackDir() string {
-	if ref := os.Getenv("GOSCAPE_REF274_DIR"); ref != "" {
+func ref289PackDir() string {
+	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
 		dir := filepath.Join(ref, "data", "pack")
 		if _, err := os.Stat(filepath.Join(dir, "client", "title")); err == nil {
 			return dir
@@ -24,11 +24,11 @@ func ref274PackDir() string {
 	return ""
 }
 
-func load274(t *testing.T) []*FontType {
+func load289(t *testing.T) []*FontType {
 	t.Helper()
-	dir := ref274PackDir()
+	dir := ref289PackDir()
 	if dir == "" {
-		t.Skip("Server274-ref cache not available (set GOSCAPE_REF274_DIR or provision the worktree)")
+		t.Skip("Server289-ref cache not available (set GOSCAPE_REF289_DIR or provision the worktree)")
 	}
 	fonts, err := Load(dir)
 	if err != nil {
@@ -38,7 +38,7 @@ func load274(t *testing.T) []*FontType {
 }
 
 func TestLoad_FourFonts(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	if len(fonts) != 4 {
 		t.Fatalf("len(fonts): got %d, want 4 (p11_full/p12_full/b12_full/q8_full)", len(fonts))
 	}
@@ -51,9 +51,9 @@ func TestLoad_FourFonts(t *testing.T) {
 
 // TestLoad_HeightGuard pins the rev-274 height contract: height is the
 // tallest glyph height among codes < 128 only (the `c < 128` guard).
-// Values captured from the real Server274-ref *_full fonts.
+// Values captured from the real Server289-ref *_full fonts.
 func TestLoad_HeightGuard(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	want := []int{10, 12, 12, 15} // p11_full, p12_full, b12_full, q8_full
 	for i, w := range want {
 		if got := fonts[i].Height(); got != w {
@@ -65,9 +65,9 @@ func TestLoad_HeightGuard(t *testing.T) {
 // TestDrawWidth_PerCharCode pins the 256-glyph direct-index advance fill.
 // Char codes >= 128 (e.g. £ 0xA3, À 0xC0, ÿ 0xFF) now carry their own
 // glyph advance instead of the old CHAR_LOOKUP=74 fallback. Values
-// captured from the real Server274-ref fonts.
+// captured from the real Server289-ref fonts.
 func TestDrawWidth_PerCharCode(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	type wc struct {
 		code byte
 		want byte
@@ -92,7 +92,7 @@ func TestDrawWidth_PerCharCode(t *testing.T) {
 // (q8_full) the space (code 32) copies glyph 73 (`I`); for the non-quill
 // fonts it copies glyph 105 (`i`). TS FontType.ts:101-105.
 func TestQuillSpaceRule(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	// Non-quill: space == advance of 'i' (105).
 	for i := range 3 {
 		if got, want := fonts[i].DrawWidth(' '), fonts[i].DrawWidth('i'); got != want {
@@ -114,14 +114,14 @@ func TestQuillSpaceRule(t *testing.T) {
 }
 
 func TestFontType_StringWidth_Empty(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	if w := fonts[0].StringWidth(""); w != 0 {
 		t.Errorf("StringWidth(\"\"): got %d, want 0", w)
 	}
 }
 
 func TestFontType_StringWidth_AtColorEscape(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	// "@xxx@" is a 4-char skip; "@cya@hi" has the same width as "hi".
 	plain := fonts[0].StringWidth("hi")
 	withColor := fonts[0].StringWidth("@cya@hi")
@@ -131,7 +131,7 @@ func TestFontType_StringWidth_AtColorEscape(t *testing.T) {
 }
 
 func TestFontType_Split_EmptyString(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	got := fonts[0].Split("", 100)
 	if len(got) != 1 || got[0] != "" {
 		t.Errorf("Split(\"\", 100): got %v, want [\"\"]", got)
@@ -139,7 +139,7 @@ func TestFontType_Split_EmptyString(t *testing.T) {
 }
 
 func TestFontType_Split_NoBreakNeeded(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	got := fonts[0].Split("hi", 1000)
 	if len(got) != 1 || got[0] != "hi" {
 		t.Errorf("Split: got %v, want [\"hi\"]", got)
@@ -147,7 +147,7 @@ func TestFontType_Split_NoBreakNeeded(t *testing.T) {
 }
 
 func TestFontType_Split_OnPipe(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	got := fonts[0].Split("alpha|beta|gamma", 10000)
 	want := []string{"alpha", "beta", "gamma"}
 	if !equalStrings(got, want) {
@@ -156,7 +156,7 @@ func TestFontType_Split_OnPipe(t *testing.T) {
 }
 
 func TestFontType_Split_OnSpace_ExceedsMaxWidth(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	src := "alpha bravo charlie delta echo foxtrot golf hotel india"
 	full := fonts[0].StringWidth(src)
 	maxWidth := full / 2
@@ -172,7 +172,7 @@ func TestFontType_Split_OnSpace_ExceedsMaxWidth(t *testing.T) {
 }
 
 func TestFontType_Split_NoSpaceForcesFullLine(t *testing.T) {
-	fonts := load274(t)
+	fonts := load289(t)
 	got := fonts[0].Split("AAAAAAAAAAAAAAAAAAAAA", 5)
 	if len(got) != 1 || got[0] != "AAAAAAAAAAAAAAAAAAAAA" {
 		t.Errorf("Split (no space, overflow): got %v, want [%q]", got, "AAAAAAAAAAAAAAAAAAAAA")

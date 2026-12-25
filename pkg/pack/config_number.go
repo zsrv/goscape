@@ -69,11 +69,22 @@ func parseLenientInt(s string) (float64, bool) {
 // assignment `arr[index] = value` only sets a named property that the
 // length-driven pack loop never visits, so the line contributes nothing.
 func keySuffixIndex(suffix string) (int, bool) {
-	f := jsnum.ParseInt(suffix)
-	if math.IsNaN(f) || f < 1 {
+	n, ok := keyIndex(suffix)
+	if !ok || n < 1 {
 		return 0, false
 	}
-	return jsnum.ToInt(f) - 1, true
+	return n - 1, true
+}
+
+// keyIndex ports `parseInt(s)` used as a JavaScript array index
+// (multiloc=2,rowboat → 2). ok is false when the result is not an index, as
+// for keySuffixIndex.
+func keyIndex(s string) (int, bool) {
+	f := jsnum.ParseInt(s)
+	if math.IsNaN(f) || f < 0 {
+		return 0, false
+	}
+	return jsnum.ToInt(f), true
 }
 
 // setSparse ports `arr[index] = value` for the slices that stand in for

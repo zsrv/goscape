@@ -22,9 +22,9 @@ type fixturePair struct {
 // real-cache test convention; see modules/world/loctype_realcache_test.go).
 func TestFilter_AgainstTSFixtures(t *testing.T) {
 	// Rev-244: load from data/raw/wordenc, mirroring TS WordEnc.ts:35-37.
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set; skipping (needs the reference engine's data/raw/wordenc)")
+		t.Skip("GOSCAPE_REF289_DIR not set; skipping (needs the reference engine's data/raw/wordenc)")
 	}
 	jagPath := filepath.Join(ref, "data", "raw", "wordenc")
 	if _, err := os.Stat(jagPath); err != nil {

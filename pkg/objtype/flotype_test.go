@@ -143,9 +143,9 @@ func TestLoadFloTypes_RealContent(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping in -short mode")
 	}
-	ref := os.Getenv("GOSCAPE_REF274_DIR")
+	ref := os.Getenv("GOSCAPE_REF289_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF274_DIR not set; skipping real flo.dat check")
+		t.Skip("GOSCAPE_REF289_DIR not set; skipping real flo.dat check")
 	}
 	dir := filepath.Join(ref, "data", "pack")
 	if _, err := os.Stat(filepath.Join(dir, "server", "flo.dat")); err != nil {
