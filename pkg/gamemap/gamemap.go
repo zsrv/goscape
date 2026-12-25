@@ -262,7 +262,8 @@ func (gm *GameMap) Init(cacheDir string) error {
 // pinned content. That order is observable: static npcs are added as each
 // mapsquare loads, so it decides every static npc's nid — which the client is
 // sent in NPC_INFO and sends back in OPNPC — and with it the order npcs are
-// processed in each tick.
+// processed in each tick. (Since fba2f4a3 the maps are in one file,
+// data/pack/server/maps, written and read back in the same order.)
 //
 // goscape's packer writes one file per stream rather than a zip, so the
 // order is recovered from the packed versionlist's map_index, which records

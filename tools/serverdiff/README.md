@@ -101,11 +101,9 @@ It must be 0; `all.sh` prints it with each scenario's summary.
 servers LOGGED for scripts that failed (`errlog.py`): the report Engine-TS
 prints with `console.error` against the "report" attribute of goscape's record.
 
-Seed 12345 with `itest`, `trackskip` and `newpair` added (36 scenarios): 35
-identical, 49 connections, 45,249 packets over 5,460 ticks, no pointer-guard
-refusal; `linger-overlap` differs as described next. (`combat` showed one
-packet's effect a tick late on goscape in the first run, on a loaded machine,
-and is identical run alone — see Limits.)
+At fba2f4a3, default seed, with `itest`, `trackskip` and `newpair` added
+(39 scenarios): 38 identical, 53 connections, 50,821 packets over 6,492 ticks,
+no pointer-guard refusal; `linger-overlap` differs as described next.
 
 One scenario is EXPECTED to differ on this branch:
 
@@ -117,7 +115,7 @@ per-tick packet accounting fix (audit finding U08) is on this branch: a user
 packet whose handler refuses it counts as a CLIENT event (limit 20 a tick),
 not as a user event (limit 5). The per-burst result is listed below.
 
-What Engine-TS at 1d25566c does with each burst of `limits` (ticks counted
+What Engine-TS at fba2f4a3 does with each burst of `limits` (ticks counted
 from the tick after the burst was sent; `n@t` = n `::getcoord` answers on that
 tick):
 
@@ -146,7 +144,7 @@ tools/serverdiff/scriptless.sh            # after setup.sh: "$SERVERDIFF_WORK.sc
 SERVERDIFF_WORK=$SERVERDIFF_WORK.scriptless tools/serverdiff/both.sh login-new
 ```
 
-At 1d25566c, default seed: `login-new` (168 packets), `relog` (235) and `walk`
+At fba2f4a3, default seed: `login-new` (168 packets), `relog` (235) and `walk`
 (232) are identical, STREAM and TICKS. (`relog` cannot log out there — the
 logout button is a script — so it is a login, cheats and further logins that
 are refused with reply 5.) They differed before "fix(world,rsbuf): a login
@@ -314,10 +312,10 @@ engine, the instruction limit, the frame limit, a backtrace through jumps and
 procs, a message longer than the chat box, scripts that fail in the world's
 hands or from the player's queue — and compares the MESSAGE_GAME lines and the
 log. The compiler refuses a command with nothing bound, so
-`probe/probebuild.ts` compiles with the pointer table's entries of `last_slot`,
-`npc_say` and `mes` removed; everything else is the reference's.
+`probe/probepointers.ts` removes the pointer table's entries of `last_slot`,
+`npc_say` and `mes` before it runs; everything else is the reference's.
 
-At 1d25566c, seed 12345: identical, STREAM and TICKS (1084 packets), and the
+At fba2f4a3, default seed: identical, STREAM and TICKS (1022 packets), and the
 31 logged reports.
 
 ## Carrying this to another revision
@@ -329,14 +327,14 @@ and `world.Config.TickClock`.
 Revision-specific, in the order you will meet them:
 
 1. **`setup.sh`, the block marked `REVISION-SPECIFIC: how the pin is
-   configured`.** At 1d25566c Engine-TS reads `data/config/world.json`
+   configured`.** At fba2f4a3 Engine-TS reads `data/config/world.json`
    (`src/util/WorldConfig.ts`). Earlier pins read a `.env`
    (`src/util/Environment.ts`): write the same settings there — login and
    friend servers in-process (`EASY_STARTUP`), login/friend enabled with the
    ports from `env.sh`, auto-registration (no website registration), no live
    reload / build on startup, the absolute content directory, the game port.
-   The second marked block checks the map streams: 1d25566c keeps them in
-   `data/pack/.cache/maps-server.zip`, earlier pins in `data/pack/server/maps/`
+   The second marked block checks the map streams: fba2f4a3 keeps them in the
+   store `data/pack/server/maps`, earlier pins in a directory of that name
    (handled; goscape then loads them in file-name order, and those pins load
    them in `readdir` order — static npc ids are only comparable if the two
    orders agree on your file system).

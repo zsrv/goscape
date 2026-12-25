@@ -130,6 +130,7 @@ world:
 YAML
 
 # ---- protocol tables and archive CRCs, dumped from the RUNNING reference -----
+rm -f "$WORK/prot.log" # the loop below waits for a line in it
 (cd "$T" && rm -f db.sqlite && cp db.template.sqlite db.sqlite &&
     DIFF_PROT_OUT="$WORK/prot.json" DIFF_CTRL_PORT="$SERVERDIFF_TS_CTRL_PORT" node --import tsx diffapp.ts > "$WORK/prot.log" 2>&1 &
     pid=$!

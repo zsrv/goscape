@@ -41,10 +41,9 @@ func ref274Cache() string {
 }
 
 // ref274Content is the rev-274 Content worktree (the source maps/ tree the
-// reference toolchain packs). The 274 reference engine cache stores its
-// server-side maps in .cache/maps-server.zip (an upstream incremental-build
-// layout goscape neither replicates nor reads), so it has NO loose
-// data/pack/server/maps/ directory. Map-dependent collision/pathing tests
+// reference toolchain packs). The 274 reference engine keeps its server-side
+// maps in one file, data/pack/server/maps (src/io/BlobStore.ts), which goscape
+// neither writes nor reads, so there is no loose maps directory. Map-dependent collision/pathing tests
 // therefore source LOOSE maps from this Content tree via goscape's own
 // pkg/pack/maps packer (see packTestServerMapsLoose). The non-map cache data
 // (loc.dat, script.dat, …) still resolves from ref274Cache, which has it.
@@ -83,7 +82,7 @@ var (
 // gamemap.Init reads, using goscape's own pkg/pack/maps packer — the exact
 // production path, byte-parity-verified at plan Task T20.
 //
-// The 274 reference engine cache stores maps in .cache/maps-server.zip, so it
+// The 274 reference engine cache keeps maps in one file, server/maps, so it
 // has no loose server/maps/. This helper restores that loose layout for the
 // map-dependent collision/pathing tests (NAI-95, NAI-101) without reading the
 // upstream build-infra zip. The result is cached per test process (~1.3s to

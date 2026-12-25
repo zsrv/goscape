@@ -37,7 +37,7 @@ for i, size in enumerate(struct.unpack('>%di' % n, idx[4:4 + 4 * n])):
 open(sys.argv[3], 'wb').write(dat)
 PY
 
-# REVISION-SPECIFIC: where Engine-TS reads the scripts from. At 1d25566c it is
+# REVISION-SPECIFIC: where Engine-TS reads the scripts from. At fba2f4a3 it is
 # data/pack/server/script.dat, and setup.sh links that directory whole: here
 # it becomes a directory of links with the damaged copy in it.
 ref="$(readlink -f "$B/ts/data/pack/server")"

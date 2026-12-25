@@ -27,8 +27,12 @@ c = json.load(open(sys.argv[1])); c['build']['srcDir'] = sys.argv[2]
 json.dump(c, open(sys.argv[1], 'w'), indent=4)
 PY
 rm -rf "${T:?}/data/pack/server"; cp -r "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
-cp "$SD/probe/probebuild.ts" "$T/"
-(cd "$T" && node --import tsx probebuild.ts)
+# The reference packs the whole tree; its scripts are taken. Nothing but scripts
+# is added by the probes, so the rest is the reference's pack as it was.
+cp "$SD/probe/probepointers.ts" "$T/"
+rm -rf "${WORK:?}/probe-pack"
+(cd "$T" && node --import tsx --import ./probepointers.ts tools/pack/Build.ts --out "$WORK/probe-pack")
+cp "$WORK"/probe-pack/server/script.{dat,idx} "$T/data/pack/server/"
 for f in script.dat script.idx; do ln -sfn "$T/data/pack/server/$f" "$WORK/gocache/server/$f"; done
 cmp -s "$T/data/pack/server/script.dat" "$SERVERDIFF_REF/data/pack/server/script.dat" &&
     { echo "the script pack has not changed: the probes are not in it"; exit 1; }

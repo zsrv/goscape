@@ -22,31 +22,27 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/wordenc"
 )
 
-// PackAll is the goscape equivalent of TS packAll (PackAll.ts @ 9aadcec4).
+// PackAll packs the whole content tree, in the order of the packer's stages in
+// TS (tools/pack/Build.ts @fba2f4a3):
 //
-// Pipeline (TS-faithful order):
-//  1. ClearFsCache
-//  2. Alloc reg + EnsureModel → alloc modelFlags (TS PackAll.ts:38-40)
-//  3. FileStream created with createNew=true (truncates cache on every pack)
-//  4. PackConfigsForPackAll (server-side configs + registry + modelFlags + cache.Write(0,2))
-//  5. clientinterface.Pack (cache.Write(0,3))
-//  6. compiler.RunServerCompiler (native compiler; no jar download)
-//  7. sprites.PackTitle    → cache.Write(0,1)
-//  8. sprites.PackMedia    → cache.Write(0,4)
-//  9. sprites.PackTexture  → cache.Write(0,6)
+//  1. ClearFsCache; the pack registry and the model flags
+//  2. the cache, truncated on every pack
+//  3. PackConfigsForPackAll    → cache.Write(0,2), server configs
+//  4. clientinterface.Pack     → cache.Write(0,3)
+//  5. compiler.RunServerCompiler, which also reports what scripts refer to
+//  6. sprites.PackTitle        → cache.Write(0,1)
+//  7. sprites.PackMedia        → cache.Write(0,4)
+//  8. sprites.PackTexture      → cache.Write(0,6)
+//  9. wordenc.Pack             → cache.Write(0,7)
+//  10. audio.PackSound          → cache.Write(0,8)
+//  11. graphics.Pack            → cache.Write(1,id), cache.Write(2,id)
+//  12. audio.PackMidi           → cache.Write(3,id)
+//  13. maps.Pack                → cache.Write(4,id), server maps
+//  14. modelflags.Collect: the models on the map and in scripts
+//  15. versionlist.Pack         → cache.Write(0,5)
 //
-// 10. wordenc.Pack         → cache.Write(0,7)
-// 11. audio.PackSound      → cache.Write(0,8)
-// 12. graphics.Pack        → cache.Write(1,id) + cache.Write(2,id)
-// 13. audio.PackMidi       → cache.Write(3,id)
-// 14. maps.Pack            → cache.Write(4,id)
-// 15. versionlist.Pack     → cache.Write(0,5)
-//
-// rev-274: TS PackAll.ts (dee467c8) DROPPED the trailing server/build stamp
-// and ondemand.zip emission (both present at the 254 pin 2e3bcf43). Nothing
-// replaces them — the 274 archive HTTP routes serve OnDemand.cache.read(0,N)
-// directly. The WriteServerBuild / WriteOndemandZip emissions + their
-// rev244-b6-build-stamp / rev244-b6-ondemand-zip exceptions are retired here.
+// 274 writes no server/build stamp and no ondemand.zip; the archive routes
+// serve the cache directly.
 //
 // dataPackDir is the cache directory RunServerCompiler reads (the 7
 // entity-type loaders: InvType, Component, VarP, VarN, VarS, Param,
@@ -201,9 +197,6 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if err := versionlist.Pack(reg, srcDir, outDir, modelFlags, cache); err != nil {
 		return &StageError{"VersionList", err}
 	}
-
-	// rev-274: server/build stamp + ondemand.zip emission removed — see the
-	// package doc above. TS PackAll.ts (dee467c8) no longer writes either.
 
 	// PSG: record the format only now that every stage has succeeded. Writing
 	// it up front would leave a failed run's genuinely-stale outputs sitting
