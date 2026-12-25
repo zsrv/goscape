@@ -1,0 +1,41 @@
+// Scripts for what revision 289 brought that its content does not use yet
+// (tools/serverdiff/README.md, "Probing with scripts of your own").
+
+// --- locs that change with a varbit: scenario probe-multiloc
+[debugproc,zzmulti]
+%castlewars_saradomin_maindoor = 0;
+loc_add(movecoord(coord, 1, 0, 0), zz_multi, 0, centrepiece_straight, 500);
+mes("the loc is there");
+
+[debugproc,zzmultistate](int $state)
+%castlewars_saradomin_maindoor = $state;
+mes("state <tostring(%castlewars_saradomin_maindoor)>");
+
+[oploc1,zz_multi]
+mes("oploc1 <loc_name>");
+
+[oploc2,zz_multi]
+mes("oploc2 <loc_name>");
+
+[oploc3,zz_multi]
+mes("oploc3 <loc_name>");
+
+[oploc4,zz_multi]
+mes("oploc4 <loc_name>");
+
+[oploc5,zz_multi]
+mes("oploc5 <loc_name>");
+
+// --- an inventory with every slot taken: scenario probe-bigbank
+[debugproc,zzbigbank]
+if_close;
+if (p_finduid(uid) = false) {
+    mes("busy");
+    return;
+}
+def_int $slot = 0;
+while ($slot < inv_size(bank)) {
+    inv_setslot(bank, $slot, coins, calc($slot + 1));
+    $slot = calc($slot + 1);
+}
+@openbank;

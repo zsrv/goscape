@@ -1,0 +1,27 @@
+// A loc whose look and options are another's, by the value of a varbit. No loc
+// of the content at Content a922d422 has a multiloc. Played by probe-multiloc.
+[zz_multi]
+name=Probe
+model=furniture_bankbooth
+op1=Own
+op5=Hidden
+multivar=castlewars_saradomin_maindoor
+multiloc=0,zz_multi_a
+multiloc=1,zz_multi_b
+multiloc=3,zz_multi_c
+
+[zz_multi_a]
+name=Probe with options 1 and 4
+model=furniture_bankbooth
+op1=First
+op4=Fourth
+
+[zz_multi_b]
+name=Probe with option 2 and a hidden one
+model=furniture_bankbooth
+op2=Second
+op3=hidden
+
+[zz_multi_c]
+name=Probe without options
+model=furniture_bankbooth

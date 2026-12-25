@@ -162,7 +162,7 @@ A character in the game is a connection a world holds, not a row the account mod
 character of an account that is logged in. Call it wherever an account's password stops being the way
 in — today: disabling the account (gRPC and admin page), a password reset, a password change. It is
 inert (and nil-safe) unless `account.friends_server_addresses` is set. `modules/account`, `pkg/accountpb`
-and the portal migrations are kept byte-identical on all five revision branches; where the branches'
+and the portal migrations are kept byte-identical on all six revision branches; where the branches'
 protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
 than by forking it.
 

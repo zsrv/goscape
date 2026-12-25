@@ -37,7 +37,6 @@ Sev: 🔥 HIGH (real-world incident risk) / ⚠ MED (correctness or future-fragi
 | ℹ LOW | `pkg/pack/compiler/parser/expression.go` (`parseIntegerLiteral`), `pkg/pack/compiler/semantics/type_checking_expr.go` (`visitIntegerLiteral`), `pkg/pack/compiler/type` (`PrimitiveLong` default) | `@lostcityrs/runescript` 0.9.7: RuneScriptTS `dfa9910` (int literal handling), `88147d0` (long default `0L`) | ✅ CLOSED 2026-11 | — | **(Closed by the 2026-11 audit, third pass: integer literals are typed and emitted as in 0.9.7 and `long` defaults to `0L`; the statement below that the int side had the "same accept/reject" was wrong.) Two 0.9.7 compiler changes were still at their 0.9.6 form.** The Go compiler was ported from RuneScriptTS `b8c3388` (0.9.6); the rev-274 pin bundles 0.9.7. Of the 0.9.7 changes, the boolean/`null` switch keys, the ambiguous-`null` error, hinted operand pairs for conditions and arithmetic, the logout trigger signature and the two pointer-checker features are ported. Not ported: (1) `dfa9910` keeps an integer literal as text plus radix until type checking, reports `Integer value is out of range for type 'int'` there, and lets a literal hinted `long` become a 64-bit constant (`PushConstantLong`); goscape converts in the parser, so an out-of-range literal is rejected as a syntax error with a different message (same accept/reject for `int`), and a `long`-hinted literal above 32 bits is rejected instead of accepted. (2) `88147d0` makes the default value of `long` `0L` instead of `-1`. The pinned Content does not exercise either: all 10,940 scripts compile to bodies identical to the reference. |
 | ℹ LOW | `pkg/pack/config_number.go` (`keySuffixIndex`), `pkg/pack/inv.go` (stock keys), `pkg/pack/namemap.go` (`LoadOrder`), `pkg/pixpack/convert.go` (`loadTiling`) | `tools/pack/config/*Config.ts` (`arr[parseInt(suffix) - 1] = value`), `NameMap.ts:4-13`, `PixPack.ts:108-114` | ✅ EXCEPTION-DOCUMENTED | — | **Three JavaScript corner cases on malformed input are not reproduced.** The numeric text the pack tools read is parsed with JavaScript semantics (`pkg/util/jsnum`), but: (1) a key suffix that is not a positive number (`frame0`, `stockx`) makes TS assign a *named property* on the array; goscape drops the line, which gives the same output, except that TS's duplicate check `typeof stock[index] !== 'undefined'` then fires on a second `stock0`/`stockx` line ("Duplicate stockNaN lines…") where goscape accepts it; (2) an `.order` line with no number is `NaN` in TS's order list and is skipped here; (3) a negative tile size in a sprite `.opt` passes TS's `Number.isInteger` + modulo test and is rejected here. None of these inputs is meaningful content. |
 | ⚠ MED | `modules/world/tick.go` (`processLogins`, tag `DEVIATION C01-D1`) | `World.ts` processLogins reconnect branch; the commented-out rejection in `onLoginMessage` | ✅ EXCEPTION-DOCUMENTED | — | **Reconnect for a player who has just left.** A reconnect the login server accepted with `has_save` (the world still held the live player, so no save was returned) whose player has left the world before `processLogins` runs is rejected with reply 11. TS carries on into a normal login with the empty save — a blank character under the account's name, whose next save overwrites the real one. One-tick window; goscape keeps the save safe. 2026-11 audit. |
-| ℹ LOW | `modules/world/inv_update.go` (`sendUpdateInvFullCom`, tag `DEVIATION U19-D1`) | `UpdateInvFullEncoder.ts` (`buf.p1(max)` then `max` slots) | ✅ EXCEPTION-DOCUMENTED | — | **UPDATE_INV_FULL above 255 slots.** TS writes the slot count modulo 256 and still encodes every slot, which desynchronises the client's packet stream when more than 255 slots are in use. goscape caps count and loop at 255. No shipped interface reaches it. 2026-11 audit. |
 | ℹ LOW | `modules/world/player_script.go` (`HintCoord`) | `HintArrowEncoder.ts` (no branch for a type outside 1, 2..6, 10, -1) | ✅ EXCEPTION-DOCUMENTED | — | **HINT_ARROW with an offset outside 2..6 (U38-D1).** TS's encoder writes nothing, so the fixed 6-byte packet goes out as a bare opcode and corrupts the stream. goscape still writes the six bytes. No content passes such an offset. 2026-11 audit. |
 | ℹ LOW | `pkg/rsbuf` (per-mask payload caches) | `network/rsbuf/info.ts` (throws when a mask's payload was never cached) | ✅ EXCEPTION-DOCUMENTED | — | **Uncached mask payload.** TS throws, which logs the observer out; goscape's client-out pass has no recover, so the write is skipped. Not reachable while masks and their data are set together. A nil say / chat with the mask set is treated as empty. 2026-11 audit. |
 | ℹ LOW | `pkg/io/packet/packet.go` (`PJStr`) | `io/Packet.ts` `pjstr` | ✅ EXCEPTION-DOCUMENTED | — | **PJStr and bytes that happen to be valid UTF-8.** A string that is not valid UTF-8 is written back as its bytes (GJStr→PJStr round-trips). Bytes off the wire that form a valid multi-byte UTF-8 sequence (e.g. `c3 a9`) are still written as the text they spell (`e9`); TS writes them back unchanged. Closing it means strings carrying their origin through every reader. 2026-11 audit. |
@@ -2528,7 +2527,7 @@ decoding is strict, so a file that still sets one of them fails to boot.
 ### Not changed
 
 New deliberate differences are in the Open deviations table above
-(`C01-D1`, `C01-D2`, `U19-D1`, `U38-D1`, `U08-D2`, `U08-D3`,
+(`C01-D1`, `C01-D2`, `U19-D1` — closed at 289, `U38-D1`, `U08-D2`, `U08-D3`,
 `hunt-inv-throw`, and the pack-pipeline and script rows added with the same
 audit). The four differences in game behaviour
 that stood here as left as found are closed (sixth pass).
@@ -2565,6 +2564,64 @@ compiler: sources of more than one file, and whatever a further random
 batch would find.
 
 ---
+
+## rev-289 audit trail (2026-12-25)
+
+Work list: `git diff fba2f4a3 d27dc320` of Engine-TS (branch `274` against
+branch `289`; 27 files outside `tools/unpack`), Content `77056a8b9` against
+`a922d422`. Compiler `@lostcityrs/runescript` 0.9.8, as on rev-274. The branch
+starts at rev-274's `9208aa8c`. Most of what upstream calls "289" was on its
+274 branch already and came to goscape with the two rev-274 syncs
+(`SYNC289-D…` below); this is the rest.
+
+### Correspondence table (TS surface → Go)
+
+| Engine-TS | goscape |
+|---|---|
+| `network/game/client/ClientGameProt.ts`, `server/ServerGameProt.ts`, `server/ServerGameZoneProt.ts` | `pkg/io/protocol/game/{client,server}/prot.go`: every packet has a new number; names and sizes are the same |
+| `cache/config/LocType.ts` (code 77) | `pkg/objtype/loctype.go` `MultiVarBit`, `MultiLoc` |
+| `cache/config/ObjType.ts` (code 115) | `pkg/objtype/objtype.go` `Team` — read and packed; no script command returns it, in TS either |
+| `network/game/client/handler/OpLocHandler.ts` | `modules/world/handler_oploc.go`: the option must be one of the loc the player is shown; the interaction is with the loc in the world |
+| `network/game/client/handler/MessagePublicHandler.ts` | `modules/world/handlers_game.go` `handleMessagePublic`: effects 0 to 5 |
+| `network/game/server/codec/UpdateInvFullEncoder.ts`, `UpdateInvPartialEncoder.ts` | `modules/world/inv_update.go`: a two-byte count, a slot number of one or two bytes (`psmarts`, goscape's `Packet.PSmart`) |
+| `tools/pack/config/codecs/{loc,obj}.ts` | `pkg/pack/{loc,obj}.go`: `multivar`, `multiloc`, `team` |
+| `tools/pack/config/codecs/{npc,seq,spotanim,varbit,varp}.ts`, `interface/Interfaces.ts`, `media/Client.ts`, `sprite/Images.ts` | the checksums in `pkg/pack/build_verify.go` and beside the packers |
+| `data/raw/{wordenc,maps.crc}` | the same files |
+| `tools/unpack/**` | `pkg/unpack`; what is not ported is listed in its `doc.go` |
+| `engine/entity/Player.ts`, `util/WorldConfig.ts`, `README.md` | a comment, the setup screen's text, prose: nothing to port |
+| `tools/render/sound/{Envelope,Tone,Wave}.ts` | not ported: turns a sound of the cache into a `.wav` for whoever works on the content. The client's own synthesiser is in goscape-client |
+
+### Ledger
+
+- **`U19-D1` is closed.** goscape held a full inventory update to 255 slots
+  because TS wrote the count into one byte. The count is two bytes now, and the
+  bank of this content (288 slots) needs them.
+- **`SYNC289-D2` (`unpack-tools-go-only`) is reversed.** Upstream has its unpack
+  tools again, so `pkg/unpack` has a counterpart and is held to it: all sixteen
+  families give the files upstream's tools give (`pkg/unpack/testdata/ref289`,
+  made by `tools/unpackref`), and unpacking the packed game over its own content
+  gives that content back.
+- **As upstream has it, odd or not:** a loc's `multivar` comes back from the
+  unpacker as `multivarbit`, a key the packer does not know; a loc with
+  `multivar` and no `multiloc` packs a count of 255 (`p1(-1)`) with nothing
+  behind it. No loc of this content has either.
+- **No new deviation.**
+
+### Verification
+
+- **Pack**: all 56 files byte for byte those of Engine-TS's own packer, and the
+  2,136 map parts of its store; all sixteen unpack families.
+- **Whole servers side by side** (`tools/serverdiff`): 36 of 37 scenarios
+  identical (51 connections, 51,972 packets, 5,377 ticks), the other being
+  `linger-overlap` (`C01-D2`); three of four in a world without scripts, the
+  other being `newpair` (`RSBUF-D1`). New: `effects`, and with scripts and locs
+  of our own, since no config of the content uses them yet, `probe-multiloc`
+  and `probe-bigbank`, both identical.
+- **Script compiler** (`tools/compilerdiff`): the 9,944 vectors and 20,000 more
+  random sources, none different.
+- **Still upstream's gap as well as ours**: nothing in the content uses
+  `multiloc` or shows an obj's team, so both have been seen working only with
+  the probes and the unit tests.
 
 ## Recent audit history (full log in `docs/PORTING-CLOSED.md`)
 

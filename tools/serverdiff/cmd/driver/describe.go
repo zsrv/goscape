@@ -49,15 +49,15 @@ func readInvSlot(b []byte) (invSlot, int) {
 }
 
 // trackInvFull follows UPDATE_INV_FULL (UpdateInvFullEncoder: g2 component,
-// g1 slots, then per slot g2 obj+1 and g1 count, 255 escaping to a g4).
+// g2 slots, then per slot g2 obj+1 and g1 count, 255 escaping to a g4).
 func (s *session) trackInvFull(p []byte) string {
-	if len(p) < 3 {
+	if len(p) < 4 {
 		return ""
 	}
 	com := int(p[0])<<8 | int(p[1])
-	n := int(p[2])
+	n := int(p[2])<<8 | int(p[3])
 	slots := make([]invSlot, 0, n)
-	rest := p[3:]
+	rest := p[4:]
 	for range n {
 		sl, used := readInvSlot(rest)
 		slots = append(slots, sl)
@@ -70,8 +70,9 @@ func (s *session) trackInvFull(p []byte) string {
 	return ""
 }
 
-// trackInvPartial follows UPDATE_INV_PARTIAL (g2 component, then g1 slot +
-// slot contents until the packet ends).
+// trackInvPartial follows UPDATE_INV_PARTIAL (g2 component, then the slot —
+// one byte below 128, otherwise two with the top bit set — and its contents
+// until the packet ends).
 func (s *session) trackInvPartial(p []byte) string {
 	if len(p) < 2 || s.invs == nil {
 		return ""
@@ -80,8 +81,13 @@ func (s *session) trackInvPartial(p []byte) string {
 	rest := p[2:]
 	for len(rest) >= 4 {
 		slot := int(rest[0])
-		sl, used := readInvSlot(rest[1:])
-		rest = rest[1+used:]
+		rest = rest[1:]
+		if slot >= 128 {
+			slot = (slot-128)<<8 | int(rest[0])
+			rest = rest[1:]
+		}
+		sl, used := readInvSlot(rest)
+		rest = rest[used:]
 		for len(s.invs[com]) <= slot {
 			s.invs[com] = append(s.invs[com], invSlot{obj: -1})
 		}

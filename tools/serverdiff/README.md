@@ -101,8 +101,8 @@ It must be 0; `all.sh` prints it with each scenario's summary.
 servers LOGGED for scripts that failed (`errlog.py`): the report Engine-TS
 prints with `console.error` against the "report" attribute of goscape's record.
 
-At fba2f4a3, default seed (36 scenarios): 35 are identical, with 49
-connections and 45,069 packets over 5,322 ticks, no pointer-guard refusal;
+At d27dc320, default seed (37 scenarios): 36 are identical, with 51
+connections and 51,972 packets over 5,377 ticks, no pointer-guard refusal;
 `linger-overlap` differs as described next.
 
 One scenario is EXPECTED to differ on this branch:
@@ -115,7 +115,7 @@ per-tick packet accounting fix (audit finding U08) is on this branch: a user
 packet whose handler refuses it counts as a CLIENT event (limit 20 a tick),
 not as a user event (limit 5). The per-burst result is listed below.
 
-What Engine-TS at fba2f4a3 does with each burst of `limits` (ticks counted
+What Engine-TS at d27dc320 does with each burst of `limits` (ticks counted
 from the tick after the burst was sent; `n@t` = n `::getcoord` answers on that
 tick):
 
@@ -144,8 +144,8 @@ tools/serverdiff/scriptless.sh            # after setup.sh: "$SERVERDIFF_WORK.sc
 SERVERDIFF_WORK=$SERVERDIFF_WORK.scriptless tools/serverdiff/both.sh login-new
 ```
 
-At fba2f4a3, default seed: `login-new` (168 packets), `relog` (235) and `walk`
-(232) are identical, STREAM and TICKS. (`relog` cannot log out there — the
+At d27dc320, default seed: `login-new` (176 packets), `relog` (243) and `walk`
+(240) are identical, STREAM and TICKS. (`relog` cannot log out there — the
 logout button is a script — so it is a login, cheats and further logins that
 are refused with reply 5.) They differed before "fix(world,rsbuf): a login
 sets no APPEARANCE mask; a never-built appearance is still introduced whole
@@ -156,8 +156,8 @@ goscape's had an appearance block.
 has built either player's appearance, the reference's rsbuf has no appearance
 to put in the block that introduces one player to the other,
 `PlayerRenderer.write` throws ("Tried to write a buf not cached!") and both
-players are logged out on the tick the second arrives (158 and 79 packets). goscape introduces each to the other with a well-formed block and
-keeps both (192 and 201).
+players are logged out on the tick the second arrives (166 and 87 packets). goscape introduces each to the other with a well-formed block and
+keeps both (200 and 209).
 
 ## When the servers disagree
 
@@ -198,14 +198,14 @@ keeps both (192 and 201).
 | `cmd/driver/packets.go` | client packet layouts |
 | `cmd/driver/npcinfo.go` | reader for the NPC_INFO / PLAYER_INFO bit sections |
 | `cmd/driver/scenarios2.go` | the scenarios from `anticheat` down |
-| `cmd/driver/scenarios_gap.go` | `itest`, `trackskip`, `newpair` |
+| `cmd/driver/scenarios_gap.go` | `itest`, `trackskip`, `newpair`, `effects` |
 | `scriptless.sh` | a second work area on a pack with one damaged script: both servers with no scripts at all |
 | `cmd/driver/realclient.go` | the background traffic of a real client |
 | `cmd/driver/anticheat.go` | the client's ANTICHEAT_* packets: what each is, when it is sent |
 | `cmd/driver/route.go` | client-side route finding for MOVE_GAMECLICK / MOVE_OPCLICK / MOVE_MINIMAPCLICK, and the clicks that send them |
 | `tracecmp.py` | compares two random-draw traces |
 | `errlog.py` | compares the script errors the two servers logged |
-| `probe/` | probe scripts and the build of a script pack that has them |
+| `probe/` | probe scripts and locs, and the build of a pack that has them |
 | `cmd/driver/scenarios_probe.go` | the scenarios that need that pack |
 
 ## Scenarios
@@ -248,7 +248,8 @@ keeps both (192 and 201).
 | `itest` | the content's own interaction tests, `::~itele` and then `::~itest 1` to `36` ([debugproc,itest], `scripts/_test/scripts/cheats/cheat_interactions.rs2`), 24 ticks each: scenes of npcs, locs and objs the player is made to act on with p_opnpc / p_oploc / p_opobj, several continuing after a `world_delay` or changing the npc's mode or type under the player |
 | `trackskip` | Attack clicked on every tick from 170 to 240 by a player already beside the npc. At the 225 and 244 pins such a click ends the player's turn in `World.processClientsIn` before its input tracking and holds an ENABLE_TRACKING back; at this pin the tracking runs before the client's packets are read (World.ts:615) and sends the client nothing (there is no ENABLE_TRACKING: `InputTracking` only buffers the client's EVENT_* packets for the logger), so what is compared here is 70 ticks of an op on an npc one tile away |
 | `newpair` | two new accounts arrive on the same tile one after the other and stay in the tutorial; one walks round the other. Also the two-player scenario for a world without scripts (see "A world without scripts"), where it is expected to differ |
-| `probe-errors` | not in `-list`: needs a script pack with the probe scripts in it, see "Probing with scripts of your own" |
+| `effects` | public chat with every effect and colour there is and the first that are none, heard by a second player |
+| `probe-errors`, `probe-multiloc`, `probe-bigbank` | not in `-list`: needs a script pack with the probe scripts in it, see "Probing with scripts of your own" |
 
 Scenarios from `combat` down (except `social`) run their sessions as "real
 clients" (`realclient.go`): every click is preceded by the mouse packets a
@@ -296,8 +297,8 @@ packets and the four keep-alives of a scene rebuild included.
 A question about the script runtime that no script of the content asks can be
 put to both servers with a script written for it: `probe/build.sh` turns a
 work directory into one whose script pack was compiled — by the REFERENCE's own
-compiler — from a private copy of the content with `probe/*.rs2` added, and
-points goscape at the same pack.
+compiler — from a private copy of the content with `probe/*.rs2` and `probe/*.loc`
+added, and points goscape at the same pack.
 
 ```bash
 export SERVERDIFF_WORK=<a work directory used for nothing else>
@@ -317,8 +318,19 @@ log. The compiler refuses a command with nothing bound, so
 `probe/probebuild.ts` keeps the packer's process alive until it is done (node 26
 ends it early otherwise).
 
-At fba2f4a3, default seed: identical, STREAM and TICKS (1022 packets), and the
+At d27dc320, default seed: identical, STREAM and TICKS (1126 packets), and the
 31 logged reports.
+
+`probe-multiloc` and `probe-bigbank` play `zz_rev289.rs2` and `zz_rev289.loc`:
+what revision 289 brought and no config of its content uses yet. The first
+clicks every option of a loc that has another's options by the value of a
+varbit — values with a loc, without one and past the last, and an option that
+is hidden; the second fills each of the bank's 288 slots, whose count takes two
+bytes, and changes slots on both sides of 128, where a slot's number starts to
+take two. Both are identical (923 and 735 packets). For the loc
+`probe/build.sh` gives both servers the client's config file of the probe pack
+as well, where a loc's options are; what a client is sent, and its checksum,
+stay the reference's.
 
 ## Carrying this to another revision
 
@@ -329,13 +341,13 @@ and `world.Config.TickClock`.
 Revision-specific, in the order you will meet them:
 
 1. **`setup.sh`, the block marked `REVISION-SPECIFIC: how the pin is
-   configured`.** At fba2f4a3 Engine-TS reads `data/config/world.json`
+   configured`.** At d27dc320 Engine-TS reads `data/config/world.json`
    (`src/util/WorldConfig.ts`). Earlier pins read a `.env`
    (`src/util/Environment.ts`): write the same settings there — login and
    friend servers in-process (`EASY_STARTUP`), login/friend enabled with the
    ports from `env.sh`, auto-registration (no website registration), no live
    reload / build on startup, the absolute content directory, the game port.
-   The second marked block checks the map streams: fba2f4a3 keeps them in the
+   The second marked block checks the map streams: d27dc320 keeps them in the
    store `data/pack/server/maps`, earlier pins in a directory of that name
    (handled; goscape then loads them in file-name order, and those pins load
    them in `readdir` order — static npc ids are only comparable if the two

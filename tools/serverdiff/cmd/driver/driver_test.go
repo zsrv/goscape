@@ -79,7 +79,7 @@ func TestTrackPlayerInfoFollowsTeleportAndSteps(t *testing.T) {
 func TestInventoryTracking(t *testing.T) {
 	s := &session{h: testHarness(t), name: "A"}
 	// component 0x0c8e, 2 slots: obj 1351 x1, obj 995 x 500 (count escape)
-	s.trackInvFull([]byte{0x0c, 0x8e, 2, 0x05, 0x48, 1, 0x03, 0xe4, 255, 0, 0, 0x01, 0xf4})
+	s.trackInvFull([]byte{0x0c, 0x8e, 0, 2, 0x05, 0x48, 1, 0x03, 0xe4, 255, 0, 0, 0x01, 0xf4})
 	inv := s.invs[0x0c8e]
 	if len(inv) != 2 || inv[0] != (invSlot{1351, 1}) || inv[1] != (invSlot{995, 500}) {
 		t.Fatalf("inventory = %+v", inv)
@@ -89,6 +89,13 @@ func TestInventoryTracking(t *testing.T) {
 	inv = s.invs[0x0c8e]
 	if inv[0].obj != -1 || len(inv) != 4 || inv[3] != (invSlot{1511, 2}) {
 		t.Fatalf("after partial update: %+v", inv)
+	}
+
+	// a slot past 127 takes two bytes
+	s.trackInvPartial([]byte{0x0c, 0x8e, 0x81, 0x5f, 0x05, 0x48, 1, 1, 0, 0, 0})
+	inv = s.invs[0x0c8e]
+	if len(inv) != 352 || inv[351] != (invSlot{1351, 1}) || inv[1].obj != -1 {
+		t.Fatalf("after a partial update of slot 351: %d slots, %+v", len(inv), inv[len(inv)-1])
 	}
 }
 

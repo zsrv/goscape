@@ -19,21 +19,33 @@ PC="$WORK/probe-content"
 rm -rf "${PC:?}"; mkdir -p "$PC"
 (cd "$SERVERDIFF_CONTENT" && tar cf - --exclude=./.git .) | tar xf - -C "$PC"
 cp "$SD"/probe/*.rs2 "$PC/scripts/_test/scripts/"
+mkdir -p "$PC/scripts/_test/configs"
+cp "$SD"/probe/*.loc "$PC/scripts/_test/configs/"
+# a config the client knows gets no id by itself
+sed -n 's/^\[\(.*\)\]$/\1/p' "$SD"/probe/*.loc |
+    awk -F= -v next_id="$(($(tail -n 1 "$PC/pack/loc.pack" | cut -d= -f1) + 1))" '{ print next_id++ "=" $1 }' >> "$PC/pack/loc.pack"
 rm -rf "${WORK:?}/content"; ln -s "$PC" "$WORK/content"
 # REVISION-SPECIFIC: where the pin is told its content directory
 python3 - "$T/data/config/world.json" "$PC" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1])); c['build']['srcDir'] = sys.argv[2]
+c['build']['verify'] = False  # the locs are no longer the game's
 json.dump(c, open(sys.argv[1], 'w'), indent=4)
 PY
 rm -rf "${T:?}/data/pack/server"; cp -r "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
-# The reference packs the whole tree; its scripts are taken. Nothing but scripts
-# is added by the probes, so the rest is the reference's pack as it was.
+# The reference packs the whole tree; its scripts, its locs and the client's
+# config file, which has the other half of a loc, are taken. Nothing else is
+# added by the probes, so the rest is the reference's pack as it was.
 cp "$SD/probe/probepointers.ts" "$SD/probe/probebuild.ts" "$T/"
 rm -rf "${WORK:?}/probe-pack"
 (cd "$T" && node --import tsx --import ./probepointers.ts probebuild.ts --out "$WORK/probe-pack")
-cp "$WORK"/probe-pack/server/script.{dat,idx} "$T/data/pack/server/"
-for f in script.dat script.idx; do ln -sfn "$T/data/pack/server/$f" "$WORK/gocache/server/$f"; done
+cp "$WORK"/probe-pack/server/{script,loc}.{dat,idx} "$T/data/pack/server/"
+for f in {script,loc}.{dat,idx}; do ln -sfn "$T/data/pack/server/$f" "$WORK/gocache/server/$f"; done
+# both servers read names and options from here; what a client is sent, and its
+# checksum, is in the store and stays as it was
+rm -rf "${T:?}/data/pack/client"; cp -rL "$SERVERDIFF_REF/data/pack/client" "$T/data/pack/client"
+cp "$WORK/probe-pack/client/config" "$T/data/pack/client/config"
+ln -sfn "$T/data/pack/client" "$WORK/gocache/client"
 cmp -s "$T/data/pack/server/script.dat" "$SERVERDIFF_REF/data/pack/server/script.dat" &&
     { echo "the script pack has not changed: the probes are not in it"; exit 1; }
 echo "probe pack built in $T/data/pack/server"
