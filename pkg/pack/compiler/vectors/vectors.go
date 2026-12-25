@@ -350,12 +350,10 @@ var errShort = errors.New("Offset is outside the bounds of the DataView")
 // decode reads one script's bytes exactly as Engine-TS's ScriptFile.decode
 // does (src/engine/script/ScriptFile.ts): header and line table from the
 // front, counts and switch tables from the trailer, then instructions for as
-// long as the read position is before the trailer — however many the trailer
-// says there are. The reference compiler writes scripts for which the two
-// disagree (a string with a character outside the BMP is counted in UTF-16
-// units and written wider), and reading those the reference's way is what
-// keeps such a script comparable; goscape's runtime decoder, pkg/script,
-// sizes its arrays by the count and is not used here.
+// long as the read position is before the trailer. A script that then has not
+// as many as its trailer says is refused. The reference compiler writes such
+// scripts (a character outside the BMP can put a terminator in the middle of
+// a string, see appendNULString in pkg/pack/compiler/runescript).
 func decode(data []byte) (d *decoded, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -389,7 +387,7 @@ func decode(data []byte) (d *decoded, err error) {
 	}
 	pos = trailerPos
 	d = &decoded{}
-	g4s() // the instruction count: read, not used
+	instructions := g4s()
 	d.intLocals, d.stringLocals, d.intArgs, d.stringArgs = g2(), g2(), g2(), g2()
 	for range g1() {
 		table := map[int32]int32{}
@@ -432,6 +430,9 @@ func decode(data []byte) (d *decoded, err error) {
 		d.stringOperands = append(d.stringOperands, text)
 		d.isString = append(d.isString, script.Opcode(op) == script.OpPushConstantString)
 	}
+	if len(d.opcodes) != int(instructions) {
+		return nil, errors.New("Invalid script file (instruction count)")
+	}
 	return d, nil
 }
 
@@ -457,7 +458,7 @@ func Dump(outDir string) ([]string, error) {
 		}
 		s, err := decode(dat[pos : pos+size])
 		if err != nil {
-			return nil, fmt.Errorf("script %d: %w", id, err)
+			return nil, err // as it is: the text of the reference's
 		}
 		pos += size
 		if strings.HasPrefix(s.name, "[command") {
