@@ -1,0 +1,77 @@
+package account
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+)
+
+// Rows that have run out: mailed links, website sessions nobody came back
+// to, requests nobody answered. Everything that reads them already treats
+// them as gone, and some readers delete the one they run into, but a row
+// nobody asks for again stayed for good — with an address, a browser or a
+// character's name in it.
+//
+// Nothing here decides that something has run out. The conditions are the
+// ones the readers use, so a row goes only once it can no longer matter. The
+// audit log, the known networks and the accounts themselves have no end and
+// are left alone.
+
+const housekeepingEvery = time.Hour
+
+// DeleteExpired deletes what has run out by now and returns how many rows
+// went from each table. A statement that fails does not keep the others from
+// running.
+func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (map[string]int64, error) {
+	now = now.UTC()
+	type sweep struct {
+		table, where string
+		args         []any
+	}
+	sweeps := []sweep{
+		{"portal_session", `expires_at <= ? OR created_at <= ?`, []any{now, now.Add(-cfg.Session.AbsoluteTTL)}},
+		{"portal_token", `expires_at <= ?`, []any{now}}, // used ones too: a link is no good twice until then
+		{"portal_email_change", `expires_at <= ?`, []any{now}},
+		{"portal_login_approval", `expires_at <= ?`, []any{now}},
+		{"portal_login_throttle", `last_failure_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,
+			[]any{now.Add(-cfg.LoginThrottle.ResetAfter), now}},
+	}
+	if ttl := cfg.GameLogin.TrustTTL; ttl > 0 { // 0: an approved place never lapses
+		sweeps = append(sweeps, sweep{"portal_trusted_network", `last_used_at <= ?`, []any{now.Add(-ttl)}})
+	}
+	gone := map[string]int64{}
+	var errs []error
+	for _, sw := range sweeps {
+		res, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM `+sw.table+` WHERE `+sw.where), sw.args...)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("account: delete expired from %s: %w", sw.table, err))
+			continue
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			gone[sw.table] = n
+		}
+	}
+	return gone, errors.Join(errs...)
+}
+
+// housekeeping deletes what has run out, now and then every so often, until
+// ctx ends. Several account services on one database may all do it.
+func housekeeping(ctx context.Context, store *Store, cfg Config, log *slog.Logger, every time.Duration) {
+	tick := time.Tick(every)
+	for {
+		gone, err := store.DeleteExpired(ctx, cfg, time.Now())
+		if err != nil && ctx.Err() == nil {
+			log.Warn("expired rows not deleted", slog.Any("err", err))
+		}
+		if len(gone) > 0 {
+			log.Debug("expired rows deleted", slog.Any("rows", gone))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+	}
+}
