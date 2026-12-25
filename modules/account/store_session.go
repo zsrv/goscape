@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -38,12 +39,20 @@ func HashToken(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// maxUserAgent bounds what is kept of a browser's description of itself: the
+// header can be as long as the server lets headers be, and none that says
+// anything is longer.
+const maxUserAgent = 512
+
 func (s *Store) CreateSession(ctx context.Context, accountID int64, tokenHash, ip, userAgent string, cfg SessionConfig) error {
 	now := time.Now().UTC()
+	// PostgreSQL refuses text that is not UTF-8, and the header can be
+	// anything: a login must not fail over it.
+	userAgent = strings.ToValidUTF8(userAgent[:min(len(userAgent), maxUserAgent)], "")
 	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO portal_session (token_hash, account_id, created_at, expires_at, ip, user_agent)
-		 VALUES (?, ?, ?, ?, ?, ?)`),
-		tokenHash, accountID, now, now.Add(cfg.IdleTTL), ip, userAgent); err != nil {
+		`INSERT INTO portal_session (token_hash, account_id, created_at, expires_at, last_used_at, ip, user_agent)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		tokenHash, accountID, now, now.Add(cfg.IdleTTL), now, ip, userAgent); err != nil {
 		return fmt.Errorf("account: create session: %w", err)
 	}
 	return nil
@@ -79,10 +88,68 @@ func (s *Store) SessionAccount(ctx context.Context, tokenHash string, cfg Sessio
 		newExpiry = absolute
 	}
 	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE portal_session SET expires_at = ? WHERE token_hash = ?`), newExpiry, tokenHash); err != nil {
+		`UPDATE portal_session SET expires_at = ?, last_used_at = ? WHERE token_hash = ?`), newExpiry, now, tokenHash); err != nil {
 		return nil, fmt.Errorf("account: session touch: %w", err)
 	}
 	return s.AccountByID(ctx, accountID)
+}
+
+// WebSession is one browser an account is logged in to the website with.
+type WebSession struct {
+	ID         int64
+	IP         string // where it logged in from
+	UserAgent  string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	Current    bool // the session that is asking
+}
+
+// maxSessionsShown bounds the list; ending all others ends the rest too.
+const maxSessionsShown = 50
+
+// Sessions lists the account's live sessions, the last used first.
+// currentHash is the token hash of the one asking.
+func (s *Store) Sessions(ctx context.Context, accountID int64, currentHash string, cfg SessionConfig) ([]WebSession, error) {
+	now := time.Now().UTC()
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, token_hash, ip, user_agent, created_at, last_used_at FROM portal_session
+		 WHERE account_id = ? AND expires_at > ? AND created_at > ?
+		 ORDER BY COALESCE(last_used_at, created_at) DESC, id DESC LIMIT ?`),
+		accountID, now, now.Add(-cfg.AbsoluteTTL), maxSessionsShown)
+	if err != nil {
+		return nil, fmt.Errorf("account: sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []WebSession
+	for rows.Next() {
+		var (
+			ws   WebSession
+			hash string
+			used sql.NullTime
+		)
+		if err := rows.Scan(&ws.ID, &hash, &ws.IP, &ws.UserAgent, &ws.CreatedAt, &used); err != nil {
+			return nil, fmt.Errorf("account: sessions: %w", err)
+		}
+		ws.LastUsedAt = ws.CreatedAt
+		if used.Valid {
+			ws.LastUsedAt = used.Time
+		}
+		ws.Current = hash == currentHash
+		out = append(out, ws)
+	}
+	return out, rows.Err()
+}
+
+// DeleteSessionByID ends one session of the account. It reports whether
+// there was one: another account's session is not.
+func (s *Store) DeleteSessionByID(ctx context.Context, accountID, id int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM portal_session WHERE account_id = ? AND id = ?`), accountID, id)
+	if err != nil {
+		return false, fmt.Errorf("account: delete session by id: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
@@ -157,7 +224,8 @@ func (s *Store) PeekToken(ctx context.Context, purpose, tokenHash string) (int64
 
 // DeleteAccountSessionsExcept drops every session of the account but the
 // one given: turning two-factor login on ends the sessions that were
-// opened with the password alone, and keeps the one doing it.
+// opened with the password alone, and keeps the one doing it. The owner can
+// ask for the same under Settings.
 func (s *Store) DeleteAccountSessionsExcept(ctx context.Context, accountID int64, keepTokenHash string) error {
 	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM portal_session WHERE account_id = ? AND token_hash <> ?`), accountID, keepTokenHash); err != nil {

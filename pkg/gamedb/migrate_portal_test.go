@@ -151,6 +151,29 @@ func TestMigration000008_GameLoginApprovalTables(t *testing.T) {
 	}
 }
 
+// 000009: when a website session was last used. A session from before the
+// migration has none.
+func TestMigration000009_SessionLastUsed(t *testing.T) {
+	db := openMigratedSQLite(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+		 VALUES ('a@example.com', 1, 'x', 'active', '2026-12-25 00:00:00', '2026-12-25 00:00:00')`,
+		`INSERT INTO portal_session (token_hash, account_id, created_at, expires_at)
+		 VALUES ('before', 1, '2026-12-25 00:00:00', '2027-01-01 00:00:00')`,
+		`INSERT INTO portal_session (token_hash, account_id, created_at, expires_at, last_used_at)
+		 VALUES ('after', 1, '2026-12-25 00:00:00', '2027-01-01 00:00:00', '2026-12-25 01:00:00')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM portal_session WHERE last_used_at IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("sessions without a last use: n=%d err=%v, want 1", n, err)
+	}
+}
+
 func TestMigration000003_PortalTables(t *testing.T) {
 	db := openMigratedSQLite(t)
 	ctx := t.Context()
