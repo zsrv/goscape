@@ -83,6 +83,10 @@ func (c *Config) validateSharedLogin() error {
 			return fmt.Errorf("account: website.origins entry %q must be an origin such as \"https://www.example.com\"", o)
 		case u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || o != strings.ToLower(o):
 			return fmt.Errorf("account: website.origins entry %q must be a lower-case origin and nothing more: a scheme and a host, no path and no trailing slash", o)
+		case strings.Trim(u.Host, "abcdefghijklmnopqrstuvwxyz0123456789-.:[]") != "":
+			// A browser never sends such an origin (a name with other
+			// letters is sent as xn--...), and the value goes into a header.
+			return fmt.Errorf("account: website.origins entry %q has characters no browser sends in an origin; write an international name in its xn-- form", o)
 		case (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80"):
 			return fmt.Errorf("account: website.origins entry %q must leave the default port out, as browsers do", o)
 		case pub.Scheme == "https" && u.Scheme != "https":
@@ -90,6 +94,18 @@ func (c *Config) validateSharedLogin() error {
 		}
 	}
 	return nil
+}
+
+// contentSecurityPolicy is the policy every page of the portal is sent with.
+//
+// form-action names the website's origins beside the portal itself, though
+// no form of the portal is sent there: Chromium holds the redirects that
+// follow a submitted form to the directive as well, and the login form ends
+// in a redirect to return_to. With 'self' alone the person was logged in and
+// left standing on the login page.
+func (p *portal) contentSecurityPolicy() string {
+	formAction := strings.Join(append([]string{"'self'"}, p.cfg.Website.Origins...), " ")
+	return "default-src 'self'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 }
 
 // returnTarget is where a visitor asked to be sent after logging in or out,
