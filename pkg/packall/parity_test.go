@@ -19,7 +19,7 @@ import (
 
 // TestPackAll_Ref225FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 225 content and asserts that the output
-// matches the reference build by Engine-TS ba0a2ae0 from Content 88b48be9c.
+// matches the reference build by Engine-TS ba0a2ae0 from Content db45ea28d.
 //
 // The test is skipped unless GOSCAPE_REF225_DIR is set to the engine directory
 // of a Server225-ref checkout, e.g.:

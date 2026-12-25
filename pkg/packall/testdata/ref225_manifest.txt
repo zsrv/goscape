@@ -1,4 +1,4 @@
-# 225 reference manifest: Engine-TS ba0a2ae0 + Content 88b48be9c, with
+# 225 reference manifest: Engine-TS ba0a2ae0 + Content db45ea28d, with
 # @lostcityrs/runescript 0.9.8.
 # Taken 2026-12-25 from a build of those commits (node 26, `node --import tsx tools/pack/Build.ts`).
 #
@@ -270,10 +270,10 @@ cebec200b80be8c9a4dc94bebb34c3d8ae842bfea610d223dc36c3982b283d56  data/pack/serv
 9a235cf320761fb44be6fad928ddc1b9077e4def9ca93e8ce5d9fc709afa09e0  data/pack/server/npc.idx
 ece8b7cbadf31337c09c836606b45e8492a168a93f69442cf153f60876f7437c  data/pack/server/obj.dat
 4deb082d1fb4fb73522b46fbc069d11a5ae987d47ebd42568e2f128ea87a0e31  data/pack/server/obj.idx
-dff131338f8f72cd352a2aa81a7dd243862cc8a8e071dd12d2ad1e5c9c0b61e5  data/pack/server/param.dat
-9796c785fc1454316a7f9e505414bc9f9d8fee616b5952c01b12c5ab4299e4c2  data/pack/server/param.idx
-ff150f24853359df9e3d6f167934ecdf862991a36f1c84e816cd37ba67f7f091  data/pack/server/script.dat
-44273a7aab7d2879dcc1203e39d3097fa6a5953edfca59c9394a58023ccca7ed  data/pack/server/script.idx
+e84ed8581e28b4ba493cff66b9167fb10151c3dcde02d7d7efdef513827e079e  data/pack/server/param.dat
+4ca5d29dccf18c9a4c0e3b7582933cf44ed793a70d29924b21c688b6dfd47cca  data/pack/server/param.idx
+7fb73611b375e1f4d1ff57393eef3124776a3baa64fe54050da64fbbdd4c354f  data/pack/server/script.dat
+2ed06b0fa5f06aa7904e8ffd9e2bfb5c5df537a010ce5e638edfa063e6e302bf  data/pack/server/script.idx
 aea4d51a0cace67006390c58dbb758cbb25b78b3bad016506bc51015fe1af025  data/pack/server/seq.dat
 2e2c8408774c56d78a56071f200f6d6d7c3fdc8ef9d6b92ecdbb71871aa9ed6c  data/pack/server/seq.idx
 896ae4e37bfe66b14be32785de7fa9be78a6f11721c8b34785aa37c9722c2813  data/pack/server/spotanim.dat
