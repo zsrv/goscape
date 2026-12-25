@@ -227,8 +227,8 @@
 | ![cert_premade_worm_batta](icons/cert_premade_worm_batta.png) | cert_premade_worm_batta |  | 0 |  |  |  |
 | ![Toad batta](icons/premade_toad_batta.png) | Toad batta | It actually smells quite good. | 120 | yes |  | Eat |
 | ![cert_premade_toad_batta](icons/cert_premade_toad_batta.png) | cert_premade_toad_batta |  | 0 |  |  |  |
-| ![Cheese+tom batta](icons/premade_cheese_tom_batta.png) | Cheese+tom batta | This smells really good. | 120 | yes |  | Eat |
-| ![cert_premade_cheese_tom_batta](icons/cert_premade_cheese_tom_batta.png) | cert_premade_cheese_tom_batta |  | 0 |  |  |  |
+|  | Cheese+tom batta | This smells really good. | 120 | yes |  | Eat |
+|  | cert_premade_cheese+tom_batta |  | 0 |  |  |  |
 | ![Fruit batta](icons/premade_fruit_batta.png) | Fruit batta | It actually smells quite good. | 120 | yes |  | Eat |
 | ![cert_premade_fruit_batta](icons/cert_premade_fruit_batta.png) | cert_premade_fruit_batta |  | 0 |  |  |  |
 | ![Vegetable batta](icons/premade_vegetable_batta.png) | Vegetable batta | Well... it looks healthy. | 120 | yes |  | Eat |
@@ -261,10 +261,10 @@
 | ![cert_worm_batta](icons/cert_worm_batta.png) | cert_worm_batta |  | 0 |  |  |  |
 | ![Toad batta](icons/toad_batta.png) | Toad batta | It actually smells quite good. | 2 | yes |  | Eat |
 | ![cert_toad_batta](icons/cert_toad_batta.png) | cert_toad_batta |  | 0 |  |  |  |
-| ![Unfinished batta](icons/unfinished_cheese_tom_batta.png) | Unfinished batta | This batta is just missing those little finishing touches. | 0 | yes |  | Eat |
-| ![cert_unfinished_cheese_tom_batta](icons/cert_unfinished_cheese_tom_batta.png) | cert_unfinished_cheese_tom_batta |  | 0 |  |  |  |
-| ![Cheese+tom batta](icons/cheese_tom_batta.png) | Cheese+tom batta | This smells really good. | 2 | yes |  | Eat |
-| ![cert_cheese_tom_batta](icons/cert_cheese_tom_batta.png) | cert_cheese_tom_batta |  | 0 |  |  |  |
+|  | Unfinished batta | This batta is just missing those little finishing touches. | 0 | yes |  | Eat |
+|  | cert_unfinished_cheese+tom_batta |  | 0 |  |  |  |
+|  | Cheese+tom batta | This smells really good. | 2 | yes |  | Eat |
+|  | cert_cheese+tom_batta |  | 0 |  |  |  |
 | ![Unfinished batta](icons/fruitless_batta.png) | Unfinished batta | This batta is just missing those little finishing touches. | 0 | yes |  | Eat |
 | ![cert_fruitless_batta](icons/cert_fruitless_batta.png) | cert_fruitless_batta |  | 0 |  |  |  |
 | ![Unfinished batta](icons/fruit_batta_lime.png) | Unfinished batta | This batta is just missing those little finishing touches. | 0 | yes |  | Eat |

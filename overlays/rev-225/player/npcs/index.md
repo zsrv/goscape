@@ -4,6 +4,6 @@
 
 1017 entries in 3 pages.
 
-- [page 1 (Man – Horvik)](page-001.md)
-- [page 2 (Lowe – Fishing spot)](page-002.md)
+- [page 1 (Man – Fancy dress shop owner)](page-001.md)
+- [page 2 (Shop keeper – Fishing spot)](page-002.md)
 - [page 3 (Fishing spot – Brother Brace)](page-003.md)

@@ -56,17 +56,17 @@
 ## songs (182)
 
 - adventure
-- al_kharid
+- al kharid
 - alone
-- ambience_2
-- ambience_3
-- ambience_4
-- ambient_jungle
+- ambience 2
+- ambience 3
+- ambience 4
+- ambient jungle
 - arabian
 - arabian2
 - arabian3
 - arabique
-- army_of_darkness
+- army of darkness
 - arrival
 - attack1
 - attack2
@@ -75,30 +75,32 @@
 - attack5
 - attack6
 - attention
-- autumn_voyage
+- autumn voyage
 - background2
-- ballad_of_enchantment
+- ballad of enchantment
 - baroque
 - beyond
-- big_chords
-- book_of_spells
+- big chords
+- book of spells
 - camelot
-- cave_background1
+- cave background1
 - cavern
-- cellar_song1
-- chain_of_command
-- chompy_hunt
-- close_quarters
-- crystal_cave
-- crystal_sword
+- cellar song1
+- chain of command
+- chompy hunt
+- church music 1
+- church music 2
+- close quarters
+- crystal cave
+- crystal sword
 - cursed
 - dangerous
 - dark2
-- deep_wildy
-- desert_voyage
+- deep wildy
+- desert voyage
 - doorways
 - dream1
-- duel_arena
+- duel arena
 - dunjun
 - egypt
 - emotion
@@ -107,38 +109,38 @@
 - expanse
 - expecting
 - expedition
-- fade_test
+- fade test
 - faerie
 - fanfare
 - fanfare2
 - fanfare3
 - fishing
-- flute_salad
+- flute salad
 - forbidden
 - forever
-- game_intro_1
+- game intro 1
 - gaol
 - garden
 - gnome
-- gnome_king
-- gnome_theme
-- gnome_village
-- gnome_village2
+- gnome king
+- gnome theme
+- gnome village
+- gnome village2
 - gnomeball
 - greatness
 - grumpy
 - harmony
 - harmony2
-- heart_and_mind
-- high_seas
+- heart and mind
+- high seas
 - horizon
 - iban
-- ice_melody
-- in_the_manor
+- ice melody
+- in the manor
 - inspiration
 - intrepid
-- jolly-r
-- jungle_island
+- jollyr
+- jungle island
 - jungly1
 - jungly2
 - jungly3
@@ -149,26 +151,24 @@
 - lightness
 - lightwalk
 - lonesome
-- long_ago
-- long_way_home
+- long ago
+- long way home
 - lullaby
-- mage_arena
-- magic_dance
-- magical_journey
+- mage arena
+- magic dance
+- magical journey
 - march2
 - medieval
 - mellow
-- miles_away
-- miracle_dance
-- monarch_waltz
+- miles away
+- miracle dance
+- monarch waltz
 - moody
 - neverland
-- newbie_melody
+- newbie melody
 - nightfall
 - nomad
 - null
-- organ_music_1
-- organ_music_2
 - oriental
 - overture
 - parade
@@ -178,15 +178,15 @@
 - reggae2
 - riverside
 - royale
-- rune_essence
-- sad_meadow
-- scape_cave
-- scape_main
-- scape_sad1
-- scape_soft
-- scape_wild1
-- sea_shanty
-- sea_shanty2
+- rune essence
+- sad meadow
+- scape cave
+- scape main
+- scape sad1
+- scape soft
+- scape wild1
+- sea shanty
+- sea shanty2
 - serenade
 - serene
 - shine
@@ -196,34 +196,34 @@
 - spirit
 - splendour
 - spooky2
-- spooky_jungle
+- spookyjungle
 - starlight
 - start
-- still_night
-- talking_forest
-- the_desert
-- the_shadow
-- the_tower
+- still night
+- talking forest
+- the desert
+- the shadow
+- the tower
 - theme
 - tomorrow
 - trawler
-- trawler_minor
-- tree_spirits
+- trawler minor
+- tree spirits
 - tribal
+- tribal background
 - tribal2
-- tribal_background
 - trinity
 - troubled
 - undercurrent
 - underground
 - understanding
-- unknown_land
+- unknown land
 - upass1
 - upcoming
 - venture
 - venture2
 - vision
-- voodoo_cult
+- voodoo cult
 - voyage
 - wander
 - waterfall
@@ -231,7 +231,7 @@
 - wilderness3
 - wilderness4
 - witching
-- wolf_mountain
+- wolf mountain
 - wonder
 - wonderous
 - workshop

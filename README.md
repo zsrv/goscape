@@ -26,11 +26,16 @@ revision branch and carries the upstream delta forward.
 | Branch | Contents |
 |---|---|
 | `main` | This docs hub: cross-revision references, porting lessons, and the docs-site tooling |
-| `rev-225` | Complete revision-225 port — the original branch (RuneScriptTS compiler); every later branch descends from it |
-| `rev-244` | Complete revision-244 port, cut from `rev-225` — swaps in the RuneScriptKt compiler jar; `@2004scape/rsbuf` bumps to `244.1.0` |
+| `rev-225` | Complete revision-225 port — the original branch; every later branch descends from it |
+| `rev-244` | Complete revision-244 port, cut from `rev-225` — `@2004scape/rsbuf` bumps to `244.1.0` |
 | `rev-245.2` | Complete revision-245.2 port, cut from `rev-244` — reverts two 244-only commits; no toolchain change |
-| `rev-254` | Complete revision-254 port, cut from `rev-245.2` — RuneScriptTS returns (`0.9.6`); `@2004scape/rsbuf` `254.1.0` widens NPC ids to 14 bits |
+| `rev-254` | Complete revision-254 port, cut from `rev-245.2` — `@2004scape/rsbuf` `254.1.0` widens NPC ids to 14 bits |
 | `rev-274` | Complete revision-274 port, cut from `rev-254` — rsbuf and rsmod-pathfinder are internalised into Engine-TS; the newest revision |
+
+Since December 2026 upstream runs the engine of its 274 branch on every
+revision, and so do these branches: each carries `rev-274`'s code, less what its
+revision does not have, plus what only it has. All of them use the same compiler
+(RuneScriptTS `0.9.8`).
 
 To port a further revision, branch `rev-N` from the nearest prior revision
 branch and apply the upstream delta — see the "Future revisions" recipe in

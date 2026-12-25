@@ -141,6 +141,8 @@ They can be run by staff level 4 or higher, on a development world only.
 | `~home` |
 | `~huntall_primary` |
 | `~huntall_secondary` |
+| `~ikd` |
+| `~iku` |
 | `~imp` |
 | `~inv_dropitem_delayed` |
 | `~itele` |

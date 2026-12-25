@@ -354,6 +354,45 @@ same config and cache. Watch for these couplings:
    to the engine revision. When you upgrade across revisions, repack the cache from
    source with the new revision's tooling — see below.
 
+#### Upgrading to the engine of December 2026
+
+In December 2026 rev-225, rev-244, rev-245.2 and rev-254 moved to the engine
+upstream uses on rev-274, and rev-274 to its newest state. A server from before
+that needs these steps:
+
+- **Pack the cache again**, from the current content. rev-225, rev-244 and
+  rev-245.2 refuse the scripts of an older cache, and rev-225 takes its list of
+  songs from the pack.
+- **Remove the settings that are gone** (not needed on rev-274). An unknown key
+  stops the start:
+
+    | Setting | Gone from |
+    |---|---|
+    | `login.graceful_shutdown_timeout`, `world.graceful_shutdown_timeout` | rev-225 to rev-254 |
+    | `world.node_max_npcs`, `world.node_max_players` | rev-225 to rev-254 |
+    | `ondemand.websocket.ws_ondemand` | rev-244 to rev-254 |
+    | `world.node_submit_input`, `world.node_walktrigger_setting`, `world.node_limit_bytes_per_tracking_session` | rev-225 to rev-245.2 |
+
+- **On rev-225, rename** `friends.node_profile` to `friends.profile`,
+  `world.node_rate_limit_address_login` to `world.node_ratelimit_address_login`
+  and `world.node_rate_limit_device_login` to
+  `world.node_ratelimit_device_login`.
+- **On rev-244, rev-245.2 and rev-254, update goscape-client together with the
+  server.** The client gets its game files over the file connection now; the
+  `/ondemand.zip` an older one asks for is gone.
+- **On every revision, set `ondemand.websocket.trusted_proxies` if browser
+  players come through a web proxy.** List the proxy's addresses or networks.
+  Until now the server believed the address any visitor wrote into
+  `CF-Connecting-IP` or `X-Forwarded-For`; now it reads `X-Forwarded-For`, and
+  only from the proxies listed. Without the setting those players all have the
+  proxy's address, for address bans and login limits too.
+
+On rev-225 to rev-254 the server asks each client every few minutes for a short
+recording of its mouse and keyboard, and logs out one that sends nothing (not
+with `world.node_debug`). The original clients and goscape-client answer; a
+home-made client has to as well. Unless the player was reported, the recording
+is thrown away.
+
 ## Cache packing
 
 The **game cache** is the packed data the server hands to clients and reads maps

@@ -143,8 +143,9 @@ source before "fixing" anything that merely looks wrong — and before
 - **Mirror TS's data-driven dispatch.** Discriminating types via Go pointer
   equality (instead of the data-driven check TS does) is fragile and broke
   default-value emission.
-- **`jagFileVersion=26`.** Do not bump to 27 unless the upstream meta-repo
-  pins `@lostcityrs/runescript` past `750291c` (see `REFERENCES.md`).
+- **`jagFileVersion` follows the compiler pin.** It is 27 on every revision
+  since the 2026-12 re-pin (225, 244 and 245.2 wrote 26 before); it moves only
+  when the engine's `COMPILER_VERSION` does (see `REFERENCES.md`).
 
 ### Process
 

@@ -41,7 +41,7 @@
 | Barrel | A barrel full of swords... |  |
 | caveentrance4 |  |  |
 | caveentrance3 |  |  |
-| loc_721 |  |  |
+| caveentrance2_gray |  |  |
 | watercave |  |  |
 | Buried skeleton | I'm glad this isn't around anymore! | Search |
 | Standing torch | A crude torch stuck in the ground. |  |
@@ -57,7 +57,7 @@
 | Slashed web | A huge web, cruelly slashed in half. |  |
 | Animal skull | Dead animal head. Lovely. |  |
 | Carcass | Whatever it was I'm glad its not alive. |  |
-| loc_738 |  |  |
+| minigame_start_icon |  |  |
 | magic_portal |  |  |
 | glowing_circle |  |  |
 | Broken Ladder | Looks a little too broken to climb. |  |
@@ -95,23 +95,23 @@
 | gnomeglider_icon3 |  |  |
 | gnomeglider_icon4 |  |  |
 | agility_training_icon |  |  |
-| loc_776 |  |  |
+| merlin_star |  |  |
 | loc_777 |  |  |
 | loc_778 |  |  |
 | loc_779 |  |  |
-| loc_780 |  |  |
-| loc_781 |  |  |
-| loc_782 |  |  |
-| loc_783 |  |  |
-| loc_784 |  |  |
-| loc_785 |  |  |
-| loc_786 |  |  |
+| tbwt_bamboo_door_inactive |  |  |
+| regicide_darkelf_tentroof |  |  |
+| regicide_darkelf_tentroof_corner |  |  |
+| regicide_darkelf_tentwall |  |  |
+| regicide_darkelf_tentroofcentre |  |  |
+| regicide_darkelf_guideropes |  |  |
+| regicide_darkelf_standard |  |  |
 | loc_787 |  |  |
 | loc_788 |  |  |
 | loc_789 |  |  |
-| loc_790 |  |  |
-| loc_791 |  |  |
-| loc_792 |  |  |
+| grandwall_roof |  |  |
+| grandwall_roof_chimney |  |  |
+| grandwall_roofedge |  |  |
 | pit_edge1_1 |  |  |
 | pit_edge2corner |  |  |
 | pit_edge1corner |  |  |

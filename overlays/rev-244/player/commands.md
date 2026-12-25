@@ -16,6 +16,7 @@ without it (the default).
 | `::advancestat` | 3 (administrator) | any |
 | `::ban` | 2 (moderator) | production only |
 | `::broadcast` | 3 (administrator) | production only |
+| `::closeoverlay` | 3 (administrator) | any |
 | `::fly` | 4 (developer) | development only |
 | `::getcoord` | 2 (moderator) | any |
 | `::getvar` | 3 (administrator) | any |
@@ -31,6 +32,7 @@ without it (the default).
 | `::naive` | 4 (developer) | development only |
 | `::npcadd` | 3 (administrator) | any |
 | `::openmain` | 3 (administrator) | any |
+| `::openoverlay` | 3 (administrator) | any |
 | `::random` | 4 (developer) | development only |
 | `::reboot` | 3 (administrator) | production only |
 | `::rebuild` | 4 (developer) | development only |
@@ -140,6 +142,8 @@ They can be run by staff level 4 or higher, on a development world only.
 | `~home` |
 | `~huntall_primary` |
 | `~huntall_secondary` |
+| `~ikd` |
+| `~iku` |
 | `~imp` |
 | `~inv_dropitem_delayed` |
 | `~itele` |
@@ -216,6 +220,7 @@ They can be run by staff level 4 or higher, on a development world only.
 | `~quests` |
 | `~queue` |
 | `~random` |
+| `~random_event` |
 | `~reset` |
 | `~resetquests` |
 | `~rimmington` |
@@ -223,7 +228,6 @@ They can be run by staff level 4 or higher, on a development world only.
 | `~sa` |
 | `~seers` |
 | `~seq` |
-| `~server` |
 | `~setup_druidic_ritual` |
 | `~setup_dwarf_cannon` |
 | `~setup_monks_friend` |

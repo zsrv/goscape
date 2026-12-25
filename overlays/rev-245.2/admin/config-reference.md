@@ -230,17 +230,18 @@ ondemand:
     # TCP connection handler. CLI: --ondemand.websocket-enable (default: true)
     enable: true
     # Explicit Origin allowlist. Empty => allow all (TS default). Non-empty =>
-    # the Origin header must exactly match an entry or the upgrade is rejected.
-    # (yaml-only; no CLI flag.)
+    # the Origin header must exactly match an entry or the upgrade is refused
+    # with 401. (yaml-only; no CLI flag.)
     allowed_origins: []
-    # Max size of a single inbound WS message, in bytes.
-    # CLI: --ondemand.websocket-max-payload-bytes (default: 2000)
-    max_payload_bytes: 2000
-    # Mirror of TS NODE_WS_ONDEMAND: permit WS-originated connections to enter
-    # the OnDemand (state-2) path. NOTE: not enforced at the proxy layer today
-    # (see PORTING.md rev244-b3-ws-ondemand-gate); recorded for parity.
-    # CLI: --ondemand.websocket-ws-ondemand (default: false)
-    ws_ondemand: false
+    # Reverse proxies in front of the bridge, as addresses or CIDRs. Players who
+    # come through one get the address in its X-Forwarded-For header, for
+    # address bans, login limits and the session log. Without this they all have
+    # the proxy's. (yaml-only; no CLI flag.)
+    trusted_proxies: []
+    # Max size of a single inbound WS message, in bytes. A larger message
+    # closes the connection.
+    # CLI: --ondemand.websocket-max-payload-bytes (default: 1600)
+    max_payload_bytes: 1600
 
   # Inject a per-deployment token cookie into the rs2.cgi client page. When
   # true, pub_pem (below) MUST be set and parse as an RSA public key.
@@ -300,7 +301,7 @@ internal_grpc:
 # Central database shared by the login, friends, account and hiscore services.
 # Each is an independent client of it with its own pool — with the sqlite
 # backend they must share a filesystem; postgres lifts that to a network
-# database, letting them run on separate hosts against one database.
+# database.
 database:
   # Backend: sqlite | postgres.
   backend: sqlite
@@ -327,16 +328,20 @@ friends:
   grpc_listen_port: 2005
   # Per-world player slot cap. CLI: --friends.world-player-limit (default: 2000)
   world_player_limit: 2000
-  # CLI: --friends.graceful-shutdown-timeout (default: 30s)
-  graceful_shutdown_timeout: 30s
+  # The single profile this friends server serves; mismatched WORLD_CONNECTs are
+  # rejected. CLI: --friends.profile (default: main)
+  profile: main
+  # Bounds how long GracefulStop waits for open streams to close before
+  # shutdown forces a hard Stop. CLI: --friends.graceful-shutdown-timeout
+  # (default: 5s)
+  graceful_shutdown_timeout: 5s
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
 
 
 # ----------------------------------------------------------------------------
-# login — gRPC login service (account store + player saves; central database,
-#         see database: above)
+# login — gRPC login service (account store + player saves)
 # ----------------------------------------------------------------------------
 login:
   # Run the login module. CLI: --login.enable (code default: false)
@@ -357,8 +362,6 @@ login:
   # Upgrade non-members to members on member worlds.
   # CLI: --login.auto-subscribe-members (default: true)
   auto_subscribe_members: true
-  # CLI: --login.graceful-shutdown-timeout (default: 30s)
-  graceful_shutdown_timeout: 30s
   # Credential verification mode. "local" is the TS-faithful path: bcrypt
   # against account.password (with the lowercase quirk), auto_register
   # honored. "account" delegates to the account module's VerifyGameLogin
@@ -403,8 +406,6 @@ world:
   # TCP keepalive idle period before the first probe; 0 disables.
   # CLI: --world.tcp-keepalive-period (default: 30s)
   tcp_keepalive_period: 30s
-  # CLI: --world.graceful-shutdown-timeout (default: 30s)
-  graceful_shutdown_timeout: 30s
 
   # --- Cache / content ---
   # Cache root; gamemap loads map-pack files from <path>/maps/.
@@ -418,20 +419,20 @@ world:
   # Requires content_path to be set. CLI: --world.content-watch (default: false)
   content_watch: false
   # Build verification for the in-process pack above (::rebuild, content_watch).
-  # These are Engine-TS's BUILD_VERIFY, BUILD_VERIFY_FOLDER and
-  # BUILD_VERIFY_PACK, on by default as there. A pack that fails one is
-  # abandoned: the error is logged and broadcast, and the world keeps running
-  # on the cache it has.
+  # These are Engine-TS's build.verify / build.verifyFolder / build.verifyPack
+  # (BUILD_VERIFY, BUILD_VERIFY_FOLDER, BUILD_VERIFY_PACK), on by default as
+  # there. A pack that fails one is abandoned: the error is logged and
+  # broadcast, and the world keeps running on the cache it has.
   # `goscape-cli pack` takes the same three as --verify, --verify-folder and
   # --verify-pack.
   #
-  # build_verify: the packed client configs, interfaces and sounds must match
-  # the checksums pinned for the reference content tree; every transmitted
-  # config (flo, idk, loc, npc, obj, seq, spotanim, varp) must have a line in
-  # pack/<type>.pack; and no pack/<type>.pack may name a config that no source
-  # defines. Content that is not exactly the pinned reference tree CANNOT pass
-  # this: set it to false, as with Engine-TS. New transmitted configs are then
-  # given the next free id and written to the .pack file.
+  # build_verify: every packed archive (title, config, interface, textures,
+  # wordenc, sounds) must match the checksum pinned for the reference content
+  # tree, and every transmitted config (flo, idk, loc, npc, obj, seq, spotanim,
+  # varp) must have a line in pack/<type>.pack and vice versa. Content
+  # that is not exactly the pinned reference tree CANNOT pass this: set it to
+  # false, as with Engine-TS. New transmitted configs are then given the next
+  # free id and written to the .pack file.
   # CLI: --world.build-verify (default: true)
   build_verify: true
   # build_verify_folder: scripts must be in a directory named "scripts",
@@ -471,25 +472,20 @@ world:
   node_members: true
   # addxp multiplier. CLI: --world.node-xp-rate (default: 1)
   node_xp_rate: 1
-  # Size of the player list (pids 1..size-1), as TS NODE_MAX_PLAYERS; values
-  # above 2047 are capped. CLI: --world.node-max-players (default: 2047)
-  node_max_players: 2047
   # Max connected clients. CLI: --world.node-max-connected (default: 1000)
   node_max_connected: 1000
-  # WalkTrigger dispatch mode: 0=PLAYERPACKET (default), 1=PLAYERSETUP,
-  # 2=PLAYERMOVEMENT. CLI: --world.node-walk-trigger-setting (default: 0)
-  node_walktrigger_setting: 0
-  # Min wealth value for the wealth event. CLI: --world.node-minimum-wealth-value-event (default: 10)
+  # A drop or pickup worth less than this is not recorded as a wealth event.
+  # CLI: --world.node-minimum-wealth-value-event (default: 10)
   node_minimum_wealth_value_event: 10
-  # Run in production mode. CLI: --world.node-production (default: false)
+  # Run in production mode (gates the login rate limits below).
+  # CLI: --world.node-production (default: false)
   node_production: false
-  # --- Client input-tracking ---
-  # Whether clients are instructed to submit detailed input-tracking events.
-  # CLI: --world.node-submit-input (default: false)
-  node_submit_input: false
-  # Max approximate bytes per single input-tracking session.
-  # CLI: --world.node-limit-bytes-per-tracking-session (default: 50000)
-  node_limit_bytes_per_tracking_session: 50000
+  # Max op-14 login attempts per remote IP in a sliding 60s window (production
+  # only; 0 disables). CLI: --world.node-ratelimit-address-login (default: 30)
+  node_ratelimit_address_login: 30
+  # Max op-16/18 login attempts per uid@IP in a sliding 15s window (production
+  # only; 0 disables). CLI: --world.node-ratelimit-device-login (default: 5)
+  node_ratelimit_device_login: 5
 
   # --- Debug / dev ---
   # Extra debug info (e.g. missing triggers). CLI: --world.node-debug (default: true)
@@ -500,10 +496,9 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
-  # Profiling output, as TS NODE_DEBUG_PROFILE: a script that runs for more
-  # than 1000us is reported to its player (or the log), and every tick logs
-  # its cycle time, heap, population and per-phase times.
-  # CLI: --world.node-debug-profile (default: false)
+  # Warn about a tick that takes longer than the tick rate, with the time of
+  # each phase, and about any script that takes more than 1ms; every 100 ticks,
+  # log the size of the world at debug level. CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
   node_debug_socket: false
@@ -512,12 +507,6 @@ world:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
-
-  # Size of the npc list (TS NODE_MAX_NPCS): the world holds at most this
-  # many npcs, with ids 0..n-1. Values that are not positive, or above 8191
-  # (the 13-bit npc id space less the end-of-list marker), fall back to 8191.
-  # CLI: --world.node-max-npcs (default: 8191)
-  #node_max_npcs: 8191
 
 
 # ----------------------------------------------------------------------------

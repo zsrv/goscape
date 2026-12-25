@@ -24,39 +24,26 @@ the [Operations runbook](../admin/operations.md#cache-packing).
 goscape does not shell out to an external compiler. It compiles RuneScript with
 its own Go implementation (`pkg/pack/compiler`, with the `.dat`/`.idx` writer in
 `pkg/pack/compiler/runescript`) — a faithful port of the LostCity reference
-compiler. What that port tracks differs by revision, because the reference
-compiler itself changed across the game's history: the earliest revisions used
-the TypeScript **RuneScriptTS** (`@lostcityrs/runescript`), the middle revisions
-switched to the Kotlin **RuneScriptKt** (a downloaded `RuneScriptCompiler.jar`),
-and the later revisions returned to an advanced RuneScriptTS. goscape's compiler
-output is byte-checked against the cache the matching upstream compiler packs, so
-the reference is pinned per revision in
+compiler, the TypeScript **RuneScriptTS** (`@lostcityrs/runescript` on npm).
+Every revision's upstream engine bundles the same version of it, `0.9.8`, and
+so does goscape's port. The compiler's output is byte-checked against the cache
+the upstream packer makes; the exact commits are pinned per revision in
 [`REFERENCES.md`](../contributor/references-pins.md).
 
-This build documents revision **{{ revision }}**. The full lineage:
-
-| Revision | Reference compiler | Version pin | Compiled cache version |
-|---|---|---|---|
-| rev-225 | RuneScriptTS — `@lostcityrs/runescript` (npm) | `^0.9.4` | 26 |
-| rev-244 | RuneScriptKt — `RuneScriptCompiler.jar` | release tag `26` (`COMPILER_VERSION = 26`) | 26 |
-| rev-245.2 | RuneScriptKt — `RuneScriptCompiler.jar` | release tag `26` (`COMPILER_VERSION = 26`) | 26 |
-| rev-254 | RuneScriptTS — `@lostcityrs/runescript` (npm) | `^0.9.6` (`COMPILER_VERSION = 27`) | 27 |
-| rev-274 | RuneScriptTS — `@lostcityrs/runescript` (npm) | `0.9.6` (unchanged from rev-254) | 27 |
-
-The **compiled cache version** is the version byte written into the script
-archive header (`script.dat`). It stepped from 26 to 27 at rev-254, when the
-reference compiler advanced past the upstream version bump; goscape's server
-reads that byte on load and refuses a cache whose version does not match the
-engine it was built for. The value is a build product of the revision, not
-something you set.
+This build documents revision **{{ revision }}**. All revisions write **compiled
+cache version 27**, the version byte in the script archive header
+(`script.dat`). goscape's server reads that byte on load and refuses a cache of
+another version. Until December 2026, rev-225, rev-244 and rev-245.2 were ports
+of older compilers (the Kotlin RuneScriptKt for the last two) and wrote version
+26: **a cache of those revisions packed before then has to be packed again.**
+The value is a build product of the revision, not something you set.
 
 !!! note "You do not install a compiler"
     Because the compiler is built into `goscape-cli`, there is no separate npm
-    package or `.jar` to fetch. The table above is the *reference* each
-    revision's Go port was translated from and is byte-compared against — see
-    the [byte-parity philosophy](deploying.md#byte-parity) on the Deploying
-    page. Pack with the `goscape-cli` built from the **same revision** as your
-    server binary.
+    package to fetch. RuneScriptTS is the *reference* the Go port was translated
+    from and is byte-compared against — see the
+    [byte-parity philosophy](deploying.md#byte-parity) on the Deploying page. Pack
+    with the `goscape-cli` built from the **same revision** as your server binary.
 
 ## `compile` — check the script tree
 

@@ -18,7 +18,7 @@
 | Repaired leak | A patch of swamp tar has bunged up the hole. |  |
 | Spray | There's a strong wind whipping up the sea. |  |
 | Spray | There's a strong wind whipping up the sea. |  |
-| loc_2171 |  |  |
+| ship_controls |  |  |
 | Trawler net | A huge net to catch little fish. | Inspect |
 | Trawler net | A huge net to catch little fish. | Inspect |
 | Ship's ladder | The upper deck can be accessed with this ladder. | Climb-up |

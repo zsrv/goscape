@@ -233,6 +233,11 @@ ondemand:
     # the Origin header must exactly match an entry or the upgrade is refused
     # with 401. (yaml-only; no CLI flag.)
     allowed_origins: []
+    # Reverse proxies in front of the bridge, as addresses or CIDRs. Players who
+    # come through one get the address in its X-Forwarded-For header, for
+    # address bans, login limits and the session log. Without this they all have
+    # the proxy's. (yaml-only; no CLI flag.)
+    trusted_proxies: []
     # Max size of a single inbound WS message, in bytes. A larger message
     # closes the connection.
     # CLI: --ondemand.websocket-max-payload-bytes (default: 1600)
@@ -494,8 +499,9 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
-  # Log each tick's timings, and warn about any script that takes more than
-  # 1ms. CLI: --world.node-debug-profile (default: false)
+  # Warn about a tick that takes longer than the tick rate, with the time of
+  # each phase, and about any script that takes more than 1ms; every 100 ticks,
+  # log the size of the world at debug level. CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
   node_debug_socket: false

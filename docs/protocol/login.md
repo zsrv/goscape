@@ -41,8 +41,8 @@ sequenceDiagram
     W->>L: PlayerLogin(username, password, uid, …)
     L->>W: LoginResult (+ save, staff level, members)
 
-    alt accepted (OK / reconnect OK)
-        W->>C: [2, min(staffModLevel,2), 1]
+    alt accepted
+        W->>C: [2, min(staffModLevel,2), 1]<br/>or [15] (reconnect to a session still in the world)
         Note over C,W: connection enters game state;<br/>opcodes now ISAAC-enciphered
     else rejected
         W->>C: single reject byte (or [21, seconds])
@@ -72,10 +72,13 @@ That is **17 bytes** on the happy path. The 8 zero bytes are sent *before* the
 per-address login rate-limit check, so even a rate-limited client receives them,
 followed by a single reject byte `16` ("Login attempts exceeded") and a close.
 
-!!! note "The server seed is not stored"
-    goscape generates this 8-byte seed fresh per op-14 call and does **not**
-    retain it. The ISAAC seeds that actually key the session are the ones the
-    client echoes back inside the RSA block at op 16/18 — see step 3.
+!!! note "The seed is good for one login on this connection"
+    goscape draws this 8-byte seed fresh per op-14 call and remembers it on the
+    connection. The client puts it in the last two words of its own ISAAC seed,
+    inside the RSA block, and op 16/18 checks that it is there: a login block
+    without an op 14 before it gets reply `11`, one that carries another seed —
+    recorded from another connection, say — gets reply `6`. The ISAAC seeds that
+    key the session are the four words of the RSA block — see step 3.
 
 ## Step 2 — op 16/18: the login block
 
@@ -153,8 +156,7 @@ enters the game state; on any other it sends the reject byte and closes.
 
 ### Accepted reply
 
-goscape sends a **3-byte** accepted reply for both new logins and reconnects
-(`client.go`, `sendLoginOK`):
+A login gets a **3-byte** accepted reply (`client.go`, `sendLoginOK`):
 
 ```
 [ 2, min(staffModLevel, 2), 1 ]
@@ -164,11 +166,11 @@ goscape sends a **3-byte** accepted reply for both new logins and reconnects
 - byte 1 — staff/mod tier, clamped to `2`.
 - byte 2 — constant `1` (mouse-tracking-enabled flag; only settable at login).
 
-!!! note "goscape never emits wire byte 15 (reconnect OK)"
-    A reconnect result is mapped internally to `RECONNECT_OK`, but the accepted
-    path always writes opcode `2`. Byte `15` is never put on the wire. Likewise,
-    replies `18`/`19` (the pre-254 staff-tier login opcodes) were removed at
-    revision 254 — the staff tier now rides in byte 1 of the opcode-`2` reply.
+!!! note "Reconnecting"
+    A reconnect (op 18) that takes over the session of a player who is still in
+    the world is answered with the single byte `15`: the client keeps its scene
+    and goes on. A reconnect whose player has left in the meantime is an
+    ordinary login and gets the three bytes above.
 
 ### Response codes
 
@@ -190,7 +192,7 @@ Every login response opcode goscape can send (`pkg/io/protocol/login/resp/`):
 | `12` | NEED_MEMBERS_ACCOUNT | Members-only world | 0 |
 | `13` | INVALID_SAVE | Could not complete login | 0 |
 | `14` | UPDATE_IN_PROGRESS | Server updating; sent during the pre-shutdown window | 0 |
-| `15` | RECONNECT_OK | (internal only — not emitted, see note above) | 0 |
+| `15` | RECONNECT_OK | Reconnected to the session still in the world (see note above) | 0 |
 | `16` | TOO_MANY_ATTEMPTS | Login attempts exceeded (rate limit) | 0 |
 | `17` | MembersOnlyArea | Standing in a members-only area | 0 |
 | `21` | HOP_TIMER | World-hop cooldown; the only reject with a payload | **1** |
@@ -202,3 +204,15 @@ remainder clamps to 0 rather than wrapping to 255). The client counts it down
 on the title screen before auto-retrying.
 
 All non-accepting replies are followed by a connection close.
+
+## The older revisions
+
+The tables above are revision 274's. The others differ in this:
+
+| Revision | Seed | Revision number | Accepted reply |
+|---|---|---|---|
+| 225 | sent as soon as the connection is accepted; there is no op 14 and no op 15, and the block is not checked for it | one byte | one byte: `2`, or `18` for staff |
+| 244, 245.2 | as above | one byte | one byte: `2`, or `18` / `19` for a staff level of 1 / 2 and above |
+| 254 | as above | one byte | three bytes, as above |
+
+Reply `21` (the hop timer) exists from revision 254 on.

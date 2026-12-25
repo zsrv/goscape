@@ -330,10 +330,10 @@
 | Gate | A wrought iron gate. | Open |
 | Large door | Securely fastened shut. | Open |
 | Large door | Securely fastened shut. | Open |
-| desertdoor_inactive |  |  |
-| poordoor |  |  |
-| poordoor_crossopen |  |  |
-| poshdooropen |  |  |
+| loc_1532 |  |  |
+| loc_1535 |  |  |
+| loc_1538 |  |  |
+| loc_1541 |  |  |
 | prisondoor |  |  |
 | Closed chest | I wonder what's inside. | Open |
 | Closed chest | I wonder what's inside. | Open |
@@ -387,7 +387,7 @@
 | Gate | Entrance to the Duel Arena. | Open |
 | Gate | Entrance to the Duel Arena. | Open |
 | loc_3199 |  |  |
-| loc_3200 |  |  |
+| horror_broken_bridge |  |  |
 | Hat stand | A stand for hats! |  |
 | Hay Bails | I bet there's a needle in it somewhere. | Search |
 | Hay Bails | I bet there's a needle in it somewhere. | Search |

@@ -25,16 +25,21 @@ in `cmd/goscape/app/modules.go` (the module wiring) and dispatched by
 A single `GET /` handler owns the root and internally dispatches by path. When
 the WebSocket bridge is enabled *and* a world connection handler is wired,
 `WebSocketHandler` takes `GET /`; otherwise `RootHandler` does. `WebSocketHandler`
-upgrades only requests carrying `Upgrade: websocket` (subject to an origin
-allowlist) and bridges the binary frames into the world server's TCP connection
+upgrades only requests carrying `Upgrade: websocket` (subject to
+`ondemand.websocket.allowed_origins`; any other origin gets 401) and bridges the binary frames into the world server's TCP connection
 handler — a browser client speaks the same RS2 framing over the WebSocket as a
-native client does over TCP. Any non-upgrade `GET /` request falls through to
+native client does over TCP. A message larger than
+`ondemand.websocket.max_payload_bytes` (1600 by default) closes the connection.
+Behind a reverse proxy, list the proxy in `ondemand.websocket.trusted_proxies`:
+otherwise address bans, login limits and the session log see the proxy's address
+for every player. Any non-upgrade `GET /` request falls through to
 `RootHandler`, so the static dispatch below is reached either way.
 
 `RootHandler` checks these in order:
 
 | Path (prefix) | Serves | Content-Type |
 |---|---|---|
+| `/` (exactly) | A redirect to `/rs2.cgi` | — |
 | `/crc` | The archive CRC table (see below) | `application/octet-stream` |
 | `/title` | Archive 0, file 1 | `application/octet-stream` |
 | `/config` | Archive 0, file 2 | `application/octet-stream` |
@@ -52,7 +57,8 @@ native client does over TCP. Any non-upgrade `GET /` request falls through to
 Notes:
 
 - The eight archive routes each serve `cache.Read(0, N)` from the module's
-  read-only cache; a missing file returns **404**.
+  read-only cache, and only for the CRC the archive has: the client asks for
+  `/title<crc>`, and any other number returns **404**, as a missing file does.
 - `/maps/{name}` only accepts names matching `^[ml]\d+_\d+$` (the `m{x}_{z}` /
   `l{x}_{z}` cache-key convention); anything else is 404, which also blocks path
   traversal out of the maps directory.
@@ -60,8 +66,12 @@ Notes:
   the Java-applet bootstrap when `plugin=1` **and** debug mode is on. It fills in
   node id, low-memory, members, and (for the applet) a port offset of
   `world port − 43594`.
-- On rev-{{ revision }} the older `/ondemand.zip` and `/build` static routes were
-  dropped upstream and are **not** served.
+- With `ondemand.node_debug` on, revisions 254 and 274 also serve the world map
+  at `/worldmap.jag`.
+- The `/ondemand.zip` and `/build` routes that 244 to 254 once had were dropped
+  upstream and are **not** served on any revision. A client loads its models,
+  animations, songs and maps over the TCP channel below; a goscape-client from
+  before it had one cannot start against these servers.
 
 ### `/crc`
 
@@ -136,6 +146,15 @@ The route/frame names above map directly to the client's cache needs:
 - Over the **TCP OnDemand channel** (op 15), a native client streams cache files
   by `(archive, file)` with a priority, which is how it pulls in on-demand assets
   (models, animations, and other content) after the initial connection.
+
+### Revision 225
+
+Revision 225 has neither the dat/idx store nor the TCP channel, and no
+versionlist. Its packed cache is a directory of files below
+`<cache-path>/client/`: `/crc` has the CRCs of `title`, `config`, `interface`,
+`media`, `models`, `textures`, `wordenc` and `sounds` and no trailer; the routes
+of those names serve the files; a song is `/<name>_<crc>.mid`. Jingles and maps
+come over the game connection.
 
 (These client-side behaviours are described from the server routes that serve
 them and the porting comments in the handlers, which cite the upstream

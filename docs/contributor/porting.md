@@ -45,9 +45,9 @@ operation, not a rewrite.
 4. **Bump the Content and compiler pins together with the engine.** The pack
    pipeline is byte-parity-checked against the cache the upstream meta-repo packs,
    so the engine, the Content tree, and the RuneScript compiler move as a set.
-   The compiler is revision-dependent (RuneScriptTS for some revisions,
-   RuneScriptKt for others — the pins page records which per revision), so
-   re-verify the compiler and the resulting cache version bytes for the new pin.
+   Every revision's engine bundles RuneScriptTS (the pins page records the
+   version), so check which version the new pin depends on and re-verify the
+   compiler's output and the cache version byte against it.
 
 5. **Record the new reference commits** in `REFERENCES.md` under a new `## rev-N`
    section — the Engine-TS, Content, Client-Java, and compiler pins, plus a note

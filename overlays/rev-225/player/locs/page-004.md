@@ -248,9 +248,9 @@
 | Ropeswing |  |  |
 | Ropeswing |  |  |
 | Ropeswing |  |  |
-| loc_2291 |  |  |
+| log_balance1 |  |  |
 | loc_2292 |  |  |
-| loc_2293 |  |  |
+| log_balance3 |  |  |
 | Log balance | A slippery log I can walk across. | Walk-across |
 | Climbing rocks | The irregular surface can be climbed. | Climb-up |
 | Climbing rocks | The irregular surface can be climbed. | Climb-up |
@@ -439,7 +439,7 @@
 | axe_store_icon |  |  |
 | helmet_store_icon |  |  |
 | bank_store_icon |  |  |
-| loc_2739 |  |  |
+| quest_start_icon |  |  |
 | amulet_store_icon |  |  |
 | mining_site_icon |  |  |
 | furnace_icon |  |  |

@@ -13,7 +13,7 @@
 | 2 | damagetype | protect=no |
 | 3 | damagestyle | protect=no |
 | 4 | lastcombat | protect=no |
-| 5 | varp_19 |  |
+| 5 | musicloop |  |
 | 6 | cog_bits |  |
 | 7 | lastcombat_pvp | protect=no |
 | 8 | eat_delay |  |
@@ -38,7 +38,7 @@
 | 27 | autocast_spell | scope=perm |
 | 28 | goblinquest | scope=perm |
 | 29 | waterfall_quest | scope=perm |
-| 30 | waterfall_golrie_and_puzzle | scope=perm |
+| 30 | pillar_waterfall_quest | scope=perm |
 | 31 | journey_number | transmit=yes |
 | 32 | pk_skull | protect=no, scope=perm |
 | 33 | xplamp | transmit=yes |
@@ -59,7 +59,7 @@
 | 48 | pk_binder | protect=no, type=player_uid |
 | 49 | skill_anim |  |
 | 50 | skill_sound |  |
-| 51 | varp_134 |  |
+| 51 | last_logout |  |
 | 52 | varp_135 |  |
 | 53 | varp_136 |  |
 | 54 | varp_137 |  |
@@ -73,7 +73,7 @@
 | 62 | gnomeball_progress | scope=perm |
 | 63 | book_page |  |
 | 64 | elenaquest | scope=perm |
-| 65 | varp_174 |  |
+| 65 | marketthief |  |
 | 66 | varp_189 |  |
 | 67 | varp_190 |  |
 | 68 | varp_191 |  |

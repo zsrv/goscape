@@ -312,12 +312,12 @@
 | Overhanging rock | A rocky ledge. |  |
 | Cave rocks | Solid rock from the cave floor. |  |
 | Cave rocks | Solid rock from the cave floor. |  |
-| loc_456 |  |  |
-| loc_457 |  |  |
-| loc_458 |  |  |
-| loc_459 |  |  |
-| loc_460 |  |  |
-| loc_461 |  |  |
+| basalt_floor_detail_1 |  |  |
+| basalt_floor_detail_2 |  |  |
+| basalt_step_1 |  |  |
+| basalt_step_2 |  |  |
+| basalt_step_3 |  |  |
+| basalt_step_4 |  |  |
 | Mossy rock | Looks slippery! |  |
 | Mossy rock | Looks slippery! |  |
 | Column | Formed over many years of dripping limestone. |  |
@@ -331,8 +331,8 @@
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
-| loc_475 |  |  |
-| loc_476 |  |  |
+| rockslide5 |  |  |
+| rockslide6 |  |  |
 | Mossy rock | Looks slippery! |  |
 | Mossy rock | Looks slippery! |  |
 | Rockslide | A deposit of rocks. |  |
@@ -343,22 +343,22 @@
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
-| loc_487 |  |  |
-| loc_488 |  |  |
-| loc_489 |  |  |
-| loc_490 |  |  |
-| loc_491 |  |  |
+| rockslide_lightgrey5 |  |  |
+| rockslide_lightgrey6 |  |  |
+| dugupsmallrocks_lightgrey1 |  |  |
+| dugupsmallrocks_lightgrey2 |  |  |
+| dugupsmallrocks_lightgrey3 |  |  |
 | Rocks | A collection of rocks over what looks like a depression. | Climb-down |
 | greatrunestone |  |  |
 | greatrunestone_mid |  |  |
 | greatrunestone_uppermid |  |  |
 | greatrunestone_top |  |  |
 | greatrunestone_top2 |  |  |
-| loc_498 |  |  |
-| loc_499 |  |  |
-| loc_500 |  |  |
-| loc_501 |  |  |
-| loc_502 |  |  |
+| greatrunestone_decking |  |  |
+| greatrunestone_decking_2 |  |  |
+| greatrunestone_decking_5 |  |  |
+| greatrunestone_decking_6 |  |  |
+| greatrunestone_decking_broken |  |  |
 | loc_503 |  |  |
 | loc_504 |  |  |
 | loc_505 |  |  |
@@ -369,8 +369,8 @@
 | Rockslide | A deposit of rocks. |  |
 | Rocks | A rock with a pickaxe and mining tools. |  |
 | loc_512 |  |  |
-| loc_513 |  |  |
-| loc_514 |  |  |
+| mining_bucket |  |  |
+| mining_spade |  |  |
 | greatrunestone_top_glow |  |  |
 | Ice Column | A very tall column of ice. |  |
 | Rockslide | A deposit of rocks. |  |
@@ -391,8 +391,8 @@
 | Stalagmites | limestone ceiling growth. |  |
 | Stalactite | A limestone ceiling growth. |  |
 | Stalagmite | A tooth shaped rock formation protruding from the floor. |  |
-| loc_535 |  |  |
-| loc_536 |  |  |
+| boulder3_gdecor |  |  |
+| boulder4_gdecor |  |  |
 | loc_537 |  |  |
 | loc_538 |  |  |
 | Stalactite | A tooth shaped rock formation protruding from the ceiling. |  |
@@ -408,8 +408,8 @@
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
 | Rockslide | A deposit of rocks. |  |
-| loc_552 |  |  |
-| loc_553 |  |  |
+| rockslide5_upass |  |  |
+| rockslide6_upass |  |  |
 | Icicle | Frozen water has formed an icicle here. |  |
 | Icicle | Frozen water has formed an icicle here. |  |
 | Icicle | Frozen water has formed an icicle here. |  |

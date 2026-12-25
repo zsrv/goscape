@@ -40,14 +40,14 @@
 - advance thieving2
 - advance woodcutting
 - advance woodcutting2
+- agility complete
 - death
 - death2
 - dice lose
 - dice win
 - duel start
 - duel win2
-- midi_249
-- midi_250
+- maze centre
 - quest complete 1
 - quest complete 2
 - quest complete 3
@@ -57,17 +57,17 @@
 ## songs (210)
 
 - adventure
-- al_kharid
+- al kharid
 - alone
-- ambience_2
-- ambience_3
-- ambience_4
-- ambient_jungle
+- ambience 2
+- ambience 3
+- ambience 4
+- ambient jungle
 - arabian
 - arabian2
 - arabian3
 - arabique
-- army_of_darkness
+- army of darkness
 - arrival
 - artistry
 - attack1
@@ -77,116 +77,116 @@
 - attack5
 - attack6
 - attention
-- autumn_voyage
+- autumn voyage
 - background2
-- ballad_of_enchantment
+- ballad of enchantment
 - baroque
 - beyond
-- big_chords
-- bone_dance
-- book_of_spells
+- big chords
+- bone dance
+- book of spells
 - breeze
 - camelot
-- cave_background1
+- cave background1
 - cavern
-- cellar_song1
-- chain_of_command
-- chompy_hunt
-- close_quarters
+- cellar song1
+- chain of command
+- chompy hunt
+- church music 1
+- church music 2
+- close quarters
 - contest
-- crystal_castle
-- crystal_cave
-- crystal_sword
+- crystal castle
+- crystal cave
+- crystal sword
 - cursed
 - dangerous
 - dark2
-- dead_quiet
-- deep_wildy
-- desert_voyage
+- dead quiet
+- deep wildy
+- desert voyage
 - doorways
 - dream1
-- duel_arena
+- duel arena
 - dunjun
 - egypt
-- elven_mist
+- elven mist
 - emotion
 - emperor
 - escape
 - expanse
 - expecting
 - expedition
-- fade_test
+- fade test
 - faerie
 - fanfare
 - fanfare2
 - fanfare3
 - fishing
-- flute_salad
+- flute salad
 - forbidden
 - forest
 - forever
-- game_intro_1
+- game intro 1
 - gaol
 - garden
 - gnome
-- gnome_king
-- gnome_theme
-- gnome_village
-- gnome_village2
+- gnome king
+- gnome theme
+- gnome village
+- gnome village2
 - gnomeball
 - greatness
 - grotto
 - grumpy
 - harmony
 - harmony2
-- heart_and_mind
+- heart and mind
 - hermit
-- high_seas
+- high seas
 - horizon
 - iban
-- ice_melody
-- in_the_manor
+- ice melody
+- in the manor
 - inspiration
 - intrepid
-- jolly-r
-- jungle_island
+- jollyr
+- jungle island
 - jungly1
 - jungly2
 - jungly3
 - kingdom
 - knightly
-- la_mort
+- la mort
 - landlubber
 - lasting
 - legion
 - lightness
 - lightwalk
 - lonesome
-- long_ago
-- long_way_home
-- lost_soul
+- long ago
+- long way home
+- lost soul
 - lullaby
-- mage_arena
-- magic_dance
-- magical_journey
+- mage arena
+- magic dance
+- magical journey
 - march2
 - mausoleum
 - medieval
 - mellow
 - meridian
-- miles_away
-- miracle_dance
-- monarch_waltz
+- miles away
+- miracle dance
+- monarch waltz
 - moody
 - morytania
 - natural
 - neverland
-- newbie_melody
+- newbie melody
 - nightfall
 - nomad
 - null
-- organ_music_1
-- organ_music_2
 - oriental
 - overpass
 - overture
@@ -198,15 +198,15 @@
 - reggae2
 - riverside
 - royale
-- rune_essence
-- sad_meadow
-- scape_cave
-- scape_main
-- scape_sad1
-- scape_soft
-- scape_wild1
-- sea_shanty
-- sea_shanty2
+- rune essence
+- sad meadow
+- scape cave
+- scape main
+- scape sad1
+- scape soft
+- scape wild1
+- sea shanty
+- sea shanty2
 - serenade
 - serene
 - shine
@@ -217,40 +217,40 @@
 - spirit
 - splendour
 - spooky2
-- spooky_jungle
+- spookyjungle
 - stagnant
 - starlight
 - start
-- still_night
+- still night
 - stratosphere
-- talking_forest
-- the_desert
-- the_shadow
-- the_tower
+- talking forest
+- the desert
+- the shadow
+- the tower
 - theme
-- time_out
+- time out
 - tomorrow
 - trawler
-- trawler_minor
-- tree_spirits
+- trawler minor
+- tree spirits
 - tremble
 - tribal
+- tribal background
 - tribal2
-- tribal_background
 - trinity
 - troubled
 - twilight
 - undercurrent
 - underground
-- underground_pass
+- underground pass
 - understanding
-- unknown_land
+- unknown land
 - upcoming
 - venture
 - venture2
 - village
 - vision
-- voodoo_cult
+- voodoo cult
 - voyage
 - wander
 - waterfall
@@ -259,7 +259,7 @@
 - wilderness3
 - wilderness4
 - witching
-- wolf_mountain
+- wolf mountain
 - wonder
 - wonderous
 - woodland
