@@ -142,7 +142,7 @@ func fireApTriggerPlayer(p *Player, srv *Server, target *Player) {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
 		// Index only: TS keeps a reference to the same waypoints array
-		// (`const wayPoints = this.waypoints`, Player.ts:1192) and
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
 		// clearWaypoints only resets the index, so whatever the script wrote
 		// into the array stays written.
 		p.waypointIndex = savedIdx

@@ -20,7 +20,7 @@ const messageGameMax = 254
 //
 // DEVIATION MSG-D1 (deliberate, the client's packet stream): a text of more
 // than 254 characters is cut to 254. Engine-TS writes the length modulo 256
-// (Packet.psize1 is a setUint8, Packet.ts:364-366 @2e3bcf43; RUN: 255 characters,
+// (Packet.psize1 is a setUint8, Packet.ts:364-366 @1d25566c; RUN: 255 characters,
 // length byte 0) and then the whole text, so the client reads the rest of the
 // text as packets and its stream is lost. wrappedMessageGame does not prevent
 // it: FontType.split breaks at spaces only, and a word wider than the chat
@@ -34,8 +34,8 @@ func (p *Player) MessageGame(msg string) {
 	p.writeOut(gameserver.OpMessageGame, buf.Bytes())
 }
 
-// wrappedMessageGame is TS Player.wrappedMessageGame (Player.ts:2235-2241
-// @2e3bcf43):
+// wrappedMessageGame is TS Player.wrappedMessageGame (Player.ts:2231-2237
+// @1d25566c):
 //
 //	const font = FontType.get(1);
 //	const lines = font.split(mes, 456);

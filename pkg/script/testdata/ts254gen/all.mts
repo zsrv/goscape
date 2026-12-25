@@ -1,4 +1,4 @@
-// bun run gen/all.mts <output directory> [suite,suite,...]
+// node --import tsx gen/all.mts <output directory> [suite,suite,...]
 import { report } from './sites.mts'; // first: it watches every Error made
 import { init } from './harness.mts';
 import * as pure from './pure.mts';

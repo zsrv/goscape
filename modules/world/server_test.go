@@ -201,7 +201,7 @@ func TestLoginReplySendsOpOKAndTransitionsState(t *testing.T) {
 	c, clientConn := newTestClient(t)
 	c.server = s
 
-	// TS World.ts:894-900 @2e3bcf43: [2, min(staffModLevel,2), 1].
+	// TS World.ts:902-908 @1d25566c: [2, min(staffModLevel,2), 1].
 	if got, want := loginReplyViaTick(t, s, c, clientConn), ([3]byte{loginresp.OpOK.Opcode, 0, 1}); got != want {
 		t.Errorf("login OK bytes: got %v, want %v", got, want)
 	}
@@ -233,7 +233,6 @@ func TestGameProtTableHasExpectedOpcodes(t *testing.T) {
 		{gameclient.OpcMoveGameClick, "MOVE_GAMECLICK", -1},
 		{gameclient.OpcMoveOpClick, "MOVE_OPCLICK", -1},
 		{gameclient.OpcMoveMinimapClick, "MOVE_MINIMAPCLICK", -1},
-		{gameclient.OpcEventTracking, "EVENT_TRACKING", -2},
 	}
 	for _, tc := range cases {
 		op := gameclient.Ops[tc.opcode]
@@ -289,6 +288,26 @@ func defaultTestProvider() *script.Provider {
 
 func newTestServer(t *testing.T) *Server {
 	t.Helper()
+	return newTestServerWithDispatcher(t, true)
+}
+
+// newTestServerWithDispatcher is newTestServer's implementation,
+// parameterized on whether to start the friendsMutationDispatcher's worker
+// goroutine. startWorker=false is for tests that must observe enqueue's
+// effect in isolation (queue depth, "nothing executed yet") with no
+// concurrent drain racing the assertions — e.g.
+// TestFriendsMutationsRouteThroughDispatcher (friends_dispatcher_routing_test.go).
+//
+// Deliberately NOT implemented as "call newTestServer then overwrite
+// s.friendsMutationDispatcher with a fresh, unstarted instance": newTestServer
+// already spawns a goroutine that reads the s.friendsMutationDispatcher field
+// when IT runs, not when the goroutine is scheduled, so a post-hoc overwrite
+// races that read (a real -race failure, not just a logical bug) and, if the
+// goroutine loses the race, silently starts a second worker over the
+// "unstarted" instance. Branching startWorker before the field is ever read
+// avoids both.
+func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
+	t.Helper()
 	// Arc 18 R3 — bridgesCtx must be non-nil so tests that inject a
 	// non-nil loginClient/friendsClient and exercise removePlayerOnTick /
 	// autosavePlayers / processLogins (which now do
@@ -303,11 +322,11 @@ func newTestServer(t *testing.T) *Server {
 		locObjTracker:    newLocObjTracker(),
 		rsbuf:            rsbuf.New(),
 		shutdownTick:     -1,
+		mapUpdateTick:    -1,
 		tickRate:         defaultTickRate,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
-		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		bridgesCtx:       bridgesCtx,
 		bridgesCancel:    bridgesCancel,
@@ -323,30 +342,32 @@ func newTestServer(t *testing.T) *Server {
 	s.friendsBridge = noopBridges{}
 	s.loginBridgeMod = noopBridges{}
 	s.loggerBridge = noopBridges{}
-	// arch-29.13: wire a running friendsMutationDispatcher so tests that
-	// inject a fake friendsClient and drive processLogins/removePlayerOnTick
-	// directly (tick_friends_login_test.go, server_friends_logout_test.go)
+	// arch-29.13: wire a friendsMutationDispatcher so tests that inject a
+	// fake friendsClient and drive processLogins/removePlayerOnTick directly
+	// (tick_friends_login_test.go, server_friends_logout_test.go) can
 	// observe the enqueued PlayerLogin/PlayerLogout RPC without having to
-	// spin up the full NewWorldService startingBody. Cleanup cancels
-	// bridgesCtx itself (idempotent with the bridgesCancel cleanup
-	// registered above) and waits for the worker to exit so no test leaks
-	// it into the next test.
+	// spin up the full NewWorldService startingBody. When startWorker is
+	// true, cleanup cancels bridgesCtx itself (idempotent with the
+	// bridgesCancel cleanup registered above) and waits for the worker to
+	// exit so no test leaks it into the next test.
 	s.friendsMutationDispatcher = newFriendsMutationDispatcher(s.log)
-	dispatcherDone := make(chan struct{})
-	go func() {
-		defer close(dispatcherDone)
-		s.friendsMutationDispatcher.run(s.bridgesCtx)
-	}()
-	t.Cleanup(func() {
-		bridgesCancel()
-		select {
-		case <-dispatcherDone:
-		case <-time.After(time.Second):
-			t.Fatal("friendsMutationDispatcher worker did not exit after bridgesCancel")
-		}
-	})
+	if startWorker {
+		dispatcherDone := make(chan struct{})
+		go func() {
+			defer close(dispatcherDone)
+			s.friendsMutationDispatcher.run(s.bridgesCtx)
+		}()
+		t.Cleanup(func() {
+			bridgesCancel()
+			select {
+			case <-dispatcherDone:
+			case <-time.After(time.Second):
+				t.Fatal("friendsMutationDispatcher worker did not exit after bridgesCancel")
+			}
+		})
+	}
 	s.locOps = &serverLocOps{s: s}
-	s.reloadFn = s.Reload
+	s.reloadFn = s.reload
 	s.watchSessionFn = s.runWatchSession
 	s.runScriptFn = s.runScript
 	s.tickBodyFn = s.tickOnce
@@ -416,7 +437,7 @@ func TestRemovePlayerClearsSlot(t *testing.T) {
 // TestRemovePlayerClearsNpcCollisionFootprint pins world-ops-2.
 // TS World.removePlayer (World.ts:1601) unconditionally calls
 // changeNpcCollision(width, x, z, level, false) on logout. goscape's
-// removePlayerInternal must do the same, otherwise the FlagBlockNPCs
+// removePlayerInternal must do the same, otherwise the FlagNpcOcc
 // set at the logout tile (e.g. by SetVisibility(Default)) remains
 // stuck on the map after the player is gone.
 func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
@@ -426,18 +447,18 @@ func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
 	p := newPlayer(c)
 
 	_ = s.addPlayer(p)
-	// Seed FlagBlockNPCs at the player's tile, matching what
+	// Seed FlagNpcOcc at the player's tile, matching what
 	// SetVisibility(Default) (player.go:674) would have left there.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(p.x, p.z, p.level)
 	s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, true)
-	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Fatal("seed: FlagBlockNPCs must be set before removePlayerInternal")
+	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagNpcOcc) {
+		t.Fatal("seed: FlagNpcOcc must be set before removePlayerInternal")
 	}
 
 	s.removePlayerInternal(p)
 
-	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Error("TS World.removePlayer (World.ts:1601) calls changeNpcCollision(false); FlagBlockNPCs must be cleared after removePlayerInternal")
+	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagNpcOcc) {
+		t.Error("TS World.removePlayer (World.ts:1601) calls changeNpcCollision(false); FlagNpcOcc must be cleared after removePlayerInternal")
 	}
 }
 
@@ -981,7 +1002,7 @@ func TestLookupPlayerBySlot_EmptySlotReturnsNil(t *testing.T) {
 }
 
 // TestIsUsernameLoggingOut_TracksPendingSaves pins isUsernameLoggingOut as
-// TS `this.logoutRequests.has(username)` (World.ts:803, 2238 @2e3bcf43): the
+// TS `this.logoutRequests.has(username)` (World.ts:811, 2238 @1d25566c): the
 // set of players who have LEFT the world and whose final save is still on
 // its way to the login server.
 func TestIsUsernameLoggingOut_TracksPendingSaves(t *testing.T) {
@@ -1114,16 +1135,14 @@ func TestLoginResultToRS2_AddressUnconfirmed(t *testing.T) {
 
 // A player has no orientation from login until their first focus():
 // Engine-TS's only unfocus() caller is resetEntity(true), which World calls
-// for npcs alone (World.ts:1270 @2e3bcf43), so faceAngleX/Z are still -1
+// for npcs alone (World.ts:1292 @1d25566c), so faceAngleX/Z are still -1
 // when the player is first shown to an observer and rsbuf's forced low-def
-// FACE_COORD falls back to the player's own tile.
+// FACE_COORD falls back to the player's own tile (rsbuf/info.ts:209-216).
 //
-// From RUNNING the rsbuf module this pin uses (@2004scape/rsbuf 254.1.0,
-// under bun): a player at (3223,3222) computed with orientation (-1,-1) is
-// added to an observer's PLAYER_INFO with FACE_COORD 192f 192d —
-// (2*3223+1, 2*3222+1), the own tile; computed with the orientation
-// unfocus() gives, it is 192f 192b, one tile south. goscape unfocused on
-// login and so sent the second.
+// From RUNNING both servers: a player standing at (3223,3222) since login is
+// added to an observer's PLAYER_INFO with FACE_COORD 192f 192d on Engine-TS —
+// (2*3223+1, 2*3222+1), the own tile. goscape, which unfocused on login,
+// sent 192f 192b: one tile south.
 func TestAddPlayerLeavesOrientationUnset(t *testing.T) {
 	s := newTestServer(t)
 	c, _ := newTestClient(t)

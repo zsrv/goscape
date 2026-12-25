@@ -17,7 +17,7 @@ type ObjTypeConfigs struct {
 
 // LoadObjTypes reads and post-processes the obj configs under dir.
 //
-// members is the world's node_members setting (TS Environment.NODE_MEMBERS).
+// members is the world's node_members setting (TS Environment.node.members).
 // It drives the F2P fix-ups TS applies at load (ObjType.ts:59-74): on a
 // non-members world every members obj becomes untradeable, loses its ops,
 // category and autodisable params. It is a parameter rather than something
@@ -114,7 +114,7 @@ func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs, members b
 		}
 
 		if !members && config.Members {
-			// TS ObjType.ts:59-67 (`if (!Environment.NODE_MEMBERS &&
+			// TS ObjType.ts:59-67 (`if (!Environment.node.members &&
 			// config.members)`): members objs on F2P worlds
 			// reset op/iop to the Take/Drop defaults and category to -1:
 			//
@@ -165,7 +165,6 @@ type ObjType struct {
 	Zan2D     int
 	Xof2D     int
 	Yof2D     int
-	Code9     bool
 	Code10    int
 	Stackable bool
 	Cost      int
@@ -174,29 +173,29 @@ type ObjType struct {
 	// @2e3bcf43): op = [null, null, 'Take', null, null] and
 	// iop = [null, null, null, null, 'Drop'] — "" is the Go encoding of
 	// TS null. NewObjType seeds them via DefaultObjOps/DefaultObjIOps.
-	Op               []string
-	IOp              []string
-	ManWear          int
-	ManWear2         int
-	ManWearOffsetY   int
-	WomanWear        int
-	WomanWear2       int
-	WomanWearOffsetY int
-	ManWear3         int
-	WomanWear3       int
-	ManHead          int
-	ManHead2         int
-	WomanHead        int
-	WomanHead2       int
-	CountObj         []uint16
-	CountCo          []uint16
-	CertLink         int
-	CertTemplate     int
-	ResizeX          int
-	ResizeY          int
-	ResizeZ          int
-	Ambient          int8
-	Contrast         int8
+	Op              []string
+	IOp             []string
+	ManWear         int
+	ManWear2        int
+	ManWearOffset   int
+	WomanWear       int
+	WomanWear2      int
+	WomanWearOffset int
+	ManWear3        int
+	WomanWear3      int
+	ManHead         int
+	ManHead2        int
+	WomanHead       int
+	WomanHead2      int
+	CountObj        []uint16
+	CountCo         []uint16
+	CertLink        int
+	CertTemplate    int
+	ResizeX         int
+	ResizeY         int
+	ResizeZ         int
+	Ambient         int8
+	Contrast        int8
 
 	// server-side
 	WearPos     int
@@ -256,14 +255,12 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 		ot.Xof2D = int(dat.G2S())
 	case 8:
 		ot.Yof2D = int(dat.G2S())
-	case 9:
-		ot.Code9 = true
 	case 10:
 		ot.Code10 = int(dat.G2())
 	case 11:
 		ot.Stackable = true
 	case 12:
-		// TS ObjType.ts:210 @2e3bcf43: `this.cost = dat.g4s();` — signed.
+		// TS ObjType.ts:206 @1d25566c: `this.cost = dat.g4s();` — signed.
 		ot.Cost = int(int32(dat.G4()))
 	case 13:
 		ot.WearPos = int(dat.G1())
@@ -275,12 +272,12 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 		ot.Members = true
 	case 23:
 		ot.ManWear = int(dat.G2())
-		ot.ManWearOffsetY = int(dat.G1B())
+		ot.ManWearOffset = int(dat.G1B())
 	case 24:
 		ot.ManWear2 = int(dat.G2())
 	case 25:
 		ot.WomanWear = int(dat.G2())
-		ot.WomanWearOffsetY = int(dat.G1B())
+		ot.WomanWearOffset = int(dat.G1B())
 	case 26:
 		ot.WomanWear2 = int(dat.G2())
 	case 27:

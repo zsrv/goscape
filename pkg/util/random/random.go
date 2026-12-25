@@ -81,7 +81,7 @@ func IntN(n int) int {
 
 // TruncN is toInt32(Math.random() * bound) for a bound of either sign — the
 // value Engine-TS's RANDOM and RANDOMINC script commands push
-// (NumberOps.ts:31-40 @2e3bcf43). A positive bound gives [0, bound), a
+// (NumberOps.ts:32-40 @1d25566c). A positive bound gives [0, bound), a
 // negative one (bound, 0], and zero gives 0.
 //
 // Engine-TS draws even when bound is zero, so an installed source is

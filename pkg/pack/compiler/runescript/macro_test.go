@@ -51,7 +51,7 @@ func expandWith(t *testing.T, macros, source string) (string, []string) {
 
 // TestExpandMacros_NoDefinitions: which `#name` the macro pass reports in a
 // tree without macro files, and where. The positions and the silences are
-// from a RUN of the bundled runescript 0.9.6 (tools/compilerdiff probes
+// from a RUN of the bundled runescript 0.9.7 (tools/compilerdiff probes
 // r-mac-*, with a `[proc,t](int $i)` line before each body).
 func TestExpandMacros_NoDefinitions(t *testing.T) {
 	for _, tt := range []struct {
@@ -92,9 +92,8 @@ func TestExpandMacros_NoDefinitions(t *testing.T) {
 	if out, _ := expandWith(t, "", "a\r\nb // #\r\n\"c\r\n\"\r\n"); out != "a\nb // #\r\n\"c\r\n\"\n" {
 		t.Errorf("carriage returns: %q", out)
 	}
-	// 0.9.6 walks a source without a `#` like any other (0.9.7 does not)
-	if out, _ := expandWith(t, "", "a\r\nb\r\n"); out != "a\nb\n" {
-		t.Errorf("a source without #: %q", out)
+	if out, _ := expandWith(t, "", "a\r\nb\r\n"); out != "a\r\nb\r\n" {
+		t.Errorf("a source without # was changed: %q", out)
 	}
 }
 
@@ -213,37 +212,39 @@ func panicOf(f func()) (text string) {
 }
 
 // TestExpandMacros_Bounds: where the reference gives up, goscape gives up
-// with the same words — RUN on the bundled runescript 0.9.6, a fresh bun
-// process for each: macros nested 13847 deep compile and 13848 deep end in
-// "Maximum call stack size exceeded."; macros that make 2^31 characters of
-// comment end in "Out of memory". None of them takes goscape the time it
-// takes the reference: a use that was expanded before is not expanded again,
-// and a text that ends the compile is counted, not made.
+// with the same words — RUN on the bundled runescript 0.9.7, a fresh node
+// process for each: macros nested 2314 deep compile and 2315 deep end in "Maximum call stack
+// size exceeded"; 26 macros that each use the next twice, the last a
+// 16-character comment, end in "Invalid string length" (2^25 * 17 UTF-16
+// units, more than V8's longest string), with one macro less in "Invalid
+// array length" (more code points than the lexer's input array takes); a
+// text of exactly 2^27 code points compiles and one of 2^27 + 1 does not.
+// None of them takes goscape the minutes it takes the reference: a use that
+// was expanded before is not expanded again, and a text that ends the
+// compile is counted, not made.
 func TestExpandMacros_Bounds(t *testing.T) {
 	expand := func(macros, source string) (text string, thrown string) {
 		thrown = panicOf(func() { text, _ = expandWith(t, macros, source) })
 		return text, thrown
 	}
-	if _, thrown := expand(chainOf(13846, 1, "", "mes(\"a\");"), "#m0\n"); thrown != "" {
-		t.Errorf("13847 macros deep: %s", thrown)
+	if _, thrown := expand(chainOf(2313, 1, "", "mes(\"a\");"), "#m0\n"); thrown != "" {
+		t.Errorf("2314 macros deep: %s", thrown)
 	}
-	if _, thrown := expand(chainOf(13847, 1, "", "mes(\"a\");"), "#m0\n"); thrown != "Maximum call stack size exceeded." {
-		t.Errorf("13848 macros deep: %q", thrown)
+	if _, thrown := expand(chainOf(2314, 1, "", "mes(\"a\");"), "#m0\n"); thrown != "Maximum call stack size exceeded" {
+		t.Errorf("2315 macros deep: %q", thrown)
 	}
 	// the depth counts whether or not the inner macros were expanded before
-	if _, thrown := expand(chainOf(13847, 1, "", "mes(\"a\");"), "#m1\n#m0\n"); thrown != "Maximum call stack size exceeded." {
-		t.Errorf("13848 macros deep, 13847 of them expanded before: %q", thrown)
+	if _, thrown := expand(chainOf(2314, 1, "", "mes(\"a\");"), "#m1\n#m0\n"); thrown != "Maximum call stack size exceeded" {
+		t.Errorf("2315 macros deep, 2314 of them expanded before: %q", thrown)
 	}
-	if _, thrown := expand(chainOf(27, 2, " ", "/* 0123456789 */"), "#m0\n"); thrown != "Out of memory" {
-		t.Errorf("2^27 comments of 16 characters: %q", thrown)
-	}
-	if _, thrown := expand(chainOf(60, 2, " ", ""), "#m0\n"); thrown != "Out of memory" {
-		t.Errorf("2^60 - 1 spaces: %q", thrown)
-	}
-	// DEVIATION (maxSourcePoints): the reference makes this text and goes on
-	const tooLong = "t.rs2: with its macros expanded the file is longer than 134217728 characters"
-	if _, thrown := expand(chainOf(25, 2, " ", "/* 0123456789 */"), "#m0\n"); thrown != tooLong {
+	if _, thrown := expand(chainOf(25, 2, " ", "/* 0123456789 */"), "#m0\n"); thrown != "Invalid string length" {
 		t.Errorf("2^25 comments of 16 characters: %q", thrown)
+	}
+	if _, thrown := expand(chainOf(24, 2, " ", "/* 0123456789 */"), "#m0\n"); thrown != "Invalid array length" {
+		t.Errorf("2^24 comments of 16 characters: %q", thrown)
+	}
+	if _, thrown := expand(chainOf(60, 2, " ", ""), "#m0\n"); thrown != "Invalid string length" {
+		t.Errorf("2^60 - 1 spaces: %q", thrown)
 	}
 	// 2^60 uses that come to nothing come to nothing
 	if text, thrown := expand(chainOf(60, 2, "", ""), "a#m0;b\n"); text != "ab\n" || thrown != "" {
@@ -271,7 +272,7 @@ func TestExpandMacros_Bounds(t *testing.T) {
 	if text, thrown := expand(macros.String(), "[proc,t]\n"+uses+"/*"+strings.Repeat("y", rest)+"*/\n"); len(text) != 1<<27 || thrown != "" {
 		t.Errorf("2^27 characters: %d, %q", len(text), thrown)
 	}
-	if _, thrown := expand(macros.String(), "[proc,t]\n"+uses+"/*"+strings.Repeat("y", rest+1)+"*/\n"); thrown != tooLong {
+	if _, thrown := expand(macros.String(), "[proc,t]\n"+uses+"/*"+strings.Repeat("y", rest+1)+"*/\n"); thrown != "Invalid array length" {
 		t.Errorf("2^27 + 1 characters: %q", thrown)
 	}
 	// é is one code point and one UTF-16 unit, 😀 one code point and two units
@@ -352,14 +353,14 @@ func compileTree(t *testing.T, cfg Config, files ...string) (string, error) {
 	}
 	cfg.Writer = WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(dir, "pack")}}
 	cfg.Handler = &diagnostics.BaseDiagnosticsHandler{Out: &printed}
-	err := Compile(cfg)
+	_, err := Compile(cfg)
 	return strings.ReplaceAll(printed.String(), scripts+string(filepath.Separator), ""), err
 }
 
 // TestCompile_MacroDiagnosticsPrinted: a diagnostic inside an expansion as
 // the default handler prints it — at the use, with the use's line, and then
 // the NOTE with the place in the macro's file and that line. The text is the
-// bundled runescript 0.9.6's, RUN through Engine-TS's tools/pack/Compiler.ts
+// bundled runescript 0.9.7's, RUN through Engine-TS's tools/pack/Compiler.ts
 // on these two files (the paths cut to the names).
 func TestCompile_MacroDiagnosticsPrinted(t *testing.T) {
 	printed, err := compileTree(t, Config{},

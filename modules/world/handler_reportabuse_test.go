@@ -330,21 +330,21 @@ func reportAbuseSetupWithOnlineOffender(t *testing.T, offenderName string) (*Pla
 }
 
 // TestHandleReportAbuseMacroingActivatesTracking pins that reason=
-// MACROING(6) on an online offender flips offender.input.Active=true.
-// Mirrors TS World.notifyPlayerReport (World.ts:2330-2336 @43e02957:
-// `offenderPlayer.input.active = true`).
+// MACROING(6) on an online offender flips offender.submitInput=true.
+// Mirrors TS World.notifyPlayerReport (World.ts:2424 @6a3536c5:
+// `offenderPlayer.submitInput = true`).
 func TestHandleReportAbuseMacroingActivatesTracking(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
-	if offender.input.Active {
-		t.Fatal("preflight: offender.input.Active should start false")
+	if offender.submitInput {
+		t.Fatal("preflight: offender.submitInput should start false")
 	}
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseMacroing, false)
 
 	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
-	if !offender.input.Active {
-		t.Error("offender.input.Active: must be true after MACROING report")
+	if !offender.submitInput {
+		t.Error("offender.submitInput: must be true after MACROING report")
 	}
 }
 
@@ -356,8 +356,8 @@ func TestHandleReportAbuseBugAbuseActivatesTracking(t *testing.T) {
 	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
-	if !offender.input.Active {
-		t.Error("offender.input.Active: must be true after BUG_ABUSE report")
+	if !offender.submitInput {
+		t.Error("offender.submitInput: must be true after BUG_ABUSE report")
 	}
 }
 
@@ -370,8 +370,8 @@ func TestHandleReportAbuseNonMacroingDoesNotActivateTracking(t *testing.T) {
 	if _, err := handleReportAbuse(reporter, payload); err != nil {
 		t.Fatalf("handleReportAbuse: %v", err)
 	}
-	if offender.input.Active {
-		t.Error("offender.input.Active: must remain false for non-MACROING/BUG_ABUSE reasons")
+	if offender.submitInput {
+		t.Error("offender.submitInput: must remain false for non-MACROING/BUG_ABUSE reasons")
 	}
 }
 

@@ -16,20 +16,20 @@ import (
 // currently there: every obj this player may see and every loc that
 // differs from the map. Entities that changed THIS tick are skipped — the
 // tick's own zone events already carry them. TS Zone.writeFullFollows
-// (Zone.ts:133-164 @2e3bcf43).
+// (Zone.ts:157-188 @1d25566c).
 //
 // The framing is TS's, as written:
 //
 //   - Each obj that passes the filters gets its own UpdateZonePartialFollows
 //     in front of it. The header goes out before the obj's lifecycle and
-//     isActive are looked at (Zone.ts:143-148), so an obj that is not
+//     isActive are looked at (Zone.ts:167-172), so an obj that is not
 //     currently on the ground leaves a header with nothing after it.
-//   - Loc messages get no header at all (Zone.ts:150-163). They follow
+//   - Loc messages get no header at all (Zone.ts:174-187). They follow
 //     either the last obj's header or the UpdateZoneFullFollows itself; both
 //     name this zone, and the client keeps the zone it was last told.
 //
 // Private drops are filtered by obj.ReceiverID against the player's hash64
-// (TS `obj.receiver64 !== player.hash64`, Zone.ts:138) — the account, not
+// (TS `obj.receiver64 !== player.hash64`, Zone.ts:162) — the account, not
 // the session uid, so an owner who logged out and back in is replayed their
 // own drop; PublicReceiver drops are visible to all.
 func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
@@ -39,16 +39,19 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 
 	hash64 := p.Hash64()
 	for _, obj := range z.Objs {
-		// Zone.ts:140-142 @2e3bcf43: skip an obj whose lifecycle was set
-		// this tick (its own zone event covers it) or that belongs to
-		// someone else.
-		if obj.LastLifecycleTick == currentTick || (obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != hash64) {
+		// Zone.ts:164-166. Engine-TS 8139461a replaced the
+		// `obj.lastLifecycleTick === currentTick` test with an inspection of
+		// the tick's queued obj events for this viewer: the lifecycle tick
+		// only says "something happened this tick", not what or to whom, so
+		// an obj added and removed in the same tick — or one whose add
+		// targeted a different player — was misjudged.
+		if z.UpdatedThisTick(obj, hash64) || (obj.ReceiverID != zone.PublicReceiver && obj.ReceiverID != hash64) {
 			continue
 		}
 		hb := packet.NewPacket(nil)
 		rsbuf.EncodeZonePartialFollows(hb, z.X, z.Z, p.originX, p.originZ)
 		p.writeOut(gameserver.OpUpdateZonePartialFollows, hb.Bytes())
-		// Zone.ts:144-148: two arms, DESPAWN and RESPAWN, both `&& isActive`
+		// Zone.ts:168-172: two arms, DESPAWN and RESPAWN, both `&& isActive`
 		// and both writing the same ObjAdd.
 		if (obj.Lifecycle == entitypkg.LifecycleDespawn || obj.Lifecycle == entitypkg.LifecycleRespawn) && obj.IsActive {
 			pb := packet.NewPacket(nil)
@@ -86,8 +89,8 @@ func (p *Player) writeFullFollows(z *zone.Zone, currentTick int) {
 
 // writePartialFollows sends this tick's Follows events of the zone to the
 // player, each as its own top-level packet behind one
-// UpdateZonePartialFollows. TS Zone.writePartialFollows (Zone.ts:184-195
-// @2e3bcf43):
+// UpdateZonePartialFollows. TS Zone.writePartialFollows (Zone.ts:207-218
+// @1d25566c):
 //
 //	if (this.events.size === 0) {
 //	    return;

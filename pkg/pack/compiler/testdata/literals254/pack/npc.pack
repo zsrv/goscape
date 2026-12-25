@@ -51,7 +51,6 @@
 280=brother_cedric
 282=thief_blanket
 285=veronica
-292=herder_plaguesheep_1
 299=goblin_redarmour
 301=floatingtwig_broken1
 307=hetty
@@ -61,10 +60,10 @@
 343=guidor
 345=lathastrainer2
 349=kilron
+364=kinglathas
 371=mournerstew1
 374=lathastrainingogre
 381=captain_barnaby
-382=mguild_dwarf1
 389=thormac
 390=macro_bigfish
 394=macro_rivertrollguardian_4
@@ -117,7 +116,6 @@
 698=holgartsunkboat
 704=fishplatform3
 708=imp
-709=imp_grayzag
 710=alrena
 720=recruiter
 721=ted_rehnison
@@ -195,4 +193,3 @@
 1094=mountain_goat2
 1148=troll_sguard7
 1153=kalphite_worker
-1159=kalphite_queen_form_swap

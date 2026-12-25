@@ -13,44 +13,39 @@ for f in node_modules src tools prisma public view package.json tsconfig.json; d
     [ -e "$REF/$f" ] && ln -sfn "$REF/$f" "$T/$f"
 done
 for f in raw unpack; do [ -e "$REF/data/$f" ] && ln -sfn "$REF/data/$f" "$T/data/$f"; done
-for f in client mapview server ondemand.zip; do
+for f in client mapview server .cache .stamps; do
     [ -e "$REF/data/pack/$f" ] && ln -sfn "$REF/data/pack/$f" "$T/data/pack/$f"
 done
 cp "$REF"/data/pack/main_file_cache.* "$T/data/pack/"      # FileStream opens these read-write
 cp "$REF"/data/config/*.pem "$T/data/config/"
 cp -r "$SD/ts/." "$T/"                                     # diffapp.ts, mkdb.mjs, lift/
 
-# REVISION-SPECIFIC: how the pin is configured. At 2e3bcf43 Engine-TS reads a
-# .env from its working directory (src/util/Environment.ts, through dotenv).
-# The settings: login and friend servers run in-process (EASY_STARTUP),
-# accounts are created on first login (LoginServer.ts:206: auto-register when
-# there is no website registration), nothing is built on startup, and the
-# content directory is given absolutely (GameMap.init reads the
-# multiway/free2play CSVs from it). NODE_PRODUCTION stays false: the scenarios
-# use developer cheats.
-cat > "$T/.env" <<ENV
-EASY_STARTUP=true
-WEBSITE_REGISTRATION=false
-WEB_PORT=$SERVERDIFF_TS_WEB_PORT
-WEB_MANAGEMENT_PORT=$SERVERDIFF_TS_WEBMGMT_PORT
-NODE_PORT=$SERVERDIFF_GAME_PORT
-NODE_PRODUCTION=false
-NODE_DEBUG=true
-LOGIN_SERVER=true
-LOGIN_HOST=localhost
-LOGIN_PORT=$SERVERDIFF_TS_LOGIN_PORT
-FRIEND_SERVER=true
-FRIEND_HOST=localhost
-FRIEND_PORT=$SERVERDIFF_TS_FRIEND_PORT
-LOGGER_SERVER=false
-LOGGER_HOST=localhost
-LOGGER_PORT=$SERVERDIFF_TS_LOGGER_PORT
-DB_BACKEND=sqlite
-BUILD_STARTUP=false
-BUILD_VERIFY=true
-BUILD_SRC_DIR=$CONTENT
-ENV
-(cd "$T" && node mkdb.mjs)                                 # db.template.sqlite from the prisma migration SQL (node: node:sqlite)
+# REVISION-SPECIFIC: how the pin is configured. At 6a3536c5 that is
+# data/config/world.json (src/util/WorldConfig.ts), which only has to name what
+# differs from the defaults; earlier pins read a .env (src/util/Environment.ts)
+# — write the same settings there instead.
+# The settings: login and friend servers run in-process (easyStartup), accounts
+# are created on first login, no content watcher, and the content directory is
+# given absolutely (GameMap.init reads the multiway/free2play CSVs from it).
+python3 - "$REF/data/config/world.json" "$T/data/config/world.json" "$CONTENT" \
+    "$SERVERDIFF_GAME_PORT" "$SERVERDIFF_TS_LOGIN_PORT" "$SERVERDIFF_TS_FRIEND_PORT" \
+    "$SERVERDIFF_TS_LOGGER_PORT" "$SERVERDIFF_TS_WEB_PORT" "$SERVERDIFF_TS_WEBMGMT_PORT" <<'PY'
+import collections, json, os, sys
+src, dst, content, game, login, friend, logger, web, mgmt = sys.argv[1:]
+c = collections.defaultdict(dict, json.load(open(src)) if os.path.exists(src) else {})
+c['easyStartup'] = True
+c['website']['registration'] = False   # LoginServer.ts:203: auto-register when there is no website
+c['web']['port'] = int(web); c['web']['managementPort'] = int(mgmt)
+c['node']['port'] = int(game)
+c['login'].update(enabled=True, host='localhost', port=int(login))
+c['friend'].update(enabled=True, host='localhost', port=int(friend))
+c['logger'].update(enabled=False, host='localhost', port=int(logger))
+c['build']['liveReload'] = False
+c['build']['startup'] = False
+c['build']['srcDir'] = content
+json.dump(c, open(dst, 'w'), indent=4)
+PY
+(cd "$T" && node mkdb.mjs)                                 # db.template.sqlite from the prisma migration SQL
 
 # ---- binaries ----------------------------------------------------------------
 "$SD/build.sh"
@@ -77,16 +72,24 @@ done
 mv "$WORK/gopack/server/maps" "$WORK/gocache/server/maps"
 rm -rf "$WORK/gopack" "$WORK/symbols"
 # The map streams must be the reference's, byte for byte. REVISION-SPECIFIC:
-# at 2e3bcf43 the reference keeps them as files in data/pack/server/maps/
-# (later pins: data/pack/.cache/maps-server.zip, which this also handles).
+# at 6a3536c5 the reference keeps them in one file, data/pack/server/maps
+# (src/io/BlobStore.ts); earlier pins keep them as files in a directory of that
+# name.
 python3 - "$REF/data/pack" "$WORK/gocache/server/maps" <<'PY'
-import os, sys, zipfile
+import os, struct, sys
 pack, mine = sys.argv[1:]
-zpath = os.path.join(pack, '.cache', 'maps-server.zip')
-if os.path.exists(zpath):
-    z = zipfile.ZipFile(zpath); ref = {n: z.read(n) for n in z.namelist()}
+d = os.path.join(pack, 'server', 'maps')
+if os.path.isfile(d):
+    log, ref, at = open(d, 'rb').read(), {}, 0
+    while at < len(log):                                   # kind, key length, value length, key, value
+        kind, klen, vlen = struct.unpack_from('>BHI', log, at)
+        key = log[at + 7:at + 7 + klen].decode(); at += 7 + klen
+        if kind == 1:
+            ref[key] = log[at:at + vlen]; at += vlen
+        else:
+            ref.pop(key, None)
+    ref = {n: v for n, v in ref.items() if n[0] in 'mlno'}
 else:
-    d = os.path.join(pack, 'server', 'maps')
     ref = {n: open(os.path.join(d, n), 'rb').read() for n in os.listdir(d) if n[0] in 'mlno' and '.' not in n}
 bad = [n for n, data in ref.items() if not os.path.exists(os.path.join(mine, n)) or open(os.path.join(mine, n), 'rb').read() != data]
 print(f"maps: {len(ref)} reference streams, {len(bad)} differ from goscape's pack", bad[:5])
@@ -127,8 +130,9 @@ world:
 YAML
 
 # ---- protocol tables and archive CRCs, dumped from the RUNNING reference -----
+rm -f "$WORK/prot.log" # the loop below waits for a line in it
 (cd "$T" && rm -f db.sqlite && cp db.template.sqlite db.sqlite &&
-    DIFF_PROT_OUT="$WORK/prot.json" DIFF_CTRL_PORT="$SERVERDIFF_TS_CTRL_PORT" bun run diffapp.ts > "$WORK/prot.log" 2>&1 &
+    DIFF_PROT_OUT="$WORK/prot.json" DIFF_CTRL_PORT="$SERVERDIFF_TS_CTRL_PORT" node --import tsx diffapp.ts > "$WORK/prot.log" 2>&1 &
     pid=$!
     for _ in $(seq 1 600); do
         grep -q "DIFF ready" "$WORK/prot.log" 2>/dev/null && break

@@ -36,8 +36,8 @@ func (s *Server) addCycleTime(stat int, start time.Time) {
 
 // resetCycleTimes zeroes the ten timing entries at tick start. The two
 // bandwidth counters are NOT touched here: each resets where TS resets it,
-// BANDWIDTH_IN at the head of client-in (World.ts:601 @2e3bcf43) and
-// BANDWIDTH_OUT at the head of client-out (World.ts:1077).
+// BANDWIDTH_IN at the head of client-in (World.ts:604 @1d25566c) and
+// BANDWIDTH_OUT at the head of client-out (World.ts:1099).
 func (s *Server) resetCycleTimes() {
 	for i := statCycle; i <= statCleanup; i++ {
 		s.cycleStats[i] = 0
@@ -102,35 +102,39 @@ func (s *Server) HealthSnapshot() HealthSnapshot {
 	}
 }
 
+// profileInterval is how often, in ticks, a debug-profile world whose ticks
+// are on time says how it is doing.
+const profileInterval = 100
+
 // logCycleProfile is the block that closes TS World.cycle on a debug-profile
-// world (World.ts:493-497 @2e3bcf43):
-//
-//	if (Environment.NODE_DEBUG_PROFILE) {
-//	    printInfo(`tick ${this.currentTick}: ${cycle}/${this.tickRate} ms, ${heapTotal >> 20} MB heap`);
-//	    printDebug(`${players}/${World.PLAYERS} players | ${npcs}/${World.NPCS} npcs | ${zones} zones | ${locs} locs | ${objs} objs`);
-//	    printDebug(`${world} ms world | ${clientIn} ms client in | ... | ${cleanup} ms cleanup`);
-//	}
-//
-// One info record for the tick and one debug record each for the population
-// and the per-phase times. The zone, loc and obj totals of the second TS line
-// are not included: the zone map has no counters for them.
+// world (World.ts:506-518 @fba2f4a3): a warning with the time of every phase
+// for a tick that took longer than the tick rate, and every 100th tick
+// otherwise a debug line with the size of the world.
 func (s *Server) logCycleProfile() {
+	st := &s.cycleStats
+	rate := s.tickRate.Milliseconds()
+	if rate > 0 && int64(st[statCycle]) > rate {
+		s.logTick.Warn("slow tick",
+			"tick", s.currentTick, "cycle_ms", st[statCycle], "tick_rate_ms", rate,
+			"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
+			"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
+			"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
+		)
+		return
+	}
+	if s.currentTick%profileInterval != 0 {
+		return
+	}
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
-	st := &s.cycleStats
-	s.logTick.Info("tick profile",
-		"tick", s.currentTick,
-		"cycle_ms", st[statCycle],
-		"tick_rate_ms", s.tickRate.Milliseconds(),
+	var zones, locs, objs int
+	if s.zoneMap != nil {
+		zones, locs, objs = s.zoneMap.Totals()
+	}
+	s.logTick.Debug("tick profile",
+		"tick", s.currentTick, "cycle_ms", st[statCycle], "tick_rate_ms", rate,
 		"heap_mb", mem.HeapSys>>20,
-	)
-	s.logTick.Debug("tick profile: population",
-		"players", s.getTotalPlayers(), "max_players", 2047, // World.PLAYERS
-		"npcs", len(s.npcLoop), "max_npcs", s.maxNpcs(),
-	)
-	s.logTick.Debug("tick profile: phases",
-		"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
-		"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
-		"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
+		"players", s.getTotalPlayers(), "npcs", len(s.npcLoop),
+		"zones", zones, "locs", locs, "objs", objs,
 	)
 }

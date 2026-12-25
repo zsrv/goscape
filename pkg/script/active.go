@@ -283,6 +283,20 @@ type ActivePlayer interface {
 	// NAI-117.
 	SetRun(value int)
 
+	// SetTempRun sets the one-tick temporary run flag. Mirrors TS field
+	// write `state.activePlayer.tempRun = 1` at PlayerOps.ts:1277
+	// @1d25566c (P_TEMPRUN). The flag is consumed and cleared by the
+	// movement step, exactly like the ctrl-held tempRun the move-click
+	// handler already sets.
+	SetTempRun(value int)
+
+	// SetNpcID sets the transmogrification npc id, or -1 for "not
+	// transmogrified". Mirrors TS field write `state.activePlayer.npcId
+	// = id` at PlayerOps.ts:2472 @1d25566c (P_TRANSMOGRIFY). When set,
+	// the appearance block writes p2(-1), p2(npcId) in place of the 12
+	// equipment slots (TS Player.ts:1390-1395).
+	SetNpcID(id int)
+
 	// RunEnergy returns the player's current run-energy value as an
 	// int (range [0, 10000]). Mirrors TS `state.pushInt(player.runenergy)`
 	// at Engine-TS PlayerOps.ts:1177. NAI-117.
@@ -593,7 +607,7 @@ type ActivePlayer interface {
 	UID() int
 
 	// Hash64 is TS Player.hash64: the base-37 encoding of the username
-	// (PlayerLoading.ts:32 @2e3bcf43). Unlike UID it does not contain the
+	// (PlayerLoading.ts:30 @1d25566c). Unlike UID it does not contain the
 	// slot, so it identifies the same account across sessions. Hero-point
 	// ledgers are keyed by it (NPC_HEROPOINTS, BOTH_HEROPOINTS) and
 	// FINDHERO / NPC_FINDHERO resolve it with World.getPlayerByHash64. It
@@ -698,7 +712,7 @@ type ActivePlayer interface {
 	// SetInteractionScriptPlayerT anchors the player on `player2` with
 	// trigger ApPlayerT as a script-queued interaction (TS
 	// Interaction.SCRIPT) and stores `spellCom` as targetSubject.com (the UI
-	// component id of the spell being cast). Matches TS PlayerOps.ts:1139-1147
+	// component id of the spell being cast). Matches TS PlayerOps.ts:1192-1200
 	// (P_OPPLAYERT): `setInteraction(Interaction.SCRIPT, target,
 	// ServerTriggerType.APPLAYERT, spellId)`. The player twin of
 	// SetInteractionScriptNpcT.
@@ -863,7 +877,7 @@ type ActivePlayer interface {
 	// Called by SETGENDER after checkGender pre-validates v ∈ [0, 1].
 	// Does NOT flip MaskAppearance — TS pattern requires a subsequent
 	// BUILDAPPEARANCE for the change to reach the client (mirrors
-	// SETIDKIT/SETSKINCOLOUR deferred-rebuild precedent).
+	// SETIDKIT/SETIDKCOLOUR deferred-rebuild precedent).
 	// Mirrors TS PlayerOps.ts:1104-1118.
 	SetGender(gender int)
 
@@ -1110,9 +1124,10 @@ type ActiveNpc interface {
 	// by NPC_SETMODE NULL-mode + no-target-fallthrough branches (NAI-36).
 	ResetDefaults()
 
-	// ClearPatrol resets nextPatrolTick to -1. Mirrors TS Npc.clearPatrol
-	// at Engine-TS/.../Npc.ts:377-379. Used by NPC_SETMODE PATROL branch
-	// (NAI-36).
+	// ClearPatrol resets the NPC's patrol state (point 0, stuck/dwell
+	// counters cleared). Mirrors TS Npc.clearPatrol at
+	// Engine-TS/.../Npc.ts:378-382 (@dee467c8). Used by NPC_SETMODE PATROL
+	// branch (NAI-36).
 	ClearPatrol()
 
 	// SetTargetOp sets n.targetOp directly (no interaction binding). Used
@@ -1150,6 +1165,23 @@ type ActiveNpc interface {
 	// the NPC has no target (TS-equivalent). NAI-160 T7.
 	TargetWithinMaxRange() bool
 
+	// HasWaypoints reports whether the NPC has waypoints queued
+	// (waypointIndex >= 0). Mirrors TS PathingEntity.hasWaypoints —
+	// read by NPC_DESTINATION (NpcOps.ts:575-581 @dee467c8). New in 274.
+	HasWaypoints() bool
+
+	// WaypointDestination returns the raw packed coord at waypoints[0].
+	// Both TS and goscape store the waypoint queue reversed
+	// ([dest, …, first_step]), so this is the route's FINAL destination
+	// tile. Only meaningful while HasWaypoints() is true. Read by
+	// NPC_DESTINATION (TS pushes state.activeNpc.waypoints[0]). New in
+	// 274. Level-nibble note: pathfinder-built routes pack the NPC's real
+	// level on both sides; for single-tile QueueWaypoint paths TS packs
+	// level 0 ("level doesn't matter here") while goscape packs n.level —
+	// a pre-existing internal-representation deviation now observable
+	// through this op (x/z always match).
+	WaypointDestination() int
+
 	// HeroPointsClear resets the NPC's hero-point contributor ledger.
 	// NOTE: NPC_STATHEAL no longer calls this (244: branch deleted,
 	// NpcOps.ts:240-252). Seam retained for forward-compat. NAI-162 B1.
@@ -1161,6 +1193,7 @@ type ActiveNpc interface {
 // (S6j fireOpTriggerLoc) and LOC_FIND (future).
 type ActiveLoc interface {
 	LocType() int              // returns the LocType ID (from packed Loc.CurrentInfo bitfield)
+	BaseType() int             // the LocType ID the loc was created as (TS loc.type2); consumed by MAP_LOCADDUNSAFE
 	Coords() (x, z, level int) // world position; consumed by LOC_COORD
 	Angle() int                // rotation (0=west, 1=north, 2=east, 3=south); consumed by LOC_ANGLE
 	Shape() int                // shape (0..22 valid range); consumed by LOC_SHAPE

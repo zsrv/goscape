@@ -60,7 +60,7 @@ export function coreOps(dir: string) {
     s.add('PUSH_VARP', '', { operands: varpOps, setups: PL, prep: [[], ['varp=77']] });
     s.add('POP_VARP', '7', { operands: varpOps, setups: PL, noalts: true, extra: ['0', 'N', '127', '128', '-128', '-129', '2147483647'] });
 
-    // REVISION-SPECIFIC (2e3bcf43): the 254 content has six varbits, all one bit
+    // REVISION-SPECIFIC (6a3536c5): the 254 content has six varbits, all one bit
     // wide and all on one protected varp. The cases below also need a varbit
     // several bits wide on an unprotected varp and one on a protected varp, so
     // two are appended to the table (they are dumped as "#cfg varbit" lines like

@@ -112,8 +112,8 @@ func TestCoordLogCarriesSessionUUID(t *testing.T) {
 
 // --- WealthEvent session_uuid threading ---
 
-// TestWealthEvent_SessionUUIDThreaded pins Player.ts:653-659 +
-// WealthEvent.ts:20 @2e3bcf43: AddWealthEvent stamps the event with
+// TestWealthEvent_SessionUUIDThreaded pins Player.ts:652-658 +
+// WealthEvent.ts:20 @1d25566c: AddWealthEvent stamps the event with
 // p.session before handing it to the world.
 func TestWealthEvent_SessionUUIDThreaded(t *testing.T) {
 	p, _ := newTestPlayer(t)

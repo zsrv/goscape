@@ -75,7 +75,7 @@ func TestTypeChecker_CheckTypeMatch_TupleSelfMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTupleType: %v", err)
 	}
-	node := &ast.IntegerLiteral{Value: 0}
+	node := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	if !tc.checkTypeMatch(node, expected, actual, false) {
 		t.Error("tuple matching itself should return true")
 	}
@@ -94,7 +94,7 @@ func TestTypeChecker_CheckTypeMatch_LengthMismatchReportsError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTupleType: %v", err)
 	}
-	node := &ast.IntegerLiteral{Value: 0}
+	node := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	if tc.checkTypeMatch(node, expected, actual, true) {
 		t.Error("length-mismatched tuples should not match")
 	}

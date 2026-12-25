@@ -80,7 +80,7 @@ func TestVisitLocalVariableExpression_NotArrayButIndexed(t *testing.T) {
 	// Index present means IsArray() == true, but symbol type is scalar.
 	lv := &ast.LocalVariableExpression{
 		Name:  &ast.Identifier{Text: "x"},
-		Index: &ast.IntegerLiteral{Value: 0},
+		Index: &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal},
 	}
 	tc.Visit(lv)
 	found := false

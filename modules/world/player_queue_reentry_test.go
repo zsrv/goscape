@@ -12,7 +12,7 @@ import (
 //
 // The expected visit orders in TestLinkListWalk_MatchesTSLinkList are
 // OBSERVATIONS: they were produced by running the real
-// Engine-TS src/datastruct/LinkList.ts + Linkable.ts (pin 2e3bcf43) under a
+// Engine-TS src/datastruct/LinkList.ts + Linkable.ts (pin 1d25566c) under a
 // JS runtime, iterating with `for (const node of list.all())` and — like
 // Player.processQueue — unlinking the current node before running its
 // "script". Each scenario's script appends and/or unlinks other nodes.
@@ -203,7 +203,7 @@ func TestProcessPlayerQueue_SelfRequeueWithDelay(t *testing.T) {
 }
 
 // TestProcessPlayerQueue_AppendWhileEarlierEntryFires is the "queue speedup"
-// the TS comment calls authentic (Player.ts:893-897): queued while a
+// the TS comment calls authentic (Player.ts:892-896): queued while a
 // NON-last entry runs, the new entry is reached in the same pass.
 func TestProcessPlayerQueue_AppendWhileEarlierEntryFires(t *testing.T) {
 	sfA := &script.ScriptFile{Name: "A"}

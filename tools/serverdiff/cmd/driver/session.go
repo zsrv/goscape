@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -83,7 +84,6 @@ type harness struct {
 	sessions []*session
 	tick     int
 	draws    uint64
-	steps    int
 }
 
 // session is one client connection.
@@ -194,10 +194,14 @@ func (s *session) raw(b []byte) {
 func (s *session) login(user, pass string, reconnect bool) {
 	s.raw([]byte{14, 0})
 	hs := s.readExactly(17, 5*time.Second)
-	s.h.logf("%s< HANDSHAKE %s", s.name, hex.EncodeToString(hs))
+	// The two seed words are the server's own randomness (node:crypto,
+	// crypto/rand), different on every run and every side: the transcript
+	// shows that they came, not what they are. They have to go back as the last
+	// two words of the client's seed (Client.java login).
+	s.h.logf("%s< HANDSHAKE %s+seed", s.name, hex.EncodeToString(hs[:9]))
 
 	s.seedCounter++
-	seed := [4]uint32{0x11111111 * s.seedCounter, 0x22222222, 0x33333333, 0x44444444 + uint32(len(s.name))}
+	seed := [4]uint32{0x11111111 * s.seedCounter, 0x22222222, binary.BigEndian.Uint32(hs[9:]), binary.BigEndian.Uint32(hs[13:])}
 	req := loginreq.GameLogin{
 		Username:  user,
 		Password:  pass,
@@ -325,15 +329,6 @@ func (h *harness) step() {
 	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d", &tick, &draws); err != nil {
 		panic("bad tick reply: " + line)
 	}
-	// the third number: steps off a target's own tile made so far (the
-	// path finder wasm's own random choice, keyed alike on both sides)
-	if f := strings.Fields(line); len(f) >= 4 {
-		var steps int
-		if _, err := fmt.Sscanf(f[3], "%d", &steps); err == nil && steps != h.steps {
-			h.logf("# steps off a target's tile: %d", steps)
-			h.steps = steps
-		}
-	}
 	h.tick = tick
 	h.logf("== tick %d draws +%d", tick, draws-h.draws)
 	h.draws = draws
@@ -428,21 +423,6 @@ func (s *session) drain() {
 		s.h.logf("%s< %s %s%s", s.name, p.Name, hex.EncodeToString(payload), s.describe(p.Name, payload))
 		s.buf = s.buf[hdr+size:]
 		s.havePendingOp = false
-		if p.Name == "LOGOUT" {
-			// The client's answer to LOGOUT is logout(): it closes its
-			// stream there and then and reads nothing more (Client.java).
-			// What a server writes after it never reaches anybody. At this
-			// pin Engine-TS does write more: client.close() ends the socket
-			// a second later, the player still counts as connected
-			// meanwhile, and removePlayer writes a second LOGOUT
-			// (World.ts:1581-1584) after the one notifyPlayerBan or a kick
-			// wrote; goscape writes nothing to a connection it has closed.
-			s.h.logf("%s> HANGUP", s.name)
-			s.buf = nil
-			s.dead = true
-			_ = s.conn.Close()
-			return
-		}
 	}
 	if s.closed {
 		s.h.logf("%s< CLOSED", s.name)
@@ -476,6 +456,21 @@ func (h *harness) dbg(expr string) {
 		panic(err)
 	}
 	h.logf("# dbg %s => %s", expr, strings.TrimSpace(line))
+}
+
+// refusals records how many scripts goscape's run-time pointer guard stopped
+// during the scenario (pkg/script GuardRefusals; DEVIATION SYNC289-D5). The
+// guard has no counterpart in Engine-TS, which answers the command with an
+// error: every such script is one Engine-TS ran to its end. Must be 0.
+func (h *harness) refusals() {
+	fmt.Fprintln(h.ctrl, "refusals")
+	line, err := h.ctrlR.ReadString('\n')
+	if err != nil {
+		return
+	}
+	if n, ok := strings.CutPrefix(strings.TrimSpace(line), "ok "); ok {
+		h.logf("# pointer guard refusals: %s", n)
+	}
 }
 
 func (h *harness) quit() {

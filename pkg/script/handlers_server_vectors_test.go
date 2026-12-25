@@ -137,7 +137,7 @@ func TestServerOps_ReferenceVectors(t *testing.T) {
 		}
 	}
 	replayVectors(t, serverOpsVectors, &vecOptions{
-		rows:  1987,
+		rows:  2017,
 		preps: preps,
 		setup: func(fx *vecFixture) {
 			// no zone is allocated until `terrain` says so

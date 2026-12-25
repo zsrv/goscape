@@ -52,7 +52,7 @@ func TestLex_ErrorListener_MultipleListeners(t *testing.T) {
 // TestLex_BlockComment_Unterminated: `/*` with no `*/` behind it is not a
 // comment and not a lexer error — BLOCK_COMMENT : '/*' .*? '*/' does not
 // match, so the reference's lexer makes a DIV and a MUL of it and lexes on.
-// RUN against the bundled runescript 0.9.6 (fixture vectors r-lex-12, -13,
+// RUN against the bundled runescript 0.9.7 (fixture vectors r-lex-12, -13,
 // -17, -19: the parser reports the `/`).
 func TestLex_BlockComment_Unterminated(t *testing.T) {
 	l := NewLexer("/* foo", "bcu.rs2")
@@ -74,7 +74,7 @@ func TestLex_BlockComment_Unterminated(t *testing.T) {
 
 // TestLex_CharLiteral_Malformed: a quote that begins no char literal is a
 // lexer error at the quote and no token; lexing goes on behind the character
-// the rule could not take. RUN against the bundled runescript 0.9.6 (fixture
+// the rule could not take. RUN against the bundled runescript 0.9.7 (fixture
 // vectors r-lex-00 … r-lex-11, m2-03728).
 func TestLex_CharLiteral_Malformed(t *testing.T) {
 	for _, tt := range []struct {
@@ -128,7 +128,7 @@ func TestLex_String_Unterminated_Newline(t *testing.T) {
 }
 
 // TestLex_String_Unterminated_Newline_Position: the error is at the line end
-// the string runs into. RUN against the bundled runescript 0.9.6: for
+// the string runs into. RUN against the bundled runescript 0.9.7: for
 // `mes("<");` its lexer reports "token recognition error at: '\n'" at column
 // 10 of the line, the newline — the string in question opens at the second
 // quote, column 7, and its text at column 8, where goscape placed the error.
@@ -167,7 +167,7 @@ func TestLex_CharLiteral_Unterminated(t *testing.T) {
 
 // TestLex_String_InvalidEscape_Position: a backslash that begins no string
 // escape is reported where it stands and dropped with the character after
-// it. Positions from a RUN of the bundled runescript 0.9.6 (fixture vectors
+// it. Positions from a RUN of the bundled runescript 0.9.7 (fixture vectors
 // n-str-06, n-str-00, n-str-11, n-str-02): `mes("a\b\c");` is two errors, at
 // columns 7 and 9; `mes("a\'b");` one at 7; `mes("\<\b");` one at 8, the
 // valid escape before it being part of the text; after "😀", one character,

@@ -1,10 +1,7 @@
 package packall
 
 import (
-	"archive/zip"
-	"bytes"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,17 +39,16 @@ func seedWordencRaw(t *testing.T, rawDir string) {
 // Drives a fixture with minimal sources for the relevant stages through
 // the full orchestration (PackConfigs + ClientInterface + RunServerCompiler +
 // Title + Media + Texture + Wordenc + Sound + Graphics + Midi + Maps +
-// VersionList + BuildStamp + OndemandZip). Asserts each stage produced
-// its expected artifact:
+// VersionList). Asserts each stage produced its expected artifact:
 //   - PackConfigs server: <outDir>/server/obj.dat exists.
 //   - PackConfigs client: <outDir>/client/config jagfile exists.
 //   - RunServerCompiler: <outDir>/server/script.dat exists.
 //   - Sound: <outDir>/client/sounds jagfile exists.
 //   - Texture: <outDir>/client/textures jagfile exists.
 //   - Cache: main_file_cache.dat + idx0-4 exist (truncated on pack).
-//   - BuildStamp: <outDir>/server/build is exactly 4 bytes.
-//   - OndemandZip: <outDir>/ondemand.zip is a valid zip (may be empty
-//     if the minimal fixture produces no cache entries in archives 1-4).
+//
+// The BuildStamp (server/build) and OndemandZip (ondemand.zip) stages are gone:
+// upstream writes neither.
 //
 // dataPackDir is passed as outDir so RunServerCompiler reads back the
 // cache PackConfigs just wrote.
@@ -175,41 +171,17 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 		}
 	}
 
-	// rev-244 B6: server/build must be exactly 4 bytes.
-	if fi, err := os.Stat(filepath.Join(outDir, "server", "build")); err != nil {
-		t.Errorf("server/build missing: %v", err)
-	} else if fi.Size() != 4 {
-		t.Errorf("server/build size = %d, want 4", fi.Size())
-	}
-
-	// rev-244 B6: ondemand.zip must exist and be a valid zip.
-	zipPath := filepath.Join(outDir, "ondemand.zip")
-	zipData, err := os.ReadFile(zipPath)
-	if err != nil {
-		t.Fatalf("ondemand.zip missing: %v", err)
-	}
-	zr, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
-	if err != nil {
-		t.Fatalf("ondemand.zip is not a valid zip: %v", err)
-	}
-	// Entry names must match the "${archive}.${file}" pattern.
-	for _, f := range zr.File {
-		var archive, file int
-		if n, scanErr := fmt.Sscanf(f.Name, "%d.%d", &archive, &file); scanErr != nil || n != 2 {
-			t.Errorf("ondemand.zip entry %q: want 'archive.file' format: %v", f.Name, scanErr)
-		}
-	}
+	// No server/build and no ondemand.zip: upstream writes neither any
+	// more.
 
 	// rev-244 B6: truncation test — pack again, cache must not grow stale
 	// entries (createNew=true zeroes the cache file each run).
 	if err := PackAll(dir, outDir, outDir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll (repack): %v", err)
 	}
-	// Re-run assertions pass: build file is still 4 bytes.
-	if fi, err := os.Stat(filepath.Join(outDir, "server", "build")); err != nil {
-		t.Errorf("server/build missing after repack: %v", err)
-	} else if fi.Size() != 4 {
-		t.Errorf("server/build size after repack = %d, want 4", fi.Size())
+	// Re-run sanity: the cache .dat is still present after a clean repack.
+	if _, err := os.Stat(filepath.Join(outDir, "main_file_cache.dat")); err != nil {
+		t.Errorf("main_file_cache.dat missing after repack: %v", err)
 	}
 }
 
@@ -250,10 +222,9 @@ func TestPackAll_PackConfigsErrorPropagates(t *testing.T) {
 
 // TestPackAll_VerifyIsFatalByDefault pins how Engine-TS treats content that
 // is not the tree its checksums are pinned for: under the default settings
-// (BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK all true,
-// Environment.ts:96-100 @2e3bcf43) the pack fails, and the callers stop —
-// tools/pack/Build.ts and the boot pack in src/app.ts:13-31 print the error
-// and process.exit(1).
+// (build.verify / verifyFolder / verifyPack all true, WorldConfig.ts:138-140
+// @1d25566c) packAll throws, and the callers stop — tools/pack/Build.ts and
+// the boot pack in src/app.ts:17-27 print the error and process.exit(1).
 // goscape used to print the mismatches and finish the pack.
 //
 // Each setting is what stands between a made-up tree and a pack, in the
@@ -276,7 +247,7 @@ func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
 	pack.ClearFsCache()
 	err = PackAll(dir, outDir, outDir, rawDir, pack.Verify{SkipFolder: true})
 	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "checksum mismatch!") {
-		t.Fatalf("BUILD_VERIFY_FOLDER off: err = %v, want a checksum mismatch as a pack.ErrVerify", err)
+		t.Fatalf("build.verifyFolder off: err = %v, want a checksum mismatch as a pack.ErrVerify", err)
 	}
 	if !strings.Contains(err.Error(), "PackAll: PackConfigs: ") {
 		t.Errorf("error %q does not name the failing stage", err)

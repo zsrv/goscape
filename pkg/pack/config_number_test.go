@@ -174,7 +174,7 @@ func TestLenientSites_PackIndices(t *testing.T) {
 		t.Errorf("obj recol10: got % x, want prefix % x", client.Dat.Data, want)
 	}
 
-	// SpotAnimConfig.ts:130-138: the index is used in arithmetic, so a
+	// SpotAnimConfig.ts:123-131: the index is used in arithmetic, so a
 	// suffix with no number makes the opcode NaN → byte 0; a key that does
 	// not end in 's' is the 'd' form.
 	spotPack := newTestPF("spotanim", map[int]string{0: "p"})

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -33,7 +32,7 @@ func TestCompile_MissingCoreSymbols_ReturnsError(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := Compile(Config{Symbols: c.symbols})
+			_, err := Compile(Config{Symbols: c.symbols})
 			if err == nil {
 				t.Errorf("Compile %s: want error, got nil", c.name)
 			}
@@ -81,7 +80,7 @@ func TestCompile_JagWriter_PinsScriptHeader(t *testing.T) {
 		Features: semantics.StrictFeatureLevel{},
 		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 	}
-	if err := Compile(cfg); err != nil {
+	if _, err := Compile(cfg); err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
@@ -178,7 +177,7 @@ func TestCompile_Js5Writer_PinsScriptHeader(t *testing.T) {
 		Features: semantics.StrictFeatureLevel{},
 		Writer:   WriterConfig{Js5: &Js5WriterConfig{Output: js5Out}},
 	}
-	if err := Compile(cfg); err != nil {
+	if _, err := Compile(cfg); err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
@@ -225,7 +224,7 @@ func TestCompile_HandlerInjectionUsedDuringRun(t *testing.T) {
 		"runescript": {Map: map[string]string{}},
 	}
 
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{tmpDir}, // empty dir → parsePhase walks zero files
 		Symbols:     syms,
 		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmpDir, "out")}},
@@ -254,7 +253,7 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 		"command":    {Map: map[string]string{}},
 		"runescript": {Map: map[string]string{}},
 	}
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{tmpDir},
 		Symbols:     syms,
 		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmpDir, "out")}},
@@ -267,15 +266,12 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 
 // TestCompile_WriterThrowIsAnError: what the server writer cannot encode it
 // throws in TS — `Not supported.` for a long constant
-// (BinaryScriptWriter.writePushConstantLong), `Unsupported local variable
-// type: [object Object].` for a long local — and that Error leaves
-// CompileServerScript for packAll's caller to report. RUN on the compiler
-// this pin bundles (@lostcityrs/runescript 0.9.6, through
-// tools/pack/Compiler.ts @2e3bcf43): the sources below end in exactly these
-// throws, text for text, with no script.dat written (fixture vectors
-// t-long-ret, z-long-02). (At 0.9.6 an integer literal is always an int, so
-// a literal cannot reach the writer as a long; the default return of a long
-// proc does.)
+// (BinaryScriptWriter.ts:99-101), `Unsupported local variable type:
+// [object Object].` for a long local — and that Error leaves
+// CompileServerScript for packAll's caller to report. RUN on the bundled
+// 0.9.7 compiler: the sources below end in exactly these throws, text for
+// text, with no script.dat written (fixture vectors x-arg-41, x-long-cmp,
+// x-switch-31).
 //
 // Here the same thing arrives as an *InternalError from Compile. It used to be
 // a Go panic, which exits goscape-cli with a stack trace and, in the
@@ -283,18 +279,12 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 // *InternalError worded goscape's way for the two long throws.
 func TestCompile_WriterThrowIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
-		"long constant": {"[proc,t]()(long)\n\n[proc,u]\nreturn;\n", "Not supported."},
-		"long local":    {"[proc,t](long $l)\n~u($l);\n\n[proc,u](long $l)\nreturn;\n", "Unsupported local variable type: [object Object]."},
-		// A switch case key the writer cannot encode: an integer literal
-		// outside the int range (the reference's range-checked
-		// switchBuffer.writeInt32BE; an operand would be wrapped) and a key
-		// that is neither a number nor a symbol (idProvider.get). RUN, same
-		// compiler, same texts — testdata/literals254 p-int-switch-big,
-		// x-switch-12, x-switch-25, x-switch-31.
-		"switch key out of range":     {"[proc,t](int $i)\nswitch_int ($i) {\n  case 4294967297 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297`},
-		"switch key hex out of range": {"[proc,t](int $i)\nswitch_int ($i) {\n  case 0x80000000 : return;\n}\n\n[proc,u]\nreturn;\n", `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 2147483648`},
-		"switch key boolean":          {"[proc,t](boolean $b)\nswitch_boolean ($b) {\n  case true : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'true'."},
-		"switch key char":             {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
+		"long constant": {"[proc,t]\n~u(5);\n\n[proc,u](long $l)\nreturn;\n", "Not supported."},
+		"long local":    {"[proc,t]\nreturn;\n\n[proc,u](long $l)\nif ($l = 5) {\n    return;\n}\n", "Unsupported local variable type: [object Object]."},
+		// A switch case key that is neither a number, a boolean nor a
+		// symbol goes to idProvider.get, which throws. RUN, same compiler,
+		// same text — testdata/literals254 x-switch-31.
+		"switch key char": {"[proc,t](char $c)\nswitch_char ($c) {\n  case 'a' : return;\n}\n\n[proc,u]\nreturn;\n", "Unable to find id for 'a'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()
@@ -306,7 +296,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				t.Fatal(err)
 			}
 			packDir := filepath.Join(tmp, "pack")
-			err := Compile(Config{
+			_, err := Compile(Config{
 				SourcePaths: []string{scriptsDir},
 				Symbols: map[string]*CompilerTypeInfo{
 					"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
@@ -316,7 +306,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 			})
 			internal, ok := errors.AsType[*InternalError](err)
-			if !ok || fmt.Sprint(internal.Value) != tc.want {
+			if !ok || internal.Value != tc.want {
 				t.Fatalf("Compile: err = %v, want an *InternalError of %q", err, tc.want)
 			}
 			if len(internal.Stack) == 0 {
@@ -359,7 +349,7 @@ func compileOneSource(t *testing.T, src string, commands []string, symbols map[s
 	all := map[string]*CompilerTypeInfo{"command": cmds, "runescript": scripts}
 	maps.Copy(all, symbols)
 	var printed bytes.Buffer
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{scriptsDir},
 		Symbols:     all,
 		Features:    semantics.StrictFeatureLevel{},
@@ -375,7 +365,7 @@ func compileOneSource(t *testing.T, src string, commands []string, symbols map[s
 
 // TestCompile_ParamCommandDiagnostics: what a param command says of an
 // argument that resolves to no param, as the bundled @lostcityrs/runescript
-// 0.9.6 says it. The expected diagnostics are from a RUN of that compiler
+// 0.9.7 says it. The expected diagnostics are from a RUN of that compiler
 // over the same sources (fixture vectors z-ocparam-param-15, z-npcparam-00,
 // z-ocparam-param-09): the unresolved name is reported and then, at the
 // call, "Param return type was not able to be found."
@@ -410,7 +400,7 @@ func TestCompile_ParamCommandDiagnostics(t *testing.T) {
 // TestCompile_TypeCodeThrows: reading the character code of a type that has
 // none, or writing one that does not fit, ends the compile in the reference
 // with a thrown Error; here with an *InternalError of the same text. Every
-// expected message is from a RUN of @lostcityrs/runescript 0.9.6 over the
+// expected message is from a RUN of @lostcityrs/runescript 0.9.7 over the
 // same source (fixture vectors d-dbrow-debugproc, d-long-debugproc,
 // d-queue-debugproc, d-intarray-debugproc, u-queue-softtimer,
 // u-param-enumin). goscape compiled the first five — a debugproc's parameter
@@ -439,7 +429,7 @@ func TestCompile_TypeCodeThrows(t *testing.T) {
 
 // TestCompile_FirstSyntaxErrorPosition: where the first syntax error of a
 // string left open is reported. The positions are those of the bundled
-// runescript 0.9.6, RUN on the same two sources (fixture vectors s-str-18,
+// runescript 0.9.7, RUN on the same two sources (fixture vectors s-str-18,
 // s-str-21); the wording is the parser generator's there and is not held.
 //
 //   - `mes("<");` — the `<` opens an expression, the second quote a string
@@ -464,11 +454,11 @@ func TestCompile_FirstSyntaxErrorPosition(t *testing.T) {
 }
 
 // TestCompile_SwitchOverNoType: `switch_<name>` where the name is no type.
-// The bundled runescript 0.9.6 reports "'<name>' is not a valid type." and
+// The bundled runescript 0.9.7 reports "'<name>' is not a valid type." and
 // then checks the condition and every case key against the null it found for
 // the type, which ends in a TypeError unless what is checked is itself an
 // error (semantics.checkTypeMatchNoType). Every row is from a RUN of that
-// compiler under bun over the same source (fixture vectors t-idk-switch,
+// compiler under node over the same source (fixture vectors t-idk-switch,
 // n-sw-03, n-sw-01, n-sw-00, n-sw-02): the thrown text, or the diagnostics.
 // goscape reported "'idk' is not a valid type." for all of them.
 func TestCompile_SwitchOverNoType(t *testing.T) {
@@ -506,16 +496,13 @@ func TestCompile_SwitchOverNoType(t *testing.T) {
 // TestCompile_EnumKeyWithoutInputType: the key of an `enum(...)` whose input
 // type names no type is checked without a hint (EnumCommandHandler.typeCheck:
 // `checkArgument(3, inputType)` with inputType undefined). The diagnostics
-// are from a RUN of the bundled runescript 0.9.6 over the same sources
-// (fixture vectors z-enum-in-15, n-enum-16, n-enum-15). goscape hinted the
-// key `any`, under which the constant of the second was typed and nothing
-// reported for it.
+// are from a RUN of the bundled runescript 0.9.7 over the same sources
+// (fixture vectors z-enum-in-15, n-enum-10, n-enum-15). goscape hinted the
+// key `any` and so also reported "'1' could not be resolved to a symbol."
+// for the first, and nothing for the `null` of the second.
 func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
 	commands := []string{"[command,enum]"}
-	symbols := map[string]*CompilerTypeInfo{
-		"enum":     {Map: map[string]string{"0": "cocktail_guide_title"}},
-		"constant": {Map: map[string]string{"myconst": "5"}},
-	}
+	symbols := map[string]*CompilerTypeInfo{"enum": {Map: map[string]string{"0": "cocktail_guide_title"}}}
 	for _, tc := range []struct {
 		src  string
 		want []string
@@ -523,9 +510,9 @@ func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
 		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, 1));\n", []string{
 			"2:13: ERROR: 'foo' is not a valid type.",
 		}},
-		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, ^myconst));\n", []string{
+		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, null));\n", []string{
 			"2:13: ERROR: 'foo' is not a valid type.",
-			"2:45: ERROR: Unable to infer type for '^myconst'.",
+			"2:45: ERROR: Cannot infer type of 'null' from context.",
 		}},
 		{"[proc,t]()(obj)\nreturn(enum(foo, obj, cocktail_guide_title, foo));\n", []string{
 			"2:13: ERROR: 'foo' is not a valid type.",
@@ -541,7 +528,7 @@ func TestCompile_EnumKeyWithoutInputType(t *testing.T) {
 
 // TestCompile_CharactersOutsideASCII: positions and char literals around
 // characters of more than one byte. From a RUN of the bundled runescript
-// 0.9.6 over the same sources (fixture vectors n-str-col1, n-str-col2,
+// 0.9.7 over the same sources (fixture vectors n-str-col1, n-str-col2,
 // n-chr-02, n-chr-03): a diagnostic's column counts characters; `'é'` is a
 // char; `'😀'` — two UTF-16 units — ends the compile in AstBuilder's throw.
 func TestCompile_CharactersOutsideASCII(t *testing.T) {

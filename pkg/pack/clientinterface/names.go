@@ -150,7 +150,8 @@ func nameToStat(name string) int {
 	return -1
 }
 
-// nameToFont ports PackShared.ts:141-154.
+// nameToFont ports interface/PackShared.ts:154-167 @ dee467c8 (rev-274
+// renamed the four font asset names to *_full).
 func nameToFont(name string) int {
 	switch name {
 	case "p11":

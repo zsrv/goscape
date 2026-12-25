@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"sync/atomic"
@@ -51,12 +52,12 @@ func CRC() *CRCSnapshot {
 //
 // cachePath is the cache root (mirrors world.Config.CachePath, e.g.
 // "data/pack"). MakeCRCs opens a FileStream at cachePath and reads archive
-// 0 to derive CRCs — matching TS CrcTable.ts:11-27 at 9aadcec4:
+// 0 to derive CRCs — matching TS CrcTable.ts at 6a3536c5:
 //
 //	count = OnDemand.cache.count(0)
 //	for i = 0; i < count; i++ {
 //	    jag = cache.read(0, i)   // decompress=false (2-arg form, FileStream.ts:43)
-//	    if jag { p4(getcrc) } else { p4(0) }
+//	    if jag { CrcTable[i] = getcrc; p4(CrcTable[i]) } else { CrcTable[i] = 0; p4(0) }
 //	}
 //
 // Archive 0 file 0 is conventionally absent in the RS2 dat/idx cache; its
@@ -86,13 +87,22 @@ func CRC() *CRCSnapshot {
 //
 // filestream.New creates missing cache files when cachePath does not exist
 // yet; an empty cache yields count=0 → 36 zero bytes + empty table.
-func MakeCRCs(cachePath string) {
+//
+// arch-29.7: MakeCRCs now returns an error instead of letting a failing
+// filestream.New panic through it. Callers: world.go's startingBody fails
+// boot cleanly on error (no cache to build CRCs from means no login is ever
+// possible, so refusing to start is correct); reload.go logs the error and
+// keeps serving the previous snapshot rather than crash the running world.
+func MakeCRCs(cachePath string) error {
 	// Open FileStream read-only; New creates empty dat/idx if missing.
 	// TS: OnDemand.cache is a FileStream opened once at server start;
 	// Go opens a short-lived view here so MakeCRCs stays self-contained
 	// and does not require a shared FileStream reference in the package.
 	// readOnly=true avoids O_RDWR on files the packer may be writing.
-	fs := filestream.New(cachePath, false, true)
+	fs, err := filestream.New(cachePath, false, true)
+	if err != nil {
+		return fmt.Errorf("crctable: open cache at %s: %w", cachePath, err)
+	}
 	defer fs.Close() //nolint:errcheck // Close on read-only cache; errors are non-fatal.
 
 	count := fs.Count(0)
@@ -122,6 +132,7 @@ func MakeCRCs(cachePath string) {
 		Bytes: append([]byte(nil), wire[:]...),
 		Table: table,
 	})
+	return nil
 }
 
 // loadCrc returns the CRC for a packed-client archive file, or 0 if the

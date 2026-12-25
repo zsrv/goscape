@@ -143,7 +143,7 @@ func TestParseScriptFile_HeaderMissingRBrackReportsError(t *testing.T) {
 
 // TestParseScript_ParenthesisAfterHeader: a `(` after a script's header opens
 // a parameter list, a type list, or the first statement, as ANTLR reads the
-// grammar of the bundled runescript 0.9.6 (parseScript). Every row is from a
+// grammar of the bundled runescript 0.9.7 (parseScript). Every row is from a
 // RUN of that compiler over the header followed by `mes("a");` on line 2
 // (fixture vectors n-hdr-*, l-id-ret): what it accepts must parse here with
 // the same numbers of parameters, return types and statements, and where it

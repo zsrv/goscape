@@ -49,10 +49,8 @@ type DumpCommandHandler struct{}
 
 // TypeCheck ports DumpCommandHandler.ts typeCheck verbatim.
 // DumpNoTypeError is the TypeError the reference's dump handler ends the
-// compile with for an argument that has no type, as bun — the runtime this
-// pin's Engine-TS runs its compiler under — words it for the published
-// bundle (`U` is the minified name of the handler's `type`).
-const DumpNoTypeError = "null is not an object (evaluating 'U.baseType')"
+// compile with for an argument that has no type, as node words it.
+const DumpNoTypeError = "Cannot read properties of null (reading 'baseType')"
 
 func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	args := ctx.Arguments()
@@ -73,7 +71,7 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 			// An argument left without a type — a jump inside a proc is
 			// reported ("Unable to jump to labels from within a proc.") and
 			// given none — ends the reference's compile in the TypeError of
-			// reading `.baseType` of null, in bun's wording. RUN: fixture
+			// reading `.baseType` of null, in node's wording. RUN: fixture
 			// vectors r-dump-40, r-val-pn-dbg-*.
 			panic(DumpNoTypeError)
 		}
@@ -230,8 +228,15 @@ func dumpExprText(expr ast.Expression) string {
 		// TS: visitStringLiteral — `"value"`
 		return `"` + e.Value + `"`
 	case *ast.IntegerLiteral:
-		// TS: visitLiteral — `String(value)`
-		return e.JSString()
+		// TS ExpressionGenerator.visitIntegerLiteral (runescript 0.9.7,
+		// RuneScriptTS a9c2aad): the literal as written, prefix restored.
+		switch e.Radix {
+		case ast.RadixHexadecimal:
+			return "0x" + e.Value
+		case ast.RadixBinary:
+			return "0b" + e.Value
+		}
+		return e.Value
 	case *ast.CoordLiteral:
 		// TS: visitLiteral — `String(value)`
 		return fmt.Sprintf("%d", e.Value)

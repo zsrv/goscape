@@ -330,6 +330,10 @@ type mockNpc struct {
 
 	// NAI-162 B1: NPC_STATHEAL HP-full branch recorder.
 	heroPointsClearCalls int
+
+	// rev-274: NPC_DESTINATION seeded waypoint state.
+	hasWaypointsValue        bool
+	waypointDestinationValue int
 }
 
 func (m *mockNpc) NpcType() int        { return m.typeID }
@@ -364,6 +368,11 @@ func (m *mockNpc) NpcLength() int {
 
 // TargetWithinMaxRange returns the seeded value. NAI-160 T7.
 func (m *mockNpc) TargetWithinMaxRange() bool { return m.targetWithinMaxRangeValue }
+
+// HasWaypoints / WaypointDestination return the seeded waypoint state.
+// rev-274: NPC_DESTINATION.
+func (m *mockNpc) HasWaypoints() bool       { return m.hasWaypointsValue }
+func (m *mockNpc) WaypointDestination() int { return m.waypointDestinationValue }
 
 // HeroPointsClear records the call count. NAI-162 B1.
 func (m *mockNpc) HeroPointsClear() { m.heroPointsClearCalls++ }
@@ -838,7 +847,7 @@ func TestNpcSayRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want Attempt to access null active_npc")
 	}
-	if got := err.Error(); !strings.Contains(got, "npc_say Required pointer: ActiveNpc, current: ") {
+	if got := err.Error(); !strings.Contains(got, "Attempt to access null active_npc") {
 		t.Errorf("err: got %q, want substring 'Attempt to access null active_npc'", got)
 	}
 }
@@ -850,14 +859,14 @@ func TestNpcOpsRequireActiveNpc(t *testing.T) {
 		inputs  []int // pre-pushed int inputs
 		wantMsg string
 	}{
-		{"NPC_TYPE", OpNpcType, nil, "Required pointer: ActiveNpc, current: "},
-		{"NPC_COORD", OpNpcCoord, nil, "Required pointer: ActiveNpc, current: "},
-		{"NPC_STAT", OpNpcStat, []int{0}, "Required pointer: ActiveNpc, current: "},
-		{"NPC_BASESTAT", OpNpcBaseStat, []int{0}, "Required pointer: ActiveNpc, current: "},
-		{"NPC_NAME", OpNpcName, nil, "Required pointer: ActiveNpc, current: "},
-		{"NPC_HASOP", OpNpcHasOp, []int{1}, "Required pointer: ActiveNpc, current: "},
-		{"NPC_UID", OpNpcUID, nil, "Required pointer: ActiveNpc, current: "},
-		{"NPC_CATEGORY", OpNpcCategory, nil, "Required pointer: ActiveNpc, current: "},
+		{"NPC_TYPE", OpNpcType, nil, "Attempt to access null active_npc"},
+		{"NPC_COORD", OpNpcCoord, nil, "Attempt to access null active_npc"},
+		{"NPC_STAT", OpNpcStat, []int{0}, "Attempt to access null active_npc"},
+		{"NPC_BASESTAT", OpNpcBaseStat, []int{0}, "Attempt to access null active_npc"},
+		{"NPC_NAME", OpNpcName, nil, "Attempt to access null active_npc"},
+		{"NPC_HASOP", OpNpcHasOp, []int{1}, "Attempt to access null active_npc"},
+		{"NPC_UID", OpNpcUID, nil, "Attempt to access null active_npc"},
+		{"NPC_CATEGORY", OpNpcCategory, nil, "Attempt to access null active_npc"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1001,7 +1010,7 @@ func TestNpcMutatingOpsRequireActiveNpc_S6c(t *testing.T) {
 			// ActiveNpc intentionally nil.
 			if tc.op == OpNpcChangeType || tc.op == OpNpcChangeTypeKeepAll {
 				// TS validates the type and the duration before it reads
-				// the npc (NpcOps.ts NPC_CHANGETYPE @2e3bcf43), so both
+				// the npc (NpcOps.ts NPC_CHANGETYPE @1d25566c), so both
 				// have to be good for the npc to be missed.
 				cfg := newTestConfigs()
 				cfg.npcs[5] = objtype.NewNpcType(5)
@@ -1012,7 +1021,7 @@ func TestNpcMutatingOpsRequireActiveNpc_S6c(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Execute: got nil err, want %q: Attempt to access null active_npc", tc.name)
 			}
-			if want := strings.ToLower(tc.name) + " Required pointer: ActiveNpc, current: "; err.Error() != want {
+			if want := strings.ToLower(tc.name) + " Attempt to access null active_npc"; err.Error() != want {
 				t.Errorf("err: got %q, want %q", err, want)
 			}
 		})
@@ -1054,7 +1063,7 @@ func TestNpcDamageRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want NPC_DAMAGE no-active-npc error")
 	}
-	if !strings.Contains(err.Error(), "npc_damage Required pointer: ActiveNpc, current: ") {
+	if !strings.Contains(err.Error(), "Attempt to access null active_npc") {
 		t.Errorf("err: got %q, want substring 'Attempt to access null active_npc'", err)
 	}
 }
@@ -1115,7 +1124,7 @@ func TestHandleNpcQueueWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "npc_queue Required pointer: ActiveNpc, current: "
+	want := "npc_queue Attempt to access null active_npc"
 	if got := err.Error(); got != want {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
@@ -1181,7 +1190,7 @@ func TestHandleNpcDelayWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "npc_delay Required pointer: ActiveNpc, current: "
+	want := "npc_delay Attempt to access null active_npc"
 	if got := err.Error(); got != want {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
@@ -1232,7 +1241,7 @@ func TestHandleNpcSetTimerWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "npc_settimer Required pointer: ActiveNpc, current: "
+	want := "npc_settimer Attempt to access null active_npc"
 	if got := err.Error(); got != want {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
@@ -1314,7 +1323,7 @@ func TestHandleNpcSetHuntWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "npc_sethunt Required pointer: ActiveNpc, current: "
+	want := "npc_sethunt Attempt to access null active_npc"
 	if got := err.Error(); got != want {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
@@ -1460,7 +1469,7 @@ func TestHandleNpcSetHuntModeWithoutActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "npc_sethuntmode Required pointer: ActiveNpc, current: "
+	want := "npc_sethuntmode Attempt to access null active_npc"
 	if got := err.Error(); got != want {
 		t.Errorf("error: got %q, want %q", got, want)
 	}
@@ -1792,7 +1801,7 @@ func newNpcFindExactState(t *testing.T, operand int32, coord, npcTypeID int, loa
 }
 
 // The NPC_FINDEXACT tests drive the handler through the ZONE-mode NpcIterator
-// it is defined in terms of (TS NpcOps.ts:93-111): candidates come from
+// it is defined in terms of (TS NpcOps.ts:108-126): candidates come from
 // NpcLookup.ZoneNpcs for the zone containing the coord, in the order that
 // returns them.
 const findExactCoord = (0 << 28) | (3200 << 14) | 3300
@@ -1829,7 +1838,7 @@ func TestNpcFindExact_Match(t *testing.T) {
 
 // TestNpcFindExact_ReplacesSharedIterator pins `state.npcIterator = new
 // NpcIterator(..., ZONE)` followed by `for (const npc of state.npcIterator)`
-// (TS NpcOps.ts:100-109 @2e3bcf43): the script's shared iterator is replaced, and the
+// (TS NpcOps.ts:115-124): the script's shared iterator is replaced, and the
 // new one is left FINISHED — leaving a for-of early calls return() on the
 // generator. A following npc_findnext therefore pushes 0.
 //
@@ -2581,8 +2590,8 @@ func TestNpcTele_NoActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleNpcTele: expected error for nil ActiveNpc, got nil")
 	}
-	if !strings.Contains(err.Error(), "Required pointer: ActiveNpc, current: ") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "Required pointer: ActiveNpc, current: ")
+	if !strings.Contains(err.Error(), "Attempt to access null active_npc") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "Attempt to access null active_npc")
 	}
 }
 
@@ -2642,7 +2651,7 @@ func TestNpcWalk_NoActiveNpcErrors(t *testing.T) {
 	state.PushInt((1 << 28) | (3200 << 14) | 3300)
 
 	err := handleNpcWalk(state)
-	if err == nil || !strings.Contains(err.Error(), "Required pointer: ActiveNpc, current: ") {
+	if err == nil || !strings.Contains(err.Error(), "Attempt to access null active_npc") {
 		t.Errorf("handleNpcWalk with Attempt to access null active_npc: got %v, want error containing 'Attempt to access null active_npc'", err)
 	}
 }
@@ -3055,7 +3064,7 @@ func TestNpcGetMode_NoActiveNpcErrors(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 	}
 	err := handleNpcGetMode(state)
-	if err == nil || !strings.Contains(err.Error(), "Required pointer: ActiveNpc, current: ") {
+	if err == nil || !strings.Contains(err.Error(), "Attempt to access null active_npc") {
 		t.Errorf("handleNpcGetMode with Attempt to access null active_npc: got %v, want error containing 'Attempt to access null active_npc'", err)
 	}
 }
@@ -3395,8 +3404,8 @@ func TestNpcSetMode_NoActiveNpcErrors(t *testing.T) {
 	state.PushInt(int(objtype.NPCModeNone))
 
 	err := handleNpcSetMode(state)
-	if err == nil || !strings.Contains(err.Error(), "Required pointer: ActiveNpc, current: ") {
-		t.Errorf("handleNpcSetMode with Required pointer: ActiveNpc, current: : got %v, want error", err)
+	if err == nil || !strings.Contains(err.Error(), "Attempt to access null active_npc") {
+		t.Errorf("handleNpcSetMode with Attempt to access null active_npc: got %v, want error", err)
 	}
 }
 
@@ -3433,7 +3442,7 @@ func TestNpcWalkTrigger_NoActiveNpc_Errors(t *testing.T) {
 }
 
 // TestHandleNpcWalkTriggerZeroClears pins TS NPC_WALKTRIGGER for queue id 0
-// (NpcOps.ts:483-490 @2e3bcf43): QueueValid is [0, 19], and `walktrigger =
+// (NpcOps.ts:498-505 @1d25566c): QueueValid is [0, 19], and `walktrigger =
 // queueId - 1` stores -1 — the "no walktrigger" value the movement code
 // tests for. npc_walktrigger(0, ...) is how a script CLEARS a walktrigger.
 // This test used to assert that 0 is rejected, on the reasoning that -1 was
@@ -4342,8 +4351,8 @@ func TestNpcArriveDelayRequiresActiveNpc(t *testing.T) {
 	state.World = &mockWorld{tick: 100}
 
 	err := Execute(state)
-	if err == nil || err.Error() != "npc_arrivedelay Required pointer: ActiveNpc, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "npc_arrivedelay Required pointer: ActiveNpc, current: ")
+	if err == nil || err.Error() != "npc_arrivedelay Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_arrivedelay Attempt to access null active_npc")
 	}
 }
 
@@ -4450,8 +4459,8 @@ func TestHandleNpcDel_NoActiveNpcErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute: expected error, got nil")
 	}
-	if err.Error() != "npc_del Required pointer: ActiveNpc, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "npc_del Required pointer: ActiveNpc, current: ")
+	if err.Error() != "npc_del Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_del Attempt to access null active_npc")
 	}
 	if len(w.calls) != 0 {
 		t.Errorf("RemoveNpc calls: got %d, want 0", len(w.calls))
@@ -4677,8 +4686,8 @@ func TestNpcAttackRangeRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want Attempt to access null active_npc")
 	}
-	if got := err.Error(); got != "npc_attackrange Required pointer: ActiveNpc, current: " {
-		t.Errorf("error: got %q, want %q", got, "npc_attackrange Required pointer: ActiveNpc, current: ")
+	if got := err.Error(); got != "npc_attackrange Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", got, "npc_attackrange Attempt to access null active_npc")
 	}
 }
 
@@ -4725,6 +4734,41 @@ func TestNpcInRangeFalse(t *testing.T) {
 	if got := state.PopInt(); got != 0 {
 		t.Errorf("NPC_INRANGE(false): got %d, want 0", got)
 	}
+}
+
+// --- rev-274: NPC_DESTINATION (opcode 2528) --------------------------------
+
+// TestNpcDestination_WithWaypointsPushesDestination pins TS
+// NpcOps.ts:575-581 @dee467c8 — with waypoints queued, push waypoints[0].
+// Both TS and goscape store the path reversed ([dest, …, first_step]), so
+// waypoints[0] is the route's FINAL destination tile.
+func TestNpcDestination_WithWaypointsPushesDestination(t *testing.T) {
+	dest := (0 << 28) | (3205 << 14) | 3210
+	npc := &mockNpc{
+		x: 3200, z: 3200, level: 0,
+		hasWaypointsValue:        true,
+		waypointDestinationValue: dest,
+	}
+	state := runNpcOp(t, npc, nil, OpNpcDestination, nil)
+	if got := state.PopInt(); got != dest {
+		t.Errorf("NPC_DESTINATION(with waypoints): got %d, want %d (waypoints[0])", got, dest)
+	}
+}
+
+// TestNpcDestination_WithoutWaypointsPushesCoord pins the no-waypoints
+// arm: push the NPC's current packed coord (TS state.activeNpc.coord).
+func TestNpcDestination_WithoutWaypointsPushesCoord(t *testing.T) {
+	npc := &mockNpc{x: 3201, z: 3202, level: 1, hasWaypointsValue: false}
+	state := runNpcOp(t, npc, nil, OpNpcDestination, nil)
+	want := (1 << 28) | (3201 << 14) | 3202
+	if got := state.PopInt(); got != want {
+		t.Errorf("NPC_DESTINATION(no waypoints): got %d, want %d (packed current coord)", got, want)
+	}
+}
+
+// TestNpcDestinationRequiresActiveNpc pins the checkedHandler(ActiveNpc) gate.
+func TestNpcDestinationRequiresActiveNpc(t *testing.T) {
+	runNpcOpExpectErr(t, nil, nil, OpNpcDestination, nil, "npc_destination Attempt to access null active_npc")
 }
 
 // TestHandleNpcStatHeal_PartialHeal pins the heal formula and the cap at
@@ -4868,8 +4912,8 @@ func TestNpcInRangeRequiresActiveNpc(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want Attempt to access null active_npc")
 	}
-	if got := err.Error(); got != "npc_inrange Required pointer: ActiveNpc, current: " {
-		t.Errorf("error: got %q, want %q", got, "npc_inrange Required pointer: ActiveNpc, current: ")
+	if got := err.Error(); got != "npc_inrange Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", got, "npc_inrange Attempt to access null active_npc")
 	}
 }
 
@@ -5115,7 +5159,7 @@ func TestNpcHuntAll_ExhaustedFindNextPushesZero(t *testing.T) {
 }
 
 // TestNpcChangeType_DurationBelowOneAborts pins TS NpcOps.ts:472-486
-// @2e3bcf43: `check(duration, DurationValid)` (range 1..2147483647) on both
+// @1d25566c: `check(duration, DurationValid)` (range 1..2147483647) on both
 // NPC_CHANGETYPE and NPC_CHANGETYPE_KEEPALL. A zero or negative duration
 // aborts the script instead of reaching Npc.changeType.
 func TestNpcChangeType_DurationBelowOneAborts(t *testing.T) {
@@ -5143,7 +5187,7 @@ func TestNpcChangeType_DurationBelowOneAborts(t *testing.T) {
 	}
 }
 
-// TestNpcFaceSquare_InvalidCoordAborts pins TS NpcOps.ts:88-92:
+// TestNpcFaceSquare_InvalidCoordAborts pins TS NpcOps.ts:103-107:
 // `check(state.popInt(), CoordValid)`.
 func TestNpcFaceSquare_InvalidCoordAborts(t *testing.T) {
 	npc := &mockNpc{typeID: 7}

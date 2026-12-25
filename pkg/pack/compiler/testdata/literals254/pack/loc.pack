@@ -35,7 +35,7 @@
 686=brokenfloorboards1
 696=hole
 717=straightledge2
-781=loc_781
+776=merlin_star
 821=cannon
 829=target
 833=watchtowerspikes
@@ -74,7 +74,6 @@
 1457=cave_blood1
 1459=cavewall_face1_dark
 1480=cave_detail1_body
-1536=poordooropen
 1555=loc_1555
 1561=loc_1561
 1603=timberwall_no_occlude
@@ -83,8 +82,7 @@
 1698=pyramid_corner
 1712=bridgesupportlong_posh
 1727=loc_1727
-1754=loc_1754
-1757=loc_1757
+1747=ladder
 1781=millbase
 1782=millbase_flour
 1796=magicwall
@@ -105,6 +103,7 @@
 2019=whirlpool
 2080=piratechestopen
 2081=sarimshipplank_on
+2114=coal_truck
 2123=macro_tinrock1
 2132=macro_mithrilrock2
 2134=macro_adamantiterock2
@@ -117,9 +116,7 @@
 2222=secretrubblebook
 2255=zombiequeengateclosedl
 2263=zqwoodengateclosed_l_inactive
-2288=wilderness_obstacle_pipe
-2296=loc_2296
-2304=loc_2304
+2326=tree_ropeswing4_norope
 2350=digwinch1
 2358=digsitebushsample
 2382=swamp_digdugupsoil2
@@ -129,7 +126,6 @@
 2467=watertemple_exit_portal
 2478=air_altar
 2487=chaos_altar
-2512=loc_2512
 2524=alrenascupboardshut
 2525=alrenascupboardopen
 2568=chest_50_coins
@@ -141,7 +137,7 @@
 2613=garliccupboardopen
 2620=gertrudeempty_crate
 2631=dungeonjail
-2643=pottery_oven
+2646=flax
 2651=quest_murder_beehive
 2661=murderbarrelf
 2663=murdersacks
@@ -150,7 +146,6 @@
 2709=totemshutchest
 2710=totemopenchest
 2713=hopper_full
-2720=hoppercontrol_zanaris
 2722=hoppercontrol_inuse
 2753=herbalist_store_icon
 2783=anvil
@@ -192,7 +187,6 @@
 3575=agilityarena_plank3_middle
 3584=agilityarena_handholds_middle
 3614=dugupsoil2_agility
-3644=loc_3644
 3654=death_camproof_support
 3672=death_tentwall
 3684=death_skewsteps

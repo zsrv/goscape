@@ -73,7 +73,7 @@ func TestParamTypeGetType_Midi(t *testing.T) {
 	}
 }
 
-// TestNewParamType_DefaultTypeInt pins TS ParamType.ts:60 `type =
+// TestNewParamType_DefaultTypeInt pins TS ParamType.ts:61 `type =
 // ScriptVarType.INT`: a param config with no type opcode — what the packer
 // writes for a pack/param.pack line no .param file defines — is an int
 // param. Left at Go's zero it was no ScriptVarType at all ("unknown").

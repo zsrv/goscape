@@ -45,24 +45,10 @@ const (
 	BlockWalkNone BlockWalk = iota
 	BlockWalkNpc
 	BlockWalkAll
-)
-
-// AllowRepath gates whether Player NAIVE-strategy chase logic may recompute
-// the naive path before reaching the current destination. Mirrors TS
-// AllowRepath.ts (added by Engine-TS f0ccbe8a):
-//
-//	export const enum AllowRepath { BEFOREDEST, NONE }
-//
-// Writers: queueWaypoint/queueWaypoints (→ BEFOREDEST, PathingEntity.ts:
-// 258/272), SetInteraction with InteractionScript (→ BEFOREDEST,
-// PathingEntity.ts:544-547), and the MoveClick click-own-tile arm
-// (→ NONE, MoveClickHandler.ts:43). Sole reader: Player.pathToPathingTarget's
-// NAIVE branch (Player.ts:1079).
-type AllowRepath int
-
-const (
-	AllowRepathBeforeDest AllowRepath = iota
-	AllowRepathNone
+	// BlockWalkPlayer is the player posture, new at TS 8139461a
+	// (BlockWalk.ts:5 @1d25566c). Players own PLAYER_OCC rather than
+	// sharing the npc occupancy flag.
+	BlockWalkPlayer
 )
 
 // entity is implemented by all targetable game objects.

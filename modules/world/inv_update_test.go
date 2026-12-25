@@ -6,6 +6,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/inventory"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -55,6 +56,9 @@ func TestUpdateInvFull_ClampsSizeToComponentGrid(t *testing.T) {
 
 	p, cc := newInvListenerTestPlayer(t, s, 2)
 	inv := inventory.New(93, 28, inventory.StackNormal)
+	for slot := range 28 { // every slot in use, so only the grid limits the count
+		inv.Set(slot, &inventory.Item{Id: 100 + slot, Count: 1})
+	}
 
 	received := drainConn(t, cc)
 	sendUpdateInvFullCom(p, 5000, inv)
@@ -67,6 +71,51 @@ func TestUpdateInvFull_ClampsSizeToComponentGrid(t *testing.T) {
 	}
 	if size := got[5]; size != 4 {
 		t.Errorf("UpdateInvFull size byte: got %d, want 4 (clamped to 2x2 component grid, not inv capacity 28)", size)
+	}
+}
+
+// TestUpdateInvFull_TrimsToLastUsedSlot pins TS UpdateInvFullEncoder.ts:17-25
+// @1d25566c: "only send up to the last slot in use (anything beyond is
+// cleared by the client)". The count byte is the index of the last occupied
+// slot plus one; an empty inventory sends a count of 0 and no slots.
+func TestUpdateInvFull_TrimsToLastUsedSlot(t *testing.T) {
+	cases := []struct {
+		name     string
+		occupied []int
+		wantSize int
+	}{
+		{"empty", nil, 0},
+		{"slot 0 only", []int{0}, 1},
+		{"slots 0 and 5: gap in the middle is sent", []int{0, 5}, 6},
+		{"last slot", []int{27}, 28},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.componentTypes = &objtype.ComponentTypeConfigs{Configs: make([]*objtype.ComponentType, 5001)}
+			s.componentTypes.Configs[5000] = &objtype.ComponentType{Width: 4, Height: 7}
+			p, cc := newInvListenerTestPlayer(t, s, 2)
+			inv := inventory.New(93, 28, inventory.StackNormal)
+			for _, slot := range tc.occupied {
+				inv.Set(slot, &inventory.Item{Id: 100 + slot, Count: 1})
+			}
+
+			received := drainConn(t, cc)
+			sendUpdateInvFullCom(p, 5000, inv)
+			p.client.flushWrite()
+			got := <-received
+
+			if len(got) < 6 {
+				t.Fatalf("packet too short: %d bytes", len(got))
+			}
+			if size := int(got[5]); size != tc.wantSize {
+				t.Errorf("size byte: got %d, want %d", size, tc.wantSize)
+			}
+			// 3 bytes per slot (p2 id+1, p1 count) for counts below 255.
+			if want := 6 + 3*tc.wantSize; len(got) != want {
+				t.Errorf("packet length: got %d, want %d", len(got), want)
+			}
+		})
 	}
 }
 
@@ -350,5 +399,133 @@ func TestUpdateInvsCrossPlayerNonSlotUID(t *testing.T) {
 	got := <-received
 	if len(got) == 0 {
 		t.Fatal("cross-player listener with non-slot uid should emit via LookupPlayerByUID; got 0 bytes")
+	}
+}
+
+// --- 274 partial-update wire format + full/partial fork ---
+
+// TestSendUpdateInvPartial_WireFormat pins the per-slot wire layout of
+// sendUpdateInvPartial byte-for-byte against TS UpdateInvPartialEncoder
+// (@dee467c8): p2(component), then per slot p1(slot); a populated slot writes
+// p2(id+1) and p1(count) (or p1(255)+p4(count) for count>=255); an empty slot
+// writes p2(0)+p1(0).
+func TestSendUpdateInvPartial_WireFormat(t *testing.T) {
+	s := newTestServer(t)
+	p, cc := newInvListenerTestPlayer(t, s, 2)
+
+	inv := inventory.New(93, 28, inventory.StackNormal)
+	inv.Items[1] = &inventory.Item{Id: 1000, Count: 7}   // small count
+	inv.Items[5] = &inventory.Item{Id: 2000, Count: 300} // big count (>=255)
+	// slot 9 left empty
+
+	received := drainConn(t, cc)
+	sendUpdateInvPartial(p, 0x1234, inv, 1, 5, 9)
+	p.client.flushWrite()
+	got := <-received
+
+	// Strip [enc opcode][len hi][len lo] header.
+	if len(got) < 3 {
+		t.Fatalf("packet too short: %d bytes", len(got))
+	}
+	payloadLen := int(got[1])<<8 | int(got[2])
+	body := got[3:]
+	if len(body) != payloadLen {
+		t.Fatalf("payload length mismatch: header says %d, body is %d", payloadLen, len(body))
+	}
+
+	// Expected body, mirroring the TS encoder slot-by-slot.
+	want := []byte{
+		0x12, 0x34, // p2(component)
+		// slot 1: p1(1), p2(1000+1=1001), p1(7)
+		1, 0x03, 0xE9, 7,
+		// slot 5: p1(5), p2(2000+1=2001), p1(255), p4(300)
+		5, 0x07, 0xD1, 255, 0x00, 0x00, 0x01, 0x2C,
+		// slot 9: p1(9), p2(0), p1(0)
+		9, 0x00, 0x00, 0,
+	}
+	if len(body) != len(want) {
+		t.Fatalf("body length: got %d, want %d\n got=%v\nwant=%v", len(body), len(want), body, want)
+	}
+	for i := range want {
+		if body[i] != want[i] {
+			t.Fatalf("body byte %d: got 0x%02X, want 0x%02X\n got=%v\nwant=%v", i, body[i], want[i], body, want)
+		}
+	}
+}
+
+// decodeFirstOpcode replays the ISAAC stream from the given seed to recover the
+// plaintext opcode of the first packet (writeOut encrypts the opcode as
+// (op + encryptor.GetNext()) & 0xff).
+func decodeFirstOpcode(seed [4]uint32, packet []byte) byte {
+	is := io2.New(seed)
+	return byte((int(packet[0]) - int(is.GetNext())) & 0xff)
+}
+
+// TestUpdateInvs_FirstSeen_EmitsFull_SeenDirty_EmitsPartial pins the
+// full/partial fork (TS NetworkPlayer.ts:341-393): a first-seen listener emits
+// UPDATE_INV_FULL; once seen, a dirty-slot change emits UPDATE_INV_PARTIAL
+// containing exactly the dirty slots. A SCOPE_SHARED (world-source) listener is
+// used so each tick emits exactly one packet (the world branch never appends a
+// run-weight packet), keeping the ISAAC opcode replay unambiguous.
+func TestUpdateInvs_FirstSeen_EmitsFull_SeenDirty_EmitsPartial(t *testing.T) {
+	s := newTestServer(t)
+	s.invs = make(map[int]*inventory.Inventory)
+	// World-shared inv (type 0, capacity 28 to make the full update wide).
+	worldInv := inventory.New(0, 28, inventory.StackNormal)
+	worldInv.Items[0] = &inventory.Item{Id: 1000, Count: 1}
+	worldInv.Items[1] = &inventory.Item{Id: 1001, Count: 1}
+	s.invs[0] = worldInv
+
+	seed := [4]uint32{1, 2, 3, 4}
+	viewer, vcc := newInvListenerTestPlayer(t, s, 3)
+	viewer.client.encryptor = io2.New(seed)
+	viewer.invListeners = map[int]InventoryListener{
+		200: {Type: 0, Com: 200, Source: -1, FirstSeen: true},
+	}
+
+	// Tick 1 — first-seen → UPDATE_INV_FULL.
+	received1 := drainConn(t, vcc)
+	viewer.updateInvs()
+	viewer.client.flushWrite()
+	got1 := <-received1
+	if op, want := decodeFirstOpcode(seed, got1), gameserver.OpUpdateInvFull.Opcode; op != want {
+		t.Fatalf("first-seen listener: opcode got %d, want %d (UPDATE_INV_FULL)", op, want)
+	}
+	if viewer.invListeners[200].FirstSeen {
+		t.Fatal("FirstSeen should flip to false after the full update")
+	}
+	fullLen := len(got1)
+
+	// Mutate one slot through Set so it is dirtied. Clear the dirty set from the
+	// initial direct Items writes first, then dirty exactly slot 5.
+	worldInv.ResetTracking()
+	worldInv.Set(5, &inventory.Item{Id: 2000, Count: 3})
+
+	// Tick 2 — seen + dirty → UPDATE_INV_PARTIAL of just slot 5.
+	// The world branch emitted exactly one packet in tick 1, so the ISAAC
+	// keystream has advanced exactly once.
+	op2Decoder := io2.New(seed)
+	op2Decoder.GetNext() // consume tick-1 opcode keystream
+	received2 := drainConn(t, vcc)
+	viewer.updateInvs()
+	viewer.client.flushWrite()
+	got2 := <-received2
+	op2 := byte((int(got2[0]) - int(op2Decoder.GetNext())) & 0xff)
+	if want := gameserver.OpUpdateInvPartial.Opcode; op2 != want {
+		t.Fatalf("seen+dirty listener: opcode got %d, want %d (UPDATE_INV_PARTIAL)", op2, want)
+	}
+	if len(got2) >= fullLen {
+		t.Errorf("partial update (%d bytes) should be shorter than the full update (%d bytes)", len(got2), fullLen)
+	}
+	// Partial payload = com(2) + 1 slot × (slot1 + id2 + count1) = 6 bytes;
+	// packet = opcode(1) + len2(2) + 6 = 9 bytes.
+	if len(got2) != 9 {
+		t.Errorf("1-dirty-slot partial: got %d bytes, want 9", len(got2))
+	}
+	// Confirm the partial carries slot 5 (the only dirty slot): after p2(com)
+	// the body's 3rd byte is the per-slot id.
+	body := got2[3:]
+	if body[2] != 5 {
+		t.Errorf("partial slot id: got %d, want 5 (the only dirty slot)", body[2])
 	}
 }

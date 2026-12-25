@@ -15,7 +15,7 @@ import (
 // s.rsbuf.PlayerInfo.Encode for the local player's PlayerInfo
 // payload, writes the result as an OpPlayerInfo packet.
 //
-// TS NetworkPlayer.updatePlayers (NetworkPlayer.ts:296-298 @2e3bcf43) hands
+// TS NetworkPlayer.updatePlayers (NetworkPlayer.ts:286-288 @1d25566c) hands
 // rsbuf how far the player moved since the last tick and whether it changed
 // level; rsbuf restarts the tracked-player set on a jump past the view
 // distance or a level change.
@@ -47,7 +47,7 @@ func (p *Player) updatePlayers() {
 }
 
 // infoDelta is the movement summary TS passes to rsbuf.playerInfo and
-// rsbuf.npcInfo (NetworkPlayer.ts:297,301 @2e3bcf43):
+// rsbuf.npcInfo (NetworkPlayer.ts:287,291 @1d25566c):
 //
 //	Math.abs(this.lastTickX - this.x), Math.abs(this.lastTickZ - this.z),
 //	this.lastLevel !== this.level

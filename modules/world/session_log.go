@@ -61,6 +61,6 @@ func (s *Server) processSessionLogs() {
 		s.loggerBridge.SubmitSessionLogs(logs)
 	}
 
-	// World.ts:443-457: the wealth events go out next.
+	// World.ts:445-459: the wealth events go out next.
 	s.processWealthEvents()
 }

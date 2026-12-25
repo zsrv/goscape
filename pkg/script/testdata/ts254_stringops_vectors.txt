@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 2e3bcf43 (the
-# rev-254 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -209,13 +209,13 @@ SPLIT_INIT	0	-		200,2,FONT	["<p,goblinchat>Hello there, adventurer. What brings 
 SPLIT_INIT	0	-		200,2,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
 SPLIT_INIT	0	-		200,2,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
 SPLIT_INIT	0	-		200,2,FONT	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
-SPLIT_INIT	0	-		200,2,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough","to wrap around the line at least"],["once or twice, I hope"]]	
+SPLIT_INIT	0	-		200,2,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough","@red@to wrap around the line at least"],["@red@once or twice, I hope"]]	
 SPLIT_INIT	0	-		200,2,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
 SPLIT_INIT	0	-		200,2,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
 SPLIT_INIT	0	-		200,2,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
 SPLIT_INIT	0	-		200,2,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
 SPLIT_INIT	0	-		200,2,FONT	["|"]	ok		[]	split=[[""]]	
-SPLIT_INIT	0	-		200,2,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to","wrap around the line at least once"],["or twice"]]	
+SPLIT_INIT	0	-		200,2,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to","@bla@wrap around the line at least once"],["@bla@or twice"]]	
 SPLIT_INIT	0	-		0,2,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]]	
 SPLIT_INIT	0	-		0,2,FONT	[""]	ok		[]	split=[[""]]	
 SPLIT_INIT	0	-		0,2,FONT	["short"]	ok		[]	split=[["short"]]	
@@ -251,13 +251,13 @@ SPLIT_INIT	0	-		200,1,FONT	["<p,goblinchat>Hello there, adventurer. What brings 
 SPLIT_INIT	0	-		200,1,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
 SPLIT_INIT	0	-		200,1,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
 SPLIT_INIT	0	-		200,1,FONT	["one|two|three"]	ok		[]	split=[["one"],["two"],["three"]]	
-SPLIT_INIT	0	-		200,1,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough"],["to wrap around the line at least"],["once or twice, I hope"]]	
+SPLIT_INIT	0	-		200,1,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long enough"],["@red@to wrap around the line at least"],["@red@once or twice, I hope"]]	
 SPLIT_INIT	0	-		200,1,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
 SPLIT_INIT	0	-		200,1,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
 SPLIT_INIT	0	-		200,1,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
 SPLIT_INIT	0	-		200,1,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
 SPLIT_INIT	0	-		200,1,FONT	["|"]	ok		[]	split=[[""]]	
-SPLIT_INIT	0	-		200,1,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to"],["wrap around the line at least once"],["or twice"]]	
+SPLIT_INIT	0	-		200,1,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long enough to"],["@bla@wrap around the line at least once"],["@bla@or twice"]]	
 SPLIT_INIT	0	-		50,3,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The","quick","brown"],["fox","jumps","over the"],["lazy dog","and","keeps"],["running","until the","line is"],["far too","long to","fit."]]	
 SPLIT_INIT	0	-		50,3,FONT	[""]	ok		[]	split=[[""]]	
 SPLIT_INIT	0	-		50,3,FONT	["short"]	ok		[]	split=[["short"]]	
@@ -265,13 +265,13 @@ SPLIT_INIT	0	-		50,3,FONT	["<p,goblinchat>Hello there, adventurer. What brings y
 SPLIT_INIT	0	-		50,3,FONT	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
 SPLIT_INIT	0	-		50,3,FONT	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
 SPLIT_INIT	0	-		50,3,FONT	["one|two|three"]	ok		[]	split=[["one","two","three"]]	
-SPLIT_INIT	0	-		50,3,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured","text","that is"],["long","enough","to wrap"],["around","the line","at least"],["once or","twice, I","hope"]]	
+SPLIT_INIT	0	-		50,3,FONT	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured","@red@text","@red@that is"],["@red@long","@red@enough","@red@to wrap"],["@red@around","@red@the line","@red@at least"],["@red@once or","@red@twice, I","@red@hope"]]	
 SPLIT_INIT	0	-		50,3,FONT	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
 SPLIT_INIT	0	-		50,3,FONT	["a  b"]	ok		[]	split=[["a  b"]]	
 SPLIT_INIT	0	-		50,3,FONT	[" leading"]	ok		[]	split=[[" leading"]]	
 SPLIT_INIT	0	-		50,3,FONT	["trailing "]	ok		[]	split=[["trailing "]]	
 SPLIT_INIT	0	-		50,3,FONT	["|"]	ok		[]	split=[[""]]	
-SPLIT_INIT	0	-		50,3,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck","@bla@text","that is"],["long","enough","to wrap"],["around","the line","at least"],["once or","twice"]]	
+SPLIT_INIT	0	-		50,3,FONT	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck","@bla@text","@bla@that is"],["@bla@long","@bla@enough","@bla@to wrap"],["@bla@around","@bla@the line","@bla@at least"],["@bla@once or","@bla@twice"]]	
 SPLIT_INIT	0	-		2147483647,4,FONT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	ok		[]	split=[["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]]	
 SPLIT_INIT	0	-		2147483647,4,FONT	[""]	ok		[]	split=[[""]]	
 SPLIT_INIT	0	-		2147483647,4,FONT	["short"]	ok		[]	split=[["short"]]	
@@ -293,13 +293,13 @@ SPLIT_INIT	0	-		200,2,FONTQ	["<p,goblinchat>Hello there, adventurer. What brings
 SPLIT_INIT	0	-		200,2,FONTQ	["<p,nosuchmesanim>Hello"]	ok		[]	split=[["Hello"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["<p,unterminated"]	ok		[]	split=[["<p,unterminated"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["one|two|three"]	ok		[]	split=[["one","two"],["three"]]	
-SPLIT_INIT	0	-		200,2,FONTQ	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long","enough to wrap around the"],["line at least once or twice, I","hope"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["@red@coloured text that is long enough to wrap around the line at least once or twice, I hope"]	ok		[]	split=[["@red@coloured text that is long","@red@enough to wrap around the"],["@red@line at least once or twice, I","@red@hope"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]	ok		[]	split=[["supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["a  b"]	ok		[]	split=[["a  b"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	[" leading"]	ok		[]	split=[[" leading"]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["trailing "]	ok		[]	split=[["trailing "]]	
 SPLIT_INIT	0	-		200,2,FONTQ	["|"]	ok		[]	split=[[""]]	
-SPLIT_INIT	0	-		200,2,FONTQ	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long","enough to wrap around the"],["line at least once or twice"]]	
+SPLIT_INIT	0	-		200,2,FONTQ	["@str@struck @bla@text that is long enough to wrap around the line at least once or twice"]	ok		[]	split=[["@str@struck @bla@text that is long","@bla@enough to wrap around the"],["@bla@line at least once or twice"]]	
 SPLIT_INIT	0	-		200,2,FONTCOUNT	["The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit."]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
 SPLIT_INIT	0	-		200,2,FONTCOUNT	[""]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
 SPLIT_INIT	0	-		200,2,FONTCOUNT	["short"]	throw:bad:font		[]		An input for a Font type was not valid to use. Input was 4.
@@ -347,45 +347,45 @@ SPLIT_GET	0	-	split=two	0,1	[]	ok		["b"]
 SPLIT_GET	0	-	split=two	1,0	[]	ok		["c"]		
 SPLIT_GET	0	-	split=two	0,2	[]	ok		[null]		
 SPLIT_GET	0	-	split=two	1,1	[]	ok		[null]		
-SPLIT_GET	0	-	split=two	2,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=two	N,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
+SPLIT_GET	0	-	split=two	2,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=two	N,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
 SPLIT_GET	0	-	split=two	0,N	[]	ok		[null]		
-SPLIT_GET	0	-	split=two	99,99	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	0,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	0,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	1,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	0,2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	1,1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	2,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	N,0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	0,N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
-SPLIT_GET	0	-	split=none	99,99	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page][line]')
+SPLIT_GET	0	-	split=two	99,99	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '99')
+SPLIT_GET	0	-	split=none	0,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '1')
+SPLIT_GET	0	-	split=none	1,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '2')
+SPLIT_GET	0	-	split=none	1,1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '1')
+SPLIT_GET	0	-	split=none	2,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	N,0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '0')
+SPLIT_GET	0	-	split=none	0,N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '-1')
+SPLIT_GET	0	-	split=none	99,99	[]	throw:typeerror		[]		Cannot read properties of undefined (reading '99')
 SPLIT_PAGECOUNT	0	-	split=two		[]	ok	2	[]		
 SPLIT_PAGECOUNT	0	-	split=none		[]	ok	0	[]		
 SPLIT_LINECOUNT	0	-	split=two	0	[]	ok	2	[]		
 SPLIT_LINECOUNT	0	-	split=two	1	[]	ok	1	[]		
-SPLIT_LINECOUNT	0	-	split=two	2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_LINECOUNT	0	-	split=two	N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_LINECOUNT	0	-	split=none	0	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_LINECOUNT	0	-	split=none	1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_LINECOUNT	0	-	split=none	2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_LINECOUNT	0	-	split=none	N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
+SPLIT_LINECOUNT	0	-	split=two	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=two	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	0	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_LINECOUNT	0	-	split=none	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
 SPLIT_GETANIM	0	-	split=two	0	[]	ok	581	[]		
 SPLIT_GETANIM	0	-	split=two	1	[]	ok	580	[]		
-SPLIT_GETANIM	0	-	split=two	2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_GETANIM	0	-	split=two	N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
+SPLIT_GETANIM	0	-	split=two	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=two	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
 SPLIT_GETANIM	0	-	split=none	0	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=none	1	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=none	2	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=none	N	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=four	0	[]	ok	583	[]		
-SPLIT_GETANIM	0	-	split=four	1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_GETANIM	0	-	split=four	2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_GETANIM	0	-	split=four	N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
+SPLIT_GETANIM	0	-	split=four	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=four	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=four	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
 SPLIT_GETANIM	0	-	split=emptypage	0	[]	ok	0	[]		
-SPLIT_GETANIM	0	-	split=emptypage	1	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_GETANIM	0	-	split=emptypage	2	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
-SPLIT_GETANIM	0	-	split=emptypage	N	[]	throw:typeerror		[]		undefined is not an object (evaluating 'state.splitPages[page].length')
+SPLIT_GETANIM	0	-	split=emptypage	1	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=emptypage	2	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
+SPLIT_GETANIM	0	-	split=emptypage	N	[]	throw:typeerror		[]		Cannot read properties of undefined (reading 'length')
 SPLIT_GETANIM	0	-	split=two splitanim=-1	0	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=two splitanim=-1	1	[]	ok	-1	[]		
 SPLIT_GETANIM	0	-	split=two splitanim=-1	2	[]	ok	-1	[]		

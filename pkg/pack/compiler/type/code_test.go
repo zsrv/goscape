@@ -3,7 +3,7 @@ package typ
 import "testing"
 
 // TestJSCharCode: a type's character code is the character's UTF-16 unit, as
-// `code.charCodeAt(0)` gives it in the bundled runescript 0.9.6, not the
+// `code.charCodeAt(0)` gives it in the bundled runescript 0.9.7, not the
 // first byte of the code's UTF-8 form. The numbers are from a RUN of that
 // compiler: the DEFINE_ARRAY operand of `def_<type> $v(5);` (0:5 | 44:208
 // for dbrow) and the type pushed for `enum(<type>, string, ...)`.

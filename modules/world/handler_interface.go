@@ -80,13 +80,13 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 //
 //	if (script) {
 //	    player.executeScript(...);
-//	} else if (Environment.NODE_DEBUG) {
+//	} else if (Environment.node.debug) {
 //	    player.messageGame(`No trigger for [${trigger},${subject}]`);
 //	}
 //
 // (IfButtonHandler.ts:35-37, InvButtonHandler.ts:55-57, InvButtonDHandler.ts:
 // 53-55, OpHeldHandler.ts:69-71, OpHeldTHandler.ts:65-67, OpHeldUHandler.ts:
-// 120-122 @2e3bcf43). On a debug world the player — a developer — is told
+// 120-122 @1d25566c). On a debug world the player — a developer — is told
 // which trigger the content is missing; on any other, nothing. The name is
 // the lower-cased trigger (ServerTriggerType.toString) and the subject the
 // component's or obj's debug name.

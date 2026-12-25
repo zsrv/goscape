@@ -103,9 +103,9 @@ func (p *TypeInfo) Add(id int, name string, updateMax bool) {
 
 // Load reads a .pack-style file (one `id=name` entry per line) and
 // returns a *TypeInfo populated via Add. It is TS CompilerTypeInfo.load
-// (tools/pack/Compiler.ts:39-58 @ 2e3bcf43):
+// (tools/pack/Compiler.ts:38-58 @ 1d25566c):
 //
-//	const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+//	const lines = readTextFile(file).split(/\r?\n/);
 //	for (const line of lines) {
 //	    if (!line.length || line.indexOf('=') === -1) continue;
 //	    const [id, name] = line.split('=');

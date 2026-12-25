@@ -116,7 +116,7 @@ func expectForceLogout(t *testing.T, fake *fakeLoginClient, username string) {
 }
 
 // TestProcessLogins_CorruptSave_RejectsWith13 pins TS World.onLoginMessage's
-// catch (World.ts:1918-1931 @2e3bcf43): a save PlayerLoading.load throws on
+// catch (World.ts:1945-1958 @1d25566c): a save PlayerLoading.load throws on
 // is answered with reply 13, the login server gets player_force_logout, and
 // the player never enters the world.
 //
@@ -174,7 +174,7 @@ func TestProcessLogins_CorruptSave_RejectsWith13(t *testing.T) {
 
 // TestProcessLogins_CorruptSave_DecidedFirst pins the order: the save is
 // decoded in onLoginMessage, before every other reason to turn the login
-// away — the mid-logout reply 5 (World.ts:1895), the members-area reply 17
+// away — the mid-logout reply 5 (World.ts:1922), the members-area reply 17
 // (L1929) and all of processLogins.
 func TestProcessLogins_CorruptSave_DecidedFirst(t *testing.T) {
 	_, invTypes := newTestPlayerForLoadSave(t)
@@ -202,7 +202,7 @@ func TestProcessLogins_CorruptSave_DecidedFirst(t *testing.T) {
 // TestProcessLogins_SaveDecodedBeforeEnteringWorld: the save is loaded
 // before the player is registered (TS loads in onLoginMessage; processLogins
 // then does `getZone(player.x, player.z, player.level).enter(player)`,
-// World.ts:926), so the zone the player enters is the one the save puts
+// World.ts:928), so the zone the player enters is the one the save puts
 // them in. goscape used to register first — into the zone of the
 // constructor's default position — and decode afterwards.
 func TestProcessLogins_SaveDecodedBeforeEnteringWorld(t *testing.T) {
@@ -378,9 +378,9 @@ func f2pTestServer(t *testing.T) *Server {
 }
 
 // TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17 pins the
-// member half of TS World.ts:1903-1915:
+// member half of TS World.ts:1929-1941:
 //
-//	if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
 //	    if (player.members) {
 //	        client.send(Uint8Array.from([17]));
 //	        client.close();
@@ -440,7 +440,7 @@ func TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17(t *testing.T
 }
 
 // TestProcessLogins_F2PWorldRelocatesMembersAreaSave pins the non-member half
-// of TS World.ts:1903-1915: on a non-members world a save outside the
+// of TS World.ts:1930-1942: on a non-members world a save outside the
 // free-to-play area is loaded at Lumbridge (`player.teleport(3221, 3219, 0)`).
 func TestProcessLogins_F2PWorldRelocatesMembersAreaSave(t *testing.T) {
 	_, invTypes := newTestPlayerForLoadSave(t)

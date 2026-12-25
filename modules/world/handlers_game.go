@@ -33,7 +33,7 @@ import (
 
 // gameHandler handles one decoded client packet. It is the Go form of TS
 // ClientGameMessageHandler.handle(message, player): boolean
-// (network/game/client/ClientGameMessageHandler.ts:5 @2e3bcf43).
+// (network/game/client/ClientGameMessageHandler.ts @1d25566c).
 //
 // handled is that boolean, path for path: false where the TS handler returns
 // false — the packet was refused (a delayed player, a component that is not
@@ -45,10 +45,10 @@ import (
 //
 // DEVIATION U08-D2 (deliberate): a variable-length packet shorter than its
 // decoder reads. TS decodes every packet out of one static buffer shared by
-// all players (NetworkPlayer.inBuf, NetworkPlayer.ts:88, filled at :135-136
-// @2e3bcf43) and its decoders read their fixed fields without looking at the
-// length, so for a short packet they read on into whatever the buffer still
-// holds from the packet before it — any player's. Run under bun against the pinned
+// all players (NetworkPlayer.inBuf, NetworkPlayer.ts:82, filled at :129-130)
+// and its decoders read their fixed fields without looking at the length, so
+// for a short packet they read on into whatever the buffer still holds from
+// the packet before it — any player's. Run under bun against the pinned
 // decoders: an empty MOVE_GAMECLICK decodes to the previous packet's first
 // five bytes as its ctrl flag and start tile; a 1-byte MESSAGE_PUBLIC takes
 // its effect from the previous packet's second byte; a 3-byte
@@ -137,14 +137,11 @@ func init() {
 	gameHandlers[gameclient.OpcIgnorelistDel] = handleIgnoreListDel // IGNORELIST_DEL
 	gameHandlers[gameclient.OpcReportAbuse] = handleReportAbuse     // REPORT_ABUSE
 
-	// 254 client event packets (replace the EVENT_TRACKING upload; that
-	// opcode stays in Ops[] but has no handler — readPacket discards its
-	// payload, same as the ANTICHEAT_* rows, mirroring TS 254 which keeps
-	// the prot row with no decoder/handler registered).
-	gameHandlers[gameclient.OpcEventMouseClick] = handleEventMouseClick         // EVENT_MOUSE_CLICK
-	gameHandlers[gameclient.OpcEventMouseMove] = handleEventMouseMove           // EVENT_MOUSE_MOVE
-	gameHandlers[gameclient.OpcEventAppletFocus] = handleEventAppletFocus       // EVENT_APPLET_FOCUS
-	gameHandlers[gameclient.OpcEventCameraPosition] = handleEventCameraPosition // EVENT_CAMERA_POSITION
+	// The client's input recording. The 254 client also sends the four
+	// separate event packets (mouse click and move, applet focus, camera
+	// position), which have a length but no handler, as in TS @6a3536c5:
+	// they are read and dropped.
+	gameHandlers[gameclient.OpcEventTracking] = handleEventTracking // EVENT_TRACKING
 
 	gameHandlers[gameclient.OpcMessagePrivate] = handleMessagePrivate // MESSAGE_PRIVATE
 	gameHandlers[gameclient.OpcMessagePublic] = handleMessagePublic   // MESSAGE_PUBLIC
@@ -262,9 +259,6 @@ func handleMoveGameClick(p *Player, payload []byte) (bool, error) {
 }
 
 // handleMoveOpClick is the dispatch entry for MOVE_OPCLICK (opcode 167).
-// f0ccbe8a: the handler body no longer branches on opClick — clearPendingAction
-// + tempRun + queueWaypoints + walktrigger run for op clicks too (TS decodes
-// message.opClick but the pinned MoveClickHandler never reads it).
 func handleMoveOpClick(p *Player, payload []byte) (bool, error) {
 	return moveClickInner(p, payload, true, 0)
 }
@@ -293,18 +287,20 @@ func handleMoveOpClick(p *Player, payload []byte) (bool, error) {
 //  2. ctrlHeld out of [0,1] OR DistanceToSW(player, start) > 104 →
 //     unsetMapFlag (clearWaypoints + write) + clear userPath, no-op
 //     (TS L20-25).
-//  3. ClearPendingAction — for ALL move opcodes incl. MOVE_OPCLICK
-//     (TS L27-28; the pre-rev-254 !opClick gate is gone).
+//  3. ClearPendingAction — gated on !opClick (TS L26-32 @4c95f87e): a
+//     MOVE_OPCLICK is always paired with a following op packet that
+//     clears+sets the interaction itself, so clearing here would drop the
+//     target in the gap when the per-tick user packet limit splits the pair
+//     across ticks.
 //  4. tempRun = ctrlHeld; override to 0 if runenergy<100 && ctrlHeld==1
 //     (TS L30-35).
-//  5. Routefinder on (TS L38-50): queueWaypoints directly from the client
-//     path. Click-own-tile (single waypoint == current pos) clears the
-//     path and sets AllowRepathNone. processWalktrigger fires
+//  5. Routefinder on (TS L36-50 @dee467c8): rebuild userPath from the client
+//     path and queueWaypoints directly — including a single-tile own-tile
+//     click (upstream #100 deleted the click-own-tile AllowRepath.NONE arm,
+//     the "I can't reach that!" fix). processWalktrigger fires
 //     unconditionally after.
 //     Routefinder off (TS L51-54): server-side findPath to the last coord.
 //     userPath is NOT touched on this branch (TS-faithful).
-//
-// opClick is retained for the debug log only.
 func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) (bool, error) {
 	if p.client == nil || p.client.server == nil {
 		return false, nil
@@ -336,7 +332,7 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		return false, nil
 	}
 
-	// TS MoveClickDecoder.ts:16-27 @2e3bcf43:
+	// TS MoveClickDecoder.ts:16-27 @1d25566c:
 	//
 	//	const offset = this.prot === ClientGameProt.MOVE_MINIMAPCLICK ? 14 : 0;
 	//	const waypoints = (length - buf.pos - offset) / 2;
@@ -357,9 +353,14 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 
 	p.client.log.Debug("move click", "ctrl_held", ctrlHeld, "dest_packed", packed[len(packed)-1], "op_click", opClick)
 
-	// Clear previous interaction (TS L27-28) — unconditional since f0ccbe8a
-	// (fires for MOVE_OPCLICK too).
-	p.ClearPendingAction()
+	// Clear previous interaction — but not for op-click moves (TS
+	// MoveClickHandler.ts:26-32 @4c95f87e, upstream #103): a MOVE_OPCLICK is
+	// always paired with a following op packet that clears+sets the
+	// interaction itself; clearing here would drop the target in the gap when
+	// the per-tick user packet limit splits the pair across ticks.
+	if !opClick {
+		p.ClearPendingAction()
+	}
 
 	// Handle ctrl run (TS L30-35).
 	if p.runenergy < 100 && ctrlHeld == 1 {
@@ -368,18 +369,14 @@ func moveClickInner(p *Player, payload []byte, opClick bool, trailingBytes int) 
 		p.tempRun = ctrlHeld
 	}
 
-	// Set new path (TS L37-54).
+	// Set new path (TS MoveClickHandler.ts:36-54 @dee467c8).
 	if s.cfg.NodeClientRoutefinder {
-		// this check ignores setting the path when the player is clicking
-		// on their current tile (TS L40-43).
-		if len(packed) == 1 && startX == p.x && startZ == p.z {
-			p.userPath = p.userPath[:0]
-			p.queueWaypoints(p.userPath) // clears waypoints + BEFOREDEST
-			p.setAllowRepath(AllowRepathNone)
-		} else {
-			p.userPath = append(p.userPath[:0], packed...)
-			p.queueWaypoints(p.userPath)
-		}
+		// Upstream #100 deleted the click-own-tile special case (it set
+		// AllowRepath.NONE and froze the player → "I can't reach that!").
+		// The client path is now rebuilt into userPath + queued
+		// unconditionally, including a single-tile own-tile click.
+		p.userPath = append(p.userPath[:0], packed...)
+		p.queueWaypoints(p.userPath)
 		// TS L50 — fires regardless of opClick or hasWaypoints.
 		p.processWalktrigger()
 	} else {
@@ -491,7 +488,7 @@ func handleMessagePublic(p *Player, payload []byte) (bool, error) {
 }
 
 // parseDebugprocCoord is the COORD arm of the debugproc parameter loop, TS
-// ClientCheatHandler.ts:114-125 @2e3bcf43:
+// ClientCheatHandler.ts:114-125 @1d25566c:
 //
 //	const args2 = cheat.split('_');
 //	const level = parseInt(args2[0].slice(6));
@@ -612,7 +609,7 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 			// move down one place and the last reads as 0 — and one extra
 			// string local, which reads as an unset one.
 			//
-			// RUN against Engine-TS 2e3bcf43 (tools/serverdiff `debugproc`):
+			// RUN against Engine-TS 1d25566c (tools/serverdiff `debugproc`):
 			// `~minstat nosuchstat` drains ATTACK (stat 0) to nothing;
 			// `~stat_drain nosuchstat 1 50` drains DEFENCE (stat 1) by 50.
 			// With -1 in the slot goscape answered both with "script error:
@@ -662,9 +659,9 @@ func (s *Server) marshalDebugprocArgs(sf *script.ScriptFile, args []string, rawC
 
 // debugprocScriptName is the test that makes a cheat a debugproc, and the
 // script it is then looked up under — TS ClientCheatHandler.ts:60-62
-// @2e3bcf43:
+// @1d25566c:
 //
-//	if (cmd[0] === Environment.NODE_DEBUGPROC_CHAR) {
+//	if (cmd[0] === Environment.node.debugProcChar) {
 //	    const script = ScriptProvider.getByName(`[debugproc,${cmd.slice(1)}]`);
 //
 // `cmd[0]` is ONE character and it is compared with the WHOLE configured
@@ -688,7 +685,7 @@ func debugprocScriptName(cmd, char string) (name string, ok bool) {
 // dispatchDebugproc looks the debugproc script up by the name
 // debugprocScriptName gave and runs it via s.runScript with arguments
 // marshaled per the script's ParamTypes. Mirrors TS
-// ClientCheatHandler.ts:62-149.
+// ClientCheatHandler.ts:62-148.
 //
 // args is the cheat's argument array (the lowered input split on every
 // space, less the command). rawCheat is the full cheat as typed (needed by
@@ -714,7 +711,7 @@ func (s *Server) dispatchDebugproc(p *Player, scriptName string, args []string, 
 }
 
 // splitCheat is the head of TS ClientCheatHandler.handle
-// (ClientCheatHandler.ts:47-48 @2e3bcf43):
+// (ClientCheatHandler.ts:47-48 @1d25566c):
 //
 //	const args: string[] = cheat.toLowerCase().split(' ');
 //	const cmd: string | undefined = args.shift();
@@ -752,7 +749,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	// shared buffer still holds. Here the string ends where the payload ends
 	// (GJStr drops that last byte, as TS does at the end of its buffer).
 	raw := r.GJStrLF()
-	// TS ClientCheatHandler.ts:41-51 @2e3bcf43:
+	// TS ClientCheatHandler.ts:41-51 @1d25566c:
 	//
 	//	if (message.input.length > 80) { return false; }
 	//	const { input: cheat } = message;
@@ -814,7 +811,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 	//
 	// TS logs `cheat`, which is the input AS TYPED (`const { input: cheat }
 	// = message`); only the args used for dispatch are lowercased
-	// (ClientCheatHandler.ts:44-54 @2e3bcf43). goscape logged the
+	// (ClientCheatHandler.ts:44-54 @1d25566c). goscape logged the
 	// lowercased string.
 	if p.staffModLevel >= 2 {
 		p.AddSessionLog(LoggerEventTypeModerator, "Ran cheat", raw)
@@ -894,7 +891,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			}
 			return true, nil
 		case "rebuild":
-			// TS ClientCheatHandler.ts:152-154 @2e3bcf43:
+			// TS ClientCheatHandler.ts:151-153 @1d25566c:
 			//
 			//	player.messageGame('Rebuilding scripts...');
 			//	World.rebuild();
@@ -921,7 +918,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				p.client.server.rebootTimer(0)
 			}
 		case "slowreboot":
-			// TS L418-426. Production-only via the outer `&& NodeProduction`
+			// TS L417-425. Production-only via the outer `&& NodeProduction`
 			// arm selector; goscape mirrors with an inner `if NodeProduction`.
 			// `args.length < 1` → return false; otherwise
 			// rebootTimer(ceil(tryParseInt(args[0], 30) * 1000 / 600)) — an
@@ -943,7 +940,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				p.client.closeConn()
 			}
 		case "setstat":
-			// TS L454-467 — setstat <skill> <level> via PlayerStatMap.
+			// TS L453-466 — setstat <skill> <level> via PlayerStatMap.
 			if len(args) < 2 {
 				return false, nil
 			}
@@ -951,7 +948,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !ok {
 				return false, nil
 			}
-			// TS :467: `player.setLevel(stat, parseInt(args[1]))` — a bare
+			// TS :466: `player.setLevel(stat, parseInt(args[1]))` — a bare
 			// parseInt, not tryParseInt: an argument it cannot read is NaN,
 			// and setLevel makes NaN a base and current level of 0 (see
 			// setLevelJS), not the level 1 a default of 0 would clamp to.
@@ -967,7 +964,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if !ok {
 				return false, nil
 			}
-			// TS :481-484:
+			// TS :480-483:
 			//
 			//	player.stats[stat] = 0;
 			//	player.baseLevels[stat] = 1;
@@ -990,7 +987,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				// node_xp_rate is (M7).
 				p.AddXP(stat, xp, false)
 			} else {
-				// addXp(stat, undefined, false) (Player.ts:1817-1891).
+				// addXp(stat, undefined, false) (Player.ts:1819-1893).
 				// Neither `xp < 0` nor `xp == 0` holds for undefined, so
 				// neither early exit is taken; `stats[stat] += undefined *
 				// 1` stores NaN in the Int32Array as 0; the level stays 1;
@@ -1010,7 +1007,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				return false, nil
 			}
 			count := clampCount(args, 1)
-			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
+			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, count)
 		case "givemany":
 			// TS L339-352 — givemany <obj>. Fixed count = 1000.
 			if len(args) < 1 {
@@ -1020,7 +1017,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if objType == nil {
 				return false, nil
 			}
-			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, 1000, false)
+			p.InvAdd(p.client.server.invTypes.Inv, objType.ID, 1000)
 		case "minme":
 			// TS L432-440 — set every stat to 1 except HITPOINTS=10.
 			// TS iterates indices [0, PlayerStatEnabled.length); it does
@@ -1168,7 +1165,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if len(args) < 2 {
 				return false, nil
 			}
-			// TS L202: rev-254 moved the int32 clamp ABOVE the lookup.
+			// TS L201: rev-254 moved the int32 clamp ABOVE the lookup.
 			value := clampInt32(args, 1)
 			var cfg *objtype.VarPlayerType
 			varbit := p.client.server.varbitTypes.ByName(args[0])
@@ -1239,7 +1236,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			}
 			value := clampInt32(args, 2)
 			other.SetVarp(cfg.ID, int32(value))
-			// TS L279 echoes the name as typed (args[1]), not the config's.
+			// TS L278 echoes the name as typed (args[1]), not the config's.
 			p.MessageGame(fmt.Sprintf("set %s: to %d on %s", args[1], value, other.username))
 		case "getvar":
 			// TS L280-320 @43e02957. Not NP-gated. getvar <name>:
@@ -1317,7 +1314,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 				return false, nil
 			}
 			count := clampCount(args, 2)
-			other.InvAdd(p.client.server.invTypes.Inv, objType.ID, count, false)
+			other.InvAdd(p.client.server.invTypes.Inv, objType.ID, count)
 		case "givecrap":
 			// TS L323-338. Not NP-gated. Fills inventory with 28
 			// random items filtered by NodeMembers + DummyItem + CertTemplate.
@@ -1338,7 +1335,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 					if obj.CertTemplate != -1 {
 						continue
 					}
-					p.InvAdd(p.client.server.invTypes.Inv, id, 1, false)
+					p.InvAdd(p.client.server.invTypes.Inv, id, 1)
 					break
 				}
 			}
@@ -1347,7 +1344,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// DEVIATION-NAI-185-D1-DEAD-GUARD: TS L355 `args.length < 0`
 			// is unreachable (array length is non-negative); not ported.
 			// TS: `World.broadcastMes(cheat.substring(cmd.length + 1))`
-			// (ClientCheatHandler.ts:412 @2e3bcf43), where `cheat` is the
+			// (ClientCheatHandler.ts:411 @1d25566c), where `cheat` is the
 			// input as typed — the announcement keeps its capitals. goscape
 			// broadcast the lowercased args.
 			if !p.client.server.cfg.NodeProduction {
@@ -1491,7 +1488,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// TS ClientCheatHandler.ts:595-616 — ::kick <username>.
 			// NodeProduction-gated. Lookup via LookupPlayerByUsername; on
 			// hit, set loggingOut=true, log the client out and close its
-			// socket (TS ClientCheatHandler.ts:673-679 @2e3bcf43), then ack.
+			// socket (TS ClientCheatHandler.ts:672-678 @1d25566c), then ack.
 			//
 			// The close is immediate and unconditional. loggingOut alone
 			// (what goscape did, as DEVIATION-NAI-186-D1, claiming "same

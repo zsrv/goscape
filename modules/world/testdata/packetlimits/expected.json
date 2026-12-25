@@ -1,12 +1,12 @@
 {
- "pin": "2e3bcf43",
+ "pin": "6a3536c5",
  "source": "src/engine/entity/NetworkPlayer.ts decodeIn()/read(), run under bun by gen.ts",
  "limits": {
   "client": 20,
   "user": 5,
   "restricted": 2
  },
- "binds": 64,
+ "binds": 61,
  "synthetic": {
   "op": 0,
   "length": -2,
@@ -32,9 +32,8 @@
    "op": 8,
    "name": "EVENT_APPLET_FOCUS",
    "length": 1,
-   "decoder": true,
-   "handler": true,
-   "category": 0
+   "decoder": false,
+   "handler": false
   },
   {
    "op": 9,
@@ -243,9 +242,8 @@
    "op": 91,
    "name": "EVENT_CAMERA_POSITION",
    "length": 4,
-   "decoder": true,
-   "handler": true,
-   "category": 0
+   "decoder": false,
+   "handler": false
   },
   {
    "op": 97,
@@ -359,8 +357,9 @@
    "op": 142,
    "name": "EVENT_TRACKING",
    "length": -2,
-   "decoder": false,
-   "handler": false
+   "decoder": true,
+   "handler": true,
+   "category": 2
   },
   {
    "op": 143,
@@ -600,9 +599,8 @@
    "op": 232,
    "name": "EVENT_MOUSE_MOVE",
    "length": -1,
-   "decoder": true,
-   "handler": true,
-   "category": 0
+   "decoder": false,
+   "handler": false
   },
   {
    "op": 233,
@@ -615,9 +613,8 @@
    "op": 234,
    "name": "EVENT_MOUSE_CLICK",
    "length": 4,
-   "decoder": true,
-   "handler": true,
-   "category": 0
+   "decoder": false,
+   "handler": false
   },
   {
    "op": 239,
@@ -2411,120 +2408,30 @@
    ]
   },
   {
-   "name": "client packets, variable length",
+   "name": "EVENT_TRACKING is restricted: 2 a tick, true or false",
    "packets": [
     {
-     "op": 232,
+     "op": 142,
      "payload": "010203",
      "result": true
     },
     {
-     "op": 232,
+     "op": 142,
      "payload": "010203",
      "result": false
     },
     {
-     "op": 232,
+     "op": 142,
      "payload": "010203",
      "result": true
     },
     {
-     "op": 232,
+     "op": 142,
      "payload": "010203",
      "result": false
     },
     {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": true
-    },
-    {
-     "op": 232,
-     "payload": "010203",
-     "result": false
-    },
-    {
-     "op": 232,
+     "op": 142,
      "payload": "010203",
      "result": true
     }
@@ -2532,23 +2439,34 @@
    "tail": "",
    "ticks": [
     {
-     "fed": 115,
+     "fed": 30,
      "user": 0,
-     "client": 20,
-     "restricted": 0,
-     "handled": 20,
-     "read": 100,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 12,
      "responded": true,
-     "remaining": 15,
+     "remaining": 18,
      "closed": false
     },
     {
      "fed": 0,
      "user": 0,
-     "client": 3,
-     "restricted": 0,
-     "handled": 3,
-     "read": 15,
+     "client": 0,
+     "restricted": 2,
+     "handled": 2,
+     "read": 12,
+     "responded": true,
+     "remaining": 6,
+     "closed": false
+    },
+    {
+     "fed": 0,
+     "user": 0,
+     "client": 0,
+     "restricted": 1,
+     "handled": 1,
+     "read": 6,
      "responded": true,
      "remaining": 0,
      "closed": false

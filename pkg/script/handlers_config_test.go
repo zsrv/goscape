@@ -809,8 +809,8 @@ func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || err.Error() != "npc_param Required pointer: ActiveNpc, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Required pointer: ActiveNpc, current: ")
+	if err == nil || err.Error() != "npc_param Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Attempt to access null active_npc")
 	}
 }
 

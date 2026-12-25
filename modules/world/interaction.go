@@ -80,15 +80,14 @@ func (p *Player) unsetMapFlag() {
 // NAI-41 contact-time→SetInteraction-time migration is superseded by
 // that per-tick derivation.)
 //
-// TS PathingEntity.ts:528 — focus() is called on every SetInteraction with
-// the target's fine coord. The four (kind × target-shape) wire-write cases:
-//   - Npc/Player target (any kind): instant=false — faceAngle written only.
-//   - Loc/Obj target + InteractionEngine: instant=true — faceAngle + faceSquare
-//     written, MaskFaceCoord ORed. Mirrors (*Npc).SetInteraction at
-//     modules/world/npc_interaction.go:657-666.
-//   - Loc/Obj target + InteractionScript: instant=false — faceAngle only.
+// e31a8719 @4c95f87e: SetInteraction no longer calls focus() at all —
+// facing only changes during the entity's own turn (reorientEntity() for
+// a pathing target, reorient() for loc/obj target). For a Loc/Obj target,
+// targetX/targetZ are still cached here (TS PathingEntity.ts:549-552)
+// for reorient() to consume once the player stops moving. Mirrors
+// (*Npc).SetInteraction at modules/world/npc_interaction.go.
 func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int) bool {
-	// TS PathingEntity.setInteraction (PathingEntity.ts:526-529 @2e3bcf43):
+	// TS PathingEntity.setInteraction (PathingEntity.ts:534-537 @1d25566c):
 	//
 	//	if (!target.isValid(this instanceof Player ? this.hash64 : undefined)) {
 	//	    return false;
@@ -154,38 +153,24 @@ func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int
 	p.apRange = 10
 	p.apRangeCalled = false
 
-	// TS PathingEntity.ts:544-547 (f0ccbe8a) — script-set interactions
-	// re-allow naive repathing.
-	if kind == InteractionScript {
-		p.allowRepath = AllowRepathBeforeDest
-	}
+	// Upstream #100 (@dee467c8) deleted the f0ccbe8a SCRIPT-interaction
+	// allowRepath set-site (TS PathingEntity.ts:533-536) along with the whole
+	// AllowRepath mechanism — the "I can't reach that!" fix.
 
-	// TS PathingEntity.ts:528 — focus on the target's fine coord.
-	// instant=true ⇔ NonPathingEntity (Loc/Obj) clicked via the engine
-	// (kind == InteractionEngine). Any other combination passes
-	// instant=false: faceAngle still written, but faceSquare/mask are
-	// not. Mirrors (*Npc).SetInteraction at modules/world/npc_interaction.go:657-666.
-	tx, tz, _ := target.Coords()
-	tw, tl := targetWidthLength(target)
-	fx := coordgrid.Fine(tx, tw)
-	fz := coordgrid.Fine(tz, tl)
-	isNonPathing := false
+	// Setting an interaction no longer focus()es here — facing only
+	// changes during the entity's own turn (reorientEntity() for a
+	// pathing target, reorient() for loc/obj; both from processPlayers /
+	// Npc.turn). For non-pathing targets we still record targetX/Z for
+	// reorient() to consume. TS PathingEntity.ts @4c95f87e
+	// (setInteraction, e31a8719). Mirrors (*Npc).SetInteraction at
+	// modules/world/npc_interaction.go.
+	// (Consumer is (*Player).reorient at modules/world/movement.go, NAI-66.)
 	switch target.(type) {
 	case *entitypkg.Loc, *entitypkg.Obj:
-		isNonPathing = true
-	}
-	p.focus(fx, fz, isNonPathing && kind == InteractionEngine)
-
-	// ee28c1aa @2e3bcf43: setInteraction no longer writes faceEntity — the
-	// Player/Npc faceEntity arms moved to setFaceEntity() (face_entity.go),
-	// called per-tick (tick.go processPlayerFacing + ResetMasks tail). Only
-	// the NonPathingEntity targetX/Z cache remains here:
-	// TS PathingEntity.ts:551-554 @2e3bcf43 `if (target instanceof
-	// NonPathingEntity) { this.targetX = ...; this.targetZ = ...; }`.
-	// (Consumer is (*Player).reorient at modules/world/movement.go, NAI-66.)
-	if isNonPathing {
-		p.targetX = fx
-		p.targetZ = fz
+		tx, tz, _ := target.Coords()
+		tw, tl := targetWidthLength(target)
+		p.targetX = coordgrid.Fine(tx, tw)
+		p.targetZ = coordgrid.Fine(tz, tl)
 	}
 	return true
 }
@@ -314,8 +299,8 @@ type interactTickState struct {
 	apTriggerPresent bool
 }
 
-// processInteraction is TS Player.processInteraction (Player.ts:1248-1314
-// @2e3bcf43), movement included:
+// processInteraction is TS Player.processInteraction (Player.ts:1247-1313
+// @1d25566c), movement included:
 //
 //	pre-step interact
 //	if (!interacted) {
@@ -373,7 +358,7 @@ func (p *Player) processInteractionPreMove() {
 	}
 	s := p.client.server
 	// NOTE: there is deliberately no `if p.target == nil { return }` here.
-	// TS Player.processInteraction (Player.ts:1248-1314 @2e3bcf43) runs its
+	// TS Player.processInteraction (Player.ts:1247-1313 @1d25566c) runs its
 	// `if (!interacted) { ... }` block for EVERY player every tick, target or
 	// not: pathToPathingTarget() (a no-op without a pathing target), then
 	//
@@ -519,7 +504,7 @@ func (p *Player) processInteractionPostMove() {
 		p.ClearInteraction()
 	}
 
-	// Tail mapflag clear (TS Player.ts:1311-1313). When the player has
+	// Tail mapflag clear (TS Player.ts:1310-1312). When the player has
 	// consumed at least one step this tick and no waypoints remain, clear
 	// the client's pending map-click indicator. Like the rest of the tail it
 	// applies to target-less players too: this is what removes the flag when
@@ -567,9 +552,29 @@ func (p *Player) processWalktrigger() {
 	if sf == nil {
 		return
 	}
-	// TS: `this.runScript(script, true)` (Player.ts:1115 @2e3bcf43) —
+	// TS: `this.runScript(script, true)` (Player.ts:1114 @1d25566c) —
 	// runScript, NOT executeScript. See runScriptDiscardingSuspend.
 	s.runScriptDiscardingSuspend(sf, p, script.TriggerWalkTrigger)
+}
+
+// targetIsUseWith reports whether the interaction uses an inventory item on
+// its target: TS targetOp === APPLAYERU, APNPCU, APLOCU or APOBJU.
+func (p *Player) targetIsUseWith() bool {
+	switch p.targetOp {
+	case targetOpPlayerU, targetOpNpcU, targetOpLocU, targetOpObjU:
+		return true
+	}
+	return false
+}
+
+// hasLastUseItem is `this.getInventory(InvType.INV)?.hasAt(this.lastUseSlot,
+// this.lastUseItem)`: false as well for a player who has no main inventory.
+func (p *Player) hasLastUseItem(s *Server) bool {
+	if s.invTypes == nil {
+		return false
+	}
+	inv := p.invs[s.invTypes.Inv]
+	return inv != nil && inv.HasAt(p.lastUseSlot, p.lastUseItem)
 }
 
 // tryInteract is the contact/approach-distance dispatch unifying the
@@ -621,6 +626,15 @@ func (p *Player) tryInteract(allowOpScenery bool) bool {
 
 	opTrigger := getOpTrigger(p, srv)
 	apTrigger := getApTrigger(p, srv)
+
+	// TS Player.tryInteract (Player.ts:1167-1173 @fba2f4a3): the item being
+	// used on the target has to be where it was when the player clicked. It
+	// may have left the slot while they walked over.
+	if p.targetIsUseWith() && !p.hasLastUseItem(srv) {
+		p.ClearInteraction()
+		recordTryInteractBranch(p, 0)
+		return false
+	}
 
 	tx, tz, _ := p.target.Coords()
 	tw, tl := approachTargetSize(p.target)
@@ -953,7 +967,7 @@ func inOperableDistanceCheb(px, pz, tx, tz int) bool {
 // too close before the AP could fire.
 func inApproachDistance(px, pz, tx, tz, tw, tl, apRange int, isPathingTarget bool) bool {
 	// No early-out on the range: TS is `CoordGrid.distanceTo(this, target) <=
-	// range && isApproached(...)` (PathingEntity.ts:427 @2e3bcf43). A range
+	// range && isApproached(...)` (PathingEntity.ts:435 @1d25566c). A range
 	// of 0 is satisfied at distance 0 — standing on a loc's footprint or an
 	// obj's tile — and a negative range by nothing. goscape returned false
 	// for every range <= 0.
@@ -987,7 +1001,7 @@ func (p *Player) approachHasLineOfSight(tx, tz, tw, tl int) bool {
 		return true
 	}
 	return p.client.server.gamemap.Pathfinder.LineValidator.HasLineOfSight(
-		p.level, p.x, p.z, tx, tz, p.Width(), tw, tl, collision.FlagBlockPlayers)
+		p.level, p.x, p.z, tx, tz, p.Width(), tw, tl, collision.FlagBlockNpcAndPlayers)
 }
 
 // approachTargetSize returns the target's tile footprint for approach-distance
@@ -1045,11 +1059,12 @@ func effectiveApRange(p *Player) int {
 //     *Player type assertion means *Npc targets cannot reach this arm in
 //     either engine.
 //   - !canAccess: no-op (TS L1065-1067).
-//   - NAIVE strategy (TS L1069-1081, f0ccbe8a — players are NAIVE whenever
+//   - NAIVE strategy (TS L1067-1079 @dee467c8 — players are NAIVE whenever
 //     NODE_CLIENT_ROUTEFINDER is on, per the ctor): under-target →
-//     randomWalk; else isLastWaypoint + allowRepath==BEFOREDEST →
-//     naivePathToTarget. The pre-rev-254 routefinder+intersects FindNaivePath
-//     shortcut is retired by this branch.
+//     randomWalk; else isLastWaypoint → naivePathToTarget (upstream #100
+//     deleted the allowRepath==BEFOREDEST precondition, the
+//     "I can't reach that!" fix). The pre-rev-254 routefinder+intersects
+//     FindNaivePath shortcut is retired by this branch.
 //   - SMART (or other) strategy + isLastWaypoint: pathToTarget (TS L1082-1084).
 func (p *Player) pathToPathingTarget() {
 	t, ok := p.target.(pathingEntity)
@@ -1080,7 +1095,7 @@ func (p *Player) pathToPathingTarget() {
 			return
 		}
 
-		if p.isLastWaypoint() && p.allowRepath == AllowRepathBeforeDest {
+		if p.isLastWaypoint() {
 			p.naivePathToTarget()
 		}
 	} else if p.isLastWaypoint() {

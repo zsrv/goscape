@@ -111,7 +111,7 @@ func ref254ContentDir() string {
 	return ""
 }
 
-// TestPackDbRow_Real254LevelupContent is the A14 empirical proof: the
+// TestPackDbRow_RealLevelupContent is the A14 empirical proof: the
 // REAL Server254-ref levelup.dbtable + levelup.dbrow (the original
 // rev-254 pack blocker — `column=levelup_jingle,midi`) pack end-to-end
 // through goscape's dbtable → LoadDbTableTypes → dbrow pipeline with
@@ -119,7 +119,7 @@ func ref254ContentDir() string {
 // content midi.pack. Before A14 this errored at the [levelup] column
 // parse (unknown type "midi") and would have errored again at
 // [levelup_attack]'s `data=levelup_jingle,advance attack` value lookup.
-func TestPackDbRow_Real254LevelupContent(t *testing.T) {
+func TestPackDbRow_RealLevelupContent(t *testing.T) {
 	contentDir := ref254ContentDir()
 	if contentDir == "" {
 		t.Skip("Server254-ref content not available (set GOSCAPE_REF254_DIR or provision the worktree)")

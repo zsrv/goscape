@@ -4,7 +4,9 @@ package runescript
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
@@ -55,9 +57,11 @@ type Js5WriterConfig struct{ Output string }
 // CompileServerScript (ServerScriptCompilerApplication.ts L13-91): validates
 // core symbols, applies defaults for sourcePaths / checkPointers / writer,
 // constructs SymbolMapper + writer + pointer map, then invokes Setup + Run.
-func Compile(cfg Config) error {
+//
+// It returns the configs the scripts use as values, in no particular order.
+func Compile(cfg Config) ([]Reference, error) {
 	if cfg.Symbols == nil || cfg.Symbols["command"] == nil || cfg.Symbols["runescript"] == nil {
-		return errors.New("core symbols missing from compiler: provide command and runescript symbols")
+		return nil, errors.New("core symbols missing from compiler: provide command and runescript symbols")
 	}
 
 	sourcePaths := cfg.SourcePaths
@@ -73,7 +77,7 @@ func Compile(cfg Config) error {
 	jag := cfg.Writer.Jag
 	js5 := cfg.Writer.Js5
 	if jag != nil && js5 != nil {
-		return errors.New("only one of writer.jag / writer.js5 may be set")
+		return nil, errors.New("only one of writer.jag / writer.js5 may be set")
 	}
 	if jag == nil && js5 == nil {
 		jag = &JagWriterConfig{Output: "./data/pack/server"}
@@ -81,11 +85,11 @@ func Compile(cfg Config) error {
 
 	absSources, err := absAll(sourcePaths)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	absExcludes, err := absAll(excludePaths)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	mapper := NewSymbolMapper(nil)
@@ -94,28 +98,28 @@ func Compile(cfg Config) error {
 	if jag != nil {
 		absOut, err := filepath.Abs(jag.Output)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		w, err := NewJagFileScriptWriter(absOut, mapper)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		writer = w
 	} else {
 		absOut, err := filepath.Abs(js5.Output)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		w, err := NewJs5PackScriptWriter(absOut, mapper)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		writer = w
 	}
 
 	commandPointers := map[string]*pointer.PointerHolder{}
 	if err := LoadSpecialSymbols(cfg.Symbols["command"], cfg.Symbols["runescript"], mapper, commandPointers, checkPointers); err != nil {
-		return fmt.Errorf("LoadSpecialSymbols: %w", err)
+		return nil, fmt.Errorf("LoadSpecialSymbols: %w", err)
 	}
 
 	handler := cfg.Handler
@@ -146,13 +150,16 @@ func Compile(cfg Config) error {
 	if len(cfg.SourceRoots) > 0 {
 		roots, err := absAll(cfg.SourceRoots)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		c.BinaryWriter.SourceRoots = roots
 		c.MacroPaths = roots
 	}
 
-	return c.Run("rs2")
+	if err := c.Run("rs2"); err != nil {
+		return nil, err
+	}
+	return slices.Collect(maps.Keys(c.BinaryWriter.References)), nil
 }
 
 // absAll resolves each path to its absolute form. Mirrors TS L68-69

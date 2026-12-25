@@ -11,7 +11,7 @@ import (
 func TestTypeCheckingContext_ArgumentsCallExpression(t *testing.T) {
 	call := &ast.CommandCallExpression{
 		Name:      &ast.Identifier{Text: "foo"},
-		Arguments: []ast.Expression{&ast.IntegerLiteral{Value: 1}, &ast.IntegerLiteral{Value: 2}},
+		Arguments: []ast.Expression{&ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}, &ast.IntegerLiteral{Value: "2", Radix: ast.RadixDecimal}},
 	}
 	ctx := newTypeCheckingContext(nil, nil, call, &diagnostics.Diagnostics{})
 	if got := len(ctx.Arguments()); got != 2 {

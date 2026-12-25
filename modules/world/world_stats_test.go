@@ -153,7 +153,7 @@ func TestCycleStats_ResetAndSnapshotPipeline(t *testing.T) {
 	}
 }
 
-// TestBandwidthOut_ResetAtHeadOfClientsOut pins TS World.ts:1077 @2e3bcf43:
+// TestBandwidthOut_ResetAtHeadOfClientsOut pins TS World.ts:1099 @1d25566c:
 // processClientsOut opens with `this.cycleStats[WorldStat.BANDWIDTH_OUT] =
 // 0`, so bytes written earlier in the cycle are not in the stat, and tickOnce
 // does not reset it anywhere else.
@@ -208,27 +208,42 @@ func TestBandwidthOut_NotResetAtTickStart(t *testing.T) {
 	}
 }
 
-// TestLogCycleProfile pins the three records a debug-profile world logs at
-// the end of each cycle (TS World.ts:493-497 @2e3bcf43).
+// TestLogCycleProfile pins what a debug-profile world logs at the end of a
+// cycle (TS World.ts:506-518 @fba2f4a3).
 func TestLogCycleProfile(t *testing.T) {
 	var buf bytes.Buffer
 	s := newTestServer(t)
 	s.logTick = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	s.currentTick = 42
-	s.tickRate = 600 * time.Millisecond
-	s.cycleStats[statCycle] = 7
 	s.cycleStats[statNpc] = 3
+	s.zoneMap.Get(0, 3200, 3200)
 
-	s.logCycleProfile()
-
-	out := buf.String()
-	for _, want := range []string{
-		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
-		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"max_npcs":16383`,
-		`"msg":"tick profile: phases"`, `"npc_ms":3`, `"cleanup_ms":0`,
+	for _, tc := range []struct {
+		name  string
+		tick  int
+		cycle uint16
+		rate  time.Duration
+		want  []string // nothing is logged if empty
+	}{
+		{"on time", 142, 600, 600 * time.Millisecond, nil},
+		{"on time, 100th", 200, 600, 600 * time.Millisecond, []string{
+			`"level":"DEBUG","msg":"tick profile","tick":200,"cycle_ms":600,"tick_rate_ms":600,"heap_mb":`, `"players":0,"npcs":0,"zones":1,"locs":0,"objs":0`,
+		}},
+		{"slow", 142, 601, 600 * time.Millisecond, []string{
+			`"level":"WARN","msg":"slow tick","tick":142,"cycle_ms":601,"tick_rate_ms":600,"world_ms":0,"client_in_ms":0,"npc_ms":3,`, `"cleanup_ms":0}`,
+		}},
+		{"as fast as it can", 142, 5, 0, nil}, // a shutdown
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("profile log missing %s:\n%s", want, out)
+		buf.Reset()
+		s.currentTick, s.cycleStats[statCycle], s.tickRate = tc.tick, tc.cycle, tc.rate
+		s.logCycleProfile()
+		out := buf.String()
+		if len(tc.want) == 0 && out != "" {
+			t.Errorf("%s: logged %s", tc.name, out)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: no %s in\n%s", tc.name, want, out)
+			}
 		}
 	}
 }

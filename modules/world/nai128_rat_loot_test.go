@@ -127,6 +127,16 @@ func nai128CacheFixture(t *testing.T) (*Server, string) {
 // TestNAI128_RatLootCascade is the Stage-1 binding probe for NAI-128.
 // See docs/superpowers/specs/2026-05-08-nai-128-rat-loot-cascade-investigation-design.md.
 func TestNAI128_RatLootCascade(t *testing.T) {
+	// rev-274 T21: this test executes script bytecode from the rev-274
+	// reference cache (ref254CacheDir → Server254-ref) through the VM. The
+	// cache is packed with the rev-274 opcode numbering, so its script.dat
+	// bytecode matches the rev-274 dispatch table. (The deferral at T6 was
+	// for the now-resolved 254-cache-vs-274-enum mismatch: the rev-274
+	// ScriptOpcode enum inserts 4 ops mid-enum — MAP_LOC, MINIMAP_TOGGLE,
+	// SET_SKILL_LEVEL, NPC_DESTINATION — shifting every implicitly-numbered
+	// opcode after each insertion point, so 254-compiled bytecode was being
+	// reinterpreted by the 274 dispatch table. Repinning to the 274 cache
+	// closes the gap; mirrors the rev-254 A17 cache-convergence precedent.)
 	s, skip := nai128CacheFixture(t)
 	if skip != "" {
 		t.Skipf("cache unavailable: %s", skip)
@@ -153,8 +163,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	rat.server = s
 
 	// Spawn a player adjacent to the rat. It needs a name: the rat's hero
-	// points are kept by hash64, the base-37 username (NpcOps.ts:479
-	// @2e3bcf43), and a nameless player's 0 is not a usable key.
+	// points are kept by hash64, the base-37 username (NpcOps.ts:494
+	// @1d25566c), and a nameless player's 0 is not a usable key.
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.x, p.z, p.level = 3094, 3107, 0
@@ -195,16 +205,16 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	// The component loggers are derived from the base logger once
 	// (initChildLoggers), so replacing s.log alone leaves s.logScript on the
 	// old one. The G4 queuefire probe and the "npc script execute error"
-	// warning are both written to s.logScript - they moved there when the
-	// logging cleanup was ported to this branch (64aa09fd) and this test was
-	// not re-pointed, so from then on it could see neither.
+	// warning are both written to s.logScript - they moved there in the
+	// logging sweep (95fe57c0) and this test was not re-pointed, so from then
+	// on it could see neither.
 	rec := &capturingHandler{}
 	s.log = slog.New(rec)
 	s.initChildLoggers(slog.New(rec))
 
 	// Simulate the state player_melee_attack would leave: rat ledger
 	// credited with the player's hash64 (TS `npc.heroPoints.addHero(
-	// state.activePlayer.hash64, ...)`, NpcOps.ts:479), and ai_queue2
+	// state.activePlayer.hash64, ...)`, NpcOps.ts:494), and ai_queue2
 	// enqueued with the damage value. Per spec §4 plan-vs-spec divergence
 	// note, this bypasses the RNG-bound hit-roll branch.
 	const damage = 5
@@ -245,22 +255,22 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 		// Turn 1: ai_queue2 fires and runs ~npc_default_damage, which
 		// takes the rat to 0 hp and does npc_queue(3, 0, 0). That request
 		// is NOT run in the same pass: TS Npc.processQueue walks
-		// `this.queue.all()` (Npc.ts:544-566 @2e3bcf43), and LinkList.all
+		// `this.queue.all()` (Npc.ts:561-582 @1d25566c), and LinkList.all
 		// has already taken its cursor past the entry it is yielding
-		// (LinkList.ts:47-55, 97-111) - past the only entry, that is the
+		// (LinkList.ts:46-54, 97-111) - past the only entry, that is the
 		// end of the list, and a request added behind it is not seen.
 		//
-		// Checked by running the TS at this pin: Linkable, LinkList,
-		// NpcQueueRequest and Npc.enqueueScript / processQueue lifted
-		// verbatim, with a queue holding ai_queue2 alone, gave
+		// Checked by running the TS: Linkable, LinkList, NpcQueueRequest and
+		// Npc.enqueueScript / processQueue lifted verbatim, with a queue
+		// holding ai_queue2 alone, gave
 		//
 		//	turn 1: fired [ai_queue2], pending [q3(delay=0)]
 		//	turn 2: fired [ai_queue3], pending []
 		//
 		// (With another request queued behind ai_queue2 the same run fires
-		// all three in turn 1 - the "speedup quirk".) This sub-test first
-		// expected both in one processNpcQueue call, which is what goscape
-		// did until its queues got the cursor semantics (71cd255b).
+		// all three in turn 1 - the "speedup quirk".) This sub-test used to
+		// expect both in one processNpcQueue call, which is what goscape did
+		// until its queues got the cursor semantics (7d6eed3c).
 		s.processNpcQueue(rat)
 
 		// Cascade link 1: NPC_DAMAGE (called inside ~npc_default_damage)
@@ -446,9 +456,9 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			}
 		}
 
-		// G6 — worldVarsView.AddObj gateway. 254 content: ai_queue3 has a
+		// G6 — worldVarsView.AddObj gateway. 274 content: ai_queue3 has a
 		// single obj_add (death_drop) — the 245.2-era raw_rat_meat add was
-		// removed upstream (tut_giant_rat.rs2:4-12 in Server254-ref).
+		// removed upstream (tut_giant_rat.rs2:4-7 in Server254-ref).
 		var addObjRecs []slog.Record
 		for _, r := range records {
 			if r.Message == "nai128.obj.add" {
@@ -481,13 +491,13 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("GroundObjs", func(t *testing.T) {
-		// 254 content (Server254-ref @ the pin-advance): the
-		// [ai_queue3,newbiegiantrat] script drops ONLY
-		// obj_add(npc_coord, npc_param(death_drop), ...) — the 245.2-era
-		// second obj_add(npc_coord, raw_rat_meat, ...) was removed
-		// upstream (tut_giant_rat.rs2:4-12). Expectation re-pinned from
-		// 2 ground objs to 1 when the cache fixture moved to the 254
-		// reference cache (addendum Task A1).
+		// 274 content (Server254-ref): the [ai_queue3,newbiegiantrat]
+		// script drops ONLY obj_add(npc_coord, npc_param(death_drop), ...)
+		// — the 245.2-era second obj_add(npc_coord, raw_rat_meat, ...) was
+		// removed upstream (tut_giant_rat.rs2:4-7). Expectation re-pinned
+		// from 2 ground objs to 1 when the cache fixture moved to the
+		// rev-254 reference cache (addendum Task A1); carried to the rev-274
+		// reference cache at Task T21 (unchanged — 274 content matches).
 
 		// Resolve the death_drop param ID, then read it off the rat type.
 		// Pre-flight: NpcType.Params is map[uint32]any (paramtype.go:10);
@@ -517,9 +527,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			t.Fatal("zoneMap.Get returned nil for rat coord")
 		}
 
-		// Assert exactly the two obj_adds from [ai_queue3,newbiegiantrat]:
+		// Assert exactly the single obj_add from [ai_queue3,newbiegiantrat]:
 		// obj_add(npc_coord, npc_param(death_drop), 1, ^lootdrop_duration)
-		// obj_add(npc_coord, raw_rat_meat,          1, ^lootdrop_duration)
 		// Filter by rat coord (the zone may contain other test obj state).
 		var atRat []int
 		for _, o := range z.Objs {

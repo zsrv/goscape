@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 
@@ -19,9 +20,12 @@ type fakeActiveLoc struct {
 	active      bool
 	// width/length are the loc entity's own dimensions; zero means 1.
 	width, length int
+	// base is the type the loc was created as; zero means id (not changed).
+	base int
 }
 
 func (f fakeActiveLoc) LocType() int              { return f.id }
+func (f fakeActiveLoc) BaseType() int             { return cmp.Or(f.base, f.id) }
 func (f fakeActiveLoc) Coords() (x, z, level int) { return f.x, f.z, f.level }
 func (f fakeActiveLoc) Angle() int                { return f.angle }
 func (f fakeActiveLoc) Shape() int                { return f.shape }
@@ -180,7 +184,7 @@ func TestHandleLocOpRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocOp: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -319,7 +323,7 @@ func TestHandleLocCoordRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocCoord: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -353,7 +357,7 @@ func TestHandleLocAngleRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocAngle: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -416,7 +420,7 @@ func TestHandleLocCategoryRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocCategory: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -474,7 +478,7 @@ func TestHandleLocTypeRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocType: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -554,7 +558,7 @@ func TestHandleLocNameRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocName: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -590,7 +594,7 @@ func TestHandleLocShapeRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocShape: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
@@ -667,7 +671,7 @@ func TestHandleLocParamRequiresActiveLoc(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 		// the param is validated before the loc is read
 		// (`check(state.popInt(), ParamTypeValid)` first, LocOps.ts LOC_PARAM
-		// @2e3bcf43), so it has to exist for the loc to be missed
+		// @1d25566c), so it has to exist for the loc to be missed
 		Configs: &fakeConfigs{locs: map[int]*objtype.LocType{}, params: map[int]*objtype.ParamType{1: objtype.NewParamType(1)}},
 	}
 	s.PushInt(1) // paramID
@@ -676,7 +680,7 @@ func TestHandleLocParamRequiresActiveLoc(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocParam: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ActiveLoc, current: " {
+	if got := err.Error(); got != "Attempt to access null active_loc" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }

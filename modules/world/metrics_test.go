@@ -100,7 +100,7 @@ func sums(t *testing.T, ms map[string]metricdata.Metrics, name, key string) map[
 }
 
 // One cycle's statistics become the metrics TS pushes at the end of
-// World.cycle (World.ts:474-491 @2e3bcf43): the two populations, the whole
+// World.cycle (World.ts:476-493 @1d25566c): the two populations, the whole
 // cycle, each phase, the two byte counts.
 func TestWorldMetrics_RecordCycle(t *testing.T) {
 	f := newMetricsFixture(t)
@@ -309,7 +309,7 @@ func TestInitMetrics_NeedsAMeter(t *testing.T) {
 }
 
 // The tick loop records every cycle it finishes: the place TS pushes its
-// stats from (World.ts:474-491).
+// stats from (World.ts:476-493).
 func TestTickLoop_RecordsEachCycle(t *testing.T) {
 	s := newTestServer(t)
 	f := newMetricsFixture(t)

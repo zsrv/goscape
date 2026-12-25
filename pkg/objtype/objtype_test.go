@@ -116,7 +116,7 @@ func TestObjTypeDecodeCode32OverwritesDefault(t *testing.T) {
 }
 
 // TestApplyPostDecodeFixupsF2PMembersResetsOpsAndCategory pins TS
-// ObjType.ts:61-68 @2e3bcf43: when the world is non-members (node_members=false) and
+// ObjType.ts:60-67 @2e3bcf43: when the world is non-members (node_members=false) and
 // config.members=true, the F2P gating branch resets op/iop to the
 // Take/Drop default arrays AND category to -1 (both restored at the 254
 // pin; 244 nulled op/iop and left category alone). Tradeable is still

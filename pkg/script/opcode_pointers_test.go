@@ -46,18 +46,22 @@ func TestPointers_ZeroValue(t *testing.T) {
 	}
 }
 
-// TestScriptOpcodePointers_LengthParity pins 239 entries at the 254
-// pin-advance 2e3bcf43.
+// TestScriptOpcodePointers_LengthParity pins the number of rows at the 254
+// pin 6a3536c5.
 // History: 240 at 244 pin 9aadcec4; 245.2 adds IF_SETSCROLLPOS (+1) = 241;
 // 254 pin 43e02957 adds SET_PLAYER_OP (+1) = 242 (STAT_TOTAL has NO pointer
 // row in TS); 254 pin-advance 2e3bcf43 deletes the BUFFER_FULL,
 // NPC_HUNTNEXT and LAST_COORD rows (-3) = 239 (renames BAS_*->*ANIM,
 // HINT_PLAYER->HINT_PL, LOWMEMORY->LOWMEM, IF_SETRESUMEBUTTONS->
 // IF_ADDRESUMEBUTTON are count-neutral; FINDUID gains corrupt rows only).
+// 254 pin-advance 6a3536c5 adds NPC_DESTINATION, P_TEMPRUN, P_TRANSMOGRIFY,
+// PLAYERMEMBER, STAT_TOTAL, SESSION_LOG and WEALTH_EVENT rows (+7) = 246
+// (SETSKINCOLOUR->SETIDKCOLOUR is in place; MAP_LOC has NO pointer row in TS).
+// FINDHERO gains require/require2 and OBJ_FIND gains conditional, both in place.
 func TestScriptOpcodePointers_LengthParity(t *testing.T) {
-	const wantLen = 239
+	const wantLen = 246
 	if got := len(ScriptOpcodePointers); got != wantLen {
-		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 2e3bcf43)", got, wantLen)
+		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 6a3536c5)", got, wantLen)
 	}
 }
 

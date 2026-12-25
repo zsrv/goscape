@@ -14,15 +14,6 @@ import (
 // which resolves `.loc`/`.loc2` via the operand-aware getter.
 func requireActiveLoc(s *ScriptState, op string) error {
 	if s.activeLoc() == nil {
-		return errRequiredPointer(s, s.slotPointer(PtrActiveLoc), ErrNoActiveLoc)
-	}
-	return nil
-}
-
-// readActiveLoc is the activeLoc getter alone, for the commands TS does not wrap
-// in checkedHandler (ScriptState.ts @2e3bcf43).
-func readActiveLoc(s *ScriptState) error {
-	if s.activeLoc() == nil {
 		return errNullActiveLoc()
 	}
 	return nil
@@ -346,9 +337,6 @@ func checkDuration(v int) error {
 //	check(id, LocTypeValid);
 //	World.changeLoc(state.activeLoc, id, state.activeLoc.shape, state.activeLoc.angle, duration);
 func handleLocChange(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_CHANGE"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "LOC_CHANGE"); err != nil {
 		return err
 	}
@@ -363,6 +351,9 @@ func handleLocChange(s *ScriptState) error {
 	if s.LocOps == nil {
 		return errors.New("LocOps unavailable")
 	}
+	if err := requireActiveLoc(s, "LOC_CHANGE"); err != nil {
+		return err
+	}
 	return s.LocOps.ChangeLoc(s.activeLoc(), id, s.activeLoc().Shape(), s.activeLoc().Angle(), duration)
 }
 
@@ -373,10 +364,15 @@ func handleLocParam(s *ScriptState) error {
 	if err := requireConfigs(s, "LOC_PARAM"); err != nil {
 		return err
 	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeLoc.type, LocTypeValid)`.
+	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "LOC_PARAM"); err != nil {
+		return err
+	}
 	if err := requireActiveLoc(s, "LOC_PARAM"); err != nil {
 		return err
 	}
-	paramID := s.PopInt()
 	id := s.activeLoc().LocType()
 	if err := checkLocType(s, id, "LOC_PARAM"); err != nil {
 		return err
@@ -388,15 +384,15 @@ func handleLocParam(s *ScriptState) error {
 // handleLocDel pops [duration] and removes the ActiveLoc. Mirrors TS
 // LOC_DEL (LocOps.ts:74-77).
 func handleLocDel(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_DEL"); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	if err := checkDuration(duration); err != nil {
 		return err
 	}
 	if s.LocOps == nil {
 		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_DEL"); err != nil {
+		return err
 	}
 	return s.LocOps.RemoveLoc(s.activeLoc(), duration)
 }
@@ -405,9 +401,6 @@ func handleLocDel(s *ScriptState) error {
 // dispatches an animation event for the ActiveLoc. Mirrors TS LOC_ANIM
 // (LocOps.ts:50-54).
 func handleLocAnim(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_ANIM"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "LOC_ANIM"); err != nil {
 		return err
 	}
@@ -417,6 +410,9 @@ func handleLocAnim(s *ScriptState) error {
 	}
 	if s.LocOps == nil {
 		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_ANIM"); err != nil {
+		return err
 	}
 	return s.LocOps.AnimLoc(s.activeLoc(), seq)
 }

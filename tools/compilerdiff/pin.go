@@ -15,4 +15,4 @@ const (
 
 // refRuntime is the command that runs a TypeScript file in the reference
 // checkout: the runtime the pin's Engine-TS is developed on.
-var refRuntime = []string{"bun", "run"}
+var refRuntime = []string{"node", "--import", "tsx"}

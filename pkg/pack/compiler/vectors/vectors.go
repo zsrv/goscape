@@ -295,7 +295,7 @@ func Compile(dir string, symbols map[string]*runescript.CompilerTypeInfo, src st
 		return "", nil, err
 	}
 	var printed bytes.Buffer
-	err = runescript.Compile(runescript.Config{
+	_, err = runescript.Compile(runescript.Config{
 		SourcePaths: []string{filepath.Join(dir, "scripts")},
 		Symbols:     symbols,
 		Writer:      runescript.WriterConfig{Jag: &runescript.JagWriterConfig{Output: outDir}},

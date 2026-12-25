@@ -268,7 +268,7 @@ func TestPackDbRowConfigs_ValuesDriveTheTuple(t *testing.T) {
 	}
 
 	_, err = pack("pair,1,2,3")
-	if want := "[r_one] Data invalid in row, double-check the reference exists: data=pair,1,2,3"; err == nil || err.Error() != want {
+	if want := "Error packing [r_one]: Data invalid in row, double-check the reference exists: data=pair,1,2,3"; err == nil || err.Error() != want {
 		t.Errorf("extra value: err = %v, want %q", err, want)
 	}
 }

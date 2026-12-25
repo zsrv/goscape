@@ -208,7 +208,7 @@ func turnLocPasses(s *Server, loc *entitypkg.Loc, n int) {
 }
 
 // TestTurnLoc_CountdownFiresAtTPlusDMinus1 pins the timing of TS Loc.turn
-// (Loc.ts:54-74 @2e3bcf43): `--this.lifecycleTick` runs in World.processZones
+// (Loc.ts:54-74 @1d25566c): `--this.lifecycleTick` runs in World.processZones
 // every tick from the tick the duration was set, and the loc acts when the
 // count reaches 0 — at tick T+D-1 for a duration D set at tick T. goscape
 // used to store T+D and compare with the current tick, acting one tick late

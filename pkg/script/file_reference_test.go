@@ -57,8 +57,9 @@ func decodeCanon(data []byte) string {
 
 // TestDecode_ReferenceCorpus replays testdata/ts254_scriptdecode.txt.gz: script
 // blobs — well-formed ones, every truncation of them, bit flips, overwritten
-// trailers, random bytes — each with what ScriptFile.decode of Engine-TS
-// 2e3bcf43 made of it, RUN under bun (testdata/ts254gen/scriptdecode.mts).
+// trailers, random bytes, and each of those that decodes with the right
+// instruction count in its trailer — each with what ScriptFile.decode of Engine-TS
+// fba2f4a3 made of it, RUN under node (testdata/ts254gen/scriptdecode.mts).
 // Decode must return the same script, field for field, or fail where the
 // reference throws; and must never panic.
 func TestDecode_ReferenceCorpus(t *testing.T) {
@@ -104,8 +105,8 @@ func TestDecode_ReferenceCorpus(t *testing.T) {
 	if _, err := Decode(nil); err == nil {
 		t.Error("Decode(nil) succeeded")
 	}
-	if cases != 7117 {
-		t.Errorf("%d cases, want 7117", cases)
+	if cases != 9422 {
+		t.Errorf("%d cases, want 9422", cases)
 	}
 }
 
@@ -124,8 +125,8 @@ func FuzzDecode(f *testing.F) {
 
 // TestLineNumber_ReferenceVectors replays testdata/ts254_linenumber.txt: what
 // `${script.lineNumber(pc)}` — the line a script error's backtrace prints
-// (ScriptRunner.ts:195,200 @2e3bcf43) — is for eleven line tables at twelve
-// pcs each, RUN under bun at the pin by testdata/ts254gen/linenumber.mts on
+// (ScriptRunner.ts:195,200 @1d25566c) — is for eleven line tables at twelve
+// pcs each, RUN under node at the pin by testdata/ts254gen/linenumber.mts on
 // scripts the reference decoded from the blobs in the file. A missing line is
 // "undefined" (an empty table, a first entry above the pc) and both columns
 // of the table are signed. goscape printed 0 for the first and read the

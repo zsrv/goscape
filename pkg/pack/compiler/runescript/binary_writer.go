@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
 	"github.com/zsrv/goscape/pkg/pack/compiler/trigger"
@@ -34,16 +33,22 @@ type BinaryScriptWriter struct {
 
 	// SourceRoots are the absolute directories the compiler walked for
 	// scripts. Each script's recorded source name is made relative to the
-	// first root containing it, so packing the same sources twice agrees
-	// byte for byte no matter where the tree was checked out — otherwise a
-	// clone into `mktemp -d` gives every build a different pack digest.
-	//
-	// Deviation from Engine-TS, which records the literal path it was given.
-	// A writer with no roots (every sink that builds its own
-	// BinaryScriptWriter) keeps the TS behaviour.
+	// first root containing it, so the output does not depend on where the
+	// tree is checked out. TS ScriptCompiler.write (runescript 0.9.8).
 	SourceRoots []string
 
+	// References are the configs the scripts written so far use as values:
+	// every config symbol a script pushes, except to compare something with.
+	References map[Reference]struct{}
+
 	ctx *BinaryScriptWriterContext // set per Write() call
+}
+
+// A Reference is a config that a script uses as a value: its type, as the
+// language names it ("npc", "loc"), and its id. TS ScriptReference.
+type Reference struct {
+	Type string
+	ID   int
 }
 
 // Compile-time check that BinaryScriptWriter satisfies OpcodeWriter.
@@ -51,18 +56,43 @@ var _ writer.OpcodeWriter = (*BinaryScriptWriter)(nil)
 
 // NewBinaryScriptWriter constructs a writer bound to idp + output.
 func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinaryScriptWriter {
-	return &BinaryScriptWriter{IdProvider: idp, Output: output}
+	return &BinaryScriptWriter{IdProvider: idp, Output: output, References: map[Reference]struct{}{}}
 }
 
 // Write is the public entry-point: compute the lookup key, drive the
 // dispatch through writer.WriteScript, then call Finish + emit via Output.
 func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) {
+	b.collectReferences(script)
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
 	writer.WriteScript(b, b.ctx.BaseContext, script)
 	data := b.ctx.Finish()
 	if b.Output != nil {
 		b.Output.OutputScript(script, data)
+	}
+}
+
+func (b *BinaryScriptWriter) collectReferences(script *codegen.RuneScript) {
+	for _, block := range script.Blocks {
+		for i, ins := range block.Instructions {
+			if ins.Opcode != codegen.PushConstantSymbol {
+				continue
+			}
+			sym, ok := ins.Operand.(*symbol.BasicSymbol)
+			if !ok {
+				continue
+			}
+			if _, isType := typ.IsMetaWrapping(sym.Type); isType {
+				continue
+			}
+			if i+1 < len(block.Instructions) {
+				switch block.Instructions[i+1].Opcode {
+				case codegen.BranchEquals, codegen.BranchNot, codegen.ObjBranchEquals, codegen.ObjBranchNot:
+					continue
+				}
+			}
+			b.References[Reference{sym.Type.Representation(), b.IdProvider.Get(sym)}] = struct{}{}
+		}
 	}
 }
 
@@ -100,7 +130,7 @@ func (b *BinaryScriptWriter) WritePushConstantString(value string) {
 
 // WritePushConstantLong: the server writer has no long constant. The panic
 // carries the reference's text (writePushConstantLong in the bundled
-// runescript 0.9.6: `throw Error("Not supported.")`) and reaches the caller
+// runescript 0.9.7: `throw Error("Not supported.")`) and reaches the caller
 // as an *InternalError. NAI-209-D-PUSHLONG-PANIC.
 func (b *BinaryScriptWriter) WritePushConstantLong(int64) {
 	panic("Not supported.")
@@ -117,7 +147,7 @@ func (b *BinaryScriptWriter) WritePushConstantSymbol(sym symbol.Symbol) {
 		id = int32(writer.GetVariableId(b.ctx.Script.Locals, s))
 	case *symbol.BasicSymbol:
 		if inner, ok := typ.IsMetaWrapping(s.Type); ok {
-			// writePushConstantSymbol in the bundled runescript 0.9.6:
+			// writePushConstantSymbol in the bundled runescript 0.9.7:
 			// `type.inner.code.charCodeAt(0)`,
 			// else the throw below — its text is the reference's, typo and
 			// "[object Object]" (a type without a code prints as that) included.
@@ -167,7 +197,7 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 		}
 		return writer.OpPopIntLocal
 	}
-	// writePushLocalVar / writePopLocalVar in the bundled runescript 0.9.6:
+	// writePushLocalVar / writePopLocalVar in the bundled runescript 0.9.7:
 	// `throw Error(`Unsupported local variable type: ${symbol.type}.`)`, where
 	// the type object prints as "[object Object]" (RUN: a long local).
 	panic("Unsupported local variable type: [object Object].")
@@ -216,7 +246,7 @@ func varOpcode(s *symbol.BasicSymbol, push bool) *writer.ServerScriptOpcode {
 		}
 		return writer.OpPopVars
 	}
-	// writePushVar / writePopVar in the bundled runescript 0.9.6 throw
+	// writePushVar / writePopVar in the bundled runescript 0.9.7 throw
 	// "Unsupported variable type: ${symbol.type}." and, popping, "Unsupported
 	// variable typ: ..." (sic). No source reaches either: a game variable
 	// symbol always has one of the four types (text by reading, not run).
@@ -232,7 +262,7 @@ func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
 	if !ok {
 		panic(fmt.Sprintf("BinaryScriptWriter: WriteDefineArray on non-ArrayType %v", s.Type))
 	}
-	// writeDefineArray in the bundled runescript 0.9.6:
+	// writeDefineArray in the bundled runescript 0.9.7:
 	// `arrayType.inner.code.charCodeAt(0)`.
 	code, hasCode := typ.JSCharCode(arr.Inner())
 	if !hasCode {
@@ -260,45 +290,28 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
-// SwitchKeyOutOfRangeError is what the compiler this pin runs,
-// @lostcityrs/runescript 0.9.6, throws for a switch case key outside the int
-// range (`case 4294967297 :`, `case 0xffffffff :`). An integer literal is a
-// JavaScript number there and is never range-checked; as an instruction
-// operand it is wrapped to 32 bits, but the switch table is written with a
-// range-checked write (`switchBuffer.writeInt32BE(key, ...)`), which throws
-// out of CompileServerScript's write loop. RUN under bun over a one-script
-// tree:
-//
-//	The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received 4294967297
-//
-// (`Received 1e+21` for a key that large: the number as JavaScript prints it.)
-type SwitchKeyOutOfRangeError struct{ Key float64 }
-
-func (e *SwitchKeyOutOfRangeError) Error() string {
-	return `The value of "value" is out of range. It must be >= -2147483648 and <= 2147483647. Received ` + ast.JSNumberString(e.Key)
-}
-
 // resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
-// Numeric keys flow through; symbol keys are mapped via IdProvider.
+// Numeric keys flow through, boolean keys become 1/0, symbol keys are
+// mapped via IdProvider.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
 		return int32(v)
 	case int32:
 		return v
-	case float64:
-		// an integer literal outside the int range (codegen
-		// resolveConstantValue); recovered by ServerScriptCompiler.Run
-		panic(&SwitchKeyOutOfRangeError{Key: v})
+	case bool:
+		// TS L243-245: `typeof key === 'boolean'` → key ? 1 : 0.
+		if v {
+			return 1
+		}
+		return 0
 	case symbol.Symbol:
 		return int32(b.IdProvider.Get(v))
 	}
 	// Anything else goes to TS `this.idProvider.get(key)`, which has no
 	// entry for it and throws out of the compile (recovered by
-	// ServerScriptCompiler.Run): RUN against the bundled 0.9.6,
-	// `case true :` in a switch_boolean is "Unable to find id for 'true'."
-	// (0.9.6 has no boolean arm; 0.9.7 writes 1/0) and `case 'a' :` in a
-	// switch_char "Unable to find id for 'a'.".
+	// ServerScriptCompiler.Run): RUN against the bundled 0.9.7, `case 'a' :`
+	// in a switch_char is "Unable to find id for 'a'.".
 	panic(fmt.Sprintf("Unable to find id for '%v'.", key))
 }
 
@@ -373,7 +386,7 @@ func (b *BinaryScriptWriter) WriteJump(sym symbol.Symbol) {
 func (b *BinaryScriptWriter) WriteCommand(sym symbol.Symbol) {
 	op := b.IdProvider.Get(sym)
 	if op == -1 {
-		panic(fmt.Sprintf("BinaryScriptWriter: missing opcode id for command %q", sym.SymbolName()))
+		panic("Missing opcode id for command " + sym.SymbolName())
 	}
 	secondary := 0
 	if strings.HasPrefix(sym.SymbolName(), ".") {

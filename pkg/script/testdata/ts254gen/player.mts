@@ -147,7 +147,7 @@ export function playerOps(dir: string) {
     };
     PREPS.terrain = () => terrain(true);
     PREPS.nodebug = () => {
-        (Environment as any).NODE_DEBUG = false;
+        (Environment.node as any).debug = false;
     };
     // HUNTALL has already been run from the first player's tile with distance 5, no visibility test
     PREPS.hunted = fx => {
@@ -184,7 +184,7 @@ export function playerOps(dir: string) {
     });
 
     onWorldReset(() => {
-        (Environment as any).NODE_DEBUG = true;
+        (Environment.node as any).debug = true;
     });
     const s = new Suite(PlayerOps, 'PlayerOps');
     // the standard matrix: the command and its `.` form, against no player, a player, a protected
@@ -197,11 +197,9 @@ export function playerOps(dir: string) {
     P('P_FINDUID', 'UID1', { noalts: true, extra: ['UID2', 'UIDX', 'N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pqQ', 'pPqQ'], prep: [[], ['noaccess'], ['delayed']] });
 
     const Q = ['PROC,5,7', 'NOSCRIPT,5,7', 'N,5,7', 'PROC,0,7', 'PROC,N,7', 'PROC,5,N', 'PROC0,5,7', 'NOSCRIPT,N,N'];
-    // REVISION-SPECIFIC (2e3bcf43): STRONGQUEUE takes its arguments as the VARARG commands do
-    // (popScriptArgs, then the delay, then the script; PlayerOps.ts:100-111), so it is in that group below.
-    for (const op of ['QUEUE', 'WEAKQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
+    for (const op of ['QUEUE', 'WEAKQUEUE', 'STRONGQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
     P('LONGQUEUE', 'PROC,5,7,1', { noalts: true, extra: ['NOSCRIPT,5,7,1', 'N,5,7,1', 'PROC,0,7,0', 'PROC,N,N,N', 'PROC,5,7,2'] });
-    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG', 'STRONGQUEUE']) {
+    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG']) {
         P(op, 'PROC,5,11,22', { noalts: true, extra: ['NOSCRIPT,5,11,22', 'PROC,N,11,22'], strs: ['a', 'iis'], strAlts: [['a', 'isi'], ['a', 'ii']] });
         P(op, 'PROC,5', { noalts: true, extra: ['NOSCRIPT,5'], strs: [''], strAlts: [['x', 'y', 'ss']] });
     }
@@ -263,15 +261,13 @@ export function playerOps(dir: string) {
     P('SPOTANIM_PL', 'SPOT,50,0', { noalts: true, extra: ['SPOT,50,N', 'X,50,0', 'N,N,0', 'SPOT,N,5'] });
     P('P_PREVENTLOGOUT', '10', { noalts: true, extra: ['0', 'N'], strs: ['You cannot log out.'], strAlts: [['']] });
     P('HEALENERGY', '500', { noalts: true, extra: ['N', '0', '20000', '-20000', '-500'], prep: [['energy=5000']] });
-    for (const op of ['HEADICONS_SET', 'P_ANIMPROTECT', 'ALLOWDESIGN', 'SET_SKILL_LEVEL', 'MINIMAP_TOGGLE']) P(op, '1', { noalts: true, extra: ['0', 'N', '2'] });
+    for (const op of ['HEADICONS_SET', 'P_ANIMPROTECT', 'ALLOWDESIGN']) P(op, '1', { noalts: true, extra: ['0', 'N', '2'] });
     P('P_RUN', '1', { noalts: true, extra: ['0', 'N', '2'] });
     P('SETGENDER', '1', { noalts: true, extra: ['0', 'N', '2'], prep: [[], ['gender=1']] });
     const kits: string[] = [];
     for (const k of [...IDKS, 'X', 'N', 'IDKCOUNT']) kits.push(`${k},3`);
     P('SETIDKIT', kits[0], { noalts: true, extra: kits, setups: ['-', 'p', 'pP', 'qQ'], prep: [[], ['gender=1']] });
     P('SETIDKCOLOUR', '2,5', { noalts: true, extra: ['0,5', '4,5', '5,5', '6,5', 'N,5', '2,N'] });
-    // REVISION-SPECIFIC (2e3bcf43): SETSKINCOLOUR exists at this pin only (PlayerOps.ts:1133-1136).
-    P('SETSKINCOLOUR', '3', { noalts: true, extra: ['0', '7', '8', 'N', '100'] });
     for (const op of ['READYANIM', 'TURNANIM', 'WALKANIM', 'WALKANIM_B', 'WALKANIM_L', 'WALKANIM_R', 'RUNANIM']) P(op, 'SEQ', { noalts: true, extra: ['X', 'N', 'SEQCOUNT'] });
     P('TEXT_GENDER', '', { strs: ['he', 'she'], prep: [[], ['gender=1']] });
     for (const op of ['MIDI_SONG', 'MIDI_JINGLE']) P(op, '5', { noalts: true, extra: ['N', '0'], prep: [[], ['lowmem']] });
@@ -321,7 +317,7 @@ export function playerOps(dir: string) {
         '                (of itself when alone); heronobody: a player who is gone',
         '  world         the players are in their zones',
         '  terrain       the collision of the ServerOps file',
-        '  nodebug       Environment.NODE_DEBUG is off (it is on otherwise)',
+        '  nodebug       Environment.node.debug is off (it is on otherwise)',
         '  hunted        HUNTALL has run from (3200, 3200) with distance 5',
         '  huntnext      and HUNTNEXT once more',
         'JavaRandom.nextDouble() is fixed at 0.5 (STAT_RANDOM). P_WALK\'s route is',

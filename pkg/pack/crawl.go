@@ -18,11 +18,11 @@ import (
 // this file holds compiler type signatures for built-in commands and
 // must NOT be treated as a packable config.
 //
-// Under BUILD_VERIFY_FOLDER (verify.Folder(), TS default true) a file that
+// Under `build.verifyFolder` (verify.Folder(), TS default true) a file that
 // declares a name must sit in the right kind of directory — see
 // checkSourceFolder. The first offending file fails the crawl.
 //
-// TS source: tools/pack/PackFile.ts:257-296 (crawlConfigNames) @2e3bcf43.
+// TS source: tools/pack/PackFile.ts:366-403 (crawlConfigNames) @ 1d25566c.
 func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) ([]string, error) {
 	enginePath := filepath.Join(srcDir, "scripts", "engine.rs2")
 	var names []string
@@ -36,7 +36,7 @@ func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) (
 				continue
 			}
 			// TS runs the folder check for every `[` line, before it looks
-			// at the name (PackFile.ts:269-286).
+			// at the name (PackFile.ts:378-397).
 			if verify.Folder() {
 				if folderErr = checkSourceFolder(file, ext); folderErr != nil {
 					return
@@ -64,8 +64,8 @@ func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) (
 	return names, nil
 }
 
-// checkSourceFolder is the BUILD_VERIFY_FOLDER rule of crawlConfigNames
-// (tools/pack/PackFile.ts:275-286 @2e3bcf43): a .rs2 file must be in a
+// checkSourceFolder is the `build.verifyFolder` rule of crawlConfigNames
+// (tools/pack/PackFile.ts:384-395 @ 1d25566c): a .rs2 file must be in a
 // directory named `scripts` and any other config in one named `configs`,
 // directly or one level down. Anything within three levels below an
 // `_unpack` directory is exempt, and so is every .flo file.

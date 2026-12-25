@@ -140,7 +140,7 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 			Jag: &runescript.JagWriterConfig{Output: writerOut},
 		},
 	}
-	if err := runescript.Compile(cfg); err != nil {
+	if _, err := runescript.Compile(cfg); err != nil {
 		logger.Error("compile failed", "err", err)
 		return 1
 	}

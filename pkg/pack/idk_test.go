@@ -232,10 +232,10 @@ func TestPackIdkConfigs_DisableFalseNoEmit(t *testing.T) {
 	}
 }
 
-// TestPackIdkConfigs_ModelFlags_0x80 pins that packIdkConfigs writes 0x80
+// TestPackIdkConfigs_ModelFlags_0x1 pins that packIdkConfigs writes 0x1
 // into modelFlags for each model and head model id, per TS
-// IdkConfig.ts:146,150 @ 9aadcec4.
-func TestPackIdkConfigs_ModelFlags_0x80(t *testing.T) {
+// codecs/idk.ts:41,45 @fba2f4a3.
+func TestPackIdkConfigs_ModelFlags_0x1(t *testing.T) {
 	pf := idkOneSlotPack("idk0")
 	configs := map[string][]ConfigLine{
 		"idk0": {
@@ -245,11 +245,11 @@ func TestPackIdkConfigs_ModelFlags_0x80(t *testing.T) {
 	}
 	modelFlags := make([]int, 10)
 	packIdkConfigs(configs, pf, modelFlags)
-	if modelFlags[3] != 0x80 {
-		t.Errorf("modelFlags[3] = 0x%x, want 0x80 (model1 id=3)", modelFlags[3])
+	if modelFlags[3] != 0x1 {
+		t.Errorf("modelFlags[3] = 0x%x, want 0x1 (model1 id=3)", modelFlags[3])
 	}
-	if modelFlags[7] != 0x80 {
-		t.Errorf("modelFlags[7] = 0x%x, want 0x80 (head1 id=7)", modelFlags[7])
+	if modelFlags[7] != 0x1 {
+		t.Errorf("modelFlags[7] = 0x%x, want 0x1 (head1 id=7)", modelFlags[7])
 	}
 	// Unrelated slots must be zero.
 	for _, idx := range []int{0, 1, 2, 4, 5, 6, 8, 9} {

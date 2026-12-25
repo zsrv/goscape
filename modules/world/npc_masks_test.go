@@ -57,7 +57,7 @@ func TestNpcDamageClampsAtZero(t *testing.T) {
 }
 
 // TestNpcDamageNegativeAmountIsNotClamped pins TS Npc.applyDamage
-// (Npc.ts:472-481 @2e3bcf43), which has no lower clamp on the amount:
+// (Npc.ts:489-498 @1d25566c), which has no lower clamp on the amount:
 //
 //	if (current - damage <= 0) { levels[HP] = 0; damage = current; }
 //	else { levels[HP] = current - damage; }
@@ -79,8 +79,8 @@ func TestNpcDamageNegativeAmountIsNotClamped(t *testing.T) {
 }
 
 // TestNpcFaceCoordPersistsFaceAngle pins TS Npc.faceSquare →
-// PathingEntity.focus(fineX, fineZ, true) (Npc.ts:502-504,
-// PathingEntity.ts:343-355): the persistent faceAngle is written along with
+// PathingEntity.focus(fineX, fineZ, true) (Npc.ts:519-521,
+// PathingEntity.ts:341-353): the persistent faceAngle is written along with
 // this tick's faceSquare, so an observer who first sees the NPC on a later
 // tick is sent the new orientation.
 func TestNpcFaceCoordPersistsFaceAngle(t *testing.T) {
@@ -98,7 +98,7 @@ func TestNpcFaceCoordPersistsFaceAngle(t *testing.T) {
 }
 
 // TestNpcSayEmptyIsNoOp pins TS Npc.say's `if (!text) return;`
-// (Npc.ts:493-496).
+// (Npc.ts:510-513).
 func TestNpcSayEmptyIsNoOp(t *testing.T) {
 	npc := npcWithHP(t, 10, 10)
 	npc.Say(nil)

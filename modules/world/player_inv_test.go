@@ -371,12 +371,15 @@ func buildRunWeightInvServer(t *testing.T, p *Player, invTypeID, objTypeID, objW
 	return s
 }
 
-// Wire sizes for a capacity=1 inv (empty or 1 item, count<255):
+// Wire sizes for a capacity=1 inv holding 1 item (count<255):
 //
 //	UpdateInvFull wire = 1 opcode + 2 len + (2 com + 1 size + 2 id + 1 count) = 9 bytes.
 //	UpdateRunWeight wire = 1 opcode + 2 payload = 3 bytes.
 const (
-	updateInvFull1SlotBytes = 9 // capacity=1 inv, any fill state
+	updateInvFull1SlotBytes = 9 // capacity=1 inv with its slot in use
+	// An empty inventory sends no slots at all: TS UpdateInvFullEncoder
+	// trims to the last slot in use (opcode + len2 + com2 + count1).
+	updateInvFullEmptyBytes = 6
 	updateRunWeightBytes    = 3
 )
 
@@ -407,13 +410,14 @@ func TestUpdateInvs_RunWeightChangedEmitsPacket(t *testing.T) {
 		t.Fatal("setup: FirstSeen must be false after tick 1")
 	}
 
-	// Add a weighted non-stackable item to the per-player inv.
+	// Add a weighted non-stackable item to the per-player inv via Set so the
+	// touched slot is dirtied (274: the SEEN listener now emits UpdateInvPartial
+	// carrying exactly the dirty slots, not a full resend).
 	inv := s.invLookup.Get(p, invTypeID)
 	if inv == nil {
 		t.Fatal("setup: inv must be allocated after tick 1")
 	}
-	inv.Items[0] = &inventory.Item{Id: objTypeID, Count: 1}
-	inv.Update = true // mark dirty so the listener fires
+	inv.Set(0, &inventory.Item{Id: objTypeID, Count: 1})
 
 	// Tick 2 — inv.Update=true, RunWeight inv → runWeightChanged=true.
 	// calculateRunWeight returns 1000; before=0 → runWeightChanged stays true.
@@ -422,9 +426,12 @@ func TestUpdateInvs_RunWeightChangedEmitsPacket(t *testing.T) {
 	p.client.flushWrite()
 	got2 := <-received2
 
+	// 274: SEEN listener → UpdateInvPartial (1 dirty slot, count<255) is
+	// 1 opcode + 2 len + (2 com + 1 slot + 2 id + 1 count) = 9 bytes — the same
+	// width as a 1-slot UpdateInvFull — plus UpdateRunWeight (3 bytes) = 12.
 	wantLen := updateInvFull1SlotBytes + updateRunWeightBytes
 	if len(got2) != wantLen {
-		t.Errorf("tick 2: got %d bytes, want %d (UpdateInvFull + UpdateRunWeight)", len(got2), wantLen)
+		t.Errorf("tick 2: got %d bytes, want %d (UpdateInvPartial + UpdateRunWeight)", len(got2), wantLen)
 	}
 }
 
@@ -443,15 +450,15 @@ func TestUpdateInvs_FirstSeenEmitsEvenIfWeightZero(t *testing.T) {
 	p.invListenOnCom(invTypeID, 149, p.uid)
 
 	// Tick 1 — empty inv, RunWeight=true, FirstSeen=true.
-	// Expect: UpdateInvFull(9) + UpdateRunWeight(3) = 12 bytes.
+	// Expect: empty UpdateInvFull(6) + UpdateRunWeight(3) = 9 bytes.
 	received := drainConn(t, cc)
 	p.updateInvs()
 	p.client.flushWrite()
 	got := <-received
 
-	wantLen := updateInvFull1SlotBytes + updateRunWeightBytes
+	wantLen := updateInvFullEmptyBytes + updateRunWeightBytes
 	if len(got) != wantLen {
-		t.Errorf("got %d bytes, want %d (UpdateInvFull + UpdateRunWeight(0))", len(got), wantLen)
+		t.Errorf("got %d bytes, want %d (empty UpdateInvFull + UpdateRunWeight(0))", len(got), wantLen)
 	}
 }
 
@@ -525,13 +532,13 @@ func TestUpdateInvs_SharedInvDoesNotCountToRunWeight(t *testing.T) {
 	}
 
 	// Tick — FirstSeen=true, shared inv, RunWeight=true.
-	// Expect only UpdateInvFull (9 bytes); no UpdateRunWeight.
+	// Expect only the empty UpdateInvFull (6 bytes); no UpdateRunWeight.
 	received := drainConn(t, cc)
 	p.updateInvs()
 	p.client.flushWrite()
 	got := <-received
 
-	wantLen := updateInvFull1SlotBytes // NO UpdateRunWeight
+	wantLen := updateInvFullEmptyBytes // NO UpdateRunWeight
 	if len(got) != wantLen {
 		t.Errorf("got %d bytes, want %d (UpdateInvFull only; SCOPE_SHARED skips RunWeight)", len(got), wantLen)
 	}
@@ -561,8 +568,9 @@ func TestUpdateInvs_SkipOnNoNetWeightChange(t *testing.T) {
 	if inv == nil {
 		t.Fatal("setup: inv must be allocated after tick 1")
 	}
-	inv.Items[0] = &inventory.Item{Id: objTypeID, Count: 1}
-	inv.Update = true
+	// Mutate via Set so the slot is dirtied (274: SEEN listener emits a
+	// UpdateInvPartial carrying the dirty slots).
+	inv.Set(0, &inventory.Item{Id: objTypeID, Count: 1})
 	p.runweight = objWeight // pre-set; calculateRunWeight will return the same value
 
 	// Tick 2 — runWeightChanged starts true (RunWeight inv, inv.Update=true),
@@ -573,9 +581,11 @@ func TestUpdateInvs_SkipOnNoNetWeightChange(t *testing.T) {
 	p.client.flushWrite()
 	got2 := <-received2
 
-	wantLen := updateInvFull1SlotBytes // UpdateInvFull only; no UpdateRunWeight
+	// 274: UpdateInvPartial (1 dirty slot, count<255) only; no UpdateRunWeight.
+	// The 1-slot partial is the same 9-byte width as a 1-slot UpdateInvFull.
+	wantLen := updateInvFull1SlotBytes
 	if len(got2) != wantLen {
-		t.Errorf("skip-on-no-change: got %d bytes, want %d (UpdateInvFull only)", len(got2), wantLen)
+		t.Errorf("skip-on-no-change: got %d bytes, want %d (UpdateInvPartial only)", len(got2), wantLen)
 	}
 }
 

@@ -1,7 +1,7 @@
 package script
 
 // The three array opcodes are not implemented by the reference at this pin
-// (CoreOps.ts:263-273 @2e3bcf43):
+// (CoreOps.ts:263-273 @1d25566c):
 //
 //	[ScriptOpcode.DEFINE_ARRAY]: () => { throw new Error('unimplemented'); },
 //	[ScriptOpcode.PUSH_ARRAY_INT]: () => { throw new Error('unimplemented'); },

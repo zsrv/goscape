@@ -955,7 +955,7 @@ func TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 
 // TestHandleOpHeldU_SlotOutOfRange_LeavesPendingActionAlone: TS has TWO
 // refusals per inventory and only the second cleans up (OpHeldUHandler.ts:
-// 51-59 and 68-76 @2e3bcf43):
+// 51-59 and 68-76 @1d25566c):
 //
 //	if (!inv.validSlot(slot)) {
 //	    return false;

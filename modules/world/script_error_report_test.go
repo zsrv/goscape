@@ -11,14 +11,16 @@ import (
 
 	"github.com/zsrv/goscape/pkg/fonttype"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
 // TestScriptError_ReferenceReport plays the scripts ScriptRunner.execute of
-// Engine-TS 2e3bcf43 was RUN on (pkg/script/testdata/ts254gen/runner.mts)
+// Engine-TS fba2f4a3 was RUN on (pkg/script/testdata/ts254gen/runner.mts)
 // through the server: what reaches the player's socket is one MESSAGE_GAME per
 // line the reference's wrappedMessageGame makes of the report — the same
-// breaks, in font p12 — and what is logged is what the reference prints.
+// breaks, in font p12 — or "Something went wrong." on a node without debug or
+// in production, and what is logged is what the reference prints.
 //
 // Needs the reference cache for the font (GOSCAPE_REF254_DIR).
 func TestScriptError_ReferenceReport(t *testing.T) {
@@ -34,6 +36,11 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	npcs, err := objtype.LoadNPCTypes(cache) // the generator's npc is type 0
+	if err != nil {
+		t.Fatal(err)
+	}
+	npcType0 := npcs.Configs[0]
 	ran := 0
 	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		var c struct {
@@ -48,8 +55,8 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 				Ops   [][]any `json:"ops"`
 			} `json:"scripts"`
 			Wrapped []string `json:"wrapped"`
+			Quiet   []string `json:"quiet"`
 			Log     string   `json:"log"`
-			Console []string `json:"console"`
 		}
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			t.Fatal(err)
@@ -64,8 +71,9 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 			s.worldVars = worldVarsView{s: s}
 			s.vars = make([]int32, 1)
 			s.scriptProvider = script.NewProvider()
-			logged := &capturingHandler{}
-			s.logScript = slog.New(logged)
+			for i, l := range c.Wrapped {
+				c.Wrapped[i] = l[:min(len(l), messageGameMax)] // DEVIATION MSG-D1
+			}
 			var first *script.ScriptFile
 			for _, sc := range c.Scripts {
 				f := &script.ScriptFile{Name: sc.Name, FileName: path.Base(sc.Path)}
@@ -94,50 +102,71 @@ func TestScriptError_ReferenceReport(t *testing.T) {
 				}
 			}
 
-			if c.Self == "npc" {
-				n := newTestNpc(1)
-				n.server = s
-				s.runNpcScript(first, n, nil, script.TriggerProc, nil, nil)
-			} else {
-				p, cc := newTestPlayer(t)
-				p.client.server = s
-				p.username = "p1"
-				seed := [4]uint32{1, 2, 3, 4}
-				p.client.encryptor = io2.New(seed)
-				received := drainConn(t, cc)
-				s.runScript(first, p, nil, script.TriggerProc, true, nil, nil)
-				p.client.flushWrite()
-				var got []string
-				for _, pk := range decodeGameStream(t, <-received, seed) {
-					if pk.name != "MESSAGE_GAME" {
-						t.Fatalf("unexpected packet %s", pk.name)
+			for _, node := range []struct {
+				name              string
+				debug, production bool
+			}{{"debug", true, false}, {"no debug", false, false}, {"production", true, true}} {
+				if node.production && c.Self != "player" {
+					continue // removes the npc; nothing to read here
+				}
+				s.cfg.NodeDebug, s.cfg.NodeProduction = node.debug, node.production
+				s.vars[0] = 0
+				logged := &capturingHandler{}
+				s.logScript = slog.New(logged)
+				if c.Self == "npc" {
+					n := newTestNpc(1)
+					n.typ = npcType0
+					n.server = s
+					s.runNpcScript(first, n, nil, script.TriggerProc, nil, nil)
+				} else {
+					want := c.Quiet
+					if node.debug && !node.production {
+						want = c.Wrapped
 					}
-					got = append(got, strings.TrimSuffix(string(pk.payload), "\n"))
+					if got := scriptErrorMessages(t, s, first); !slices.Equal(got, want) {
+						t.Errorf("%s: MESSAGE_GAME lines:\n got  %q\n want %q", node.name, got, want)
+					}
 				}
-				for i, l := range c.Wrapped {
-					c.Wrapped[i] = l[:min(len(l), messageGameMax)] // DEVIATION MSG-D1
-				}
-				if !slices.Equal(got, c.Wrapped) {
-					t.Errorf("MESSAGE_GAME lines:\n got  %q\n want %q", got, c.Wrapped)
-				}
-			}
 
-			want := strings.Join(append([]string{c.Log}, c.Console...), "\n")
-			var reports []string
-			for _, r := range logged.records {
-				r.Attrs(func(a slog.Attr) bool {
-					if a.Key == "report" {
-						reports = append(reports, a.Value.String())
-					}
-					return true
-				})
-			}
-			if len(reports) != 1 || reports[0] != want {
-				t.Errorf("logged:\n got  %q\n want %q", reports, want)
+				var reports []string
+				for _, r := range logged.records {
+					r.Attrs(func(a slog.Attr) bool {
+						if a.Key == "report" {
+							reports = append(reports, a.Value.String())
+						}
+						return true
+					})
+				}
+				if len(reports) != 1 || reports[0] != c.Log {
+					t.Errorf("%s: logged:\n got  %q\n want %q", node.name, reports, c.Log)
+				}
 			}
 		})
 	}
 	if ran != 28 {
 		t.Errorf("%d cases, want 28", ran)
 	}
+}
+
+// scriptErrorMessages runs sf for a player p1 and returns the text of every
+// MESSAGE_GAME that reached the client.
+func scriptErrorMessages(t *testing.T, s *Server, sf *script.ScriptFile) []string {
+	t.Helper()
+	p, cc := newTestPlayer(t)
+	p.client.server = s
+	p.username = "p1"
+	seed := [4]uint32{1, 2, 3, 4}
+	p.client.encryptor = io2.New(seed)
+	received := drainConn(t, cc)
+	s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
+	p.client.flushWrite()
+	var got []string
+	for _, pk := range decodeGameStream(t, <-received, seed) {
+		if pk.name == "MESSAGE_GAME" {
+			got = append(got, strings.TrimSuffix(string(pk.payload), "\n"))
+		} else if pk.name != "LOGOUT" {
+			t.Fatalf("unexpected packet %s", pk.name)
+		}
+	}
+	return got
 }

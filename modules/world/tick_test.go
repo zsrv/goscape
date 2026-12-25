@@ -30,8 +30,9 @@ func TestProcessLoginsAllocatesInputTracking(t *testing.T) {
 	if p.input.player != p {
 		t.Error("p.input.player back-pointer must equal p")
 	}
-	if p.input.Active {
-		t.Error("p.input.Active: must start false (TS InputTracking.ts:26)")
+	lo, hi := 1000+inputTrackingRate-inputTrackingJitterRange, 1000+inputTrackingRate+inputTrackingJitterRange
+	if at := p.input.startTrackingAt; p.input.enabled || at < lo || at > hi {
+		t.Errorf("first tracking session: enabled %v, at %d; want false, within [%d, %d]", p.input.enabled, at, lo, hi)
 	}
 	if got, want := p.session, "headless"; got != want {
 		t.Errorf("p.session default: got %q, want %q", got, want)

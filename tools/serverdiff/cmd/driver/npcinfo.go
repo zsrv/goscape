@@ -6,8 +6,8 @@ import (
 )
 
 // A minimal reader for the bit section of NPC_INFO (layout of the
-// @2004scape/rsbuf 254.1.0 module the 2e3bcf43 pin uses, as ported and
-// checked in this branch's pkg/rsbuf npcinfo.go): enough to
+// @2004scape/rsbuf module the 6a3536c5 pin uses, as ported and checked in this
+// branch's pkg/rsbuf npcinfo.go): enough to
 // know which npcs a connection currently has in view, so a scenario can pick
 // one by type instead of by a hard-coded nid.
 

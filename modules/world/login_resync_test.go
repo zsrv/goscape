@@ -171,7 +171,7 @@ func freshLoginStream(t *testing.T, s *Server, p *Player, cc net.Conn) []gamePac
 }
 
 // TestProcessLogins_FreshLogin_EmitsOpcodeOrder pins the whole fresh-login
-// burst against TS Player.onLogin (Player.ts:489-535 @2e3bcf43), with no
+// burst against TS Player.onLogin (Player.ts:488-534 @1d25566c), with no
 // friends server (newTestServer leaves s.friendsClient nil):
 //
 //	this.buildArea.rebuildNormal();
@@ -223,7 +223,7 @@ func TestProcessLogins_FreshLogin_EmitsOpcodeOrder(t *testing.T) {
 	}
 }
 
-// TestProcessLogins_FreshLogin_TeleWithoutJump pins World.ts:923-924:
+// TestProcessLogins_FreshLogin_TeleWithoutJump pins World.ts:924-925:
 // `player.tele = true; player.moveClickRequest = false;` — and nothing sets
 // jump on a login, so the local player's first teleport block carries
 // jump = 0. goscape set jump as well.
@@ -243,16 +243,16 @@ func TestProcessLogins_FreshLogin_TeleWithoutJump(t *testing.T) {
 	}
 }
 
-// A login does not set the APPEARANCE mask: World.ts:923-924 @2e3bcf43 sets
+// A login does not set the APPEARANCE mask: World.ts:940-941 @1d25566c sets
 // tele and moveClickRequest and nothing else; the mask belongs to
-// buildAppearance (Player.ts:1913-1916), which the [login] script reaches
+// buildAppearance (Player.ts:1915-1918), which the [login] script reaches
 // through BUILDAPPEARANCE. This world has no scripts, so after the login the
 // mask is clear — goscape set it for every login, and sent the player an
 // appearance block the reference does not (RUN on both servers, on a pack
 // with one damaged script: first PLAYER_INFO `e3664000`).
 //
 // The appearance itself is still generated on the player's first info pass,
-// mask or no mask (World.ts:983: `player.appearanceBuf ??
+// mask or no mask (World.ts:1004: `player.appearanceBuf ??
 // player.generateAppearance()`), and stamped with that tick.
 func TestProcessLogins_FreshLogin_NoAppearanceMaskButAnAppearance(t *testing.T) {
 	p, cc := newTestPlayer(t)
@@ -286,11 +286,11 @@ func TestProcessLogins_FreshLogin_NoAppearanceMaskButAnAppearance(t *testing.T) 
 }
 
 // The first PLAYER_INFO of a login on a world with no scripts, byte for byte.
-// The expected value is Engine-TS's, RUN at 2e3bcf43: both servers started on
+// The expected value is Engine-TS's, RUN at 1d25566c: both servers started on
 // a script pack with one damaged script (which leaves the reference with no
 // scripts at all), scenario `login-new` — the new player, at 3094,3106, is
 // sent `e3664000`: its own teleport block, no update block, nobody else.
-// goscape sent 59 bytes there, the same bits followed by an appearance block.
+// goscape sent 61 bytes there, the same bits followed by an appearance block.
 func TestProcessLogins_FreshLogin_FirstPlayerInfoOnAScriptlessWorld(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -311,7 +311,7 @@ func TestProcessLogins_FreshLogin_FirstPlayerInfoOnAScriptlessWorld(t *testing.T
 }
 
 // TestProcessLogins_FreshLogin_FriendsEnabled_EmitsConnectingNoIgnoreBootstrap
-// pins the friends-server-enabled branch (Player.ts:508-513): FRIENDLIST_LOADED
+// pins the friends-server-enabled branch (Player.ts:507-512): FRIENDLIST_LOADED
 // status 1 ("connecting to friendserver") and NO UPDATE_IGNORELIST bootstrap —
 // the real list arrives later via the UPDATE_IGNORELIST relay.
 func TestProcessLogins_FreshLogin_FriendsEnabled_EmitsConnectingNoIgnoreBootstrap(t *testing.T) {
@@ -320,7 +320,7 @@ func TestProcessLogins_FreshLogin_FriendsEnabled_EmitsConnectingNoIgnoreBootstra
 	s.friendsClient = newFakeFriendsClient()
 	// p.username stays "" so the PlayerLogin RPC + SubscribeUpdates
 	// goroutines (gated on username != "") stay quiet; the FRIENDLIST_LOADED
-	// branch is gated on s.friendsClient alone (TS Environment.FRIEND_SERVER
+	// branch is gated on s.friendsClient alone (TS Environment.friend.enabled
 	// is a static config flag, not a per-player condition).
 	got := freshLoginStream(t, s, p, cc)
 
@@ -334,7 +334,7 @@ func TestProcessLogins_FreshLogin_FriendsEnabled_EmitsConnectingNoIgnoreBootstra
 }
 
 // TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer pins
-// World.ts:927-931:
+// World.ts:929-933:
 //
 //	player.onLogin();
 //	if (this.shutdownTick != -1) {
@@ -347,7 +347,7 @@ func TestProcessLogins_FreshLogin_WithShutdownPending_EmitsRebootTimer(t *testin
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	// More than 50 ticks out: inside the last 50 the login is turned away
-	// with reply 14 instead (TS World.ts:862-869; see
+	// with reply 14 instead (TS World.ts:870-877; see
 	// TestProcessLogins_ShutdownSoon_RejectsWith14).
 	s.shutdownTick = s.currentTick + 100
 	// Stand-in for a [login] script that writes a packet.
@@ -432,7 +432,7 @@ func TestProcessLogins_FreshLogin_NoShutdown_NoRebootTimer(t *testing.T) {
 // TestProcessLogins_FreshLogin_ClientReportsReconnecting: a client that
 // logs in with the reconnect opcode but has no player of its own left in the
 // world (its session timed out, or the world restarted) goes through the
-// normal login — TS's `if (player.reconnecting)` block (World.ts:817-845)
+// normal login — TS's `if (player.reconnecting)` block (World.ts:825-853)
 // only takes over an existing session, and with none control falls through
 // to `player.onLogin()` (L929). It gets the fresh-login burst, exactly as
 // above. goscape ran onReconnect for it: no CHAT_FILTER_SETTINGS, no
@@ -509,7 +509,7 @@ func TestProcessLogins_FreshLogin_ChatFilterEmitReflectsSAV(t *testing.T) {
 // stripLoginReply checks that a fresh-login stream opens with the
 // unencrypted login-accepted reply processLogins writes — TS
 // World.processLogins `player.client.send(Uint8Array.from([2,
-// Math.min(player.staffModLevel, 2), 1]))` (World.ts:894-900 @2e3bcf43) —
+// Math.min(player.staffModLevel, 2), 1]))` (World.ts:902-908 @1d25566c) —
 // and returns the game packets that follow it.
 func stripLoginReply(t *testing.T, wire []byte) []byte {
 	t.Helper()

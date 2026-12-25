@@ -172,11 +172,9 @@ func TestGraphGenerator_PointerInversionRespectsDisable(t *testing.T) {
 }
 
 // TestGraphGenerator_EmptyNextBlock: an instruction that falls through into
-// an empty block — a switch's last case without statements leaves one —
-// gets the reference's dead end for a successor: GraphGenerator.generate
-// reads `blocks[blockIdx + 1].instructions[0]`, which is undefined there, and
-// makes one node for it. goscape indexed the empty slice and panicked. RUN
-// against the bundled runescript 0.9.6: fixture vectors r-empty-*, g2-01891.
+// empty blocks — a switch's last case without statements leaves one — goes on
+// to the first instruction after them (GraphGenerator.generate of runescript
+// 0.9.8; 0.9.7 had it end there).
 func TestGraphGenerator_EmptyNextBlock(t *testing.T) {
 	first := codegen.NewBlock(&codegen.Label{Name: "entry"})
 	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 0})
@@ -192,15 +190,12 @@ func TestGraphGenerator_EmptyNextBlock(t *testing.T) {
 	gg := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
 	graph := gg.Generate([]*codegen.Block{first, empty, second, last, third})
 
-	// start + the five instructions; the dead end is no instruction's node
-	if got := len(graph); got != 6 {
+	if got := len(graph); got != 6 { // start and the five instructions
 		t.Fatalf("len(graph) = %d, want 6", got)
 	}
-	discard1, discard2 := graph[2], graph[4]
-	if len(discard1.Next) != 1 || discard1.Next[0].Instruction != nil || len(discard1.Next[0].Next) != 0 {
-		t.Errorf("the instruction before the empty block leads to %+v, want a dead end", discard1.Next)
-	}
-	if len(discard2.Next) != 1 || discard2.Next[0] != discard1.Next[0] {
-		t.Error("every fall into an empty block leads to the one dead end")
+	for _, from := range []int{2, 4} { // the two discards
+		if next := graph[from].Next; len(next) != 1 || next[0] != graph[from+1] {
+			t.Errorf("instruction %d leads to %+v, want the first after the empty block", from, next)
+		}
 	}
 }

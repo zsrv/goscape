@@ -345,18 +345,17 @@ func (tc *TypeChecker) checkTypeMatch(n ast.Node, expected, actual typ.Type, rep
 	return match
 }
 
-// The two TypeErrors a switch over a name that is no type ends in, as bun —
+// The two TypeErrors a switch over a name that is no type ends in, as node —
 // the runtime this pin's Engine-TS runs its compiler under — words them (see
-// checkTypeMatchNoType). The `_` and `A` are the names the bundle's minifier
-// gave the two variables; JavaScriptCore quotes the expression it evaluated.
+// checkTypeMatchNoType).
 const (
-	NoSwitchTypeInError             = `null is not an Object. (evaluating '"inner" in _')`
-	NoSwitchTypeRepresentationError = "null is not an object (evaluating 'A.representation')"
+	NoSwitchTypeInError             = "Cannot use 'in' operator to search for 'inner' in null"
+	NoSwitchTypeRepresentationError = "Cannot read properties of null (reading 'representation')"
 )
 
 // checkTypeMatchNoType is the reference's checkTypeMatch(node, null, actual):
 // what visitSwitchStatement and visitSwitchCase call once `switch_<name>`
-// named no type. In the bundled runescript 0.9.6 visitSwitchStatement reports
+// named no type. In the bundled runescript 0.9.7 visitSwitchStatement reports
 // "'<name>' is not a valid type." for a `typeManager.findOrNull(name)` of
 // null and goes on with that null as the switch's type:
 //

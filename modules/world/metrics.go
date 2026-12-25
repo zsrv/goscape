@@ -14,7 +14,7 @@ import (
 )
 
 // The world's metrics. The first group is Engine-TS's own set
-// (src/server/Metrics.ts and src/server/login/LoginMetrics.ts @2e3bcf43),
+// (src/server/Metrics.ts and src/server/login/LoginMetrics.ts @1d25566c),
 // which TS serves from /prometheus through prom-client; goscape records the
 // same numbers through the OpenTelemetry meter the telemetry module installs,
 // under OpenTelemetry-style names:
@@ -37,7 +37,7 @@ import (
 //	lostcity_login_time_ms                goscape.world.login.duration
 //
 // The values are the ones TS observes: World.cycleStats at the end of the
-// cycle (World.ts:474-491), in whole milliseconds. That includes what TS's
+// cycle (World.ts:476-493), in whole milliseconds. That includes what TS's
 // numbers inherit from cycleStats being a Uint16Array: the two byte counts
 // are the cycle's total modulo 65536. One phase is added that TS measures
 // and does not export, cleanup.
@@ -209,8 +209,8 @@ func (s *Server) initMetrics(meter metric.Meter) error {
 }
 
 // recordCycle records one finished cycle from its statistics: the block TS
-// World.cycle runs under "push stats to prometheus" (World.ts:474-491
-// @2e3bcf43). Tick goroutine only.
+// World.cycle runs under "push stats to prometheus" (World.ts:476-493
+// @1d25566c). Tick goroutine only.
 func (m *worldMetrics) recordCycle(stats *[numWorldStats]uint16, players, npcs int) {
 	ctx := context.Background()
 	m.players.Record(ctx, int64(players))

@@ -51,7 +51,7 @@ export function npcOps(dir: string) {
     common();
     const npcs = C.all<any>(C.NpcType);
     const npcT = npcs.find(n => n.op && n.op[0] && !n.op[1] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100)
-        // REVISION-SPECIFIC (2e3bcf43): no npc of the 254 content has op1 without op2 and params; take one with both ops.
+        // REVISION-SPECIFIC (6a3536c5): no npc of the 254 content has op1 without op2 and params; take one with both ops.
         ?? npcs.find(n => n.op && n.op[0] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100);
     FIX.npcType = npcT.id;
     C.npc('FIXNPC', npcT);

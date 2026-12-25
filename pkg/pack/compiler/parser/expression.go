@@ -2,8 +2,6 @@ package parser
 
 import (
 	"fmt"
-	"math"
-	"math/big"
 	"strconv"
 	"unicode/utf16"
 
@@ -260,97 +258,22 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL
-// the way the compiler this pin bundles does (@lostcityrs/runescript 0.9.6,
-// AstBuilder.visitIntegerLiteral):
-//
-//	const text = ctx.getText();
-//	if (text.length > 1 && text[0] === "0" && (text[1] === "x" || text[1] === "X"))
-//	    return new IntegerLiteral(location, parseInt(text.slice(2), 16));
-//	if (text.length > 1 && text[0] === "0" && (text[1] === "b" || text[1] === "B"))
-//	    return new IntegerLiteral(location, parseInt(text.slice(2), 2));
-//	return new IntegerLiteral(location, parseInt(text, 10));
-//
-// The value is a JavaScript number, never range-checked; it becomes 32 bits
-// only where an instruction operand is written (`value | 0`), i.e. ToInt32.
-// So a literal outside the int range is not an error there: 2147483648 is
-// -2147483648, 99999999999 is 1215752191, 0x100000000 is 0. goscape reported
-// "invalid integer literal" as a syntax error and stopped. (RUN: both
-// compilers over the same sources, see testdata/literals254.)
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
+// Mirrors TS AstBuilder.visitIntegerLiteral / visitHexLiteral /
+// visitBinLiteral (AstBuilder.ts:297-307 @ runescript 0.9.7): the literal is
+// kept as text plus radix, `0x` / `0b` stripped. Its value — and whether it
+// fits its type — is decided by type checking, so a literal of any length
+// parses.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	n := decodeIntegerLiteralText(tok.Text)
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: jsToInt32(n), Number: n}
-}
-
-// decodeIntegerLiteralText is parseInt(digits, radix) over an
-// integer-literal token's text, with the radix chosen as the reference
-// chooses it (see parseIntegerLiteral): by the 0x / 0X / 0b / 0B the text
-// STARTS with, decimal otherwise.
-func decodeIntegerLiteralText(text string) float64 {
-	if len(text) > 1 && text[0] == '0' {
-		switch text[1] {
-		case 'x', 'X':
-			return jsParseInt(text[2:], 16)
-		case 'b', 'B':
-			return jsParseInt(text[2:], 2)
-		}
+	switch tok.Type {
+	case lexer.HEX_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixHexadecimal}
+	case lexer.BIN_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixBinary}
+	default: // INTEGER_LITERAL
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text, Radix: ast.RadixDecimal}
 	}
-	return jsParseInt(text, 10)
-}
-
-// jsParseInt is JavaScript's parseInt(text, radix) for radix 2, 10 and 16 on
-// a text without leading white space: an optional sign, then the longest run
-// of digits of the radix; no digits is NaN. The result is the nearest
-// double, as a JavaScript number is.
-func jsParseInt(text string, radix int) float64 {
-	neg := false
-	if text != "" && (text[0] == '-' || text[0] == '+') {
-		neg = text[0] == '-'
-		text = text[1:]
-	}
-	if radix == 16 && len(text) > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
-		text = text[2:]
-	}
-	end := 0
-	for end < len(text) {
-		c := text[end]
-		digit := 99
-		switch {
-		case c >= '0' && c <= '9':
-			digit = int(c - '0')
-		case c >= 'a' && c <= 'f':
-			digit = int(c-'a') + 10
-		case c >= 'A' && c <= 'F':
-			digit = int(c-'A') + 10
-		}
-		if digit >= radix {
-			break
-		}
-		end++
-	}
-	if end == 0 {
-		return math.NaN()
-	}
-	n, _ := new(big.Int).SetString(text[:end], radix)
-	f, _ := new(big.Float).SetInt(n).Float64()
-	if neg {
-		f = -f
-	}
-	return f
-}
-
-// jsToInt32 is the ECMAScript ToInt32 conversion: NaN and the infinities are
-// 0; otherwise the number, truncated, modulo 2^32, as a signed 32-bit value.
-func jsToInt32(f float64) int32 {
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return 0
-	}
-	m := math.Mod(math.Trunc(f), 4294967296)
-	if m < 0 {
-		m += 4294967296
-	}
-	return int32(uint32(m))
 }
 
 // parseCoordLiteral handles COORD_LITERAL. Bit-packs per TS
@@ -418,7 +341,7 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
 	}
-	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.6:
+	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.7:
 	// `if (cleaned.length !== 1) throw Error(`invalid character literal:
 	// text=${text}, cleaned=${cleaned}`)`. The length is in UTF-16 units, so
 	// the one character the lexer lets through that fails here is one outside

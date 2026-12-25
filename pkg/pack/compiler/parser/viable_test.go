@@ -27,7 +27,7 @@ func defaultTokens(src string) []lexer.Token {
 
 // TestFirstNonViable: the first token the grammar cannot take is where the
 // reference reports its first syntax error. Every position is from a RUN of
-// the bundled runescript 0.9.6 (tools/compilerdiff; the fixture vectors
+// the bundled runescript 0.9.7 (tools/compilerdiff; the fixture vectors
 // named, and the r-syn- probes).
 func TestFirstNonViable(t *testing.T) {
 	for _, tt := range []struct {

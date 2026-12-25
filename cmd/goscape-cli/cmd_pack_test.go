@@ -183,8 +183,8 @@ func TestRunPack_HelpFlagReturns0(t *testing.T) {
 }
 
 // TestRunPack_VerifyFlagsDefaultToEngineTS pins the three pack flags at
-// Engine-TS's defaults — BUILD_VERIFY, BUILD_VERIFY_FOLDER and
-// BUILD_VERIFY_PACK are all true (Environment.ts:96-100 @2e3bcf43) — and
+// Engine-TS's defaults — build.verify, build.verifyFolder and
+// build.verifyPack are all true (WorldConfig.ts:138-140 @1d25566c) — and
 // that a failed verification ends the command the way tools/pack/Build.ts
 // does: the error is printed and the exit code is 1.
 //

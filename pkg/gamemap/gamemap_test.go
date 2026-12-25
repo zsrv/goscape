@@ -1,14 +1,17 @@
 package gamemap
 
 import (
-	"bytes"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/entity"
+	"github.com/zsrv/goscape/pkg/io/jagfile"
+	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -159,34 +162,6 @@ func TestLoadNpcsLoadsFromServerMapsDirectory(t *testing.T) {
 	}
 }
 
-func TestGameMapRetainsRawBytes(t *testing.T) {
-	dir := t.TempDir()
-	mapsDir := filepath.Join(dir, "server", "maps")
-	if err := os.MkdirAll(mapsDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mapsDir, "m50_51"), []byte{0xDE, 0xAD}, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mapsDir, "l50_51"), []byte{0xBE, 0xEF}, 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	gm := New(discardLogger())
-	if err := gm.Init(dir); err != nil {
-		t.Fatal(err)
-	}
-	if got := gm.LandBytes(50, 51); !bytes.Equal(got, []byte{0xDE, 0xAD}) {
-		t.Errorf("LandBytes: got %v, want [0xDE, 0xAD]", got)
-	}
-	if got := gm.LocBytes(50, 51); !bytes.Equal(got, []byte{0xBE, 0xEF}) {
-		t.Errorf("LocBytes: got %v, want [0xBE, 0xEF]", got)
-	}
-	if gm.LandBytes(0, 0) != nil {
-		t.Errorf("LandBytes(0,0) unloaded should return nil; got %v", gm.LandBytes(0, 0))
-	}
-}
-
 func TestAddStaticLocPublicAPI(t *testing.T) {
 	gm := New(discardLogger())
 	loc := entity.NewLoc(0, 100, 200, 1, 1, entity.LifecycleRespawn, 42, 0, 0)
@@ -208,7 +183,7 @@ func TestLoadLocsParsesKnownFixture(t *testing.T) {
 	}
 	gm := New(discardLogger())
 	gm.SetMembers(true) // members world: parse-only test, not exercising F2P gating
-	gm.loadLocs(fixture, 50, 51)
+	gm.staticLocs = gm.parseLocs(nil, fixture, 50, 51, gm.locTypes)
 
 	statics := gm.StaticLocs()
 	if len(statics) != 1 {
@@ -252,7 +227,7 @@ func TestLoadLocsMultipleLocIDs(t *testing.T) {
 	}
 	gm := New(discardLogger())
 	gm.SetMembers(true) // members world: parse-only test, not exercising F2P gating
-	gm.loadLocs(fixture, 0, 0)
+	gm.staticLocs = gm.parseLocs(nil, fixture, 0, 0, gm.locTypes)
 	if got := len(gm.StaticLocs()); got != 2 {
 		t.Errorf("StaticLocs count: got %d, want 2", got)
 	}
@@ -271,7 +246,7 @@ func TestLoadLocsEmptyFile(t *testing.T) {
 		}
 	}()
 	gm := New(discardLogger())
-	gm.loadLocs([]byte{}, 0, 0)
+	gm.staticLocs = gm.parseLocs(nil, []byte{}, 0, 0, gm.locTypes)
 	if got := len(gm.StaticLocs()); got != 0 {
 		t.Errorf("empty input should produce 0 locs; got %d", got)
 	}
@@ -318,7 +293,7 @@ func TestSetMembersAcceptsTrue(t *testing.T) {
 }
 
 // A fresh GameMap is a members world, like the world.node-members flag and TS
-// Environment.NODE_MEMBERS. The flag gates CanTravel as well as the loaders,
+// Environment.node.members. The flag gates CanTravel as well as the loaders,
 // so an F2P default with an empty free map would refuse every step.
 func TestSetMembersDefaultsTrue(t *testing.T) {
 	gm := New(discardLogger())
@@ -337,5 +312,96 @@ func TestSetObjTypesAcceptsConfigs(t *testing.T) {
 	gm.SetObjTypes(cfgs)
 	if gm.objTypes != cfgs {
 		t.Error("SetObjTypes should store the supplied pointer")
+	}
+}
+
+// writePackOrderCache builds a cache with four empty mapsquares, each holding
+// one npc whose type id tells the mapsquares apart, and — when landIDs is
+// non-nil — a versionlist whose map_index gives each mapsquare the land-file
+// id from landIDs.
+func writePackOrderCache(t *testing.T, landIDs map[[2]int]int) string {
+	t.Helper()
+	cacheDir := t.TempDir()
+	mapsDir := filepath.Join(cacheDir, "server", "maps")
+	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	squares := [][2]int{{36, 52}, {40, 55}, {45, 73}, {45, 74}}
+	for i, sq := range squares {
+		name := fmt.Sprintf("%d_%d", sq[0], sq[1])
+		if err := os.WriteFile(filepath.Join(mapsDir, "m"+name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// n-file: g2 packed local coord (level 0, 1, 1), g1 count, g2 type id.
+		npc := []byte{0, 1<<6 | 1, 1, 0, byte(100 + i)}
+		if err := os.WriteFile(filepath.Join(mapsDir, "n"+name), npc, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if landIDs == nil {
+		return cacheDir
+	}
+	mapIndex := packet.NewPacket(nil)
+	// tools/pack/versionlist/pack.ts:175-189 walks mapX then mapZ ascending.
+	for _, sq := range squares {
+		land := landIDs[sq]
+		mapIndex.P2(uint16(sq[0]<<8 | sq[1]))
+		mapIndex.P2(uint16(land))
+		mapIndex.P2(uint16(land + 1))
+		mapIndex.P1(0)
+	}
+	versionlist := jagfile.NewEmptyJagfile(false)
+	versionlist.Write("map_index", mapIndex)
+	if err := os.MkdirAll(filepath.Join(cacheDir, "client"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := versionlist.Save(filepath.Join(cacheDir, "client", "versionlist")); err != nil {
+		t.Fatal(err)
+	}
+	return cacheDir
+}
+
+func npcSpawnTypes(gm *GameMap) []int {
+	var ids []int
+	for _, sp := range gm.NpcSpawns() {
+		ids = append(ids, sp.TypeID)
+	}
+	return ids
+}
+
+// Mapsquares load in map-pack id order, not file-name order: Engine-TS
+// GameMap.init walks maps-server.zip, which the packer fills by map-pack id
+// (GameMap.ts:66-80, tools/pack/map/Pack.js:227-234 @1d25566c). The ids here
+// are the pinned content's own: pack/map.pack begins 0=m40_55, 2=m45_73,
+// 4=m45_74, 6=m36_52. Static npcs are added as each mapsquare loads, so this
+// order is the order of their nids.
+//
+// Confirmed by RUNNING both servers on the pinned content: before this order
+// was applied the two disagreed on every static npc's nid; with it, the
+// NPC_INFO packets of a fresh login are byte-identical.
+func TestInitLoadsMapsquaresInMapPackOrder(t *testing.T) {
+	cacheDir := writePackOrderCache(t, map[[2]int]int{{40, 55}: 0, {45, 73}: 2, {45, 74}: 4, {36, 52}: 6})
+	gm := New(discardLogger())
+	if err := gm.Init(cacheDir); err != nil {
+		t.Fatal(err)
+	}
+	// type ids: 36_52=100, 40_55=101, 45_73=102, 45_74=103
+	want := []int{101, 102, 103, 100}
+	if got := npcSpawnTypes(gm); !slices.Equal(got, want) {
+		t.Fatalf("npc spawn order %v, want %v (map-pack id order)", got, want)
+	}
+}
+
+// Without a versionlist there is nothing to recover the pack order from; the
+// mapsquares load in file-name order, as before.
+func TestInitFallsBackToFileNameOrder(t *testing.T) {
+	cacheDir := writePackOrderCache(t, nil)
+	gm := New(discardLogger())
+	if err := gm.Init(cacheDir); err != nil {
+		t.Fatal(err)
+	}
+	want := []int{100, 101, 102, 103}
+	if got := npcSpawnTypes(gm); !slices.Equal(got, want) {
+		t.Fatalf("npc spawn order %v, want %v (file-name order)", got, want)
 	}
 }

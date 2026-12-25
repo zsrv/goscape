@@ -188,7 +188,7 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 // [pointer.representation])` — and the handler formats the message with
 // util.format, whose %s prints an array the way util.inspect does:
 // "Attempt to access uninitialized pointer [ 'active_npc' ]." (RUN against
-// the bundled runescript 0.9.6 under node; goscape printed the bare name.)
+// the bundled runescript 0.9.7 under node; goscape printed the bare name.)
 func pointerArg(pt *pointer.PointerType) string {
 	return "[ '" + pt.Representation + "' ]"
 }

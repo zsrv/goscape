@@ -298,11 +298,11 @@ func (h *handler) SubscribeUpdates(req *friendspb.SubscribeUpdatesRequest, strea
 }
 
 // sendInitialFriendlist mirrors TS sendFriendsListToPlayer
-// (FriendServer.ts:421-431 @2e3bcf43): one FriendlistUpdate with every
+// (FriendServer.ts:421-431 @1d25566c): one FriendlistUpdate with every
 // friend and the world it is on, 0 if offline or hidden from the viewer.
 //
 // The order is the one TS getFriends builds
-// (FriendServerRepository.ts:131-160), and the client lists friends in the
+// (FriendServerRepository.ts:130-159), and the client lists friends in the
 // order it is told about them:
 //
 //  1. Friends the viewer can see online, world by world in ascending world

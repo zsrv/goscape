@@ -8,8 +8,8 @@ import (
 )
 
 // The tree and the expected listing are those of RUNNING the runescript
-// compiler's walkTopDown (lifted verbatim from @lostcityrs/runescript 0.9.6)
-// under bun and node 24:
+// compiler's walkTopDown (lifted verbatim from @lostcityrs/runescript 0.9.7)
+// under node 24:
 //
 //	real/sub/a.rs2
 //	real/nested -> ../real2      (real2/b.rs2)

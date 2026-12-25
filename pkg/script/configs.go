@@ -56,7 +56,7 @@ type Configs interface {
 	// VarpName returns the debugname of player-var id ("" when there is no
 	// such var): POP_VARP names the var it may not write,
 	// `%${varpType.debugname} requires protected access` (CoreOps.ts:51
-	// @2e3bcf43).
+	// @1d25566c).
 	VarpName(id int) string
 
 	// VarBitType returns the varbit config for id, or nil when out of

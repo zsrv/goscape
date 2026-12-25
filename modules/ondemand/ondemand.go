@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sync"
 
+	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
@@ -33,6 +35,8 @@ type OnDemand struct {
 	// so handler-level log lines like the unmatched-path debug log surface
 	// the same source IP that the request-logging middleware records.
 	sourceIPs *middleware.SourceIPExtractor
+	// trustedProxies is cfg.WebSocket.TrustedProxies; see remoteAddr.
+	trustedProxies []netip.Prefix
 
 	// worldConn is the destination for accepted WebSocket-framed connections
 	// (see WebSocketHandler). May be nil when running ondemand-only (no world
@@ -44,6 +48,10 @@ type OnDemand struct {
 	// for concurrent use. May be nil if CachePath is not configured.
 	cache   *filestream.FileStream
 	cacheMu sync.Mutex
+	// cacheOf is the CRC table the cache was opened under. The world makes a
+	// new one whenever a rebuild changed the client's files, and those are new
+	// files: the open ones still hold the old bytes. See openCache.
+	cacheOf *cache.CRCSnapshot
 }
 
 // New constructs the OnDemand module. Called from cmd/goscape/app
@@ -53,8 +61,10 @@ func New(cfg Config, logger *slog.Logger, serv *server.Server, worldConn connhan
 		return nil, err
 	}
 
-	//subservices := []services.Service(nil)
-
+	trusted, err := parseTrustedProxies(cfg.WebSocket.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	sourceIPs, err := middleware.NewSourceIPs(cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex, cfg.Server.LogSourceIPsFull)
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure source IP extractor: %w", err)
@@ -66,8 +76,9 @@ func New(cfg Config, logger *slog.Logger, serv *server.Server, worldConn connhan
 
 		Server: serv,
 
-		sourceIPs: sourceIPs,
-		worldConn: worldConn,
+		sourceIPs:      sourceIPs,
+		trustedProxies: trusted,
+		worldConn:      worldConn,
 	}
 
 	// Open the read-only FileStream used by the archive HTTP routes (web.ts:65-80
@@ -75,21 +86,33 @@ func New(cfg Config, logger *slog.Logger, serv *server.Server, worldConn connhan
 	// can run as a separate process (--target ondemand) without the world module.
 	// CachePath defaults to "./data/pack", matching the world module's flag idiom.
 	if cfg.CachePath != "" {
-		a.cache = filestream.New(cfg.CachePath, false, true)
+		fs, err := filestream.New(cfg.CachePath, false, true)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open cache at %s: %w", cfg.CachePath, err)
+		}
+		a.cache = fs
+		a.cacheOf = cache.CRC()
 	}
 
-	// NOTE: OnDemand server doesn't have any subservices
-	//var err error
-	//a.subservices, err = services.NewManager(subservices...)
-	//if err != nil {
-	//	return nil, fmt.Errorf("failed to create subservices: %w", err)
-	//}
-	//a.subservicesWatcher = services.NewFailureWatcher()
-	//a.subservicesWatcher.WatchManager(a.subservices)
-
-	//a.Service = services.NewBasicService(a.starting, a.running, a.stopping)
-	//a.Service = services.NewBasicService(nil, runFn, stoppingFn)
 	return a, nil
+}
+
+// openCache returns the client cache, opened again if the world has rebuilt it
+// since. TS serves these routes from OnDemand.cache, which World.reload
+// replaces (OnDemand.reloadCache @fba2f4a3). The caller holds cacheMu.
+func (a *OnDemand) openCache() *filestream.FileStream {
+	crc := cache.CRC()
+	if a.cache == nil || len(crc.Table) == 0 || crc == a.cacheOf {
+		return a.cache
+	}
+	fresh, err := filestream.New(a.cfg.CachePath, false, true)
+	if err != nil {
+		a.log.Error("client cache reload failed; serving the previous one", "err", err)
+		return a.cache
+	}
+	_ = a.cache.Close()
+	a.cache, a.cacheOf = fresh, crc
+	return a.cache
 }
 
 // Close releases the FileStream opened in New. It is called by the service

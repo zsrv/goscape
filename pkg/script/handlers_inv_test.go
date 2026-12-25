@@ -438,35 +438,30 @@ func TestInvItemSpace2_Overflow(t *testing.T) {
 // inserted after the InvTypeValid gate. The count==0 fast-path runs
 // BEFORE the validators (matches TS:289-292), so 0-count ObjStackValid
 // is unreachable; we cover negative + above-StackLimit instead.
-//
-// The tests bind a player: TS wraps both commands in
-// checkedHandler(ActivePlayer, ...) (InvOps.ts:286, :306 @2e3bcf43), so with
-// none the pointer test fails before any validator runs. They used to run
-// with no player and pinned that the handlers never asked for one.
 
 func TestInvItemSpace_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	// obj id 9999 is not registered in newTestInvConfigs.
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
+	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
+	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 func TestInvItemSpace2_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
+	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace2_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
+	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 // -- Mutations --
@@ -541,7 +536,7 @@ func TestInvMoveItem_OverflowDropsToFloor(t *testing.T) {
 	if got := w.addedCalls[0]; got.typeID != testObjCoin || got.count != 30 || got.duration != 200 {
 		t.Errorf("AddObj: got %+v, want {typeID:%d count:30 duration:200}", got, testObjCoin)
 	}
-	// TS InvOps.ts:525-528: World.addObj(..., player.hash64, 200).
+	// TS InvOps.ts:522-525: World.addObj(..., player.hash64, 200).
 	if got := w.addedCalls[0].receiverID; got != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
@@ -601,7 +596,7 @@ func TestInvMoveToSlot(t *testing.T) {
 func TestInvMoveToSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "inv_movetoslot Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveToSlot_FromInvTypeInvalid(t *testing.T) {
@@ -708,12 +703,11 @@ func TestInvTotalCat_OOBCategoryRejects(t *testing.T) {
 func TestInvLookupNilReturnsError(t *testing.T) {
 	mc := newTestInvConfigs()
 	// No lookup — and, as runInvOpExpectErr sets things up, no player: every
-	// INV_* mutation / read stops in TS's checkedHandler(ActivePlayer, ...)
-	// wrapper. INV_TOTAL used to get past that point and report the missing
-	// lookup.
-	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "Required pointer: ActivePlayer, current: ")
-	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "Required pointer: ActivePlayer, current: ")
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	// INV_* mutation / read stops where TS reads state.activePlayer. INV_TOTAL
+	// used to get past that point and report the missing lookup.
+	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "Attempt to access null active_player")
+	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Attempt to access null active_player")
 }
 
 // TestInvTransmitRegistersListener runs a script pushing (inv, com) then
@@ -755,16 +749,20 @@ func TestInvTransmitRegistersListener(t *testing.T) {
 }
 
 // TestInvTransmitNoActivePlayerErrors verifies INV_TRANSMIT returns
-// an error when PtrActivePlayer is not set.
+// an error when PtrActivePlayer is not set. The inv is a registered one: TS
+// validates the inv and the com before it reads the player (InvOps.ts:
+// 644-647), so with an unknown inv that is the error (this test used to push
+// an unregistered 93 and rely on the player being asked for first).
 func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("inv_transmit_no_player", OpInvTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(93)
+	state.Configs = newTestInvConfigs()
+	state.PushInt(testInvMain)
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "inv_transmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "inv_transmit Required pointer: ActivePlayer, current: ")
+	if err == nil || err.Error() != "inv_transmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_transmit Attempt to access null active_player")
 	}
 }
 
@@ -780,7 +778,7 @@ func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 // production-realistic uid shapes.
 func TestInvTransmitSourceTracksActivePlayerUID(t *testing.T) {
 	const wantUID = 0xDEADBEE
-	mp := &mockPlayer{uidValue: wantUID, hash64Value: 0x1234567} // TS passes the uid here, not hash64 (InvOps.ts:650)
+	mp := &mockPlayer{uidValue: wantUID, hash64Value: 0x1234567} // TS passes the uid here, not hash64 (InvOps.ts:647)
 
 	sf := &ScriptFile{
 		Name: "inv_transmit_uid_track",
@@ -844,8 +842,8 @@ func TestInvStopTransmitNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "inv_stoptransmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "inv_stoptransmit Required pointer: ActivePlayer, current: ")
+	if err == nil || err.Error() != "inv_stoptransmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_stoptransmit Attempt to access null active_player")
 	}
 }
 
@@ -880,17 +878,20 @@ func TestInvOtherTransmitRegistersListenerWithUid(t *testing.T) {
 	}
 }
 
-// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate.
+// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate,
+// which comes after the three validators (InvOps.ts:654-658) — hence a
+// registered inv.
 func TestInvOtherTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("invother_transmit_no_player", OpInvOtherTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(42)  // uid
-	state.PushInt(93)  // inv
-	state.PushInt(149) // com
+	state.Configs = newTestInvConfigs()
+	state.PushInt(42)          // uid
+	state.PushInt(testInvMain) // inv
+	state.PushInt(149)         // com
 
 	err := Execute(state)
-	if err == nil || err.Error() != "invother_transmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "invother_transmit Required pointer: ActivePlayer, current: ")
+	if err == nil || err.Error() != "invother_transmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "invother_transmit Attempt to access null active_player")
 	}
 }
 
@@ -1589,7 +1590,7 @@ func TestInvDel_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDel_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "inv_del Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T3.B) INV_DELSLOT — InvTypeValid + protect/scope only.
@@ -1609,7 +1610,7 @@ func TestInvDelSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDelSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "inv_delslot Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T3.C) INV_CLEAR — InvTypeValid + protect/scope only.
@@ -1629,7 +1630,7 @@ func TestInvClear_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvClear_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "inv_clear Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Attempt to access null active_player")
 }
 
 // -- NAI-131 INV_MOVEITEM / INV_MOVEFROMSLOT validator tests --
@@ -1698,7 +1699,7 @@ func TestInvMoveItem_TSAsymmetry_FromSharedSkipsBothGates(t *testing.T) {
 
 func TestInvMoveItem_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "inv_moveitem Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T4.B) INV_MOVEFROMSLOT — 2 inv gates + 2 protect gates only.
@@ -1727,7 +1728,7 @@ func TestInvMoveFromSlot_FromProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvMoveFromSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "inv_movefromslot Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T5) checkObjStack upper-bound: count > Inventory.StackLimit
@@ -1748,7 +1749,7 @@ func TestInvAdd_ObjStackValid_CountAboveStackLimit(t *testing.T) {
 func TestInvChangeSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "inv_changeslot Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvChangeSlot_InvTypeInvalid(t *testing.T) {
@@ -1822,7 +1823,7 @@ func TestInvChangeSlot_ReplaceCountZeroAbsencePin(t *testing.T) {
 func TestInvMoveItemUncert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "inv_moveitem_uncert Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveItemUncert_FromInvTypeInvalid(t *testing.T) {
@@ -1884,7 +1885,7 @@ func TestInvMoveItemUncert_CertObjUncertifies(t *testing.T) {
 }
 
 func TestInvMoveItemUncert_RemoveZeroCompletesNoOp(t *testing.T) {
-	// from inv empty → tx.Completed=0 → return without invAdd.
+	// from inv empty → Remove returns 0 → return without invAdd.
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	runInvOp(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 50}, lookup, mc)
@@ -1894,18 +1895,21 @@ func TestInvMoveItemUncert_RemoveZeroCompletesNoOp(t *testing.T) {
 	}
 }
 
-// TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion pins TS
-// InvOps.ts:592-596 + Player.ts:1496 — invAdd is called with NO 4th
-// arg, so assureFullInsertion defaults to true (all-or-nothing). When
-// the destination has insufficient room, the Add must roll back entirely
-// (Completed=0); a partial fill is a goscape-only divergence. Closes
-// h-inv-1 (audit row 267).
+// TestInvMoveItemUncert_NearFullDest_PartialFillNoDrop pins the 274 contract
+// for INV_MOVEITEM_UNCERT (TS InvOps.ts:590-592 + Player.invAdd Player.ts:
+// 1543-1550 → container.add(obj, count, -1)): the all-or-nothing
+// assureFullInsertion transaction model was deleted at rev-274 (Inventory.ts
+// @dee467c8). A near-full destination now PARTIAL-FILLS (no rollback) and the
+// uncert opcode does NOT drop overflow to the world — the leftover is silently
+// lost. (This replaces the pre-274 h-inv-1 rollback pin, which pinned a
+// contract that no longer exists.)
 //
 // Fixture: destination testInvMain (capacity 28, StackNormal) holds 26
-// non-stackable swords (slots 0..25) → free=2. Source testInvBank holds
-// 5 swords in slot 0. Moving 5 swords with count(5) > free(2) MUST
-// trigger AssureFullInsertion's `!stack && count > free` gate.
-func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
+// non-stackable swords (slots 0..25) → free=2. Source testInvBank holds 5
+// swords in slot 0. Moving 5 swords with count(5) > free(2) fills the 2 free
+// slots; the source loses all 5 (invDel happens first) and the 3 that don't
+// fit are discarded.
+func TestInvMoveItemUncert_NearFullDest_PartialFillNoDrop(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	main := lookup.Get(nil, testInvMain)
@@ -1915,12 +1919,21 @@ func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
 	bank := lookup.Get(nil, testInvBank)
 	bank.Set(0, &inventory.Item{Id: testObjSword, Count: 5})
 
-	runInvOp(t, OpInvMoveItemUncert, []int{testInvBank, testInvMain, testObjSword, 5}, lookup, mc)
+	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
+	runInvOpWithWorld(t, OpInvMoveItemUncert, []int{testInvBank, testInvMain, testObjSword, 5}, lookup, mc, world)
 
-	// Post-fix: AssureFullInsertion=true → destination Add rolls back →
-	// main retains 26 swords. Pre-fix would partial-fill to 28.
-	if got := main.GetItemCount(testObjSword); got != 26 {
-		t.Errorf("destination main inv: got %d swords, want 26 (TS Player.ts:1496 invAdd default assureFullInsertion=true must reject partial-fill on count>free)", got)
+	// 274: partial fill — main reaches 28 (was 26, +2 fit). The overflow of 3
+	// is NOT dropped to the world (uncert has no overflow handling in TS).
+	if got := main.GetItemCount(testObjSword); got != 28 {
+		t.Errorf("destination main inv: got %d swords, want 28 (274 partial fill — assureFullInsertion deleted)", got)
+	}
+	// Source is fully drained — invDel removes the requested count before invAdd.
+	if got := bank.GetItemCount(testObjSword); got != 0 {
+		t.Errorf("source bank inv: got %d swords, want 0 (invDel removes 5 before partial invAdd)", got)
+	}
+	// No overflow drop — TS uncert calls bare invAdd with no world drop.
+	if len(world.addedCalls) != 0 {
+		t.Errorf("INV_MOVEITEM_UNCERT must NOT drop overflow to world; got %d AddObj calls", len(world.addedCalls))
 	}
 }
 
@@ -1929,7 +1942,7 @@ func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
 func TestInvMoveItemCert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "inv_moveitem_cert Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveItemCert_FromInvTypeInvalid(t *testing.T) {
@@ -1995,14 +2008,14 @@ func TestInvMoveItemCert_OverflowDropsToWorld(t *testing.T) {
 		t.Errorf("AddObj args: got typeID=%d count=%d duration=%d, want typeID=%d count=10 duration=200",
 			got.typeID, got.count, got.duration, testObjCoin)
 	}
-	// TS InvOps.ts:564: World.addObj(..., player.hash64, 200).
+	// TS InvOps.ts:561: World.addObj(..., player.hash64, 200).
 	if got.receiverID != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got.receiverID, invOpTestHash64)
 	}
 }
 
 func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
-	// from inv empty → tx.Completed=0 → return without invAdd or world drop.
+	// from inv empty → Remove returns 0 → return without invAdd or world drop.
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
@@ -2017,7 +2030,7 @@ func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
 func TestInvDropItem_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "inv_dropitem Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvDropItem_InvTypeInvalid(t *testing.T) {
@@ -2727,8 +2740,8 @@ func TestInvDropItemDelayed_NoActivePlayer_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error, got nil")
 	}
-	if err.Error() != "Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if err.Error() != "no active player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "no active player")
 	}
 	if got := len(world.enqueueObjDelayedCalls); got != 0 {
 		t.Errorf("error path: expected 0 enqueue calls, got %d", got)
@@ -3246,7 +3259,7 @@ func TestPerformInvAdd_DirectCall(t *testing.T) {
 
 // TestHandleInvTotalParamStack: INV_TOTALPARAM_STACK sums slot.count × param
 // value over the inventory the script resolves, in the handler (TS
-// InvOps.ts:792-796 → Player._invTotalParam). The edge cases are in
+// InvOps.ts:789-793 → Player._invTotalParam). The edge cases are in
 // TestInvTotalParam_TSVectors.
 func TestHandleInvTotalParamStack(t *testing.T) {
 	lookup := newTestInvLookup()
@@ -3790,7 +3803,10 @@ func TestHandleBothDropSlot_ProtectedGate_SecondaryMissing(t *testing.T) {
 	}
 }
 
-// TestHandleBothDropSlot_NoActivePlayer: Self absent → error.
+// TestHandleBothDropSlot_NoActivePlayer: Self absent → TS's own null check
+// on the two players, `throw new Error('player is null')` (InvOps.ts:682-687),
+// which sits after the validators. At the 274 pin there is no
+// checkedHandler(ActivePlayer) in front of the handler any more.
 func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -3802,6 +3818,7 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(0)
@@ -3811,8 +3828,8 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected no-active-player error, got nil")
 	}
-	if !strings.Contains(err.Error(), "both_dropslot Required pointer: ActivePlayer, current: ") {
-		t.Errorf("expected 'no active player', got: %v", err)
+	if !strings.Contains(err.Error(), "player is null") {
+		t.Errorf("expected 'player is null', got: %v", err)
 	}
 }
 
@@ -4029,7 +4046,8 @@ func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	}
 }
 
-// TestHandleInvDropAll_NoActivePlayer: no Self → error.
+// TestHandleInvDropAll_NoActivePlayer: no Self → error, once the validators
+// and the protect gate have passed (InvOps.ts:727-735).
 func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -4041,6 +4059,7 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(50)
@@ -4049,7 +4068,7 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "inv_dropall Required pointer: ActivePlayer, current: ") {
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
 		t.Errorf("expected 'Attempt to access null active_player', got: %v", err)
 	}
 }

@@ -33,7 +33,7 @@ type mapData struct {
 
 	// NpcOrder and ObjOrder list the Npc / Obj keys in the order each was
 	// first seen in the source. TS holds both sections in a JS Map and the
-	// encoders iterate it (map/Pack.js:348,362 @ 2e3bcf43), so the packed
+	// encoders iterate it (map/Pack.js:436,452 @ 1d25566c), so the packed
 	// spawn order is source order, not coordinate order.
 	NpcOrder []int
 	ObjOrder []int

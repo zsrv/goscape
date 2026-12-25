@@ -33,7 +33,7 @@ type ScriptFile struct {
 }
 
 // errScriptRange is the reference's RangeError: a read outside the blob.
-var errScriptRange = errors.New("script: read outside the script (RangeError: Out of bounds access)")
+var errScriptRange = errors.New("script: read outside the script (RangeError: Offset is outside the bounds of the DataView)")
 
 // scriptReader reads a script blob the way the reference's Packet does on its
 // DataView (io/Packet.ts): every read outside the data throws.
@@ -85,7 +85,7 @@ func (r *scriptReader) gjstr() string {
 }
 
 // Decode parses the raw bytes of one script blob. It is ScriptFile.decode
-// (Engine-TS src/engine/script/ScriptFile.ts:57-126 @2e3bcf43), statement
+// (Engine-TS src/engine/script/ScriptFile.ts:57-126 @1d25566c), statement
 // for statement, and returns an error exactly where that throws:
 //
 //   - fewer than 16 bytes: 'Invalid script file (minimum length)';
@@ -109,7 +109,7 @@ func (r *scriptReader) gjstr() string {
 // reference does not have) when they were fewer; a count of some billions was
 // an allocation of that size. A truncated blob panicked in pkg/io/packet.
 //
-// Differential-fuzzed against the reference decoder RUN under bun:
+// Differential-fuzzed against the reference decoder RUN under node:
 // testdata/ts254_scriptdecode.txt.gz.
 func Decode(data []byte) (f *ScriptFile, err error) {
 	defer func() {
@@ -136,7 +136,7 @@ func Decode(data []byte) (f *ScriptFile, err error) {
 
 	r.pos = trailerPos
 	f = &ScriptFile{}
-	f.InstructionCount = r.g4() // `_instructions`: read, never used
+	f.InstructionCount = r.g4()
 	f.IntLocalCount = uint16(r.g2())
 	f.StringLocalCount = uint16(r.g2())
 	f.IntArgCount = uint16(r.g2())
@@ -190,6 +190,12 @@ func Decode(data []byte) (f *ScriptFile, err error) {
 		f.StringOperands = append(f.StringOperands, stringOperand)
 	}
 
+	// A file cut short or put together wrongly (ScriptFile.ts:132-134
+	// @fba2f4a3).
+	if uint64(len(f.Opcodes)) != uint64(f.InstructionCount) {
+		return nil, errors.New("script: invalid script file (instruction count)")
+	}
+
 	return f, nil
 }
 
@@ -200,7 +206,7 @@ func (f *ScriptFile) LineNumber(pc int) int {
 	return line
 }
 
-// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @2e3bcf43):
+// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @1d25566c):
 //
 //	for (let i = 0; i < this.info.pcs.length; i++) {
 //	    if (this.info.pcs[i] > pc) return this.info.lines[i - 1];

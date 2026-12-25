@@ -1,6 +1,6 @@
 // Reference-vector generator for goscape's pkg/script handler tests.
 //
-// Calls the real command handlers of Engine-TS (rev-254 pin, 2e3bcf43) on a
+// Calls the real command handlers of Engine-TS (rev-254 pin, 6a3536c5) on a
 // real ScriptState, one call per line, and records what each call did: the
 // operand stacks afterwards, what was thrown, what the handler asked of the
 // entities / the world, and how the script state changed.
@@ -8,7 +8,7 @@
 // To run: copy this directory into an Engine-TS checkout at the pin as
 // `gen/` (the `#/` imports resolve against that tree's package.json), then
 //
-//     bun run gen/all.mts <output directory>
+//     node --import tsx gen/all.mts <output directory>
 //
 // The checkout needs its packed content (`data/pack`), which World.reload()
 // reads. The output files are pkg/script/testdata/ts254_*_vectors.txt.
@@ -22,6 +22,7 @@ import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
 import Player from '#/engine/entity/Player.js';
 import Npc from '#/engine/entity/Npc.js';
+import HeroPoints from '#/engine/entity/HeroPoints.js';
 import Loc from '#/engine/entity/Loc.js';
 import Obj from '#/engine/entity/Obj.js';
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
@@ -155,6 +156,13 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             return v;
         },
         set(t, prop, value) {
+            // An npc's hero points are dropped where a player's are cleared
+            // (NpcOps.ts:271 @6a3536c5); the vectors say "cleared" for both.
+            if (prop === 'heroPoints' && value === null) {
+                if (depth === 0) log.push(`${name} heroPoints.clear()`);
+                t.heroPoints.clear();
+                return true;
+            }
             if (depth === 0) log.push(`${name} ${String(prop)}=${render(value)}`);
             return Reflect.set(t, prop, value, t);
         }
@@ -193,24 +201,6 @@ export function kind(e: any): string {
     const msg: string = e?.message ?? String(e);
     if (e instanceof TypeError) return 'typeerror';
     if (e instanceof RangeError) return 'rangeerror';
-    // REVISION-SPECIFIC (2e3bcf43): most player, npc, loc and inv commands are
-    // wrapped in checkedHandler(pointer, ...) (ScriptPointer.ts:47-56), whose
-    // pointerCheck throws "Required pointer: <name>, current: <names>" before
-    // the handler runs. It is filed under the class of the pointer that is
-    // missing; a missing Protected* pointer is "protect" when the plain
-    // player pointer is there and "player" when even that is not.
-    const req = /^Required pointer: (\w+), current: (.*)$/.exec(msg);
-    if (req) {
-        const [, need, have] = req;
-        if (need.startsWith('ProtectedActivePlayer')) {
-            const plain = need.replace('Protected', '');
-            return have.split(', ').includes(plain) ? 'protect' : 'player';
-        }
-        if (need.startsWith('ActivePlayer')) return 'player';
-        if (need.startsWith('ActiveNpc')) return 'npc';
-        if (need.startsWith('ActiveLoc')) return 'loc';
-        if (need.startsWith('ActiveObj')) return 'obj';
-    }
     if (/null active_player|player is null|No (primary|secondary) active_player/.test(msg)) return 'player';
     if (/null active_npc|No (primary|secondary) active_npc/.test(msg)) return 'npc';
     if (/null active_loc/.test(msg)) return 'loc';
@@ -423,6 +413,7 @@ export function mkFixture(c: Case): Fixture {
     const mkNpc = (nid: number) => {
         const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any);
         n.isActive = true;
+        n.heroPoints = new HeroPoints(16); // made on first use since 6a3536c5
         return n;
     };
     if (s.includes('n')) {
@@ -557,11 +548,6 @@ export class Suite {
 
     /** base argument list crossed with per-position alternatives, operands, set-ups */
     add(op: string, base: string, spec: Spec) {
-        // Commands the 274 generator has cases for that do not exist at this pin.
-        if (NOT_AT_THIS_PIN.has(op)) {
-            if ((ScriptOpcode as any)[op] !== undefined) throw new Error(op + ' exists at this pin: remove it from NOT_AT_THIS_PIN');
-            return;
-        }
         const toks = base === '' ? [] : base.split(',');
         const argLists: string[] = [];
         const seen = new Set<string>();
@@ -639,12 +625,9 @@ export function resetHeader() {
     dumped.clear();
 }
 
-/** Opcodes rev-274 has and rev-254 (2e3bcf43) does not; their cases are skipped. */
-export const NOT_AT_THIS_PIN = new Set(['DATE_MINUTES', 'DATE_RUNEDAY', 'NPC_DESTINATION', 'MINIMAP_TOGGLE', 'P_TEMPRUN', 'P_TRANSMOGRIFY', 'SETIDKCOLOUR', 'SET_SKILL_LEVEL', 'MAP_LOC']);
-
 export const DOC = [
-    'One line per call of a real command handler of Engine-TS 2e3bcf43 (the',
-    'rev-254 pin), RUN under bun on a real ScriptState. Tab-separated:',
+    'One line per call of a real command handler of Engine-TS 6a3536c5 (the',
+    'rev-254 pin), RUN under node on a real ScriptState. Tab-separated:',
     '',
     '  COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)',
     '  outcome  ints left  strings left (JSON)  effects  thrown message',
@@ -683,8 +666,8 @@ export function init() {
         W.gameMap.zonemap.zones.clear();
         W.gameMap.zonemap.grids.clear();
         World.currentTick = 100;
-        (Environment as any).NODE_MEMBERS = true;
-        (Environment as any).NODE_PRODUCTION = false;
+        (Environment.node as any).members = true;
+        (Environment.node as any).production = false;
     });
     FontType.load('data/pack');
     Midi.load();

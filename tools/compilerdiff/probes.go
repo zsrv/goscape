@@ -458,6 +458,59 @@ return($x);
 		}
 	}
 
+	// what the optimiser makes of a script (runescript 0.9.8): each source is
+	// valid, or its diagnostics are those of the script as written
+	const uses = "\n[proc,foo](int $x)(int)\nreturn($x);\n\n[proc,s](string $s)\nmes($s);\n\n[proc,none]\nmes(\"none\");\n"
+	group("opt-math", "(int $i)", uses,
+		"$i = calc(1 + 2 * 3);", "$i = calc(7 / 2);", "$i = calc(-7 / 2);", "$i = calc(-7 % 3);", "$i = calc(5 / 0);", "$i = calc(5 % 0);",
+		"$i = calc(2147483647 + 1);", "$i = calc(-2147483648 - 1);", "$i = calc(65536 * 65536);", "$i = calc(2147483647 * 2147483647);",
+		"$i = calc(6 & 3);", "$i = calc(6 | 1);", "$i = calc(1 + 2 + $i);", "$i = calc($i + 1 + 2);", "$i = calc($i + (1 + 2));", "$i = calc(0 * -5);",
+		"$i = add(1, 2);", "$i = sub(1, 2);", "$i = multiply(3, 4);", "$i = divide(7, 2);", "$i = divide(7, 0);", "$i = modulo(-7, 4);", "$i = and(6, 3);", "$i = or(6, 1);",
+		"$i = pow(2, 10);", "$i = pow(2, 40);", "$i = pow(2, -1);", "$i = pow(0, -1);", "$i = pow(-2, 31);", "$i = min(3, -4);", "$i = max(3, -4);", "$i = abs(-5);", "$i = abs(-2147483648);",
+		"$i = scale(3, 4, 10);", "$i = scale(3, 0, 10);", "$i = scale(2147483647, 3, 2147483647);", "$i = scale($i, 4, 10);",
+		"$i = coordx(0_50_51_3_4);", "$i = coordy(1_50_51_3_4);", "$i = coordz(0_50_51_3_4);", "$i = coordx(null);", "$i = coordx(movecoord(0_50_51_3_4, 1, 2, 3));",
+		"$i = coordz(movecoord(0_50_51_3_4, -100, -1, 16000));", "$i = coordx(movecoord(0_50_51_3_4, $i, 0, 0));", "$i = bitcount(7);", "$i = addpercent(100, 10);",
+		"if (calc(1 + 1) = 2) {\n    mes(\"a\");\n}", "if (1 = 1) {\n    mes(\"a\");\n}", "$i = ~foo(calc(1 + 1));", "mes(tostring(calc(1 + 1)));", "random(calc(10 - 5));")
+	group("opt-text", "(string $a, int $i)", uses,
+		"mes(append(\"a\", \"b\"));", "mes(append(append(\"a\", \"b\"), \"c\"));", "mes(append(append($a, \"b\"), \"c\"));", "mes(append(\"a\", append(\"b\", $a)));",
+		"mes(append(append(append($a, \"b\"), \"c\"), \"d\"));", "mes(append($a, append(\"b\", \"c\")));", "mes(append(append(\"x\", $a), append(\"b\", \"c\")));", "mes(append(\"\", \"\"));",
+		"mes(append(append(tostring($i), \"b\"), \"c\"));", "mes(append(append(~str, \"b\"), \"c\"));\n\n[proc,str]()(string)\nreturn(\"s\");",
+		"mes(\"a <tostring($i)> b\");", "mes(\"a<tostring($i)>b<tostring(1)>c\");", "mes(\"a<^mystr>b\");", "mes(\"<^mystr><^mystr>\");", "mes(\"a<br>b\");", "mes(\"<$a><br>b\");", "mes(\"<$a>a<^mystr>b<$a>\");",
+		"mes(\"a<col=ff0000>b\");", "mes(\"a<append(\"b\", \"c\")>d\");", "mes(\"\");", "mes(\"<append(\"\", \"\")>\");", "mes(append(\"a<tostring($i)>\", \"b\"));", "mes(append(\"\\\"\", \"\\\\\"));")
+	group("opt-local", "(int $i)", uses,
+		"def_int $x = 1;", "def_int $x = 1;\nmes(tostring($x));", "def_int $x = $i;\n$i = $x;", "def_int $x = 1;\n$x = 2;\nmes(tostring($x));", "def_int $x = ~foo(1);", "def_int $x = ~foo(1);\nmes(tostring($x));",
+		"def_int $x = ~foo(1);\n$x = ~foo($x);\nreturn;", "def_string $s = \"a\";", "def_string $s = \"a\";\nmes($s);\nmes($s);", "def_obj $o = coins;", "def_coord $c = coord;",
+		"def_int $x = $i;\ndef_int $y = $x;\ndef_int $z = $y;", "def_int $x = 1;\nwhile ($i > 0) {\n    $x = $i;\n    $i = calc($i - 1);\n}\nmes(tostring($x));", "def_int $x = 1;\nwhile ($i > 0) {\n    $x = $i;\n    $i = calc($i - 1);\n}",
+		"def_int $x;\nif ($i = 1) {\n    $x = 2;\n}\nmes(tostring($x));", "def_int $x = 5;\nif ($i = 1) {\n    $x = 2;\n} else {\n    $x = 3;\n}\nmes(tostring($x));", "def_int $x = 5;\nif ($i = 1) {\n    return;\n}\nmes(tostring($x));",
+		"def_int $x = 5;\nswitch_int ($i) {\n    case 1 : $x = 1;\n    case 2 : mes(tostring($x));\n    case default : $x = 3;\n}", "def_int $a(5);\ndef_int $x = 1;", "def_int $a(5);\n$a(1) = 2;\ndef_int $x = 1;\n$x = 2;",
+		"def_int $x = 1;\ndef_int $y = $x;\nmes(tostring($y));\nmes(tostring($y));", "$i = $i;", "$i = 1;\n$i = 2;\n$i = 3;",
+		"def_boolean $b = true;\nif ($b = true) {\n    mes(\"a\");\n}")
+	group("opt-flow", "(int $i)", uses,
+		"if ($i = 1) {\n}", "if ($i = 1) {\n} else {\n    mes(\"b\");\n}", "if ($i = 1) {\n    mes(\"a\");\n} else {\n}", "if ($i = 1) {\n    return;\n}", "if ($i = 1) {\n    return;\n} else {\n    return;\n}", "if ($i = 1) {\n    return;\n} else {\n    return;\n}\nmes(\"never\");",
+		"return;\nmes(\"never\");", "return;\nwhile ($i = 1) {\n    mes(\"never\");\n}", "while ($i = 1) {\n}", "while (1 = 1) {\n    mes(\"a\");\n}", "while ($i = 1) {\n    return;\n}", "while ($i > 1) {\n    if ($i = 5) {\n        return;\n    }\n    $i = calc($i - 1);\n}",
+		"while ($i > 1) {\n    while ($i > 5) {\n        $i = calc($i - 1);\n    }\n}", "if ($i ! 1) {\n    mes(\"a\");\n}", "if ($i < 1) {\n    mes(\"a\");\n}", "if ($i > 1) {\n    mes(\"a\");\n}", "if ($i <= 1) {\n    mes(\"a\");\n}", "if ($i >= 1) {\n    mes(\"a\");\n}",
+		"if ($i = 1 & $i = 2) {\n    mes(\"a\");\n}", "if ($i = 1 | $i = 2) {\n    mes(\"a\");\n}", "if ($i = 1 & $i = 2 | $i = 3) {\n    mes(\"a\");\n}", "if ($i = 1 | $i = 2 & $i = 3) {\n    mes(\"a\");\n}", "if (($i = 1 | $i = 2) & $i = 3) {\n    mes(\"a\");\n}", "if (($i = 1 | $i = 2) & ($i = 3 | $i > 4)) {\n    mes(\"a\");\n} else {\n    mes(\"b\");\n}",
+		"if ($i = 1 & ($i = 2 | $i = 3) & $i ! 4) {\n    mes(\"a\");\n}\nmes(\"c\");", "while ($i = 1 & $i = 2 | $i = 3) {\n    mes(\"a\");\n}", "while (($i = 1 | $i = 2) & $i = 3) {\n    mes(\"a\");\n}",
+		"if ($i = 1) {\n    mes(\"a\");\n} else if ($i = 2) {\n    mes(\"b\");\n} else if ($i = 3) {\n    mes(\"c\");\n} else {\n    mes(\"d\");\n}", "if ($i = 1) {\n    if ($i = 2) {\n        mes(\"a\");\n    } else {\n        mes(\"b\");\n    }\n} else {\n    mes(\"c\");\n}\nmes(\"d\");",
+		"if ($i = 1) {\n    mes(\"a\");\n    return;\n}\nif ($i = 2) {\n    mes(\"b\");\n    return;\n}",
+		"switch_int ($i) {\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    case 2 : mes(\"b\");\n}", "switch_int ($i) {\n    case default : mes(\"d\");\n    case 1 : mes(\"a\");\n}", "switch_int ($i) {\n    case 1 : mes(\"a\");\n    case default : mes(\"d\");\n}\nmes(\"after\");",
+		"switch_int ($i) {\n    case 1 :\n    case 2 :\n}\nmes(\"after\");", "switch_int ($i) {\n    case 1 : switch_int ($i) {\n        case 1 : mes(\"a\");\n    }\n    case 2 : mes(\"b\");\n}",
+		"return;\nswitch_int ($i) {\n    case 1 : mes(\"a\");\n}", "if ($i = 1) {\n    switch_int ($i) {\n        case 1 : mes(\"a\");\n    }\n    return;\n}\nswitch_int ($i) {\n    case 2 : mes(\"b\");\n}", "return;\nswitch_int ($i) {\n    case 1 : mes(\"a\");\n}\n\n[proc,two](int $i)\nswitch_int ($i) {\n    case 2 : mes(\"b\");\n}",
+		"switch_int ($i) {\n    case 1 : mes(\"a\");\n    case 1 : mes(\"b\");\n}", "switch_int ($i) {\n    case 1, 1 : mes(\"a\");\n}", "switch_int ($i) {\n    case 1, 0x1 : mes(\"a\");\n    case 2 : mes(\"b\");\n    case 1 : mes(\"c\");\n}", "switch_int ($i) {\n    case ^myconst : mes(\"a\");\n    case ^myconst : mes(\"b\");\n}", "switch_int ($i) {\n    case null, -1 : mes(\"a\");\n}",
+		"def_obj $o = coins;\nswitch_obj ($o) {\n    case coins : mes(\"a\");\n    case bones, coins : mes(\"b\");\n    case null : mes(\"c\");\n}", "def_coord $c = coord;\nswitch_coord ($c) {\n    case 0_50_50_0_0 : mes(\"a\");\n    case 0_50_50_0_0 : mes(\"b\");\n}",
+		"if ($i = 1) {\n    while ($i = 1) {\n        if ($i = 2) {\n            return;\n        }\n    }\n}", "while ($i = 1) {\n    switch_int ($i) {\n        case 1 : return;\n        case 2 : mes(\"b\");\n    }\n}", "~none;", "~none;\n~none;\nreturn;")
+	for i, body := range []string{
+		"def_int $x = null;\n@l;\n\n[label,l]\nmes(\"l\");",
+		"@l;\nmes(\"never\");\n\n[label,l]\nmes(\"l\");",
+		"if ($i = 1) {\n    @l;\n}\nmes(\"a\");\n\n[label,l]\nmes(\"l\");",
+		"switch_int ($i) {\n    case 1, 2, 3 : return;\n    case 4 : @l;\n}\n\n[label,l]\nmes(\"l\");",
+		"$i = ~foo($i);\n@l;\n\n[label,l]\n@m;\n\n[label,m]\n~none;",
+	} {
+		add(fmt.Sprintf("opt-jump-%02d", i), "[queue,t](int $i)\n"+body+"\n"+uses)
+	}
+	group("opt-ret", "(int $i)(int)", uses,
+		"if ($i = 1) {\n    return(1);\n}\nreturn(2);", "if ($i = 1) {\n    return(1);\n} else {\n    return(2);\n}", "if ($i = 1) {\n    mes(\"a\");\n}", "while ($i = 1) {\n    return(1);\n}", "switch_int ($i) {\n    case 1 : return(1);\n    case default : return(2);\n}", "switch_int ($i) {\n    case 1 : return(1);\n}\nreturn(calc(1 + 2));", "return($i);\nreturn(1);", "def_int $x = $i;\nreturn($x);")
+
 	macroProbes(add)
 	return vs
 }

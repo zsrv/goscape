@@ -147,7 +147,7 @@ func TestHandleMoveMinimapClick_WaypointsPreservedAcrossTrailer(t *testing.T) {
 }
 
 // TestHandleMoveMinimapClick_ShorterThanItsTrailer: the 14-byte trailer is
-// not a minimum length. TS MoveClickDecoder.ts:16-27 @2e3bcf43 only subtracts
+// not a minimum length. TS MoveClickDecoder.ts:16-27 @1d25566c only subtracts
 // it when counting waypoints —
 //
 //	const waypoints = (length - buf.pos - offset) / 2;
@@ -158,13 +158,6 @@ func TestHandleMoveMinimapClick_WaypointsPreservedAcrossTrailer(t *testing.T) {
 // header are waypoints. The expected paths were produced by RUNNING the
 // pinned MoveClickDecoder under bun on these payloads (header 0, 3328, 3329
 // followed by bytes 1, 2, 3, ...).
-//
-// The player stands one tile west of the start tile. At this pin a one-tile
-// path whose tile is the player's own is not queued (MoveClickHandler.ts:
-// 41-43: `player.queueWaypoints(player.userPath)` with the path still empty,
-// then setAllowRepath(NONE)); the last case, read off the handler, stands on
-// the tile and pins that the short packet takes that arm like any other
-// click on one's own tile.
 //
 // This replaces TestHandleMoveMinimapClick_ShortPayloadIsNoop, which pinned
 // "anything shorter than 5 + 14 bytes is dropped" (and could not tell: its
@@ -186,7 +179,7 @@ func TestHandleMoveMinimapClick_ShorterThanItsTrailer(t *testing.T) {
 		{22, [][2]int{start, second}},
 	} {
 		p, _ := newTestPlayer(t)
-		p.x, p.z, p.level = 3327, 3329, 0
+		p.x, p.z, p.level = 3328, 3329, 0
 		p.client.server = newTestServer(t)
 		p.client.server.cfg.NodeClientRoutefinder = true
 
@@ -208,19 +201,6 @@ func TestHandleMoveMinimapClick_ShorterThanItsTrailer(t *testing.T) {
 		if !slices.Equal(p.userPath, want) {
 			t.Errorf("%d bytes: userPath = %v, TS path %v", tc.size, p.userPath, want)
 		}
-	}
-
-	// On the start tile itself: accepted, nothing queued.
-	p, _ := newTestPlayer(t)
-	p.x, p.z, p.level = 3328, 3329, 0
-	p.client.server = newTestServer(t)
-	p.client.server.cfg.NodeClientRoutefinder = true
-	handled, err := handleMoveMinimapClick(p, []byte{0, 0x0d, 0x00, 0x0d, 0x01})
-	if err != nil {
-		t.Fatalf("own tile: handler returned error: %v", err)
-	}
-	if !handled || len(p.userPath) != 0 {
-		t.Errorf("own tile: handled = %v, userPath = %v; want true and an empty path (TS MoveClickHandler.ts:41-43, :56)", handled, p.userPath)
 	}
 }
 

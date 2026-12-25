@@ -152,7 +152,7 @@ func (w *liveLocWorld) addKind(name string, static bool) {
 }
 func (w *liveLocWorld) setValid(n string, v bool) { w.byN[n].valid = v } // loc.isActive
 
-// remove is Zone.removeLoc (Zone.ts:242-257): unlink; a static loc is
+// remove is Zone.removeLoc (Zone.ts:266-281): unlink; a static loc is
 // re-appended at the tail; isActive = false.
 func (w *liveLocWorld) remove(name string) {
 	l := w.byN[name]
@@ -163,7 +163,7 @@ func (w *liveLocWorld) remove(name string) {
 	l.valid = false
 }
 
-// change is Zone.changeLoc (Zone.ts:230-240): isActive = true; move to tail.
+// change is Zone.changeLoc (Zone.ts:254-264): isActive = true; move to tail.
 func (w *liveLocWorld) change(name string) {
 	l := w.byN[name]
 	l.valid = true
@@ -659,8 +659,8 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 				t.Fatalf("iterator with an element left in a later tick: got %v, want ErrOldIterator", err)
 			}
 			// the message names the reference's iterator class, not the
-			// command (ScriptIterators.ts @2e3bcf43)
-			// (ScriptIterators.ts @2e3bcf43), as RUN: testdata/ts254_misc_errors.txt
+			// command (ScriptIterators.ts @1d25566c)
+			// (ScriptIterators.ts @1d25566c), as RUN: testdata/ts254_misc_errors.txt
 			command, made, _ := strings.Cut(name, " after ")
 			if made == "" {
 				made = map[string]string{"NPC_FINDNEXT": "NPC_FINDALLZONE", "HUNTNEXT": "HUNTALL", "LOC_FINDNEXT": "LOC_FINDALLZONE", "OBJ_FINDNEXT": "OBJ_FINDALLZONE"}[name]

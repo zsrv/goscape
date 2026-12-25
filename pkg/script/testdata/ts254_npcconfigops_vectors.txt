@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 2e3bcf43 (the
-# rev-254 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -34,20 +34,20 @@
 #tok NPCNODESC 823
 #tok NPCNOOP 29
 #tok NPCP 1
-#tok NPINT 78
+#tok NPINT 79
 #tok NPINTDEF 1
 #tok NPSTRDEF 0
-#tok NPSTRNULL 55
-#tok PARAMCOUNT 214
+#tok NPSTRNULL 56
+#tok PARAMCOUNT 216
 #tok X 99999
-#cfg npc {"id":1,"name":"Man","debugname":"man","desc":"One of RuneScape's many citizens.","category":91,"size":1,"vislevel":2,"op":["Talk-to","Attack","Pickpocket",null,null],"attackrange":0,"respawnrate":50,"blockwalk":1,"stats":[1,1,1,7,1,1],"params":[[78,-21],[79,-21],[80,-21],[81,-21],[82,-21],[111,2]]}
+#cfg npc {"id":1,"name":"Man","debugname":"man","desc":"One of RuneScape's many citizens.","category":91,"size":1,"vislevel":2,"op":["Talk-to","Attack","Pickpocket",null,null],"attackrange":0,"respawnrate":50,"blockwalk":1,"stats":[1,1,1,7,1,1],"params":[[79,-21],[80,-21],[81,-21],[82,-21],[83,-21],[113,2]]}
 #cfg npc {"id":823,"name":"anabarrel","debugname":"anabarrel","desc":null,"category":-1,"size":1,"vislevel":0,"op":["Talk-to",null,null,null,null],"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}
-#cfg npc {"id":29,"name":"Chuck","debugname":"chuck_woodman","desc":"He's a lumberjack, and he's ok.","category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[83,7],[78,6],[79,7],[80,7]]}
-#cfg npc {"id":81,"name":"Cow","debugname":"cow","desc":"It's a dairy cow.","category":98,"size":2,"vislevel":2,"op":[null,"Attack",null,null,null],"attackrange":0,"respawnrate":90,"blockwalk":1,"stats":[1,1,1,8,1,1],"params":[[84,-15],[83,-15],[78,-21],[79,-21],[80,-21],[81,-21],[82,-21],[111,2],[112,59],[96,60],[113,62],[115,4],[116,5],[117,3]]}
-#cfg param {"id":78,"debugname":"stabdefence","type":105,"defaultInt":0,"defaultString":null}
+#cfg npc {"id":29,"name":"Chuck","debugname":"chuck_woodman","desc":"He's a lumberjack, and he's ok.","category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[84,7],[79,6],[80,7],[81,7]]}
+#cfg npc {"id":81,"name":"Cow","debugname":"cow","desc":"It's a dairy cow.","category":98,"size":2,"vislevel":2,"op":[null,"Attack",null,null,null],"attackrange":0,"respawnrate":90,"blockwalk":1,"stats":[1,1,1,8,1,1],"params":[[85,-15],[84,-15],[79,-21],[80,-21],[81,-21],[82,-21],[83,-21],[113,2],[114,59],[97,60],[115,62],[117,4],[118,5],[119,3]]}
+#cfg param {"id":79,"debugname":"stabdefence","type":105,"defaultInt":0,"defaultString":null}
 #cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
 #cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
-#cfg param {"id":55,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":56,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
 NC_NAME	0	-		NPCP	[]	ok		["Man"]		
 NC_NAME	0	-		NPCNODESC	[]	ok		["anabarrel"]		
 NC_NAME	0	-		NPCNOOP	[]	ok		["Chuck"]		
@@ -96,28 +96,28 @@ NC_PARAM	0	-		NPCP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the
 NC_PARAM	0	-		NPCP,NPSTRNULL	[]	ok		["null"]		
 NC_PARAM	0	-		NPCP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 NC_PARAM	0	-		NPCP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-NC_PARAM	0	-		NPCP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+NC_PARAM	0	-		NPCP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 NC_PARAM	0	-		NPCNODESC,NPINT	[]	ok	0	[]		
 NC_PARAM	0	-		NPCNODESC,NPINTDEF	[]	ok	-1	[]		
 NC_PARAM	0	-		NPCNODESC,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 NC_PARAM	0	-		NPCNODESC,NPSTRNULL	[]	ok		["null"]		
 NC_PARAM	0	-		NPCNODESC,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 NC_PARAM	0	-		NPCNODESC,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-NC_PARAM	0	-		NPCNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+NC_PARAM	0	-		NPCNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 NC_PARAM	0	-		NPCNOOP,NPINT	[]	ok	6	[]		
 NC_PARAM	0	-		NPCNOOP,NPINTDEF	[]	ok	-1	[]		
 NC_PARAM	0	-		NPCNOOP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 NC_PARAM	0	-		NPCNOOP,NPSTRNULL	[]	ok		["null"]		
 NC_PARAM	0	-		NPCNOOP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 NC_PARAM	0	-		NPCNOOP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-NC_PARAM	0	-		NPCNOOP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+NC_PARAM	0	-		NPCNOOP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 NC_PARAM	0	-		NPCBIG,NPINT	[]	ok	-21	[]		
 NC_PARAM	0	-		NPCBIG,NPINTDEF	[]	ok	-1	[]		
 NC_PARAM	0	-		NPCBIG,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 NC_PARAM	0	-		NPCBIG,NPSTRNULL	[]	ok		["null"]		
 NC_PARAM	0	-		NPCBIG,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 NC_PARAM	0	-		NPCBIG,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-NC_PARAM	0	-		NPCBIG,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+NC_PARAM	0	-		NPCBIG,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 NC_PARAM	0	-		X,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
 NC_PARAM	0	-		X,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
 NC_PARAM	0	-		X,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.

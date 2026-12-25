@@ -337,7 +337,7 @@ func handleOpHeldU(p *Player, payload []byte) (bool, error) {
 		if inv == nil {
 			return false, nil
 		}
-		// TS OpHeldUHandler.ts:51-59 @2e3bcf43 — two refusals, and only
+		// TS OpHeldUHandler.ts:51-59 @1d25566c — two refusals, and only
 		// the second cleans up:
 		//
 		//	if (!inv.validSlot(slot)) {

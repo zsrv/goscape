@@ -60,7 +60,7 @@ OBJ_FINDALLZONE C C@ N N@
 OBJ_FINDNEXT - -@
 `;
 
-// ran again with Environment.NODE_MEMBERS = false
+// ran again with Environment.node.members = false
 const FREE_WORLD = ['OBJ_ADD C,M,1,100', 'OBJ_ADDALL C,M,1,100'];
 
 // With an obj in the inventory — only then does INV_TOTALPARAM look at its
@@ -88,8 +88,6 @@ const MODES: [string, string][] = [
 ];
 
 function classOf(msg: string): string {
-    // checkedHandler(ActivePlayer, ...), which wraps the inv commands at this pin
-    if (/^Required pointer: ActivePlayer/.test(msg)) return 'player';
     if (/null active_player|player is null/.test(msg)) return 'player';
     if (/null active_obj/.test(msg)) return 'activeobj';
     if (/requires protected access/.test(msg)) return 'protect';
@@ -186,9 +184,9 @@ export function objInvOps(dir: string) {
 
     const NL = String.fromCharCode(10);
     const out: string[] = [
-        '# What the obj / inv command handlers of Engine-TS 2e3bcf43 do with each',
+        '# What the obj / inv command handlers of Engine-TS 6a3536c5 do with each',
         '# input. Every line is one call of the real handler (ObjOps.ts / InvOps.ts)',
-        '# on a real ScriptState, RUN under bun at the pin, World.addObj / removeObj /',
+        '# on a real ScriptState, RUN under node at the pin, World.addObj / removeObj /',
         '# getObj stubbed:',
         '#',
         '#   COMMAND|arguments in popInts order|fixture|outcome|thrown message',
@@ -203,7 +201,7 @@ export function objInvOps(dir: string) {
         '# The sections differ in what is bound to the state:',
         ...MODES.map(([m, d]) => `#   mode ${m.padEnd(15)}${d}`),
         '# and, inside each, the lines after "world members false" ran with',
-        '# Environment.NODE_MEMBERS = false.',
+        '# Environment.node.members = false.',
         '#',
         '# Argument tokens ("#tok" lines: the id, and the debugname the messages',
         '# print): P an inv with protect=no, R an inv with protect=yes, S a shared',
@@ -214,10 +212,7 @@ export function objInvOps(dir: string) {
         '# Outcome: ok — in mode none followed by [ints left on the stack, G for the',
         '# obj id; "str" per string] — or the class of what was thrown, whose message',
         '# is the last field, word for word:',
-        '#   player     "Required pointer: ActivePlayer, current: ..." (the',
-        '#              checkedHandler(ActivePlayer, ...) wrapper of the inv commands,',
-        '#              ScriptPointer.ts:47-56), "Attempt to access null active_player"',
-        '#              (the getter, for the obj commands) / "player is null"',
+        '#   player     "Attempt to access null active_player" / "player is null"',
         '#   activeobj  "Attempt to access null active_obj"',
         '#   protect    "... requires protected access ..."',
         '#   dummy      "dummyitem in non-dummyinv" / "attempted to add dummy item"',
@@ -238,7 +233,7 @@ export function objInvOps(dir: string) {
     let n = 0;
     for (const [mode] of MODES) {
         out.push('# mode ' + mode);
-        (Environment as any).NODE_MEMBERS = true;
+        (Environment.node as any).members = true;
         for (const [op, args, withObj] of rows) {
             out.push(run(mode, op, args, withObj ? 'obj' : '-'));
             n++;
@@ -252,13 +247,13 @@ export function objInvOps(dir: string) {
             }
         }
         out.push('# world members false');
-        (Environment as any).NODE_MEMBERS = false;
+        (Environment.node as any).members = false;
         for (const c of FREE_WORLD) {
             const [op, args] = c.split(' ');
             out.push(run(mode, op, args, '-'));
             n++;
         }
-        (Environment as any).NODE_MEMBERS = true;
+        (Environment.node as any).members = true;
     }
     const done = new Set(rows.map(r => r[0]));
     const miss = Object.keys(handlers)

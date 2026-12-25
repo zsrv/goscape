@@ -34,7 +34,7 @@ func captureMessages(t *testing.T, p *Player) func() []string {
 }
 
 // TestHandlers_DebugNoTriggerMessage pins the `else if
-// (Environment.NODE_DEBUG)` arm of six TS packet handlers: when no script
+// (Environment.node.debug)` arm of six TS packet handlers: when no script
 // answers the input, a debug world tells the player which trigger is
 // missing —
 //
@@ -45,9 +45,9 @@ func captureMessages(t *testing.T, p *Player) func() []string {
 //	player.messageGame(`No trigger for [opheldt,${spellCom.comName}]`);                        OpHeldTHandler.ts:66
 //	player.messageGame(`No trigger for [opheldu,${objType.debugname}]`);                       OpHeldUHandler.ts:121
 //
-// (@2e3bcf43) — and any other world says nothing. OPHELDT and OPHELDU follow
+// (@1d25566c) — and any other world says nothing. OPHELDT and OPHELDU follow
 // it with their unconditional "Nothing interesting happens.". goscape had
-// the default-op one (Player.ts:1140) and none of these six.
+// the default-op one (Player.ts:1139) and none of these six.
 func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 	cases := []struct {
 		name string

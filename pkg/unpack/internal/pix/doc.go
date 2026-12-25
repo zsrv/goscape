@@ -1,5 +1,6 @@
 // Package pix decodes RS2 sprite cache entries (Jagfile-packed .dat + index.dat)
-// and exports them as PNG images and optional .opt metadata files.
+// and exports them as PNG images and, for spritesheets, one-line .opt tiling
+// sidecars.
 //
 // This is a faithful 1:1 Go port of the decode/export path of the TypeScript
 // class at:
@@ -8,7 +9,13 @@
 //
 // Ported entry points:
 //   - [UnpackJag]  — TS Pix.ts:72-139  (binary sprite decode from jag)
-//   - [UnpackFull] — TS Pix.ts:33-70   (PNG + .opt export, multi-sprite sheet)
+//   - [UnpackFull] — TS Pix.ts:33-76 @1d25566c (PNG + .opt export, multi-sprite
+//     sheet). Unlike the tools/unpack/sprite callers, which upstream deleted
+//     at 8139461a, Pix.unpackFull is still in the engine at the rev-274 pin,
+//     in the form ported here: the sidecar is the single "<w>x<h>" line the
+//     packer reads, and a PNG that already holds the same pixels is not
+//     rewritten. The other line references in this package are to 9aadcec4;
+//     that code is unchanged at the pin apart from moving down six lines.
 //
 // The encode half (packHeader, pack, packPng) is intentionally NOT ported here.
 // Encoding is YAGNI for the unpack tool; the existing Go pack pipeline

@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 2e3bcf43 (the
-# rev-254 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -29,21 +29,21 @@
 # 
 # StructOps.ts.
 #tok N -1
-#tok PARAMCOUNT 214
-#tok SPINT 138
+#tok PARAMCOUNT 216
+#tok SPINT 140
 #tok SPINTDEF 1
-#tok SPSTR 146
+#tok SPSTR 148
 #tok SPSTRDEF 0
-#tok SPSTRNULL 55
+#tok SPSTRNULL 56
 #tok STRUCT 0
 #tok STRUCTCOUNT 149
 #tok X 99999
-#cfg struct {"id":0,"debugname":"uncooked_apple_pie","params":[[138,2317],[146,"cooking apple"],[147,30],[149,"an Apple Pie"]]}
-#cfg param {"id":138,"debugname":"product","type":79,"defaultInt":-1,"defaultString":null}
-#cfg param {"id":146,"debugname":"productmessage","type":115,"defaultInt":-1,"defaultString":""}
+#cfg struct {"id":0,"debugname":"uncooked_apple_pie","params":[[140,2317],[148,"cooking apple"],[149,30],[151,"an Apple Pie"]]}
+#cfg param {"id":140,"debugname":"product","type":79,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":148,"debugname":"productmessage","type":115,"defaultInt":-1,"defaultString":""}
 #cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
 #cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
-#cfg param {"id":55,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":56,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
 STRUCT_PARAM	0	-		STRUCT,SPINT	[]	ok	2317	[]		
 STRUCT_PARAM	0	-		STRUCT,SPSTR	[]	ok		["cooking apple"]		
 STRUCT_PARAM	0	-		STRUCT,SPINTDEF	[]	ok	-1	[]		
@@ -51,7 +51,7 @@ STRUCT_PARAM	0	-		STRUCT,SPSTRDEF	[]	ok		["The gods reclaim the game as it touch
 STRUCT_PARAM	0	-		STRUCT,SPSTRNULL	[]	ok		["null"]		
 STRUCT_PARAM	0	-		STRUCT,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		STRUCT,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-STRUCT_PARAM	0	-		STRUCT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+STRUCT_PARAM	0	-		STRUCT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 STRUCT_PARAM	0	-		X,SPINT	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		X,SPSTR	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		X,SPINTDEF	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 99999.
@@ -59,7 +59,7 @@ STRUCT_PARAM	0	-		X,SPSTRDEF	[]	throw:bad:struct		[]		An input for a Struct type
 STRUCT_PARAM	0	-		X,SPSTRNULL	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		X,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		X,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-STRUCT_PARAM	0	-		X,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+STRUCT_PARAM	0	-		X,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 STRUCT_PARAM	0	-		N,SPINT	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was -1.
 STRUCT_PARAM	0	-		N,SPSTR	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was -1.
 STRUCT_PARAM	0	-		N,SPINTDEF	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was -1.
@@ -67,7 +67,7 @@ STRUCT_PARAM	0	-		N,SPSTRDEF	[]	throw:bad:struct		[]		An input for a Struct type
 STRUCT_PARAM	0	-		N,SPSTRNULL	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was -1.
 STRUCT_PARAM	0	-		N,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		N,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-STRUCT_PARAM	0	-		N,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+STRUCT_PARAM	0	-		N,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.
 STRUCT_PARAM	0	-		STRUCTCOUNT,SPINT	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 149.
 STRUCT_PARAM	0	-		STRUCTCOUNT,SPSTR	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 149.
 STRUCT_PARAM	0	-		STRUCTCOUNT,SPINTDEF	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 149.
@@ -75,4 +75,4 @@ STRUCT_PARAM	0	-		STRUCTCOUNT,SPSTRDEF	[]	throw:bad:struct		[]		An input for a S
 STRUCT_PARAM	0	-		STRUCTCOUNT,SPSTRNULL	[]	throw:bad:struct		[]		An input for a Struct type was not valid to use. Input was 149.
 STRUCT_PARAM	0	-		STRUCTCOUNT,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 STRUCT_PARAM	0	-		STRUCTCOUNT,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-STRUCT_PARAM	0	-		STRUCTCOUNT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 214.
+STRUCT_PARAM	0	-		STRUCTCOUNT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 216.

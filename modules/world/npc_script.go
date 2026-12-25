@@ -117,7 +117,7 @@ func (n *Npc) SetNpcStat(stat, level int) {
 		return
 	}
 	// `npc.levels[stat] = value` (NpcOps.ts NPC_STATHEAL / _STATADD /
-	// _STATSUB @2e3bcf43), and Npc.levels is a Uint16Array (Npc.ts:50): the
+	// _STATSUB @1d25566c), and Npc.levels is a Uint16Array (Npc.ts:50): the
 	// element takes its value modulo 65536. NPC_STATHEAL and NPC_STATADD
 	// clamp the top only, so a negative constant larger than the current
 	// level assigns a negative number and the level wraps to 65xxx.
@@ -196,6 +196,10 @@ func (n *Npc) SetNpcVarNString(id int, val string) {
 //     both entities.
 //   - D5-Player (level-change → moveSpeed=INSTANT + jump=true) —
 //     NAI-36-T7.
+//   - D5-NPC (level-change → moveSpeed=INSTANT + jump=true) — rev-274.
+//     The NpcInfo add-leaf gained a jump bit (crate 66911610), so npc.jump
+//     is now a live wire field; the player D5 branch is mirrored in
+//     Npc.Teleport.
 //   - D3-Player + D3-NPC (focus call from PathingEntity.ts:286-289) —
 //     NAI-65, both entities.
 //   - D4-Player (lastStepX = x-1; lastStepZ = z from
@@ -208,14 +212,13 @@ func (n *Npc) SetNpcVarNString(id int, val string) {
 //     scoped to Player only). Closure: requires upstream-TS NPC
 //     consumer to materialise — until then, dead-API per
 //     dead_api_polish.md.
-//   - D5-NPC: no jump field on Npc. TS PathingEntity sets npc.jump
-//     on level-change, but no TS NPC encoder reads it; Rust upstream
-//     rsbuf::Npc (2004scape/rsbuf branch 225, src/npc.rs:3-29) has
-//     no jump field either. Closure: requires upstream-TS NPC
-//     encoder consumer to materialise.
 //
-// Both residuals are documented permanent dead-API skips, not
-// blocked-on-future-work items.
+// (D5-NPC was a residual dead-API skip until rev-274: the rsbuf NPC
+// add-leaf gained a jump bit, materialising the encoder consumer.
+// D5-NPC is now CLOSED — see the CLOSED list above and Npc.Teleport.)
+//
+// The remaining residual (D4-NPC) is a documented permanent dead-API
+// skip, not a blocked-on-future-work item.
 //
 // Body order (focus, refresh, tele=true) matches TS
 // PathingEntity.ts:286-293.
@@ -246,16 +249,14 @@ func (n *Npc) Teleport(x, z, level int) {
 	refreshNpcZonePresence(n.server, n, prevX, prevZ, prevLevel)
 	n.tele = true
 
-	// TS PathingEntity.teleport (PathingEntity.ts:315-318 @2e3bcf43):
-	//
-	//	if (previousLevel != level) { this.moveSpeed = MoveSpeed.INSTANT; this.jump = true; }
-	//
-	// INSTANT is what keeps the npc from walking for the rest of the tick it
-	// changed level in (updateMovement / processMovement). `jump` is not
-	// carried: at this pin it is only ever read for players (the NPC_INFO
-	// add entry has no jump bit).
+	// D5-NPC (rev-274): level-change → INSTANT + jump per
+	// PathingEntity.ts:295-298. Previously a documented dead-API skip
+	// (no NPC encoder read npc.jump); the rev-274 NpcInfo add-leaf jump
+	// bit (crate 66911610) materialised the consumer, so the player D5
+	// branch is now mirrored for NPCs.
 	if prevLevel != level {
 		n.moveSpeed = MoveSpeedInstant
+		n.jump = true
 	}
 }
 
@@ -271,6 +272,24 @@ func (n *Npc) PlaySpotAnim(id, height, delay int) {
 // (NAI-36).
 func (n *Npc) TargetOp() int {
 	return n.targetOp
+}
+
+// HasWaypoints reports whether the NPC has waypoints queued. Mirrors TS
+// PathingEntity.hasWaypoints (waypointIndex !== -1); cross-reference
+// (*Player).HasWaypoints (player_script.go). ActiveNpc-interface adapter
+// for NPC_DESTINATION (rev-274).
+func (n *Npc) HasWaypoints() bool {
+	return n.waypointIndex != -1
+}
+
+// WaypointDestination returns the raw packed coord stored at
+// waypoints[0] — the route's FINAL destination tile (the queue is stored
+// reversed: [dest, …, first_step]). ActiveNpc-interface adapter for
+// NPC_DESTINATION (TS NpcOps.ts:575-581 @dee467c8, which pushes
+// waypoints[0]). Only meaningful while HasWaypoints() is true; see the
+// interface doc for the QueueWaypoint level-nibble note.
+func (n *Npc) WaypointDestination() int {
+	return n.waypoints[0]
 }
 
 // ClearInteraction is the ActiveNpc-interface adapter for n.clearInteraction
@@ -450,7 +469,7 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// PERF-3: terminal — identity guard done; recycle stack buffers.
 		script.Release(state)
 	case script.NpcSuspended:
-		// TS Npc.executeScript (Npc.ts:221-222): `script.activeNpc.activeScript
+		// TS Npc.executeScript (Npc.ts:228-229): `script.activeNpc.activeScript
 		// = script` — the operand-resolved npc of the suspending instruction
 		// (`.npc_delay` parks it on the secondary npc).
 		if holder := state.SuspendNpc(); holder != nil {
@@ -476,20 +495,23 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// an NPC-anchored script that carries an active player.
 		// buildNpcScriptState binds an ActivePlayer target → state.Self (an
 		// ai_opplayer / ai_applayer trigger). TS Npc.executeScript
-		// (Npc.ts:225-226 @2e3bcf43):
+		// (Npc.ts:225-226 @c86cfd23):
 		//   } else { script.activePlayer.activeScript = script; }
 		// stores the continuation ON THE ACTIVE PLAYER (state.Self), so the
 		// player's tick loop resumes it — mirrored here for TS fidelity
 		// rather than dropping it (the old default arm cleared + warned).
 		//
-		// The pinned content does this: an ai_timer / ai_queue / ai_opplayer
-		// script takes the player with p_finduid — which is what grants an
-		// NPC's script protected access — and then p_delays or opens a
-		// dialogue ([ai_timer,nora_t_hagg], [ai_opplayer2,gujuo], the fight
-		// arena's ai_queue3 scripts, ...). The player's tick loop resumes
-		// the continuation with protected access restored (resumeSuspended).
-		// (TS's protect-cleanup tail at Npc.ts:232-239 runs after this
-		// switch — see the ProtectedActivePlayer release below.)
+		// The pinned content does this in a dozen scripts: an ai_timer /
+		// ai_queue / ai_opplayer script takes the player with p_finduid —
+		// which is what grants an NPC's script protected access — and then
+		// p_delays or opens a dialogue ([ai_timer,nora_t_hagg],
+		// [ai_opplayer2,gujuo], the fight arena's ai_queue3 scripts, ...;
+		// pkg/script TestPointerFlow_ReferenceContent lists the 55
+		// instructions that follow such a suspension). The player's tick loop
+		// resumes the continuation with protected access restored
+		// (resumeSuspended). (TS's protect-cleanup tail at Npc.ts:232-239
+		// runs after this switch — see the ProtectedActivePlayer release
+		// below.)
 		if holder := state.SuspendPlayer(); holder != nil {
 			holder.StoreActiveScript(state)
 		} else {
@@ -501,7 +523,7 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		}
 	}
 
-	// TS Npc.executeScript tail (Npc.ts:232-239 @2e3bcf43): release protected
+	// TS Npc.executeScript tail (Npc.ts:232-239 @c86cfd23): release protected
 	// access held on the active player(s) and remove the pointer(s), so a
 	// later script / interaction isn't blocked by a stale protect flag. Runs
 	// for every outcome (finished / aborted / suspended). Unlike the player
@@ -616,7 +638,7 @@ func (s *Server) processNpcQueue(n *Npc) {
 	if n.typ == nil {
 		return
 	}
-	// TS Npc.processQueue (Npc.ts:544-547) opens with `if (!this.isActive)
+	// TS Npc.processQueue (Npc.ts:561-564) opens with `if (!this.isActive)
 	// return;`. turn() has already checked isValid() before the timers ran,
 	// but an ai_timer script earlier in this same turn can npc_del the npc;
 	// its queue must not be decremented or fired after that.

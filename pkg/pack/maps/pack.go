@@ -13,7 +13,6 @@ import (
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/gziputil"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/worldmap"
 )
@@ -42,19 +41,12 @@ var packWorldmap = worldmap.Pack
 //
 // cache is the FileStream for archive-4 writes. Nil-safe per above.
 //
-// modelFlags is the shared model flags slice (indexed by model ID).
-// When non-nil, bits are set for NPC model/head references found in each
-// map file. Nil-safe. (TS Pack.js:394-403 @ 9aadcec4.)
-//
 // NPC/OBJ emission order: level 0..3 → x 0..63 → z 0..63 ascending,
 // mirroring the 244 nested-array iteration. (TS Pack.js:366-447 @ 9aadcec4.)
 // This replaced the 225 Map-insertion-order iteration. The Go struct
 // representation (map[int][]int etc.) is kept; the output is equivalent.
 //
-// NPC type validation: when outDir contains a packed npc.dat, each NPC
-// id in a map is checked against LoadNPCTypes(outDir). A missing type is
-// a fatal error (TS Pack.js:390-393 @ 9aadcec4 via printFatalError). Go
-// idiom: return the error rather than calling os.Exit.
+// checks are what a map is held against besides; see Checks.
 //
 // Per-artifact rebuild conditions (TS Pack.js:120-135,140,281,361,413 @ 9aadcec4):
 // each output artifact is independently gated on its own freshness check.
@@ -62,7 +54,7 @@ var packWorldmap = worldmap.Pack
 //
 // NAI-213-D-PACKMAPS-PRINTWARN-LOG: TS uses printWarning for malformed
 // lines; goscape silently skips them (parser-side guards). Permanent.
-func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, modelFlags []int) error {
+func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, checks Checks) error {
 	mapsSrc := filepath.Join(srcDir, "maps")
 	if !pack.FileExists(mapsSrc) {
 		return nil
@@ -85,19 +77,6 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 	for _, name := range []string{"multiway.csv", "free2play.csv"} {
 		if err := copyIfExists(filepath.Join(mapsSrc, name), filepath.Join(mapsServer, name)); err != nil {
 			return err
-		}
-	}
-
-	// Load NPC types for validation (TS Pack.js:364 NpcType.load('data/pack')).
-	// LoadNPCTypes is called once before the loop when the packed npc.dat exists.
-	// When absent (e.g. first run before PackConfigs) the maps stage has no NPC
-	// to validate or the npc block will be freshness-skipped; treat as nil.
-	var npcTypes *objtype.NPCTypeConfigs
-	if pack.FileExists(filepath.Join(outDir, "server", "npc.dat")) {
-		var err error
-		npcTypes, err = objtype.LoadNPCTypes(outDir)
-		if err != nil {
-			return fmt.Errorf("maps.Pack: load npc types: %w", err)
 		}
 	}
 
@@ -135,12 +114,14 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 	} else {
 		files = pack.ListFilesExt(mapsSrc, ".jm2")
 	}
+	squares := make(map[string]bool, len(files))
 	for _, file := range files {
 		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		if len(base) < 2 {
 			continue
 		}
 		mapXZ := base[1:] // drop leading "m"
+		squares[mapXZ] = true
 
 		clientMap := filepath.Join(mapsClient, "m"+mapXZ)
 		clientLoc := filepath.Join(mapsClient, "l"+mapXZ)
@@ -186,6 +167,9 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		m := readMap(lines)
+		if err := checks.ids(m, file); err != nil {
+			return err
+		}
 
 		if needLand {
 			if err := writeLand(m, clientMap, serverMap); err != nil {
@@ -198,7 +182,7 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		if needNpc {
-			if err := writeNpcs(m, serverNpc, mapXZ, npcTypes, modelFlags); err != nil {
+			if err := writeNpcs(m, serverNpc); err != nil {
 				return err
 			}
 		}
@@ -232,10 +216,120 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 
+	// A square whose source is gone leaves the pack with it; the world loads
+	// every square it finds a file for. TS drops the keys it did not write
+	// (Maps.ts `if (all) ... record(..., null)` @fba2f4a3).
+	for _, dir := range []string{mapsClient, mapsServer} {
+		stale, err := removeStaleSquares(dir, squares)
+		if err != nil {
+			return fmt.Errorf("maps.Pack: %w", err)
+		}
+		rebuildWorldmap = rebuildWorldmap || stale
+	}
+
+	if err := checks.sums(mapsServer); err != nil {
+		return err
+	}
+
 	// TS Pack.js:383-385 @ 2e3bcf43: if (rebuildWorldmap) await packWorldmap().
 	if rebuildWorldmap {
 		if err := packWorldmap(srcDir, outDir); err != nil {
 			return fmt.Errorf("maps.Pack: worldmap: %w", err)
+		}
+	}
+	return nil
+}
+
+// removeStaleSquares deletes the files of the mapsquares that are not in
+// keep from a loose maps directory and reports whether there were any.
+func removeStaleSquares(dir string, keep map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	removed := false
+	for _, e := range entries {
+		var part string
+		var x, z int
+		if n, _ := fmt.Sscanf(e.Name(), "%1s%d_%d", &part, &x, &z); n != 3 || !strings.Contains("mlno", part) || keep[e.Name()[1:]] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return removed, err
+		}
+		removed = true
+	}
+	return removed, nil
+}
+
+// PackServerMaps packs the server-side loose map streams that the runtime
+// GameMap reads — <outDir>/server/maps/{m,l,n,o}<XZ> plus the multiway.csv /
+// free2play.csv CSVs — from every <srcDir>/maps/*.jm2.
+//
+// It is the production Pack's per-mapsquare encode loop WITHOUT the
+// client-cache registry ordering, archive-4 cache writes, id
+// checks, or worldmap rebuild — none of which the server-side collision
+// map needs. It reuses the same writeLand/writeLocs/writeNpcs/writeObjs
+// encoders Pack uses (so the server-stream bytes are identical), but does not
+// require any sprites/fonts/flo config in outDir.
+//
+// Client gzip files are written alongside (the shared encoders emit both) and
+// can be ignored by server-only callers. A missing <srcDir>/maps is a no-op.
+//
+// Intended for callers that need only the loose server maps a fresh GameMap
+// consumes (e.g. integration tests pointing gamemap.Init at a temp dir);
+// production cache builds use Pack.
+func PackServerMaps(srcDir, outDir string) error {
+	mapsSrc := filepath.Join(srcDir, "maps")
+	if !pack.FileExists(mapsSrc) {
+		return nil
+	}
+
+	mapsClient := filepath.Join(outDir, "client", "maps")
+	mapsServer := filepath.Join(outDir, "server", "maps")
+	if err := os.MkdirAll(mapsClient, 0o755); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(mapsServer, 0o755); err != nil {
+		return err
+	}
+
+	for _, name := range []string{"multiway.csv", "free2play.csv"} {
+		if err := copyIfExists(filepath.Join(mapsSrc, name), filepath.Join(mapsServer, name)); err != nil {
+			return err
+		}
+	}
+
+	for _, file := range pack.ListFilesExt(mapsSrc, ".jm2") {
+		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		if len(base) < 2 {
+			continue
+		}
+		mapXZ := base[1:] // drop leading "m"
+
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		lines := []string{}
+		for line := range strings.SplitSeq(strings.ReplaceAll(string(raw), "\r", ""), "\n") {
+			if line != "" {
+				lines = append(lines, line)
+			}
+		}
+		m := readMap(lines)
+
+		if err := writeLand(m, filepath.Join(mapsClient, "m"+mapXZ), filepath.Join(mapsServer, "m"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeLocs(m, filepath.Join(mapsClient, "l"+mapXZ), filepath.Join(mapsServer, "l"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeNpcs(m, filepath.Join(mapsServer, "n"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeObjs(m, filepath.Join(mapsServer, "o"+mapXZ)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -408,18 +502,12 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 //
 // Emission order is the order in which each tile first appears in the
 // source's NPC section: TS iterates the JS Map readMap filled
-// (map/Pack.js:348-354 @2e3bcf43). This function used to walk nested
-// level/x/z arrays instead; the two only agree for a source that is already
-// sorted that way.
+// (map/Pack.js:436-442 @ 1d25566c). The rev-244..254 packer walked nested
+// level/x/z arrays instead, and this function kept doing so after the pin
+// moved; the two only agree for a source that is already sorted that way.
 //
-// NPC type validation: for each id, checks npcTypes.Configs[id] exists.
-// Missing type → error "m<XZ>: NPC type does not exist: <id>". (TS reads
-// type.models off the missing type in updateModelFlags, map/Pack.js:177,
-// and dies with a TypeError.)
-//
-// modelFlags: for each NpcType.Models and NpcType.Heads entry, sets
-// modelFlags[model] |= 0x4. (TS map/Pack.js:174-190.)
-func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, modelFlags []int) error {
+// TS map/Maps.ts packMaps @fba2f4a3.
+func writeNpcs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
@@ -429,27 +517,6 @@ func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, 
 		out.P1(uint8(len(ids)))
 		for _, id := range ids {
 			out.P2(uint16(id))
-
-			if npcTypes != nil {
-				if id < 0 || id >= len(npcTypes.Configs) || npcTypes.Configs[id] == nil {
-					return fmt.Errorf("m%s: NPC type does not exist: %d", mapXZ, id)
-				}
-				npc := npcTypes.Configs[id]
-				if modelFlags != nil {
-					for _, model := range npc.Models {
-						mid := int(model)
-						if mid < len(modelFlags) {
-							modelFlags[mid] |= 0x4
-						}
-					}
-					for _, model := range npc.Heads {
-						mid := int(model)
-						if mid < len(modelFlags) {
-							modelFlags[mid] |= 0x4
-						}
-					}
-				}
-			}
 		}
 	}
 	return os.WriteFile(path, out.Data, 0o644)
@@ -457,7 +524,7 @@ func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, 
 
 // writeObjs encodes OBJ spawn data and writes raw bytes to path, in the
 // order each tile first appears in the source's OBJ section (TS iterates
-// the JS Map, map/Pack.js:364-371 @2e3bcf43).
+// the JS Map, map/Pack.js:452-459 @ 1d25566c).
 func writeObjs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()

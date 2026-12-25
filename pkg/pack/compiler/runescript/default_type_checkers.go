@@ -24,7 +24,7 @@ func registerDefaultTypeCheckers(tm *typ.TypeManager) {
 
 	// 2) There is no "nothing is assignable to anything" checker. The
 	// RuneScriptTS source has it commented out (ScriptCompiler.ts:134) and so
-	// has the published @lostcityrs/runescript 0.9.6 this pin bundles:
+	// has the published @lostcityrs/runescript 0.9.7 this pin bundles:
 	// setupDefaultTypeCheckers there registers Any, Error, identity, Script,
 	// Hook, wrapped, tuple and representation — READ in its dist/runescript.js
 	// — and a `nothing` where a value is expected is a type mismatch (RUN:

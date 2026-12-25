@@ -51,16 +51,11 @@ type LoggerBridge interface {
 	// of the ReportAbuseReason enum value (e.g. "MACROING").
 	NotifyPlayerReport(player *Player, offender, reason string)
 
-	// SubmitInputTracking posts one flushed input-recording buffer (the
-	// raw accumulated event bytes) for player. rev-254 A5 re-shape: TS
-	// World.submitInputTracking(player, buf) (World.ts:2326-2333
-	// @2e3bcf43) — the receiver assembles the logger message
-	// {type:'input_track', session_uuid: player.session,
-	// timestamp: Date.now(), buf: base64(buf)}. The 43e02957-era
-	// username/seq/coord blob wrapper is GONE (InputTrackingBlob.ts
-	// deleted upstream). buf may alias the live accumulation buffer
-	// (TS subarray semantics); implementations must copy or encode
-	// before returning.
+	// SubmitInputTracking posts one input recording of player, the bytes of
+	// an EVENT_TRACKING report as the client sent them. TS
+	// World.submitInputTracking(player, buf) (World.ts:2436 @6a3536c5): the
+	// receiver assembles the message {type: 'input_track', session_uuid:
+	// player.session, timestamp: Date.now(), buf: base64(buf)}.
 	SubmitInputTracking(player *Player, buf []byte)
 
 	// SubmitSessionLogs posts the per-tick batch of session-log entries.
@@ -71,7 +66,7 @@ type LoggerBridge interface {
 
 	// SubmitWealthEvents posts the per-tick batch of wealth events.
 	// Mirrors TS LoggerThread 'wealth_event' channel (LoggerThread.ts:38-44
-	// @2e3bcf43, dispatched from World.cycle at World.ts:450-457). Called
+	// @1d25566c, dispatched from World.cycle at World.ts:452-459). Called
 	// once per tick by Server.processWealthEvents when there are any.
 	SubmitWealthEvents(events []WealthTransaction)
 }

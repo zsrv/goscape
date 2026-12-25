@@ -67,7 +67,6 @@ type Config struct {
 	// is on. nil = the world records none and does not time its scripts.
 	Meter             metric.Meter `yaml:"-"`
 	LogLevel          *log.Level   `yaml:"log_level"`
-	LogFormat         string       `yaml:"log_format"`
 	NodeDebugprocChar string       `yaml:"node_debugproc_char"`
 	TCPListenNetwork  string       `yaml:"tcp_listen_network"`
 	TCPListenAddress  string       `yaml:"tcp_listen_address"`
@@ -89,41 +88,34 @@ type Config struct {
 	// (same pattern as RSAPrivateKeyPath): lets an embedder that runs from a
 	// cwd other than the goscape repo root (e.g. a singleplayer binary)
 	// point at an absolute path instead.
-	WordEncPath          string `yaml:"wordenc_path"`
-	LoginServerAddress   string `yaml:"login_server_address"`
-	FriendsServerAddress string `yaml:"friends_server_address"`
-	// NodeMaxNPCs is Engine-TS's NODE_MAX_NPCS (Environment.ts:52 @2e3bcf43,
-	// default 16383): the size of the world's npc list — World.NPCS,
-	// `new NpcList(World.NPCS)` (World.ts:118, :150) — so nids run from 0 to
-	// NodeMaxNPCs-1 and a spawn beyond that finds no space. See
-	// Server.maxNpcs.
-	NodeMaxNPCs                   int           `yaml:"node_max_npcs"`
-	TCPServerWriteTimeout         time.Duration `yaml:"tcp_server_write_timeout"`
-	TCPKeepAlivePeriod            time.Duration `yaml:"tcp_keepalive_period"`
-	TCPServerReadTimeout          time.Duration `yaml:"tcp_server_read_timeout"`
-	ServerGracefulShutdownTimeout time.Duration `yaml:"graceful_shutdown_timeout"`
-	NodeID                        int           `yaml:"node_id"`
-	NodeMaxConnected              int           `yaml:"node_max_connected"`
-	NodeXPRate                    int           `yaml:"node_xp_rate"`
-	NodeMaxPlayers                int           `yaml:"node_max_players"`
-	TCPListenPort                 int           `yaml:"tcp_listen_port"`
-	NodeMinimumWealthValueEvent   int           `yaml:"node_minimum_wealth_value_event"`
-	NodeRatelimitAddressLogin     int           `yaml:"node_ratelimit_address_login"`
-	NodeRatelimitDeviceLogin      int           `yaml:"node_ratelimit_device_login"`
-	NodeMembers                   bool          `yaml:"node_members"`
-	LoginServerEnabled            bool          `yaml:"login_server_enabled"`
-	FriendsServerEnabled          bool          `yaml:"friends_server_enabled"`
-	NodeDebugProfile              bool          `yaml:"node_debug_profile"`
-	NodeDebugSocket               bool          `yaml:"node_debug_socket"`
-	NodeClientRoutefinder         bool          `yaml:"node_client_routefinder"`
-	NodeDebug                     bool          `yaml:"node_debug"`
-	NodeProduction                bool          `yaml:"node_production"`
-	ContentWatch                  bool          `yaml:"content_watch"`
-	Enable                        bool          `yaml:"enable"`
+	WordEncPath                 string        `yaml:"wordenc_path"`
+	LoginServerAddress          string        `yaml:"login_server_address"`
+	FriendsServerAddress        string        `yaml:"friends_server_address"`
+	TCPServerWriteTimeout       time.Duration `yaml:"tcp_server_write_timeout"`
+	TCPKeepAlivePeriod          time.Duration `yaml:"tcp_keepalive_period"`
+	TCPServerReadTimeout        time.Duration `yaml:"tcp_server_read_timeout"`
+	NodeID                      int           `yaml:"node_id"`
+	NodeMaxConnected            int           `yaml:"node_max_connected"`
+	NodeXPRate                  int           `yaml:"node_xp_rate"`
+	TCPListenPort               int           `yaml:"tcp_listen_port"`
+	NodeMinimumWealthValueEvent int           `yaml:"node_minimum_wealth_value_event"`
+	NodeRatelimitAddressLogin   int           `yaml:"node_ratelimit_address_login"`
+	NodeRatelimitDeviceLogin    int           `yaml:"node_ratelimit_device_login"`
+	NodeMembers                 bool          `yaml:"node_members"`
+	LoginServerEnabled          bool          `yaml:"login_server_enabled"`
+	FriendsServerEnabled        bool          `yaml:"friends_server_enabled"`
+	NodeDebugProfile            bool          `yaml:"node_debug_profile"`
+	NodeDebugSocket             bool          `yaml:"node_debug_socket"`
+	NodeClientRoutefinder       bool          `yaml:"node_client_routefinder"`
+	NodeDebug                   bool          `yaml:"node_debug"`
+	NodeProduction              bool          `yaml:"node_production"`
+	ContentWatch                bool          `yaml:"content_watch"`
+	Enable                      bool          `yaml:"enable"`
 	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
-	// BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK (all true by
-	// default, Environment.ts:96-100 @2e3bcf43). They govern the world's
-	// in-process pack (::rebuild and content_watch): see pkg/pack.Verify.
+	// build.verify / build.verifyFolder / build.verifyPack (BUILD_VERIFY,
+	// BUILD_VERIFY_FOLDER, BUILD_VERIFY_PACK in a legacy .env; all true by
+	// default, WorldConfig.ts:138-140). They govern the world's in-process
+	// pack (::rebuild and content_watch): see pkg/pack.Verify.
 	BuildVerify       bool `yaml:"build_verify"`
 	BuildVerifyFolder bool `yaml:"build_verify_folder"`
 	BuildVerifyPack   bool `yaml:"build_verify_pack"`
@@ -141,7 +133,6 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	//f.StringVar(&c.Config.MinVersion, "ondemand.http-tls-min-version", "", "HTTP TLS Min Version.")
 	f.IntVar(&c.TCPListenPort, "world.tcp-listen-port", 43594, "TCP world server listen port")
 	//f.IntVar(&c.Config.HTTPConnLimit, "ondemand.http-conn-limit", 0, "Maximum number of simultaneous http connections, <=0 to disable")
-	f.DurationVar(&c.ServerGracefulShutdownTimeout, "world.graceful-shutdown-timeout", 30*time.Second, "Timeout for graceful shutdowns")
 	// logger-transport-3 (2026-05-28 audit): TS TcpServer.ts:19 sets the
 	// idle-socket timeout to 30000 ms via `s.setTimeout(30000)`. The pre-fix
 	// 5s default disconnected idle clients 6x more aggressively than TS,
@@ -157,9 +148,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.NodeMembers, "world.node-members", true, "Whether members content is available on this world")
 	f.IntVar(&c.NodeXPRate, "world.node-xp-rate", 1, "addxp multiplier")
 	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Whether to run in production mode")
-	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "")
+	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "A drop or pickup worth less than this is not recorded as a wealth event")
 	f.BoolVar(&c.NodeDebug, "world.node-debug", true, "Extra debug info, e.g. missing triggers")
-	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "")
+	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "Warn about slow ticks and about scripts that take more than 1ms, and log the size of the world every 100 ticks")
 	f.BoolVar(&c.NodeDebugSocket, "world.node-debug-socket", false, "")
 	f.BoolVar(&c.NodeClientRoutefinder, "world.node-client-route-finder", true, "")
 	f.StringVar(&c.NodeProfile, "world.node-profile", "main", "")
@@ -168,12 +159,10 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.RSAPrivateKeyPath, "world.rsa-private-key-path", "", "Optional PEM RSA private key (PKCS#1/PKCS#8) for login decryption, replacing the built-in default key. The client must carry the matching public key. Empty uses the built-in key.")
 	f.StringVar(&c.WordEncPath, "world.wordenc-path", "data/raw/wordenc", "Path to the wordenc jagfile (chat word-censoring filter data), resolved against the process working directory. Default is the TS-faithful hardcoded relative path; override for embedders that run from a different cwd.")
 	f.BoolVar(&c.ContentWatch, "world.content-watch", false, "Watch ContentPath subdirs and auto-trigger ::rebuild on changes (debounced 1s). Requires --world.content-path.")
-	f.IntVar(&c.NodeMaxPlayers, "world.node-max-players", 2047, "")
-	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when the packed interfaces, sounds or a client config file do not match the checksum pinned for the reference content, or when a transmitted config and its pack/<type>.pack disagree. Content other than the pinned reference tree needs false.")
+	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when a packed archive does not match the checksum pinned for the reference content, or when a transmitted config and its pack/<type>.pack disagree. Content other than the pinned reference tree needs false.")
 	f.BoolVar(&c.BuildVerifyFolder, "world.build-verify-folder", true, "Mirror of TS BUILD_VERIFY_FOLDER: the in-process pack fails when a script, config or interface file is not inside a scripts, configs or interfaces directory.")
 	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
-	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", npcListSize, "Size of the world's npc list: npc ids run from 0 to this minus one. Mirrors TS NODE_MAX_NPCS (default 16383, which is also the most the NPC_INFO packet can address).")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")
 	// rev-254 A4 login rate limits (TS Environment.ts:57-58 @2e3bcf43).
 	// Only active in production mode (NodeProduction) — TS gates both
@@ -205,13 +194,6 @@ func (c *Config) Validate() error {
 		}
 		if c.ContentWatch && c.ContentPath == "" {
 			return fmt.Errorf("world.content-path must be non-empty when world.content-watch=true")
-		}
-		// 16383 is the NPC_INFO "no more npcs" value and one past the last
-		// index rsbuf and Server.npcs have room for; Engine-TS takes any
-		// number here and would hand that id out. Zero is "not set" for a
-		// Config built in code and means the default.
-		if c.NodeMaxNPCs < 0 || c.NodeMaxNPCs > npcListSize {
-			return fmt.Errorf("world.node-max-npcs must be in [1, %d], got %d", npcListSize, c.NodeMaxNPCs)
 		}
 		if c.RSAPrivateKeyPath != "" {
 			if _, err := protocol.LoadRSAKeyPEM(c.RSAPrivateKeyPath); err != nil {

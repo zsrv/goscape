@@ -684,11 +684,9 @@ func scenarioDebugproc(h *harness) {
 
 // Attacking from the target's own tile: rats are spawned on the player's
 // tile (::npcadd) and attacked from there, so that the player must first step
-// off — to one of the four neighbours, chosen at random. At this pin an
-// entity under its target takes randomWalk (Math.random, the shared stream);
-// the path finder wasm's own choice (findNaivePath over overlapping
-// rectangles, PathingEntity.naivePathToTarget) is keyed by the harness on
-// both sides, and the transcript's last comment says how often it was made.
+// off — to one of the four neighbours, chosen at random. At this pin the path
+// finder is TypeScript and the choice is a Math.random draw like any other;
+// both servers must step the same way every time.
 func scenarioOnTile(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "diffontile", 22, 22)

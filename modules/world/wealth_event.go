@@ -8,7 +8,7 @@ import (
 )
 
 // WealthTransaction is TS WealthTransactionEvent (WealthEvent.ts:18-25
-// @2e3bcf43): a wealth event as a script handler raised it, plus where and
+// @1d25566c): a wealth event as a script handler raised it, plus where and
 // when —
 //
 //	export type WealthEvent = WealthEventParams & { coord: number; session_uuid: string; };
@@ -23,14 +23,14 @@ type WealthTransaction struct {
 
 // filteredWealthEventTypes and groupedWealthEventTypes are TS
 // filteredEventTypes / groupedEventTypes (WealthEventType.ts:15-24
-// @2e3bcf43).
+// @1d25566c).
 var (
 	filteredWealthEventTypes = []int{script.WealthEventTypeDrop, script.WealthEventTypePickup}
 	groupedWealthEventTypes  = []int{script.WealthEventTypeDeath, script.WealthEventTypePVP, script.WealthEventTypePartyRoom}
 )
 
-// wealthGroupKey is the key TS builds for a grouped event (World.ts:2260-2266
-// @2e3bcf43):
+// wealthGroupKey is the key TS builds for a grouped event (World.ts:2290-2296
+// @1d25566c):
 //
 //	JSON.stringify({ type, session, recipient, coord, tick })
 //
@@ -44,9 +44,9 @@ type wealthGroupKey struct {
 	tick      int
 }
 
-// addWealthEvent is TS World.addWealthEvent (World.ts:2245-2275 @2e3bcf43):
+// addWealthEvent is TS World.addWealthEvent (World.ts:2275-2305 @1d25566c):
 //
-//	if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.NODE_MINIMUM_WEALTH_VALUE_EVENT) {
+//	if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.node.minimumWealthValueEvent) {
 //	    return;
 //	}
 //	const transaction = { timestamp: Date.now(), ...event };
@@ -111,7 +111,7 @@ func (s *Server) addWealthEvent(coord int, evt script.WealthEvent) {
 }
 
 // processWealthEvents is the wealth half of the block that closes TS
-// World.cycle (World.ts:443-457 @2e3bcf43), run right after the session
+// World.cycle (World.ts:445-459 @1d25566c), run right after the session
 // logs are posted:
 //
 //	if (this.wealthTransactionGroup.size > 0) {

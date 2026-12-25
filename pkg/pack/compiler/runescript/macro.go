@@ -12,7 +12,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
 
-// The macro pass of the reference compiler (@lostcityrs/runescript 0.9.6,
+// The macro pass of the reference compiler (@lostcityrs/runescript 0.9.7,
 // MacroProcessor), ported statement for statement — it is a text
 // preprocessor with its own idea of where comments, strings and char
 // literals are, and what it does with a text follows from the order of its
@@ -266,25 +266,29 @@ type macroSpan struct {
 
 // The reference puts no bound on what an expansion costs: macros that use
 // macros can make a text, or a number of expansions, that doubles with every
-// macro, and the reference goes on until its runtime (bun, JavaScriptCore)
-// gives up in one of its ways. goscape gives up where the runtime does, with
-// the runtime's words, at these places:
+// macro, and the reference goes on until V8 gives up in one of its ways.
+// goscape gives up where V8 does, with V8's words, wherever that is a fixed
+// place — and counts a text it will not need instead of making it:
 //
-//   - a string longer than the runtime makes one, 2^31 - 1 UTF-16 code units:
-//     the join that would make it throws RangeError "Out of memory" (RUN:
-//     macros that expand to 2^31 characters of comment);
-//   - macros nested deeper than the stack: RangeError "Maximum call stack
-//     size exceeded." (RUN: a chain of macros each using the next compiles at
-//     13847 deep and throws at 13848, under Engine-TS's pack step in a fresh
-//     bun process. The place is not fixed: in a process that had compiled 90
-//     sources with macros before, 8001 deep compiles and 10001 deep throws).
+//   - a string longer than V8 makes one: the join that would make it throws
+//     RangeError "Invalid string length" (RUN: 26 macros, each using the
+//     next twice, the last a 16-character comment — the throw after a
+//     minute and a half);
+//   - a text of more code points than V8 lets an array be pushed to, which
+//     is how the reference's lexer is given its input: RangeError "Invalid
+//     array length" (RUN: macros that expand to 2^27 characters of comment
+//     compile, to one more throw; and so does V8's Array.prototype.push on
+//     its own). This holds for a file without macros as well;
+//   - macros nested deeper than V8's stack: RangeError "Maximum call stack
+//     size exceeded". This place is not fixed: the stack holds more levels
+//     once V8 has compiled the function. goscape's is the one of a fresh
+//     process (RUN: a chain of macros each using the next compiles at 2314
+//     deep and throws at 2315, under Engine-TS's pack step on node with the
+//     default stack size; in a process that had compiled 90 sources with
+//     macros before, 3001 deep compiles and 4001 deep throws).
 //
-// Short of those, goscape's bounds are its own:
+// Where V8 has no fixed place, goscape's bounds are its own:
 //
-//   - DEVIATION: a file may be maxSourcePoints code points long with its
-//     macros expanded. A longer text is counted, not made. (RUN: the
-//     reference compiles one of 2^27 + 1 characters of comment in half a
-//     minute);
 //   - DEVIATION: one file may take macroMaxWork expansions that are not
 //     repeats. A repeat — the same macro with the same arguments, expanded
 //     before without a diagnostic — is not made again here (the reference
@@ -296,23 +300,25 @@ type macroSpan struct {
 //   - DEVIATION: a macro's body with its arguments in place may be
 //     macroMaxBody long: that text is read, not only made;
 //   - DEVIATION: a file that uses macros may be macroMaxTokens tokens after
-//     expansion (parsePhase). The reference takes more (RUN: 2^20
-//     `mes("a");` made by macros, seven million tokens, compile in a minute);
-//     goscape's parser would be killed for its memory. A source file of the
+//     expansion (parsePhase). The reference's parser is killed for its
+//     memory by some five million tokens (RUN: 2^19 `mes("a");` made by
+//     macros compile in ten seconds, 2^20 end in "JavaScript heap out of
+//     memory"), and goscape's would be by fewer. A source file of the
 //     reference content has some twenty thousand.
 const (
-	// macroMaxString is the longest string the reference's runtime makes, in
-	// UTF-16 code units.
-	macroMaxString = 1<<31 - 1
-	// macroMaxDepth is how deep macros nest before its stack is full.
-	macroMaxDepth = 13847
-
-	errMacroString = "Out of memory"
-	errMacroStack  = "Maximum call stack size exceeded."
-
-	// maxSourcePoints is how many code points a file may have with its
-	// macros expanded.
+	// macroMaxString is the longest string V8 makes, in UTF-16 code units
+	// (String::kMaxLength on a 64-bit build, 2^29 - 24).
+	macroMaxString = 1<<29 - 24
+	// maxSourcePoints is the longest array V8 lets push fill, 2^27: the
+	// most code points a source text may have.
 	maxSourcePoints = 1 << 27
+	// macroMaxDepth is how deep macros nest before V8's stack is full.
+	macroMaxDepth = 2314
+
+	errMacroString = "Invalid string length"
+	errSourceArray = "Invalid array length"
+	errMacroStack  = "Maximum call stack size exceeded"
+
 	// macroMaxWork is how many expansions one file may take, the repeats
 	// not counted.
 	macroMaxWork = 1 << 20
@@ -385,7 +391,7 @@ func (x *macroExpander) expandFile(source, file string, d *diagnostics.Diagnosti
 	x.d, x.work = d, 0
 	e := x.expand(source, file, false)
 	if e.points > maxSourcePoints {
-		panic(fmt.Sprintf("%s: with its macros expanded the file is longer than %d characters", file, maxSourcePoints))
+		panic(errSourceArray)
 	}
 	return e.text, e.spans
 }
@@ -438,6 +444,7 @@ func (x *macroExpander) expandUse(m *macro, values []string, file string) *macro
 //
 // What the walk does with a character depends on where it is:
 //
+//   - a file without a `#` is returned untouched;
 //   - a `//` comment runs to the line's end, a `/* */` comment to its `*/`;
 //     a string runs to the next `"` that no backslash hides, over line ends,
 //     and inside one a `<` starts an expression that only a `>` ends, quotes
@@ -456,6 +463,10 @@ func (x *macroExpander) expandUse(m *macro, values []string, file string) *macro
 // arguments empty and the surplus ones dropped.
 func (x *macroExpander) expand(source, file string, nested bool) *macroExpansion {
 	e := &macroExpansion{}
+	if !nested && !strings.Contains(source, "#") {
+		e.text, e.points = source, utf8.RuneCountInString(source)
+		return e
+	}
 	var out strings.Builder
 	out.Grow(len(source))
 	// outLine:outColumn is where the next character of out goes,

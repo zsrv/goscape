@@ -28,6 +28,7 @@ type mockActiveLoc struct {
 }
 
 func (m *mockActiveLoc) LocType() int              { return m.locType }
+func (m *mockActiveLoc) BaseType() int             { return m.locType }
 func (m *mockActiveLoc) Coords() (x, z, level int) { return m.x, m.z, m.level }
 func (m *mockActiveLoc) Angle() int                { return m.angle }
 func (m *mockActiveLoc) Shape() int                { return m.shape }
@@ -88,6 +89,8 @@ func (m *mockActiveNpc) AddHeroPoints(_, _ int)                                {
 func (m *mockActiveNpc) TopContributor() int                                   { return 0 }
 func (m *mockActiveNpc) TargetWithinMaxRange() bool                            { return false }
 func (m *mockActiveNpc) HeroPointsClear()                                      {}
+func (m *mockActiveNpc) HasWaypoints() bool                                    { return false }
+func (m *mockActiveNpc) WaypointDestination() int                              { return 0 }
 
 // newSingleOp builds a single-opcode script plus its trailing OpReturn,
 // so handler tests can run a handler in isolation and observe the state
@@ -182,8 +185,8 @@ func TestStatTotalNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from STAT_TOTAL with Attempt to access null active_player, got nil")
 	}
-	if err.Error() != "stat_total Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "stat_total Required pointer: ActivePlayer, current: ")
+	if err.Error() != "stat_total Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "stat_total Attempt to access null active_player")
 	}
 }
 
@@ -1113,17 +1116,30 @@ func TestStatOpsRejectOOBStatID(t *testing.T) {
 	}
 }
 
-// TestStatRandomThreshold_MatchFloorSemantics pins h-player-4 (formula):
-// `value = floor(low*(99-level)/98) + floor(high*(level-1)/98) + 1` uses
-// Math.floor (round toward -∞) per JS, NOT Go's trunc-toward-zero. The
-// divergence only fires when a numerator goes negative — which happens
-// for boosted stats with level > 99 (the (99-level) factor in the low
-// term flips sign).
-//
-// Toggle-revert RED proof: restore the pre-fix inline integer-division
-// formula in handleStatRandom (`(low*(99-level))/98 + (high*(level-1))/98 + 1`)
-// and remove statRandomThreshold; the boost subtests then read 11 and
-// fail with the cited assertion message. Unboosted subtests stay GREEN.
+func TestStatRandomThresholdClampsLevelTo99(t *testing.T) {
+	// boosted stat: level 120 must behave exactly like level 99
+	if got, want := statRandomThreshold(10, 10, 120), statRandomThreshold(10, 10, 99); got != want {
+		t.Fatalf("clamped threshold = %d, want %d", got, want)
+	}
+	// level 99: low*(0)/98 + high*98/98 + 1 = high + 1
+	if got := statRandomThreshold(10, 40, 99); got != 41 {
+		t.Fatalf("threshold(10,40,99) = %d, want 41", got)
+	}
+	// sub-99 path unchanged: level 1 → low + 1
+	if got := statRandomThreshold(10, 40, 1); got != 11 {
+		t.Fatalf("threshold(10,40,1) = %d, want 11", got)
+	}
+}
+
+// TestStatRandomThreshold_MatchFloorSemantics pins h-player-4 (formula) and
+// the float-vs-trunc semantics fix: TS PlayerOps.ts:583-586 @4c95f87e uses
+// Math.floor (rounds toward -∞) per JS, not Go's integer division which
+// truncates toward zero. After clamping, boosted stats ≥99 all clamp to 99
+// and behave identically. The remaining divergence only fires in the OOB
+// level=0 regime where the (level-1) numerator is negative, so math.Floor
+// rounds -0.1... down to -1 while Go truncation rounds toward zero → 0,
+// yielding a 1-point delta. This row verifies that Floor semantics are
+// preserved for that OOB edge case.
 func TestStatRandomThreshold_MatchFloorSemantics(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -1133,14 +1149,15 @@ func TestStatRandomThreshold_MatchFloorSemantics(t *testing.T) {
 	}{
 		{"level 50 (positive numerators)", 10, 10, 50, 11, 11},
 		{"level 99 (low term zero)", 10, 10, 99, 11, 11},
-		{"level 120 boost (negative numerator)", 10, 10, 120, 10, 11},
-		{"level 200 extreme boost", 10, 10, 200, 10, 11},
+		{"level 120 boost (clamped to 99)", 10, 10, 120, 11, 11},
+		{"level 200 extreme boost (clamped to 99)", 10, 10, 200, 11, 11},
+		{"level 0 OOB (floor regimes catches trunc)", 10, 10, 0, 10, 11},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := statRandomThreshold(tt.low, tt.high, tt.level)
 			if got != tt.want {
-				t.Errorf("statRandomThreshold(low=%d,high=%d,level=%d): got %d, want %d (pre-fix Go trunc-toward-zero would give %d); TS PlayerOps.ts:578-586 uses Math.floor not integer division (h-player-4)",
+				t.Errorf("statRandomThreshold(low=%d,high=%d,level=%d): got %d, want %d (pre-fix Go trunc-toward-zero would give %d); TS PlayerOps.ts:583-586 @4c95f87e uses Math.floor not integer division (h-player-4)",
 					tt.low, tt.high, tt.level, got, tt.want, tt.preFixGoTrunc)
 			}
 		})
@@ -1148,7 +1165,7 @@ func TestStatRandomThreshold_MatchFloorSemantics(t *testing.T) {
 }
 
 // TestStatRandom_AcceptsOOBStatID_NoAbort: an id that is no stat neither
-// aborts the script nor can succeed (PlayerOps.ts:584-592@2e3bcf43): its level is
+// aborts the script nor can succeed (PlayerOps.ts:591-600@1d25566c): its level is
 // undefined, the threshold NaN, and `NaN > chance` false. With a level of 0
 // these arguments would push 1 every time.
 func TestStatRandom_AcceptsOOBStatID_NoAbort(t *testing.T) {
@@ -1905,7 +1922,7 @@ func TestHandlePApRangeRequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("handlePApRange: expected error, got nil")
 	}
-	if got := err.Error(); got != "Required pointer: ProtectedActivePlayer, current: " {
+	if got := err.Error(); got != "Attempt to access null active_player" {
 		t.Errorf("error: got %q, want \"Attempt to access null active_player\"", got)
 	}
 }
@@ -2073,15 +2090,25 @@ func TestPOpLocSkipsQueueWaypointInRange(t *testing.T) {
 	}
 }
 
-// TestPOpLocNoActivePlayerErrors — requireActivePlayer gate fires.
+// TestPOpLocNoActivePlayerErrors — with nothing bound it is the loc that is
+// missed first: TS reads `state.activeLoc.type` before `state.activePlayer`
+// (PlayerOps.ts P_OPLOC @1d25566c). With a loc and no player, the player.
 func TestPOpLocNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("p_op_loc_no_player", OpPOpLoc)
 	state := Init(sf, nil, false, nil, nil)
 	state.PushInt(3)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_oploc Required pointer: ProtectedActivePlayer, current: " {
-		t.Errorf("error: got %v, want %q", err, "p_oploc Required pointer: ProtectedActivePlayer, current: ")
+	if err == nil || err.Error() != "p_oploc Attempt to access null active_loc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_oploc Attempt to access null active_loc")
+	}
+
+	state = Init(newSingleOp("p_op_loc_no_player", OpPOpLoc), nil, false, nil, nil)
+	state.ActiveLoc = &mockActiveLoc{}
+	state.PushInt(3)
+	err = Execute(state)
+	if err == nil || err.Error() != "p_oploc Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_oploc Attempt to access null active_player")
 	}
 }
 
@@ -2275,8 +2302,8 @@ func TestPOpLocUnprotectedRejected(t *testing.T) {
 	state.PushInt(3)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_oploc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveLoc" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_oploc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveLoc")
+	if err == nil || err.Error() != "p_oploc script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_oploc script not protected")
 	}
 }
 
@@ -2403,8 +2430,8 @@ func TestPOpNpcUnprotectedRejected(t *testing.T) {
 	state.PushInt(2)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_opnpc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveNpc" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_opnpc Required pointer: ProtectedActivePlayer, current: ActivePlayer, ActiveNpc")
+	if err == nil || err.Error() != "p_opnpc script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_opnpc script not protected")
 	}
 }
 
@@ -2418,8 +2445,8 @@ func TestPTeleportUnprotectedRejected(t *testing.T) {
 	state.PushInt(123)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_teleport Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_teleport Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_teleport script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_teleport script not protected")
 	}
 }
 
@@ -2433,8 +2460,8 @@ func TestPTeleJumpUnprotectedRejected(t *testing.T) {
 	state.PushInt(123)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_telejump Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_telejump Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_telejump script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_telejump script not protected")
 	}
 }
 
@@ -2449,8 +2476,8 @@ func TestPRunUnprotectedRejected(t *testing.T) {
 	state.PushInt(1)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_run Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_run Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_run script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_run script not protected")
 	}
 }
 
@@ -2464,8 +2491,8 @@ func TestPApRangeUnprotectedRejected(t *testing.T) {
 	state.PushInt(5)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_aprange Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_aprange Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_aprange script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_aprange script not protected")
 	}
 }
 
@@ -2478,8 +2505,8 @@ func TestPStopActionUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_stopaction Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_stopaction Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_stopaction script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_stopaction script not protected")
 	}
 }
 
@@ -2492,8 +2519,8 @@ func TestPClearPendingActionUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_clearpendingaction Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_clearpendingaction Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_clearpendingaction script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_clearpendingaction script not protected")
 	}
 }
 
@@ -3145,27 +3172,6 @@ func TestCheckNotNull(t *testing.T) {
 	}
 }
 
-// TestCheckSkinColour_Range pins the [0, 7] inclusive range check.
-// Mirrors TS SkinColourValid (ScriptValidators.ts:137) —
-// ScriptInputRangeValidator(0, 7, 'SkinColour').
-func TestCheckSkinColour_Range(t *testing.T) {
-	for _, v := range []int{0, 1, 4, 7} {
-		if err := checkSkinColour(v, "TEST_OP"); err != nil {
-			t.Errorf("checkSkinColour(%d): unexpected error %v", v, err)
-		}
-	}
-	for _, v := range []int{-1, 8, 100, math.MinInt} {
-		err := checkSkinColour(v, "TEST_OP")
-		if err == nil {
-			t.Errorf("checkSkinColour(%d): want error, got nil", v)
-			continue
-		}
-		if want := fmt.Sprintf("An input for a SkinColour was out of range. Range should be: 0 to 7. Input was %d.", v); err.Error() != want {
-			t.Errorf("checkSkinColour(%d): error %q, want %q", v, err, want)
-		}
-	}
-}
-
 // TestCheckGender_Range pins the [0, 1] inclusive range check.
 // Mirrors TS GenderValid (ScriptValidators.ts:136) —
 // ScriptInputRangeValidator(0, 1, 'Gender').
@@ -3255,7 +3261,7 @@ func TestPAnimProtectNotProtected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	want := "p_animprotect Required pointer: ProtectedActivePlayer, current: ActivePlayer"
+	want := "p_animprotect script not protected"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want contains %q", err.Error(), want)
 	}
@@ -3276,8 +3282,8 @@ func TestPAnimProtectNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	if err.Error() != "p_animprotect Required pointer: ProtectedActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_animprotect Required pointer: ProtectedActivePlayer, current: ")
+	if err.Error() != "p_animprotect Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_animprotect Attempt to access null active_player")
 	}
 	if player.animProtectValue != -2 {
 		t.Errorf("animProtectValue should be unchanged sentinel -2, got %d", player.animProtectValue)
@@ -3502,8 +3508,8 @@ func TestBuildAppearanceNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: want error, got nil")
 	}
-	if err.Error() != "buildappearance Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "buildappearance Required pointer: ActivePlayer, current: ")
+	if err.Error() != "buildappearance Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "buildappearance Attempt to access null active_player")
 	}
 	if player.appearanceInvCalls != 0 {
 		t.Errorf("appearanceInvCalls: got %d, want 0", player.appearanceInvCalls)
@@ -5129,8 +5135,8 @@ func TestSoundSynthNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("Attempt to access null active_player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Required pointer: ActivePlayer, current: ") {
-		t.Errorf("error %q does not contain %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -5166,8 +5172,8 @@ func TestDisplayNameNoActivePlayerRejects(t *testing.T) {
 	if err == nil {
 		t.Fatal("Attempt to access null active_player: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Required pointer: ActivePlayer, current: ") {
-		t.Errorf("error %q does not contain %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error %q does not contain %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -5346,11 +5352,13 @@ func TestTextGenderNoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error for no-active-player, got nil")
 	}
-	if !strings.Contains(err.Error(), "Required pointer: ActivePlayer, current: ") {
-		t.Errorf("error: got %q, want substring %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("error: got %q, want substring %q", err.Error(), "Attempt to access null active_player")
 	}
-	if s.SSP != 2 {
-		t.Errorf("SSP: got %d, want 2 (stack must be untouched on guard reject)", s.SSP)
+	// `const [male, female] = state.popStrings(2)` comes before the player
+	// is read (PlayerOps.ts TEXT_GENDER @1d25566c).
+	if s.SSP != 0 {
+		t.Errorf("SSP: got %d, want 0 (both strings are popped before the player is read)", s.SSP)
 	}
 }
 
@@ -6336,8 +6344,8 @@ func TestHandlePlayerMember_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handlePlayerMember: expected error, got nil")
 	}
-	if err.Error() != "Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if err.Error() != "Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -6430,8 +6438,8 @@ func TestHandleSetPlayerOp_RequiresActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleSetPlayerOp: expected error, got nil")
 	}
-	if err.Error() != "Required pointer: ActivePlayer, current: " {
-		t.Errorf("error: got %q, want %q", err.Error(), "Required pointer: ActivePlayer, current: ")
+	if err.Error() != "Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -6601,10 +6609,10 @@ func TestHandleWeight_RequiresProtected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleWeight: expected error, got nil")
 	}
-	if err.Error() != "Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err.Error() != "script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "script not protected")
 	}
-	if !strings.Contains(err.Error(), "Required pointer: ProtectedActivePlayer, current: ActivePlayer") {
+	if !strings.Contains(err.Error(), "not protected") {
 		t.Errorf("error: got %q, want to contain \"not protected\"", err.Error())
 	}
 }
@@ -6685,16 +6693,18 @@ func TestHandleHealEnergy_RequiresActivePlayer(t *testing.T) {
 	}
 }
 
-// TestHandleSetSkinColour_WritesColors4 pins TS PlayerOps.ts:1121-1124
-// — colors[4] = skin (inclusive [0, 7]).
-func TestHandleSetSkinColour_WritesColors4(t *testing.T) {
+// TestHandleSetIdkColour_WritesSlot pins TS PlayerOps.ts:1173-1179
+// @dee467c8 — SETIDKCOLOUR pops (slot, colour) and writes colors[slot].
+// Replaces the 254-era single-arg SETSKINCOLOUR (colors[4], [0,7] range)
+// contract; SkinColourValid was deleted upstream.
+func TestHandleSetIdkColour_WritesSlot(t *testing.T) {
 	cases := []struct {
-		name string
-		skin int
+		name         string
+		slot, colour int
 	}{
-		{"min boundary 0", 0},
-		{"mid 3", 3},
-		{"max boundary 7", 7},
+		{"slot 0", 0, 3},
+		{"slot 2", 2, 9},
+		{"slot 4 (old skin slot)", 4, 7},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -6705,35 +6715,37 @@ func TestHandleSetSkinColour_WritesColors4(t *testing.T) {
 				Self:        mp,
 				Pointers:    PtrActivePlayer,
 			}
-			s.PushInt(tc.skin)
-			if err := handleSetSkinColour(s); err != nil {
-				t.Fatalf("handleSetSkinColour: %v", err)
+			s.PushInt(tc.slot)
+			s.PushInt(tc.colour)
+			if err := handleSetIdkColour(s); err != nil {
+				t.Fatalf("handleSetIdkColour: %v", err)
 			}
-			if got := mp.colorParts[4]; got != tc.skin {
-				t.Errorf("colorParts[4]: got %d, want %d", got, tc.skin)
+			if got := mp.colorParts[tc.slot]; got != tc.colour {
+				t.Errorf("colorParts[%d]: got %d, want %d", tc.slot, got, tc.colour)
 			}
 			// Other slots must NOT be touched.
 			for i, c := range mp.colorParts {
-				if i == 4 {
+				if i == tc.slot {
 					continue
 				}
 				if c != 0 {
-					t.Errorf("colorParts[%d]: got %d, want 0 (only slot 4 written)", i, c)
+					t.Errorf("colorParts[%d]: got %d, want 0 (only slot %d written)", i, c, tc.slot)
 				}
 			}
 		})
 	}
 }
 
-// TestHandleSetSkinColour_RejectsOutOfRange pins TS check(skin, SkinColourValid)
-// — inclusive [0, 7]. Tests both off-by-one boundaries.
-func TestHandleSetSkinColour_RejectsOutOfRange(t *testing.T) {
+// TestHandleSetIdkColour_RejectsInvalidSlot pins the TS bound
+// (PlayerOps.ts:1175-1177 @dee467c8): slot > colors.length || slot < 0
+// → throw `Invalid idk slot`.
+func TestHandleSetIdkColour_RejectsInvalidSlot(t *testing.T) {
 	cases := []struct {
 		name string
-		skin int
+		slot int
 	}{
 		{"-1 below min", -1},
-		{"8 above max", 8},
+		{"6 above colors.length", 6},
 		{"large negative", -100},
 		{"large positive", 100},
 	}
@@ -6746,33 +6758,62 @@ func TestHandleSetSkinColour_RejectsOutOfRange(t *testing.T) {
 				Self:        mp,
 				Pointers:    PtrActivePlayer,
 			}
-			s.PushInt(tc.skin)
-			err := handleSetSkinColour(s)
+			s.PushInt(tc.slot)
+			s.PushInt(5) // colour
+			err := handleSetIdkColour(s)
 			if err == nil {
-				t.Fatalf("handleSetSkinColour(%d): expected error, got nil", tc.skin)
+				t.Fatalf("handleSetIdkColour(slot=%d): expected error, got nil", tc.slot)
 			}
-			if want := fmt.Sprintf("An input for a SkinColour was out of range. Range should be: 0 to 7. Input was %d.", tc.skin); err.Error() != want {
+			if want := fmt.Sprintf("Invalid idk slot: %d", tc.slot); err.Error() != want {
 				t.Errorf("error: got %q, want %q", err.Error(), want)
 			}
-			// No write on error.
-			if mp.colorParts[4] != 0 {
-				t.Errorf("colorParts[4]: got %d, want 0 (no write on error)", mp.colorParts[4])
+			for i, c := range mp.colorParts {
+				if c != 0 {
+					t.Errorf("colorParts[%d]: got %d, want 0 (no write on error)", i, c)
+				}
 			}
 		})
 	}
 }
 
-// TestHandleSetSkinColour_RequiresActivePlayer pins the goscape-only
-// defensive guard.
-func TestHandleSetSkinColour_RequiresActivePlayer(t *testing.T) {
+// TestHandleSetIdkColour_SlotEqualLengthIsNoOp pins the TS off-by-one
+// quirk: `slot > colors.length` (NOT >=) lets slot == 5 through, where
+// TS appends colors[5] — a slot no appearance encoder reads
+// (buildAppearance writes colors[0..4] only, Player.ts:1395-1397).
+// goscape's colors is a fixed [5]int, so the observably-identical port
+// is a silent no-op write.
+func TestHandleSetIdkColour_SlotEqualLengthIsNoOp(t *testing.T) {
+	mp := &mockPlayer{}
+	s := &ScriptState{
+		IntStack:    make([]int, StackCapacity),
+		StringStack: make([]string, StackCapacity),
+		Self:        mp,
+		Pointers:    PtrActivePlayer,
+	}
+	s.PushInt(5) // slot == colors.length
+	s.PushInt(9) // colour
+	if err := handleSetIdkColour(s); err != nil {
+		t.Fatalf("handleSetIdkColour(slot=5): %v (TS passes the `slot > length` bound)", err)
+	}
+	for i, c := range mp.colorParts {
+		if c != 0 {
+			t.Errorf("colorParts[%d]: got %d, want 0 (slot 5 write is observably dead)", i, c)
+		}
+	}
+}
+
+// TestHandleSetIdkColour_RequiresActivePlayer pins the goscape-only
+// defensive guard (TS handler is bare, but state.activePlayer throws).
+func TestHandleSetIdkColour_RequiresActivePlayer(t *testing.T) {
 	s := &ScriptState{
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
 	}
+	s.PushInt(0)
 	s.PushInt(3)
-	err := handleSetSkinColour(s)
+	err := handleSetIdkColour(s)
 	if err == nil {
-		t.Fatalf("handleSetSkinColour: expected error, got nil")
+		t.Fatalf("handleSetIdkColour: expected error, got nil")
 	}
 	if err.Error() != "Attempt to access null active_player" {
 		t.Errorf("error: got %q, want %q", err.Error(), "Attempt to access null active_player")
@@ -6947,8 +6988,8 @@ func TestPExactMoveRequiresProtected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want P_EXACTMOVE: script not protected")
 	}
-	if got := err.Error(); got != "p_exactmove Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", got, "p_exactmove Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if got := err.Error(); got != "p_exactmove script not protected" {
+		t.Errorf("error: got %q, want %q", got, "p_exactmove script not protected")
 	}
 	if got := mp.unsetMapFlagCalls; got != 0 {
 		t.Errorf("unsetMapFlagCalls: got %d, want 0 (gate must fire before side effects)", got)
@@ -7058,6 +7099,20 @@ func TestPOpHeldUnimplemented(t *testing.T) {
 	}
 }
 
+// TestPOpHeldUnimplementedWhateverIsBound: the TS handler is
+// `() => { throw new Error('unimplemented'); }` (PlayerOps.ts P_OPHELD
+// @1d25566c) — it reads no pointer, so that is the error with or without a
+// player, protected or not.
+func TestPOpHeldUnimplementedWhateverIsBound(t *testing.T) {
+	for _, self := range []ActivePlayer{nil, &mockPlayer{}} {
+		state := Init(newSingleOp("[p_opheld_unprotected,test]", OpPOpHeld), self, false, nil, nil)
+		err := Execute(state)
+		if err == nil || !strings.Contains(err.Error(), "unimplemented") {
+			t.Errorf("self=%v: got %v, want 'unimplemented'", self, err)
+		}
+	}
+}
+
 // TestClearQueueDispatch pins OpClearQueue: pop the scriptID arg,
 // delegate to ActivePlayer.UnlinkQueuedScript. Mirrors TS
 // PlayerOps.ts:1045-1048. NAI-161 T4.
@@ -7086,7 +7141,7 @@ func TestClearQueueDispatch(t *testing.T) {
 
 // TestHandlePOpPlayerT_Happy pins: protected gate set, Self2 present,
 // spellId pops, StopAction + SetInteractionScriptPlayerT fire with the
-// spell as the COMPONENT. Mirrors TS PlayerOps.ts:1139-1147
+// spell as the COMPONENT. Mirrors TS PlayerOps.ts:1192-1200
 // (`setInteraction(SCRIPT, target, APPLAYERT, spellId)`). It must not go
 // through SetInteractionScriptPlayer, which would store the spell as the op.
 func TestHandlePOpPlayerT_Happy(t *testing.T) {
@@ -7152,6 +7207,13 @@ func TestHandlePOpPlayerT_NotProtected(t *testing.T) {
 		Self:        mp,
 		Pointers:    PtrActivePlayer, // not protected
 	}
+	s.PushInt(1234)
+	// no target bound: `if (!target) return;` comes before the acting player
+	// is read (PlayerOps.ts P_OPPLAYERT @1d25566c)
+	if err := handlePOpPlayerT(s); err != nil {
+		t.Fatalf("no target: got %v, want a quiet return", err)
+	}
+	s.Self2 = &mockPlayer{}
 	s.PushInt(1234)
 	if err := handlePOpPlayerT(s); err == nil {
 		t.Fatal("expected error when not protected")
@@ -7399,8 +7461,8 @@ func TestHandlePWalk_RequiresProtectedActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Execute: got nil err, want P_WALK: script not protected")
 	}
-	if got := err.Error(); got != "p_walk Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", got, "p_walk Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if got := err.Error(); got != "p_walk script not protected" {
+		t.Errorf("error: got %q, want %q", got, "p_walk script not protected")
 	}
 	if got := len(mp.walkCalls); got != 0 {
 		t.Errorf("walkCalls: got %d, want 0 (gate should reject before dispatch)", got)
@@ -7518,11 +7580,129 @@ func TestHuntNext_ConsumesPlayerIterator(t *testing.T) {
 	}
 }
 
+// newTransmogConfigs returns a mockConfigs whose npc registry is dense over
+// [0, count) — matching LoadNPCTypes, which allocates one NpcType per id. That
+// density is what makes `Configs.NpcType(id) == nil` equivalent to TS's
+// `id >= NpcType.count` bound in P_TRANSMOGRIFY.
+func newTransmogConfigs(count int) *mockConfigs {
+	npcs := make(map[int]*objtype.NpcType, count)
+	for id := range count {
+		npcs[id] = objtype.NewNpcType(id)
+	}
+	return &mockConfigs{npcs: npcs}
+}
+
+// TestPTempRunDispatch verifies P_TEMPRUN (opcode 2088) raises the one-tick
+// temp-run flag. Mirrors TS PlayerOps.ts:1276-1278 @1d25566c
+// (`state.activePlayer.tempRun = 1`). RuneScript signature is
+// `[command,p_temprun]` — no arguments, no return (Content engine.rs2
+// @2b62ae68d).
+func TestPTempRunDispatch(t *testing.T) {
+	mp := &mockPlayer{}
+	sf := &ScriptFile{
+		Name:             "p_temprun_dispatch",
+		Opcodes:          []Opcode{OpPTempRun, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := Init(sf, mp, true, nil, nil) // protect=true (p_active_player gate)
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if mp.lastSetTempRun != 1 {
+		t.Errorf("SetTempRun: got %d, want 1", mp.lastSetTempRun)
+	}
+}
+
+// TestPTempRunRequiresProtectedPlayer pins the ScriptOpcodePointers entry
+// added by 8139461a: P_TEMPRUN requires p_active_player, like P_RUN.
+func TestPTempRunRequiresProtectedPlayer(t *testing.T) {
+	sf := &ScriptFile{
+		Name:             "p_temprun_unprotected",
+		Opcodes:          []Opcode{OpPTempRun, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := Init(sf, &mockPlayer{}, false, nil, nil) // protect=false
+	if err := Execute(state); err == nil {
+		t.Error("Execute without ProtectedActivePlayer: got nil error, want pointer error")
+	}
+}
+
+// TestPTransmogrifyDispatch verifies P_TRANSMOGRIFY (opcode 2092) sets the
+// transmogrification npc id. Mirrors TS PlayerOps.ts:2466-2473 @1d25566c.
+// RuneScript signature is `[command,p_transmogrify](npc $npc)` (Content
+// engine.rs2 @2b62ae68d, promoted out of the commented-out block).
+func TestPTransmogrifyDispatch(t *testing.T) {
+	mp := &mockPlayer{lastSetNpcID: -999}
+	sf := &ScriptFile{
+		Name:             "p_transmogrify_dispatch",
+		Opcodes:          []Opcode{OpPushConstantInt, OpPTransmogrify, OpReturn},
+		IntOperands:      []int32{2, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
+	}
+	state := Init(sf, mp, true, nil, nil)
+	state.Configs = newTransmogConfigs(4)
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if mp.lastSetNpcID != 2 {
+		t.Errorf("SetNpcID: got %d, want 2", mp.lastSetNpcID)
+	}
+}
+
+// TestPTransmogrifyBounds pins the validation gate. TS throws `Invalid npc.`
+// for `id < -1 || id >= NpcType.count` (PlayerOps.ts:2467-2470 @1d25566c) — a
+// raw bounds check, not the NpcTypeValid validator, and it deliberately admits
+// -1 as the "stop transmogrifying" sentinel.
+func TestPTransmogrifyBounds(t *testing.T) {
+	const npcCount = 4
+	tests := []struct {
+		id      int32
+		wantErr bool
+	}{
+		{-2, true},
+		{-1, false},
+		{0, false},
+		{npcCount - 1, false},
+		{npcCount, true},
+	}
+	for _, tc := range tests {
+		t.Run(fmt.Sprintf("id=%d", tc.id), func(t *testing.T) {
+			mp := &mockPlayer{lastSetNpcID: -999}
+			sf := &ScriptFile{
+				Name:             "p_transmogrify_bounds",
+				Opcodes:          []Opcode{OpPushConstantInt, OpPTransmogrify, OpReturn},
+				IntOperands:      []int32{tc.id, 0, 0},
+				StringOperands:   []string{"", "", ""},
+				InstructionCount: 3,
+			}
+			state := Init(sf, mp, true, nil, nil)
+			state.Configs = newTransmogConfigs(npcCount)
+			err := Execute(state)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("Execute(id=%d): got nil error, want invalid-npc error", tc.id)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Execute(id=%d): %v", tc.id, err)
+			}
+			if mp.lastSetNpcID != int(tc.id) {
+				t.Errorf("SetNpcID: got %d, want %d", mp.lastSetNpcID, tc.id)
+			}
+		})
+	}
+}
+
 // TestRequireActivePlayer_IsOperandAware pins the player gates to the slot
 // the instruction addresses — TS ScriptState.activePlayer picks
 // _activePlayer or _activePlayer2 by intOperand and throws only if THAT one
-// is null (ScriptState.ts:214-220 @2e3bcf43); checkedHandler tests
-// `pointer[state.intOperand]`, the same slot (ScriptPointer.ts:47-56).
+// is null (ScriptState.ts:185-191 @1d25566c).
 //
 // The case that matters in content: an NPC-anchored script has no primary
 // player; `.huntnext` binds the secondary, and `.mes` / `.sound_synth` then
@@ -7588,7 +7768,7 @@ func TestRequireActivePlayer_IsOperandAware(t *testing.T) {
 }
 
 // TestStatOps_CheckOrder pins the validation order of STAT_ADD / STAT_SUB /
-// STAT_BOOST / STAT_DRAIN / STAT_HEAL (PlayerOps.ts @2e3bcf43): all three
+// STAT_BOOST / STAT_DRAIN / STAT_HEAL (PlayerOps.ts @1d25566c): all three
 // operands are popped, then `check(stat, PlayerStatValid); check(constant,
 // NumberNotNull); check(percent, NumberNotNull);`. With several bad operands
 // the first check in that order is the error the script gets.

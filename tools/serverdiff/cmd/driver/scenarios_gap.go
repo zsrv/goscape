@@ -40,7 +40,7 @@ func scenarioItest(h *harness) {
 // (between 185 and 225), in the middle of the clicking.
 //
 // At this pin World.processClientsIn runs the input tracking BEFORE it reads
-// the client's packets (World.ts:612), so nothing the player sends holds it
+// the client's packets (World.ts:615), so nothing the player sends holds it
 // back and ENABLE_TRACKING goes out on the tick it is due. (At the 225 and
 // 244 pins the tracking comes after the decode, behind two `continue`s — an
 // op with no route, a delayed player — and waits for the clicking to stop.)

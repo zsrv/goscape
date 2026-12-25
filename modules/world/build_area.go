@@ -21,7 +21,7 @@ import (
 // rebuiltOnce (on *Player) is goscape's spelling of TS's first-build
 // sentinel. TS starts originX at -1, which makes the reload test in
 // BuildArea.rebuildNormal true the first time it runs — in Player.onLogin
-// (Player.ts:504). goscape's onLogin makes the same call; the bool rather
+// (Player.ts:503). goscape's onLogin makes the same call; the bool rather
 // than the origin value decides it. The buildArea struct otherwise matches
 // TS one-to-one (4 fields + backref + 3 methods).
 type buildArea struct {
@@ -30,7 +30,7 @@ type buildArea struct {
 	activeZones map[int]bool
 	// activeZoneOrder lists activeZones in the order rebuildZones added
 	// them. TS's activeZones is a Set, which iterates in insertion order
-	// (NetworkPlayer.updateZones, NetworkPlayer.ts:316 @2e3bcf43); a Go map
+	// (NetworkPlayer.updateZones, NetworkPlayer.ts:306 @1d25566c); a Go map
 	// does not, so the zones' packets used to leave in a different order
 	// every tick. Read it through activeZoneList().
 	activeZoneOrder []int

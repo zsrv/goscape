@@ -2,6 +2,7 @@ package pack
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,8 +43,9 @@ var LocShapeSuffix = map[int]string{
 }
 
 // locShapeCentrepieceStraight is shape value 10 (suffix "_8"), the
-// centrepiece-straight shape that gets first-pass priority and is the
-// fallback for `directReference` resolution.
+// centrepiece-straight shape that gets first-pass priority: the raw
+// (unsuffixed) model name resolves directly to this shape (TS
+// LocConfig.ts:329-336 @4c95f87e; upstream 3b653372).
 const locShapeCentrepieceStraight = 10
 
 // locModelShape pairs a resolved model id with its shape value, used to
@@ -65,7 +67,6 @@ var locBooleanKeys = map[string]struct{}{
 	"hillskew":          {},
 	"sharelight":        {},
 	"occlude":           {},
-	"hasalpha":          {},
 	"mirror":            {},
 	"shadow":            {},
 	"forcedecor":        {},
@@ -145,7 +146,7 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 
 		// Variadic-suffix and lookup cases.
 
-		// TS LocConfig.ts:99-105. The `parseInt(key[5]) > 9` guard can never
+		// TS LocConfig.ts:98-104. The `parseInt(key[5]) > 9` guard can never
 		// fire (one character), so every recol-prefixed key is valid, and
 		// the value is a bare parseInt with no NaN check: NaN converts as
 		// colour 0.
@@ -153,7 +154,7 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 			return colorconv.Rgb15toHsl16(jsnum.ToInt(jsnum.ParseInt(value))), true, nil
 		}
 
-		// TS LocConfig.ts:106-117: same never-firing guard.
+		// TS LocConfig.ts:105-116: same never-firing guard.
 		if strings.HasPrefix(key, "retex") {
 			texIdx := texturePack.GetByName(value)
 			if texIdx == -1 {
@@ -224,59 +225,34 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 }
 
 // resolveLocModels mirrors the TS model-resolution loop at
-// LocConfig.ts:319-360. For each raw model name in srcModels:
-//   - probe modelPack for an exact match, then for each shape suffix
-//   - if only the exact match exists (no shape-suffix variants),
-//     force the model to shape _8 (centrepiece_straight)
-//   - otherwise probe `_8` first and then all other shapes in order
+// LocConfig.ts:326-349 @4c95f87e (upstream 3b653372). For each raw model
+// name in srcModels:
+//   - centrepiece_straight comes first in Content's data, so the RAW
+//     (unsuffixed) name is probed first and, if present, resolved to
+//     shape _8 (centrepiece_straight) directly — Content dropped the `_8`
+//     filename suffix in the paired rename, so the raw name now IS the
+//     centrepiece model.
+//   - then every other shape suffix is probed in order.
 //
-// modelFlags receives 0x4 at each resolved model id, matching TS
-// LocConfig.ts:337,347,359 @ 9aadcec4. May be nil (callers that
-// don't need flag tracking pass nil).
-//
-// Returns the (model, shape) list to feed opcode 1, plus a flag
-// indicating whether any non-_8 shape was synthesised (used for the
-// "any _8 shape forces name transmit" downstream check).
-func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int, debugname string) ([]locModelShape, error) {
+// Returns the (model, shape) list to feed opcode 1 / 5, sorted by shape
+// (centrepiece_straight first) per TS LocConfig.ts:350-356.
+func resolveLocModels(srcModels []string, modelPack *PackFile, debugname string) ([]locModelShape, error) {
 	var models []locModelShape
 	for _, raw := range srcModels {
-		directReference := modelPack.GetByName(raw) != -1
-		for shape := 0; shape <= 22; shape++ {
-			if shape == locShapeCentrepieceStraight {
-				continue
-			}
-			if modelPack.GetByName(raw+LocShapeSuffix[shape]) != -1 {
-				directReference = false
-				break
-			}
-		}
-
-		if directReference {
-			forceID := modelPack.GetByName(raw)
-			if forceID != -1 {
-				if modelFlags != nil {
-					modelFlags[forceID] |= 0x4 // TS LocConfig.ts:337
-				}
-				models = append(models, locModelShape{model: forceID, shape: locShapeCentrepieceStraight})
-				continue
-			}
-		}
-
-		// centrepiece_straight (`_8`) first.
-		if id := modelPack.GetByName(raw + "_8"); id != -1 {
-			if modelFlags != nil {
-				modelFlags[id] |= 0x4 // TS LocConfig.ts:347
-			}
+		// centrepiece_straight comes first in their data, so we check it
+		// first — the raw (unsuffixed) name IS the centrepiece model since
+		// TS LocConfig.ts:329-336 @4c95f87e (upstream 3b653372; Content
+		// dropped the _8 filename suffix in the paired rename).
+		if id := modelPack.GetByName(raw); id != -1 {
 			models = append(models, locModelShape{model: id, shape: locShapeCentrepieceStraight})
 		}
+
+		// now we can check the rest of the shapes.
 		for shape := 0; shape <= 22; shape++ {
 			if shape == locShapeCentrepieceStraight {
 				continue
 			}
 			if id := modelPack.GetByName(raw + LocShapeSuffix[shape]); id != -1 {
-				if modelFlags != nil {
-					modelFlags[id] |= 0x4 // TS LocConfig.ts:359
-				}
 				models = append(models, locModelShape{model: id, shape: shape})
 			}
 		}
@@ -285,6 +261,24 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 	if len(srcModels) > 0 && len(models) == 0 {
 		return nil, fmt.Errorf("%s: failed to find suitable loc models", debugname)
 	}
+
+	// TS LocConfig.ts:350-356: the collected list is sorted by shape with
+	// centrepiece_straight first. Only observable with more than one
+	// source model (a single model is already probed in this order): the
+	// per-model groups are interleaved into one shape-ordered list.
+	// Array.prototype.sort is stable, so equal shapes keep model order.
+	slices.SortStableFunc(models, func(a, b locModelShape) int {
+		switch {
+		case a.shape == b.shape:
+			return 0
+		case a.shape == locShapeCentrepieceStraight:
+			return -1
+		case b.shape == locShapeCentrepieceStraight:
+			return 1
+		default:
+			return a.shape - b.shape
+		}
+	})
 	return models, nil
 }
 
@@ -295,9 +289,9 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 // Server gets: opcode 61 (category), opcode 249 (params), opcode 250
 // (debugname). Client gets everything else (1, 2, 3, 14-74).
 //
-// modelFlags is indexed by model id (size = Model PackFile max). The loc
-// packer writes 0x4 flags for model references via resolveLocModels per
-// TS LocConfig.ts:337,347,359 @ 9aadcec4.
+// modelFlags is accepted for TS ConfigPackCallback parity and not written:
+// what a loc's models are flagged for depends on where the loc is used
+// (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/LocConfig.ts:170-434.
 func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
@@ -331,7 +325,7 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 				case strings.HasPrefix(line.Key, "model"):
 					srcModels = append(srcModels, line.Value.(string))
 				case strings.HasPrefix(line.Key, "recol"):
-					// TS LocConfig.ts:199,206: index = parseInt(key[5]) - 1 —
+					// TS LocConfig.ts:198,206: index = parseInt(key[5]) - 1 —
 					// one character here, unlike the other families.
 					idx, ok := keySuffixIndex(line.Key[5:min(len(line.Key), 6)])
 					if !ok {
@@ -345,7 +339,7 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 					}
 				case strings.HasPrefix(line.Key, "retex"):
 					// Retextures pre-rev-465 share the recol slot.
-					// TS LocConfig.ts:199,206: index = parseInt(key[5]) - 1 —
+					// TS LocConfig.ts:198,206: index = parseInt(key[5]) - 1 —
 					// one character here, unlike the other families.
 					idx, ok := keySuffixIndex(line.Key[5:min(len(line.Key), 6)])
 					if !ok {
@@ -397,10 +391,6 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 				case line.Key == "anim":
 					client.P1(24)
 					client.P2(uint16(line.Value.(int)))
-				case line.Key == "hasalpha":
-					if line.Value.(bool) {
-						client.P1(25)
-					}
 				case line.Key == "wallwidth":
 					client.P1(28)
 					client.P1(uint8(line.Value.(int)))
@@ -495,7 +485,7 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 			// opcode-5 form is written — p1(count) + p2(model) per entry,
 			// NO shape bytes. Any other shape mix keeps the opcode-1
 			// (model, shape) pair form.
-			models, mErr := resolveLocModels(srcModels, modelPack, modelFlags, debugname)
+			models, mErr := resolveLocModels(srcModels, modelPack, debugname)
 			if mErr != nil {
 				return nil, nil, mErr
 			}

@@ -26,7 +26,7 @@ func testHarness(t *testing.T) *harness {
 	return &harness{names: &names{dir: dir}, out: io.Discard}
 }
 
-// The NPC_INFO a new account receives on its login tick (Engine-TS 2e3bcf43
+// The NPC_INFO a new account receives on its login tick (Engine-TS
 // and goscape, scenario login-new): four npcs enter view. At this pin an add
 // is nid, type, dx, dz and the has-masks bit (no jump bit).
 func TestTrackNpcInfoReadsAdds(t *testing.T) {

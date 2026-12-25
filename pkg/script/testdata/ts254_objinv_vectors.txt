@@ -1,6 +1,6 @@
-# What the obj / inv command handlers of Engine-TS 2e3bcf43 do with each
+# What the obj / inv command handlers of Engine-TS 6a3536c5 do with each
 # input. Every line is one call of the real handler (ObjOps.ts / InvOps.ts)
-# on a real ScriptState, RUN under bun at the pin, World.addObj / removeObj /
+# on a real ScriptState, RUN under node at the pin, World.addObj / removeObj /
 # getObj stubbed:
 #
 #   COMMAND|arguments in popInts order|fixture|outcome|thrown message
@@ -20,7 +20,7 @@
 #   mode both-primary   active_player and active_player2, only active_player protected
 #   mode both-secondary active_player and active_player2, only active_player2 protected
 # and, inside each, the lines after "world members false" ran with
-# Environment.NODE_MEMBERS = false.
+# Environment.node.members = false.
 #
 # Argument tokens ("#tok" lines: the id, and the debugname the messages
 # print): P an inv with protect=no, R an inv with protect=yes, S a shared
@@ -31,10 +31,7 @@
 # Outcome: ok — in mode none followed by [ints left on the stack, G for the
 # obj id; "str" per string] — or the class of what was thrown, whose message
 # is the last field, word for word:
-#   player     "Required pointer: ActivePlayer, current: ..." (the
-#              checkedHandler(ActivePlayer, ...) wrapper of the inv commands,
-#              ScriptPointer.ts:47-56), "Attempt to access null active_player"
-#              (the getter, for the obj commands) / "player is null"
+#   player     "Attempt to access null active_player" / "player is null"
 #   activeobj  "Attempt to access null active_obj"
 #   protect    "... requires protected access ..."
 #   dummy      "dummyitem in non-dummyinv" / "attempted to add dummy item"
@@ -77,303 +74,303 @@ INV_STOCKBASE|P,D|-|ok[-1]|
 INV_STOCKBASE|P,X|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
 INV_STOCKBASE|P,N|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
 INV_STOCKBASE|R,X|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
-INV_ADD|P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|S,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|R,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|R,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ADD|P,D,0|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|R,G,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|S,G,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|X,G,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|N,G,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,D,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|P,G,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|R,X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CHANGESLOT|R,G,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_CLEAR|P|-|player|Required pointer: ActivePlayer, current: 
-INV_CLEAR|R|-|player|Required pointer: ActivePlayer, current: 
-INV_CLEAR|S|-|player|Required pointer: ActivePlayer, current: 
-INV_CLEAR|X|-|player|Required pointer: ActivePlayer, current: 
-INV_CLEAR|N|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|S,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|P,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_DEL|R,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|S,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|X,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_DELSLOT|P,99|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|R,C,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|S,C,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|X,C,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|N,C,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,N,G,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,D,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,X,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,N,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,G,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,G,N,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,G,1,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|P,C,G,1,N|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM|R,C,X,1,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|R,C,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|S,C,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|X,C,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|N,C,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,N,G,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,D,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,X,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,N,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,0,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,N,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,1,0,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,1,N,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,1,100,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|P,C,G,1,100,N|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPITEM_DELAYED|R,C,X,1,100,5|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|R,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|S,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|X,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|N,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,N,0,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,C,N,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,C,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,C,0,N|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPSLOT|P,C,99,100|-|player|Required pointer: ActivePlayer, current: 
-INV_FREESPACE|P|-|player|Required pointer: ActivePlayer, current: 
-INV_FREESPACE|R|-|player|Required pointer: ActivePlayer, current: 
-INV_FREESPACE|S|-|player|Required pointer: ActivePlayer, current: 
-INV_FREESPACE|X|-|player|Required pointer: ActivePlayer, current: 
-INV_FREESPACE|N|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|S,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|X,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_GETNUM|P,99|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|S,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|X,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_GETOBJ|P,99|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|R,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|S,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|X,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|N,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,D,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,X,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,N,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,0,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,1,0|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,1,N|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|R,X,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|X,X,0,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE|P,G,1,9999|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|R,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|S,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|X,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|N,G,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,D,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,X,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,N,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,G,0,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,G,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,G,1,0|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|P,G,1,N|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|R,X,1,1|-|player|Required pointer: ActivePlayer, current: 
-INV_ITEMSPACE2|X,X,0,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|R,P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|S,P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|X,P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|N,P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,S,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,X,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|P,P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEFROMSLOT|S,R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,P,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|R,P,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|S,P,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|X,P,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|N,P,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,R,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,S,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,X,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,N,0,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,P,N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|P,P,0,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVETOSLOT|S,R,0,0|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|P,P|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|R,P|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|S,P|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|X,P|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|N,P|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|P,R|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|P,S|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|P,X|-|player|Required pointer: ActivePlayer, current: 
-BOTH_MOVEINV|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|R,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|S,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|X,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|N,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,S,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|P,P,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|R,R,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM|S,R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|R,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|S,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|X,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|N,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,S,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|P,P,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_CERT|R,R,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|R,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|S,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|X,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|N,P,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,R,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,S,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,X,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|P,P,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_MOVEITEM_UNCERT|R,R,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|R,0,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|S,0,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|X,0,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|N,0,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,N,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,N,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,G,0|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,0,G,N|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|R,0,X,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|R,0,D,1|-|player|Required pointer: ActivePlayer, current: 
-INV_SETSLOT|P,99,G,1|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|P,G|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|R,G|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|S,G|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|X,G|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|N,G|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|P,D|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|P,X|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|R,X|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTAL|X,N|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|R,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|S,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|X,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|N,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALCAT|P,99999|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|P,100|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|R,100|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|S,100|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|X,100|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|N,100|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|P,0|-|player|Required pointer: ActivePlayer, current: 
-INV_TRANSMIT|P,N|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,P,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|0,P,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|N,P,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,R,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,S,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,X,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,N,100|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,P,0|-|player|Required pointer: ActivePlayer, current: 
-INVOTHER_TRANSMIT|7,P,N|-|player|Required pointer: ActivePlayer, current: 
-INV_STOPTRANSMIT|100|-|player|Required pointer: ActivePlayer, current: 
-INV_STOPTRANSMIT|0|-|player|Required pointer: ActivePlayer, current: 
-INV_STOPTRANSMIT|N|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|R,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|S,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|X,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|N,C,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,N,0,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,C,N,100|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,C,0,0|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,C,0,N|-|player|Required pointer: ActivePlayer, current: 
-BOTH_DROPSLOT|P,C,99,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|P,C,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|R,C,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|S,C,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|X,C,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|N,C,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|P,N,100|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|P,C,0|-|player|Required pointer: ActivePlayer, current: 
-INV_DROPALL|P,C,N|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|P,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|R,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|S,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|X,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|N,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM|P,X|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|P,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|R,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|S,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|X,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|N,A|-|player|Required pointer: ActivePlayer, current: 
-INV_TOTALPARAM_STACK|P,X|-|player|Required pointer: ActivePlayer, current: 
+INV_ADD|P,G,1|-|player|Attempt to access null active_player
+INV_ADD|R,G,1|-|protect|$inv requires protected access: worn
+INV_ADD|S,G,1|-|player|Attempt to access null active_player
+INV_ADD|X,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_ADD|N,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_ADD|P,D,1|-|dummy|dummyitem in non-dummyinv: ice_arrow_4 -> trawler_rewardinv
+INV_ADD|P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ADD|P,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_ADD|P,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_ADD|P,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_ADD|R,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ADD|R,D,1|-|protect|$inv requires protected access: worn
+INV_ADD|P,D,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_CHANGESLOT|P,G,G,1|-|player|Attempt to access null active_player
+INV_CHANGESLOT|R,G,G,1|-|protect|$inv requires protected access: worn
+INV_CHANGESLOT|S,G,G,1|-|player|Attempt to access null active_player
+INV_CHANGESLOT|X,G,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_CHANGESLOT|N,G,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_CHANGESLOT|P,D,G,1|-|player|Attempt to access null active_player
+INV_CHANGESLOT|P,X,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_CHANGESLOT|P,N,G,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_CHANGESLOT|P,G,D,1|-|player|Attempt to access null active_player
+INV_CHANGESLOT|P,G,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_CHANGESLOT|P,G,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_CHANGESLOT|P,G,G,0|-|player|Attempt to access null active_player
+INV_CHANGESLOT|P,G,G,N|-|player|Attempt to access null active_player
+INV_CHANGESLOT|R,X,G,1|-|protect|$inv requires protected access: worn
+INV_CHANGESLOT|R,G,X,1|-|protect|$inv requires protected access: worn
+INV_CLEAR|P|-|player|Attempt to access null active_player
+INV_CLEAR|R|-|protect|$inv requires protected access: worn
+INV_CLEAR|S|-|player|Attempt to access null active_player
+INV_CLEAR|X|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_CLEAR|N|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DEL|P,G,1|-|player|Attempt to access null active_player
+INV_DEL|R,G,1|-|protect|$inv requires protected access: worn
+INV_DEL|S,G,1|-|player|Attempt to access null active_player
+INV_DEL|X,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DEL|N,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DEL|P,D,1|-|player|Attempt to access null active_player
+INV_DEL|P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DEL|P,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_DEL|P,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DEL|P,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DEL|R,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DELSLOT|P,0|-|player|Attempt to access null active_player
+INV_DELSLOT|R,0|-|protect|$inv requires protected access: worn
+INV_DELSLOT|S,0|-|player|Attempt to access null active_player
+INV_DELSLOT|X,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DELSLOT|N,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DELSLOT|P,N|-|player|Attempt to access null active_player
+INV_DELSLOT|P,99|-|player|Attempt to access null active_player
+INV_DROPITEM|P,C,G,1,100|-|player|Attempt to access null active_player
+INV_DROPITEM|R,C,G,1,100|-|protect|$inv requires protected access: worn
+INV_DROPITEM|S,C,G,1,100|-|player|Attempt to access null active_player
+INV_DROPITEM|X,C,G,1,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DROPITEM|N,C,G,1,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DROPITEM|P,N,G,1,100|-|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INV_DROPITEM|P,C,D,1,100|-|player|Attempt to access null active_player
+INV_DROPITEM|P,C,X,1,100|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DROPITEM|P,C,N,1,100|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_DROPITEM|P,C,G,0,100|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPITEM|P,C,G,N,100|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DROPITEM|P,C,G,1,0|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPITEM|P,C,G,1,N|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DROPITEM|R,C,X,1,100|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DROPITEM_DELAYED|P,C,G,1,100,5|-|player|Attempt to access null active_player
+INV_DROPITEM_DELAYED|R,C,G,1,100,5|-|protect|$inv requires protected access: worn
+INV_DROPITEM_DELAYED|S,C,G,1,100,5|-|player|Attempt to access null active_player
+INV_DROPITEM_DELAYED|X,C,G,1,100,5|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DROPITEM_DELAYED|N,C,G,1,100,5|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DROPITEM_DELAYED|P,N,G,1,100,5|-|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INV_DROPITEM_DELAYED|P,C,D,1,100,5|-|player|Attempt to access null active_player
+INV_DROPITEM_DELAYED|P,C,X,1,100,5|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DROPITEM_DELAYED|P,C,N,1,100,5|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_DROPITEM_DELAYED|P,C,G,0,100,5|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPITEM_DELAYED|P,C,G,N,100,5|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DROPITEM_DELAYED|P,C,G,1,0,5|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPITEM_DELAYED|P,C,G,1,N,5|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DROPITEM_DELAYED|P,C,G,1,100,0|-|player|Attempt to access null active_player
+INV_DROPITEM_DELAYED|P,C,G,1,100,N|-|player|Attempt to access null active_player
+INV_DROPITEM_DELAYED|R,C,X,1,100,5|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_DROPSLOT|P,C,0,100|-|player|Attempt to access null active_player
+INV_DROPSLOT|R,C,0,100|-|protect|$inv requires protected access: worn
+INV_DROPSLOT|S,C,0,100|-|player|Attempt to access null active_player
+INV_DROPSLOT|X,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DROPSLOT|N,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DROPSLOT|P,N,0,100|-|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INV_DROPSLOT|P,C,N,100|-|player|Attempt to access null active_player
+INV_DROPSLOT|P,C,0,0|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPSLOT|P,C,0,N|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_DROPSLOT|P,C,99,100|-|player|Attempt to access null active_player
+INV_FREESPACE|P|-|player|Attempt to access null active_player
+INV_FREESPACE|R|-|player|Attempt to access null active_player
+INV_FREESPACE|S|-|player|Attempt to access null active_player
+INV_FREESPACE|X|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_FREESPACE|N|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_GETNUM|P,0|-|player|Attempt to access null active_player
+INV_GETNUM|R,0|-|player|Attempt to access null active_player
+INV_GETNUM|S,0|-|player|Attempt to access null active_player
+INV_GETNUM|X,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_GETNUM|N,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_GETNUM|P,N|-|player|Attempt to access null active_player
+INV_GETNUM|P,99|-|player|Attempt to access null active_player
+INV_GETOBJ|P,0|-|player|Attempt to access null active_player
+INV_GETOBJ|R,0|-|player|Attempt to access null active_player
+INV_GETOBJ|S,0|-|player|Attempt to access null active_player
+INV_GETOBJ|X,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_GETOBJ|N,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_GETOBJ|P,N|-|player|Attempt to access null active_player
+INV_GETOBJ|P,99|-|player|Attempt to access null active_player
+INV_ITEMSPACE|P,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE|R,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE|S,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE|X,G,1,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_ITEMSPACE|N,G,1,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_ITEMSPACE|P,D,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE|P,X,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ITEMSPACE|P,N,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_ITEMSPACE|P,G,0,1|-|ok[0]|
+INV_ITEMSPACE|P,G,N,1|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_ITEMSPACE|P,G,1,0|-|player|Attempt to access null active_player
+INV_ITEMSPACE|P,G,1,N|-|size|$count is out of range: 1
+INV_ITEMSPACE|R,X,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ITEMSPACE|X,X,0,1|-|ok[0]|
+INV_ITEMSPACE|P,G,1,9999|-|size|$count is out of range: 1
+INV_ITEMSPACE2|P,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|R,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|S,G,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|X,G,1,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_ITEMSPACE2|N,G,1,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_ITEMSPACE2|P,D,1,1|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|P,X,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ITEMSPACE2|P,N,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_ITEMSPACE2|P,G,0,1|-|ok[0]|
+INV_ITEMSPACE2|P,G,N,1|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_ITEMSPACE2|P,G,1,0|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|P,G,1,N|-|player|Attempt to access null active_player
+INV_ITEMSPACE2|R,X,1,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_ITEMSPACE2|X,X,0,1|-|ok[0]|
+INV_MOVEFROMSLOT|P,P,0|-|player|Attempt to access null active_player
+INV_MOVEFROMSLOT|R,P,0|-|protect|$inv requires protected access: worn
+INV_MOVEFROMSLOT|S,P,0|-|player|Attempt to access null active_player
+INV_MOVEFROMSLOT|X,P,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEFROMSLOT|N,P,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEFROMSLOT|P,R,0|-|protect|$inv requires protected access: worn
+INV_MOVEFROMSLOT|P,S,0|-|protect|$inv requires protected access: axeshop
+INV_MOVEFROMSLOT|P,X,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEFROMSLOT|P,N,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEFROMSLOT|P,P,N|-|player|Attempt to access null active_player
+INV_MOVEFROMSLOT|S,R,0|-|player|Attempt to access null active_player
+INV_MOVETOSLOT|P,P,0,0|-|player|Attempt to access null active_player
+INV_MOVETOSLOT|R,P,0,0|-|protect|$inv requires protected access: worn
+INV_MOVETOSLOT|S,P,0,0|-|player|Attempt to access null active_player
+INV_MOVETOSLOT|X,P,0,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVETOSLOT|N,P,0,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVETOSLOT|P,R,0,0|-|protect|$inv requires protected access: worn
+INV_MOVETOSLOT|P,S,0,0|-|protect|$inv requires protected access: axeshop
+INV_MOVETOSLOT|P,X,0,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVETOSLOT|P,N,0,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVETOSLOT|P,P,N,0|-|player|Attempt to access null active_player
+INV_MOVETOSLOT|P,P,0,N|-|player|Attempt to access null active_player
+INV_MOVETOSLOT|S,R,0,0|-|player|Attempt to access null active_player
+BOTH_MOVEINV|P,P|-|player|player is null
+BOTH_MOVEINV|R,P|-|player|player is null
+BOTH_MOVEINV|S,P|-|player|player is null
+BOTH_MOVEINV|X,P|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+BOTH_MOVEINV|N,P|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+BOTH_MOVEINV|P,R|-|player|player is null
+BOTH_MOVEINV|P,S|-|player|player is null
+BOTH_MOVEINV|P,X|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+BOTH_MOVEINV|P,N|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM|P,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM|R,P,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM|S,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM|X,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM|N,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM|P,R,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM|P,S,G,1|-|protect|$inv requires protected access: axeshop
+INV_MOVEITEM|P,X,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM|P,N,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM|P,P,D,1|-|player|Attempt to access null active_player
+INV_MOVEITEM|P,P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_MOVEITEM|P,P,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_MOVEITEM|P,P,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_MOVEITEM|P,P,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_MOVEITEM|R,R,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_MOVEITEM|S,R,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_CERT|P,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_CERT|R,P,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM_CERT|S,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_CERT|X,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM_CERT|N,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM_CERT|P,R,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM_CERT|P,S,G,1|-|protect|$inv requires protected access: axeshop
+INV_MOVEITEM_CERT|P,X,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM_CERT|P,N,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM_CERT|P,P,D,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_CERT|P,P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_MOVEITEM_CERT|P,P,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_MOVEITEM_CERT|P,P,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_MOVEITEM_CERT|P,P,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_MOVEITEM_CERT|R,R,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_MOVEITEM_UNCERT|P,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_UNCERT|R,P,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM_UNCERT|S,P,G,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_UNCERT|X,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM_UNCERT|N,P,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM_UNCERT|P,R,G,1|-|protect|$inv requires protected access: worn
+INV_MOVEITEM_UNCERT|P,S,G,1|-|protect|$inv requires protected access: axeshop
+INV_MOVEITEM_UNCERT|P,X,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_MOVEITEM_UNCERT|P,N,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_MOVEITEM_UNCERT|P,P,D,1|-|player|Attempt to access null active_player
+INV_MOVEITEM_UNCERT|P,P,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_MOVEITEM_UNCERT|P,P,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_MOVEITEM_UNCERT|P,P,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_MOVEITEM_UNCERT|P,P,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_MOVEITEM_UNCERT|R,R,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_SETSLOT|P,0,G,1|-|player|Attempt to access null active_player
+INV_SETSLOT|R,0,G,1|-|protect|$inv requires protected access: worn
+INV_SETSLOT|S,0,G,1|-|player|Attempt to access null active_player
+INV_SETSLOT|X,0,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_SETSLOT|N,0,G,1|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_SETSLOT|P,N,G,1|-|player|Attempt to access null active_player
+INV_SETSLOT|P,0,D,1|-|dummy|dummyitem in non-dummyinv: ice_arrow_4 -> trawler_rewardinv
+INV_SETSLOT|P,0,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_SETSLOT|P,0,N,1|-|bad:obj|An input for a Obj type was not valid to use. Input was -1.
+INV_SETSLOT|P,0,G,0|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_SETSLOT|P,0,G,N|-|bad:objstack|An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_SETSLOT|R,0,X,1|-|bad:obj|An input for a Obj type was not valid to use. Input was 99999.
+INV_SETSLOT|R,0,D,1|-|protect|$inv requires protected access: worn
+INV_SETSLOT|P,99,G,1|-|player|Attempt to access null active_player
+INV_TOTAL|P,G|-|player|Attempt to access null active_player
+INV_TOTAL|R,G|-|player|Attempt to access null active_player
+INV_TOTAL|S,G|-|player|Attempt to access null active_player
+INV_TOTAL|X,G|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_TOTAL|N,G|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_TOTAL|P,D|-|player|Attempt to access null active_player
+INV_TOTAL|P,X|-|player|Attempt to access null active_player
+INV_TOTAL|P,N|-|ok[0]|
+INV_TOTAL|R,X|-|player|Attempt to access null active_player
+INV_TOTAL|X,N|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_TOTALCAT|P,0|-|player|Attempt to access null active_player
+INV_TOTALCAT|R,0|-|player|Attempt to access null active_player
+INV_TOTALCAT|S,0|-|player|Attempt to access null active_player
+INV_TOTALCAT|X,0|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_TOTALCAT|N,0|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_TOTALCAT|P,N|-|bad:cat|An input for a Cat type was not valid to use. Input was -1.
+INV_TOTALCAT|P,99999|-|bad:cat|An input for a Cat type was not valid to use. Input was 99999.
+INV_TRANSMIT|P,100|-|player|Attempt to access null active_player
+INV_TRANSMIT|R,100|-|player|Attempt to access null active_player
+INV_TRANSMIT|S,100|-|player|Attempt to access null active_player
+INV_TRANSMIT|X,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_TRANSMIT|N,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_TRANSMIT|P,0|-|player|Attempt to access null active_player
+INV_TRANSMIT|P,N|-|null|An input number was null(-1).
+INVOTHER_TRANSMIT|7,P,100|-|player|Attempt to access null active_player
+INVOTHER_TRANSMIT|0,P,100|-|player|Attempt to access null active_player
+INVOTHER_TRANSMIT|N,P,100|-|null|An input number was null(-1).
+INVOTHER_TRANSMIT|7,R,100|-|player|Attempt to access null active_player
+INVOTHER_TRANSMIT|7,S,100|-|player|Attempt to access null active_player
+INVOTHER_TRANSMIT|7,X,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INVOTHER_TRANSMIT|7,N,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INVOTHER_TRANSMIT|7,P,0|-|player|Attempt to access null active_player
+INVOTHER_TRANSMIT|7,P,N|-|null|An input number was null(-1).
+INV_STOPTRANSMIT|100|-|player|Attempt to access null active_player
+INV_STOPTRANSMIT|0|-|player|Attempt to access null active_player
+INV_STOPTRANSMIT|N|-|null|An input number was null(-1).
+BOTH_DROPSLOT|P,C,0,100|-|player|player is null
+BOTH_DROPSLOT|R,C,0,100|-|player|player is null
+BOTH_DROPSLOT|S,C,0,100|-|player|player is null
+BOTH_DROPSLOT|X,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+BOTH_DROPSLOT|N,C,0,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+BOTH_DROPSLOT|P,N,0,100|-|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+BOTH_DROPSLOT|P,C,N,100|-|player|player is null
+BOTH_DROPSLOT|P,C,0,0|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+BOTH_DROPSLOT|P,C,0,N|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+BOTH_DROPSLOT|P,C,99,100|-|player|player is null
+INV_DROPALL|P,C,100|-|player|Attempt to access null active_player
+INV_DROPALL|R,C,100|-|protect|$inv requires protected access: worn
+INV_DROPALL|S,C,100|-|player|Attempt to access null active_player
+INV_DROPALL|X,C,100|-|bad:inv|An input for a Inv type was not valid to use. Input was 99999.
+INV_DROPALL|N,C,100|-|bad:inv|An input for a Inv type was not valid to use. Input was -1.
+INV_DROPALL|P,N,100|-|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
+INV_DROPALL|P,C,0|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+INV_DROPALL|P,C,N|-|bad:duration|An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+INV_TOTALPARAM|P,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM|R,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM|S,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM|X,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM|N,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM|P,X|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|P,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|R,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|S,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|X,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|N,A|-|player|Attempt to access null active_player
+INV_TOTALPARAM_STACK|P,X|-|player|Attempt to access null active_player
 OBJ_ADD|C,G,1,100|-|player|Attempt to access null active_player
 OBJ_ADD|C,G,1,100|obj|player|Attempt to access null active_player
 OBJ_ADD|C,N,1,100|-|ok[]|
@@ -855,10 +852,10 @@ OBJ_FINDALLZONE|N|-|bad:coord|An input for a Coord was out of range. Range shoul
 OBJ_FINDALLZONE|N|obj|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
 OBJ_FINDNEXT||-|ok|
 OBJ_FINDNEXT||obj|ok|
-INV_TOTALPARAM|P,X|held|typeerror|undefined is not an object (evaluating 'paramType.id')
-INV_TOTALPARAM|P,N|held|typeerror|undefined is not an object (evaluating 'paramType.id')
+INV_TOTALPARAM|P,X|held|typeerror|Cannot read properties of undefined (reading 'id')
+INV_TOTALPARAM|P,N|held|typeerror|Cannot read properties of undefined (reading 'id')
 INV_TOTALPARAM|P,A|held|ok|
-INV_TOTALPARAM_STACK|P,X|held|typeerror|undefined is not an object (evaluating 'paramType.id')
+INV_TOTALPARAM_STACK|P,X|held|typeerror|Cannot read properties of undefined (reading 'id')
 INV_TOTALPARAM_STACK|P,A|held|ok|
 # world members false
 OBJ_ADD|C,M,1,100|-|ok|
@@ -1666,29 +1663,29 @@ OBJ_FINDALLZONE|N|-|bad:coord|An input for a Coord was out of range. Range shoul
 OBJ_FINDALLZONE|N|obj|bad:coord|An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.
 OBJ_FINDNEXT||-|ok|
 OBJ_FINDNEXT||obj|ok|
-INV_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.stackable')|0,2,0,0,0
-INV_DROPALL|P,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|0,2,0,0,0
+INV_DROPSLOT|P,C,0,100|badobj|typeerror|Cannot read properties of undefined (reading 'stackable')|0,2,0,0,0
+INV_DROPALL|P,C,100|badobj|typeerror|Cannot read properties of undefined (reading 'tradeable')|0,2,0,0,0
 INV_GETOBJ|P,0|badobj|ok||2,2,0,0,0
 INV_GETNUM|P,0|badobj|ok||2,2,0,0,0
-INV_MOVEFROMSLOT|P,S,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|0,2,0,0,0
+INV_MOVEFROMSLOT|P,S,0|badobj|typeerror|Cannot read properties of undefined (reading 'stackable')|0,2,0,0,0
 INV_MOVETOSLOT|P,S,0,0|badobj|ok||0,2,0,0,2
 INV_DELSLOT|P,0|badobj|ok||0,2,0,0,0
 INV_CLEAR|P|badobj|ok||0,2,0,0,0
-INV_TOTALCAT|P,0|badobj|typeerror|undefined is not an object (evaluating 'ObjType.get(obj.id).category')|2,2,0,0,0
+INV_TOTALCAT|P,0|badobj|typeerror|Cannot read properties of undefined (reading 'category')|2,2,0,0,0
 INV_TOTALPARAM|P,A|badobj|ok||2,2,0,0,0
 INV_TOTALPARAM|P,X|badobj|ok||2,2,0,0,0
 INV_TOTALPARAM_STACK|P,A|badobj|ok||2,2,0,0,0
-BOTH_MOVEINV|P,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|0,2,0,0,0
-BOTH_DROPSLOT|P,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.tradeable')|0,2,0,0,0
+BOTH_MOVEINV|P,S|badobj|typeerror|Cannot read properties of undefined (reading 'id')|0,2,0,0,0
+BOTH_DROPSLOT|P,C,0,100|badobj|typeerror|Cannot read properties of undefined (reading 'tradeable')|0,2,0,0,0
 INV_CHANGESLOT|P,G,G,1|badobj|ok||2,2,0,0,0
 INV_FREESPACE|P|badobj|ok||2,2,0,0,0
-INV_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
-INV_DROPALL|R,C,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
-INV_MOVEFROMSLOT|R,P,0|badobj|typeerror|undefined is not an object (evaluating 'type.stackable')|2,0,0,0,0
-BOTH_MOVEINV|R,S|badobj|typeerror|undefined is not an object (evaluating 'type.id')|2,0,0,0,0
-BOTH_DROPSLOT|R,C,0,100|badobj|typeerror|undefined is not an object (evaluating 'objType.debugname')|2,2,0,0,0
-BOTH_MOVEINV|P,S|badobj2|typeerror|undefined is not an object (evaluating 'type.id')|0,0,2,0,0
-BOTH_MOVEINV|P,P|badobj2|typeerror|undefined is not an object (evaluating 'type.id')|0,0,2,0,0
+INV_DROPSLOT|R,C,0,100|badobj|typeerror|Cannot read properties of undefined (reading 'debugname')|2,2,0,0,0
+INV_DROPALL|R,C,100|badobj|typeerror|Cannot read properties of undefined (reading 'debugname')|2,2,0,0,0
+INV_MOVEFROMSLOT|R,P,0|badobj|typeerror|Cannot read properties of undefined (reading 'stackable')|2,0,0,0,0
+BOTH_MOVEINV|R,S|badobj|typeerror|Cannot read properties of undefined (reading 'id')|2,0,0,0,0
+BOTH_DROPSLOT|R,C,0,100|badobj|typeerror|Cannot read properties of undefined (reading 'debugname')|2,2,0,0,0
+BOTH_MOVEINV|P,S|badobj2|typeerror|Cannot read properties of undefined (reading 'id')|0,0,2,0,0
+BOTH_MOVEINV|P,P|badobj2|typeerror|Cannot read properties of undefined (reading 'id')|0,0,2,0,0
 # world members false
 OBJ_ADD|C,M,1,100|-|ok|
 OBJ_ADDALL|C,M,1,100|-|ok|

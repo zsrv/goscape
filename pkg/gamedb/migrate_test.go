@@ -110,7 +110,7 @@ func TestMigrate_FriendlistRejectsUnknownAccount(t *testing.T) {
 
 func TestMigrate_IgnorelistValueIsFreeString(t *testing.T) {
 	// TS lets you ignore usernames that don't exist
-	// (FriendServerRepository.ts:249-294 never resolves the target).
+	// (FriendServerRepository.ts:247-296 never resolves the target).
 	db := migratedTestDB(t)
 	owner := seedAccount(t, db, "owner")
 	if _, err := db.ExecContext(t.Context(),

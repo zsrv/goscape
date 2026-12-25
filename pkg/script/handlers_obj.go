@@ -228,7 +228,7 @@ func handleObjCount(s *ScriptState) error {
 	if err := requireActiveObj(s, "OBJ_COUNT"); err != nil {
 		return err
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "OBJ_COUNT"); err != nil {
 		return err
 	}
 	if s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
@@ -240,7 +240,7 @@ func handleObjCount(s *ScriptState) error {
 }
 
 // handleObjTakeItem (OBJ_TAKEITEM, opcode 3507) is TS ObjOps.ts:137-161
-// @2e3bcf43:
+// @1d25566c:
 //
 //	const invType = check(state.popInt(), InvTypeValid);
 //	const obj = state.activeObj;
@@ -251,15 +251,13 @@ func handleObjCount(s *ScriptState) error {
 //	if (obj.lifecycle === RESPAWN)      World.removeObj(obj, objType.respawnrate);
 //	else if (obj.lifecycle === DESPAWN) World.removeObj(obj, 0);
 //
-// It calls the BARE Player.invAdd (Player.ts:1544-1552: getInventory +
-// container.add(obj, count, -1, assureFullInsertion = true)), not the INV_ADD
-// command. So none of INV_ADD's gates (InvOps.ts:60-70) apply here: an inv
-// that needs protected access is written without it (OBJ_TAKEITEM requires
-// only active_obj and active_player, ScriptOpcodePointers.ts:821-824), a
-// dummyitem goes into an inv that is not a dummyinv. The add is
-// all-or-nothing at this pin (assureFullInsertion defaults to true; INV_ADD
-// passes false explicitly at InvOps.ts:73): a pile that does not fit whole is
-// not added at all, is not dropped either, and the obj is removed regardless.
+// It calls the BARE Player.invAdd (Player.ts:1548-1555: getInventory +
+// container.add(obj, count, -1)), not the INV_ADD command. So none of
+// INV_ADD's gates (InvOps.ts:60-70) apply here: an inv that needs protected
+// access is written without it (OBJ_TAKEITEM requires only active_obj and
+// active_player, ScriptOpcodePointers.ts:855-858), a dummyitem goes into an
+// inv that is not a dummyinv, and what does not fit is neither dropped nor
+// kept — the obj is removed regardless.
 //
 // The order of the throws is TS's too: the inv check, then active_obj, then
 // active_player.
@@ -271,7 +269,7 @@ func handleObjTakeItem(s *ScriptState) error {
 	if err := requireActiveObj(s, "OBJ_TAKEITEM"); err != nil {
 		return err
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "OBJ_TAKEITEM"); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -283,7 +281,7 @@ func handleObjTakeItem(s *ScriptState) error {
 	}
 
 	// Player.invAdd. An obj whose type has no config makes container.add
-	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts:161);
+	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts);
 	// here that is the checkObjType error.
 	if err := checkObjType(s, s.activeObj().ObjType(), "OBJ_TAKEITEM"); err != nil {
 		return err
@@ -292,11 +290,7 @@ func handleObjTakeItem(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	inv.Add(s.activeObj().ObjType(), s.activeObj().ObjCount(), inventory.AddOpts{
-		BeginSlot:           -1,
-		AssureFullInsertion: true, // Player.ts:1544 default
-		Stackable:           lookupStackable(s, s.activeObj().ObjType()),
-	})
+	inv.Add(s.activeObj().ObjType(), s.activeObj().ObjCount(), -1, lookupStackable(s, s.activeObj().ObjType()))
 
 	// TS-faithful per ObjOps.ts:149-154: emit PICKUP wealth event between
 	// invAdd and removeObj. NAI-115-D1 retired at NAI-162 B2.
@@ -391,7 +385,7 @@ func handleObjFind(s *ScriptState) error {
 	}
 	// TS reads state.activePlayer.hash64 as an argument of World.getObj
 	// (ObjOps.ts:174), after both validators.
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "OBJ_FIND"); err != nil {
 		return err
 	}
 	if s.World == nil {

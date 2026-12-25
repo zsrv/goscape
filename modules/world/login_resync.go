@@ -36,7 +36,7 @@ func sendResetAnims(p *Player) {
 	p.writeOut(gameserver.OpResetAnims, nil)
 }
 
-// onLogin is TS Player.onLogin (Player.ts:489-535 @2e3bcf43): the packets a
+// onLogin is TS Player.onLogin (Player.ts:488-534 @1d25566c): the packets a
 // player who has just been given a slot is sent, in TS's order, then the
 // [login] script.
 //
@@ -52,7 +52,7 @@ func sendResetAnims(p *Player) {
 //	whatever the [login] script writes
 //
 // TS's write() puts each packet on the socket as it is called
-// (Player.ts:2243-2249), so this is the wire order.
+// (Player.ts:2239-2245), so this is the wire order.
 func onLogin(s *Server, p *Player) {
 	// `this.buildArea.rebuildNormal()`. A new player's origin is -1, so the
 	// reload test always fires: REBUILD_NORMAL is the first game packet a
@@ -64,7 +64,7 @@ func onLogin(s *Server, p *Player) {
 	sendChatFilterSettings(p, p.publicChat, p.privateChat, p.tradeDuel)
 
 	// "todo: exact order" upstream. Gate mirrors TS
-	// Environment.FRIEND_SERVER: s.friendsClient is non-nil iff
+	// Environment.friend.enabled: s.friendsClient is non-nil iff
 	// FriendsServerEnabled and the client dialed. With a friends server,
 	// status 1 ("connecting"); the relayed list later completes with a
 	// status-2 emit (bridges.go OnFriendlistUpdate). Without one, status 2
@@ -125,7 +125,7 @@ func onLogin(s *Server, p *Player) {
 
 // onReconnect runs the resync sequence for a player whose session a
 // reconnecting client has just taken over (reconnectPlayer). Mirrors TS
-// Player.onReconnect (Player.ts:536-580 @2e3bcf43).
+// Player.onReconnect (Player.ts:535-579 @1d25566c).
 func onReconnect(s *Server, p *Player) {
 	// (a) RESET_CLIENT_VARCACHE
 	sendResetClientVarCache(p)
@@ -194,6 +194,6 @@ func onReconnect(s *Server, p *Player) {
 
 	// (k) `this.masks |= this.entitymask; this.masks |= APPEARANCE;` and
 	// (l) `this.tele = true; this.jump = true;` are applied by the caller,
-	// reconnectPlayer. `this.moveSpeed = MoveSpeed.INSTANT` (Player.ts:576):
+	// reconnectPlayer. `this.moveSpeed = MoveSpeed.INSTANT` (Player.ts:575):
 	p.moveSpeed = MoveSpeedInstant
 }

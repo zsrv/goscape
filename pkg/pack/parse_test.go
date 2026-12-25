@@ -197,7 +197,7 @@ func TestListFilesExtFiltersByExtension(t *testing.T) {
 }
 
 // TestLoadFile_LineSplit pins loadFile at the rev-274 pin (Parse.ts:7-13 @
-// 2e3bcf43): fs.readFileSync(path, 'utf8').split(/\r?\n/). Only \n and \r\n separate
+// 1d25566c): readTextFile(path).split(/\r?\n/). Only \n and \r\n separate
 // lines; a \r anywhere else is line content. (The rev-244 pin stripped
 // every \r first, and this test used to pin that: "x\ry\nz" → ["xy","z"].)
 func TestLoadFile_LineSplit(t *testing.T) {
@@ -215,7 +215,7 @@ func TestLoadFile_LineSplit(t *testing.T) {
 }
 
 // TestSplitLinesReadline pins the node:readline line split that drives
-// readConfigs (PackShared.ts:147): a lone \r, U+2028 and U+2029 end a line
+// readConfigs (PackShared.ts:217): a lone \r, U+2028 and U+2029 end a line
 // as \n and \r\n do, and a trailing terminator adds no empty last line.
 // Expectation produced with readline.createInterface under Node 24.
 func TestSplitLinesReadline(t *testing.T) {

@@ -8,29 +8,27 @@ import (
 )
 
 // queueWaypoint clears any existing path and sets a single destination.
-// Mirrors TS PathingEntity.queueWaypoint (PathingEntity.ts:255-259) — the
-// setAllowRepath(BEFOREDEST) tail is from f0ccbe8a.
+// Mirrors TS PathingEntity.queueWaypoint (PathingEntity.ts:253-256 @dee467c8).
+// Upstream #100 deleted the AllowRepath mechanism (and the
+// setAllowRepath(BEFOREDEST) tail) — the "I can't reach that!" fix.
 func (p *Player) queueWaypoint(x, z int) {
 	p.waypoints[0] = coordgrid.PackCoord(p.level, x, z)
 	p.waypointIndex = 0
-	p.setAllowRepath(AllowRepathBeforeDest)
 }
 
 // queueWaypoints replaces the current path with the given packed coords.
-// Mirrors TS PathingEntity.queueWaypoints (Engine-TS PathingEntity.ts:265-273):
-// reverses the input on copy so that internal storage is [dest, …, first_step].
-// validateAndAdvanceStep reads waypoints[waypointIndex] starting at n-1
-// (= first_step) and decrements toward 0 (= dest).
+// Mirrors TS PathingEntity.queueWaypoints (Engine-TS PathingEntity.ts:262-268
+// @dee467c8): reverses the input on copy so that internal storage is
+// [dest, …, first_step]. validateAndAdvanceStep reads waypoints[waypointIndex]
+// starting at n-1 (= first_step) and decrements toward 0 (= dest).
 //
 // Truncation: when len(packed) exceeds len(p.waypoints), entries closest to
 // dest are preserved (input iterates from length-1 down; output bounded above
 // by waypoints buffer cap). TS-faithful: TS truncates the same way via
 // output < this.waypoints.length.
 //
-// Empty input clears the path (index stays -1) but STILL resets allowRepath
-// to BEFOREDEST — TS runs setAllowRepath unconditionally (f0ccbe8a), and the
-// MoveClick click-own-tile arm relies on queueWaypoints([]) + a subsequent
-// explicit setAllowRepath(NONE).
+// Empty input clears the path (index stays -1). Upstream #100 deleted the
+// AllowRepath mechanism (and the setAllowRepath(BEFOREDEST) tail).
 func (p *Player) queueWaypoints(packed []int) {
 	index := -1
 	for input, output := len(packed)-1, 0; input >= 0 && output < len(p.waypoints); input, output = input-1, output+1 {
@@ -38,13 +36,6 @@ func (p *Player) queueWaypoints(packed []int) {
 		index++
 	}
 	p.waypointIndex = index
-	p.setAllowRepath(AllowRepathBeforeDest)
-}
-
-// setAllowRepath mirrors TS PathingEntity.setAllowRepath (PathingEntity.ts:
-// 275-277, added by f0ccbe8a).
-func (p *Player) setAllowRepath(v AllowRepath) {
-	p.allowRepath = v
 }
 
 // resolveMovement advances the player along their waypoint queue for one tick.
@@ -55,7 +46,7 @@ func (p *Player) resolveMovement() {
 	// at tick end by ResetMasks (TS resetPathingEntity), together with
 	// walkDir/runDir and lastTickX/Z/lastLevel — not here: updateMovement
 	// does not run on a tick whose pre-step interaction succeeded
-	// (Player.processInteraction, Player.ts:1273-1289 @2e3bcf43).
+	// (Player.processInteraction, Player.ts:1272-1288 @1d25566c).
 
 	// NAI-144: TS Player.ts:657 movement gate. When the player has an
 	// outstanding move-click request AND is busy (modal/delayed) AND has
@@ -71,7 +62,7 @@ func (p *Player) resolveMovement() {
 	// existing "no waypoints" branch below sets the same pattern).
 	//
 	// `this.queue.head() != null` is the PRIMARY queue: TS keeps weak
-	// entries in a separate weakQueue (Player.ts:677 @2e3bcf43), goscape
+	// entries in a separate weakQueue (Player.ts:676 @1d25566c), goscape
 	// keeps them in p.queue with Type == QueueWeak. Counting them here
 	// froze a player who clicked to walk with a modal open and only a weak
 	// script queued, where TS lets them walk (and the walk then closes the
@@ -324,28 +315,38 @@ func (p *Player) randomWalk() {
 	p.queueWaypoint(x, z)
 }
 
-// reorient is the per-tick refocus invoked from Server.processInfo
-// before rsbuf compute. Mirrors TS PathingEntity.reorient at
-// Engine-TS/src/engine/entity/PathingEntity.ts:349-361.
-//
-// PathingEntity targets (Player/Npc) are refocused on the target's
-// current position (target may have moved this tick). Non-pathing
-// targets (Loc/Obj) trigger one-shot focus + clear of the cached
-// fine-coord (targetX/Z) iff the player took zero steps this tick —
-// semantically "the entity moved off while we were trying to reach it."
-func (p *Player) reorient() {
+// reorientEntity refocuses the serverside faceAngle toward a pathing
+// (Player/Npc) target, run BEFORE movement/interaction so it captures the
+// target's pre-move position for a newly-visible observer this tick.
+// client=false: no face-coord mask — FACE_ENTITY (not FACE_COORD) is what
+// live-tracks the target for existing observers. Mirrors TS
+// PathingEntity.reorientEntity, TS PathingEntity.ts @4c95f87e
+// (Engine-TS/src/engine/entity/PathingEntity.ts:364-369).
+func (p *Player) reorientEntity() {
 	switch t := p.target.(type) {
 	case *Player:
 		p.focus(coordgrid.Fine(t.x, 1), coordgrid.Fine(t.z, 1), false)
 	case *Npc:
 		p.focus(coordgrid.Fine(t.x, t.size), coordgrid.Fine(t.z, t.size), false)
-	default:
-		_ = t
-		if p.targetX != -1 && p.stepsTaken == 0 {
-			p.focus(p.targetX, p.targetZ, false)
-			p.targetX = -1
-			p.targetZ = -1
-		}
+	}
+}
+
+// reorient faces a loc/obj target once the player has stopped moving
+// (targetX != -1 && stepsTaken == 0), shipping the face-coord mask
+// (client=true) — the only path that ships the face-coord for loc/obj
+// facing. Early-returns for a pathing target: reorientEntity already
+// handled it earlier this tick. MUST run AFTER movement so stepsTaken
+// reflects this tick's steps. Mirrors TS PathingEntity.reorient, TS
+// PathingEntity.ts @4c95f87e (Engine-TS/src/engine/entity/PathingEntity.ts:377-388).
+func (p *Player) reorient() {
+	switch p.target.(type) {
+	case *Player, *Npc:
+		return
+	}
+	if p.targetX != -1 && p.stepsTaken == 0 {
+		p.focus(p.targetX, p.targetZ, true)
+		p.targetX = -1
+		p.targetZ = -1
 	}
 }
 

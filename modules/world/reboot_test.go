@@ -141,7 +141,7 @@ func TestIsPendingShutdown_AndTicksRemaining(t *testing.T) {
 }
 
 // TestProcessShutdown_LogsOutAndClosesEveryClient pins TS
-// World.processShutdown (World.ts:1186-1192 @2e3bcf43): every connected
+// World.processShutdown (World.ts:1208-1214 @1d25566c): every connected
 // client is sent the logout packet and has its socket closed. It does NOT
 // set loggingOut — removing the player is processLogouts' job (next test).
 func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
@@ -169,7 +169,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 
 // TestProcessLogouts_ShutdownForcesPastPreventLogout pins TS
 // World.processLogouts' `if (this.shutdown || ...) { player.loggingOut =
-// true; force = true; }` (World.ts:735-738): once the world is shutting down
+// true; force = true; }` (World.ts:743-746): once the world is shutting down
 // a player's preventLogoutUntil no longer protects them.
 func TestProcessLogouts_ShutdownForcesPastPreventLogout(t *testing.T) {
 	p, cc := newTestPlayer(t)

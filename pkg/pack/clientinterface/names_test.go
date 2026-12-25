@@ -74,7 +74,7 @@ func TestNameToStat(t *testing.T) {
 func TestNameToFont(t *testing.T) {
 	cases := map[string]int{
 		"p11": 0, "p12": 1, "b12": 2, "q8": 3,
-		"unknown": -1,
+		"p11_full": -1, "unknown": -1,
 	}
 	for in, want := range cases {
 		if got := nameToFont(in); got != want {

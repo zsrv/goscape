@@ -228,7 +228,7 @@ func TestRs2CgiTryParseIntFallback(t *testing.T) {
 }
 
 // TestRs2CgiPagesAre765x503 pins the game area size of both client pages
-// against Engine-TS @2e3bcf43: view/client.ejs draws a 765x503 canvas
+// against Engine-TS @1d25566c: view/client.ejs draws a 765x503 canvas
 // (`<canvas id="canvas" width="765" height="503">`, the #canvas CSS rule and
 // the size selector's arithmetic) and view/java.ejs embeds the applet at
 // `width=765 height=503`. goscape's templates were an older pin's, at
@@ -251,6 +251,7 @@ func TestRs2CgiPagesAre765x503(t *testing.T) {
 		"height: 503px;",
 		"canvas.style.width = (765 * parseInt(size)) + 'px';",
 		"canvas.style.height = (503 * parseInt(size)) + 'px';",
+		"const aspectRatio = 765 / 503;",
 	} {
 		if !strings.Contains(client, want) {
 			t.Errorf("client page missing %q", want)

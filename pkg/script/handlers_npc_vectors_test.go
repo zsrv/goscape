@@ -113,9 +113,11 @@ func vecEntityPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	preps["mode"] = func(fx *vecFixture, arg string) { vecNpcs(fx, func(n *recNpc) { n.targetOpField = atoi(arg) }) }
 	preps["hero"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 1 }) }
 	preps["heronobody"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 77 }) }
-	// The "waypoint" prep only matters to NPC_DESTINATION, which this pin does
-	// not have; the rows of other commands that carry it need nothing set.
-	preps["waypoint"] = func(*vecFixture, string) {}
+	preps["waypoint"] = func(fx *vecFixture, _ string) {
+		vecNpcs(fx, func(n *recNpc) {
+			n.hasWaypointsValue, n.waypointDestinationValue = true, (vecX+7)<<14|(vecZ+7)
+		})
+	}
 	preps["stats"] = func(fx *vecFixture, arg string) {
 		base, cur, _ := strings.Cut(arg, ":")
 		vecNpcs(fx, func(n *recNpc) {
@@ -175,7 +177,7 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5382,
+		rows:      5398,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,

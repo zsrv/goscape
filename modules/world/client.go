@@ -55,6 +55,10 @@ type client struct {
 	state     ClientState
 	opcode    int
 	waiting   int
+	// loginSeed is the seed handed out on login op 14, nil when there is none
+	// to use: it is taken by the login attempt that follows (TS
+	// ClientSocket.loginSeed).
+	loginSeed *[2]uint32
 	// staffModLevel is the moderator/admin tier set from the login server's
 	// gRPC response (server.go:546 — resp.GetStaffModLevel()). Copied onto
 	// Player at newPlayer(). Read by handleClientCheat for the staff-only
@@ -63,7 +67,7 @@ type client struct {
 	members       bool
 	// mutedUntil is the account's mute deadline from the login response
 	// (zero when not muted). Copied onto Player.mutedUntil at newPlayer(),
-	// mirroring TS World.ts:1892 `player.muted_until = muted_until ? new
+	// mirroring TS World.ts:1919 `player.muted_until = muted_until ? new
 	// Date(muted_until) : null`.
 	mutedUntil time.Time
 	// username is the safe-form ("snake_case") account name from the RS2 login
@@ -127,6 +131,12 @@ type client struct {
 	// stays set across teardown so the defer in handleTCPConn can fire
 	// SessionEnded before the field is cleared.
 	sessionID string
+	// connID is the stable per-connection identity used as the OnDemand
+	// clientQueue key + round-robin entry (ondemand.go). Minted once at
+	// newClient and immutable thereafter — survives the many transient
+	// clientODAdapter values created per onClientData call. Mirrors the
+	// TS OnDemandThread clientId (TcpServer assigns a per-socket id).
+	connID string
 	// teardownRefs counts the goroutines that may still touch this
 	// client's pooled buffers: the conn goroutine (always, from
 	// newClient) and the tick goroutine (from successful login in
@@ -137,12 +147,12 @@ type client struct {
 	// (arch-28.4b).
 	//
 	// The refcount models those two owners (conn + tick) plus the OnDemand
-	// pump goroutine (onDemand.cycle → clientODAdapter.send), which
+	// pump goroutine (onDemand.serveClient → clientODAdapter.send), which
 	// participates transiently: tryRef/dropRef bracket each send instead of
 	// holding a standing ref like conn/tick. This closes the arch-28
 	// residual where a pure-OnDemand connection's in-flight pump send could
 	// race the conn goroutine's defer pool-returning the buffers
-	// (arch-29.1 — see PORTING.md Arc 28).
+	// (arch-29.1 — see PORTING.md Arc 31).
 	teardownRefs atomic.Int32
 	connRefOnce  sync.Once
 	tickRefOnce  sync.Once
@@ -170,15 +180,15 @@ type client struct {
 	// outPos is TS `client.out.pos` as it stands between writes: the framed
 	// size of the packet LAST written to this client (TS reuses one output
 	// buffer per client and rewinds it for every packet, NetworkPlayer.ts:
-	// 201-203 @2e3bcf43). NetworkPlayer.updatePlayers/updateNpcs pass it to
-	// rsbuf (NetworkPlayer.ts:297,301), which starts the info packet's
+	// 201-203 @1d25566c). NetworkPlayer.updatePlayers/updateNpcs pass it to
+	// rsbuf (NetworkPlayer.ts:287,291), which starts the info packet's
 	// 4997-byte budget that many bytes down. Tick goroutine only.
 	outPos int
 	// disconnected is set once this connection is closed, by whichever side
 	// closes it: the connection goroutine when the socket goes away, or the
 	// tick when it closes the connection itself (logout, kick, reject). It is
 	// goscape's form of TS swapping `player.client` for a NullClientSocket on
-	// the socket 'close' event (TcpServer.ts:43-50 @2e3bcf43), and
+	// the socket 'close' event (TcpServer.ts:43-51 @1d25566c), and
 	// client.connected() is TS isClientConnected (NetworkPlayer.ts:398-400).
 	//
 	// A player whose socket has closed is NOT removed: they stay in the world
@@ -216,6 +226,8 @@ func newClient(conn net.Conn, writeTimeout time.Duration /*server *World,*/, log
 		state: ClientStateLogin,
 
 		opcode: -1,
+
+		connID: uuid.New().String(),
 	}
 	// The conn goroutine is always an owner of the pooled buffers, from
 	// construction until its handleTCPConn defer runs (arch-28.4b).
@@ -366,6 +378,7 @@ func (c *client) flushWrite() error {
 // the normal disconnect path (TS: socket error event → close). bufio's
 // error is sticky, so without the close a dead connection lingered,
 // silently receiving nothing, until the read-side timeout.
+//
 // Since SEC1 M-2 a socket write failure surfaces asynchronously — the
 // writer goroutine closes the conn itself and marks the writer failed, so
 // the *next* flush is the one that reports it here. Either way the
@@ -379,9 +392,7 @@ func (c *client) flushWriteOrClose() {
 // closeConn is the one way to close a client's connection: it stops new
 // writes, drains already-flushed frames (bounded by writeTimeout) and
 // then closes the socket, so a logout byte flushed just before close is
-// still delivered (DEVIATION SEC1-D3, see outbound.go). On a Server's
-// connection the socket is closed a second after that, as TS
-// TcpClientSocket.close does (see outboundWriter.closeDelay). Idempotent and
+// still delivered (DEVIATION SEC1-D3, see outbound.go). Idempotent and
 // safe from any goroutine; it never blocks on the network. The reader
 // goroutine unblocks when the socket finally closes and runs the normal
 // teardown.
@@ -391,6 +402,14 @@ func (c *client) flushWriteOrClose() {
 // socket, so each writer fails its next write (or its drain) and exits
 // promptly on its own rather than holding the wait group open for one
 // write timeout per connection.
+// DEVIATION SYNC289-D1: Engine-TS 8139461a deleted the 1000 ms setTimeout
+// that TcpClientSocket.close / WSClientSocket.close used to wait out before
+// ending the socket (TcpClientSocket.ts:20 @1d25566c). goscape does NOT
+// follow. That timeout was a crude stand-in for the flush guarantee the
+// SEC1-D3 bounded outbound writer provides properly: Close hands the socket
+// to the drain path rather than cutting it, so a final packet still lands.
+// Adopting the TS shape would reintroduce the truncated-final-packet bug
+// SEC1-D3 fixed. See docs/PORTING.md, rev-274 engine sync entry.
 func (c *client) closeConn() {
 	c.disconnected.Store(true)
 	if c.out != nil {
@@ -400,34 +419,44 @@ func (c *client) closeConn() {
 	_ = c.conn.Close()
 }
 
-// abortConn closes the socket at once, cutting short the second closeConn
-// leaves it open for — TS TcpClientSocket.terminate. Idempotent and safe from
-// any goroutine.
-func (c *client) abortConn() {
-	c.disconnected.Store(true)
-	if c.out != nil {
-		c.out.Abort()
-		return
-	}
-	_ = c.conn.Close()
+// shouldFlushOnTeardown reports whether handleTCPConn's teardown defer
+// should flush c.bufw before closing the connection. Pure extraction of
+// arch-29.1's flush-skip decision (server.go's teardown defer) so it can be
+// pinned directly, independent of driving a real op-15 handshake through
+// the full HandleConn path.
+//
+// True only for a pre-login connection (c.player == nil) that never
+// transitioned to ClientStateOndemand: this goroutine is the sole writer
+// of c.bufw in that case, so any pending login reply is worth flushing.
+//
+// False once a player exists — the tick goroutine co-owns bufw/c.in at
+// that point, and flushing here would race the tick's own flushWrite; the
+// caller's c.player != nil branch leaves the buffers to the tick and never
+// calls this method. Also false for an
+// OnDemand connection: the pump goroutine co-owns bufw via transient refs
+// (arch-29.1), and every OnDemand write (op-15's own reply, and every
+// clientODAdapter.send) already pairs with its own immediate flushWrite,
+// so there is never anything pending to flush at teardown.
+func (c *client) shouldFlushOnTeardown() bool {
+	return c.player == nil && c.state != ClientStateOndemand
 }
 
 // connected reports whether this connection is still open — TS
-// isClientConnected (NetworkPlayer.ts:403-405 @2e3bcf43). Safe from any
+// isClientConnected (NetworkPlayer.ts:398-400 @1d25566c). Safe from any
 // goroutine.
 //
 // A connection that was handed to an in-world player by a reconnect stays
 // "connected" for good. In Engine-TS a socket's close event detaches the
-// socket from `client.player` (TcpServer.ts:46-49 @2e3bcf43), and `client.player` is
+// socket from `client.player` (TcpServer.ts:47-50), and `client.player` is
 // the NetworkPlayer that was CONSTRUCTED with that socket
-// (NetworkPlayer.ts:48-54). For a reconnect that is the provisional player
+// (NetworkPlayer.ts:47-53). For a reconnect that is the provisional player
 // processLogins throws away after `other.client = player.client`
-// (World.ts:828-832): nothing ever points the new socket back at `other`. So
+// (World.ts:839-843): nothing ever points the new socket back at `other`. So
 // when a reconnected player's socket closes, the player in the world keeps
 // the dead TcpClientSocket, isClientConnected stays true, decodeIn goes on
 // refreshing lastConnected every tick, and the 50-tick no-connection logout
 // never starts. The player is only let go by the 100-tick no-RESPONSE
-// timeout (a forced logout, World.ts:736-739) — or by another reconnect.
+// timeout (a forced logout, World.ts:744-747) — or by another reconnect.
 // Reproduced; see TestReconnectedPlayerSocketCloseGoesUnnoticed.
 func (c *client) connected() bool {
 	return c != nil && (c.adopted.Load() || !c.disconnected.Load())
@@ -436,7 +465,7 @@ func (c *client) connected() bool {
 // queueLogin hands a session the login server accepted to the tick and
 // transitions the connection to ClientStateGame. It writes NOTHING to the
 // socket: as in TS, where onLoginMessage only does `this.newPlayers.add(
-// player); client.state = 1` (World.ts:1917-1918 @2e3bcf43), the reply is
+// player); client.state = 1` (World.ts:1943-1944 @1d25566c), the reply is
 // decided and sent by processLogins on the next tick —
 //
 //	[13]                           the save does not decode
@@ -456,7 +485,15 @@ func (c *client) connected() bool {
 func (c *client) queueLogin() error {
 	if c.server != nil {
 		p := newPlayer(c)
-		// appearanceInv is left at -1, as in TS (Player.ts:400 @2e3bcf43):
+		// TS draws the input-tracking jitter HERE, not on the tick: the
+		// Player is constructed when the login thread's answer arrives, and
+		// InputTracking's field initialiser calls Math.random() there and
+		// then — for a reconnect's provisional player and for a login that is
+		// then refused, too. processLogins uses the number drawn here
+		// (NewInputTracking), so a seeded stream is consumed in the order
+		// Engine-TS consumes it.
+		p.trackingJitter, p.hasTrackingJitter = trackingOffset(inputTrackingJitterRange), true
+		// appearanceInv is left at -1, as in TS (Player.ts:398 @1d25566c):
 		// the [login] script binds it with buildappearance(worn). goscape
 		// used to pre-bind the worn inventory here.
 		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
@@ -556,6 +593,14 @@ func (a *clientODAdapter) backlogged() bool {
 		return false
 	}
 	return a.c.out.Backlogged()
+}
+
+// id returns the stable per-connection identity (client.connID). The same
+// underlying *client is wrapped by a fresh clientODAdapter on every
+// onClientData call (server.go), so the identity must come from the
+// connection, not the adapter.
+func (a *clientODAdapter) id() string {
+	return a.c.connID
 }
 
 /////////////

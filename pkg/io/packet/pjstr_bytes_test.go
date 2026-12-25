@@ -6,7 +6,7 @@ import (
 )
 
 // The expected bytes in this file were produced by Engine-TS's own Packet
-// (io/Packet.ts @2e3bcf43) under bun: pjstr of the string for the text
+// (io/Packet.ts @1d25566c) under bun: pjstr of the string for the text
 // cases, gjstr followed by pjstr for the wire cases.
 
 // TestPJStr_BytesOffTheWireGoBackUnchanged: a string read with GJStr holds

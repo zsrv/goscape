@@ -44,8 +44,8 @@ func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 	}
 }
 
-// TestSlogLoggerBridgeSubmitInputTracking pins the rev-254 A5 record
-// shape (TS World.submitInputTracking @2e3bcf43 World.ts:2326-2333 posts
+// TestSlogLoggerBridgeSubmitInputTracking pins the record
+// shape (TS World.submitInputTracking @6a3536c5 World.ts:2436 posts
 // {type:'input_track', session_uuid: player.session, timestamp, buf:
 // base64}): the blob wrapper (username/seq/coord/blob_count) is GONE,
 // and — unlike report/session_log/wealth_event — the LoggerClient

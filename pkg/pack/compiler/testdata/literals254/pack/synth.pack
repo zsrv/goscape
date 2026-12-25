@@ -52,12 +52,13 @@
 379=net
 381=mace_stab
 401=stabsword_slash
-410=attach_handle
 418=unarmed_kick
 419=scythe_hit
+432=mine
 437=prayer_drain
 440=incredible_reflexes
 443=rapid_heal
+455=jump
 458=stunned
 459=spinning
 465=anvil
@@ -75,7 +76,6 @@
 588=beast_death
 593=shade_hit
 621=mid_pressure
-637=sound_637
 644=gorilla_attack
 652=kiss
 653=penguin

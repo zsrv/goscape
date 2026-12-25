@@ -61,7 +61,7 @@ func handlePCountDialog(s *ScriptState) error {
 // handleLastCom pushes the active player's lastCom field — the
 // component id most recently clicked.
 func handleLastCom(s *ScriptState) error {
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_COM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastCom())
@@ -89,7 +89,7 @@ func handleLastItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastItem, s.Trigger) {
 		return errTriggerUnsafe()
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastItem())
@@ -101,7 +101,7 @@ func handleLastSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
 		return errTriggerUnsafe()
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastSlot())
@@ -113,7 +113,7 @@ func handleLastUseItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
 		return errTriggerUnsafe()
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastUseItem())
@@ -125,7 +125,7 @@ func handleLastUseSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
 		return errTriggerUnsafe()
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastUseSlot())
@@ -137,7 +137,7 @@ func handleLastTargetSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
 		return errTriggerUnsafe()
 	}
-	if err := readActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastTargetSlot())
@@ -161,13 +161,13 @@ func handleCamReset(s *ScriptState) error {
 // int $amplitude, int $rate)`); goscape's PopInt returns them in reverse.
 // Mirrors TS PlayerOps.ts:220-224.
 func handleCamShake(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_SHAKE"); err != nil {
-		return err
-	}
 	rate := s.PopInt()
 	amplitude := s.PopInt()
 	random := s.PopInt()
 	axis := s.PopInt()
+	if err := requireActivePlayer(s, "CAM_SHAKE"); err != nil {
+		return err
+	}
 	s.activePlayer().CamShake(axis, random, amplitude, rate)
 	return nil
 }
@@ -179,15 +179,15 @@ func handleCamShake(s *ScriptState) error {
 // reverses, so we pop rate2, rate, height, coord. Mirrors TS
 // PlayerOps.ts:213-218.
 func handleCamMoveTo(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_MOVETO"); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
 	_, x, z, err := checkCoord(coord, "CAM_MOVETO")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_MOVETO"); err != nil {
 		return err
 	}
 	s.activePlayer().CamMoveTo(x, z, height, rate, rate2)
@@ -197,15 +197,15 @@ func handleCamMoveTo(s *ScriptState) error {
 // handleCamLookAt is identical to handleCamMoveTo except it dispatches
 // to CamLookAt (kind=1). Mirrors TS PlayerOps.ts:206-211.
 func handleCamLookAt(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_LOOKAT"); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
 	_, x, z, err := checkCoord(coord, "CAM_LOOKAT")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_LOOKAT"); err != nil {
 		return err
 	}
 	s.activePlayer().CamLookAt(x, z, height, rate, rate2)

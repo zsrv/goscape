@@ -72,10 +72,10 @@ func TestResumeCountDialogSetsLastIntAndResumes(t *testing.T) {
 	}
 }
 
-// TestResumeCountDialogSignExtendsNegative pins that a wire i32 with the
-// sign bit set is sign-extended to int when stored in state.LastInt
-// (count := int32(buf.G4()) then state.LastInt = int(count)).
-func TestResumeCountDialogSignExtendsNegative(t *testing.T) {
+// TestResumeCountDialogNegativeIsZero: `new ResumePCountDialog(Math.max(0,
+// input))` (ResumePCountDialogDecoder.ts:12 @fba2f4a3). The client only lets
+// digits be typed; a negative amount on the wire reaches the script as 0.
+func TestResumeCountDialogNegativeIsZero(t *testing.T) {
 	s := newTestServer(t)
 	s.scriptProvider = script.NewProvider()
 	s.configsView = serverConfigsView{s: s}
@@ -108,13 +108,8 @@ func TestResumeCountDialogSignExtendsNegative(t *testing.T) {
 		t.Fatalf("setup: expected CountDialog state, got activeScript=%v", p.activeScript)
 	}
 
-	// We need to peek at LastInt AFTER handleResumeCountDialog writes it
-	// but BEFORE resumeOrFinish clears activeScript. Track the value
-	// indirectly: send -1 (0xFFFFFFFF) and confirm activeScript is
-	// cleared (script ran to completion, which requires LAST_INT to
-	// have produced a valid int — but easier check is the actual
-	// stored value before Execute fires). Use a shim: capture state
-	// pointer first then re-check after.
+	// The handler writes LastInt before the script goes on; the state outlives
+	// p.activeScript.
 	state := p.activeScript
 
 	buf := packet.NewPacket([]byte{0xFF, 0xFF, 0xFF, 0xFF}) // -1 as int32
@@ -122,11 +117,8 @@ func TestResumeCountDialogSignExtendsNegative(t *testing.T) {
 		t.Fatalf("resume: %v", err)
 	}
 
-	// state.LastInt was set by the handler before resumeOrFinish drove
-	// the script to completion (which leaves state alive but unreferenced
-	// from p.activeScript). Confirm the sign-extension.
-	if state.LastInt != -1 {
-		t.Errorf("LastInt: got %d, want -1 (sign-extended from 0xFFFFFFFF)", state.LastInt)
+	if state.LastInt != 0 {
+		t.Errorf("LastInt: got %d, want 0", state.LastInt)
 	}
 }
 

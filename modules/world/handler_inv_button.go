@@ -46,7 +46,7 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) (bool, error
 	// `!com.iop || com.iop[message.op - 1] === null`.
 	//
 	// At this pin every decoded iop entry is a string — `com.iop[i] =
-	// dat.gjstr()` (Component.ts:142-145 @2e3bcf43), which yields '' for a
+	// dat.gjstr()` (Component.ts:142-145 @1d25566c), which yields '' for a
 	// blank option, never null — so the `=== null` half only rejects a
 	// component built without options at all. A BLANK option is accepted
 	// and its [inv_buttonN] script runs: content hides an option's menu

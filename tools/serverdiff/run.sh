@@ -18,7 +18,7 @@ if [ "$side" = ts ]; then
     cd "$WORK/ts"
     [ "${KEEP:-0}" = 1 ] || { rm -rf data/players db.sqlite; cp db.template.sqlite db.sqlite; }
     mkdir -p data/players
-    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" bun run diffapp.ts > "$log" 2>&1 &
+    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" node --import tsx diffapp.ts > "$log" 2>&1 &
     pid=$!; ctrl=127.0.0.1:$SERVERDIFF_TS_CTRL_PORT
 else
     cd "$WORK/go"

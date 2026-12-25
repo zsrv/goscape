@@ -104,7 +104,7 @@ func (lx *Lexer) consumeStringText() Token {
 	// matches no rule of the String mode. ANTLR reports it where it stands
 	// ("token recognition error at: '\b'"), drops it and the character
 	// after it, and lexes on inside the string. RUN against the bundled
-	// runescript 0.9.6: `mes("a\b\c");` is two such errors, at the two
+	// runescript 0.9.7: `mes("a\b\c");` is two such errors, at the two
 	// backslashes (2:7 and 2:9), and `mes("a\'b");` is one — `\'` is an
 	// escape of a char literal, not of a string. goscape took any `\x` into
 	// the text and left it to the parser, which reported the first bad one
@@ -158,7 +158,7 @@ func (lx *Lexer) consumeStringText() Token {
 		// The error is placed at the line end the string runs into, where
 		// ANTLR's lexer reports the character it cannot match ("token
 		// recognition error at: '\n'"; RUN against the bundled runescript
-		// 0.9.6: `mes("<");` on line 2 is reported at 2:10, the newline).
+		// 0.9.7: `mes("<");` on line 2 is reported at 2:10, the newline).
 		// It used to be placed at the start of the string's text.
 		lx.reportError(lx.line, lx.col+1, "unterminated string literal")
 		if lx.currentMode() == modeString {

@@ -101,15 +101,15 @@ func enclosedSent(t *testing.T, z *zone.Zone) string {
 
 // TestPrivateObj_BelongsToTheAccount pins who a private ground obj belongs
 // to. TS keys Obj.receiver64 and ZoneEvent.receiver64 by `player.hash64` —
-// the base-37 username — at every site (@2e3bcf43):
+// the base-37 username — at every site (@1d25566c):
 //
-//	World.addObj(obj, player.hash64, duration)          ObjOps.ts:43,50  InvOps.ts:77..770
+//	World.addObj(obj, player.hash64, duration)          ObjOps.ts:43,50  InvOps.ts:77..767
 //	new ObjDelayedRequest(obj, duration, delay, player.hash64)       InvOps.ts:208
 //	World.getObj(x, z, level, objId, player.hash64)     OpObjHandler.ts:30  ObjOps.ts:174
-//	this.target.isValid(this.hash64)                    Player.ts:1245
-//	obj.receiver64 !== player.hash64                    Zone.ts:138 (full replay)
-//	event.receiver64 !== player.hash64                  Zone.ts:190
-//	World.getPlayerByHash64(initialReceiver)?.slot ?? 0 Zone.ts:322 (reveal)
+//	this.target.isValid(this.hash64)                    Player.ts:1244
+//	obj.receiver64 !== player.hash64                    Zone.ts:162 (full replay)
+//	event.receiver64 !== player.hash64                  Zone.ts:137,141,214
+//	World.getPlayerByHash64(initialReceiver)?.slot ?? 0 Zone.ts:346 (reveal)
 //
 // goscape keyed all of them by the session uid, composeUID(username37,
 // slot), which contains the slot and only the low 21 bits of the name. A
@@ -233,17 +233,12 @@ func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 	if bobsCape.ReceiverID != bob.Hash64() || bobsCape.Reveal != -1 {
 		t.Errorf("the cape: ReceiverID=%d Reveal=%d, want bob's hash64 %d and -1", bobsCape.ReceiverID, bobsCape.Reveal, bob.Hash64())
 	}
-	// Whoever enters the zone on this tick is replayed the pile, public by
-	// now: at this pin the replay leaves out only an obj whose lifecycle
-	// was set this tick (Zone.ts:138 @2e3bcf43), and a reveal does not
-	// touch the lifecycle. Bob's client ignores a reveal naming its own
-	// slot, so for him that is the only copy; the twin and carol are sent
-	// the OBJ_REVEAL for the same pile as well (the enclosed buffer above).
-	// Later Engine-TS replaces the lifecycle test with Zone.updatedThisTick
-	// and stops sending them both.
+	// Whoever enters the zone on this tick: bob's client ignores a reveal
+	// naming its own slot, so the replay must carry the pile for him; the
+	// others get it from the reveal.
 	check("reveal tick, bob's replay", full(bob), "FULL PARTIAL ADD(995,15) PARTIAL ADD(4155,1)")
-	check("reveal tick, the twin's replay", full(twin), "FULL PARTIAL ADD(995,15) PARTIAL ADD(995,3)")
-	check("reveal tick, carol's replay", full(carol), "FULL PARTIAL ADD(995,15)")
+	check("reveal tick, the twin's replay", full(twin), "FULL PARTIAL ADD(995,3)")
+	check("reveal tick, carol's replay", full(carol), "FULL")
 	check("reveal tick, bob's follows", partial(bob), "PARTIAL")
 	check("reveal tick, carol's follows", partial(carol), "PARTIAL")
 	if twinPile.Reveal != 2 {

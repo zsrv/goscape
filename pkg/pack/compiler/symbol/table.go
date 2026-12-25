@@ -15,12 +15,14 @@ type SymbolTable struct {
 	parent  *SymbolTable
 	symbols map[string]map[string]Symbol
 	// order lists the outer keys of symbols in the order each first had a
-	// symbol inserted. The reference keeps its tables in a JavaScript Map
-	// (`symbols = new Map`, SymbolTable in @lostcityrs/runescript 0.9.6),
-	// whose iteration order is insertion order, and findAllIter walks
-	// `this.symbols.entries()`: which of several same-named symbols comes
-	// first — and so which one an identifier without a type hint resolves
-	// to — is decided by that order.
+	// symbol inserted. The reference numbers its symbol types in that order
+	// (`symbolTypeOrder.set(type, symbolTypeOrder.size)` on a type's first
+	// insert, SymbolTable in @lostcityrs/runescript 0.9.7) and findAllIter
+	// yields the same-named symbols by ascending number: which of several
+	// comes first — and so which one an identifier without a type hint
+	// resolves to — is decided by that order. (Up to 0.9.6 it walked the
+	// `symbols` Map itself, whose iteration order is the same insertion
+	// order.)
 	order []string
 }
 
@@ -135,13 +137,13 @@ func (st *SymbolTable) FindAll(name string) []Symbol {
 // findAllInto walks the parent chain accumulating into out.
 //
 // The symbol types are visited in the order they were first inserted, as the
-// reference's Map is (see SymbolTable.order): the symbol loaders run in a
+// reference's are (see SymbolTable.order): the symbol loaders run in a
 // fixed order (constant, loc, npc, obj, component, ...; setup.go, the same
 // order as the reference's), so the result is deterministic. Callers
 // (visitGameVariableExpression, resolveSymbol in type_checking_expr.go)
 // `break` on the first match. goscape used to sort the outer keys instead,
 // which is deterministic too but not the reference's order: `bronze_axe`,
-// an obj and a dbrow in the 254 content, resolved to the dbrow where the
+// an obj and a dbrow in the 274 content, resolved to the dbrow where the
 // reference takes the obj.
 func (st *SymbolTable) findAllInto(name string, out *[]Symbol) {
 	for _, outerKey := range st.order {

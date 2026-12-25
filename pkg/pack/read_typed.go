@@ -33,14 +33,12 @@ type ParseFn func(key, value string) (ConfigValue, bool, error)
 // reference. Config families now use LoadDirExtConfig, which implements the
 // readConfigs contract exactly. Scripts still use LoadDirExtFull.
 //
-// NAI-192-D-PARSE-ERROR-ENVELOPE: error messages use
-// "<kind> in <file>: <detail>" rather than TS
-// "\nError during parsing - see <file>:<n+1>\n<msg>". Matches existing
-// pkg/pack/parse.go convention.
+// Errors read "<file>:<line>: <message>" (Codec.ts parseStepError @fba2f4a3).
 //
 // TS source: tools/pack/config/PackShared.ts:141-247.
 func ReadTypedConfigs(srcDir, ext string, required []string, parseFn ParseFn, c Constants) (map[string][]ConfigLine, error) {
 	configs := map[string][]ConfigLine{}
+	owner := map[string]string{} // the file each config is in
 	scriptsDir := filepath.Join(srcDir, "scripts")
 	if !FileExists(scriptsDir) {
 		return configs, nil
@@ -50,16 +48,16 @@ func ReadTypedConfigs(srcDir, ext string, required []string, parseFn ParseFn, c 
 		if outerErr != nil {
 			return
 		}
+		fail := func(line int, format string, args ...any) bool {
+			outerErr = fmt.Errorf("%s:%d: "+format, append([]any{file, line}, args...)...)
+			return false
+		}
 		current := ""
 		var block []ConfigLine
 
 		flush := func() bool {
 			if current == "" {
 				return true
-			}
-			if _, dup := configs[current]; dup {
-				outerErr = fmt.Errorf("duplicate config in %s: %s", file, current)
-				return false
 			}
 			for _, prop := range required {
 				found := false
@@ -70,18 +68,21 @@ func ReadTypedConfigs(srcDir, ext string, required []string, parseFn ParseFn, c 
 					}
 				}
 				if !found {
-					outerErr = fmt.Errorf("missing required property %q for %s in %s", prop, current, file)
-					return false
+					// TS gives no line either: parseStepError(file, -1, ...).
+					return fail(0, "Missing required property: %s", prop)
 				}
 			}
 			configs[current] = block
 			return true
 		}
 
-		for _, line := range lines {
+		for i, line := range lines {
+			if line == "" || strings.HasPrefix(line, "//") {
+				continue
+			}
 			if strings.HasPrefix(line, "[") {
 				if !strings.HasSuffix(line, "]") {
-					outerErr = fmt.Errorf("missing closing bracket in %s: %s", file, line)
+					fail(i+1, "Missing closing bracket: %s", line)
 					return
 				}
 				if !flush() {
@@ -89,27 +90,36 @@ func ReadTypedConfigs(srcDir, ext string, required []string, parseFn ParseFn, c 
 				}
 				name := line[1 : len(line)-1]
 				if name == "" {
-					outerErr = fmt.Errorf("empty config name in %s", file)
+					fail(i+1, "No config name")
 					return
 				}
+				if other, dup := owner[name]; dup {
+					if other == file {
+						fail(i+1, "Duplicate config found: %s", name)
+					} else {
+						fail(i+1, "Duplicate config found: %s (also in %s)", name, other)
+					}
+					return
+				}
+				owner[name] = file
 				current = name
 				block = nil
 				continue
 			}
 			key, value, ok := strings.Cut(line, "=")
 			if !ok {
-				outerErr = fmt.Errorf("missing property separator in %s: %s", file, line)
+				fail(i+1, "Missing property separator: %s", line)
 				return
 			}
 			value = substituteConstants(value, c)
 
 			parsed, parseOk, perr := parseFn(key, value)
 			if perr != nil {
-				outerErr = fmt.Errorf("invalid property value in %s: %s", file, line)
+				fail(i+1, "Invalid property value: %s", line)
 				return
 			}
 			if !parseOk {
-				outerErr = fmt.Errorf("invalid property key in %s: %s", file, line)
+				fail(i+1, "Invalid property key: %s", line)
 				return
 			}
 			block = append(block, ConfigLine{Key: key, Value: parsed})

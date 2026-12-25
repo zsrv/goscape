@@ -13,7 +13,7 @@ type Obj struct {
 	Count int // stack size
 
 	// Runtime state.
-	// ReceiverID is TS Obj.receiver64 (Obj.ts:17 @2e3bcf43): -1
+	// ReceiverID is TS Obj.receiver64 (Obj.ts:17 @1d25566c): -1
 	// (zone.PublicReceiver, TS Obj.NO_RECEIVER) for an obj anyone may see,
 	// otherwise the hash64 of the player it belongs to — the base-37
 	// username, script.ActivePlayer.Hash64(). It names the ACCOUNT, not the
@@ -86,7 +86,7 @@ func (o *Obj) ObjType() int { return o.Type }
 // disallows same-name field + method; same convention as ObjType().)
 func (o *Obj) ObjCount() int { return o.Count }
 
-// IsValidFor is TS Obj.isValid(hash64) (Obj.ts:52-62 @2e3bcf43):
+// IsValidFor is TS Obj.isValid(hash64) (Obj.ts:52-62 @1d25566c):
 //
 //	if (this.reveal > -1 && hash64 && hash64 !== this.receiver64) return false;
 //	if (this.count < 1) return false;
@@ -103,7 +103,7 @@ func (o *Obj) ObjCount() int { return o.Count }
 // stale stack size instead of 0.
 //
 // `hash64 &&` is JS truthiness: TS skips the private gate when the hash is
-// undefined (an npc asking, PathingEntity.ts:527) or 0n. goscape's npc
+// undefined (an npc asking, PathingEntity.ts:535) or 0n. goscape's npc
 // path does not come through here; the 0 arm is kept so a hash64 of 0 —
 // toBase37 of a name with no letters or digits — behaves as it does in TS.
 //

@@ -1,10 +1,10 @@
 // What a debugproc's STAT parameter that names no stat becomes
-// (ClientCheatHandler.ts:66-148 @2e3bcf43): the parameter arms for STRING,
+// (ClientCheatHandler.ts:66-148 @6a3536c5): the parameter arms for STRING,
 // INT and STAT copied from the handler, on the reference's own PlayerStatMap,
 // handed to the reference's own ScriptState constructor — which is what
 // decides where each argument lands.
 //
-//   cd $SERVERDIFF_WORK/ts && bun run lift/debugprocstat.ts
+//   cd $SERVERDIFF_WORK/ts && node --import tsx lift/debugprocstat.ts
 //
 // The output is the expected values of goscape's
 // TestMarshalDebugprocArgs_Stat_Miss_IsNoInt (modules/world).

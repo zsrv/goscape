@@ -8,8 +8,8 @@ import (
 
 // TestHeroPoints_KeyedByAccountNotSession pins the key of the hero-point
 // ledgers: TS `heroPoints.addHero(player.hash64, points)` and
-// `World.getPlayerByHash64(heroPoints.findHero())` (NpcOps.ts:115-121, 494;
-// PlayerOps.ts:1151-1157, 1232 @2e3bcf43). hash64 is the base-37 username,
+// `World.getPlayerByHash64(heroPoints.findHero())` (NpcOps.ts:130-136, 494;
+// PlayerOps.ts:1204-1210, 1232 @1d25566c). hash64 is the base-37 username,
 // so a contributor who logs out and back in — into whatever slot is free —
 // is still the hero. goscape keyed the ledger by the session UID, which
 // contains the slot.

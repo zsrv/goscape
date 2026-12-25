@@ -266,7 +266,7 @@ func (w worldVarsView) addObj(level, x, z, typeID, count, duration, receiverID i
 // dropper's Hash64(), TS `player.hash64`, InvOps.ts:208) via
 // s.enqueueObjDelayed. The obj gets that receiver when the queue adds it to
 // the world, as in TS (ObjDelayedRequest.receiver64 → World.addObj,
-// World.ts:570).
+// World.ts:571).
 //
 // The Obj is constructed at enqueue time (not drain time), mirroring TS
 // InvOps.ts:207-208 where `new Obj(...)` is the call-site argument to
@@ -347,7 +347,7 @@ func (w worldVarsView) GetObj(level, x, z, objId, receiverID int) script.ActiveO
 // ZoneObjs implements script.WorldVars.ZoneObjs: the objs the TS ObjIterator
 // yields for the zone owning (level, zoneX, zoneZ) — TS
 // ScriptIterators.ts:399-406 iterates
-// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:411-417)
+// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:435-441)
 // is
 //
 //	for (const obj of this.objs.all(reverse)) { if (obj.isValid()) yield obj; }

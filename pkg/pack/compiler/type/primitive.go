@@ -42,7 +42,8 @@ var (
 		o.AllowSwitch = false
 	})
 	PrimitiveChar = newPrimitiveType("CHAR", "z", BaseVarInteger, -1)
-	PrimitiveLong = newPrimitiveType("LONG", "Ï", BaseVarLong, -1, func(o *TypeOptions) {
+	// long defaults to 0L, not -1 (runescript 0.9.7, RuneScriptTS 88147d0).
+	PrimitiveLong = newPrimitiveType("LONG", "Ï", BaseVarLong, int64(0), func(o *TypeOptions) {
 		o.AllowArray = false
 		o.AllowSwitch = false
 	})

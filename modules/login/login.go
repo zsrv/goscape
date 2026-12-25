@@ -76,11 +76,6 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger) (*Login, error) {
 	return l, nil
 }
 
-// NewLoginService is the factory used by the dskit module manager.
-func NewLoginService(cfg Config, dbCfg gamedb.Config, logger *slog.Logger) (services.Service, error) {
-	return New(cfg, dbCfg, logger)
-}
-
 func (l *Login) starting(ctx context.Context) error {
 	db, err := gamedb.Open(l.dbCfg, l.log)
 	if err != nil {

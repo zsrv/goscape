@@ -127,12 +127,15 @@ func TestHandleMoveGameClickClosesChatModal(t *testing.T) {
 	}
 }
 
-// TestHandleMoveOpClickClosesChatModal pins the rev-254 (f0ccbe8a) contract:
-// the pinned MoveClickHandler runs clearPendingAction for ALL move opcodes —
-// the pre-rev-254 !opClick gate is gone, so MOVE_OPCLICK also closes an open
-// chat modal (TS MoveClickHandler.ts:27-28; message.opClick is decoded but
-// never read by the handler).
-func TestHandleMoveOpClickClosesChatModal(t *testing.T) {
+// TestHandleMoveOpClickPreservesChatModal pins the TS 3da10133 contract
+// (MoveClickHandler.ts:26-32 @4c95f87e): MOVE_OPCLICK no longer runs
+// clearPendingAction, so an open chat modal must stay open. This reverts the
+// f0ccbe8a "unconditional clear" posture goscape carried at the dee467c8
+// pin — a MOVE_OPCLICK is always paired with a following op packet that
+// clears+sets the interaction itself, so clearing here would drop the
+// target in the gap when the per-tick user packet limit splits the pair
+// across ticks.
+func TestHandleMoveOpClickPreservesChatModal(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
@@ -148,11 +151,11 @@ func TestHandleMoveOpClickClosesChatModal(t *testing.T) {
 		t.Fatalf("handleMoveOpClick: %v", err)
 	}
 
-	if p.modalChat != -1 {
-		t.Errorf("modalChat: got %d, want -1 (op click now ALSO fires ClearPendingAction per f0ccbe8a)", p.modalChat)
+	if p.modalChat != 100 {
+		t.Errorf("modalChat: got %d, want 100 (unchanged — MOVE_OPCLICK must NOT fire ClearPendingAction, TS MoveClickHandler.ts:26-32 @4c95f87e)", p.modalChat)
 	}
-	if p.modalState&modalStateChat != modalStateNone {
-		t.Errorf("modalState chat bit still set: got 0x%x", p.modalState)
+	if p.modalState&modalStateChat != modalStateChat {
+		t.Errorf("modalState chat bit cleared: got 0x%x, want bit still set", p.modalState)
 	}
 }
 
@@ -332,6 +335,41 @@ func TestHandleMoveGameClickSkipsWalktriggerWhenNonRoutefinder(t *testing.T) {
 
 	if p.walktrigger != 42 {
 		t.Errorf("walktrigger: got %d, want 42 (unchanged — non-routefinder branch has no walktrigger fire)", p.walktrigger)
+	}
+}
+
+// TestHandleMoveGameClickOwnTileQueuesWaypoint pins the post-#100 contract
+// (TS @dee467c8, MoveClickHandler.ts:36-44): clicking the player's OWN tile
+// in routefinder mode no longer takes a special "clear path + AllowRepath.NONE"
+// arm (that arm was DELETED upstream — it caused the "I can't reach that!"
+// freeze). The single-tile client path is now rebuilt into userPath and queued
+// like any other click. Observable via userPath holding the clicked coord and
+// waypointIndex == 0.
+func TestHandleMoveGameClickOwnTileQueuesWaypoint(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	_ = cc
+
+	s.cfg.NodeClientRoutefinder = true
+
+	// Click the player's own tile: startX/startZ == current pos, no dx/dz.
+	payload := buildMovePayload(0, p.x, p.z)
+	if _, err := handleMoveGameClick(p, payload); err != nil {
+		t.Fatalf("handleMoveGameClick: %v", err)
+	}
+
+	// Post-#100: the single-tile path is queued (not cleared).
+	if p.waypointIndex != 0 {
+		t.Errorf("waypointIndex: got %d, want 0 (own-tile click queues the single-tile waypoint like any other click)", p.waypointIndex)
+	}
+	if len(p.userPath) != 1 {
+		t.Fatalf("userPath len: got %d, want 1 (own-tile path rebuilt from message)", len(p.userPath))
+	}
+	got := coordgrid.UnpackCoord(p.userPath[0])
+	if got.X != p.x || got.Z != p.z {
+		t.Errorf("userPath[0]: got (%d,%d), want own tile (%d,%d)", got.X, got.Z, p.x, p.z)
 	}
 }
 
@@ -1214,7 +1252,7 @@ func TestHandleClientCheat_TeleOther_MovesTargetToSource(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3200, 0
 	// The destination is where the caller stands, so its zone is mapped in
 	// production. TS teleJump → teleport refuses an unallocated zone for a
-	// non-staff target (PathingEntity.ts:295-300), and the fixture's gamemap
+	// non-staff target (PathingEntity.ts:293-298), and the fixture's gamemap
 	// starts empty.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
 	go io.Copy(io.Discard, cc)
@@ -1286,7 +1324,7 @@ func TestHandleClientCheat_TeleTo_MovesSourceToTarget(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3200, 0
 	// The target stands on the destination tile, so its zone is mapped in
 	// production; a level-2 caller is not exempt from the allocated-zone
-	// check (TS PathingEntity.ts:295: staffModLevel < 3).
+	// check (TS PathingEntity.ts:293: staffModLevel < 3).
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3220, 3220, 0)
 	go io.Copy(io.Discard, cc)
 	addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
@@ -2712,8 +2750,8 @@ func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 }
 
 // A STAT parameter that names no stat is NOT an int argument. The expected
-// locals are the output of RUNNING the reference (bun 1.2.20, Engine-TS
-// 2e3bcf43; tools/serverdiff/ts/lift/debugprocstat.ts — the handler's
+// locals are the output of RUNNING the reference (node 24, Engine-TS
+// 1d25566c; tools/serverdiff/ts/lift/debugprocstat.ts — the handler's
 // parameter arms on the reference's PlayerStatMap, filed by the reference's
 // ScriptState constructor):
 //
@@ -3083,7 +3121,7 @@ func TestParseIntOr_JSparseIntSemantics(t *testing.T) {
 }
 
 // TestCheat_KeepsTheCaseAsTyped pins which string TS uses where
-// (ClientCheatHandler.ts:44-54, 411 @2e3bcf43): `cheat` is the input as
+// (ClientCheatHandler.ts:44-54, 411 @1d25566c): `cheat` is the input as
 // typed; only `args`, used to pick the command, is lowercased. The
 // moderator session log records `cheat`, and ::broadcast announces
 // `cheat.substring(cmd.length + 1)` — both with their capitals.

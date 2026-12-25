@@ -46,11 +46,11 @@ func (s *Server) processPlayerEngineQueues() {
 	}
 }
 
-// processPlayerFacing: setFaceEntity (TS World.ts:707-708 @2e3bcf43; this
-// pin has no reorientEntity in the turn).
+// processPlayerFacing: setFaceEntity + reorientEntity.
 func (s *Server) processPlayerFacing() {
 	for _, p := range s.snapshotPlayers() {
 		p.setFaceEntity()
+		p.reorientEntity()
 	}
 }
 

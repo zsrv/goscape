@@ -11,7 +11,7 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-// clientConfigCRC* are the BUILD_VERIFY CRC magic numbers for the
+// clientConfigCRC* are the `build.verify` CRC magic numbers for the
 // nine client-jagfile config sub-files (varbit joined at rev-254): a client
 // config file that does not match fails the pack (saveTransmittedConfig). The
 // rev-254 values are from TS PackShared.ts:445,469,493,517,541,565,589,
@@ -50,6 +50,18 @@ import (
 //	idkCRC      -359342366  →  -359342366 (PackShared.ts:589) UNCHANGED
 //	varpCRC     1480086078  →  1039564548 (PackShared.ts:613)
 //	varbitCRC   new constant → -1387031023 (PackShared.ts:637)
+//
+// 254 → 274 changes (updated at dee467c8 — font renames + content drift):
+//
+//	seqCRC       -716271600 →  -716271600 (PackShared.ts:610)
+//	locCRC       -826309209 →   -826309209 (PackShared.ts:635)
+//	floCRC      -1566957964 →   -1566957964 (PackShared.ts:660)
+//	spotanimCRC  -555849646 → -555849646 (PackShared.ts:685)
+//	npcCRC       1077655221 → 1077655221 (PackShared.ts:710)
+//	objCRC        535204494 →   535204494 (PackShared.ts:735)
+//	idkCRC       -359342366 →  -359342366 (PackShared.ts:760) UNCHANGED
+//	varpCRC      1039564548 →   1039564548 (PackShared.ts:785)
+//	varbitCRC   -1387031023 →  -1387031023 (PackShared.ts:810)
 const (
 	clientConfigCRCSeq      int32 = -716271600
 	clientConfigCRCLoc      int32 = -826309209
@@ -72,7 +84,7 @@ const (
 // Server outputs land at <outDir>/server/<type>.{dat,idx}.
 // Client outputs land in a fresh jagfile at <outDir>/client/config.
 //
-// verify is the TS BUILD_VERIFY* settings the pack runs under (see Verify);
+// verify is the TS build.verify* settings the pack runs under (see Verify);
 // DefaultVerify() is the TS default and only fits the pinned content tree.
 //
 // The three var-domain PackFiles (varp/varn/vars) are constructed
@@ -86,7 +98,7 @@ const (
 // NAI-191-D-VALIDATE-FLAGS: the pack-id checks run in syncConfigPackNames
 // at each packAndSave* call site, and the nine CLIENT checksum checks
 // (seq/loc/flo/spotanim/npc/obj/idk/varp/varbit) in saveTransmittedConfig.
-// Both fail the pack while BUILD_VERIFY is on (reg.Verify), as in TS.
+// Both fail the pack while `build.verify` is on (reg.Verify), as in TS.
 //
 // NAI-196-D-UNCONDITIONAL-CLIENT-PACK: .param, .seq, .loc, .flo,
 // .spotanim, .npc, .obj, .idk, .varp, .varbit (rev-254) run on EVERY
@@ -190,10 +202,10 @@ func PackConfigs(srcDir, outDir string, verify Verify) error {
 //
 // TS source: tools/pack/config/PackShared.ts:261-669 (packConfigs).
 func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFlags []int, cache *filestream.FileStream) error {
-	// TS order (PackAll.ts:33-42, config/PackShared.ts:262-317 @ 2e3bcf43):
+	// TS order (PackAll.ts:126-137, config/PackShared.ts:442-469 @ 1d25566c):
 	// revalidatePack first — every config family's pack index is validated,
 	// new names are given ids and the index is saved — then, inside
-	// packConfigs, the constants load and the var-name check. So a missing pack
+	// packConfigs, loadConstants and the var-name check. So a missing pack
 	// id is reported ahead of a duplicate constant, and a var name added in
 	// this very pack is already in its index when the names are compared.
 	//
@@ -210,7 +222,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	}
 
 	// "var domains are global, so we need to check for conflicts"
-	// (config/PackShared.ts:292-317; varp → varbit → varn → vars).
+	// (config/PackShared.ts:444-469; varp → varbit → varn → vars).
 	if err := checkVarNameUniqueness(reg.Varp, reg.Varbit, reg.Varn, reg.Vars); err != nil {
 		return err
 	}
@@ -290,7 +302,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 			}
 			// Clear() first: on this branch TS never loads the pack file
 			// (validateCategoryPack only calls pack.load in the else arm,
-			// PackFile.ts:136-141), so it registers the crawl into the
+			// PackFile.ts:196-205), so it registers the crawl into the
 			// still-empty PackFile and saves exactly that. Entries of an
 			// older category.pack beyond the crawl length — categories no
 			// config references any more — do not survive, and an empty
@@ -599,7 +611,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 }
 
 // checkVarNameUniqueness is the var-domain conflict check of TS packConfigs
-// (tools/pack/config/PackShared.ts:292-317 @ 2e3bcf43): one Set of names
+// (tools/pack/config/PackShared.ts:444-469 @ 1d25566c): one Set of names
 // filled from VarpPack.names, VarbitPack.names, VarnPack.names and
 // VarsPack.names in that order, throwing on the first name already in it.
 //
@@ -652,9 +664,9 @@ func readAndValidate(srcDir, ext string, required []string, parse ParseFn, c Con
 // check the client buffer against crc, save the server pack, then queue
 // the client pack into clientJag.
 //
-// The check is TS readConfigs' tail (config/PackShared.ts:252-257 @2e3bcf43):
+// The check is TS readConfigs' tail (config/PackShared.ts:311-318 @ 1d25566c):
 //
-//	if (Environment.BUILD_VERIFY && validate && !validate(client.dat, server.dat)) {
+//	if (Environment.build.verify && validate && !validate(client.dat, server.dat)) {
 //	    throw new Error(`${extension} checksum mismatch!\n...`);
 //	}
 //	saveClient(client.dat, client.idx);
@@ -1031,8 +1043,8 @@ func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Co
 }
 
 // generateConfigPackIndexes validates every config family's pack index before
-// any family is packed, as TS's revalidatePack does (PackFile.ts:224-255
-// @2e3bcf43, called at the top of packAll), in its order.
+// any family is packed, as TS's revalidatePack does (PackFile.ts:311-364
+// @ 1d25566c, called at the top of packAll), in its order.
 //
 // For the ten NON-TRANSMITTED families and the script index that means
 // registering every name the sources define and writing the index back:
@@ -1044,14 +1056,14 @@ func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Co
 //
 // For the nine TRANSMITTED families it is validateConfigPack's verify path:
 // their ids are baked into the client cache and Content tracks those .pack
-// files, so under BUILD_VERIFY a name without an id — or an id without a
+// files, so under `build.verify` a name without an id — or an id without a
 // config — fails the pack here, ahead of every checksum, which is the error
-// TS reports first. With BUILD_VERIFY off TS registers and saves them like
-// the others (PackFile.ts:84-92, :125-127), up front for the same
+// TS reports first. With `build.verify` off TS registers and saves them like
+// the others (PackFile.ts:143-151, :184-186), up front for the same
 // cross-reference reason.
 //
-// TS source: tools/pack/PackFile.ts:78-128 (validateConfigPack), :180-191
-// (regenScriptPack) @2e3bcf43.
+// TS source: tools/pack/PackFile.ts:131-187 (validateConfigPack), :255-274
+// (regenScriptPack) @ 1d25566c.
 func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 	for _, f := range []struct {
 		ext         string
@@ -1101,7 +1113,7 @@ func generateConfigPackIndexes(srcDir string, reg *Registry) error {
 // RegenScriptPack brings pack/script.pack up to date with the scripts under
 // srcDir: every `[trigger,name]` the sources define that the index does not
 // list is given the next id, and the index is saved if anything was added.
-// TS regenScriptPack (tools/pack/PackFile.ts:179-192 @ 2e3bcf43), which
+// TS regenScriptPack (tools/pack/PackFile.ts:255-274 @ 1d25566c), which
 // revalidatePack runs on every pack — the script compiler takes its ids from
 // this file, and a script without one is silently left out of script.dat,
 // calls to it compiled as -1.
@@ -1135,29 +1147,27 @@ func registerNames(pf *PackFile, names []string) error {
 		if _, ok := pf.Names[name]; ok {
 			continue
 		}
-		pf.Register(pf.Max, name)
-		pf.Max++
+		pf.Add(name)
 		added = true
 	}
 	if !added {
 		return nil
 	}
-	pf.RefreshNames()
 	return pf.Save()
 }
 
-// validateConfigPack ports validateConfigPack (tools/pack/PackFile.ts:78-128
-// @2e3bcf43) for one config family, under pf.Verify.
+// validateConfigPack ports validateConfigPack (tools/pack/PackFile.ts:131-187
+// @ 1d25566c) for one config family, under pf.Verify.
 //
 // A server-only family registers every name it does not know and saves its
 // index. A TRANSMITTED family (flo, idk, loc, npc, obj, seq, spotanim, varp,
-// varbit — the `true` registrations at PackFile.ts:200-220) does that only
-// with BUILD_VERIFY off. With it on:
+// varbit — the `true` registrations at PackFile.ts:285-305) does that only
+// with `build.verify` off. With it on:
 //
 //   - a config with no id line fails the pack, naming every such config
-//     (PackFile.ts:94-115; `cert_*` names are the obj packer's own);
+//     (PackFile.ts:153-174; `cert_*` names are the obj packer's own);
 //   - a name in the .pack file that no source defines fails the pack
-//     (PackFile.ts:117-123).
+//     (PackFile.ts:176-182).
 //
 // configNames is the set of names the sources define, for the second check;
 // nil means the crawl's own result, which is what TS uses.
@@ -1179,12 +1189,7 @@ func validateConfigPack(srcDir string, pf *PackFile, ext string, transmitted boo
 		}
 	}
 	if len(missing) > 0 {
-		noun := "pack IDs"
-		if len(missing) == 1 {
-			noun = "pack ID"
-		}
-		return verifyErrorf("missing %s %s for %v: you may need to edit %s/pack/%s.pack",
-			pf.Type, noun, missing, pf.SrcDir, pf.Type)
+		return missingIDs(pf, missing)
 	}
 	if configNames == nil {
 		configNames = make(map[string]struct{}, len(names))

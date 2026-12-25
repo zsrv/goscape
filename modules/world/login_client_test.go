@@ -87,6 +87,7 @@ func TestHandleLogin_RequestCarriesWorldRevision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalBinary: %v", err)
 	}
+	c.loginSeed = &[2]uint32{3, 4} // as op 14 left it
 	c.bufferData(data)
 
 	// net.Pipe is unbuffered — drain the reject byte so the flush inside
@@ -498,7 +499,7 @@ func TestGRPCLoginClient_PlayerMute_LogsErrorOnFailure(t *testing.T) {
 	}
 }
 
-// TestCallPlayerLoginRPC_CarriesMutedUntil pins TS World.ts:1892 —
+// TestCallPlayerLoginRPC_CarriesMutedUntil pins TS World.ts:1919 —
 // `player.muted_until = muted_until ? new Date(muted_until) : null` — the mute
 // deadline in the login response reaches the Player. It used to be dropped,
 // so only a mute issued while the player was online ever applied.
@@ -532,9 +533,9 @@ func TestCallPlayerLoginRPC_CarriesMutedUntil(t *testing.T) {
 }
 
 // TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper pins TS
-// LoginThread.ts:49-51 @2e3bcf43:
+// LoginThread.ts:49-51 @1d25566c:
 //
-//	if (!Environment.NODE_PRODUCTION) {
+//	if (!Environment.node.production) {
 //	    response.staffmodlevel = 4; // dev (destructive commands)
 //	}
 func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {

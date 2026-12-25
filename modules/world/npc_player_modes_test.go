@@ -14,26 +14,26 @@ import (
 	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
-// TestTargetWithinMaxRangePlayerFollowAlwaysTrue — NAI-13 Task 2.
-// Mirrors TS Npc.ts:633-635 where PLAYERFOLLOW returns true unconditionally
-// at the top of targetWithinMaxRange. Rationale: PLAYERFOLLOW has no
-// retreat-range semantics; the player is free to roam arbitrarily far.
-func TestTargetWithinMaxRangePlayerFollowAlwaysTrue(t *testing.T) {
-	typ := &objtype.NpcType{
-		ID: 0, DebugName: "follow_npc",
-		MaxRange:    2, // deliberately tiny
-		AttackRange: 1,
-	}
-	n := NewNpc(1, 0, 3094, 3106, 0, typ)
-	n.startX, n.startZ = 3094, 3106
-
-	// Player target 100 tiles away on both axes.
-	target := &Npc{nid: 2, x: 3194, z: 3206, level: 0, typ: typ}
-	n.target = target
-	n.targetOp = objtype.NPCModePlayerFollow
-
-	if !n.targetWithinMaxRange() {
-		t.Errorf("targetWithinMaxRange: got false, want true (PLAYERFOLLOW must always return true per TS Npc.ts:633-635)")
+// TestTargetWithinMaxRangePlayerFollow: an npc following a player lets go once
+// the player is more than maxrange+1 from where the npc spawned (the default
+// branch of TS Npc.targetWithinMaxRange @fba2f4a3). Earlier pins exempted
+// PLAYERFOLLOW and it followed without limit.
+func TestTargetWithinMaxRangePlayerFollow(t *testing.T) {
+	typ := &objtype.NpcType{ID: 0, DebugName: "follow_npc", MaxRange: 2, AttackRange: 1}
+	for _, tc := range []struct {
+		dx, dz int
+		want   bool
+	}{
+		{0, 0, true}, {3, 0, true}, {3, 3, true}, {-3, 2, true},
+		{4, 0, false}, {0, -4, false}, {100, 100, false},
+	} {
+		n := NewNpc(1, 0, 3094, 3106, 0, typ)
+		n.startX, n.startZ = 3094, 3106
+		n.target = &Npc{nid: 2, x: 3094 + tc.dx, z: 3106 + tc.dz, level: 0, typ: typ}
+		n.targetOp = objtype.NPCModePlayerFollow
+		if got := n.targetWithinMaxRange(); got != tc.want {
+			t.Errorf("target (%+d, %+d) from the spawn: got %v, want %v", tc.dx, tc.dz, got, tc.want)
+		}
 	}
 }
 
@@ -512,7 +512,7 @@ func TestPlayerEscapeDiagonalBlockedFallsBackToXAxis(t *testing.T) {
 
 // TestPlayerEscapeStuckFiveTicksResets pins the d39e707d stuck-recovery: a
 // retreat tick that cannot move (every flee arm blocked) increments the
-// stuck counter (goscape: wanderCounter, TS post-#91: stuckCounter); after
+// stuck counter (renamed wanderCounter → stuckCounter at TS #91); after
 // 5 such ticks — and only while NOT at max range on both axes — the NPC
 // resetDefaults and zeroes the counter.
 func TestPlayerEscapeStuckFiveTicksResets(t *testing.T) {
@@ -535,11 +535,11 @@ func TestPlayerEscapeStuckFiveTicksResets(t *testing.T) {
 	for tick := 1; tick <= 4; tick++ {
 		n.playerEscapeMode(s)
 		if n.target == nil {
-			t.Fatalf("tick %d: target cleared early (counter=%d); reset must wait for >= 5 stuck ticks", tick, n.wanderCounter)
+			t.Fatalf("tick %d: target cleared early (counter=%d); reset must wait for >= 5 stuck ticks", tick, n.stuckCounter)
 		}
 	}
-	if n.wanderCounter != 4 {
-		t.Fatalf("after 4 stuck ticks: wanderCounter=%d, want 4", n.wanderCounter)
+	if n.stuckCounter != 4 {
+		t.Fatalf("after 4 stuck ticks: stuckCounter=%d, want 4", n.stuckCounter)
 	}
 
 	n.playerEscapeMode(s) // 5th stuck tick → reset
@@ -547,8 +547,8 @@ func TestPlayerEscapeStuckFiveTicksResets(t *testing.T) {
 	if n.target != nil {
 		t.Error("target: want nil after 5 stuck ticks (d39e707d stuck-recovery resetDefaults)")
 	}
-	if n.wanderCounter != 0 {
-		t.Errorf("wanderCounter: got %d, want 0 (zeroed with the reset)", n.wanderCounter)
+	if n.stuckCounter != 0 {
+		t.Errorf("stuckCounter: got %d, want 0 (zeroed with the reset)", n.stuckCounter)
 	}
 }
 
@@ -575,8 +575,8 @@ func TestPlayerEscapeStuckAtMaxRangeBothHolds(t *testing.T) {
 	if n.target == nil {
 		t.Error("target: got nil — atMaxRangeBoth must suppress the stuck reset")
 	}
-	if n.wanderCounter < 8 {
-		t.Errorf("wanderCounter: got %d, want >= 8 (accumulates while held)", n.wanderCounter)
+	if n.stuckCounter < 8 {
+		t.Errorf("stuckCounter: got %d, want >= 8 (accumulates while held)", n.stuckCounter)
 	}
 }
 

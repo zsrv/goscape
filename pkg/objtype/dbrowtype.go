@@ -59,7 +59,7 @@ func (r *DbRowType) Decode(code uint8, dat *packet2.Packet) error {
 	return nil
 }
 
-// GetValue mirrors TS DbRowType.getValue (DbRowType.ts:95-102 @2e3bcf43):
+// GetValue mirrors TS DbRowType.getValue (DbRowType.ts:95-102 @1d25566c):
 //
 //	const value = this.columnValues[column].slice(listIndex * this.types[column].length, (listIndex + 1) * this.types[column].length);
 //	if (!value.length) {

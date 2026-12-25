@@ -104,7 +104,7 @@
 913=levelup_anim
 916=human_lean_ready
 918=human_playhorsey_brown
-924=seq_924
+924=sp_attack_impale_spotanim
 930=enchant_ring
 949=trail_sextant_arm01
 951=trail_sextant_arm03
@@ -118,7 +118,6 @@
 1006=trail_sextant_arm58
 1012=pog_terror_bird_defend
 1013=pog_terror_bird_death
-1024=ogre_bellows_use
 1029=elemental_fire_attack
 1043=elemental_air_summon
 1066=stunned_shove

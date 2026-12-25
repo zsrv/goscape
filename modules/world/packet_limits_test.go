@@ -12,13 +12,13 @@ import (
 
 // The expected values in testdata/packetlimits/expected.json were produced by
 // RUNNING Engine-TS: testdata/packetlimits/gen.ts cuts decodeIn() and read()
-// out of src/engine/entity/NetworkPlayer.ts @2e3bcf43 as text, runs them under
+// out of src/engine/entity/NetworkPlayer.ts @6a3536c5 as text, runs them under
 // bun against the real ClientSocket, Packet, packet table, limits and
 // decoders, and replaces only the handlers — each returns the next boolean of
 // the scenario's script. The tests below replay the same packet streams
 // through processIn / readPacket with the same scripted handler results.
 //
-//	bun run testdata/packetlimits/gen.ts <Engine-TS checkout> 2e3bcf43 > testdata/packetlimits/expected.json
+//	bun run testdata/packetlimits/gen.ts <Engine-TS checkout> 6a3536c5 > testdata/packetlimits/expected.json
 type packetLimitsFile struct {
 	Pin    string `json:"pin"`
 	Limits struct {
@@ -188,7 +188,7 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 
 	for _, sc := range f.Scenarios {
 		t.Run(sc.Name, func(t *testing.T) {
-			enc, dec := isaacPair([4]uint32{274, 8, 13, 21})
+			enc, dec := isaacPair([4]uint32{254, 8, 13, 21})
 			p, _ := newTestPlayer(t)
 			p.client.decryptor = dec
 			s := newTestServer(t)
@@ -266,10 +266,10 @@ func TestProcessIn_PacketLimitsMatchTS(t *testing.T) {
 // connection.
 //
 // TS read() answers an unknown opcode with `this.client.close(); return
-// false;` (NetworkPlayer.ts:105-110 @2e3bcf43). That false ends decodeIn's
+// false;` (NetworkPlayer.ts:100-104 @6a3536c5). That false ends decodeIn's
 // while loop and nothing more: decodeIn goes on to refresh lastResponse from
-// the bytes read (:78-83) and returns true, and World.processClientsIn then
-// runs its `userPath.length > 0 || opcalled` block (World.ts:614-627), which
+// the bytes read (:72-77) and returns true, and World.processClientsIn then
+// runs its `userPath.length > 0 || opcalled` block (World.ts:617-629), which
 // for an op from a player who is not busy clears moveClickRequest. goscape
 // returned from processIn at the protocol error and skipped all of it.
 //
@@ -301,7 +301,7 @@ func TestProcessIn_ProtocolErrorStillFinishesTheTick(t *testing.T) {
 		t.Errorf("userLimit: got %d, want 1", p.userLimit)
 	}
 	if p.moveClickRequest {
-		t.Error("moveClickRequest: still true; TS World.ts:621-625 clears it for an op from a player who is not busy, protocol error later in the tick or not")
+		t.Error("moveClickRequest: still true; TS World.ts:624-628 clears it for an op from a player who is not busy, protocol error later in the tick or not")
 	}
 	if p.lastResponse != 9 {
 		t.Errorf("lastResponse: got %d, want 9 (bytes were read this tick)", p.lastResponse)

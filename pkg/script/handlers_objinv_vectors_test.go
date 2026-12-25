@@ -26,26 +26,16 @@ var objInvVectors string
 // explains the notation).
 //
 // What it pins is ORDER and WORDS — the message of every throw, and which of a handler's pops, validators, early
-// returns, protected-access test and player read comes first. At this pin
-// the two families differ (@2e3bcf43):
-//
-//   - every inv command from INV_ADD on is wrapped in
-//     checkedHandler(ActivePlayer, ...) (InvOps.ts:57-792), which tests the
-//     active_player pointer before the handler runs (ScriptPointer.ts:47-56):
-//     with no player that is the outcome whatever the arguments are. Eight
-//     handlers here did not test on entry — INV_TOTAL, INV_GETOBJ,
-//     INV_GETNUM, INV_FREESPACE, INV_ITEMSPACE, INV_ITEMSPACE2 and
-//     INV_TOTALCAT never asked for the player at all (and answered for a
-//     shared inv), INV_DROPSLOT asked after its validators.
-//   - no obj command is wrapped (ObjOps.ts): nothing looks at the player
-//     until the handler evaluates `state.activePlayer`, whose getter throws on
-//     null (ScriptState.ts:214-220). So OBJ_ADD's early returns and
-//     validators, and OBJ_FIND's validators, come before the player, and
-//     OBJ_PARAM validates its param before it reads active_obj. goscape asked
-//     for the player (or obj) on entry.
-//
-// Compiled scripts cannot reach the no-player rows: the compiler requires
-// active_player for these commands.
+// returns, protected-access test and player read comes first. At the 274 pin
+// a handler is no longer wrapped in checkedHandler(ActivePlayer, ...):
+// nothing looks at the player until the handler evaluates
+// `state.activePlayer`, whose getter throws on null (ScriptState.ts:185-191
+// @1d25566c). So everything else comes first, and a command that never reads
+// the player — or returns before it would — does not need one. goscape's
+// handlers asked for the player on entry (the order of the 254 and earlier
+// pins, where checkedHandler did), and a few read-only ones never asked at
+// all. Compiled scripts cannot reach the no-player rows: the compiler
+// requires active_player for these commands.
 func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 	const (
 		plainInv, protInv, sharedInv = 0, 94, 1
@@ -92,7 +82,7 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		re    *regexp.Regexp
 		class string
 	}{
-		{regexp.MustCompile(`^Required pointer: ActivePlayer|null active_player|player is null`), "player"},
+		{regexp.MustCompile(`null active_player|player is null`), "player"},
 		{regexp.MustCompile(`null active_obj`), "activeobj"},
 		{regexp.MustCompile(`requires protected access`), "protect"},
 		{regexp.MustCompile(`dummyitem in non-dummyinv|attempted to add dummy item`), "dummy"},

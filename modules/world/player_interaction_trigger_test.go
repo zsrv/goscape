@@ -513,7 +513,7 @@ func TestApTriggerPlayer_SameTickRetry_FullCycle(t *testing.T) {
 }
 
 // TestSetInteractionScriptPlayerT_TargetsApPlayerT pins the P_OPPLAYERT
-// bridge to TS PlayerOps.ts:1146 —
+// bridge to TS PlayerOps.ts:1199 —
 // `setInteraction(Interaction.SCRIPT, target, ServerTriggerType.APPLAYERT,
 // spellId)`: the op is the fixed APPLAYERT marker and the spell is the
 // interaction's component. Before the fix the script path stored the spell

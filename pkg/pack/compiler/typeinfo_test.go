@@ -107,7 +107,7 @@ func TestLoad_MissingFile(t *testing.T) {
 
 // TestLoad_FilterCases: blank lines and lines with no '=' are skipped; an
 // empty name and the names "null" / "null:null" are kept. TS
-// CompilerTypeInfo.load at this pin (Compiler.ts:39-58 @ 2e3bcf43) has no
+// CompilerTypeInfo.load at the 274 pin (Compiler.ts:38-58 @ 1d25566c) has no
 // rule for those two names — the skip this test used to pin is the 225-era
 // one. RUN: with `171=null` in the reference midi.pack, `midi_song("null")`
 // compiles to PUSH_CONSTANT_INT 171; goscape answered "Type mismatch:

@@ -15,7 +15,7 @@ const (
 	// only needs the header + trailing CRC to validate them, so the minimal
 	// constants are duplicated here to avoid a login→world dependency.
 	// A stale savMaxVersion SILENTLY DISCARDS every logout/autosave
-	// (persistSaveIfValid warns then returns nil) — drift is pinned by
+	// (persistSave keeps it aside and returns no error) — drift is pinned by
 	// the cross-module test TestSavMaxVersionMatchesWorld.
 	savMagic = 0x2004
 	// 7 since rev-254 A6 (sparse varp encoding, SAV_VERSION 7).

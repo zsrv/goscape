@@ -117,8 +117,8 @@ func newPackFileWithEntries(tmpDir, packType string, entries map[int]string) (*P
 }
 
 // TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict: TS fills its Set from
-// each pack's `names`, itself a Set (config/PackShared.ts:292-317,
-// PackFileBase.ts:16, :109 @ 2e3bcf43), so a name listed under two ids of one
+// each pack's `names`, itself a Set (config/PackShared.ts:444-469,
+// PackFileBase.ts:112-117 @ 1d25566c), so a name listed under two ids of one
 // pack is a single entry. RUN: a tree whose varn.pack reads "0=a\n1=a\n" gets
 // past the var-name check (it stops later, at the .seq checksum).
 func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
@@ -145,8 +145,8 @@ func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 // TestPackConfigs_VarNameConflictIsSeenInTheSamePack pins where the var-name
 // check sits: after the pack indexes have been revalidated (new names given
 // ids and saved) and after the constants have loaded. TS: packAll runs
-// revalidatePack (PackAll.ts:33), then packConfigs loads the constants and
-// runs the check (config/PackShared.ts:262-317 @ 2e3bcf43).
+// revalidatePack (PackAll.ts:126), then packConfigs runs loadConstants and
+// the check (config/PackShared.ts:442-469 @ 1d25566c).
 //
 // goscape ran the check first, against the indexes as they were on disk, so
 // a name added in this pack — every varn / vars name on a fresh clone, where

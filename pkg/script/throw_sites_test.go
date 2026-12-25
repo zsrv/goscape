@@ -11,10 +11,11 @@ var throwSites string
 
 // unreachedThrowSites are the throw statements of the reference no recorded
 // call reaches, by file and the start of the message, and why no script can
-// reach them (READ at 2e3bcf43).
+// reach them (READ at 1d25566c).
 var unreachedThrowSites = []struct{ file, message, reason string }{
 	{"engine/Inventory.ts", "Invalid inventory type", "Inventory.fromType(-1): Player.getInventory and World.getInventory return null for -1 before they call it"},
-	{"engine/entity/EntityList.ts", "[EntityList] cannot find available entities slot.", "NPC_ADD's id comes from next(), which has thrown before when there is none"},
+	{"engine/entity/EntityList.ts", "[EntityList] invalid or occupied id", "NPC_ADD's id comes from next(), which gives a free one"},
+	{"engine/entity/EntityList.ts", "[EntityList] cannot find available entities slot.", "as above: next() has thrown before when there is none"},
 	{"engine/entity/Player.ts", "inv", "the command validated the inv with InvTypeValid, and getInventory gives an inventory for every valid type; a slot past the end was caught by invGetSlot, which INV_DELSLOT, INV_DROPSLOT and BOTH_DROPSLOT call first"},
 	{"engine/script/handlers/InvOps.ts", "inv is null", "InvTypeValid comes first, and getInventory gives an inventory for every valid type"},
 	{"engine/entity/Npc.ts", "[Npc]", "the npc's own turn, not a script"},
@@ -65,7 +66,7 @@ func TestThrowSites_Coverage(t *testing.T) {
 			t.Errorf("%s %q: a reason for a throw that does not exist or is reached", unreachedThrowSites[i].file, unreachedThrowSites[i].message)
 		}
 	}
-	if throws != 141 || reached != 108 {
-		t.Errorf("%d throw statements, %d reached; want 141, 108", throws, reached)
+	if throws != 144 || reached != 109 {
+		t.Errorf("%d throw statements, %d reached; want 144, 109", throws, reached)
 	}
 }

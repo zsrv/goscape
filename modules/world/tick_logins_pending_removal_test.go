@@ -32,7 +32,7 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 
 // TestRemovePlayerOnTick_PendingLoginIsNoOp pins the TS
 // World.removePlayer guard (`if (player.slot === -1) return;`,
-// World.ts:1576-1579 @2e3bcf43) for a Player that is still only queued in
+// World.ts:1602-1605 @1d25566c) for a Player that is still only queued in
 // s.newPlayers.
 //
 // Regression: a removal that reached a still-pending Player made

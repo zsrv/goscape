@@ -42,15 +42,15 @@ func wealthLines(events []WealthTransaction) []string {
 }
 
 // TestAddWealthEvent_FilterGroupFlush drives TS World.addWealthEvent
-// (World.ts:2245-2275 @2e3bcf43) and the end-of-cycle flush
-// (World.ts:443-457) through one scenario covering the minimum-value filter
+// (World.ts:2275-2305 @1d25566c) and the end-of-cycle flush
+// (World.ts:445-459) through one scenario covering the minimum-value filter
 // on drops and pickups, the three grouped types and each field of the group
 // key. The expected batch is what the two TS blocks, extracted verbatim,
 // produced under bun for the same sequence of events.
 func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 	s := newTestServer(t)
 	rec := installRecordingBridges(s)
-	s.cfg.NodeMinimumWealthValueEvent = 10 // TS default (Environment.ts:35 (NODE_MINIMUM_WEALTH_VALUE_EVENT))
+	s.cfg.NodeMinimumWealthValueEvent = 10 // TS default (WorldConfig.ts:100)
 	s.currentTick = 100
 
 	type opt struct {
@@ -145,8 +145,8 @@ func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 	}
 }
 
-// TestPlayer_AddWealthEvent pins TS Player.addWealthEvent (Player.ts:653-659
-// @2e3bcf43): the event goes to the world stamped with the player's packed
+// TestPlayer_AddWealthEvent pins TS Player.addWealthEvent (Player.ts:652-658
+// @1d25566c): the event goes to the world stamped with the player's packed
 // coord and session.
 //
 // This replaces the test of the same name that pinned goscape's old
@@ -177,7 +177,7 @@ func TestPlayer_AddWealthEvent(t *testing.T) {
 }
 
 // TestProcessSessionLogs_FlushesWealthEveryTick: the wealth batch goes out
-// in the same end-of-cycle block as the session logs (World.ts:434-457),
+// in the same end-of-cycle block as the session logs (World.ts:436-459),
 // every cycle, so nothing accumulates however long a player stays online.
 func TestProcessSessionLogs_FlushesWealthEveryTick(t *testing.T) {
 	s := newTestServer(t)
@@ -199,7 +199,7 @@ func TestProcessSessionLogs_FlushesWealthEveryTick(t *testing.T) {
 }
 
 // TestSlogBridgeWealthEvent pins the default sink's record: the columns TS's
-// logger stores (LoggerServer.ts:38-56 @2e3bcf43), with world and profile
+// logger stores (LoggerServer.ts:38-56 @1d25566c), with world and profile
 // as LoggerClient.wealthEvent stamps them.
 func TestSlogBridgeWealthEvent(t *testing.T) {
 	var buf bytes.Buffer

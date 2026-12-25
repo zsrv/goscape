@@ -9,7 +9,7 @@ import (
 // reference throws: an error whose text IS the message of the Error that
 // Engine-TS throws for the same condition, word for word, before
 // ScriptRunner.execute puts the opcode's name in front of it
-// (ScriptRunner.ts:170-186 @2e3bcf43). That text is observable — a player
+// (ScriptRunner.ts:170-186 @1d25566c). That text is observable — a player
 // on a debug world is sent "script error: <message>", and the server logs
 // the same line — so it is ported like any other behaviour.
 //
@@ -18,8 +18,8 @@ import (
 // no part in the text. It may be nil.
 //
 // An error of a handler that is NOT a RefError is a condition the reference
-// does not raise at all (a nil World on a test fixture, a DB_FINDNEXT without
-// a find before it, ...): its wording is goscape's own.
+// does not raise at all (a nil World on a test fixture, the run-time pointer
+// guard of DEVIATION SYNC289-D5, ...): its wording is goscape's own.
 type RefError struct {
 	Text  string
 	Class error
@@ -38,7 +38,7 @@ func throwAs(class error, format string, a ...any) error {
 	return &RefError{Text: fmt.Sprintf(format, a...), Class: class}
 }
 
-// The messages of ScriptValidators.ts @2e3bcf43. A number is printed as
+// The messages of ScriptValidators.ts @1d25566c. A number is printed as
 // JavaScript prints the int32 the handler popped.
 
 // errConfigInput is ScriptInputConfigTypeValidator's throw
@@ -61,7 +61,7 @@ func errNumberNegative() error {
 }
 func errStringNull() error { return throwAs(ErrInvalidInput, "An input string was null(-1).") }
 
-// The ScriptState getters' throws (ScriptState.ts:214-295 @2e3bcf43).
+// The ScriptState getters' throws (ScriptState.ts:185-266 @1d25566c).
 func errNullActivePlayer(class error) error {
 	return throwAs(class, "Attempt to access null active_player")
 }
@@ -70,17 +70,15 @@ func errNullActiveLoc() error { return throwAs(ErrNoActiveLoc, "Attempt to acces
 func errNullActiveObj() error { return throwAs(ErrNoActiveObj, "Attempt to access null active_obj") }
 
 // errTypeError stands for a TypeError the JavaScript engine itself raises in
-// the reference's handler; text is what the pin's runtime prints
-// (JavaScriptCore under bun at this pin), as RUN.
+// the reference's handler; text is what the pin's runtime prints (V8 under
+// node at this pin), as RUN.
 func errTypeError(format string, a ...any) error {
 	return throwAs(ErrReferenceTypeError, format, a...)
 }
 
-// errUndefined is JavaScriptCore's message for reading a property of
-// undefined. It quotes the source: expr is the expression of the reference's
-// handler, as written there.
-func errUndefined(expr string) error {
-	return errTypeError("undefined is not an object (evaluating '%s')", expr)
+// errUndefinedRead is V8's message for reading property prop of undefined.
+func errUndefinedRead(prop string) error {
+	return errTypeError("Cannot read properties of undefined (reading '%s')", prop)
 }
 
 // Sentinels: the CLASS of a failure, for errors.Is. A handler returns a
@@ -106,7 +104,7 @@ var (
 	ErrScriptNotProtected = errors.New("script not protected")
 
 	// ErrNoActiveLoc and ErrNoActiveObj: the activeLoc / activeObj getter
-	// found nothing bound (ScriptState.ts:269-295 @2e3bcf43).
+	// found nothing bound (ScriptState.ts:240-266 @1d25566c).
 	ErrNoActiveLoc = errors.New("no active loc")
 	ErrNoActiveObj = errors.New("no active obj")
 
@@ -149,23 +147,23 @@ var (
 )
 
 // errTriggerUnsafe is the LAST_* commands' throw outside the triggers that
-// set what they read (PlayerOps.ts:278 and on @2e3bcf43).
+// set what they read (PlayerOps.ts:276 and on @1d25566c).
 func errTriggerUnsafe() error {
 	return throwAs(ErrTriggerUnsafe, "is not safe to use in this trigger")
 }
 
 // errStackOverflow is GOSUB's and GOSUB_WITH_PARAMS's throw at 50 frames
-// (CoreOps.ts:227, :238 @2e3bcf43).
+// (CoreOps.ts:227, :238 @1d25566c).
 func errStackOverflow() error { return throwf("stack overflow") }
 
 // errNoProc is the throw of GOSUB, JUMP and their _WITH_PARAMS forms for a
 // script id the provider does not have: `unable to find proc ${proc}` prints
 // the missing script itself, which is undefined (CoreOps.ts:231-258
-// @2e3bcf43).
+// @1d25566c).
 func errNoProc() error { return throwAs(ErrNoScript, "unable to find proc undefined") }
 
 // errOldIterator is a script iterator's throw when it is asked for its next
-// entity on a later tick than it was made on (ScriptIterators.ts @2e3bcf43);
+// entity on a later tick than it was made on (ScriptIterators.ts @1d25566c);
 // name is the class the message names.
 func errOldIterator(name string) error {
 	return throwAs(ErrOldIterator, "[%s] tried to use an old iterator. Create a new iterator instead.", name)
@@ -173,7 +171,7 @@ func errOldIterator(name string) error {
 
 // NoScriptError is the queue and timer commands' throw for a script id the
 // provider does not have: `Unable to find ${what} script: ${id}` with what
-// "queue" or "timer" (PlayerOps.ts:107-191, :836-865 @2e3bcf43). The id is
+// "queue" or "timer" (PlayerOps.ts:105-189, :881-910 @1d25566c). The id is
 // printed as the int32 the handler popped. Exported for the ActivePlayer
 // implementation, which makes the same lookup.
 func NoScriptError(what string, scriptID uint32) error {
@@ -181,7 +179,7 @@ func NoScriptError(what string, scriptID uint32) error {
 }
 
 // ErrEntityListFull is EntityList.next()'s throw when every npc id is taken
-// (EntityList.ts:33 @2e3bcf43): NPC_ADD asks World.getNextNid() for an id
+// (EntityList.ts:33 @1d25566c): NPC_ADD asks World.getNextNid() for an id
 // before anything else is done with the new npc, so a full list aborts the
 // script with these words. WorldVars.AddNpcAt returns it.
 var ErrEntityListFull error = &RefError{Text: "[EntityList] no space for new entities"}

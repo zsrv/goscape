@@ -28,11 +28,8 @@ import (
 //   - packWater helper + its 16 call sites commented out upstream →
 //     deleted here (no dead code).
 //   - 10 new floorcol refColor entries (agility … viking_mud_overlay).
-//   - CSV + labels reads use the \r-strip idiom before .split('\n').
-//
-// The \r-strip idiom is:
-//
-//	.replace(/\r/g,'')
+//   - CSV + labels reads use the \r-strip idiom (.replace(/\r/g,”)
+//     before .split('\n')).
 //
 // 254 delta (TS Worldmap.ts @ 2e3bcf43):
 //   - Underground-pass level exception RE-ADDED in new form:
@@ -213,7 +210,7 @@ func Pack(srcDir, outDir string) error {
 
 	// floorcol
 	if len(flo.Configs) > len(refColors) {
-		return fmt.Errorf("floorcol: flo.Configs has %d entries but refColors only covers %d; update refcolors.go to add the new rows in TS Worldmap.ts:501-603 order", len(flo.Configs), len(refColors))
+		return fmt.Errorf("floorcol: flo.Configs has %d entries but refColors only covers %d; update refcolors.go to add the new rows in TS Worldmap.ts:520-622 (@dee467c8) order", len(flo.Configs), len(refColors))
 	}
 	floorcol := packet2.Alloc(1)
 	defer floorcol.Release()

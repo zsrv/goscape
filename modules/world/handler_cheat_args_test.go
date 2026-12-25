@@ -15,7 +15,7 @@ import (
 
 // TestSplitCheatMatchesTS: cmd, args and two tryParseInt results for inputs a
 // player can type. The expected values were produced by RUNNING the first
-// lines of ClientCheatHandler.handle (ClientCheatHandler.ts:47-50 @2e3bcf43)
+// lines of ClientCheatHandler.handle (ClientCheatHandler.ts:47-50 @1d25566c)
 // and the pinned util/TryParse.ts under bun:
 //
 //	const args = cheat.toLowerCase().split(' ');
@@ -80,9 +80,9 @@ func cheatOutput(t *testing.T, p *Player, cc net.Conn, cheat string) (bool, []by
 // The tests below pin commands whose outcome changed when the handler took
 // TS's argument array. In each, the usage check is `args.length < N` on that
 // array and nothing else (line cited per case); expectations are read off
-// ClientCheatHandler.ts @2e3bcf43.
+// ClientCheatHandler.ts @1d25566c.
 
-// TS :156-168. `::speed ` — a trailing space — has ONE argument, the empty
+// TS :155-167. `::speed ` — a trailing space — has ONE argument, the empty
 // string: args.length < 1 is false, tryParseInt(”, 20) is 20, and the world
 // speed becomes 20ms. goscape treated it as no argument (usage, false).
 func TestClientCheat_SpeedTrailingSpaceIsAnEmptyArgument(t *testing.T) {
@@ -92,7 +92,7 @@ func TestClientCheat_SpeedTrailingSpaceIsAnEmptyArgument(t *testing.T) {
 
 	handled, out := cheatOutput(t, p, cc, "speed ")
 	if !handled {
-		t.Error("handled: got false, want true (TS :687)")
+		t.Error("handled: got false, want true (TS :686)")
 	}
 	if s.tickRate != 20*time.Millisecond {
 		t.Errorf("tickRate: got %v, want 20ms", s.tickRate)
@@ -104,11 +104,11 @@ func TestClientCheat_SpeedTrailingSpaceIsAnEmptyArgument(t *testing.T) {
 	// No argument at all is still the usage error.
 	handled, out = cheatOutput(t, p, cc, "speed")
 	if handled || !bytes.Contains(out, []byte("Usage: ::speed <ms>")) {
-		t.Errorf("::speed: handled=%v, wrote %q; want false and the usage line (TS :157-158)", handled, out)
+		t.Errorf("::speed: handled=%v, wrote %q; want false and the usage line (TS :156-157)", handled, out)
 	}
 }
 
-// TS :494-503, :506-515, :517-527, :530-540. Two spaces after the command
+// TS :493-502, :505-514, :516-526, :529-539. Two spaces after the command
 // make args [”, ”] — the name is ”, no such config, `return false`.
 // goscape took strings.Fields(...)[0] of a tail holding only a space and
 // indexed an empty slice: the panic was recovered by the tick, which logged
@@ -126,7 +126,7 @@ func TestClientCheat_BlankNameIsRefusedNotAPanic(t *testing.T) {
 	}
 }
 
-// TS :282-319. The variable is args[0]; anything after it is ignored.
+// TS :281-318. The variable is args[0]; anything after it is ignored.
 // goscape looked up the whole rest of the line ("foo bar"), found nothing
 // and returned false without a reply.
 func TestClientCheat_GetvarReadsTheFirstArgumentOnly(t *testing.T) {
@@ -135,14 +135,14 @@ func TestClientCheat_GetvarReadsTheFirstArgumentOnly(t *testing.T) {
 
 	handled, out := cheatOutput(t, p, cc, "getvar transmit_only and more")
 	if !handled {
-		t.Error("handled: got false, want true (TS :687)")
+		t.Error("handled: got false, want true (TS :686)")
 	}
 	if want := "get transmit_only: 42"; !bytes.Contains(out, []byte(want)) {
 		t.Errorf("missing %q; wrote %q", want, out)
 	}
 }
 
-// TS :639-649 and :652-662. `args.length < 2` is the whole check. Two spaces
+// TS :638-648 and :651-661. `args.length < 2` is the whole check. Two spaces
 // after the command give args [”, '60']: length 2, so the ban (mute) goes
 // out for the empty username and the staff member is told so. goscape added
 // its own "username is empty" test and answered with the usage line.
@@ -152,7 +152,7 @@ func TestClientCheat_BanAndMuteTakeAnEmptyUsername(t *testing.T) {
 
 		handled, out := cheatOutput(t, p, cc, cmd+"  60")
 		if !handled {
-			t.Errorf("::%s with an empty username: handled = false, want true (TS :687)", cmd)
+			t.Errorf("::%s with an empty username: handled = false, want true (TS :686)", cmd)
 		}
 		verb := map[string]string{"ban": "banned", "mute": "muted"}[cmd]
 		if want := fmt.Sprintf("Player '' has been %s for 60 minutes.", verb); !bytes.Contains(out, []byte(want)) {
@@ -179,7 +179,7 @@ func TestClientCheat_BanAndMuteTakeAnEmptyUsername(t *testing.T) {
 	}
 }
 
-// TS :665-683. `::kick ` has one argument, the empty username: nobody is
+// TS :664-682. `::kick ` has one argument, the empty username: nobody is
 // called that, and the staff member is told so. goscape answered with the
 // usage line.
 func TestClientCheat_KickTrailingSpaceLooksUpAnEmptyName(t *testing.T) {
@@ -187,14 +187,14 @@ func TestClientCheat_KickTrailingSpaceLooksUpAnEmptyName(t *testing.T) {
 
 	handled, out := cheatOutput(t, p, cc, "kick ")
 	if !handled {
-		t.Error("handled: got false, want true (TS :687)")
+		t.Error("handled: got false, want true (TS :686)")
 	}
 	if want := "Player '' does not exist or is not logged in."; !bytes.Contains(out, []byte(want)) {
 		t.Errorf("missing %q; wrote %q", want, out)
 	}
 }
 
-// TS :420-426. `::slowreboot ` has one argument that parseInt cannot read:
+// TS :419-425. `::slowreboot ` has one argument that parseInt cannot read:
 // 30 seconds, 50 ticks. goscape returned false and scheduled nothing.
 func TestClientCheat_SlowRebootTrailingSpaceDefaultsTo30Seconds(t *testing.T) {
 	p, cc, s := teleTestPlayer(t)
@@ -204,14 +204,14 @@ func TestClientCheat_SlowRebootTrailingSpaceDefaultsTo30Seconds(t *testing.T) {
 
 	handled, _ := cheatOutput(t, p, cc, "slowreboot ")
 	if !handled {
-		t.Error("handled: got false, want true (TS :687)")
+		t.Error("handled: got false, want true (TS :686)")
 	}
 	if want := 100 + 50; s.shutdownTick != want {
 		t.Errorf("shutdownTick: got %d, want %d (ceil(30 * 1000 / 600) ticks from now)", s.shutdownTick, want)
 	}
 }
 
-// TS :432-453 and :595-616. The username is args[0]; goscape looked up the
+// TS :431-452 and :594-615. The username is args[0]; goscape looked up the
 // whole rest of the line.
 func TestClientCheat_TeleCommandsLookUpTheFirstArgumentOnly(t *testing.T) {
 	for cmd, staff := range map[string]int32{"teleto": 2, "teleother": 3} {
@@ -228,7 +228,7 @@ func TestClientCheat_TeleCommandsLookUpTheFirstArgumentOnly(t *testing.T) {
 	}
 }
 
-// TS :494-505. The name is args[0], whatever follows it.
+// TS :493-504. The name is args[0], whatever follows it.
 func TestClientCheat_LocaddTakesTheFirstArgument(t *testing.T) {
 	p, cc, s := teleTestPlayer(t)
 	p.staffModLevel = 3
@@ -241,7 +241,7 @@ func TestClientCheat_LocaddTakesTheFirstArgument(t *testing.T) {
 
 	handled, out := cheatOutput(t, p, cc, "locadd "+name+" trailing")
 	if !handled {
-		t.Error("handled: got false, want true (TS :687)")
+		t.Error("handled: got false, want true (TS :686)")
 	}
 	if want := "Loc Added: " + name + " (ID: 42)"; !bytes.Contains(out, []byte(want)) {
 		t.Errorf("missing %q; wrote %q", want, out)
@@ -249,7 +249,7 @@ func TestClientCheat_LocaddTakesTheFirstArgument(t *testing.T) {
 }
 
 // TestSplitCheat_LowercasesAsLatin1 pins the lowercasing half of
-// `cheat.toLowerCase().split(' ')` (ClientCheatHandler.ts:47 @2e3bcf43) for
+// `cheat.toLowerCase().split(' ')` (ClientCheatHandler.ts:47 @1d25566c) for
 // bytes above 0x7f. The cheat is a Latin-1 string in TS; under bun
 // "GIVE \xc9t\xa7X".toLowerCase() is "give \xe9t\xa7x". strings.ToLower
 // turned each such byte into U+FFFD.

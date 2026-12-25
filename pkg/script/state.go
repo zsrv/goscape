@@ -52,7 +52,7 @@ type PlayerLookup interface {
 
 	// ZonePlayerCursor opens a live walk over the valid players of the
 	// zone at (level, zoneX, zoneZ): TS Zone.getAllPlayersSafe(true)
-	// (Zone.ts:387-393) as a resumable cursor. See ZoneCursor for the
+	// (Zone.ts:411-417) as a resumable cursor. See ZoneCursor for the
 	// contract. The zone must not be read before the cursor's first Next.
 	// Never nil; an off-grid zone is an empty walk. Used by the HUNTALL /
 	// HUNTNEXT iterator.
@@ -180,7 +180,7 @@ type WorldVars interface {
 
 	// ZoneObjCursor opens a live walk over the valid objs of the zone
 	// owning (level, zoneX, zoneZ): TS Zone.getAllObjsSafe(true)
-	// (Zone.ts:411-417) as a resumable cursor. See ZoneCursor for the
+	// (Zone.ts:435-441) as a resumable cursor. See ZoneCursor for the
 	// contract. The zone must not be read before the cursor's first Next.
 	// Never nil; an off-grid zone is an empty walk. Used by the
 	// OBJ_FINDALLZONE / OBJ_FINDNEXT iterator.
@@ -195,7 +195,7 @@ type WorldVars interface {
 
 	// LookupPlayerByHash64 is TS World.getPlayerByHash64: the logged-in
 	// player whose Hash64() equals hash64, or nil. Used by FINDHERO and
-	// NPC_FINDHERO (PlayerOps.ts:1157, NpcOps.ts:121 @2e3bcf43).
+	// NPC_FINDHERO (PlayerOps.ts:1210, NpcOps.ts:136 @1d25566c).
 	LookupPlayerByHash64(hash64 int) ActivePlayer
 
 	// LookupNpcBySlot resolves the NPC slot to its live ActiveNpc, or
@@ -287,7 +287,7 @@ type NpcLookup interface {
 	ZoneNpcs(level, zoneX, zoneZ int) []ActiveNpc
 
 	// ZoneNpcCursor opens a live walk over the valid NPCs of the zone at
-	// (level, zoneX, zoneZ): TS Zone.getAllNpcsSafe(true) (Zone.ts:399-405)
+	// (level, zoneX, zoneZ): TS Zone.getAllNpcsSafe(true) (Zone.ts:423-429)
 	// as a resumable cursor. See ZoneCursor for the contract. The zone must
 	// not be read before the cursor's first Next. Never nil; an off-grid
 	// zone is an empty walk. Used by every NpcIterator.
@@ -310,7 +310,7 @@ type Frame struct {
 
 // DebugFrame is one entry of the reference's debugFrames: a script and the
 // pc it was left at by a GOSUB or a JUMP (DebugStackFrame, ScriptState.ts
-// @2e3bcf43).
+// @1d25566c).
 type DebugFrame struct {
 	Script *ScriptFile
 	PC     int
@@ -421,7 +421,7 @@ type ScriptState struct {
 	FrameSP int // frame stack pointer: next free slot
 
 	// DebugFrames is the reference's debugFrames / debugFp
-	// (ScriptState.ts:47-48 @2e3bcf43): where each GOSUB and each JUMP came
+	// (ScriptState.ts:47-48 @1d25566c): where each GOSUB and each JUMP came
 	// from, for the backtrace of a script error. It is not the call stack —
 	// a JUMP empties Frames (the script it left is never returned to) but
 	// ADDS a debug frame, so the backtrace of an error behind a jump still
@@ -618,7 +618,7 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
-	// Save current frame (gosubFrame: the debug frame first, ScriptState.ts:363-376).
+	// Save current frame (gosubFrame: the debug frame first, ScriptState.ts:334-346).
 	s.pushDebugFrame()
 	s.Frames[s.FrameSP] = Frame{
 		Script:       s.Script,
@@ -675,7 +675,7 @@ func (s *ScriptState) pushDebugFrame() {
 //	    this.setupNewScript(label);
 //	}
 //
-// (ScriptState.ts:378-386 @2e3bcf43): the frames go, the debug frames grow.
+// (ScriptState.ts:349-357 @1d25566c): the frames go, the debug frames grow.
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
 	s.pushDebugFrame()
 	s.FrameSP = 0
@@ -699,7 +699,7 @@ func (s *ScriptState) Return() error {
 		return nil
 	}
 
-	// popFrame: `this.debugFp--` (ScriptState.ts:353-361 @2e3bcf43)
+	// popFrame: `this.debugFp--` (ScriptState.ts:324-331 @1d25566c)
 	if n := len(s.DebugFrames); n > 0 {
 		s.DebugFrames = s.DebugFrames[:n-1]
 	}

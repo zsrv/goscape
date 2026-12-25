@@ -1,5 +1,7 @@
 package script
 
+import ()
+
 // enqueueTimer is the shared body for SETTIMER / SOFTTIMER.
 //
 // NAI-27 Bundle 2: activates popScriptArgs (mirrors TS PlayerOps.ts:826,834);
@@ -7,13 +9,8 @@ package script
 // (mirrors EnqueueScriptArgs pattern at modules/world/player_script.go:102-118
 // for the queue family).
 func enqueueTimer(s *ScriptState, ttype PlayerTimerType, op string) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:829, :845 @2e3bcf43): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, op); err != nil {
-		return err
-	}
-	// then the pops and the script lookup (PlayerOps.ts:830-838, :846-853)
+	// pops, the script lookup, and only then the player
+	// (PlayerOps.ts SOFTTIMER / SETTIMER @1d25566c)
 	intArgs, stringArgs := popScriptArgs(s)
 	interval := s.PopInt()
 	scriptID := uint32(s.PopInt())
@@ -40,6 +37,7 @@ func handleClearTimer(s *ScriptState) error {
 }
 
 func handleClearSoftTimer(s *ScriptState) error {
+	// `state.activePlayer.clearTimer(state.popInt())`: the player is read before the pop.
 	if err := requireActivePlayer(s, "CLEARSOFTTIMER"); err != nil {
 		return err
 	}
@@ -58,15 +56,15 @@ func handleClearSoftTimer(s *ScriptState) error {
 // (with -1 sentinel) — pattern parallels handleGosubWithParams at
 // pkg/script/handlers.go:541-554.
 func handleGetTimer(s *ScriptState) error {
-	if err := requireActivePlayer(s, "GETTIMER"); err != nil {
-		return err
-	}
 	scriptID := uint32(s.PopInt())
 	if s.Provider == nil {
 		return ErrNoProvider
 	}
 	if s.Provider.GetByID(scriptID) == nil {
 		return NoScriptError("timer", uint32(scriptID))
+	}
+	if err := requireActivePlayer(s, "GETTIMER"); err != nil {
+		return err
 	}
 	s.PushInt(s.activePlayer().GetTimer(scriptID))
 	return nil

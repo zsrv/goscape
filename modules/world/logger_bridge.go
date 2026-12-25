@@ -51,16 +51,14 @@ func (b *slogLoggerBridge) NotifyPlayerReport(p *Player, offender, reason string
 	)
 }
 
-// SubmitInputTracking emits an 'input_track' record. rev-254 A5
-// re-shape: mirrors TS World.submitInputTracking's
-// loggerThread.postMessage call (World.ts:2326-2333 @2e3bcf43):
+// SubmitInputTracking emits an 'input_track' record. Mirrors TS
+// World.submitInputTracking's loggerThread.postMessage call
+// (World.ts:2436 @6a3536c5):
 //
 //	{ type: 'input_track', session_uuid: player.session,
 //	  timestamp: Date.now(), buf: Buffer.from(buf).toString('base64') }
 //
-// The 43e02957-era username/seq/coord blob wrapper is gone
-// (InputTrackingBlob.ts deleted upstream); blob assembly (base64 +
-// session + timestamp) is receiver-side, here. NOTE world/profile are
+// The message is assembled here (base64, session, timestamp). NOTE world/profile are
 // NOT stamped — unlike report/session_log/wealth_event, the
 // LoggerClient.inputTrack envelope omits them (LoggerClient.ts:64-79
 // @2e3bcf43). Proto message shapes are owned by B5/private-sibling;
@@ -97,7 +95,7 @@ func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 	}
 }
 
-// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @2e3bcf43) as the
+// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @1d25566c) as the
 // logger serialises it.
 type wealthItemJSON struct {
 	ID    int    `json:"id"`
@@ -116,7 +114,7 @@ func wealthItemsJSON(items []script.WealthItem) string {
 
 // SubmitWealthEvents emits one 'wealth_event' record per event, with the
 // columns TS's logger writes to session_wealth (LoggerServer.ts:38-56
-// @2e3bcf43): session_uuid, timestamp, coord, event_type, account_items
+// @1d25566c): session_uuid, timestamp, coord, event_type, account_items
 // (JSON), account_value and, when the event has a counterparty,
 // recipient_session, recipient_items (JSON) and recipient_value. world and
 // profile are stamped as LoggerClient.wealthEvent stamps them

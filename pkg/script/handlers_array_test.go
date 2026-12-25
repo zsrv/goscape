@@ -6,7 +6,7 @@ import (
 )
 
 // The array opcodes throw 'unimplemented' in the reference at every pin
-// (CoreOps.ts:263-273 @2e3bcf43), before anything is popped.
+// (CoreOps.ts:263-273 @1d25566c), before anything is popped.
 func TestArrayOpcodesUnimplemented(t *testing.T) {
 	for _, op := range []Opcode{OpDefineArray, OpPushArrayInt, OpPopArrayInt} {
 		s := newTestState(minimalScript(op, OpReturn))

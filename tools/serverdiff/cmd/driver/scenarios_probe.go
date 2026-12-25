@@ -18,7 +18,7 @@ func init() {
 // probeErrors are the debugprocs of probe/zz_error.rs2, in its order.
 var probeErrors = []string{
 	"zzerror", "zzempty", "zzlong", "zzbar",
-	"zzconfig", "zznull", "zzcoord", "zzrange", "zzskin", "zznegative", "zzsquare", "zzopindex",
+	"zzconfig", "zznull", "zzcoord", "zzrange", "zzslot", "zznegative", "zzsquare", "zzopindex",
 	"zzinvslot", "zzinvsize", "zzinvempty",
 	"zztrigger", "zzsplit", "zzsplitlines",
 	"zznonpc", "zzsecondary", "zzvarp", "zzprotinv",

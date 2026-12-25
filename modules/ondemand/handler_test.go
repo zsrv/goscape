@@ -3,6 +3,7 @@ package ondemand
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/io/filestream"
 )
 
 // TestRootHandlerCrcEndpointServesOnEveryRequest pins the fix for the
@@ -342,23 +344,26 @@ func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
 	}
 }
 
-// TestRootHandler_RootIs404 pins TS web.ts:70-83 @2e3bcf43: a GET / that is
-// not a WebSocket upgrade gets `new Response(null, { status: 404 })`. (The
-// 302 to /rs2.cgi is the 274 pin's.)
-func TestRootHandler_RootIs404(t *testing.T) {
+// TestRootHandler_RootRedirectsToRs2Cgi pins TS web.ts:82-87 @1d25566c:
+// `fastify.route({ method: 'GET', url: '/', handler: (_req, reply) =>
+// reply.redirect('/rs2.cgi', 302), ... })`.
+func TestRootHandler_RootRedirectsToRs2Cgi(t *testing.T) {
 	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
 	rr := httptest.NewRecorder()
 	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rr.Code)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302", rr.Code)
+	}
+	if got := rr.Header().Get("Location"); got != "/rs2.cgi" {
+		t.Errorf("Location = %q, want /rs2.cgi", got)
 	}
 }
 
-// TestRootHandler_WorldmapJag pins TS web.ts:132-139 @2e3bcf43: GET
-// /worldmap.jag streams data/pack/mapview/worldmap.jag as
-// application/octet-stream when the file exists, on every world (debug or
-// not); when it is absent the request falls through and ends as a 404.
+// TestRootHandler_WorldmapJag pins TS web.ts:249-260 @1d25566c: on a debug
+// world GET /worldmap.jag streams data/pack/mapview/worldmap.jag as
+// application/octet-stream, 404 when the file is absent; without debug the
+// route does not exist.
 func TestRootHandler_WorldmapJag(t *testing.T) {
 	cacheDir := t.TempDir()
 	get := func(a *OnDemand) *httptest.ResponseRecorder {
@@ -369,7 +374,7 @@ func TestRootHandler_WorldmapJag(t *testing.T) {
 	debug := &OnDemand{log: discardLogger(), cfg: Config{Debug: true, CachePath: cacheDir}}
 
 	if rr := get(debug); rr.Code != http.StatusNotFound {
-		t.Errorf("no file: status = %d, want 404", rr.Code)
+		t.Errorf("debug world, no file: status = %d, want 404", rr.Code)
 	}
 
 	want := []byte("JAG\x00worldmap bytes")
@@ -392,7 +397,63 @@ func TestRootHandler_WorldmapJag(t *testing.T) {
 	}
 
 	production := &OnDemand{log: discardLogger(), cfg: Config{Debug: false, CachePath: cacheDir}}
-	if rr := get(production); rr.Code != http.StatusOK || !bytes.Equal(rr.Body.Bytes(), want) {
-		t.Errorf("non-debug world: status = %d, body %q; want 200 and the file (the route is not debug-only at this pin)", rr.Code, rr.Body.Bytes())
+	if rr := get(production); rr.Code != http.StatusNotFound {
+		t.Errorf("non-debug world: status = %d, want 404 (no such route)", rr.Code)
+	}
+}
+
+// TestRootHandler_ArchiveAfterRebuild: a rebuild of the running world puts new
+// cache files in place of the ones that are open, and announces them with a new
+// CRC table. The archives are served from the new files from then on (TS
+// OnDemand.reloadCache @fba2f4a3), and from the old ones until then.
+func TestRootHandler_ArchiveAfterRebuild(t *testing.T) {
+	prev := cache.CRC()
+	t.Cleanup(func() { cache.SetCRCForTest(prev) })
+	dir := t.TempDir()
+	pack := func(text string) {
+		t.Helper()
+		built := t.TempDir()
+		fs, err := filestream.New(built, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fs.Write(0, 2, []byte(text), 0) || fs.Close() != nil {
+			t.Fatal("cannot write the cache")
+		}
+		files, err := os.ReadDir(built)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if err := os.Rename(filepath.Join(built, f.Name()), filepath.Join(dir, f.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	get := func(a *OnDemand) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/config%d", cache.CRC().Table[2]), nil))
+		return rr.Body.String()
+	}
+
+	pack("old config")
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 1}})
+	fs, err := filestream.New(dir, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &OnDemand{log: discardLogger(), cfg: Config{CachePath: dir}, cache: fs, cacheOf: cache.CRC()}
+	t.Cleanup(func() { _ = a.Close() })
+	if got := get(a); got != "old config" {
+		t.Fatalf("before the rebuild: %q", got)
+	}
+
+	pack("new config")
+	if got := get(a); got != "old config" {
+		t.Errorf("before the new CRC table: %q, want the old file", got)
+	}
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 2}})
+	if got := get(a); got != "new config" {
+		t.Errorf("after the rebuild: %q, want the new file", got)
 	}
 }

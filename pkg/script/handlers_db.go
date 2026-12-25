@@ -68,7 +68,7 @@ func handleDbGetFieldCount(s *ScriptState) error {
 	// (DbOps.ts:149): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
 	if column >= len(rowType.IntValues) || column >= len(tableType.Types) {
-		return errUndefined("rowType.columnValues[column].length")
+		return errUndefinedRead("length")
 	}
 	s.PushInt(len(rowType.IntValues[column]) / len(tableType.Types[column]))
 	return nil
@@ -116,7 +116,7 @@ func handleDbGetField(s *ScriptState) error {
 	// (DbOps.ts:107-110): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
 	if column >= len(tableType.Types) {
-		return errUndefined("valueTypes.length")
+		return errUndefinedRead("length")
 	}
 	valueTypes := tableType.Types[column]
 
@@ -209,6 +209,7 @@ func handleDbFindNext(s *ScriptState) error {
 	// run time; TS has no such test (a table selected by DB_FIND_WITH_COUNT,
 	// which does not set find_db, satisfies it).
 	if s.Pointers&PtrFindDb == 0 {
+		guardRefusals.Add(1)
 		return errors.New("find_db pointer not set")
 	}
 	if s.DbRow+1 >= len(s.DbRowQuery) {
@@ -310,6 +311,7 @@ func handleDbFindWithCount(s *ScriptState) error {
 // Resets DbRow to -1; pushes count if withCount. Mirrors TS DbOps.ts:42-63.
 func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) error {
 	if requiresPointer && s.Pointers&PtrFindDb == 0 {
+		guardRefusals.Add(1)
 		return errors.New("find_db pointer not set")
 	}
 	// DB_FIND_REFINE_WITH_COUNT intentionally omits the require (TS asymmetry — see preamble).
@@ -322,7 +324,7 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) er
 	// warning: `table.debugname` of undefined (DbTableIndex.ts:84).
 	noTable := func(packed int) error {
 		if id := (packed >> 12) & 0xffff; s.Configs.DbTableType(id) == nil {
-			return errUndefined("table.debugname")
+			return errUndefinedRead("debugname")
 		}
 		return nil
 	}

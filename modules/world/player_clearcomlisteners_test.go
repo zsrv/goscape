@@ -85,7 +85,7 @@ func TestClearComListenersUnknownComponentSkipped(t *testing.T) {
 }
 
 // TestClearComListeners_MatchesTSIndexLoop pins TS Player.clearComListeners
-// (Player.ts:748-759 @2e3bcf43), which indexes the invListeners array while
+// (Player.ts:747-758 @1d25566c), which indexes the invListeners array while
 // invStopListenOnCom splices it: the listener that slides into the freed
 // slot is skipped. Of adjacent listeners under one root only every other one
 // is removed. Expected results were produced by running the TS loop under
@@ -135,7 +135,7 @@ func TestClearComListeners_MatchesTSIndexLoop(t *testing.T) {
 }
 
 // TestInvListenOnCom_OrderIsInsertionOrder pins the array semantics of TS
-// invListenOnCom (Player.ts:1489-1510): a new listener is pushed; listening
+// invListenOnCom (Player.ts:1493-1514): a new listener is pushed; listening
 // on an existing com with a DIFFERENT inventory splices the old entry and
 // pushes, moving the com to the end; the same inventory is a no-op.
 func TestInvListenOnCom_OrderIsInsertionOrder(t *testing.T) {

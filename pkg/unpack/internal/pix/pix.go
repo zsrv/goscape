@@ -1,15 +1,21 @@
 package pix
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
+	"github.com/zsrv/goscape/pkg/pixpack"
 )
 
 // background is the sheet/sprite fill color mirroring Jimp's `color: 0xff00ffff`
@@ -263,9 +269,107 @@ func sheetDimensions(count int) (sheetWidth, sheetHeight int, ok bool) {
 	return sheetWidth, sheetHeight, true
 }
 
-// UnpackFull decodes all sprites from jag[name], writes <dir>/<outputName>.png,
-// and writes <dir>/meta/<outputName>.opt when the .opt conditions are met.
-// No-op when zero sprites found. TS Pix.ts:33-70.
+// buildSheet lays the sprites out in rows on an opaque magenta sheet.
+// TS Pix.ts buildSheet (@fba2f4a3).
+func buildSheet(all []*Sprite, columns, rows int) *image.NRGBA {
+	cellWidth, cellHeight := all[0].Width, all[0].Height
+	sheet := image.NewNRGBA(image.Rect(0, 0, columns*cellWidth, rows*cellHeight))
+	draw.Draw(sheet, sheet.Bounds(), image.NewUniform(background), image.Point{}, draw.Src)
+	for i, s := range all {
+		at := image.Pt(i%columns*cellWidth, i/columns*cellHeight)
+		draw.Draw(sheet, image.Rectangle{Min: at, Max: at.Add(image.Pt(cellWidth, cellHeight))}, s.packPng(), image.Point{}, draw.Src)
+	}
+	return sheet
+}
+
+// layoutByPalette finds the rows and columns the sprites had when they were
+// packed. A palette lists the colours in the order in which they are met going
+// through the sheet row by row, so the right layout gives the palette of the
+// archive back. The layouts nearest a square are tried first, or the one of
+// the sheet this one continues ("staticons" for "staticons2").
+//
+// ok is false if no layout does. TS Pix.unpackJagToPng (@fba2f4a3).
+func layoutByPalette(jag *jagfile.Jagfile, name string, all []*Sprite) (columns, rows int, ok bool) {
+	count := len(all)
+	var layouts []int
+	for c := 2; c <= count; c++ {
+		if count%c == 0 {
+			layouts = append(layouts, c)
+		}
+	}
+	// TS compares |a - count/a|, then the wider first.
+	distance := func(c int) int { return max(c-count/c, count/c-c) }
+	slices.SortStableFunc(layouts, func(a, b int) int {
+		return cmp.Or(cmp.Compare(distance(a), distance(b)), cmp.Compare(b, a))
+	})
+
+	if sibling := strings.TrimRight(name, "0123456789"); sibling != name {
+		if c, ok := sheetColumns(jag, sibling); ok {
+			if i := slices.Index(layouts, c); i >= 0 {
+				layouts = slices.Insert(slices.Delete(layouts, i, i+1), 0, c)
+			}
+		}
+	}
+
+	for _, c := range layouts {
+		if slices.Equal(coloursOf(buildSheet(all, c, count/c), len(all[0].Palette)), all[0].Palette[min(1, len(all[0].Palette)):]) {
+			return c, count / c, true
+		}
+	}
+	return 0, 0, false
+}
+
+// sheetColumns is the number of sprites in a row of the sheet that is made of
+// a member of jag.
+func sheetColumns(jag *jagfile.Jagfile, name string) (int, bool) {
+	all, err := unpackAll(jag, name)
+	if err != nil || len(all) == 0 {
+		return 0, false
+	}
+	if len(all) == 1 {
+		return 1, true
+	}
+	if c, _, ok := layoutByPalette(jag, name, all); ok {
+		return c, true
+	}
+	c, _, ok := sheetDimensions(len(all))
+	return c, ok
+}
+
+// coloursOf lists the colours of a sheet but the background in the order they
+// appear, no more than limit of them.
+func coloursOf(sheet *image.NRGBA, limit int) []int32 {
+	seen := []int32{}
+	for pos := 0; pos < len(sheet.Pix) && len(seen) < limit; pos += 4 {
+		rgb := int32(sheet.Pix[pos])<<16 | int32(sheet.Pix[pos+1])<<8 | int32(sheet.Pix[pos+2])
+		if rgb != 0xff00ff && !slices.Contains(seen, rgb) {
+			seen = append(seen, rgb)
+		}
+	}
+	return seen
+}
+
+// unpackAll decodes the sprites of a member of jag, 1000 at most.
+func unpackAll(jag *jagfile.Jagfile, name string) ([]*Sprite, error) {
+	var all []*Sprite
+	for i := range 1000 {
+		s, err := UnpackJag(jag, name, i)
+		if err != nil {
+			return nil, fmt.Errorf("pix: UnpackJag index %d: %w", i, err)
+		}
+		if s == nil {
+			break
+		}
+		all = append(all, s)
+	}
+	return all, nil
+}
+
+// UnpackFull decodes all sprites from jag[name] and writes them as
+// <dir>/<outputName>.png — unless a file with the same pixels is already
+// there — plus, for a sheet of several sprites, the one-line tiling sidecar
+// <dir>/meta/<outputName>.opt. No-op when zero sprites found.
+// TS Pix.ts:33-76 @1d25566c.
 //
 // outputName overrides the output file stem (PNG + .opt) while name still
 // selects the jag entry.  When outputName is "", name is used for output too.
@@ -285,16 +389,9 @@ func UnpackFull(jag *jagfile.Jagfile, dir, name, outputName string, errorf func(
 		outName = name
 	}
 	// TS Pix.ts:34-41 — collect all sprites up to 1000.
-	var all []*Sprite
-	for i := range 1000 {
-		s, err := UnpackJag(jag, name, i)
-		if err != nil {
-			return fmt.Errorf("pix: UnpackJag index %d: %w", i, err)
-		}
-		if s == nil {
-			break
-		}
-		all = append(all, s)
+	all, err := unpackAll(jag, name)
+	if err != nil {
+		return err
 	}
 
 	// TS Pix.ts:44-46 — no sprites → return.
@@ -307,7 +404,7 @@ func UnpackFull(jag *jagfile.Jagfile, dir, name, outputName string, errorf func(
 	//
 	// TS Pix.ts:191-194: when sheetWidth*sheetHeight != count, unpackJagToPng
 	// calls printError and returns null.  TS Pix.ts:52 then skips the PNG write
-	// because `if (png)` is false, but the .opt write at Pix.ts:56-69 still runs.
+	// because `if (png)` is false, but the .opt write after it still runs.
 	// We mirror that: on dimension failure we call Errorf (wired by the CLI),
 	// set img=nil (skip PNG), and fall through to the .opt section.
 	var img *image.NRGBA
@@ -317,92 +414,147 @@ func UnpackFull(jag *jagfile.Jagfile, dir, name, outputName string, errorf func(
 	} else {
 		// Multi-sprite sheet. TS Pix.ts:161-222.
 		count := len(all)
-		sheetWidth, sheetHeight, ok := sheetDimensions(count)
+		sheetWidth, sheetHeight, ok := layoutByPalette(jag, name, all)
+		if !ok {
+			sheetWidth, sheetHeight, ok = sheetDimensions(count)
+		}
 		if !ok {
 			// TS Pix.ts:191-194 — dimension mismatch: log and return null (skip PNG).
 			errorf("wrong spritesheet size! you may have to manually define its dimensions: %dx%d != %d", sheetWidth, sheetHeight, count)
 			// img stays nil — PNG write is skipped below (TS Pix.ts:52 `if (png)`).
 		} else {
-			cellWidth := all[0].Width
-			cellHeight := all[0].Height
-
-			// TS Pix.ts:198-202 — create sheet filled with opaque magenta.
-			sheet := image.NewNRGBA(image.Rect(0, 0, sheetWidth*cellWidth, sheetHeight*cellHeight))
-			for i := 0; i < len(sheet.Pix); i += 4 {
-				sheet.Pix[i] = background.R
-				sheet.Pix[i+1] = background.G
-				sheet.Pix[i+2] = background.B
-				sheet.Pix[i+3] = background.A
-			}
-
-			// TS Pix.ts:204-221 — blit each sprite onto the sheet.
-			for idx, s := range all {
-				// TS Pix.ts:208-209 — sheet cell coordinates.
-				cellX := idx % sheetWidth
-				cellY := idx / sheetWidth
-				destX := cellX * cellWidth
-				destY := cellY * cellHeight
-
-				// Render each sprite into its own image then blit it.
-				// TS Pix.ts:206 — pix.packPng()
-				// TS Pix.ts:211-219 — sheet.blit({src: img, x, y, srcX:0, srcY:0, srcW:cellWidth, srcH:cellHeight})
-				// Jimp blit copies srcW×srcH pixels from (srcX,srcY) of src to (x,y) of dst.
-				sprite := s.packPng()
-				for py := range cellHeight {
-					for px := range cellWidth {
-						srcOff := sprite.PixOffset(px, py)
-						dstOff := sheet.PixOffset(destX+px, destY+py)
-						sheet.Pix[dstOff] = sprite.Pix[srcOff]
-						sheet.Pix[dstOff+1] = sprite.Pix[srcOff+1]
-						sheet.Pix[dstOff+2] = sprite.Pix[srcOff+2]
-						sheet.Pix[dstOff+3] = sprite.Pix[srcOff+3]
-					}
-				}
-			}
-			img = sheet
+			img = buildSheet(all, sheetWidth, sheetHeight)
 		}
 	}
 
-	// TS Pix.ts:52-54 — write PNG file only when unpackJagToPng returned non-null.
-	// On dimension failure img is nil and we skip the write (mirrors `if (png)` guard).
+	// TS Pix.ts:52-64 @1d25566c — write the PNG only when unpackJagToPng
+	// returned non-null (on dimension failure img is nil), and only when
+	// there is no file yet or the one on disk decodes to different pixels:
+	//
+	//	if (fs.existsSync(file)) {
+	//	    const existing = await Jimp.read(fs.readFileSync(file));
+	//	    write = existing.bitmap.width !== png.bitmap.width || existing.bitmap.height !== png.bitmap.height
+	//	        || Buffer.compare(Buffer.from(existing.bitmap.data), Buffer.from(png.bitmap.data)) !== 0;
+	//	}
+	//
+	// So unpacking over a tree that already holds the same image leaves its
+	// file — bytes and mtime — alone. (Before 8139461a every run rewrote it.)
 	if img != nil {
 		// PORTING-EXCEPTION (rev244-b7-png-bytes, Jimp-vs-image/png encoder — parity is decoded-pixel-level). See docs/PORTING.md.
-		pngPath := filepath.Join(dir, outName+".png")
-		if err := writePNG(pngPath, img); err != nil {
-			return fmt.Errorf("pix: write PNG: %w", err)
+		if err := updatePNG(filepath.Join(dir, outName+".png"), img); err != nil {
+			return err
 		}
 	}
 
-	// TS Pix.ts:56-58 — ensure meta/ directory exists.
+	// TS Pix.ts:66-68 @1d25566c — ensure meta/ directory exists.
 	metaDir := filepath.Join(dir, "meta")
 	if err := os.MkdirAll(metaDir, 0755); err != nil {
 		return fmt.Errorf("pix: mkdir meta: %w", err)
 	}
 
-	// TS Pix.ts:60-69 — write .opt file under the appropriate conditions.
+	// TS Pix.ts:70-75 @1d25566c — the sidecar is the sheet's tiling and
+	// nothing else:
+	//
+	//	const metadataPath = `${path}/meta/${name}.opt`;
+	//	if (all.length > 1) {
+	//	    fs.writeFileSync(metadataPath, `${all[0].width}x${all[0].height}\n`);
+	//	} else if (fs.existsSync(metadataPath)) {
+	//	    fs.unlinkSync(metadataPath);
+	//	}
+	//
+	// It is exactly what the packer reads back (PixPack.ts:107-110: the first
+	// line, split on "x"); crop bounds and pixel order are re-derived from the
+	// image when it is packed. A single sprite has no sidecar at all, and one
+	// left behind by an earlier run is removed: the packer would take it for a
+	// tiling, and sprites/media.ts:25-37 orders the archive by which sprites
+	// have one.
+	//
+	// Until 8139461a the sidecar also carried one "left,top,width,height" crop
+	// line per sprite, and a cropped single sprite got a crop-only sidecar.
 	optPath := filepath.Join(metaDir, outName+".opt")
 	if len(all) > 1 {
-		// TS Pix.ts:61-64 — multi-sprite: sheet cell dims + per-sprite crop lines.
-		var opt []byte
-		opt = fmt.Appendf(opt, "%dx%d\n", all[0].Width, all[0].Height)
-		for _, s := range all {
-			opt = fmt.Appendf(opt, "%d,%d,%d,%d\n", s.CropLeft, s.CropTop, s.CropRight, s.CropBottom)
-		}
-		if err := os.WriteFile(optPath, opt, 0644); err != nil {
+		opt := fmt.Sprintf("%dx%d\n", all[0].Width, all[0].Height)
+		if err := os.WriteFile(optPath, []byte(opt), 0644); err != nil {
 			return fmt.Errorf("pix: write .opt: %w", err)
 		}
-	} else {
-		// TS Pix.ts:67-69 — single sprite: only emit .opt when crop != full cell.
-		s := all[0]
-		if s.CropLeft != 0 || s.CropTop != 0 || s.CropRight != s.Width || s.CropBottom != s.Height {
-			opt := fmt.Sprintf("%d,%d,%d,%d\n", s.CropLeft, s.CropTop, s.CropRight, s.CropBottom)
-			if err := os.WriteFile(optPath, []byte(opt), 0644); err != nil {
-				return fmt.Errorf("pix: write .opt: %w", err)
-			}
-		}
+	} else if err := os.Remove(optPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("pix: remove .opt: %w", err)
 	}
 
 	return nil
+}
+
+// UnpackRegions puts the sprites of an image that was cut up by
+// pixpack.ConvertRegions back into it and writes <dir>/<name>.png. What no
+// region covers is magenta.
+func UnpackRegions(jag *jagfile.Jagfile, dir, name string, regions []pixpack.Region) error {
+	var size image.Point
+	for _, r := range regions {
+		size.X, size.Y = max(size.X, r.X+r.W), max(size.Y, r.Y+r.H)
+	}
+	img := image.NewNRGBA(image.Rectangle{Max: size})
+	draw.Draw(img, img.Bounds(), image.NewUniform(background), image.Point{}, draw.Src)
+	for _, r := range regions {
+		s, err := UnpackJag(jag, r.Name, 0)
+		if err != nil {
+			return err
+		}
+		if s == nil {
+			return fmt.Errorf("pix: %s has no sprite %s", name, r.Name)
+		}
+		draw.Draw(img, image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H), s.packPng(), image.Point{}, draw.Src)
+	}
+	return updatePNG(filepath.Join(dir, name+".png"), img)
+}
+
+// updatePNG writes img to path unless the image there is the same.
+func updatePNG(path string, img *image.NRGBA) error {
+	write, err := pngDiffers(path, img)
+	if err != nil {
+		return fmt.Errorf("pix: read existing PNG: %w", err)
+	}
+	if !write {
+		return nil
+	}
+	if err := writePNG(path, img); err != nil {
+		return fmt.Errorf("pix: write PNG: %w", err)
+	}
+	return nil
+}
+
+// pngDiffers reports whether img must be written to path: true when there is
+// no file there, or when the file's size or decoded pixels differ from img.
+// A file that exists but cannot be decoded is an error, as Jimp.read's throw
+// is in TS.
+//
+// Pixels are compared as 8-bit non-premultiplied RGBA, the form Jimp's bitmap
+// holds them in.
+func pngDiffers(path string, img *image.NRGBA) (bool, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	existing, err := png.Decode(f)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	eb, ib := existing.Bounds(), img.Bounds()
+	if eb.Dx() != ib.Dx() || eb.Dy() != ib.Dy() {
+		return true, nil
+	}
+	for y := range ib.Dy() {
+		for x := range ib.Dx() {
+			got := color.NRGBAModel.Convert(existing.At(eb.Min.X+x, eb.Min.Y+y)).(color.NRGBA)
+			if got != img.NRGBAAt(ib.Min.X+x, ib.Min.Y+y) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // writePNG encodes img as a PNG file at path, creating parent dirs as needed.

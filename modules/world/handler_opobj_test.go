@@ -115,7 +115,7 @@ func TestHandleOpObj1SetsInteraction(t *testing.T) {
 //
 // Private drops store ReceiverID = the dropper's hash64, and the take
 // handler asks for the obj with the same key: TS `World.getObj(x, z,
-// player.level, objId, player.hash64)` (OpObjHandler.ts:30 @2e3bcf43). NOT
+// player.level, objId, player.hash64)` (OpObjHandler.ts:30 @1d25566c). NOT
 // the slot and NOT the session uid — with either, the dropper's own private
 // obj would not match (or would stop matching after a relog) until reveal
 // flips ReceiverID to PublicReceiver.

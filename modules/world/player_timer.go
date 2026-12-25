@@ -26,7 +26,7 @@ func (p *Player) SetTimer(scriptID uint32, interval int, intArgs []int, stringAr
 	if p.client != nil && p.client.server != nil {
 		now = p.client.server.currentTick
 	}
-	// TS `this.timers.set(timerId, timer)` (Player.ts:939 @2e3bcf43) on a
+	// TS `this.timers.set(timerId, timer)` (Player.ts:938 @1d25566c) on a
 	// Map: a NEW id goes to the end of the iteration order, an existing id
 	// is replaced IN PLACE.
 	seq := uint64(0)

@@ -2,10 +2,15 @@
 package compiler
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 )
 
@@ -31,10 +36,13 @@ import (
 // sourcePaths to "../content/scripts". goscape parameterizes srcDir
 // so it cannot rely on a CWD-relative default; SourcePaths is passed
 // explicitly. Permanent deviation.
-func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
+//
+// It returns the configs the scripts use as values, for the packer to know
+// which models can appear in the game without being on the map.
+func RunServerCompiler(srcDir, outDir, dataPackDir string) ([]runescript.Reference, error) {
 	loaders, err := loadConfigs(dataPackDir)
 	if err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+		return nil, fmt.Errorf("RunServerCompiler: %w", err)
 	}
 	return runServerCompilerCore(srcDir, outDir, loaders)
 }
@@ -43,10 +51,10 @@ func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
 // mirroring buildSymbolsCore precedent. Takes pre-loaded *configLoaders
 // so unit tests can pass synthetic in-memory configs without writing
 // binary cache fixtures.
-func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error {
+func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) ([]runescript.Reference, error) {
 	bridged, err := bridgedSymbolsCore(srcDir, loaders)
 	if err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+		return nil, fmt.Errorf("RunServerCompiler: %w", err)
 	}
 
 	serverOut := filepath.Join(outDir, "server")
@@ -54,25 +62,62 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 		SourcePaths: []string{filepath.Join(srcDir, "scripts")},
 		Symbols:     bridged,
 		// Features is left at its zero value: every pointer-checker feature
-		// on. At this pin (2e3bcf43) tools/pack/Compiler.ts:337 calls
-		// CompileServerScript({ symbols }) with no feature overrides and the
-		// bundled compiler is @lostcityrs/runescript 0.9.6 (package.json
-		// ^0.9.6). That release already contains both features goscape used
-		// to switch off here to mimic 0.9.4 (rev ≤ 245.2): the overlay-aware
-		// if_button/inv_button p_active_player rule (RuneScriptTS fe0ae0a)
-		// and static label argument pointer checking (50c9bb1) — its
-		// published bundle carries `overlayInterfaces` and
-		// `staticLabelArgsByCall`, and Compiler.ts passes the
-		// `overlayinterface` symbols. With them off, goscape accepted
-		// scripts the pinned compiler rejects.
+		// on, as at the rev-274 pin, where Compiler.ts calls
+		// CompileServerScript with no feature overrides and the bundled
+		// compiler is @lostcityrs/runescript 0.9.8. That release contains
+		// both features goscape used to switch off here to mimic 0.9.4
+		// (rev ≤ 245.2): the overlay-aware if_button/inv_button
+		// p_active_player rule (RuneScriptTS fe0ae0a) and static label
+		// argument pointer checking (50c9bb1) — its published bundle carries
+		// `overlayInterfaces` and `staticLabelArgsByCall`. With them off,
+		// goscape accepted scripts the pinned compiler rejects.
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},
 	}
-	if err := runescript.Compile(cfg); err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+	var printed bytes.Buffer
+	cfg.Handler = &diagnostics.BaseDiagnosticsHandler{Out: io.MultiWriter(os.Stdout, &printed)}
+	references, err := runescript.Compile(cfg)
+	if err != nil {
+		return nil, newScriptErrors(err, printed.String(), srcDir)
 	}
-	return nil
+	return references, nil
+}
+
+// ScriptErrors is a compile of the scripts that failed. The diagnostics
+// themselves, with the source lines they point at, have been printed by then.
+type ScriptErrors struct {
+	Err error
+	// Lines are the errors as Engine-TS's packer reports them, each
+	// "<file>:<line>:<column>: <message>" with the file as srcDir names it.
+	Lines []string
+}
+
+func (e *ScriptErrors) Error() string { return "RunServerCompiler: " + e.Err.Error() }
+func (e *ScriptErrors) Unwrap() error { return e.Err }
+
+var diagnosticLine = regexp.MustCompile(`^(.+:\d+:\d+): ([A-Z_]+): (.*)$`)
+
+// newScriptErrors picks the errors out of what the compiler printed, as TS
+// Compiler.ts compileScripts does (@fba2f4a3): everything but the warnings.
+func newScriptErrors(err error, printed, srcDir string) *ScriptErrors {
+	e := &ScriptErrors{Err: err}
+	abs, absErr := filepath.Abs(srcDir)
+	for line := range strings.Lines(printed) {
+		m := diagnosticLine.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
+		if m == nil || m[2] == "WARNING" {
+			continue
+		}
+		at := m[1]
+		if absErr == nil {
+			at = strings.Replace(at, abs, srcDir, 1)
+		}
+		e.Lines = append(e.Lines, at+": "+m[3])
+	}
+	if len(e.Lines) == 0 {
+		e.Lines = []string{"Script compiler failed", err.Error()}
+	}
+	return e
 }
 
 // pointerNameAliases maps the "_2"-suffixed names from pkg/script.Pointers

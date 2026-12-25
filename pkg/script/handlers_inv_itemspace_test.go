@@ -8,7 +8,7 @@ import (
 )
 
 // TestInvItemSpace2_TSVectors pins INV_ITEMSPACE2 to TS Player.invItemSpace
-// (Player.ts:1622-1644) as called from InvOps.ts:306-319. The want column is
+// (Player.ts:1624-1646) as called from InvOps.ts:306-319. The want column is
 // `player.invItemSpace(inv, obj, count, size) | 0` evaluated under bun, with
 // Inventory.ts and the Player inventory methods sliced verbatim from the pin,
 // against the 28-slot "main" inventory: `filled` slots hold one sword each

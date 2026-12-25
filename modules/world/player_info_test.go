@@ -101,7 +101,7 @@ func TestSayProducesSayBlockOnTheWire(t *testing.T) {
 // TestDamage2ThreadsToWire_Player pins the T13 integration property for the
 // player path: two Damage() calls in the same tick produce BOTH a DAMAGE block
 // and a DAMAGE2 block in the player's PLAYER_INFO, with DAMAGE strictly BEFORE
-// DAMAGE2 (player canonical order: DAMAGE2 last, rsbuf 254 info.rs:402-404).
+// DAMAGE2 (player canonical order: DAMAGE2 last, TS rsbuf/info.ts writeBlocks).
 //
 // Flow: entity Damage()×2 → processInfo() → rsbuf.ComputePlayer →
 // PlayerInfo.Encode → the PLAYER_INFO packet. (This test used to read the
@@ -154,7 +154,7 @@ func trackNpcs(t *testing.T, s *Server, observer *Player) {
 // TestDamage2ThreadsToWire_Npc pins the T13 integration property for the NPC
 // path: two Damage() calls produce BOTH NpcMaskDamage2 and NpcMaskDamage blocks
 // in an observer's NPC_INFO, with DAMAGE2 strictly FIRST (NPC canonical order:
-// DAMAGE2 first, rsbuf 254 info.rs:683-685).
+// DAMAGE2 first, TS rsbuf/info.ts writeBlocks).
 //
 // Flow: entity Damage()×2 → processInfo() → rsbuf.ComputeNpc →
 // NpcInfo.Encode → the NPC_INFO packet. (This test used to read the block out
@@ -173,7 +173,9 @@ func TestDamage2ThreadsToWire_Npc(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Someone has to be sent the block: an observer adjacent to the NPC.
+	// rev-274 processInfo gate (World.ts:979-981): processInfo short-circuits
+	// on an empty world, and someone has to be sent the block. Place the
+	// observer adjacent to the NPC.
 	observer := setupInfoPlayer(t, s, 1, 3095, 3106, 0)
 
 	n := setupNpc(t, s, 3094, 3106, 0)

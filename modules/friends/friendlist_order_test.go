@@ -12,7 +12,7 @@ import (
 
 // TestInitialFriendlist_Order_TS pins the order of the friend list a player
 // is sent on login to Engine-TS's getFriends
-// (server/friend/FriendServerRepository.ts:131-160 @2e3bcf43).
+// (server/friend/FriendServerRepository.ts:130-159 @1d25566c).
 //
 // The expected lists were produced by running that class under bun, with
 // its database query stubbed to return the friend list below, through the

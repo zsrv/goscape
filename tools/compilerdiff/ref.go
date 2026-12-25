@@ -164,7 +164,6 @@ func runDriver(engine string, chunk []vectors.Vector) (done int, stopped string,
 	}
 	cmd := exec.Command(refRuntime[0], append(refRuntime[1:], "driver.ts", reqFile)...)
 	cmd.Dir = engine
-	cmd.Env = append(os.Environ(), "BUILD_SRC_DIR=../content")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

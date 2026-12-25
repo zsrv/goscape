@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -158,7 +159,7 @@ func releaseProtected(state *script.ScriptState) {
 }
 
 // runScriptDiscardingSuspend is TS Player.runScript(script, true)
-// (Player.ts:2174-2203 @2e3bcf43) called on its own, the way
+// (Player.ts:2170-2199 @1d25566c) called on its own, the way
 // Player.processWalktrigger does. executeScript is runScript PLUS the
 // bookkeeping that parks a suspended script on its player, npc or the world
 // queue; a bare runScript has none of it. A walktrigger that suspends
@@ -196,7 +197,7 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // tick loop doesn't need to type-assert back to *Player.
 //
 // It is TS Player.executeScript(script, protect, force) from the point where
-// runScript has decided to run (Player.ts @2e3bcf43, runScript / executeScript):
+// runScript has decided to run (Player.ts:2171-2227 @1d25566c):
 //
 //	if (protect) { script.pointerAdd(ProtectedActivePlayer); this.protect = true; }
 //	const state = ScriptRunner.execute(script);
@@ -223,8 +224,18 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // not survive a p_delay there.
 func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer, protect bool) {
 	runner, _ := self.(*Player)
+	// TS Player.executeScript (Player.ts:2209-2214 @fba2f4a3):
+	//
+	//	// clear weakqueue here instead of later so weakqueues added by resumed
+	//	// script arent dropped in closeModal
+	//	if (script === this.activeScript && (this.modalState & ModalState.MAIN) === ModalState.NONE) {
+	//	    this.weakQueue.clear();
+	//	}
+	if runner != nil && runner.activeScript == state && runner.modalState&modalStateMain == modalStateNone {
+		runner.clearWeakQueue()
+	}
 	if protect {
-		state.Pointers |= script.PtrProtectedActivePlayer
+		state.GrantProtected(false)
 		if runner != nil {
 			runner.protect = true
 		}
@@ -271,7 +282,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// never do this.
 		script.Release(state)
 	case script.Suspended, script.PauseButton, script.CountDialog:
-		// TS Player.executeScript (Player.ts:2220-2222 @2e3bcf43):
+		// TS Player.executeScript (Player.ts:2216-2218 @1d25566c):
 		//
 		//	script.activePlayer.activeScript = script;
 		//	script.activePlayer.protect = protect;
@@ -314,17 +325,17 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		delay := state.PopInt()
 		s.EnqueueWorldScript(state, delay)
 	case script.NpcSuspended:
-		// TS Player.executeScript (Player.ts:2218-2219 @2e3bcf43):
+		// TS Player.executeScript (Player.ts:2220-2221):
 		//   } else if (state === ScriptState.NPC_SUSPENDED) {
 		//       script.activeNpc.activeScript = script;
 		// A player-anchored script can carry an ActiveNpc (every opnpc /
 		// apnpc trigger does — buildPlayerScriptState binds target → state
 		// .ActiveNpc), so NPC_DELAY / NPC_ARRIVEDELAY transition it to
 		// NpcSuspended. The continuation is stored ON THE ACTIVE NPC, not
-		// the player: Npc.turn() (mirroring Npc.ts:116-118) resumes it when
-		// the NPC's delay expires. The player's own activeScript and protect
-		// are intentionally left untouched — TS only rebinds activePlayer in
-		// the player-suspend else-arm.
+		// the player: Npc.turn() (npc_ai.go:20-25, mirroring Npc.ts:116-118)
+		// resumes it when the NPC's delay expires. The player's own
+		// activeScript and protect are intentionally left untouched — TS
+		// only rebinds activePlayer in the player-suspend else-arm.
 		//
 		// This was previously dropped by the default arm (whose comment
 		// wrongly assumed "player-side scripts cannot reach NpcSuspended").
@@ -333,8 +344,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// macro_event_triffid.rs2's [opnpc1] pick handler ends with
 		// `npc_delay(22); npc_del;`; dropping the continuation left the plant
 		// delayed-but-never-deleted, so its hostile ai_timer resumed and
-		// attacked the player after they had picked the fruit. Backported
-		// from rev-274 `59d007f1`.
+		// attacked the player after they had picked the fruit.
 		if holder := state.SuspendNpc(); holder != nil {
 			holder.StoreActiveScript(state)
 		} else {
@@ -428,20 +438,32 @@ func (s *Server) resumeOrFinishWorld(state *script.ScriptState) {
 }
 
 // scriptErrorReport is what the catch block of ScriptRunner.execute prints:
-// printError's line about the entity the script was STARTED on — nothing for
-// a script of nobody — then the console.error lines (ScriptRunner.ts:188-226
-// @2e3bcf43).
-func scriptErrorReport(state *script.ScriptState, err error) []string {
-	var out []string
+// the entity the script was STARTED on — nothing for a script of nobody — and
+// the error with its backtrace (ScriptRunner.ts:190-214 @fba2f4a3):
+//
+//	`Player ${state.self.username} `
+//	`NPC ${NpcType.get(state.self.type).debugname ?? state.self.type} (nid ${state.self.nid}) `
+//	printError(subject + lines.join('\n'));
+func scriptErrorReport(state *script.ScriptState, err error) string {
+	subject := ""
 	switch {
 	case state.OwnerPlayer != nil:
-		out = append(out, "Player script error - username:"+state.OwnerPlayer.Username())
+		subject = "Player " + state.OwnerPlayer.Username() + " "
 	case state.OwnerNpc != nil:
 		if n, ok := state.OwnerNpc.(*Npc); ok {
-			out = append(out, fmt.Sprintf("NPC script error - nid:%d type:%d", n.nid, n.typeId))
+			subject = fmt.Sprintf("NPC %s (nid %d) ", npcDebugName(n), n.nid)
 		}
 	}
-	return append(out, script.ConsoleErrorLines(state, err)...)
+	return subject + strings.Join(script.ErrorLines(state, err), "\n")
+}
+
+// npcDebugName is `type.debugname ?? type`: the npc's config name, or its
+// type id when the pack has no name for it.
+func npcDebugName(n *Npc) string {
+	if n.typ != nil && n.typ.DebugName != "" {
+		return n.typ.DebugName
+	}
+	return strconv.Itoa(n.typeId)
 }
 
 // logScriptExecuteError emits a structured warn log for a script.Execute
@@ -451,17 +473,14 @@ func scriptErrorReport(state *script.ScriptState, err error) []string {
 // reference prints, line for line (scriptErrorReport).
 //
 // extra is a variadic slog attr list (key, value, key, value …). The
-// player call sites (resumeOrFinish / resumeOrFinishWorld) pass "username"
-// to mirror TS ScriptRunner.ts @2e3bcf43:
-// `printError("Player script error - username:${username}")` (the 244-era
-// pid attr was dropped upstream). NPC and world call sites pass nothing
-// extra (TS does not add a username for those paths).
+// player call sites (resumeOrFinish / resumeOrFinishWorld) pass "username".
+// NPC and world call sites pass nothing extra.
 //
 // The same report also leaves the process as a ScriptErrorEvent
 // (emitScriptError): every script failure is logged here, so this is the one
 // place that sees them all.
 func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, err error, extra ...any) {
-	report := strings.Join(scriptErrorReport(state, err), "\n")
+	report := scriptErrorReport(state, err)
 	attrs := []any{
 		"script", state.Script.Name,
 		"file", state.Script.FileName,
@@ -476,28 +495,20 @@ func (s *Server) logScriptExecuteError(msg string, state *script.ScriptState, er
 
 // scriptCPUWarnThreshold is the run time above which a debug-profile world
 // reports a script: TS `if (time > 1000)`, in microseconds
-// (ScriptRunner.ts:161 @2e3bcf43).
+// (ScriptRunner.ts:162 @fba2f4a3).
 var scriptCPUWarnThreshold = 1000 * time.Microsecond
 
 // executeScript is script.Execute with the profiling TS ScriptRunner.execute
-// does when Environment.NODE_DEBUG_PROFILE is set (ScriptRunner.ts:132-135,
-// 159-169 @2e3bcf43):
+// does when Environment.node.debugProfile is set (ScriptRunner.ts:133-135,
+// 160-165 @fba2f4a3):
 //
-//	if (Environment.NODE_DEBUG_PROFILE) {
-//	    const time: number = (performance.now() * 1000 - start) | 0;
-//	    if (time > 1000) {
-//	        const message: string = `Warning [cpu time]: Script: ${state.script.name}, time: ${time}us, opcount: ${state.opcount}`;
-//	        if (state.self instanceof Player) {
-//	            state.self.wrappedMessageGame(message);
-//	        } else {
-//	            printWarning(message);
-//	        }
-//	    }
+//	if (time > 1000) {
+//	    printWarning(`Slow script ${state.script.name}: ${time}us, ${state.opcount} opcodes${state.self instanceof Player ? `, player ${state.self.username}` : ''}`);
 //	}
 //
 // The check sits inside TS's try, after the interpreter loop, so a script
 // that throws is not reported. self is the script's subject when that is a
-// player; an npc's or the world's script is reported to the log.
+// player. The report goes to the log only; earlier pins told the player.
 //
 // With metrics on, the run is also added to the script-cost window
 // (worldMetrics.recordScript) — every run, one that throws included: the
@@ -517,31 +528,18 @@ func (s *Server) executeScript(state *script.ScriptState, self script.ActivePlay
 		return err
 	}
 	if s.cfg.NodeDebugProfile && elapsed > scriptCPUWarnThreshold {
-		message := fmt.Sprintf("Warning [cpu time]: Script: %s, time: %dus, opcount: %d",
-			state.Script.Name, elapsed.Microseconds(), state.OpCount)
+		subject := ""
 		if p, ok := self.(*Player); ok && p != nil {
-			p.wrappedMessageGame(message)
-		} else {
-			s.logScript.Warn(message)
+			subject = ", player " + p.Username()
 		}
+		s.logScript.Warn(fmt.Sprintf("Slow script %s: %dus, %d opcodes%s",
+			state.Script.Name, elapsed.Microseconds(), state.OpCount, subject))
 	}
 	return nil
 }
 
-// handlePlayerScriptError applies the TS script-error reaction for a
-// player-anchored script: the formatted error, file and stack backtrace are
-// sent to the player, then in NodeProduction a graceful logout is triggered
-// and loggingOut flagged at once. Mirrors TS ScriptRunner.ts:188-206
-// @2e3bcf43 (the `state.self instanceof Player` branch of the catch block).
-//
-// Every line goes through wrappedMessageGame, as in TS: a long error — an
-// opcode name, a message and a path — is broken at the chat box's width
-// into several MESSAGE_GAME packets instead of one line the client clips.
-//
-// In production the player is then sent LOGOUT and marked loggingOut, as
-// TS does (see handlePlayerScriptError).
 // reportScriptError is the catch of TS ScriptRunner.execute
-// (ScriptRunner.ts @2e3bcf43): the error is the business of the entity the
+// (ScriptRunner.ts @1d25566c): the error is the business of the entity the
 // script was STARTED for — `state.self` — whoever is running it now.
 //
 //	if (state.self instanceof Player)   told (and logged out in production)
@@ -575,16 +573,27 @@ func (s *Server) reportScriptError(state *script.ScriptState, err error, player 
 	}
 }
 
+// handlePlayerScriptError is the `state.self instanceof Player` arm of the
+// catch of ScriptRunner.execute (ScriptRunner.ts:191-205 @fba2f4a3). On a
+// debug node that is not a production one the player is told the error and its
+// backtrace, each line through wrappedMessageGame: a long one is broken at the
+// chat box's width into several MESSAGE_GAME packets. Everywhere else they
+// read "Something went wrong." — script names and files are the operator's
+// business. In production they are logged out as well.
 func (s *Server) handlePlayerScriptError(state *script.ScriptState, self script.ActivePlayer, err error) {
 	if self == nil {
 		return
 	}
-	mes := self.MessageGame
-	if p, ok := self.(*Player); ok {
-		mes = p.wrappedMessageGame
-	}
-	for _, line := range script.PlayerErrorLines(state, err) {
-		mes(line)
+	if s.cfg.NodeDebug && !s.cfg.NodeProduction {
+		mes := self.MessageGame
+		if p, ok := self.(*Player); ok {
+			mes = p.wrappedMessageGame
+		}
+		for _, line := range script.ErrorLines(state, err) {
+			mes(line)
+		}
+	} else {
+		self.MessageGame("Something went wrong.")
 	}
 	if s.cfg.NodeProduction {
 		p, ok := self.(*Player)

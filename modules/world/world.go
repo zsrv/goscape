@@ -10,7 +10,6 @@ import (
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/modules"
 	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/dskit/signals"
 	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/tapper"
 )
@@ -49,11 +48,6 @@ func New(cfg Config, logger *slog.Logger, tap tapper.Tapper) (*World, error) {
 	//}
 	//w.subservicesWatcher = services.NewFailureWatcher()
 	//w.subservicesWatcher.WatchManager(w.subservices)
-
-	handler := cfg.SignalHandler
-	if handler == nil {
-		handler = signals.NewHandler(logger)
-	}
 
 	var loginClient LoginClient
 	if cfg.LoginServerEnabled {
@@ -156,11 +150,12 @@ func worldServiceFns(
 			// of that contract is pinned by
 			// TestWorldServiceFnsStartingBodyErrorSkipsRun). The bridge
 			// client closes live only in stopping, so a startingBody
-			// failure (Listen, ...) would leak both gRPC connections
-			// without this. No double-close is possible: the state machine
-			// makes the two paths exclusive — starting failure means
-			// stopping never runs (closes happen HERE); starting success
-			// means this branch never ran (closes happen in stopping).
+			// failure (MakeCRCs, Listen, ...) would leak both gRPC
+			// connections without this. No double-close is possible: the
+			// state machine makes the two paths exclusive — starting
+			// failure means stopping never runs (closes happen HERE);
+			// starting success means this branch never ran (closes happen
+			// in stopping).
 			if lcClose != nil {
 				if closeErr := lcClose(); closeErr != nil {
 					log.Warn("failed to close login client after starting failure", slog.Any("err", closeErr))
@@ -197,14 +192,14 @@ func worldServiceFns(
 			if gracefulExit() {
 				// NAI-182 — ::reboot / ::slowreboot graceful exit. TS
 				// World.ts processShutdown calls process.exit(0) once the
-				// last player has drained (World.ts:1208 @2e3bcf43), killing
+				// last player has drained (World.ts:1216 @ dee467c8), killing
 				// the whole process so an external supervisor restarts it.
 				// Returning ErrStopProcess (not nil) makes this world service
 				// Fail with that sentinel, which the app's manager failure
 				// listener turns into sm.StopAsync() — tearing down every
 				// sibling module (ondemand/login/friends) instead of leaving
 				// them running half-alive under `target: all`. app.go's
-				// failedServicesError treats ErrStopProcess as a requested
+				// isRequestedStop treats ErrStopProcess as a requested
 				// shutdown, so the process still exits 0.
 				return modules.ErrStopProcess
 			}
@@ -247,13 +242,15 @@ func worldServiceFns(
 func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToWaitFor func() []services.Service) services.Service {
 	startingBody := func(ctx context.Context) error {
 		cachePath := serv.cfg.CachePath
-		cache.MakeCRCs(cachePath)
+		if err := cache.MakeCRCs(cachePath); err != nil {
+			return fmt.Errorf("crc table: %w", err)
+		}
 		// arch-29.8: bind the TCP listener here, not in NewServer — this
 		// startingFn only runs once the module manager has committed to
 		// starting world, so a failed init of a LATER module (e.g. a port
 		// conflict discovered while starting ondemand) never leaves this
-		// socket bound. Must happen before Run, which assumes
-		// serv.tcpListener is live.
+		// socket bound. Must happen before startWorldEventsSubscriber /
+		// Run, both of which assume serv.tcpListener is live.
 		if err := serv.Listen(); err != nil {
 			return fmt.Errorf("listen: %w", err)
 		}
@@ -265,13 +262,12 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 		// Running) could race a friends listener that doesn't exist yet.
 		serv.startWorldEventsSubscriber()
 		// arch-29.13: start the single friends-mutation dispatcher worker
-		// from startingBody rather than NewServer, so it is acquired
-		// during the service's starting phase like the other bridge
-		// goroutines above — same acquisition-in-starting rationale as
-		// startWorldEventsSubscriber. Folded into bridgeWg (Go 1.25's
-		// WaitGroup.Go, same pattern as retryBridgeRegistration) so
-		// Shutdown's existing bridgeWg.Wait() call (after bridgesCancel)
-		// joins this worker too — no separate Wait needed.
+		// here too, alongside the other bridge/subscriber spawns — same
+		// acquisition-in-starting rationale as startWorldEventsSubscriber
+		// above. Folded into bridgeWg (Go 1.25's WaitGroup.Go, same
+		// pattern as retryBridgeRegistration) so Shutdown's existing
+		// bridgeWg.Wait() call (after bridgesCancel) joins this worker
+		// too — no separate Wait needed.
 		serv.bridgeWg.Go(func() {
 			serv.friendsMutationDispatcher.run(serv.bridgesCtx)
 		})

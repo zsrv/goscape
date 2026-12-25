@@ -165,11 +165,6 @@ type Player struct {
 	followX, followZ       int
 	targetX, targetZ       int
 	faceAngleX, faceAngleZ int
-	// allowRepath gates the NAIVE-strategy chase repath in
-	// pathToPathingTarget. Zero value BEFOREDEST mirrors the TS field
-	// initializer (PathingEntity.ts:57, f0ccbe8a). See AllowRepath in
-	// movement_consts.go.
-	allowRepath AllowRepath
 
 	// === interaction target ===
 	target entity
@@ -229,8 +224,8 @@ type Player struct {
 	// (script.go) + the audit log (interaction_debug.go).
 	//
 	// Set/clear lifecycle, as Player.runScript / executeScript and
-	// Npc.executeScript have it (Player.ts, Npc.ts @2e3bcf43; RUN:
-	// tools/serverdiff/ts/lift/protect.ts):
+	// Npc.executeScript have it (Player.ts:2171-2227, Npc.ts:225-247
+	// @1d25566c; RUN: tools/serverdiff/ts/lift/protect.ts):
 	//
 	//   - a run with protect = true — what the trigger grants, and every
 	//     resume of a script suspended on the player — sets it for the
@@ -321,7 +316,11 @@ type Player struct {
 	userPath []int
 
 	// === run energy ===
-	run, tempRun             int
+	run, tempRun int
+	// npcId is the transmogrification target: when >= 0 the appearance
+	// block writes p2(-1), p2(npcId) in place of the 12 equipment slots.
+	// -1 means "not transmogrified". TS Player.ts:412 @1d25566c.
+	npcId                    int
 	runenergy, lastRunEnergy int
 	runweight                int
 
@@ -369,14 +368,20 @@ type Player struct {
 	allowDesign bool
 
 	// === input tracking ===
-	// input is the per-player input-event accumulator (254 model; see
-	// input_tracking.go). Mirrors TS Player.input (Player.ts:307
-	// @43e02957). Allocated in newPlayer, mirroring the TS ctor
-	// (Player.ts:428 `this.input = new InputTracking(this)`). The
-	// 244-era Player.submitInput gate was removed upstream; the
-	// recording gate is p.input.Active (friends relay RELAY_TRACK,
-	// World.ts:2075; report-abuse offender flag, World.ts:2334).
+	// input is the per-player recording of the client's input; see
+	// input_tracking.go. Mirrors TS Player.input (Player.ts:309 @6a3536c5).
+	// Allocated in processLogins; nil before that.
 	input *InputTracking
+	// trackingJitter is the start offset of the first tracking session, drawn
+	// when the player was constructed from the login answer
+	// (client.queueLogin); hasTrackingJitter says it has not been used yet.
+	// See NewInputTracking.
+	trackingJitter    int
+	hasTrackingJitter bool
+	// submitInput asks for what this player's client records to be kept (TS
+	// Player.submitInput, Player.ts:310 @6a3536c5). Set by an abuse report
+	// for macroing or bug abuse, and by the friends server's RELAY_TRACK.
+	submitInput bool
 	// session is the per-player session correlation key for the logger
 	// bridge. Assigned from PlayerLoginResponse.session_uuid via
 	// newPlayer(c.sessionUUID); falls back to "headless" in
@@ -446,7 +451,7 @@ type Player struct {
 	// listener registers; safe to read, range, len-check while nil.
 	invListeners map[int]InventoryListener
 	// invListenerOrder is the order of TS's `invListeners: InventoryListener[]`
-	// (Player.ts:328 @2e3bcf43): the coms of invListeners, oldest first.
+	// (Player.ts:326 @1d25566c): the coms of invListeners, oldest first.
 	// invListenOnCom appends (after splicing out an existing listener on the
 	// same com), invStopListenOnCom splices. The map stays the lookup index;
 	// this slice is what every TS loop over the array iterates — updateInvs
@@ -590,7 +595,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	if c.encryptor == nil {
 		return
 	}
-	// TS NetworkPlayer.write (Player.ts:2243-2249 @2e3bcf43): `if
+	// TS NetworkPlayer.write (Player.ts:2239-2245 @1d25566c): `if
 	// (!isClientConnected(this)) return;`. A disconnected player is still
 	// in the world and scripts keep "sending" them packets; nothing is
 	// encoded, and the packet tap records nothing that was never sent.
@@ -616,7 +621,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 			op.Opcode, payload, time.Now())
 	}
 
-	// TS NetworkPlayer.ts:237 @2e3bcf43 — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
+	// TS NetworkPlayer.ts:227 @1d25566c — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
 	// buf.pos covers the full framed message: 1 opcode byte + 0/1/2-byte
 	// length prefix + payload bytes. The guard mirrors TS's unconditional
 	// add (processClientsOut only calls writeOut when client is connected
@@ -666,7 +671,7 @@ func newPlayer(c *client) *Player {
 		// byte of UPDATE_PID (Player.ts:501) and the warnMembersInNonMembers
 		// derivation in the LastLoginInfo handler (Player.ts:2196).
 		members:       c.members,
-		mutedUntil:    c.mutedUntil, // TS World.ts:1892 @2e3bcf43
+		mutedUntil:    c.mutedUntil, // TS World.ts:1919
 		username:      c.username,
 		displayName:   util.ToDisplayName(c.username),
 		username37:    util.ToBase37(c.username),
@@ -675,6 +680,8 @@ func newPlayer(c *client) *Player {
 		accountID:     c.accountID,
 		slot:          -1, // TS Player.ts: slot = -1 until login assigns one
 		uid:           -1,
+		npcId:         -1, // TS Player.ts:412 @1d25566c — not transmogrified
+
 		x:             3094,
 		z:             3106,
 		level:         0,
@@ -692,11 +699,11 @@ func newPlayer(c *client) *Player {
 		lastRunEnergy: -1,
 		moveSpeed:     MoveSpeedInstant,
 		moveStrategy:  playerMoveStrategy(c),
-		blockWalk:     BlockWalkNpc,
+		blockWalk:     BlockWalkPlayer, // TS Player.ts:422 @1d25566c
 		combatLevel:   3,
 		colors:        [5]int{0, 0, 0, 0, 0},
 		body:          [7]int{0, 10, 18, 26, 33, 36, 42},
-		// TS Player.ts:354-359 @2e3bcf43: every modal slot and its last-sent
+		// TS Player.ts:352-360 @1d25566c: every modal slot and its last-sent
 		// twin start at -1 ("nothing there"). goscape left main/chat/side at
 		// Go's zero, which is a valid component id.
 		modalMain:      -1,
@@ -772,9 +779,6 @@ func newPlayer(c *client) *Player {
 	// at the just-allocated *Player. Mirrors TS Player.ts:320
 	// `buildArea: BuildArea = new BuildArea(this);`.
 	p.buildArea = newBuildArea(p)
-	// Allocate the input-event accumulator with the back-pointer.
-	// Mirrors TS Player.ts:428 `this.input = new InputTracking(this)`.
-	p.input = NewInputTracking(p)
 	if c.server != nil {
 		// newPlayer is called from queueLogin on a per-connection
 		// goroutine; read seqTypes from the atomic snapshot to avoid a
@@ -824,22 +828,27 @@ func (p *Player) SetVisibility(v rsbuf.Visibility) {
 	}
 	p.visibility = v
 	s := p.client.server
+	// TS Player.setVisibility (Player.ts:1965-1975 @1d25566c): the default
+	// arm now restores PLAYER_OCC rather than npc collision, and the hidden
+	// arm clears both markers.
 	if v == rsbuf.VisibilityDefault {
-		p.blockWalk = BlockWalkNpc
-		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, true)
+		p.blockWalk = BlockWalkPlayer
+		s.gamemap.ChangePlayerOccCollision(1, p.x, p.z, p.level, true)
 	} else {
 		p.blockWalk = BlockWalkNone
 		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, false)
-		s.gamemap.ChangePlayerCollision(1, p.x, p.z, p.level, false)
+		s.gamemap.ChangePlayerOccCollision(1, p.x, p.z, p.level, false)
 	}
 	p.MessageGame(fmt.Sprintf("vis: %d", int(v)))
 }
 
 // blockWalkFlag returns the CollisionFlag this player imposes on its
 // occupied tile during pathfinding. Mirrors TS Player.blockWalkFlag
-// (Player.ts:706-708) — unconditional return regardless of moveRestrict.
+// (Player.ts:725-727 @1d25566c) — unconditional return regardless of
+// moveRestrict. 8139461a renamed the flag PLAYER -> BLOCK_NPC_AND_PLAYERS;
+// the bit is unchanged.
 func (p *Player) blockWalkFlag() int {
-	return collision.FlagBlockPlayers
+	return collision.FlagBlockNpcAndPlayers
 }
 
 // getCollisionStrategy returns the collision search type for this player.
@@ -938,7 +947,7 @@ func (p *Player) updateInvs() {
 	runWeightChanged := false // NEW: TS NetworkPlayer.ts:338
 	firstSeen := false        // NEW: TS NetworkPlayer.ts:339
 	// TS NetworkPlayer.updateInvs iterates the invListeners ARRAY by index
-	// (NetworkPlayer.ts:347-348 @2e3bcf43). Ranging the map sent the
+	// (NetworkPlayer.ts:336-337 @1d25566c). Ranging the map sent the
 	// UPDATE_INV_* packets in a different order every tick.
 	for _, com := range p.invListenerComs() {
 		l := p.invListeners[com]
@@ -957,38 +966,51 @@ func (p *Player) updateInvs() {
 			continue
 		}
 
-		if inv.Update || l.FirstSeen {
+		// 274 full/partial fork (TS NetworkPlayer.ts:341-393). needsFullUpdate
+		// is gated on FirstSeen ONLY — a SEEN listener never re-sends a full
+		// update; it sends a partial carrying exactly the dirty slots. A first-
+		// seen listener always sends the full update (even if the inv is clean,
+		// so the client gets the initial contents).
+		needsFullUpdate := l.FirstSeen
+		if needsFullUpdate {
 			sendUpdateInvFullCom(p, l.Com, inv)
-			// NEW: per-player branch only — runweight + firstSeen tracking.
-			// TS NetworkPlayer.ts:372-381. SCOPE_SHARED (Source==-1) branch
-			// does NOT count toward runWeightChanged or firstSeen — TS
-			// line 354-357 falls through after the world-inv emit.
-			if l.Source != -1 {
-				if l.FirstSeen {
-					firstSeen = true
-				}
-				if l.Type >= 0 && l.Type < len(srv.invTypes.Configs) {
-					if invType := srv.invTypes.Configs[l.Type]; invType != nil && invType.RunWeight {
-						runWeightChanged = true
-					}
-				}
+			// Flip via read-modify-write — map values are not addressable.
+			l.FirstSeen = false
+			p.invListeners[com] = l
+		} else if inv.Update {
+			// Partial update: send only the slots dirtied this tick. Mirrors TS
+			// `new UpdateInvPartial(listener.com, inv, ...inv.getDirtySlots())`.
+			sendUpdateInvPartial(p, l.Com, inv, inv.GetDirtySlots()...)
+		}
+
+		// Per-player branch only — runweight + post-login firstSeen tracking.
+		// TS NetworkPlayer.ts:368-393. The SCOPE_SHARED (Source==-1) world-inv
+		// branch does NOT count toward runWeightChanged or firstSeen.
+		if l.Source != -1 {
+			// TS NetworkPlayer.ts:371 — on a full update set firstSeen=true so
+			// run weight is re-sent between logins.
+			if needsFullUpdate {
+				firstSeen = true
 			}
-			if l.FirstSeen {
-				// Flip via read-modify-write — map values are not addressable.
-				l.FirstSeen = false
-				p.invListeners[com] = l
+			// TS NetworkPlayer.ts:376 — weight is recomputed when the inv
+			// changed OR a full update was sent (inv.update || needsFullUpdate).
+			if (inv.Update || needsFullUpdate) && l.Type >= 0 && l.Type < len(srv.invTypes.Configs) {
+				if invType := srv.invTypes.Configs[l.Type]; invType != nil && invType.RunWeight {
+					runWeightChanged = true
+				}
 			}
 		}
 	}
-	// inv.Update is deliberately NOT cleared here. A single inventory can be
-	// observed by multiple PLAYERS — e.g. a trade offer shown to its owner
-	// (inv_transmit) AND to the partner (invother_transmit on the partner's
-	// window). Clearing per-player would let whichever player is processed
-	// first consume the flag and starve the other (symptom: the trade partner
-	// processed later sees no items). Mirrors TS, which clears inv.update in
-	// the world cleanup pass after every player's info is sent
-	// (World.ts:1136-1157); goscape does the same in Server.processCleanup.
-	// NEW: TS NetworkPlayer.ts:385-393 — recompute, skip-on-no-change, emit.
+	// inv tracking (inv.Update + dirty slots) is deliberately NOT reset here. A
+	// single inventory can be observed by multiple PLAYERS — e.g. a trade offer
+	// shown to its owner (inv_transmit) AND to the partner (invother_transmit on
+	// the partner's window). Resetting per-player would let whichever player is
+	// processed first consume the dirty set and starve the other (symptom: the
+	// trade partner processed later sees no items / an empty partial). Mirrors
+	// TS, which calls inv.resetTracking() in the world cleanup pass after every
+	// player's info is sent (World.ts:1140/1151); goscape does the same in
+	// Server.processCleanup.
+	// TS NetworkPlayer.ts:385-393 — recompute, skip-on-no-change, emit.
 	if runWeightChanged {
 		before := p.runweight
 		p.calculateRunWeight()
@@ -1174,12 +1196,9 @@ func (p *Player) processIn(currentTick int) {
 		p.afkEventReady = random.Float64() < chance
 	}
 
-	// Per-tick input-tracking dispatch. TS World.ts:612 (pin 2e3bcf43) runs
-	// player.processInputTracking() BEFORE the decodeIn block (it moved from
-	// the tail of the per-player client-input iteration at the 254 pin
-	// advance) — events decoded later this tick flush no earlier than the
-	// next tick's pass.
-	p.processInputTracking()
+	// Per-tick input tracking, before anything the client sent is read
+	// (TS World.ts:627 @6a3536c5).
+	p.processInputTracking(currentTick)
 
 	// player-net-1: TS NetworkPlayer.decodeIn (NetworkPlayer.ts:55-57)
 	// clears userPath and opcalled at the very top — BEFORE the
@@ -1195,7 +1214,7 @@ func (p *Player) processIn(currentTick int) {
 		return
 	}
 	// TS World.processClientsIn: `if (isClientConnected(player) &&
-	// player.decodeIn())` (World.ts:614 @2e3bcf43). A player whose socket
+	// player.decodeIn())` (World.ts:617 @1d25566c). A player whose socket
 	// has closed reads nothing and — the point — does not refresh
 	// lastConnected, so processLogouts' 50-tick no-connection timeout can
 	// start counting.
@@ -1228,7 +1247,7 @@ func (p *Player) processIn(currentTick int) {
 	// loop body resets it.
 	posBefore := c.in.Pos
 	readAny := false
-	// TS NetworkPlayer.decodeIn (NetworkPlayer.ts:70-77 @2e3bcf43):
+	// TS NetworkPlayer.decodeIn (NetworkPlayer.ts:69-71 @1d25566c):
 	//
 	//	while (this.userLimit < USER_EVENT.limit && this.clientLimit < CLIENT_EVENT.limit &&
 	//	       this.restrictedLimit < RESTRICTED_EVENT.limit && this.read()) {}
@@ -1245,7 +1264,7 @@ func (p *Player) processIn(currentTick int) {
 		if errors.Is(err, errCloseConn) {
 			// A protocol error — an opcode that is not in the table, a
 			// 2-byte length over 1600. TS read() closes the socket and
-			// returns false (NetworkPlayer.ts:105-110, :124-127 @2e3bcf43): that ends
+			// returns false (NetworkPlayer.ts:100-104, :119-122): that ends
 			// the while loop like any other false, and the rest of decodeIn
 			// and of World.processClientsIn's block still runs — the bytes
 			// read this tick are counted, lastResponse is refreshed, and a
@@ -1282,24 +1301,20 @@ func (p *Player) processIn(currentTick int) {
 	p.processPostDecode() // NAI-146 T3: TS World.ts:614-627 (pin 2e3bcf43)
 }
 
-// processInputTracking dispatches the per-tick input-tracking flush
-// check. Mirrors TS Player.processInputTracking → this.input.onCycle().
-// Called from processIn after the afk-event roll and BEFORE the decode
-// loop, mirroring TS World.ts:612 placement at pin 2e3bcf43 (the call
-// moved above decodeIn at the 254 pin advance).
-//
-// Nil-guard is goscape-defensive for direct struct-literal Players in
-// tests; newPlayer always allocates p.input (TS ctor parity).
-func (p *Player) processInputTracking() {
+// processInputTracking advances the player's input tracking by one tick
+// (TS Player.processInputTracking → this.input.onCycle()). The nil guard is
+// for a player whose login has not been processed yet, and for tests that
+// build a Player directly.
+func (p *Player) processInputTracking(currentTick int) {
 	if p.input == nil {
 		return
 	}
-	p.input.OnCycle()
+	p.input.OnCycle(currentTick)
 }
 
 // readPacket reads, ISAAC-decrypts and dispatches one complete packet from
 // c.in, and charges it to a per-tick limit. It is TS NetworkPlayer.read()
-// (NetworkPlayer.ts:90-159 @2e3bcf43). Must be called with c.inMu held.
+// (NetworkPlayer.ts:84-153 @1d25566c). Must be called with c.inMu held.
 //
 // Return contract:
 //   - opcode  : the decrypted opcode (only meaningful when ok==true).
@@ -1311,7 +1326,7 @@ func (p *Player) processInputTracking() {
 //   - err     : non-nil iff the connection must be torn down. (Returning
 //     err non-nil also forces ok=false and handled=false.)
 //
-// The accounting is TS's (NetworkPlayer.ts:139-155):
+// The accounting is TS's (NetworkPlayer.ts:132-149):
 //
 //	const decoder = ClientGameProtRepository.getDecoder(packetType);
 //	if (decoder) {
@@ -1348,7 +1363,7 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 			// not consume), so the payload is everything behind it.
 			c.tapRejectedInbound(p.accountID, decrypted, c.in.Bytes()[1:])
 			// TS has already taken the opcode byte off the socket when it
-			// finds no packet type for it (NetworkPlayer.ts:97-110), so the
+			// finds no packet type for it (NetworkPlayer.ts:91-104), so the
 			// byte is part of the tick's bytesRead.
 			c.in.Next(1)
 			c.setCloseReason(closeReasonCodeProtocol)
@@ -1366,13 +1381,10 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	// `this.client.read(inBuf.data, 0, 1)` fails without reading
 	// (ClientSocket.ts:44-47), the result is not checked, and `waiting`
 	// becomes `inBuf.g1()` / `g2()` of whatever inBuf last held — the raw
-	// (still encrypted) opcode byte just read (NetworkPlayer.ts:115-128
-	// @2e3bcf43). Run under bun at this pin with no cipher, a MOVE_GAMECLICK
-	// (opcode 6) split after its opcode makes the next 6 bytes its payload:
-	// the handler runs on the wrong bytes, the byte after them is read as an
-	// opcode, is not in the table, and the connection is closed. A
-	// 2-byte-length packet split there waits for a payload that is not
-	// coming. goscape waits for the length.
+	// opcode byte just read (NetworkPlayer.ts:109-118 @1d25566c). Run under
+	// bun, a MOVE_GAMECLICK (207) split after its opcode leaves the
+	// connection waiting for a 207-byte payload and never in step again.
+	// goscape waits for the length.
 	if c.waiting == -1 {
 		if c.in.Len() < 1 {
 			return -1, false, false, nil
@@ -1489,7 +1501,7 @@ func (p *Player) invListenOnCom(invType, com, source int) {
 	}
 	// TS: `const sameCom = findIndex(l => l.com === com); if (sameCom !== -1)
 	// splice(sameCom, 1);` then push — a com that changes inventory type
-	// moves to the END of the array (Player.ts:1499-1509).
+	// moves to the END of the array (Player.ts:1503-1513).
 	p.invListenerOrder = slices.DeleteFunc(p.invListenerComs(), func(c int) bool { return c == com })
 	p.invListenerOrder = append(p.invListenerOrder, com)
 	p.invListeners[com] = InventoryListener{
@@ -1571,7 +1583,7 @@ func (p *Player) clearComListeners(rootCom int) {
 		return
 	}
 	s := p.client.server
-	// TS Player.clearComListeners (Player.ts:753-758 @2e3bcf43):
+	// TS Player.clearComListeners (Player.ts:752-757 @1d25566c):
 	//
 	//	for (let i = 0; i < this.invListeners.length; i++) {
 	//	    const { com } = this.invListeners[i];

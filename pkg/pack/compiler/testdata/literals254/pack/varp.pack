@@ -45,7 +45,6 @@
 61=sheepherdervar
 63=runemysteries
 64=exit_essence_mine_coord
-66=waterfall_golrie_and_puzzle
 67=hetty
 68=biohazard
 69=bioerrand
@@ -128,7 +127,6 @@
 171=option_chat
 172=option_nodef
 173=option_run
-174=varp_174
 175=junglepotion
 177=dragonquestvar
 179=sheep
@@ -226,7 +224,7 @@
 300=sa_energy
 301=sa_attack
 302=priestperil
-303=priestperil_mausoleum
+303=priestperilvar
 304=bankinsert
 307=druidspirit
 308=druidspirit_bits

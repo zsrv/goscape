@@ -13,12 +13,12 @@
 //   pc       state.pc afterwards
 //   sent     the arguments of the player's wrappedMessageGame calls, in order
 //   wrapped  the MESSAGE_GAME lines those became (font p12, 456 pixels)
-//   log      the printError line ("" when there is none)
-//   console  the console.error lines, in order
+//   quiet    the MESSAGE_GAME lines of the same run on a node without debug
+//   log      what printError was given
 import fs from 'fs';
 
 import ScriptRunner from '#/engine/script/ScriptRunner.js';
-import { World, W, ScriptOpcode, ScriptFile, ScriptProvider, Npc, EntityLifeCycle, mkPlayer } from './harness.mts';
+import { World, W, ScriptOpcode, ScriptFile, ScriptProvider, Npc, EntityLifeCycle, Environment, mkPlayer } from './harness.mts';
 
 type Op = [string | number, number, string?];
 interface Script {
@@ -142,42 +142,48 @@ export function runnerErrors(dir: string) {
             f.info.lines = s.lines ?? [];
             f.opcodes = s.ops.map(o => (typeof o[0] === 'number' ? o[0] : (ScriptOpcode as any)[o[0]]));
             if (f.opcodes.some((o: any) => o === undefined)) throw new Error('no opcode in ' + c.name);
-            f.intOperands = s.ops.map(o => o[1]);
-            f.stringOperands = s.ops.map(o => o[2] ?? '');
+            // a string operand is an index into the strings (ScriptFile.decode @6a3536c5)
+            f.stringOperands = s.ops.filter(o => o[2] !== undefined).map(o => o[2]);
+            let strs = 0;
+            f.intOperands = s.ops.map(o => (o[2] !== undefined ? strs++ : o[1]));
             scripts[s.id] = f;
             files.push(f);
         }
-        World.vars.fill(0);
-        const sent: string[] = [];
-        const wrapped: string[] = [];
-        let self: any = null;
-        if (c.self === 'player') {
-            self = mkPlayer(1);
-            const wrap = self.wrappedMessageGame;
-            self.wrappedMessageGame = function (mes: string) {
-                sent.push(mes);
-                wrap.call(this, mes);
-            };
-            self.messageGame = (mes: string) => wrapped.push(mes);
-        } else if (c.self === 'npc') {
-            self = new Npc(0, 3200, 3200, 1, 1, EntityLifeCycle.RESPAWN, 1, 0, 0 as any);
-        }
-        const state: any = ScriptRunner.init(files[0], self);
-        const lines: string[] = [];
-        let log = '';
-        const real = console.error;
-        console.error = (...a: any[]) => {
+        const run = (debug: boolean) => {
+            World.vars.fill(0);
+            Environment.node.debug = debug;
+            const sent: string[] = [];
+            const wrapped: string[] = [];
+            let self: any = null;
+            if (c.self === 'player') {
+                self = mkPlayer(1);
+                const wrap = self.wrappedMessageGame;
+                self.wrappedMessageGame = function (mes: string) {
+                    sent.push(mes);
+                    wrap.call(this, mes);
+                };
+                self.messageGame = (mes: string) => wrapped.push(mes);
+            } else if (c.self === 'npc') {
+                self = new Npc(0, 3200, 3200, 1, 1, EntityLifeCycle.RESPAWN, 1, 0, 0 as any);
+            }
+            const state: any = ScriptRunner.init(files[0], self);
+            const logged: string[] = [];
+            const real = console.error;
             // printError hands console.error a time stamp, a level and the message
-            if (a.length === 3) log = String(a[2]);
-            else lines.push(a.map(String).join(' '));
+            console.error = (...a: any[]) => logged.push(String(a[2]));
+            try {
+                ScriptRunner.execute(state);
+            } finally {
+                console.error = real;
+                Environment.node.debug = true;
+            }
+            if (logged.length !== 1) throw new Error(`${c.name}: logged ${logged.length} times`);
+            return { state, sent, wrapped, log: logged[0] };
         };
-        try {
-            ScriptRunner.execute(state);
-        } finally {
-            console.error = real;
-        }
+        const { state, sent, wrapped, log } = run(true);
+        const quiet = run(false).wrapped;
         for (const s of c.scripts) delete scripts[s.id];
-        out.push(JSON.stringify({ name: c.name, self: c.self, scripts: c.scripts, exec: EXEC[state.execution], pc: state.pc, sent, wrapped, log, console: lines }));
+        out.push(JSON.stringify({ name: c.name, self: c.self, scripts: c.scripts, exec: EXEC[state.execution], pc: state.pc, sent, wrapped, quiet, log }));
     }
     W.vars.fill(0);
     fs.writeFileSync(`${dir}/ts254_runner_errors.txt`, out.join('\n') + '\n');

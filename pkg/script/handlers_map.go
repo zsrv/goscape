@@ -54,21 +54,41 @@ func handleMapPlayerCount(s *ScriptState) error {
 	return nil
 }
 
-// handleMapFindSquare (MAP_FINDSQUARE, opcode 1015) finds a free walkable
-// square near origin, optionally gated by line-of-walk or line-of-sight.
-// Mirrors TS ServerOps.ts:254-374.
+// mapFindSquareMaxTiles caps how many eligible tiles the scan collects before
+// it stops looking. TS MAX_TILES (ServerOps.ts @1d25566c).
+const mapFindSquareMaxTiles = 100
+
+// handleMapFindSquare (MAP_FINDSQUARE, opcode 1015) picks a random walkable
+// tile in the square ring [minRadius, maxRadius] (Chebyshev distance) around
+// origin, optionally gated by line-of-walk or line-of-sight.
+//
+// Mirrors TS ServerOps.ts @1d25566c, which Engine-TS 8139461a rewrote
+// wholesale. The old shape was two strategies triplicated across the three
+// find-square types: random sampling with up to 50 attempts when
+// maxRadius < 10, and a west-biased column scan otherwise. Both are gone,
+// along with the isWithinDistanceSW term the west-biased branch applied.
+//
+// The new shape is one scan that collects eligible tiles, capped at
+// mapFindSquareMaxTiles, followed by a uniform roll among them. Two
+// consequences worth stating, because neither is a free implementation
+// choice:
+//
+//   - The filter ORDER is load-bearing. Reachability is checked LAST because
+//     line-of-walk/sight tracing is far more expensive than the ring, f2p and
+//     blocked tests, so only tiles that already passed the cheap checks pay
+//     for it.
+//   - The scan ORDER is load-bearing too. It is x-outer / z-inner and breaks
+//     out of both loops at the cap, so WHICH 100 tiles get collected depends
+//     on the traversal; a transposed loop would sample a different set.
 //
 // Pop order (top-of-stack first): type, maxRadius, minRadius, coord.
-// TS popInts(4) returns [coord, minRadius, maxRadius, type] so type is
-// at top of stack. Validation order matches TS line 256-259:
-// NumberPositive(min), NumberPositive(max), FindSquareValid(type),
-// CoordValid(coord). On hit: pushes packed coord. On exhaustion: pushes
-// the input coord (TS line 373 fall-through).
+// Validation order matches TS: NumberPositive(min), NumberPositive(max),
+// FindSquareValid(type), CoordValid(coord). On no eligible tile, the input
+// coord is pushed back so the caller can detect the failure as
+// "result == input".
 //
-// Each `Math.floor(Math.random() * (2 * maxRadius + 1))` of TS
-// (ServerOps.ts:265-357 @2e3bcf43) is one random.IntN, drawn in the same
-// order: two per attempt in the 50-attempt branch, one per column in the
-// west-bias branch, before any of the filters.
+// NAI-35-D4: uses math/rand/v2 (TS uses Math.random); behaviorally
+// equivalent for non-deterministic per-call random.
 func handleMapFindSquare(s *ScriptState) error {
 	typeArg := s.PopInt()
 	maxRadius := s.PopInt()
@@ -96,71 +116,57 @@ func handleMapFindSquare(s *ScriptState) error {
 	freeWorld := s.World.MapMembers() == 0
 	findType := MapFindSquareType(typeArg)
 
-	if maxRadius < 10 {
-		// Random-50-attempts branch (TS lines 261-316).
-		for range 50 {
-			distX := random.IntN(2*maxRadius+1) - maxRadius
-			distZ := random.IntN(2*maxRadius+1) - maxRadius
-			distance := absMax(distX, distZ)
-			if distance < minRadius || distance > maxRadius {
-				continue
-			}
-			randomX := originX + distX
-			randomZ := originZ + distZ
-			if freeWorld && !s.World.IsFreeToPlay(randomX, randomZ) {
-				continue
-			}
-			ok := false
-			switch findType {
-			case MapFindSquareNone:
-				ok = !s.World.IsMapBlocked(level, randomX, randomZ)
-			case MapFindSquareLineOfWalk:
-				ok = isLineOfWalk(s, level, randomX, randomZ, originX, originZ) &&
-					!s.World.IsMapBlocked(level, randomX, randomZ)
-			case MapFindSquareLineOfSight:
-				ok = isLineOfSight(s, level, randomX, randomZ, originX, originZ) &&
-					!s.World.IsMapBlocked(level, randomX, randomZ)
-			}
-			if ok {
-				s.PushInt(coordgrid.PackCoord(level, randomX, randomZ))
-				return nil
-			}
+	// passesType is the reachability gate for a candidate tile back to the
+	// origin. TS defines it as a closure for the same reason: it is the
+	// expensive check, so it runs only after the cheap filters.
+	passesType := func(x, z int) bool {
+		switch findType {
+		case MapFindSquareLineOfWalk:
+			return isLineOfWalk(s, level, x, z, originX, originZ)
+		case MapFindSquareLineOfSight:
+			return isLineOfSight(s, level, x, z, originX, originZ)
+		default:
+			return true // MapFindSquareNone: no reachability requirement
 		}
-	} else {
-		// West-bias iteration branch (imps; TS lines 317-370).
-		for x := originX - maxRadius; x <= originX+maxRadius; x++ {
-			distX := x - originX
-			distZ := random.IntN(2*maxRadius+1) - maxRadius
-			distance := absMax(distX, distZ)
-			if distance < minRadius || distance > maxRadius {
+	}
+
+	eligible := make([]int, 0, mapFindSquareMaxTiles)
+outer:
+	for x := originX - maxRadius; x <= originX+maxRadius; x++ {
+		for z := originZ - maxRadius; z <= originZ+maxRadius; z++ {
+			// Restrict the bounding box to the ring: skip the inner hole and
+			// anything past maxRadius.
+			if distance := absMax(x-originX, z-originZ); distance < minRadius || distance > maxRadius {
 				continue
 			}
-			randomZ := originZ + distZ
-			if freeWorld && !s.World.IsFreeToPlay(x, randomZ) {
+			// F2P node: discard members-only tiles.
+			if freeWorld && !s.World.IsFreeToPlay(x, z) {
 				continue
 			}
-			ok := false
-			switch findType {
-			case MapFindSquareNone:
-				ok = !s.World.IsMapBlocked(level, x, randomZ) &&
-					!coordgrid.IsWithinDistanceSW(x, randomZ, originX, originZ, minRadius)
-			case MapFindSquareLineOfWalk:
-				ok = isLineOfWalk(s, level, x, randomZ, originX, originZ) &&
-					!s.World.IsMapBlocked(level, x, randomZ) &&
-					!coordgrid.IsWithinDistanceSW(x, randomZ, originX, originZ, minRadius)
-			case MapFindSquareLineOfSight:
-				ok = isLineOfSight(s, level, x, randomZ, originX, originZ) &&
-					!s.World.IsMapBlocked(level, x, randomZ) &&
-					!coordgrid.IsWithinDistanceSW(x, randomZ, originX, originZ, minRadius)
+			// Must be a standable tile.
+			if s.World.IsMapBlocked(level, x, z) {
+				continue
 			}
-			if ok {
-				s.PushInt(coordgrid.PackCoord(level, x, randomZ))
-				return nil
+			// Finally the costly reachability requirement.
+			if !passesType(x, z) {
+				continue
+			}
+			eligible = append(eligible, coordgrid.PackCoord(level, x, z))
+			if len(eligible) >= mapFindSquareMaxTiles {
+				break outer
 			}
 		}
 	}
 
-	s.PushInt(coord)
+	// No qualifying tile: hand back the original coord so the caller can
+	// detect the failure.
+	if len(eligible) == 0 {
+		s.PushInt(coord)
+		return nil
+	}
+
+	// Uniform roll among the collected candidates.
+	s.PushInt(eligible[random.IntN(len(eligible))])
 	return nil
 }
 
@@ -244,9 +250,9 @@ func handleLineOfSight(s *ScriptState) error {
 }
 
 // handleMapBlocked (MAP_BLOCKED) reports whether the tile at the unpacked
-// coord blocks walking. Mirrors TS ServerOps.ts:130-138 @2e3bcf43:
+// coord blocks walking. Mirrors TS ServerOps.ts:130-138 @1d25566c:
 //
-//	if (!Environment.NODE_MEMBERS && !World.gameMap.isFreeToPlay(coord.x, coord.z)) {
+//	if (!Environment.node.members && !World.gameMap.isFreeToPlay(coord.x, coord.z)) {
 //	    state.pushInt(1);
 //	    return;
 //	}
@@ -320,26 +326,56 @@ func absMax(a, b int) int {
 	return max(a, b)
 }
 
+// locFootprintCovers reports whether the loc's footprint covers (x, z).
+// Mirrors the shared footprint loop of TS MAP_LOCADDUNSAFE / MAP_LOC
+// (ServerOps.ts:228-236 / 257-264 @1d25566c):
+//
+//	const width  = loc.angle === NORTH || loc.angle === SOUTH ? loc.length : loc.width;
+//	const length = loc.angle === NORTH || loc.angle === SOUTH ? loc.width : loc.length;
+//
+// `loc.width` / `loc.length` are the Loc ENTITY's dimensions, set when it was
+// created; they do not follow a later loc_change. goscape read the current
+// LocType's instead — the mirror image of the collision sites in
+// modules/world, which use the type's where goscape used the entity's.
+func locFootprintCovers(l ActiveLoc, x, z int) bool {
+	lx, lz, _ := l.Coords()
+	width, length := l.Dims()
+	if l.Angle() == loc.AngleNorth || l.Angle() == loc.AngleSouth {
+		width, length = length, width
+	}
+	for index := range width * length {
+		deltaX := lx + (index % width)
+		deltaZ := lz + (index / width)
+		if deltaX == x && deltaZ == z {
+			return true
+		}
+	}
+	return false
+}
+
 // handleMapLocAddUnsafe (MAP_LOCADDUNSAFE, opcode 1012) reports whether
 // the input coord is occupied by an active loc that would block a new
 // loc-add at that tile. Pops one packed coord; pushes 1 if any qualifying
-// loc occupies the tile, else 0. Mirrors TS ServerOps.ts:212-252.
+// loc occupies the tile, else 0. Mirrors TS ServerOps.ts:213-243
+// @dee467c8 (274 rework):
 //
-// Per-loc filter (TS line 218 + 224):
+//   - Scans the zone owning the coord PLUS its south and west neighbors
+//     (x/z offsets -8 and 0, four zones total) so big locs anchored in a
+//     neighboring zone whose footprint bleeds across the zone boundary
+//     are found ("check south and west neighboring zones for big locs
+//     that bleed over", TS L215-216).
+//   - The 254-era per-layer fork (WALL/GROUND_DECOR exact-match vs
+//     GROUND footprint) is gone: every loc is footprint-checked.
 //
-//   - LocType.Active != 1 → skip the loc entirely (no occupancy check).
+// Per-loc filter (TS L219 + L225):
+//
+//   - Neither the loc's current type nor the type it was created as has
+//     Active == 1 → skip the loc entirely (no occupancy check). loc_change
+//     can leave the two with different values (@fba2f4a3); going by the
+//     current type alone let a loc be added on top of a changed one.
 //   - !loc.Active() && layer == LayerWall → skip the loc entirely
-//     (goscape defensive note: TS skips inactive walls only; inactive
-//     ground / ground-decor locs ARE checked).
-//
-// Per-layer occupancy check (TS lines 228-249):
-//
-//   - LayerWall (TS LocLayer.WALL): exact (x, z) match.
-//   - LayerGround (TS LocLayer.GROUND): footprint covers (coord.x, coord.z),
-//     where width/length are LocType.Width/Length swapped if Angle is
-//     AngleNorth or AngleSouth.
-//   - LayerGroundDecor (TS LocLayer.GROUND_DECOR): exact (x, z) match.
-//   - LayerWallDecor: not enumerated by TS; falls through to push 0.
+//     (inactive walls only; inactive ground / ground-decor locs ARE
+//     checked).
 //
 // Configs nil-handling: a nil LocType lookup silently skips the loc
 // (mirrors TS check(loc.type, LocTypeValid) which would throw, but
@@ -357,50 +393,68 @@ func handleMapLocAddUnsafe(s *ScriptState) error {
 		return nil
 	}
 
-	for _, l := range s.LocOps.AllLocsInZone(level, x, z) {
-		var lt *objtype.LocType
-		if s.Configs != nil {
-			lt = s.Configs.LocType(l.LocType())
-		}
-		if lt == nil || lt.Active != 1 {
-			continue
-		}
-
-		layer := l.Layer()
-		if !l.Active() && layer == int(loc.LayerWall) {
-			continue
-		}
-
-		lx, lz, _ := l.Coords()
-		switch layer {
-		case int(loc.LayerWall):
-			if lx == x && lz == z {
-				s.PushInt(1)
-				return nil
-			}
-		case int(loc.LayerGround):
-			// TS ServerOps.ts:235-236 @2e3bcf43 reads `loc.width` /
-			// `loc.length` — the Loc ENTITY's dimensions, set when it was
-			// created; they do not follow a later loc_change. goscape read
-			// the current LocType's instead — the mirror image of the
-			// collision sites in modules/world, which use the type's where
-			// goscape used the entity's.
-			width, length := l.Dims()
-			if l.Angle() == loc.AngleNorth || l.Angle() == loc.AngleSouth {
-				width, length = length, width
-			}
-			for index := range width * length {
-				deltaX := lx + (index % width)
-				deltaZ := lz + (index / width)
-				if deltaX == x && deltaZ == z {
+	for xo := -8; xo <= 0; xo += 8 {
+		for zo := -8; zo <= 0; zo += 8 {
+			for _, l := range s.LocOps.AllLocsInZone(level, x+xo, z+zo) {
+				var lt, base *objtype.LocType
+				if s.Configs != nil {
+					lt = s.Configs.LocType(l.LocType())
+					base = s.Configs.LocType(l.BaseType())
+				}
+				if lt == nil || base == nil || (lt.Active != 1 && base.Active != 1) {
+					continue
+				}
+				if !l.Active() && l.Layer() == int(loc.LayerWall) {
+					continue
+				}
+				if locFootprintCovers(l, x, z) {
 					s.PushInt(1)
 					return nil
 				}
 			}
-		case int(loc.LayerGroundDecor):
-			if lx == x && lz == z {
-				s.PushInt(1)
-				return nil
+		}
+	}
+	s.PushInt(0)
+	return nil
+}
+
+// handleMapLoc (MAP_LOC, opcode 1013) reports whether the input coord is
+// covered by an active loc. Pops one packed coord; pushes 1/0. New in 274
+// — mirrors TS ServerOps.ts:245-272 @dee467c8.
+//
+// Differs from MAP_LOCADDUNSAFE in iteration only: TS iterates
+// getAllLocsSafe() (currently-visible locs, default reverse=false) →
+// goscape AllLocsSafe(..., false); there is no wall-inactive skip because
+// the safe iterator already filters on Loc.IsActive. The LocType.Active
+// != 1 skip and the south/west neighbor-zone footprint scan are shared.
+//
+// Configs nil-handling: same goscape-defensive silent skip as
+// handleMapLocAddUnsafe (TS check(...) throws).
+func handleMapLoc(s *ScriptState) error {
+	coord := s.PopInt()
+	level, x, z, err := checkCoord(coord, "MAP_LOC")
+	if err != nil {
+		return err
+	}
+	if s.LocOps == nil {
+		s.PushInt(0)
+		return nil
+	}
+
+	for xo := -8; xo <= 0; xo += 8 {
+		for zo := -8; zo <= 0; zo += 8 {
+			for _, l := range s.LocOps.AllLocsSafe(level, x+xo, z+zo, false) {
+				var lt *objtype.LocType
+				if s.Configs != nil {
+					lt = s.Configs.LocType(l.LocType())
+				}
+				if lt == nil || lt.Active != 1 {
+					continue
+				}
+				if locFootprintCovers(l, x, z) {
+					s.PushInt(1)
+					return nil
+				}
 			}
 		}
 	}

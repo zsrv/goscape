@@ -40,7 +40,7 @@ const (
 var ErrOldIterator = errors.New("old iterator")
 
 // errOld is this iterator's throw: NpcHuntAllCommandIterator says
-// "[HuntIterator]" (ScriptIterators.ts:272 @2e3bcf43), NpcIterator
+// "[HuntIterator]" (ScriptIterators.ts:272 @1d25566c), NpcIterator
 // "[NpcIterator]" (:332, :343).
 func (it *NpcIterator) errOld() error {
 	if it.mode == NpcIteratorHuntAll {
@@ -331,7 +331,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 
 // Drain runs the rest of the scan through yield inside ONE instruction — the
 // TS `for (const npc of iterator) { ... }` of NPC_FIND, NPC_FINDCAT, NPC_HUNT
-// and NPC_FINDEXACT (NpcOps.ts:102, 318, 364, 397) — and leaves the iterator
+// and NPC_FINDEXACT (NpcOps.ts:117, 318, 364, 397) — and leaves the iterator
 // finished, whether the scan ran out or yield returned false: a for-of that
 // is left early calls return() on the generator, so nothing can resume it.
 //

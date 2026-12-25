@@ -32,7 +32,7 @@ func (n *Npc) Animate(id, delay int) {
 }
 
 func (n *Npc) Say(msg []byte) {
-	// TS Npc.say (Npc.ts:493-496): `if (!text) return;` — an empty string
+	// TS Npc.say (Npc.ts:510-513): `if (!text) return;` — an empty string
 	// sets neither the text nor the SAY mask.
 	if len(msg) == 0 {
 		return
@@ -98,9 +98,9 @@ func (n *Npc) changeTypeImpl(newType, duration int, reset bool) {
 	}
 
 	if newType == n.baseType && n.lifecycle == NpcLifecycleRespawn {
-		n.lifecycleTick = -1
+		n.setLifeCycle(-1)
 	} else {
-		n.lifecycleTick = duration
+		n.setLifeCycle(duration)
 	}
 }
 
@@ -143,8 +143,8 @@ func (n *Npc) SpotAnim(id, height, delay int) {
 }
 
 // FaceCoord turns the NPC to face the tile (x, z). TS Npc.faceSquare
-// (Npc.ts:502-504): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
-// true)`, and focus (PathingEntity.ts:343-355) writes the persistent
+// (Npc.ts:519-521): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
+// true)`, and focus (PathingEntity.ts:341-353) writes the persistent
 // faceAngle as well as this tick's faceSquare + mask.
 //
 // Setting only faceSquare — which is cleared every tick — meant an observer
@@ -156,7 +156,7 @@ func (n *Npc) FaceCoord(x, z int) {
 }
 
 // Damage applies `amount` damage of `dmgType` to the NPC this tick. Literal
-// port of TS Npc.applyDamage (Npc.ts:472-481 @2e3bcf43):
+// port of TS Npc.applyDamage (Npc.ts:489-498 @1d25566c):
 //
 //	const current = this.levels[NpcStat.HITPOINTS];
 //	if (current - damage <= 0) { this.levels[HITPOINTS] = 0; damage = current; }
@@ -275,20 +275,25 @@ func (n *Npc) ResetMasks() {
 // mirroring TS PathingEntity.resetPathingEntity (PathingEntity.ts:577-587).
 // Called from processCleanup (tick.go) before ResetMasks.
 //
-// Fields reset here (matching TS PathingEntity.ts:589-598 @2e3bcf43):
+// Fields reset here (matching TS L594-604 @1d25566c):
 //   - moveSpeed = defaultMoveSpeed() (TS L594). This is what ends the INSTANT
 //     speed a level-changing teleport — or the constructor — set, so the npc
 //     can walk again next tick. goscape used to skip it ("no observable
 //     delta") because its updateMovement ignored the speed.
 //   - walkDir = -1, runDir = -1 (TS L579-580; migrated from ResetMasks, NAI-157)
+//   - jump = false (TS L581; rev-274 — now a real wire field, see below)
 //   - tele = false (TS L582)
 //   - lastTickX = n.x, lastTickZ = n.z, lastLevel = n.level (TS L583-585)
 //   - stepsTaken = 0 (TS L586)
 //   - apRangeCalled = false (TS L588, L8) — see note below.
 //
+// rev-274: n.jump is reset here per TS PathingEntity.ts:581. It was formerly a
+// player-only field (the NpcInfo protocol had no jump bit); the rev-274 add-leaf
+// jump bit (crate 66911610) made it a live wire field, so the per-tick reset is
+// now load-bearing (set by Teleport D5 / validateDistanceWalked, consumed by
+// rsbuf.ComputeNpc, cleared here at end-of-tick).
+//
 // TS fields with no matching reset here:
-//   - jump = false — a player-only field at this pin (the 254 NPC_INFO add
-//     entry has no jump bit).
 //   - interacted (TS L587) — no equivalent field on *Npc (goscape's NPC
 //     interaction model has no `interacted` flag; never read on NPC).
 //
@@ -301,6 +306,7 @@ func (n *Npc) resetPathingEntity() {
 	n.moveSpeed = n.defaultMoveSpeed()
 	n.walkDir = -1
 	n.runDir = -1
+	n.jump = false // rev-274: PathingEntity.ts:581 — see doc-block above
 	n.tele = false
 	n.lastTickX = n.x
 	n.lastTickZ = n.z

@@ -830,7 +830,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	// (gap-world-reload-events-1 — TS World.ts:2036). Stub reloadFn to
 	// record the call without touching the (absent) test cache.
 	reloadCh := make(chan bool, 1)
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		select {
 		case reloadCh <- clearInvs:
 		default:
@@ -887,15 +887,14 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	}
 
 	cfg := login.Config{
-		GRPCListenAddress:       "127.0.0.1",
-		GRPCListenPort:          port,
-		SavePath:                savePath,
-		AutoRegister:            true,
-		AutoSubscribeMembers:    true,
-		BCryptCost:              4,
-		Enable:                  true,
-		GracefulShutdownTimeout: 5 * time.Second,
-		AuthMode:                login.AuthModeLocal,
+		GRPCListenAddress:    "127.0.0.1",
+		GRPCListenPort:       port,
+		SavePath:             savePath,
+		AutoRegister:         true,
+		AutoSubscribeMembers: true,
+		BCryptCost:           4,
+		Enable:               true,
+		AuthMode:             login.AuthModeLocal,
 	}
 	svc, err := login.New(cfg, dbCfg, log)
 	if err != nil {

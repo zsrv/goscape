@@ -2,365 +2,279 @@ package world
 
 import (
 	"bytes"
+	"net"
 	"testing"
+
+	isaac "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/io/packet"
+	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
+	"github.com/zsrv/goscape/pkg/util/random"
 )
 
-// inputTrackingTestSetup wires a Player against a Server with
-// recordingBridges. Returns the tracking entity, player, and the
-// recorder. The InputTracking is built via NewInputTracking (the same
-// ctor newPlayer uses) with Active left false — tests flip it per-case.
-func inputTrackingTestSetup(t *testing.T) (*InputTracking, *Player, *recordingBridges) {
+// inputTrackingTestSetup wires a Player with an empty InputTracking against a
+// Server that records its bridge calls, and returns the client's end of the
+// connection as well.
+func inputTrackingTestSetup(t *testing.T) (*InputTracking, *Player, net.Conn, *recordingBridges) {
 	t.Helper()
 	s := newTestServer(t)
-	p, _ := newTestPlayer(t)
+	p, conn := newTestPlayer(t)
 	p.client.server = s
+	p.client.encryptor = isaac.New([4]uint32{1, 2, 3, 4})
 	rec := installRecordingBridges(s)
-	tt := NewInputTracking(p)
-	p.input = tt
-	return tt, p, rec
+	p.input = &InputTracking{player: p}
+	return p.input, p, conn, rec
 }
 
-// TestInputTrackingCameraPosition pins event 1: p1(tag) p2(pitch) p2(yaw)
-// appended only while Active. TS InputTracking.ts:48-60 @2e3bcf43.
-func TestInputTrackingCameraPosition(t *testing.T) {
-	t.Run("active-appends", func(t *testing.T) {
-		tt, _, _ := inputTrackingTestSetup(t)
-		tt.Active = true
-		tt.CameraPosition(0x1234, 0x5678)
-		want := []byte{0x01, 0x12, 0x34, 0x56, 0x78}
-		if got := tt.buf.Bytes(); !bytes.Equal(got, want) {
-			t.Errorf("buf: got % X, want % X", got, want)
-		}
-	})
-	t.Run("inactive-noop", func(t *testing.T) {
-		tt, _, _ := inputTrackingTestSetup(t)
-		tt.Active = false
-		tt.CameraPosition(0x1234, 0x5678)
-		if got := tt.buf.Len(); got != 0 {
-			t.Errorf("buf len: got %d, want 0 (inactive must not record)", got)
-		}
-	})
-}
-
-// TestInputTrackingAppletFocus pins event 2: p1(tag) p1(focus).
-// TS InputTracking.ts:62-73 @2e3bcf43.
-func TestInputTrackingAppletFocus(t *testing.T) {
-	tt, _, _ := inputTrackingTestSetup(t)
-	tt.Active = true
-	tt.AppletFocus(1)
-	want := []byte{0x02, 0x01}
-	if got := tt.buf.Bytes(); !bytes.Equal(got, want) {
-		t.Errorf("buf: got % X, want % X", got, want)
-	}
-}
-
-// TestInputTrackingMouseClick pins event 3: p1(tag) p4(info).
-// TS InputTracking.ts:75-86 @2e3bcf43.
-func TestInputTrackingMouseClick(t *testing.T) {
-	tt, _, _ := inputTrackingTestSetup(t)
-	tt.Active = true
-	tt.MouseClick(0xDEADBEEF)
-	want := []byte{0x03, 0xDE, 0xAD, 0xBE, 0xEF}
-	if got := tt.buf.Bytes(); !bytes.Equal(got, want) {
-		t.Errorf("buf: got % X, want % X", got, want)
-	}
-}
-
-// TestInputTrackingMouseMove pins event 4: p1(tag) p1(len) pdata, with
-// the len==0 and len>160 rejections. TS InputTracking.ts:88-100 @2e3bcf43.
-func TestInputTrackingMouseMove(t *testing.T) {
-	cases := []struct {
-		name string
-		data []byte
-		want []byte // nil = no-op
-	}{
-		{"len-0-noop", []byte{}, nil},
-		{"len-161-noop", make([]byte, 161), nil},
-		{"len-160-appends", make([]byte, 160), append([]byte{0x04, 160}, make([]byte, 160)...)},
-		{"len-3-appends", []byte{0xAA, 0xBB, 0xCC}, []byte{0x04, 0x03, 0xAA, 0xBB, 0xCC}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tt, _, _ := inputTrackingTestSetup(t)
-			tt.Active = true
-			tt.MouseMove(tc.data)
-			got := tt.buf.Bytes()
-			if tc.want == nil {
-				if len(got) != 0 {
-					t.Errorf("buf: got % X, want empty (no-op)", got)
-				}
-				return
-			}
-			if !bytes.Equal(got, tc.want) {
-				t.Errorf("buf: got % X, want % X", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestInputTrackingMultiEventConcatenation hand-computes a
-// camera+focus+click buffer and asserts the exact concatenation —
-// the self-review byte-layout check.
-func TestInputTrackingMultiEventConcatenation(t *testing.T) {
-	tt, _, _ := inputTrackingTestSetup(t)
-	tt.Active = true
-	tt.CameraPosition(0x0102, 0x0304)
-	tt.AppletFocus(0)
-	tt.MouseClick(0x0A0B0C0D)
-	want := []byte{
-		0x01, 0x01, 0x02, 0x03, 0x04, // camera: tag p2(pitch) p2(yaw)
-		0x02, 0x00, // focus: tag p1(focus)
-		0x03, 0x0A, 0x0B, 0x0C, 0x0D, // click: tag p4(info)
-	}
-	if got := tt.buf.Bytes(); !bytes.Equal(got, want) {
-		t.Errorf("buf: got % X, want % X", got, want)
-	}
-}
-
-// TestInputTrackingOnCycleFlushThreshold pins OnCycle's >=1500 soft-limit
-// flush (rev-254 A5: softLimit=1500 replaces the 43e02957-era max=500):
-// the raw buffer bytes are submitted to the logger bridge with the
-// player — no blob wrapper, no seq, no coord (TS InputTracking.ts:30-34,
-// 36-46 @2e3bcf43).
-func TestInputTrackingOnCycleFlushThreshold(t *testing.T) {
-	tt, p, rec := inputTrackingTestSetup(t)
-	tt.Active = true
-	p.username = "alice"
-	p.session = "sess-uuid-1"
-
-	// 300 mouse clicks x 5 bytes = exactly 1500 buffered bytes.
-	for range 300 {
-		tt.MouseClick(0x11223344)
-	}
-	if got := tt.buf.Len(); got != 1500 {
-		t.Fatalf("preflight buf len: got %d, want 1500", got)
-	}
-
-	tt.OnCycle()
-
-	if got := len(rec.inputTracks); got != 1 {
-		t.Fatalf("bridge calls after OnCycle at 1500: got %d, want 1", got)
-	}
-	call := rec.inputTracks[0]
-	if call.player != p {
-		t.Errorf("player: got %p, want %p (TS submits this.player)", call.player, p)
-	}
-	if got := len(call.buf); got != 1500 {
-		t.Errorf("submitted buf len: got %d, want 1500 (raw bytes, no base64 sender-side)", got)
-	}
-	if !bytes.Equal(call.buf[:5], []byte{0x03, 0x11, 0x22, 0x33, 0x44}) {
-		t.Errorf("submitted buf head: got % X, want 03 11 22 33 44", call.buf[:5])
-	}
-	if got := tt.buf.Len(); got != 0 {
-		t.Errorf("buf len after flush: got %d, want 0", got)
-	}
-
-	// OnCycle below threshold is a no-op — 1499 bytes must NOT flush.
-	for range 299 {
-		tt.MouseClick(0x11223344)
-	}
-	tt.buf.P1(0)
-	tt.buf.P1(0)
-	tt.buf.P1(0)
-	tt.buf.P1(0)
-	if got := tt.buf.Len(); got != 1499 {
-		t.Fatalf("preflight buf len: got %d, want 1499", got)
-	}
-	tt.OnCycle()
-	if got := len(rec.inputTracks); got != 1 {
-		t.Fatalf("bridge calls after sub-threshold OnCycle: got %d, want 1", got)
-	}
-
-	// Second explicit flush submits the remaining bytes.
-	tt.Flush()
-	if got := len(rec.inputTracks); got != 2 {
-		t.Fatalf("bridge calls after second flush: got %d, want 2", got)
-	}
-	if got := len(rec.inputTracks[1].buf); got != 1499 {
-		t.Errorf("second flush buf len: got %d, want 1499", got)
-	}
-}
-
-// TestInputTrackingAppendOverflowFlushesFirst pins the rev-254 A5
-// pre-append overflow flush: the per-event checks now compare against
-// the BUFFER CAPACITY (`this.buf.pos + N >= this.buf.length`, where
-// buf.length = 5000 — Packet.alloc(1), Packet.ts:128 @2e3bcf43), with
-// >= replacing the 43e02957-era > against max=500.
-// TS InputTracking.ts:53-55 (and the parallel checks per event method).
-func TestInputTrackingAppendOverflowFlushesFirst(t *testing.T) {
-	t.Run("4995-plus-5-flushes", func(t *testing.T) {
-		tt, _, rec := inputTrackingTestSetup(t)
-		tt.Active = true
-		fillInputBuffer(t, tt, 4995)
-		tt.MouseClick(0xCAFEBABE) // 4995+5 >= 5000 → flush first, then append
-		if got := len(rec.inputTracks); got != 1 {
-			t.Fatalf("bridge calls: got %d, want 1 (overflow must flush first)", got)
-		}
-		if got := len(rec.inputTracks[0].buf); got != 4995 {
-			t.Errorf("flushed buf carries pre-append bytes: len got %d, want 4995", got)
-		}
-		want := []byte{0x03, 0xCA, 0xFE, 0xBA, 0xBE}
-		if got := tt.buf.Bytes(); !bytes.Equal(got, want) {
-			t.Errorf("buf after overflow append: got % X, want % X", got, want)
-		}
-	})
-	t.Run("4994-plus-5-appends", func(t *testing.T) {
-		tt, _, rec := inputTrackingTestSetup(t)
-		tt.Active = true
-		fillInputBuffer(t, tt, 4994)
-		tt.MouseClick(0xCAFEBABE) // 4994+5 == 4999 < 5000 → no flush
-		if got := len(rec.inputTracks); got != 0 {
-			t.Fatalf("bridge calls: got %d, want 0 (4994+5 < 5000 must append)", got)
-		}
-		if got := tt.buf.Len(); got != 4999 {
-			t.Errorf("buf len: got %d, want 4999", got)
-		}
-	})
-	t.Run("mousemove-overflow-counts-data-only", func(t *testing.T) {
-		// TS quirk: mouseMove's overflow check adds only data.length —
-		// NOT the 2 tag/len bytes. At bufLen=4997 with len(data)=2,
-		// 4997+2 == 4999 is NOT >= 5000, so it appends WITHOUT flushing
-		// and the buffer overshoots the capacity check to 5001.
-		// TS InputTracking.ts:93 @2e3bcf43.
-		tt, _, rec := inputTrackingTestSetup(t)
-		tt.Active = true
-		fillInputBuffer(t, tt, 4997)
-		tt.MouseMove([]byte{0xEE, 0xFF})
-		if got := len(rec.inputTracks); got != 0 {
-			t.Fatalf("bridge calls: got %d, want 0 (quirk: tag/len bytes not counted)", got)
-		}
-		if got := tt.buf.Len(); got != 5001 {
-			t.Errorf("buf len: got %d, want 5001 (4997 + tag + len + 2 data)", got)
-		}
-	})
-}
-
-// fillInputBuffer appends applet-focus events (2 bytes each) plus
-// raw padding until the accumulation buffer holds exactly n bytes.
-// Bypasses OnCycle, so n may exceed the 1500 soft limit (matching the
-// TS model: events accumulate freely between cycles; only the per-event
-// capacity checks and the per-cycle soft limit flush).
-func fillInputBuffer(t *testing.T, tt *InputTracking, n int) {
-	t.Helper()
-	for tt.buf.Len()+2 <= n {
-		tt.AppletFocus(1)
-	}
-	if rem := n - tt.buf.Len(); rem > 0 {
-		// Odd remainder: a 1-byte raw write keeps the exact target;
-		// only the length matters for threshold tests.
-		tt.buf.P1(0)
-	}
-	if tt.buf.Len() != n {
-		t.Fatalf("fillInputBuffer: got %d, want %d", tt.buf.Len(), n)
-	}
-}
-
-// TestInputTrackingFlushEmptyBuffer pins that Flush with an empty
-// buffer submits nothing. TS InputTracking.ts:41
-// (`if (this.buf.pos > 0)` wraps the submit).
-func TestInputTrackingFlushEmptyBuffer(t *testing.T) {
-	tt, _, rec := inputTrackingTestSetup(t)
-	tt.Active = true
-
-	tt.Flush()
-	if got := len(rec.inputTracks); got != 0 {
-		t.Fatalf("bridge calls: got %d, want 0", got)
-	}
-
-	// Next real flush submits the buffered event.
-	tt.MouseClick(1)
-	tt.Flush()
-	if got := len(rec.inputTracks); got != 1 {
-		t.Fatalf("bridge calls: got %d, want 1", got)
-	}
-	if got := len(rec.inputTracks[0].buf); got != 5 {
-		t.Errorf("buf len: got %d, want 5", got)
-	}
-}
-
-// TestInputTrackingFlushInactiveNoop pins that Flush while !Active is a
-// complete no-op even with buffered bytes — TS checks active FIRST
-// (InputTracking.ts:37-39 @2e3bcf43), so the buffer is neither
-// submitted nor reset.
-func TestInputTrackingFlushInactiveNoop(t *testing.T) {
-	tt, _, rec := inputTrackingTestSetup(t)
-	tt.Active = true
-	tt.MouseClick(0x01020304)
-	tt.Active = false
-
-	tt.Flush()
-
-	if got := len(rec.inputTracks); got != 0 {
-		t.Errorf("bridge calls: got %d, want 0", got)
-	}
-	if got := tt.buf.Len(); got != 5 {
-		t.Errorf("buf len: got %d, want 5 (inactive flush must not reset)", got)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// 254 event-packet handlers (handler_events.go)
-// ---------------------------------------------------------------------------
-
-// TestHandleEventPackets pins the four thin handlers' decode + dispatch
-// against the TS codec files @2e3bcf43:
-//   - EVENT_MOUSE_CLICK:     info  = g4  (EventMouseClickDecoder.ts)
-//   - EVENT_MOUSE_MOVE:      data  = raw payload (EventMouseMoveDecoder.ts)
-//   - EVENT_APPLET_FOCUS:    focus = g1  (EventAppletFocusDecoder.ts)
-//   - EVENT_CAMERA_POSITION: pitch = g2, yaw = g2 (EventCameraPositionDecoder.ts)
-func TestHandleEventPackets(t *testing.T) {
+func TestInputTrackingIsActive(t *testing.T) {
 	cases := []struct {
 		name    string
-		handler gameHandler
-		payload []byte
-		want    []byte
+		tick    int
+		waiting bool
+		want    bool
 	}{
-		{"mouse-click", handleEventMouseClick,
-			[]byte{0xDE, 0xAD, 0xBE, 0xEF},
-			[]byte{0x03, 0xDE, 0xAD, 0xBE, 0xEF}},
-		{"mouse-move", handleEventMouseMove,
-			[]byte{0x10, 0x20, 0x30},
-			[]byte{0x04, 0x03, 0x10, 0x20, 0x30}},
-		{"applet-focus", handleEventAppletFocus,
-			[]byte{0x01},
-			[]byte{0x02, 0x01}},
-		{"camera-position", handleEventCameraPosition,
-			[]byte{0x12, 0x34, 0x56, 0x78},
-			[]byte{0x01, 0x12, 0x34, 0x56, 0x78}},
+		{"before the session", 99, false, false},
+		{"its first tick", 100, false, true},
+		{"in the middle", 150, false, true},
+		{"its last tick", 200, false, true},
+		{"after it", 201, false, false},
+		{"after it, waiting for the last report", 201, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt, p, _ := inputTrackingTestSetup(t)
-			tt.Active = true
-			if _, err := tc.handler(p, tc.payload); err != nil {
-				t.Fatalf("handler: %v", err)
-			}
-			if got := tt.buf.Bytes(); !bytes.Equal(got, tc.want) {
-				t.Errorf("buf: got % X, want % X", got, tc.want)
+			in := &InputTracking{startTrackingAt: 100, endTrackingAt: 200, waitingForRemainingData: tc.waiting}
+			if got := in.IsActive(tc.tick); got != tc.want {
+				t.Errorf("IsActive(%d) = %v, want %v", tc.tick, got, tc.want)
 			}
 		})
 	}
 }
 
-// TestProcessIn_InputTrackingRunsBeforeDecodeGate pins the 254-pin call
-// order: TS World.ts:612 (pin 2e3bcf43) runs player.processInputTracking()
-// BEFORE the decodeIn block, so the flush check fires even for a player
-// whose client is not in game state (TS runs it unconditionally for every
-// playerLoop entry). Prior placement (tail of processIn) sat behind the
-// c.state-not-game early-return and never ran for such players.
-func TestProcessIn_InputTrackingRunsBeforeDecodeGate(t *testing.T) {
-	tt, p, rec := inputTrackingTestSetup(t)
-	tt.Active = true
-	p.client.state = ClientStateClosed
+// TestInputTrackingSession walks one player through a whole session: the two
+// packets the server sends and the ticks it sends them on
+// (TS InputTracking.onCycle @6a3536c5).
+func TestInputTrackingSession(t *testing.T) {
+	in, p, conn, _ := inputTrackingTestSetup(t)
+	p.client.server.cfg.NodeDebug = true // no logout for the missing report
+	in.startTrackingAt, in.endTrackingAt = 200, 200+inputTrackingTime
 
-	// Reach the 1500-byte soft limit: 300 mouse clicks x 5 bytes.
-	for range 300 {
-		tt.MouseClick(0x11223344)
+	received := drainConn(t, conn)
+	for tick := range 600 {
+		in.OnCycle(tick)
+		switch tick {
+		case 199:
+			if in.enabled {
+				t.Error("tracking on before its tick")
+			}
+		case 200:
+			if !in.enabled || in.endTrackingAt != 350 {
+				t.Errorf("tick 200: enabled %v, end %d; want true, 350", in.enabled, in.endTrackingAt)
+			}
+		case 350:
+			if in.enabled || !in.waitingForRemainingData || in.endTrackingAt != 350 {
+				t.Errorf("tick 350: enabled %v waiting %v end %d", in.enabled, in.waitingForRemainingData, in.endTrackingAt)
+			}
+			lo, hi := 350+inputTrackingRate-inputTrackingJitterRange, 350+inputTrackingRate+inputTrackingJitterRange
+			if in.startTrackingAt < lo || in.startTrackingAt > hi {
+				t.Errorf("next session at %d, want within [%d, %d]", in.startTrackingAt, lo, hi)
+			}
+			in.startTrackingAt = 10_000 // one session is enough here
+		case 350 + inputTrackingLeeway:
+			if !in.waitingForRemainingData {
+				t.Error("the wait for the last report ended a tick early")
+			}
+		case 350 + inputTrackingLeeway + 1:
+			if in.waitingForRemainingData {
+				t.Error("still waiting for the last report")
+			}
+		}
 	}
+	p.client.flushWrite()
+	got := <-received
 
-	p.processIn(0)
+	enc := isaac.New([4]uint32{1, 2, 3, 4})
+	want := []byte{
+		byte(uint32(gameserver.OpEnableTracking.Opcode) + enc.GetNext()),
+		byte(uint32(gameserver.OpFinishTracking.Opcode) + enc.GetNext()),
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("sent % x, want % x (ENABLE_TRACKING, FINISH_TRACKING)", got, want)
+	}
+}
 
-	if got := len(rec.inputTracks); got != 1 {
-		t.Fatalf("bridge calls after processIn on closed client: got %d, want 1 (input tracking dispatch must run before the decode gate — TS World.ts:612 @2e3bcf43)", got)
+func TestInputTrackingSubmitEvents(t *testing.T) {
+	cases := []struct {
+		name        string
+		seen        bool
+		submit      bool
+		nodeDebug   bool
+		reports     [][]byte
+		want        []byte // submitted to the logger
+		wantIdleOut bool
+	}{
+		// `recordedBlobs[0]`: the first report only.
+		{name: "wanted", seen: true, submit: true, reports: [][]byte{{1, 2}, {3}}, want: []byte{1, 2}},
+		{name: "not wanted", seen: true, reports: [][]byte{{1}}},
+		{name: "no report", wantIdleOut: true},
+		{name: "no report, debug world", nodeDebug: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in, p, _, rec := inputTrackingTestSetup(t)
+			s := p.client.server
+			s.cfg.NodeDebug = tc.nodeDebug
+			p.submitInput = tc.submit
+			in.hasSeenReport, in.waitingForRemainingData = tc.seen, true
+			for _, r := range tc.reports {
+				in.Record(r)
+			}
+
+			in.submitEvents()
+
+			switch {
+			case tc.want == nil && len(rec.inputTracks) != 0:
+				t.Errorf("submitted %v, want nothing", rec.inputTracks)
+			case tc.want != nil && (len(rec.inputTracks) != 1 || !bytes.Equal(rec.inputTracks[0].buf, tc.want)):
+				t.Errorf("submitted %v, want one recording % x", rec.inputTracks, tc.want)
+			}
+			if p.requestIdleLogout != tc.wantIdleOut {
+				t.Errorf("requestIdleLogout = %v, want %v", p.requestIdleLogout, tc.wantIdleOut)
+			}
+			if logged := len(s.sessionLogs) == 1; logged != tc.wantIdleOut {
+				t.Errorf("session logs: %v", s.sessionLogs)
+			} else if logged && s.sessionLogs[0].Event != "Client did not submit an input tracking report" {
+				t.Errorf("session log: %q", s.sessionLogs[0].Event)
+			}
+			if in.waitingForRemainingData || in.hasSeenReport || in.recordedBlobs != nil || in.recordedBlobsSizeTotal != 0 {
+				t.Errorf("state after the session: %+v, want it cleared", in)
+			}
+		})
+	}
+}
+
+// TestInputTrackingReportedAfterTheLastReport: a player whose input becomes
+// wanted after the client's last report has a report seen and none recorded.
+// TS indexes the empty array, throws and logs the player out; so do we.
+func TestInputTrackingReportedAfterTheLastReport(t *testing.T) {
+	in, p, conn, rec := inputTrackingTestSetup(t)
+	drainConn(t, conn)
+	s := p.client.server
+	p.client.state = ClientStateGame
+	in.hasSeenReport, in.waitingForRemainingData = true, true
+	in.endTrackingAt = 100
+	p.submitInput = true
+
+	func() {
+		defer recoverPlayer(p, "processIn", s.log)
+		p.processIn(100 + inputTrackingLeeway + 1)
+	}()
+
+	if len(rec.inputTracks) != 0 {
+		t.Errorf("submitted %v, want nothing", rec.inputTracks)
+	}
+	if p.client.connected() {
+		t.Error("the player is still connected")
+	}
+}
+
+// TestInputTrackingJitterIsDrawnAtLogin: TS draws the jitter of the first
+// session when the Player object is built from the login thread's answer,
+// between ticks, and not when the player enters the world on the tick. Seen by
+// RUNNING both servers on one seeded stream (tools/serverdiff, login-new):
+// with the draw in processLogins, after the npcs, every npc of that tick got
+// the next number along.
+func TestInputTrackingJitterIsDrawnAtLogin(t *testing.T) {
+	t.Cleanup(func() { random.SetSource(nil) })
+	// The stream: 0.5, then zeros.
+	vals := []float64{0.5}
+	i := 0
+	random.SetSource(func() float64 {
+		if i < len(vals) {
+			i++
+			return vals[i-1]
+		}
+		return 0
+	})
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	c.server = s
+	c.username = "jitter"
+	before := random.Draws()
+	if err := c.queueLogin(); err != nil {
+		t.Fatal(err)
+	}
+	if got := random.Draws() - before; got != 1 {
+		t.Fatalf("queueLogin took %d numbers from the stream, want 1 (the tracking jitter)", got)
+	}
+	p := c.player
+	if p == nil || !p.hasTrackingJitter {
+		t.Fatal("no tracking jitter recorded on the queued player")
+	}
+	// floor(0.5 * 31) - 15 = 0
+	before = random.Draws()
+	in := NewInputTracking(p, 100)
+	if got := random.Draws() - before; got != 0 {
+		t.Errorf("NewInputTracking took %d numbers, want 0 (it uses the one drawn at login)", got)
+	}
+	if want := 100 + inputTrackingRate; in.startTrackingAt != want || in.endTrackingAt != want+inputTrackingTime {
+		t.Errorf("session [%d, %d], want [%d, %d]", in.startTrackingAt, in.endTrackingAt, want, want+inputTrackingTime)
+	}
+	// A player that did not come through a login draws its own.
+	before = random.Draws()
+	NewInputTracking(&Player{}, 100)
+	if got := random.Draws() - before; got != 1 {
+		t.Errorf("NewInputTracking for a player with no login drew %d numbers, want 1", got)
+	}
+}
+
+func TestHandleEventTracking(t *testing.T) {
+	report := func(n int) []byte { return bytes.Repeat([]byte{0xAA}, n) }
+	cases := []struct {
+		name     string
+		payload  []byte
+		inactive bool
+		submit   bool
+		total    int // recorded in this session already
+		want     bool
+		wantSeen bool
+		wantKept int
+	}{
+		{name: "empty", payload: nil, submit: true},
+		{name: "too long", payload: report(501), submit: true},
+		{name: "outside a session", payload: report(3), inactive: true, submit: true},
+		{name: "input not wanted", payload: report(3), want: true, wantSeen: true},
+		{name: "kept", payload: report(500), submit: true, want: true, wantSeen: true, wantKept: 1},
+		{name: "session at its limit", payload: report(3), submit: true, total: 50_000, want: true, wantSeen: true, wantKept: 1},
+		{name: "session over its limit", payload: report(3), submit: true, total: 50_001, wantSeen: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in, p, _, _ := inputTrackingTestSetup(t)
+			in.endTrackingAt = 1000
+			if tc.inactive {
+				in.startTrackingAt = 1
+			}
+			in.recordedBlobsSizeTotal = tc.total
+			p.submitInput = tc.submit
+
+			got, err := handleEventTracking(p, tc.payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want || in.hasSeenReport != tc.wantSeen || len(in.recordedBlobs) != tc.wantKept {
+				t.Errorf("= %v, seen %v, kept %d; want %v, %v, %d",
+					got, in.hasSeenReport, len(in.recordedBlobs), tc.want, tc.wantSeen, tc.wantKept)
+			}
+		})
+	}
+}
+
+// TestInputTrackingRecordCopies: the payload is a view into the read buffer.
+func TestInputTrackingRecordCopies(t *testing.T) {
+	in := &InputTracking{}
+	buf := packet.NewPacket([]byte{1, 2, 3})
+	in.Record(buf.Bytes())
+	buf.Bytes()[0] = 9
+	if !bytes.Equal(in.recordedBlobs[0], []byte{1, 2, 3}) || in.recordedBlobsSizeTotal != 3 {
+		t.Errorf("recorded % x (%d bytes), want 01 02 03", in.recordedBlobs[0], in.recordedBlobsSizeTotal)
 	}
 }

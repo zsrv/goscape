@@ -123,14 +123,13 @@ func (s *Server) KickPlayer(username37 uint64) {
 		}
 		p.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 		p.setCloseReason(closeReasonCodeKick)
-		logoutAndClose(p) // TS World.ts:2012-2015 (RELAY_KICK)
+		logoutAndClose(p) // TS World.ts:2039-2042 (RELAY_KICK)
 	})
 }
 
-// SetPlayerInputTracking flips the per-player input-tracking gate.
-// Mirrors TS `player.input.active = state` at World.ts:2075 @43e02957
-// (RELAY_TRACK). Goscape stores Active as bool; convert via
-// state != 0. Lookup-miss is silently dropped.
+// SetPlayerInputTracking says whether a player's input recordings are kept.
+// Mirrors TS `player.submitInput = state` at World.ts:2122 @6a3536c5
+// (RELAY_TRACK). goscape stores a bool; convert via state != 0. Lookup-miss is silently dropped.
 //
 // NAI-S5A-D-DISPATCHER-NO-ACTION (TRACK bullet) — retired here.
 func (s *Server) SetPlayerInputTracking(username37 uint64, state int32) {
@@ -141,7 +140,7 @@ func (s *Server) SetPlayerInputTracking(username37 uint64, state int32) {
 				slog.Uint64("username37", username37))
 			return
 		}
-		p.input.Active = state != 0
+		p.submitInput = state != 0
 	})
 }
 
@@ -187,14 +186,14 @@ func (s *Server) RelayShutdown(durationTicks int32) {
 // NAI-S5A-D-DISPATCHER-NO-ACTION (RELOAD bullet) — retired here.
 func (s *Server) RelayReload() {
 	s.enqueueRelayAction(func() {
-		if err := s.reloadFn(false); err != nil {
+		if err := s.reloadFn(false, nil); err != nil {
 			s.log.Error("RELAY_RELOAD: config reload failed", "err", err)
 		}
 	})
 }
 
 // ClearLogins is a tagged no-op. Goscape has no login-request queue
-// analogous to TS's World.loginRequests.clear() at World.ts:2035 @2e3bcf43.
+// analogous to TS's World.loginRequests.clear() at World.ts:2062 @1d25566c.
 //
 // TS's loginRequests maps client.uuid -> ClientSocket for clients that have
 // sent op-16/18 and are still awaiting the LOGIN SERVER's reply; clearing it

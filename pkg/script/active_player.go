@@ -67,9 +67,14 @@ func (s *ScriptState) activePlayer2() ActivePlayer {
 // pin-advance for HINT_PL (its only production caller, mirroring the
 // restored TS activePlayer2 getter).
 func requireActivePlayer2(s *ScriptState, op string) error {
-	// the activePlayer2 getter's test (ScriptState.ts:226-232 @2e3bcf43)
-	if s.Pointers&PtrActivePlayer2 == 0 || s.Self2 == nil {
+	if s.Self2 == nil {
 		return errNullActivePlayer(ErrNoActivePlayer2)
+	}
+	if s.Pointers&PtrActivePlayer2 == 0 {
+		// bound, but the pointer bit is not set: goscape's guard only
+		// (DEVIATION SYNC289-D5), in its own words
+		guardRefusals.Add(1)
+		return ErrNoActivePlayer2
 	}
 	return nil
 }
@@ -150,7 +155,7 @@ func (s *ScriptState) suspendOperand() int32 {
 // command, Self2 for the `.`-prefixed one.
 //
 // TS stores the continuation with `script.activePlayer.activeScript = script`
-// (Player.ts:2220-2222, Npc.ts:223-226, World.ts:547-548 @2e3bcf43), and
+// (Player.ts:2216-2218, Npc.ts:230-233, World.ts:548-549 @1d25566c), and
 // script.activePlayer is the operand-aware getter evaluated at the suspending
 // instruction (TS leaves pc on it). So after `.p_delay(4)` it is the DELAYED
 // player who holds the script and resumes it when their delay ends — not the

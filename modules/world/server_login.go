@@ -2,6 +2,8 @@ package world
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -23,7 +25,6 @@ import (
 	"github.com/zsrv/goscape/pkg/loginpb"
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 	applog "github.com/zsrv/goscape/pkg/util/log"
-	"github.com/zsrv/goscape/pkg/util/random"
 )
 
 func (c *client) handleData() error {
@@ -34,6 +35,19 @@ func (c *client) handleData() error {
 		c.log.Warn("unhandled client state", "state", c.state)
 		return errors.New("unhandled client state")
 	}
+}
+
+// newLoginSeed draws the two seed words of the login handshake from the
+// system's random source: 24 bits and 32 bits.
+func newLoginSeed() ([2]uint32, error) {
+	var b [7]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return [2]uint32{}, err
+	}
+	return [2]uint32{
+		uint32(b[0])<<16 | uint32(b[1])<<8 | uint32(b[2]),
+		binary.BigEndian.Uint32(b[3:]),
+	}, nil
 }
 
 func (c *client) handleLogin() error {
@@ -54,11 +68,10 @@ func (c *client) handleLogin() error {
 		// Reply (17 bytes total on the happy path, sent in three TS calls):
 		//   8x0x00            — TS: client.send([0,0,0,0,0,0,0,0])
 		//   0x00              — TS: client.send([0])
-		//   p4(rand & 0x00ffffff) || p4(rand) — 8-byte seed (World.ts:2123-2126).
-		// The seed is generated fresh per call and NOT stored — the client echoes
-		// its own ISAAC seeds inside the RSA block at op 16/18.
-		// First word masked to 24 bits (TS: Math.random() * 0x00ffffff) so high byte
-		// is always 0x00 — byte-faithful to the TS upstream.
+		//   p4(rand24) || p4(rand32) — 8-byte seed (World.ts:2236-2241 @fba2f4a3).
+		// The seed is generated fresh per call and remembered on the
+		// connection: the client puts it in the last two words of its own
+		// ISAAC seed, inside the RSA block, and op 16/18 checks that it did.
 		if c.in.Len() < 2 {
 			return protocol.ErrPayloadTooSmall
 		}
@@ -91,14 +104,18 @@ func (c *client) handleLogin() error {
 
 		reply := packet.NewPacket(make([]byte, 0, 9))
 		reply.P1(0) // 0x00 separator byte
-		// TS World.ts:2124-2125 @2e3bcf43:
-		//   seed.p4(Math.floor(Math.random() * 0x00ffffff));
-		//   seed.p4(Math.floor(Math.random() * 0xffffffff));
-		// One draw each, scaled — so the words top out at 0x00fffffe and
-		// 0xfffffffe, and a comparison run's stream loses the same two
-		// numbers here as Engine-TS's does.
-		reply.P4(uint32(random.Float64() * 0x00ffffff)) // first seed word, high byte always 0
-		reply.P4(uint32(random.Float64() * 0xffffffff)) // second seed word
+		// TS World.ts:2236 @fba2f4a3:
+		//   client.loginSeed = [randomInt(0x1000000), randomInt(0x100000000) | 0];
+		// randomInt is node:crypto's: the seed is what ties a login block to
+		// this connection, so it must not be predictable. It also no longer
+		// takes numbers from the game's Math.random stream (pkg/util/random).
+		seed, err := newLoginSeed()
+		if err != nil {
+			return fmt.Errorf("op14: login seed: %w", err)
+		}
+		c.loginSeed = &seed
+		reply.P4(seed[0])
+		reply.P4(seed[1])
 		c.write(reply.Bytes())
 		if err := c.flushWrite(); err != nil {
 			return fmt.Errorf("op14: flush failed: %w", err)
@@ -134,12 +151,27 @@ func (c *client) handleLogin() error {
 		// rationale the 225 rate-limit gates used (removed at 244). Decode
 		// the header first, validate rev+CRC, then decrypt the RSA tail. L37.
 		r := packet.NewPacket(c.in.Next(pLen))
+
+		// TS World.ts:2243-2250 @fba2f4a3: the seed handed out on op 14 is
+		// good for one login. Without one — the client skipped the
+		// handshake, or tries to log in twice on it — reply 11 "Login server
+		// rejected session." and close, before anything else is looked at.
+		loginSeed := c.loginSeed
+		c.loginSeed = nil
+		if loginSeed == nil {
+			return c.sendLoginError(loginresp.OpLoginServerRejected.Opcode)
+		}
+
 		if err := req.UnmarshalHeader(r); err != nil {
 			// Malformed cleartext header — tell client it's out of date.
 			return c.sendLoginError(loginresp.OpClientOutOfDate.Opcode)
 		}
 		c.lowMemory = req.LowMemory
 
+		// rev-274: the revision arrives as g1 with a 0xff→g2 escape
+		// (World.ts:2136-2138 @dee467c8) — decoded in UnmarshalHeader.
+		// Mismatch → reply 6 "RuneScape has been updated!" + close
+		// (World.ts:2140-2143).
 		if req.Revision != expectedRevision {
 			return c.sendLoginError(loginresp.OpClientOutOfDate.Opcode)
 		}
@@ -162,6 +194,13 @@ func (c *client) handleLogin() error {
 		}
 		if err := req.UnmarshalRSA(r, rsaKey); err != nil {
 			// RSA failure or malformed encrypted block — out of date.
+			return c.sendLoginError(loginresp.OpClientOutOfDate.Opcode)
+		}
+
+		// TS World.ts:2289-2293 @fba2f4a3: the login block has to carry the
+		// seed this connection was given. One recorded from another
+		// connection does not, and is turned away with reply 6.
+		if req.ISAACSeed[2] != loginSeed[0] || req.ISAACSeed[3] != loginSeed[1] {
 			return c.sendLoginError(loginresp.OpClientOutOfDate.Opcode)
 		}
 
@@ -204,10 +243,10 @@ func (c *client) handleLogin() error {
 		}
 
 		// The pre-shutdown reject (reply 14) is decided in processLogins,
-		// where TS has it (World.ts:869-876 @2e3bcf43) — after the reconnect
+		// where TS has it (World.ts:877-884 @1d25566c) — after the reconnect
 		// handover, which is still allowed while the world is shutting down.
 
-		// TS World.ts:2208-2213 — `if (this.logoutRequests.has(username))`:
+		// TS World.ts:2238-2243 — `if (this.logoutRequests.has(username))`:
 		// reject while the previous session's save is still on its way to
 		// the login server.
 		if c.server != nil && c.server.isUsernameLoggingOut(safeName) {
@@ -216,7 +255,7 @@ func (c *client) handleLogin() error {
 
 		reconnecting := opcode[0] == loginreq.OpReqGameReconnect.Opcode
 		c.reconnecting = reconnecting
-		// TS World.ts:2225 @2e3bcf43: `hasSave: client.opcode === 18 ? typeof
+		// TS World.ts:2255 @1d25566c: `hasSave: client.opcode === 18 ? typeof
 		// this.getPlayerByUsername(username) !== 'undefined' : false`. When
 		// the player being reconnected to is still in this world, the world
 		// holds the live character and the login server must NOT go looking
@@ -351,9 +390,9 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER ||
 		result == loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK {
 		c.staffModLevel = resp.GetStaffModLevel()
-		// TS LoginThread.ts:49-51 @2e3bcf43:
+		// TS LoginThread.ts:49-51 @1d25566c:
 		//
-		//	if (!Environment.NODE_PRODUCTION) {
+		//	if (!Environment.node.production) {
 		//	    response.staffmodlevel = 4; // dev (destructive commands)
 		//	}
 		//
@@ -366,7 +405,7 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 			c.staffModLevel = 4
 		}
 		c.members = resp.GetMembers()
-		// TS World.ts:1892 — the mute deadline travels with the login
+		// TS World.ts:1919 — the mute deadline travels with the login
 		// response and is put on the Player. goscape used to drop it, so
 		// p.mutedUntil was only ever set by a mute issued while the player
 		// was online: a muted account could chat again after relogging.

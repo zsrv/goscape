@@ -32,9 +32,9 @@ if (p_finduid(uid) = true) {
     setgender(2);
 }
 
-[debugproc,zzskin]
+[debugproc,zzslot]
 if (p_finduid(uid) = true) {
-    setskincolour(8);
+    setidkcolour(99, 1);
 }
 
 [debugproc,zznegative]

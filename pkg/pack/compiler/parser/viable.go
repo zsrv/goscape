@@ -25,7 +25,7 @@ import (
 // `$a` as an expression statement stops at the first). Instead of teaching
 // it ANTLR's lookahead case by case, the position is worked out from the
 // grammar itself: grammarRules below is RuneScriptParser.g4 as bundled by
-// @lostcityrs/runescript 0.9.6, rule for rule, and firstNonViable runs an
+// @lostcityrs/runescript 0.9.7, rule for rule, and firstNonViable runs an
 // Earley recognizer over the file's tokens and returns the first one the
 // grammar cannot take.
 
@@ -375,7 +375,7 @@ func inOpenGroup(types []lexer.TokenType, groups []groupKind, at int) bool {
 //     come to its end: the report is made later, after a look at the next
 //     token.)
 //
-// RUN against the bundled runescript 0.9.6: fixture vectors r-open-*, every
+// RUN against the bundled runescript 0.9.7: fixture vectors r-open-*, every
 // prefix of those and of the other statements and expressions before 33
 // tokens.
 func inOpenDecision(types []lexer.TokenType, marks *parseMarks, at int) bool {
@@ -600,7 +600,7 @@ func recognize(rule string, types []lexer.TokenType, marks *parseMarks) (matched
 //     `mes(tostring(null*(1)));` reports the missing second `(` at the `)`,
 //     where `mes(tostring(foo*(1)));` reports the `*`.
 //
-// RUN against the bundled runescript 0.9.6: fixture vectors n-star-* and
+// RUN against the bundled runescript 0.9.7: fixture vectors n-star-* and
 // r-star-* (40 forms in a statement, in calc, as an argument, in a
 // condition).
 func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches map[int]int) {

@@ -106,38 +106,32 @@ func TestResolveMovementNoPathClearsDirections(t *testing.T) {
 	}
 }
 
-// TestQueueWaypointsSetsAllowRepath pins the f0ccbe8a contract
-// (PathingEntity.ts:255-273): queueWaypoint AND queueWaypoints reset
-// allowRepath to BEFOREDEST unconditionally — including on empty input
-// (the MoveClick click-own-tile arm relies on queueWaypoints([]) followed
-// by an explicit setAllowRepath(NONE)).
+// TestQueueWaypointsEmptyInputClearsPath pins the post-#100 contract
+// (TS @dee467c8, PathingEntity.ts:253-268): queueWaypoint AND queueWaypoints
+// only set the path — the AllowRepath mechanism that f0ccbe8a added (and the
+// setAllowRepath(BEFOREDEST) tails) was DELETED upstream (#100 — the
+// "I can't reach that!" fix). Empty input still clears the path (index -1).
 //
-// Replaces the retired pathToMoveClick pins — f0ccbe8a deleted
-// pathToMoveClick; move clicks now queueWaypoints directly in the handler.
-func TestQueueWaypointsSetsAllowRepath(t *testing.T) {
+// Replaces the retired TestQueueWaypointsSetsAllowRepath — there is no longer
+// any allowRepath field, setter, or click-own-tile NONE arm to assert.
+func TestQueueWaypointsEmptyInputClearsPath(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.x, p.z, p.level = 3094, 3106, 0
 
-	p.allowRepath = AllowRepathNone
 	p.queueWaypoint(3100, 3110)
-	if p.allowRepath != AllowRepathBeforeDest {
-		t.Errorf("queueWaypoint allowRepath: got %v, want BEFOREDEST", p.allowRepath)
+	if p.waypointIndex != 0 {
+		t.Errorf("queueWaypoint waypointIndex: got %d, want 0", p.waypointIndex)
 	}
 
-	p.allowRepath = AllowRepathNone
 	p.queueWaypoints([]int{packTestCoord(0, 3100, 3110)})
-	if p.allowRepath != AllowRepathBeforeDest {
-		t.Errorf("queueWaypoints allowRepath: got %v, want BEFOREDEST", p.allowRepath)
+	if p.waypointIndex != 0 {
+		t.Errorf("queueWaypoints waypointIndex: got %d, want 0", p.waypointIndex)
 	}
 
-	// Empty input: clears the path but still resets allowRepath.
-	p.allowRepath = AllowRepathNone
+	// Empty input: clears the path (index stays -1).
 	p.queueWaypoints(nil)
 	if p.waypointIndex != -1 {
 		t.Errorf("queueWaypoints(nil) waypointIndex: got %d, want -1", p.waypointIndex)
-	}
-	if p.allowRepath != AllowRepathBeforeDest {
-		t.Errorf("queueWaypoints(nil) allowRepath: got %v, want BEFOREDEST", p.allowRepath)
 	}
 }
 
@@ -203,7 +197,7 @@ func TestPlayerStepCrossZoneRefreshSubscription(t *testing.T) {
 
 // TestResetMasks_RecordsMovementBookkeeping pins where TS keeps the per-tick
 // movement bookkeeping: PathingEntity.resetPathingEntity, at tick END
-// (PathingEntity.ts:589-598 @2e3bcf43) —
+// (PathingEntity.ts:593-602 @1d25566c) —
 //
 //	this.walkDir = -1; this.runDir = -1;
 //	this.lastTickX = this.x; this.lastTickZ = this.z; this.lastLevel = this.level;
@@ -416,8 +410,8 @@ func TestStepFollowsDirectionChangePoints(t *testing.T) {
 }
 
 // TestPlayerStep_PlumbsBlockWalkFlag pins NAI-176 D4. TS Player.blockWalkFlag
-// (Player.ts:706-708) is unconditional FlagBlockPlayers, so a tile carrying
-// only FlagBlockPlayers (e.g., one occupied by another player or a BlockWalkAll
+// (Player.ts:706-708) is unconditional FlagBlockNpcAndPlayers, so a tile carrying
+// only FlagBlockNpcAndPlayers (e.g., one occupied by another player or a BlockWalkAll
 // NPC) blocks the step. rev-254 (f0ccbe8a): a fully-blocked attempt makes
 // validateAndAdvanceStep return -1 with the waypoint queue PRESERVED and the
 // position unchanged (takeStep yields delta (0,0); the waypoint-reached check
@@ -433,16 +427,16 @@ func TestPlayerStep_PlumbsBlockWalkFlag(t *testing.T) {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	// Allocate start + dest tiles so FlagMap defaults to FlagOpen (otherwise
-	// FlagNull degenerate-blocks). Plant FlagBlockPlayers on the dest.
+	// FlagNull degenerate-blocks). Plant FlagBlockNpcAndPlayers on the dest.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
-	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockPlayers)
+	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockNpcAndPlayers)
 	p.queueWaypoint(3201, 3200)
 
 	wantWaypointIndex := p.waypointIndex
 	dir := p.validateAndAdvanceStep()
 
 	if dir != -1 {
-		t.Fatalf("player step over FlagBlockPlayers tile: got dir=%d, want -1 (blocked)", dir)
+		t.Fatalf("player step over FlagBlockNpcAndPlayers tile: got dir=%d, want -1 (blocked)", dir)
 	}
 	if p.waypointIndex != wantWaypointIndex {
 		t.Fatalf("waypointIndex after blocked step: got %d, want %d (must NOT clear)",
@@ -470,7 +464,7 @@ func TestPlayerBlockedStep_ReanchorsLastStep(t *testing.T) {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
-	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockPlayers)
+	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockNpcAndPlayers)
 	p.queueWaypoint(3201, 3200)
 	p.lastStepX, p.lastStepZ = -999, -999
 
@@ -574,23 +568,22 @@ func TestProcessValidateDistanceWalked_ExactMoveGate(t *testing.T) {
 	}
 }
 
-// TestExactMove_MovesPlayerToEndTile pins TS Player.exactMove
-// (Player.ts:2105-2121 @2e3bcf43): after the exact-move fields and the
-// EXACT_MOVE mask are set, the player is put on the END tile with
-// lastStep = (x - 1, z) and tele = true. goscape's ExactMove used to leave
-// the coordinate alone. It is a plain coordinate write at this pin, so the
-// level is untouched.
-func TestExactMove_MovesPlayerToEndTile(t *testing.T) {
+// TestExactMove_TeleportsToEndThenSetsMask pins the rev-274 exactMove
+// ordering (TS Player.exactMove @dee467c8): the player teleports to the
+// END tile FIRST (true tile becomes the end before the mask fields are
+// set), then the exact-move fields + EXACT_MOVE mask are stamped. The old
+// goscape ExactMove never updated the player's coord at all; the new port
+// calls Teleport(eX, eZ, level) at the top.
+func TestExactMove_TeleportsToEndThenSetsMask(t *testing.T) {
 	s := newTestServer(t)
 	c, _ := newTestClient(t)
 	p := newPlayer(c)
 	p.client.server = s
-	p.x, p.z, p.level = 3200, 3300, 1
+	p.x, p.z, p.level = 3200, 3300, 0
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	p.masks = 0
-	p.tele = false
 
 	const sX, sZ = 3200, 3300
 	const eX, eZ = 3205, 3308
@@ -598,18 +591,19 @@ func TestExactMove_MovesPlayerToEndTile(t *testing.T) {
 
 	p.ExactMove(sX, sZ, eX, eZ, begin, finish, dir)
 
-	if p.x != eX || p.z != eZ || p.level != 1 {
-		t.Errorf("player coord after ExactMove: got (%d,%d,%d), want END (%d,%d,1)", p.x, p.z, p.level, eX, eZ)
-	}
-	if p.lastStepX != eX-1 || p.lastStepZ != eZ {
-		t.Errorf("lastStep: got (%d,%d), want (%d,%d)", p.lastStepX, p.lastStepZ, eX-1, eZ)
+	// Player's true tile must be the END after the call (teleport-first).
+	if p.x != eX || p.z != eZ {
+		t.Errorf("player coord after ExactMove: got (%d,%d), want END (%d,%d)", p.x, p.z, eX, eZ)
 	}
 	if !p.tele {
-		t.Error("tele flag: got false, want true")
+		t.Error("tele flag: got false, want true (teleport-first sets it)")
 	}
-	if p.exactStartX != sX || p.exactStartZ != sZ || p.exactEndX != eX || p.exactEndZ != eZ {
-		t.Errorf("exact start/end: got (%d,%d)->(%d,%d), want (%d,%d)->(%d,%d)",
-			p.exactStartX, p.exactStartZ, p.exactEndX, p.exactEndZ, sX, sZ, eX, eZ)
+	// Mask fields still carry start/end/cycle/direction.
+	if p.exactStartX != sX || p.exactStartZ != sZ {
+		t.Errorf("exact start: got (%d,%d), want (%d,%d)", p.exactStartX, p.exactStartZ, sX, sZ)
+	}
+	if p.exactEndX != eX || p.exactEndZ != eZ {
+		t.Errorf("exact end: got (%d,%d), want (%d,%d)", p.exactEndX, p.exactEndZ, eX, eZ)
 	}
 	if p.exactBegin != begin || p.exactFinish != finish || p.exactDir != dir {
 		t.Errorf("exact cycle/dir: got (begin=%d,finish=%d,dir=%d), want (%d,%d,%d)",

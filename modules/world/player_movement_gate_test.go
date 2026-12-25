@@ -160,7 +160,7 @@ func TestProcessPostDecodeActivatesGate(t *testing.T) {
 }
 
 // TestResolveMovementGate_WeakQueueDoesNotCount pins the queue half of TS
-// Player.updateMovement's gate (Player.ts:677 @2e3bcf43):
+// Player.updateMovement's gate (Player.ts:676 @1d25566c):
 //
 //	if (this.moveClickRequest && this.busy() &&
 //	    (this.queue.head() != null || this.engineQueue.head() != null)) return false;

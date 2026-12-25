@@ -2,6 +2,8 @@ package world
 
 import (
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/gamemap"
 )
 
 // Smoke test for NAI-29 Bundle 4 Task 4.2 — AddPlayer / RemovePlayer
@@ -107,6 +109,15 @@ func TestServer_RemoveNpcCleansRsbufSlot(t *testing.T) {
 // dead NPCs receive ComputeNpc(active=false) each tick until respawn.
 func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	// rev-274 processInfo gate (World.ts:979-981): processInfo is skipped when
+	// the world is empty. This test drives the NPC compute pass, so it needs a
+	// player online to make the world non-empty.
+	_ = setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	// Spawn a RESPAWN-lifecycle NPC (default for NewNpc).
 	n := newTestNpc(0)

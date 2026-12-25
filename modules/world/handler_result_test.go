@@ -15,7 +15,7 @@ import (
 // The tests in this file pin the boolean each packet handler reports — the Go
 // form of what TS ClientGameMessageHandler.handle() returns — path by path.
 // The expected value of every case is read off the pinned handler source
-// (network/game/client/handler/*.ts @2e3bcf43; the line cited is the `return
+// (network/game/client/handler/*.ts @1d25566c; the line cited is the `return
 // false` / `return true` the case reaches). It is the only input the per-tick
 // packet limits take from a handler (see readPacket), and before U08-D1 was
 // closed no handler reported it at all.
@@ -58,13 +58,6 @@ func TestHandlerResult_Unconditional(t *testing.T) {
 		handlerResult(t, true, "IdleTimerHandler.ts:13")(handleIdleTimer(p, nil))
 		p.client.server.cfg.NodeDebug = true
 		handlerResult(t, true, "IdleTimerHandler.ts:13 (debug world)")(handleIdleTimer(p, nil))
-	})
-	t.Run("Events", func(t *testing.T) {
-		p, _ := newTestPlayer(t)
-		handlerResult(t, true, "EventMouseClickHandler.ts:8")(handleEventMouseClick(p, []byte{0, 0, 0, 1}))
-		handlerResult(t, true, "EventMouseMoveHandler.ts:8")(handleEventMouseMove(p, []byte{1, 2, 3}))
-		handlerResult(t, true, "EventAppletFocusHandler.ts:8")(handleEventAppletFocus(p, []byte{1}))
-		handlerResult(t, true, "EventCameraPositionHandler.ts:8")(handleEventCameraPosition(p, []byte{0, 1, 0, 2}))
 	})
 }
 
@@ -169,11 +162,11 @@ func TestHandlerResult_MoveClick(t *testing.T) {
 
 			p = fresh()
 			p.delayed = true
-			handlerResult(t, false, "MoveClickHandler.ts:15 (delayed)")(tc.h(p, payload(0, p.x, p.z)))
+			handlerResult(t, false, "MoveClickHandler.ts:14 (delayed)")(tc.h(p, payload(0, p.x, p.z)))
 
 			p = fresh()
-			handlerResult(t, false, "MoveClickHandler.ts:24 (ctrlHeld > 1)")(tc.h(p, payload(2, p.x, p.z)))
-			handlerResult(t, false, "MoveClickHandler.ts:24 (start more than 104 tiles away)")(tc.h(p, payload(0, p.x+105, p.z)))
+			handlerResult(t, false, "MoveClickHandler.ts:23 (ctrlHeld > 1)")(tc.h(p, payload(2, p.x, p.z)))
+			handlerResult(t, false, "MoveClickHandler.ts:23 (start more than 104 tiles away)")(tc.h(p, payload(0, p.x+105, p.z)))
 			handlerResult(t, true, "MoveClickHandler.ts:56 (start exactly 104 tiles away)")(tc.h(p, payload(0, p.x+104, p.z)))
 		})
 	}
@@ -666,88 +659,88 @@ func TestHandlerResult_ClientCheat(t *testing.T) {
 
 	p := fresh(0)
 	handlerResult(t, false, "ClientCheatHandler.ts:42 (input longer than 80)")(handleClientCheat(p, cheatPayload(strings.Repeat("a", 81))))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (80 characters, no such command)")(handleClientCheat(p, cheatPayload(strings.Repeat("a", 80))))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (80 characters, no such command)")(handleClientCheat(p, cheatPayload(strings.Repeat("a", 80))))
 	handlerResult(t, false, "ClientCheatHandler.ts:50 (empty)")(handleClientCheat(p, cheatPayload("")))
 	handlerResult(t, false, "ClientCheatHandler.ts:50 (begins with a space)")(handleClientCheat(p, cheatPayload(" tele 0,50,50")))
 	// A player without the rank: no block runs, the handler falls through.
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (not staff)")(handleClientCheat(p, cheatPayload("tele 0,50,50")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (not staff, would be a usage error)")(handleClientCheat(p, cheatPayload("tele")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (not staff)")(handleClientCheat(p, cheatPayload("tele 0,50,50")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (not staff, would be a usage error)")(handleClientCheat(p, cheatPayload("tele")))
 
 	p = fresh(2)
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (getcoord)")(handleClientCheat(p, cheatPayload("getcoord")))
-	handlerResult(t, false, "ClientCheatHandler.ts:564 (tele without arguments)")(handleClientCheat(p, cheatPayload("tele")))
-	handlerResult(t, false, "ClientCheatHandler.ts:569 (tele with two coordinates)")(handleClientCheat(p, cheatPayload("tele 0,50")))
-	handlerResult(t, false, "ClientCheatHandler.ts:589 (tele out of range)")(handleClientCheat(p, cheatPayload("tele 4,50,50")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (tele)")(handleClientCheat(p, cheatPayload("tele 0,50,50,10,10")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (getcoord)")(handleClientCheat(p, cheatPayload("getcoord")))
+	handlerResult(t, false, "ClientCheatHandler.ts:563 (tele without arguments)")(handleClientCheat(p, cheatPayload("tele")))
+	handlerResult(t, false, "ClientCheatHandler.ts:568 (tele with two coordinates)")(handleClientCheat(p, cheatPayload("tele 0,50")))
+	handlerResult(t, false, "ClientCheatHandler.ts:588 (tele out of range)")(handleClientCheat(p, cheatPayload("tele 4,50,50")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (tele)")(handleClientCheat(p, cheatPayload("tele 0,50,50,10,10")))
 	// Production-only commands off production: the `else if` does not
 	// match and the handler falls through to `return true`.
 	for _, cheat := range []string{"teleto bob", "setvis 1", "setvis", "ban", "ban bob 5", "mute", "kick", "kick bob"} {
-		handlerResult(t, true, "ClientCheatHandler.ts:687 (production-only, off production: "+cheat+")")(handleClientCheat(p, cheatPayload(cheat)))
+		handlerResult(t, true, "ClientCheatHandler.ts:686 (production-only, off production: "+cheat+")")(handleClientCheat(p, cheatPayload(cheat)))
 	}
 	// An admin command from a super-moderator: the admin block does not run.
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (setvar below admin)")(handleClientCheat(p, cheatPayload("setvar")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (setvar below admin)")(handleClientCheat(p, cheatPayload("setvar")))
 
 	p = fresh(2)
 	p.client.server.cfg.NodeProduction = true
-	handlerResult(t, false, "ClientCheatHandler.ts:621 (setvis without arguments)")(handleClientCheat(p, cheatPayload("setvis")))
-	handlerResult(t, false, "ClientCheatHandler.ts:635 (setvis 3)")(handleClientCheat(p, cheatPayload("setvis 3")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (setvis 1)")(handleClientCheat(p, cheatPayload("setvis 1")))
-	handlerResult(t, false, "ClientCheatHandler.ts:642 (ban usage)")(handleClientCheat(p, cheatPayload("ban bob")))
-	handlerResult(t, false, "ClientCheatHandler.ts:655 (mute usage)")(handleClientCheat(p, cheatPayload("mute bob")))
-	handlerResult(t, false, "ClientCheatHandler.ts:668 (kick usage)")(handleClientCheat(p, cheatPayload("kick")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (kick, nobody by that name)")(handleClientCheat(p, cheatPayload("kick bob")))
-	handlerResult(t, false, "ClientCheatHandler.ts:603 (teleto, not logged in)")(handleClientCheat(p, cheatPayload("teleto bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:620 (setvis without arguments)")(handleClientCheat(p, cheatPayload("setvis")))
+	handlerResult(t, false, "ClientCheatHandler.ts:634 (setvis 3)")(handleClientCheat(p, cheatPayload("setvis 3")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (setvis 1)")(handleClientCheat(p, cheatPayload("setvis 1")))
+	handlerResult(t, false, "ClientCheatHandler.ts:641 (ban usage)")(handleClientCheat(p, cheatPayload("ban bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:654 (mute usage)")(handleClientCheat(p, cheatPayload("mute bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:667 (kick usage)")(handleClientCheat(p, cheatPayload("kick")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (kick, nobody by that name)")(handleClientCheat(p, cheatPayload("kick bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:602 (teleto, not logged in)")(handleClientCheat(p, cheatPayload("teleto bob")))
 
 	p = fresh(3)
 	p.client.server.invs = map[int]*inventory.Inventory{}
-	handlerResult(t, false, "ClientCheatHandler.ts:198 (setvar with one argument)")(handleClientCheat(p, cheatPayload("setvar foo")))
-	handlerResult(t, false, "ClientCheatHandler.ts:225 (setvar, no such variable)")(handleClientCheat(p, cheatPayload("setvar no_such_var 1")))
-	handlerResult(t, false, "ClientCheatHandler.ts:285 (getvar without arguments)")(handleClientCheat(p, cheatPayload("getvar")))
-	handlerResult(t, false, "ClientCheatHandler.ts:311 (getvar, no such variable)")(handleClientCheat(p, cheatPayload("getvar no_such_var")))
-	handlerResult(t, false, "ClientCheatHandler.ts:346 (give without arguments)")(handleClientCheat(p, cheatPayload("give")))
-	handlerResult(t, false, "ClientCheatHandler.ts:351 (give, no such obj)")(handleClientCheat(p, cheatPayload("give no_such_obj")))
-	handlerResult(t, false, "ClientCheatHandler.ts:397 (givemany without arguments)")(handleClientCheat(p, cheatPayload("givemany")))
-	handlerResult(t, false, "ClientCheatHandler.ts:459 (setstat with one argument)")(handleClientCheat(p, cheatPayload("setstat attack")))
-	handlerResult(t, false, "ClientCheatHandler.ts:464 (setstat, no such stat)")(handleClientCheat(p, cheatPayload("setstat no_such_stat 5")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (setstat)")(handleClientCheat(p, cheatPayload("setstat attack 5")))
-	handlerResult(t, false, "ClientCheatHandler.ts:473 (advancestat without arguments)")(handleClientCheat(p, cheatPayload("advancestat")))
-	handlerResult(t, false, "ClientCheatHandler.ts:478 (advancestat, no such stat)")(handleClientCheat(p, cheatPayload("advancestat no_such_stat 5")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (minme)")(handleClientCheat(p, cheatPayload("minme")))
-	handlerResult(t, false, "ClientCheatHandler.ts:497 (locadd without arguments)")(handleClientCheat(p, cheatPayload("locadd")))
-	handlerResult(t, false, "ClientCheatHandler.ts:509 (npcadd without arguments)")(handleClientCheat(p, cheatPayload("npcadd")))
-	handlerResult(t, false, "ClientCheatHandler.ts:519 (openmain without arguments)")(handleClientCheat(p, cheatPayload("openmain")))
-	handlerResult(t, false, "ClientCheatHandler.ts:532 (openoverlay without arguments)")(handleClientCheat(p, cheatPayload("openoverlay")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (closeoverlay)")(handleClientCheat(p, cheatPayload("closeoverlay")))
+	handlerResult(t, false, "ClientCheatHandler.ts:197 (setvar with one argument)")(handleClientCheat(p, cheatPayload("setvar foo")))
+	handlerResult(t, false, "ClientCheatHandler.ts:224 (setvar, no such variable)")(handleClientCheat(p, cheatPayload("setvar no_such_var 1")))
+	handlerResult(t, false, "ClientCheatHandler.ts:284 (getvar without arguments)")(handleClientCheat(p, cheatPayload("getvar")))
+	handlerResult(t, false, "ClientCheatHandler.ts:310 (getvar, no such variable)")(handleClientCheat(p, cheatPayload("getvar no_such_var")))
+	handlerResult(t, false, "ClientCheatHandler.ts:345 (give without arguments)")(handleClientCheat(p, cheatPayload("give")))
+	handlerResult(t, false, "ClientCheatHandler.ts:350 (give, no such obj)")(handleClientCheat(p, cheatPayload("give no_such_obj")))
+	handlerResult(t, false, "ClientCheatHandler.ts:396 (givemany without arguments)")(handleClientCheat(p, cheatPayload("givemany")))
+	handlerResult(t, false, "ClientCheatHandler.ts:458 (setstat with one argument)")(handleClientCheat(p, cheatPayload("setstat attack")))
+	handlerResult(t, false, "ClientCheatHandler.ts:463 (setstat, no such stat)")(handleClientCheat(p, cheatPayload("setstat no_such_stat 5")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (setstat)")(handleClientCheat(p, cheatPayload("setstat attack 5")))
+	handlerResult(t, false, "ClientCheatHandler.ts:472 (advancestat without arguments)")(handleClientCheat(p, cheatPayload("advancestat")))
+	handlerResult(t, false, "ClientCheatHandler.ts:477 (advancestat, no such stat)")(handleClientCheat(p, cheatPayload("advancestat no_such_stat 5")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (minme)")(handleClientCheat(p, cheatPayload("minme")))
+	handlerResult(t, false, "ClientCheatHandler.ts:496 (locadd without arguments)")(handleClientCheat(p, cheatPayload("locadd")))
+	handlerResult(t, false, "ClientCheatHandler.ts:508 (npcadd without arguments)")(handleClientCheat(p, cheatPayload("npcadd")))
+	handlerResult(t, false, "ClientCheatHandler.ts:518 (openmain without arguments)")(handleClientCheat(p, cheatPayload("openmain")))
+	handlerResult(t, false, "ClientCheatHandler.ts:531 (openoverlay without arguments)")(handleClientCheat(p, cheatPayload("openoverlay")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (closeoverlay)")(handleClientCheat(p, cheatPayload("closeoverlay")))
 	// Production-only admin commands off production fall through.
 	for _, cheat := range []string{"setvarother", "getvarother", "giveother", "broadcast hello", "reboot", "slowreboot", "teleother"} {
-		handlerResult(t, true, "ClientCheatHandler.ts:687 (production-only, off production: "+cheat+")")(handleClientCheat(p, cheatPayload(cheat)))
+		handlerResult(t, true, "ClientCheatHandler.ts:686 (production-only, off production: "+cheat+")")(handleClientCheat(p, cheatPayload(cheat)))
 	}
 	// A developer command from an admin: the developer block does not run.
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (speed below developer)")(handleClientCheat(p, cheatPayload("speed")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (speed below developer)")(handleClientCheat(p, cheatPayload("speed")))
 
 	p = fresh(3)
 	p.client.server.cfg.NodeProduction = true
-	handlerResult(t, false, "ClientCheatHandler.ts:251 (setvarother with two arguments)")(handleClientCheat(p, cheatPayload("setvarother bob foo")))
-	handlerResult(t, false, "ClientCheatHandler.ts:257 (setvarother, not logged in)")(handleClientCheat(p, cheatPayload("setvarother bob foo 1")))
-	handlerResult(t, false, "ClientCheatHandler.ts:325 (getvarother with one argument)")(handleClientCheat(p, cheatPayload("getvarother bob")))
-	handlerResult(t, false, "ClientCheatHandler.ts:360 (giveother with one argument)")(handleClientCheat(p, cheatPayload("giveother bob")))
-	handlerResult(t, false, "ClientCheatHandler.ts:423 (slowreboot without arguments)")(handleClientCheat(p, cheatPayload("slowreboot")))
-	handlerResult(t, false, "ClientCheatHandler.ts:434 (teleother without arguments)")(handleClientCheat(p, cheatPayload("teleother")))
-	handlerResult(t, false, "ClientCheatHandler.ts:440 (teleother, not logged in)")(handleClientCheat(p, cheatPayload("teleother bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:250 (setvarother with two arguments)")(handleClientCheat(p, cheatPayload("setvarother bob foo")))
+	handlerResult(t, false, "ClientCheatHandler.ts:256 (setvarother, not logged in)")(handleClientCheat(p, cheatPayload("setvarother bob foo 1")))
+	handlerResult(t, false, "ClientCheatHandler.ts:324 (getvarother with one argument)")(handleClientCheat(p, cheatPayload("getvarother bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:359 (giveother with one argument)")(handleClientCheat(p, cheatPayload("giveother bob")))
+	handlerResult(t, false, "ClientCheatHandler.ts:422 (slowreboot without arguments)")(handleClientCheat(p, cheatPayload("slowreboot")))
+	handlerResult(t, false, "ClientCheatHandler.ts:433 (teleother without arguments)")(handleClientCheat(p, cheatPayload("teleother")))
+	handlerResult(t, false, "ClientCheatHandler.ts:439 (teleother, not logged in)")(handleClientCheat(p, cheatPayload("teleother bob")))
 
 	p = fresh(4)
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (fly)")(handleClientCheat(p, cheatPayload("fly")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (naive)")(handleClientCheat(p, cheatPayload("naive")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (random)")(handleClientCheat(p, cheatPayload("random")))
-	handlerResult(t, false, "ClientCheatHandler.ts:158 (speed without arguments)")(handleClientCheat(p, cheatPayload("speed")))
-	handlerResult(t, false, "ClientCheatHandler.ts:164 (speed too low)")(handleClientCheat(p, cheatPayload("speed 19")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (speed)")(handleClientCheat(p, cheatPayload("speed 600")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (fly)")(handleClientCheat(p, cheatPayload("fly")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (naive)")(handleClientCheat(p, cheatPayload("naive")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (random)")(handleClientCheat(p, cheatPayload("random")))
+	handlerResult(t, false, "ClientCheatHandler.ts:157 (speed without arguments)")(handleClientCheat(p, cheatPayload("speed")))
+	handlerResult(t, false, "ClientCheatHandler.ts:163 (speed too low)")(handleClientCheat(p, cheatPayload("speed 19")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (speed)")(handleClientCheat(p, cheatPayload("speed 600")))
 
 	// On production the developer block does not run at all.
 	p = fresh(4)
 	p.client.server.cfg.NodeProduction = true
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (speed on production)")(handleClientCheat(p, cheatPayload("speed")))
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (debugproc on production)")(handleClientCheat(p, cheatPayload("~no_such_proc")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (speed on production)")(handleClientCheat(p, cheatPayload("speed")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (debugproc on production)")(handleClientCheat(p, cheatPayload("~no_such_proc")))
 }
 
 func TestHandlerResult_ClientCheatDebugproc(t *testing.T) {
@@ -765,7 +758,7 @@ func TestHandlerResult_ClientCheatDebugproc(t *testing.T) {
 	})
 	const prefix = "~"
 	s.cfg.NodeDebugprocChar = prefix
-	handlerResult(t, true, "ClientCheatHandler.ts:687 (debugproc found and run)")(handleClientCheat(p, cheatPayload(prefix+"noop")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686 (debugproc found and run)")(handleClientCheat(p, cheatPayload(prefix+"noop")))
 	handlerResult(t, false, "ClientCheatHandler.ts:64 (no such debugproc)")(handleClientCheat(p, cheatPayload(prefix+"nope")))
 }
 
@@ -816,7 +809,7 @@ func TestHandlerResult_ShortVariableLengthPackets(t *testing.T) {
 	p.client.server = newTestServer(t)
 	p.staffModLevel = 4
 	p.moveStrategy = MoveStrategySmart
-	handlerResult(t, true, "ClientCheatHandler.ts:687")(handleClientCheat(p, []byte("fly!")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686")(handleClientCheat(p, []byte("fly!")))
 	if p.moveStrategy != MoveStrategyFly {
 		t.Error(`the unterminated cheat "fly!" was not read as "fly"`)
 	}

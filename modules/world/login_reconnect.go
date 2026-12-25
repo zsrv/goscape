@@ -11,8 +11,8 @@ import (
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
-// This file holds the parts of TS World.processLogins (World.ts:800-939
-// @2e3bcf43) that decide what happens to an accepted login OTHER than
+// This file holds the parts of TS World.processLogins (World.ts:808-956
+// @1d25566c) that decide what happens to an accepted login OTHER than
 // entering the world: the three rejections and the reconnect handover.
 
 // playerInWorldByUsername returns the in-world player with this username,
@@ -50,7 +50,7 @@ func (s *Server) rejectQueuedLogin(p *Player, reply byte) {
 }
 
 // forceLogoutQueuedLogin is TS World.forceLogout(player, response)
-// (World.ts:1605-1618 @2e3bcf43) for a login that is being turned away after
+// (World.ts:1632-1645 @1d25566c) for a login that is being turned away after
 // the login server accepted it: the login server is told to drop the
 // logged-in flag it set (no save is written — the player never loaded into
 // the world), then the client gets the reply byte and is closed.
@@ -75,8 +75,8 @@ func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
 // reconnectPlayer hands the session of other — a player who is still in the
 // world — to the client that has just logged in as the same account with the
 // reconnect opcode. p is the provisional Player queueLogin built for that
-// client; it is discarded. TS World.processLogins (World.ts:815-844
-// @2e3bcf43):
+// client; it is discarded. TS World.processLogins (World.ts:823-852
+// @1d25566c):
 //
 //	if (isClientConnected(other)) {
 //	    player.addSessionLog(MODERATOR, 'Logged to world ' + id + ' replacing session', other.client.uuid);
@@ -99,15 +99,14 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	oc, nc := other.client, p.client
 
 	// DEVIATION C01-D2 (the old socket still open at this point). In
-	// Engine-TS the close() below (World.ts:823-826 @2e3bcf43) is followed,
-	// a moment later, by the old socket's close event, which swaps a
-	// NullClientSocket into `client.player` (TcpServer.ts:43-50) — and for
-	// the socket a player first logged in with, `client.player` IS this
-	// in-world player, who by then holds the NEW socket. The new connection
-	// is thereby cut off: Engine-TS neither reads from it nor writes to it
-	// again, and the client that has just been told "reconnected" (15)
-	// hangs until it reconnects a second time. Confirmed by running both
-	// servers at this pin (tools/serverdiff, scenario "linger-overlap": the
+	// Engine-TS the close() below is followed, a moment later, by the old
+	// socket's close event, which swaps a NullClientSocket into
+	// `client.player` (TcpServer.ts:47-50 @1d25566c) — and for the socket a
+	// player first logged in with, `client.player` IS this in-world player,
+	// who by then holds the NEW socket. The new connection is thereby cut
+	// off: Engine-TS neither reads from it nor writes to it again, and the
+	// client that has just been told "reconnected" (15) hangs until it
+	// reconnects a second time. Confirmed by running both servers (the
 	// reconnected client receives nothing once the old socket has closed).
 	// goscape deliberately does not reproduce it: oc's closing only ever
 	// marks oc.
@@ -133,7 +132,7 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 		s.rsbuf.CleanupPlayerBuildArea(int32(other.slot))
 	}
 
-	// TS Player.onReconnect (Player.ts:536-578 @2e3bcf43). goscape's
+	// TS Player.onReconnect (Player.ts:535-579 @1d25566c). goscape's
 	// onReconnect covers the packet resync; the masks and tele/jump it
 	// ends with are applied here.
 	other.reconnecting = true // the `true` of rebuildNormal(true)
@@ -152,7 +151,7 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 	// included — with the player's friend list and ignore list
 	// (FriendServer.ts:138-139), which the world writes to the client as
 	// UPDATE_FRIENDLIST rows, FRIENDLIST_LOADED(2) and UPDATE_IGNORELIST
-	// (World.ts:1949-1976). goscape's friends module sends those snapshots
+	// (World.ts:1976-2003). goscape's friends module sends those snapshots
 	// when a player's update stream attaches, so the stream is re-attached:
 	// without it a reconnected client was never sent its lists again.
 	s.startFriendsSubscriber(other)
@@ -183,27 +182,12 @@ func (s *Server) startFriendsSubscriber(p *Player) {
 //	    player.client.close();
 //	}
 //
-// used by ::kick (ClientCheatHandler.ts:675-679 @2e3bcf43), RELAY_KICK
-// (World.ts:2010-2015), notifyPlayerBan (World.ts:2279-2284),
-// processShutdown (World.ts:1187-1192) and removePlayer (World.ts:1581-1584):
+// used by ::kick (ClientCheatHandler.ts:674-678 @1d25566c), RELAY_KICK
+// (World.ts:2037-2042), notifyPlayerBan (World.ts:2309-2314),
+// processShutdown (World.ts:1209-1214) and removePlayer (World.ts:1607-1610):
 // the CLIENT is told to log out and its socket is closed at once. The player
 // entity is a separate matter — it stays in the world until processLogouts
 // lets it go.
-//
-// DEVIATION SEC1-D3 (deliberate): nothing is written to the connection after
-// this. In Engine-TS at this pin client.close() only marks the socket and
-// ends it a second later (TcpClientSocket.ts:19-23), the player still counts
-// as connected meanwhile (isClientConnected looks at the client object, which
-// is replaced when the socket closes), and what the world writes in that
-// second is delivered — in particular removePlayer's own LOGOUT, so a banned
-// or kicked client is sent LOGOUT twice (RUN: tools/serverdiff `social`,
-// seed 12345, tick 62: Engine-TS LOGOUT, LOGOUT; goscape LOGOUT). closeConn
-// stops accepting writes at once and hands the socket to the bounded drain
-// (outbound.go), which is what guarantees that this LOGOUT is delivered and
-// that a closed connection cannot be made to queue more; reopening it for
-// writes during the linger would undo that. A client closes its stream on
-// the first LOGOUT and never reads a second one, and the comparison's driver
-// hangs up there as the client does.
 func logoutAndClose(p *Player) {
 	if !isClientConnected(p) {
 		return
@@ -216,7 +200,7 @@ func logoutAndClose(p *Player) {
 // friendsPlayerLogin tells the friends server the player is on this world —
 // TS `this.friendThread.postMessage({ type: 'player_login', username,
 // chatModePrivate, staffLvl })`, sent both when a player enters the world
-// (World.ts:933-938) and when a reconnect takes over a session (L846-851).
+// (World.ts:950-955) and when a reconnect takes over a session (L846-851).
 func (s *Server) friendsPlayerLogin(p *Player) {
 	if s.friendsClient == nil || p.username == "" {
 		return

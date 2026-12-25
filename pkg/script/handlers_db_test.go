@@ -732,7 +732,7 @@ func TestListAllWithCountSetsFindDbPointer(t *testing.T) {
 }
 
 // TestFindNextRequiresTable: with no table selected DB_FINDNEXT throws
-// 'No table selected' (DbOps.ts:83-85 @2e3bcf43); with a table but without
+// 'No table selected' (DbOps.ts:83-85 @1d25566c); with a table but without
 // the find_db pointer goscape's own run-time test (SYNC289-D5) stops it.
 func TestFindNextRequiresTable(t *testing.T) {
 	s := newDbState(&fakeDbConfigs{})

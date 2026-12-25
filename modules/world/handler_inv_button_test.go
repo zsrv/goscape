@@ -416,7 +416,7 @@ func TestHandleInvButton_NilComponentRejects(t *testing.T) {
 }
 
 // TestHandleInvButton_BlankOptionIsAccepted pins TS InvButtonHandler.ts:29-32
-// @2e3bcf43 — `if (!com.iop || com.iop[message.op - 1] === null) return false;`
+// @1d25566c — `if (!com.iop || com.iop[message.op - 1] === null) return false;`
 // — together with how iop is decoded (`com.iop[i] = dat.gjstr()`,
 // Component.ts:142-145): a blank option is the string ”, not null, so it
 // passes the gate. Only a component with no option array is rejected.

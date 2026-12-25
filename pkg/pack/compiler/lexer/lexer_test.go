@@ -170,7 +170,7 @@ func TestLex_LineComment_CrLf(t *testing.T) {
 
 // TestLex_LineComment_BareCr: a carriage return does not end a line comment
 // — `'//' .*? ('\n' | EOF)` — so what follows it up to the line feed is
-// comment too. RUN against the bundled runescript 0.9.6 (fixture vectors
+// comment too. RUN against the bundled runescript 0.9.7 (fixture vectors
 // r-cr-02, r-cr-11: the unknown command after the carriage return is not
 // reported).
 func TestLex_LineComment_BareCr(t *testing.T) {
@@ -696,7 +696,7 @@ func TestLex_SourceLocation_NewlineCrLf(t *testing.T) {
 // TestLex_SourceLocation_NewlineCr: a bare \r is no line end — the
 // reference's lexer starts a line at a line feed only, and the carriage
 // return is one more column of the line it is on. RUN against the bundled
-// runescript 0.9.6 (fixture vectors r-cr-00, r-cr-05, r-cr-10:
+// runescript 0.9.7 (fixture vectors r-cr-00, r-cr-05, r-cr-10:
 // "[proc,t]\rdef_int $x = \"a\";" reports its type mismatch at 1:23).
 func TestLex_SourceLocation_NewlineCr(t *testing.T) {
 	l := NewLexer("a\rb\nc", "cr.rs2")
@@ -738,7 +738,7 @@ func TestLex_SourceLocation_BlockComment_EndPosition(t *testing.T) {
 
 // TestLex_ColumnsCountCharacters: a column is a count of characters, not of
 // UTF-8 bytes — the reference's lexer reads code points. RUN against the
-// bundled runescript 0.9.6: in `mes("é");foo(1);` and `mes("😀");foo(1);`
+// bundled runescript 0.9.7: in `mes("é");foo(1);` and `mes("😀");foo(1);`
 // the unknown command is reported at column 10 (fixture vectors n-str-col1,
 // n-str-col2); goscape said 11 and 13. And `'é'` is one char literal
 // (n-chr-02 compiles), where the byte-wise lexer saw an unterminated one.

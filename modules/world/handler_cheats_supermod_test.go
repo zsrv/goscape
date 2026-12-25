@@ -389,7 +389,7 @@ func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
 	return target
 }
 
-// TestKickDispatchHappy pins TS ClientCheatHandler.ts:673-680 @2e3bcf43:
+// TestKickDispatchHappy pins TS ClientCheatHandler.ts:672-679 @1d25566c:
 // lookup hit → loggingOut=true, and — when the target is connected —
 // logout() + client.close() at once, then the ack message.
 func TestKickDispatchHappy(t *testing.T) {

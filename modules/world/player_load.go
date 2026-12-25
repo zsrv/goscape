@@ -27,7 +27,7 @@ const (
 )
 
 // The tile a player is moved to when a non-members world loads a save that
-// sits outside the free-to-play area — Lumbridge. TS World.ts:1914
+// sits outside the free-to-play area — Lumbridge. TS World.ts:1941
 // `player.teleport(3221, 3219, 0)`.
 const (
 	f2pLoginFallbackX = 3221

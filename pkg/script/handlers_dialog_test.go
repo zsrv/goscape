@@ -126,8 +126,8 @@ func TestPPauseButtonUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_pausebutton Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_pausebutton Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_pausebutton script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_pausebutton script not protected")
 	}
 }
 
@@ -140,8 +140,8 @@ func TestPCountDialogUnprotectedRejected(t *testing.T) {
 	state := Init(sf, mp, false, nil, nil) // protect=false
 
 	err := Execute(state)
-	if err == nil || err.Error() != "p_countdialog Required pointer: ProtectedActivePlayer, current: ActivePlayer" {
-		t.Errorf("error: got %q, want %q", err.Error(), "p_countdialog Required pointer: ProtectedActivePlayer, current: ActivePlayer")
+	if err == nil || err.Error() != "p_countdialog script not protected" {
+		t.Errorf("error: got %q, want %q", err.Error(), "p_countdialog script not protected")
 	}
 }
 

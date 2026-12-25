@@ -141,7 +141,7 @@ func TestWriteDefineArray(t *testing.T) {
 
 // TestWriteDefineArray_CodeOutsideASCII: the element type's code goes in as
 // `code.charCodeAt(0)` — 208 for dbrow's 'Ð', where the first byte of its
-// UTF-8 form is 195. RUN against the bundled runescript 0.9.6:
+// UTF-8 form is 195. RUN against the bundled runescript 0.9.7:
 // `def_dbrow $v(5);` compiles to `PUSH_CONSTANT_INT 5 | DEFINE_ARRAY 208`.
 func TestWriteDefineArray_CodeOutsideASCII(t *testing.T) {
 	arr, _ := typ.NewArrayType(typ.ScriptVarDbRow)
@@ -255,10 +255,10 @@ func TestWriteSwitch_OneCase(t *testing.T) {
 	}
 }
 
-// TestWriteSwitch_NullKey pins the `case null` key: it reaches the writer as
-// the number -1 and is written as such (runescript 0.9.6 BinaryScriptWriter
-// findCaseKeyValue: `typeof key === 'number'` → key).
-func TestWriteSwitch_NullKey(t *testing.T) {
+// TestWriteSwitch_BooleanAndNullKeys pins findCaseKeyValue
+// (BinaryScriptWriter.ts:239-249): boolean keys are written as 1/0 and the
+// `case null` key as -1. Go used to panic on the boolean.
+func TestWriteSwitch_BooleanAndNullKeys(t *testing.T) {
 	la := &codegen.Label{Name: "a"}
 	lb := &codegen.Label{Name: "b"}
 	ba := codegen.NewBlock(la)
@@ -268,7 +268,7 @@ func TestWriteSwitch_NullKey(t *testing.T) {
 	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "x", Parameters: typ.MetaUnit, Returns: typ.MetaUnit}
 	s := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "x", nil)
 	st := s.GenerateSwitchTable()
-	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{int32(-1)}})
+	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{true, false, int32(-1)}})
 	ba.Add(codegen.Instruction{Opcode: codegen.Switch, Operand: st})
 	bb.Add(codegen.Instruction{Opcode: codegen.Return})
 	s.Blocks = []*codegen.Block{ba, bb}
@@ -279,7 +279,9 @@ func TestWriteSwitch_NullKey(t *testing.T) {
 
 	off := len(s.FullName) + 1 + len(s.SourceName) + 1 + 4 + 1 + 2 + 6 + 3 + 4 + 8 + 1
 	wantSw := []byte{
-		0x00, 0x01,
+		0x00, 0x03,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
 	}
 	if !bytes.Equal(out.data[off:off+len(wantSw)], wantSw) {

@@ -15,7 +15,7 @@ func varOperandID(s *ScriptState) int {
 // varnType, varpType and varsType answer the type of the var the operand
 // names, or the error TS's validator throws for an id that names none
 // (`check(state.intOperand & 0xffff, VarNpcValid)` and its two siblings,
-// CoreOps.ts @2e3bcf43). A nil Configs — a unit fixture; TS has no such
+// CoreOps.ts @1d25566c). A nil Configs — a unit fixture; TS has no such
 // state — is every id being a valid int var.
 func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
@@ -63,7 +63,7 @@ func varSecondary(s *ScriptState) bool {
 // errNoVarPlayer and errNoVarNpc are the var opcodes' own throws for an
 // unbound player / npc — they read state._activePlayer / _activeNpc
 // themselves, not through the getters (CoreOps.ts:30, :46, :66, :78, :97,
-// :113 @2e3bcf43).
+// :113 @1d25566c).
 func errNoVarPlayer(secondary bool) error {
 	if secondary {
 		return throwAs(ErrNoActivePlayer2, "No secondary active_player.")
@@ -130,7 +130,7 @@ func handlePopVarp(s *ScriptState) error {
 	}
 	if protect && s.Pointers&protectFlag == 0 {
 		// `%${varpType.debugname} requires protected access`
-		// (CoreOps.ts:51 @2e3bcf43)
+		// (CoreOps.ts:51 @1d25566c)
 		return throwAs(ErrScriptNotProtected, "%%%s requires protected access", s.Configs.VarpName(id))
 	}
 	if typ == objtype.ScriptVarTypeString {

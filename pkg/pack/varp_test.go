@@ -403,7 +403,7 @@ func TestPackVarpConfigs_PermNonPersistableErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("scope=perm type=string must error at 254 (VarpConfig.ts:105-110)")
 	}
-	want := "[v] scope=perm varps cannot be type=string"
+	want := "Error packing [v]: scope=perm varps cannot be type=string"
 	if err.Error() != want {
 		t.Fatalf("err=%q, want %q", err, want)
 	}

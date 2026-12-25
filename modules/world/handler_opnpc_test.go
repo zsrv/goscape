@@ -985,7 +985,7 @@ func TestHandleOpNpcOpIndexOutOfRange(t *testing.T) {
 // TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects pins the handler gates
 // to the bare `delayed` flag, as in TS (`if (player.delayed)`,
 // OpNpcHandler.ts:16; `npc.delayed`, :22-31). The flag is cleared later in the
-// same tick — in processPlayers (World.ts:689) and Npc.turn (Npc.ts:113), both
+// same tick — in processPlayers (World.ts:692) and Npc.turn (Npc.ts:112), both
 // AFTER client input is decoded — so on the tick where currentTick ==
 // delayedUntil a click is still rejected. goscape's gates also compared
 // currentTick with delayedUntil and let that click through one tick early.

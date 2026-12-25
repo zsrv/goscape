@@ -273,10 +273,10 @@ func symNames(syms []Symbol) []string {
 }
 
 // TestSymbolTable_FindAll_InsertionOrder: same-named symbols come back in the
-// order their symbol types first had a symbol inserted — the reference's
-// tables are a JavaScript Map and findAllIter walks `this.symbols.entries()`
-// (@lostcityrs/runescript 0.9.6). RUN: `if (bronze_axe = coins)`, where
-// bronze_axe is an obj and a dbrow in the 254 content, compiles there (the obj
+// order their symbol types first had a symbol inserted — the reference
+// numbers its symbol types in that order and findAllIter yields by ascending
+// number (@lostcityrs/runescript 0.9.7). RUN: `if (bronze_axe = coins)`, where
+// bronze_axe is an obj and a dbrow in the 274 content, compiles there (the obj
 // loader runs before the dbrow loader); goscape, which sorted the types by
 // key, took the dbrow and reported a type mismatch.
 func TestSymbolTable_FindAll_InsertionOrder(t *testing.T) {

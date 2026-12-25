@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 2e3bcf43 (the
-# rev-254 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -1168,20 +1168,20 @@ INVPOW	0	-		-32,5	[]	ok	0	[]
 INVPOW	0	-		-32,-5	[]	ok	0	[]		
 INVPOW	0	-		2,32	[]	ok	1	[]		
 INVPOW	0	-		2,100	[]	ok	1	[]		
-POW	0	-		3,34	[]	ok	-217042296	[]		
+POW	0	-		3,34	[]	ok	-217042294	[]		
 POW	0	-		3,40	[]	ok	689956864	[]		
 POW	0	-		7,30	[]	ok	0	[]		
 POW	0	-		10,20	[]	ok	1661992960	[]		
 POW	0	-		-59,22	[]	ok	0	[]		
-POW	0	-		-58,11	[]	ok	-1325604864	[]		
-POW	0	-		-41,10	[]	ok	1746889424	[]		
-POW	0	-		-34,13	[]	ok	1512439808	[]		
+POW	0	-		-58,11	[]	ok	-1325608960	[]		
+POW	0	-		-41,10	[]	ok	1746889426	[]		
+POW	0	-		-34,13	[]	ok	1512423424	[]		
 POW	0	-		5,23	[]	ok	-1883073044	[]		
 POW	0	-		5,24	[]	ok	-825430624	[]		
 POW	0	-		6,21	[]	ok	1449132032	[]		
 POW	0	-		10,16	[]	ok	1874919424	[]		
 POW	0	-		10,17	[]	ok	1569325056	[]		
-POW	0	-		-3,34	[]	ok	-217042296	[]		
+POW	0	-		-3,34	[]	ok	-217042294	[]		
 POW	0	-		3,53	[]	ok	0	[]		
 POW	0	-		2,84	[]	ok	0	[]		
 POW	0	-		6,33	[]	ok	0	[]		
@@ -1350,3 +1350,5 @@ ABS	0	-		0	[]	ok	0	[]
 ABS	0	-		-2147483648	[]	ok	-2147483648	[]		
 ABS	0	-		2147483647	[]	ok	2147483647	[]		
 ABS	0	-		N	[]	ok	1	[]		
+DATE_MINUTES	0	-			[]	ok	*	[]		
+DATE_RUNEDAY	0	-			[]	ok	*	[]		

@@ -12,11 +12,10 @@
 //     cycle() uses to re-arm itself.
 //
 // Control protocol (one text line per command, on DIFF_CTRL_PORT):
-//   tick        -> "ok <tick just run> <total random draws so far> <total steps off a target's tile so far>"
+//   tick        -> "ok <tick just run> <total random draws so far>"
 //   draws       -> "ok <total random draws so far>"
 //   quit        -> process exits
 import fs from 'fs';
-import { createRequire } from 'module';
 import net from 'net';
 import { Worker } from 'worker_threads';
 
@@ -62,72 +61,6 @@ function mulberry32(): number {
 }
 Math.random = mulberry32;
 
-// wasm thread_rng. The direction an entity standing ON its target steps off in
-// (findNaivePath, PathingEntity.ts:449 and Player.ts:1100 at this pin) is drawn
-// inside the rsmod-pathfinder wasm by Rust's thread_rng: ChaCha12 keyed with
-// 32 bytes the wasm asks globalThis.crypto.getRandomValues for (once, lazily,
-// and again after every 16 384 words). Those bytes are the only way in: give
-// the wasm known ones and its choices are reproducible, and goscape's side of
-// the harness (pkg/util/random.ThreadRngCardinal) makes the same ones from
-// the same bytes. They come from a second mulberry32 stream, seeded
-// DIFF_SEED ^ 0x9e3779b9, one byte per number (its top eight bits) — not from
-// the Math.random stream, whose draw count per tick must stay the engine's.
-// Only requests made from the wasm's glue are answered this way.
-let keyState = (seed ^ 0x9e3779b9) | 0;
-let keysGiven = 0;
-function keyByte(): number {
-    keyState = (keyState + 0x6d2b79f5) | 0;
-    let t = Math.imul(keyState ^ (keyState >>> 15), 1 | keyState);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return (t ^ (t >>> 14)) >>> 24;
-}
-const realGetRandomValues = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
-(globalThis.crypto as any).getRandomValues = (buf: any) => {
-    if (!(new Error().stack ?? '').includes('rsmod-pathfinder')) {
-        return realGetRandomValues(buf);
-    }
-    const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    for (let i = 0; i < bytes.length; i++) {
-        bytes[i] = keyByte();
-    }
-    keysGiven++;
-    console.log(`DIFF wasm thread_rng key ${keysGiven}: ${bytes.length} bytes`);
-    return buf;
-};
-
-// The number of those choices is counted too — every findNaivePath call whose
-// two rectangles overlap makes exactly one — by wrapping the wasm's export
-// (the engine calls it through the module namespace, GameMap.ts:391), so that
-// a tick in which only one server made the choice shows in the transcript
-// even if the step itself ended on the same tile.
-let steps = 0;
-{
-    const rsmod = createRequire(import.meta.url)('@2004scape/rsmod-pathfinder');
-    const realFindNaivePath = rsmod.findNaivePath;
-    rsmod.findNaivePath = (level: number, srcX: number, srcZ: number, destX: number, destZ: number, srcWidth: number, srcHeight: number, destWidth: number, destHeight: number, ...rest: any[]) => {
-        if (!(destX >= srcX + srcWidth || destX + destWidth <= srcX || destZ >= srcZ + srcHeight || destZ + destHeight <= srcZ)) {
-            steps++;
-        }
-        return realFindNaivePath(level, srcX, srcZ, destX, destZ, srcWidth, srcHeight, destWidth, destHeight, ...rest);
-    };
-}
-
-// REVISION-SPECIFIC (2e3bcf43): GameMap.init lists data/pack/server/maps with
-// fs.readdirSync (GameMap.ts:66) and loads the mapsquares — and so numbers the
-// static npcs — in whatever order that returns. Under bun that is the
-// directory's own order (on the reference tree as packed: map-pack order);
-// under node it is sorted by name. goscape loads them sorted by name. The
-// listing of that one directory is sorted here so both servers number the
-// static npcs alike; nothing else about the reference is changed.
-const realReaddirSync = fs.readdirSync;
-(fs as any).readdirSync = function (path: any, ...rest: any[]) {
-    const out = (realReaddirSync as any).call(fs, path, ...rest);
-    if (typeof path === 'string' && /server\/maps\/?$/.test(path) && Array.isArray(out)) {
-        out.sort();
-    }
-    return out;
-};
-
 const { default: JavaRandom } = await import('#/util/JavaRandom.js');
 (JavaRandom as any).nextDouble = () => Math.random();
 
@@ -153,8 +86,8 @@ if (traceFile) {
 
 // the draws made while loading (JavaRandom's constructor seed) are not part of
 // the game; restart the stream so both servers begin the run at draw 0.
-if (Environment.EASY_STARTUP) {
-    // app.ts:33-37 — the login, friend and logger servers as worker threads.
+if (Environment.easyStartup) {
+    // app.ts:31-35 — the login, friend and logger servers as worker threads.
     new Worker(new URL('./src/login.ts', import.meta.url));
     new Worker(new URL('./src/friend.ts', import.meta.url));
     new Worker(new URL('./src/logger.ts', import.meta.url));
@@ -163,14 +96,10 @@ if (Environment.EASY_STARTUP) {
 await World.start(false, false);
 state = seed | 0;
 draws = 0;
-steps = 0;
 
 if (protOut) {
-    // REVISION-SPECIFIC (2e3bcf43): the archive CRCs are the nine big-endian
-    // words of CrcBuffer (cache/CrcTable.ts:4-18), filled by makeCrcs().
-    const { CrcBuffer } = await import('#/cache/CrcTable.js');
-    const crcView = new DataView(CrcBuffer.data.buffer, CrcBuffer.data.byteOffset, CrcBuffer.data.byteLength);
-    const CrcTable = Array.from({ length: CrcBuffer.data.length / 4 }, (_, i) => crcView.getUint32(i * 4));
+    // CrcTable is a live binding that makeCrcs() reassigns; re-import to read it.
+    const { CrcTable } = await import('#/cache/CrcTable.js');
     const { default: ServerGameProt } = await import('#/network/game/server/ServerGameProt.js');
     const { default: ServerGameZoneProt } = await import('#/network/game/server/ServerGameZoneProt.js');
     const { default: ClientGameProt } = await import('#/network/game/client/ClientGameProt.js');
@@ -180,7 +109,7 @@ if (protOut) {
             .map(([name, v]: [string, any]) => ({ name, id: v.id, length: v.length }));
     fs.writeFileSync(
         protOut,
-        JSON.stringify({ revision: Environment.ENGINE_REVISION, server: dump(ServerGameProt), zone: dump(ServerGameZoneProt), client: dump(ClientGameProt), crcs: [...CrcTable].map(x => x >>> 0) }, null, 1)
+        JSON.stringify({ revision: Environment.engine.revision, server: dump(ServerGameProt), zone: dump(ServerGameZoneProt), client: dump(ClientGameProt), crcs: [...CrcTable].map(x => x >>> 0) }, null, 1)
     );
 }
 
@@ -190,7 +119,7 @@ const realSetTimeout = globalThis.setTimeout;
 let swallow = false;
 (globalThis as any).setTimeout = (fn: any, ms?: number, ...args: any[]) => {
     if (swallow) {
-        // World.cycle() re-arming itself (World.ts:505 @2e3bcf43): the driver owns the clock.
+        // World.cycle() re-arming itself (World.ts:508): the driver owns the clock.
         return 0 as any;
     }
     return realSetTimeout(fn, ms, ...args);
@@ -222,7 +151,7 @@ const ctrl = net.createServer(sock => {
                 realSetTimeout(() => {
                     const tick = runCycle();
                     flushTrace();
-                    sock.write(`ok ${tick} ${draws} ${steps}\n`);
+                    sock.write(`ok ${tick} ${draws}\n`);
                 }, 3);
             } else if (line.startsWith('dbg ')) {
                 // debugging aid: evaluate a JS expression with World in scope
@@ -246,5 +175,5 @@ const ctrl = net.createServer(sock => {
     sock.on('error', () => {});
 });
 ctrl.listen(ctrlPort, '127.0.0.1', () => {
-    console.log(`DIFF ready ctrl=${ctrlPort} game=${Environment.NODE_PORT} seed=${seed}`);
+    console.log(`DIFF ready ctrl=${ctrlPort} game=${Environment.node.port} seed=${seed}`);
 });

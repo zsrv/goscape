@@ -141,7 +141,7 @@ func TestWorldStateOps_Reload_CallsReloadConfigOnly(t *testing.T) {
 
 	var gotClearInvs bool
 	var calls int
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		calls++
 		gotClearInvs = clearInvs
 		return nil
@@ -295,11 +295,11 @@ func TestWorldStateOps_KickPlayer_FlipsLoggingOut(t *testing.T) {
 	}
 }
 
-// TestWorldStateOps_SetPlayerInputTracking_FlipsActive pins that
-// SetPlayerInputTracking(u37, 1) flips p.input.Active=true and
+// TestWorldStateOps_SetPlayerInputTracking_SetsSubmitInput pins that
+// SetPlayerInputTracking(u37, 1) flips p.submitInput=true and
 // SetPlayerInputTracking(u37, 0) flips it back to false. Mirrors TS
-// `player.input.active = state` at World.ts:2075 @43e02957 (RELAY_TRACK).
-func TestWorldStateOps_SetPlayerInputTracking_FlipsActive(t *testing.T) {
+// `player.submitInput = state` at World.ts:2122 @6a3536c5 (RELAY_TRACK).
+func TestWorldStateOps_SetPlayerInputTracking_SetsSubmitInput(t *testing.T) {
 	s := newTestServer(t)
 	p := registerActivePlayer(t, s, "carol", 1)
 
@@ -308,14 +308,14 @@ func TestWorldStateOps_SetPlayerInputTracking_FlipsActive(t *testing.T) {
 
 	ops.SetPlayerInputTracking(u37, 1)
 	s.drainRelayActions()
-	if !p.input.Active {
-		t.Fatal("input.Active: must be true after SetPlayerInputTracking(1)")
+	if !p.submitInput {
+		t.Fatal("submitInput: must be true after SetPlayerInputTracking(1)")
 	}
 
 	ops.SetPlayerInputTracking(u37, 0)
 	s.drainRelayActions()
-	if p.input.Active {
-		t.Fatal("input.Active: must be false after SetPlayerInputTracking(0)")
+	if p.submitInput {
+		t.Fatal("submitInput: must be false after SetPlayerInputTracking(0)")
 	}
 }
 

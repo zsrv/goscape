@@ -2,10 +2,15 @@
 //
 //   driver.ts <requests>
 //
-// Runs Engine-TS's own tools/pack/Compiler.ts (runServerCompiler, which builds
-// the symbols and calls the bundled @lostcityrs/runescript) once per request
-// and answers on stdout. It is started from a private `engine` directory of
-// links into the reference checkout (see ref.go), with BUILD_SRC_DIR=../content.
+// Runs Engine-TS's own tools/pack/script/Compiler.ts (which builds the symbols
+// and calls the bundled @lostcityrs/runescript) once per request and answers on
+// stdout. It is started from a private `engine` directory of links into the
+// reference checkout (see ref.go).
+//
+// The pack step runs that file twice: compileScripts, in the packer, gathers
+// the constants and the name tables and sends them to a child process, which is
+// the same file again and compiles. This is the child's half, given the task
+// the first half would send.
 //
 // <requests> is a file of JSON lines {label, src (base64), pack (script.pack's
 // lines), files ([{name, text (base64)}], the request's other files below
@@ -22,14 +27,76 @@
 //
 // The compiler's own console output is captured, never forwarded. A request
 // file of one request gives the compiler a process of its own; more than one
-// runs them in the one process (the pack step's file cache is cleared between
-// two), which is what makes large batches affordable.
+// runs them in the one process, which is what makes large batches affordable;
+// what the compiler remembers of the last run (.build/script.cache) is removed
+// between two.
 import fs from 'fs';
 import path from 'path';
 
 import Packet from '#/io/Packet.js';
 import ScriptFile from '#/engine/script/ScriptFile.js';
-import { runServerCompiler } from '#tools/pack/Compiler.js';
+import { ScriptOpcode } from '#/engine/script/ScriptOpcode.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import { listFilesExt, stripComments } from '#tools/pack/core/Text.js';
+
+// The child's half answers through process.send, which a process nobody
+// forked does not have.
+const realSend = process.send;
+process.env.PACK_COMPILER = '1';
+process.send = (() => true) as any;
+await import('#tools/pack/script/Compiler.js');
+process.send = realSend;
+const [compileTask] = process.listeners('message') as ((task: unknown) => void)[];
+process.removeListener('message', compileTask);
+
+const src = '../content';
+const out = 'data/pack';
+
+// constants is what compileScripts makes of the .constant files.
+function constants(): [string, string][] {
+    const all: [string, string][] = [];
+    for (const file of listFilesExt(`${src}/scripts`, '.constant')) {
+        for (const line of stripComments(fs.readFileSync(file, 'utf8'), file)) {
+            if (!line || line.startsWith('//')) {
+                continue;
+            }
+
+            const parts = line.split('=');
+            let name = parts[0].trim();
+            if (name.startsWith('^')) {
+                name = name.substring(1);
+            }
+
+            let value = parts[1].trim();
+            if (value.startsWith('"') && value.endsWith('"')) {
+                value = value.substring(1, value.length - 1);
+            }
+            all.push([name, value]);
+        }
+    }
+    return all;
+}
+
+// The name tables but script.pack, and the constants, are the same for every
+// request.
+const packs: Record<string, string> = {};
+for (const file of fs.readdirSync(`${src}/pack`)) {
+    if (file.endsWith('.pack') && file !== 'script.pack') {
+        const type = file.slice(0, -'.pack'.length);
+        packs[type] = new IdPack(type, `${src}/pack`).load().serialize();
+    }
+}
+const allConstants = constants();
+
+function runCompiler() {
+    packs.script = new IdPack('script', `${src}/pack`).load().serialize();
+    process.send = (() => true) as any;
+    try {
+        compileTask({ src, out, constants: allConstants, packs });
+    } finally {
+        process.send = realSend;
+    }
+}
 
 class Exit {
     constructor(readonly code: number) {}
@@ -69,7 +136,8 @@ function dump(dir: string): string[] {
         }
         const code: string[] = [];
         for (let i = 0; i < s.opcodes.length; i++) {
-            const operand = typeof s.stringOperands[i] !== 'undefined' ? JSON.stringify(s.stringOperands[i]) : String(s.intOperands[i]);
+            // a string's operand is its place among the script's strings
+            const operand = s.opcodes[i] === ScriptOpcode.PUSH_CONSTANT_STRING ? JSON.stringify(s.stringOperands[s.intOperands[i]]) : String(s.intOperands[i]);
             code.push(s.opcodes[i] + ':' + operand);
         }
         const switches = s.switchTables
@@ -85,19 +153,12 @@ function dump(dir: string): string[] {
             )
             .join('');
         lines.push(
-            `SCRIPT ${id} ${s.info.scriptName} key=${s.info.lookupKey} params=[${s.info.parameterTypes}] locals=${s.intLocalCount}/${s.stringLocalCount} args=${s.intArgCount}/${s.stringArgCount} lines=[${s.info.pcs.map((p: number, i: number) => p + ':' + s.info.lines[i])}] :: ` +
+            `SCRIPT ${id} ${s.info.scriptName} key=${s.info.lookupKey} params=[${s.info.parameterTypes}] locals=${s.intLocalCount}/${s.stringLocalCount} args=${s.intArgCount}/${s.stringArgCount} lines=[${Array.from(s.info.pcs, (p: number, i: number) => p + ':' + s.info.lines[i])}] :: ` +
                 code.join(' | ') +
                 (switches ? ' SWITCH' + switches : '')
         );
     }
     return lines;
-}
-
-let clearFsCache: (() => void) | undefined;
-try {
-    clearFsCache = (await import('#tools/pack/FsCache.js')).clearFsCache;
-} catch {
-    // this pin's pack step keeps no file cache
 }
 
 const realExit = process.exit;
@@ -120,9 +181,9 @@ function compile(): { verdict: string; out: string[] } {
     try {
         fs.rmSync('data/pack/server/script.dat', { force: true });
         fs.rmSync('data/pack/server/script.idx', { force: true });
-        clearFsCache?.();
+        fs.rmSync('data/pack/.build', { recursive: true, force: true });
         try {
-            runServerCompiler();
+            runCompiler();
         } catch (e: any) {
             if (e instanceof Exit) {
                 return e.code === 1 ? { verdict: 'reject', out: diagnostics(printed) } : { verdict: `exit(${e.code})`, out: diagnostics(printed) };
@@ -216,7 +277,10 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n')) {
     const req = JSON.parse(line);
     fs.writeFileSync('../content/scripts/t.rs2', Buffer.from(req.src, 'base64'));
     const files = placeFiles(req.files ?? []);
-    fs.writeFileSync('../content/pack/script.pack', (req.pack ?? []).map((name: string, i: number) => `${i}=${name}\n`).join(''));
+    // A header that is not closed has no name, and a name table with such an
+    // entry is refused before the compiler has read a source. What the
+    // compiler says of the header is the question here.
+    fs.writeFileSync('../content/pack/script.pack', (req.pack ?? []).map((name: string, i: number) => (name ? `${i}=${name}\n` : '')).join(''));
     let res: { verdict: string; out: string[] };
     try {
         res = compile();

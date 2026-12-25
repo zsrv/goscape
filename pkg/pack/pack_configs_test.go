@@ -719,8 +719,8 @@ func TestPackConfigs_OrphanPackNameRejected(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	// BUILD_VERIFY on (the fixture keeps a.varp directly under scripts/, so
-	// BUILD_VERIFY_FOLDER is off).
+	// build.verify on (the fixture keeps a.varp directly under scripts/, so
+	// build.verifyFolder is off).
 	err := PackConfigs(srcDir, outDir, Verify{SkipFolder: true})
 	if err == nil {
 		t.Fatal("want error for orphan pack name, got nil")
@@ -735,11 +735,11 @@ func TestPackConfigs_OrphanPackNameRejected(t *testing.T) {
 		t.Errorf("err = %v, want an ErrVerify", err)
 	}
 
-	// TS PackFile.ts:119 @2e3bcf43 gates the throw on Environment.BUILD_VERIFY:
+	// TS PackFile.ts:178 @1d25566c gates the throw on Environment.build.verify:
 	// with it off the orphan stays in the pack file and the pack goes through.
 	ClearFsCache()
 	if err := PackConfigs(srcDir, t.TempDir(), Verify{SkipBuild: true, SkipFolder: true}); err != nil {
-		t.Fatalf("BUILD_VERIFY off: PackConfigs = %v, want nil", err)
+		t.Fatalf("build.verify off: PackConfigs = %v, want nil", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", "varp.pack")); string(got) != "0=real_varp\n1=ghost_varp\n" {
 		t.Errorf("varp.pack = %q, want the orphan kept", got)
@@ -765,13 +765,13 @@ func TestPackConfigs_OrphanNonTransmittedAccepted(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	// The acceptance is the `transmitted` gate, not BUILD_VERIFY being off:
-	// with BUILD_VERIFY ON the pack-id pass (TS revalidatePack) lets the
+	// The acceptance is the `transmitted` gate, not build.verify being off:
+	// with build.verify ON the pack-id pass (TS revalidatePack) lets the
 	// orphan through. (A full PackConfigs of made-up content would stop at
-	// the first checksum under BUILD_VERIFY, so the pass is run on its own.)
+	// the first checksum under build.verify, so the pass is run on its own.)
 	reg := &Registry{SrcDir: srcDir, Verify: Verify{SkipFolder: true}}
 	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
-		t.Fatalf("orphan in non-transmitted varn.pack must not error at 254 (BUILD_VERIFY on); got: %v", err)
+		t.Fatalf("orphan in non-transmitted varn.pack must not error at 254 (build.verify on); got: %v", err)
 	}
 
 	ClearFsCache()
@@ -808,7 +808,10 @@ func TestPackConfigsConfigJagCacheWrite(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	ClearFsCache()
 
-	cache := filestream.New(cacheDir, true, false)
+	cache, err := filestream.New(cacheDir, true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
 	defer cache.Close()
 
 	reg := &Registry{SrcDir: srcDir, Verify: NoVerify()}
@@ -837,19 +840,19 @@ func TestPackConfigsConfigJagCacheWrite(t *testing.T) {
 }
 
 // TestClientConfigCRCConstants_Rev254 pins the BUILD_VERIFY CRC magic
-// numbers to their rev-254 values (TS PackShared.ts @ 2e3bcf43).
+// numbers to their rev-274 values (TS PackShared.ts @ dee467c8).
 //
-// History (244 @ 9aadcec4 → 245.2 @ 3c16994c → 254 @ 2e3bcf43):
+// History (254 @ 2e3bcf43 → 274 @ dee467c8):
 //
-//	seq      1405403166 → -1858954999 →  -716271600 (PackShared.ts:445)
-//	loc      1195428820 →  626415911  →  -826309209 (PackShared.ts:469)
-//	flo      1976597026 → -532285888  → -1566957964 (PackShared.ts:493)
-//	spotanim  117013845 →   96621343  →  -555849646 (PackShared.ts:517)
-//	npc      -997428438 →  417024969  →  1077655221 (PackShared.ts:541)
-//	obj      1589810970 →  344600333  →   535204494 (PackShared.ts:565)
-//	idk      -359342366 → -359342366  →  -359342366 (PackShared.ts:589) UNCHANGED
-//	varp    -1961744050 → 1480086078  →  1039564548 (PackShared.ts:613)
-//	varbit       (new at 254)         → -1387031023 (PackShared.ts:637)
+//	seq       -716271600 →  -716271600 (PackShared.ts:610)
+//	loc       -826309209 →   -826309209 (PackShared.ts:635)
+//	flo      -1566957964 →   -1566957964 (PackShared.ts:660)
+//	spotanim  -555849646 → -555849646 (PackShared.ts:685)
+//	npc       1077655221 → 1077655221 (PackShared.ts:710)
+//	obj        535204494 →   535204494 (PackShared.ts:735)
+//	idk       -359342366 →  -359342366 (PackShared.ts:760) UNCHANGED
+//	varp      1039564548 →   1039564548 (PackShared.ts:785)
+//	varbit   -1387031023 →  -1387031023 (PackShared.ts:810)
 func TestClientConfigCRCConstants_Rev254(t *testing.T) {
 	tests := []struct {
 		name string
@@ -973,7 +976,7 @@ func TestSyncConfigPackNames_DeterministicAcrossRuns(t *testing.T) {
 // into the client cache, so goscape never auto-assigns them — it must say so
 // plainly instead of failing later and obscurely.
 //
-// TS source: tools/pack/PackFile.ts:154-172 (missing loop + throw).
+// TS source: declareConfigs in tools/pack/config/Configs.ts @ fba2f4a3.
 func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 	srcDir := t.TempDir()
 	writeScript(t, filepath.Join(srcDir, "scripts"), "a.obj",
@@ -982,7 +985,7 @@ func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 
 	// The index knows coins but not bronze_dagger.
 	pf := &PackFile{
-		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // BUILD_VERIFY on
+		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // build.verify on
 		Pack:     map[int]string{0: "coins"},
 		Names:    map[string]struct{}{"coins": {}},
 		NameToID: map[string]int{"coins": 0},
@@ -993,10 +996,8 @@ func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error for a transmitted config name with no pack id, got nil")
 	}
-	for _, want := range []string{"obj", "bronze_dagger", "may need to edit"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error should mention %q; got: %v", want, err)
-		}
+	if want := "Missing obj IDs in " + srcDir + "/pack/obj.pack: bronze_dagger"; err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 	// Auto-assignment must NOT have happened for a transmitted pack.
 	if _, ok := pf.NameToID["bronze_dagger"]; ok {
@@ -1013,7 +1014,7 @@ func TestSyncConfigPackNames_MissingTransmittedExemptsCert(t *testing.T) {
 	ClearFsCache()
 
 	pf := &PackFile{
-		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // BUILD_VERIFY on
+		Type: "obj", SrcDir: srcDir, Verify: Verify{SkipFolder: true}, // build.verify on
 		Pack:     map[int]string{0: "coins"},
 		Names:    map[string]struct{}{"coins": {}},
 		NameToID: map[string]int{"coins": 0},
@@ -1122,7 +1123,7 @@ func TestGenerateConfigPackIndexes_ScriptPack(t *testing.T) {
 }
 
 // TestPackConfigs_CategoryPackRebuildDropsStaleEntries pins the category
-// index rebuild (validateCategoryPack, PackFile.ts:130-145): on the rebuild
+// index rebuild (validateCategoryPack, PackFile.ts:182-206): on the rebuild
 // branch TS never loads the old pack file, so the saved index is exactly
 // the `category=` crawl. Go used to register the crawl over the loaded
 // file, which kept every old entry beyond the crawl length — a category no

@@ -68,7 +68,7 @@ var (
 
 // Load reads script.dat and script.idx from cacheDir and replaces the
 // provider's scripts with what they hold. It is ScriptProvider.load / parse
-// (Engine-TS src/engine/script/ScriptProvider.ts:35-91 @2e3bcf43):
+// (Engine-TS src/engine/script/ScriptProvider.ts:35-91 @1d25566c):
 //
 //	script.dat  [s32 entries][s32 compiler version][blob 0][blob 1]...
 //	script.idx  [4 bytes, skipped][s32 size 0][s32 size 1]...

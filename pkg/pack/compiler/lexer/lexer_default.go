@@ -367,7 +367,7 @@ func classifyIdentifierRun(text string) TokenType {
 	}
 
 	// TYPE_ARRAY (`IDENTIFIER 'array'`) is declared before DEF_TYPE and
-	// SWITCH_TYPE in the grammar of the bundled runescript 0.9.6
+	// SWITCH_TYPE in the grammar of the bundled runescript 0.9.7
 	// (RuneScriptLexer.g4: TYPE_ARRAY, DEF_TYPE, SWITCH_TYPE in that order),
 	// and of two rules matching the same text the earlier wins:
 	// `def_intarray`, `def_array` and `switch_intarray` are TYPE_ARRAY
@@ -650,7 +650,7 @@ func (lx *Lexer) consumeBlockComment() Token {
 // 1 whatever its width: a tab is one column, and so is a character of
 // several UTF-8 bytes — the reference's lexer reads code points, so its
 // columns count them
-// (RUN against the bundled runescript 0.9.6: in `mes("é");foo(1);` and in
+// (RUN against the bundled runescript 0.9.7: in `mes("é");foo(1);` and in
 // `mes("😀");foo(1);` the unknown `foo` is reported at column 10). The
 // bytes that continue a character (10xxxxxx) therefore add nothing; col
 // used to count every byte.

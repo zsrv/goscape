@@ -219,6 +219,16 @@ func (r *recPlayer) SetRun(a0 int) {
 	r.mockPlayer.SetRun(a0)
 }
 
+func (r *recPlayer) SetTempRun(a0 int) {
+	r.rec.call(r.label, "SetTempRun", false, a0)
+	r.mockPlayer.SetTempRun(a0)
+}
+
+func (r *recPlayer) SetNpcID(a0 int) {
+	r.rec.call(r.label, "SetNpcID", false, a0)
+	r.mockPlayer.SetNpcID(a0)
+}
+
 func (r *recPlayer) RunEnergy() int {
 	r.rec.call(r.label, "RunEnergy", true)
 	return r.mockPlayer.RunEnergy()
@@ -951,6 +961,16 @@ func (r *recNpc) TargetWithinMaxRange() bool {
 	return r.mockNpc.TargetWithinMaxRange()
 }
 
+func (r *recNpc) HasWaypoints() bool {
+	r.rec.call(r.label, "HasWaypoints", true)
+	return r.mockNpc.HasWaypoints()
+}
+
+func (r *recNpc) WaypointDestination() int {
+	r.rec.call(r.label, "WaypointDestination", true)
+	return r.mockNpc.WaypointDestination()
+}
+
 func (r *recNpc) HeroPointsClear() {
 	r.rec.call(r.label, "HeroPointsClear", false)
 	r.mockNpc.HeroPointsClear()
@@ -966,6 +986,11 @@ type recLoc struct {
 func (r *recLoc) LocType() int {
 	r.rec.call(r.label, "LocType", true)
 	return r.mockActiveLoc.LocType()
+}
+
+func (r *recLoc) BaseType() int {
+	r.rec.call(r.label, "BaseType", true)
+	return r.mockActiveLoc.BaseType()
 }
 
 func (r *recLoc) Coords() (int, int, int) {

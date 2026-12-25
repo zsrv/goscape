@@ -39,7 +39,7 @@ func TestRunServerCompilerCore_HappyPath_WritesJagOutput(t *testing.T) {
 
 	outDir := filepath.Join(tmp, "out")
 
-	if err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
+	if _, err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
 		t.Fatalf("runServerCompilerCore: %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestRunServerCompilerCore_MissingScriptsDir(t *testing.T) {
 	// Intentionally no scripts/ or pack/ subdir.
 	outDir := filepath.Join(tmp, "out")
 
-	if err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
+	if _, err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
 		t.Fatalf("want nil (missing-scripts-dir is tolerated), got: %v", err)
 	}
 
@@ -105,7 +105,7 @@ func TestRunServerCompilerCore_EmptyScriptPack_HeaderOnly(t *testing.T) {
 		"[proc,helper]\nreturn;\n")
 
 	outDir := filepath.Join(tmp, "out")
-	if err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
+	if _, err := runServerCompilerCore(tmp, outDir, emptyConfigLoaders()); err != nil {
 		t.Fatalf("runServerCompilerCore: %v", err)
 	}
 

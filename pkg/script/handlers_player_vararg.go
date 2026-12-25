@@ -19,17 +19,11 @@ package script
 // pop popScriptArgs (top), then delay, then scriptID, and enqueue a
 // STRONG queue request. Mirrors TS PlayerOps.ts:110-120.
 //
-// Unlike STRONGQUEUE at this pin (PlayerOps.ts:100-111 @2e3bcf43, which
-// checks its delay with NumberNotNull), STRONGQUEUEVARARG does NOT check the
-// delay — TS destructures scriptId and delay from popInts(2) without a check
-// wrapper (PlayerOps.ts:115).
+// Like the fixed-arg STRONGQUEUE (rev-274: TS @dee467c8 switched it to a
+// plain popInts(3) with no check), STRONGQUEUEVARARG does NOT check
+// NumberNotNull on delay — TS destructures scriptId and delay from
+// popInts(2) without a check wrapper.
 func handleStrongQueueVarArg(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:113 @2e3bcf43): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
@@ -46,12 +40,6 @@ func handleStrongQueueVarArg(s *ScriptState) error {
 // identical structure to STRONGQUEUEVARARG with QueueWeak. Mirrors TS
 // PlayerOps.ts:134-144.
 func handleWeakQueueVarArg(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:137 @2e3bcf43): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
@@ -66,15 +54,10 @@ func handleWeakQueueVarArg(s *ScriptState) error {
 
 // handleQueueVarArg implements QUEUEVARARG (opcode 2134): identical
 // structure to STRONGQUEUEVARARG with QueueNormal. Mirrors TS
-// PlayerOps.ts:162-172 @2e3bcf43. Does NOT check NumberNotNull on delay
-// (at this pin only the fixed-form STRONGQUEUE does).
+// PlayerOps.ts:159-169. Does NOT check NumberNotNull on delay — as of
+// rev-274 (TS @dee467c8) no queue op gates delay (the fixed-arg
+// STRONGQUEUE dropped its NumberNotNull check too).
 func handleQueueVarArg(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:162 @2e3bcf43): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
@@ -97,12 +80,6 @@ func handleQueueVarArg(s *ScriptState) error {
 // the extra logoutAction popInt + prepended args slice diverges from
 // the other 3 VARARG handlers; this body is intentionally not shared.
 func handleLongQueueVarArg(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:185 @2e3bcf43): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	logoutAction := s.PopInt()
 	delay := s.PopInt()

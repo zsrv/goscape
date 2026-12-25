@@ -236,7 +236,7 @@ func TestFireAiOpTriggerObjHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerObjNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -321,7 +321,7 @@ func TestFireAiOpTriggerLocHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerLocNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -410,7 +410,7 @@ func TestFireAiOpTriggerNpcHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerNpcNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -492,7 +492,7 @@ func TestFireAiOpTriggerPlayerHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:874-887): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerPlayerNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)

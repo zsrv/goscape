@@ -77,6 +77,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"MAP_LIVE":         OpMapLive,
 	"MAP_CLOCK":        OpMapClock,
 	"MAP_LOCADDUNSAFE": OpMapLocAddUnsafe,
+	"MAP_LOC":          OpMapLoc,
 	"MAP_MEMBERS":      OpMapMembers,
 	"MAP_PLAYERCOUNT":  OpMapPlayerCount,
 	"MAP_FINDSQUARE":   OpMapFindSquare,
@@ -221,13 +222,15 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"FINDHERO":             OpFindHero,
 	"BOTH_HEROPOINTS":      OpBothHeroPoints,
 	"SETGENDER":            OpSetGender,
-	"SETSKINCOLOUR":        OpSetSkinColour,
+	"SETIDKCOLOUR":         OpSetIdkColour,
 	"P_ANIMPROTECT":        OpPAnimProtect,
 	"RUNENERGY":            OpRunEnergy,
 	"WEIGHT":               OpWeight,
 	"SESSION_LOG":          OpSessionLog,
 	"WEALTH_EVENT":         OpWealthEvent,
 	"P_RUN":                OpPRun,
+	"P_TEMPRUN":            OpPTempRun,
+	"P_TRANSMOGRIFY":       OpPTransmogrify,
 	"PLAYERMEMBER":         OpPlayerMember,
 	"SET_PLAYER_OP":        OpSetPlayerOp,
 
@@ -279,6 +282,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"NPC_HASOP":              OpNpcHasOp,
 	"NPC_ARRIVEDELAY":        OpNpcArriveDelay,
 	"NPC_INRANGE":            OpNpcInRange,
+	"NPC_DESTINATION":        OpNpcDestination,
 
 	// Loc ops (3000–3013)
 	"LOC_ADD":         OpLocAdd,
@@ -433,6 +437,8 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"COS_DEG":            OpCosDeg,
 	"ATAN2_DEG":          OpAtan2Deg,
 	"ABS":                OpAbs,
+	"DATE_MINUTES":       OpDateMinutes,
+	"DATE_RUNEDAY":       OpDateRuneday,
 
 	// DB ops (7500–7510)
 	"DB_FIND_WITH_COUNT":        OpDbFindWithCount,

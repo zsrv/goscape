@@ -7,7 +7,7 @@
 //
 //   COMMAND  id  message  stored  asked
 //
-//   message  console.error's first line, "" when the script finished
+//   message  the first line of the error printed, "" when the script finished
 //   stored   npc_queue: the triggers on the npc's queue; npc_walktrigger: npc.walktrigger
 //   asked    the trigger handed to ScriptProvider.getByTrigger afterwards and
 //            the script found, e.g. "117=[ai_queue1,_]"; "-" when none was asked for
@@ -58,7 +58,8 @@ export function aiQueue(dir: string) {
             const printed: string[] = [];
             const real2 = console.error;
             console.error = (...a: any[]) => {
-                if (a.length === 1) printed.push(String(a[0]));
+                // printError: a time stamp, a level, "NPC <name> (nid N) script error: ..."
+                printed.push(String(a[2]).split('\n')[0].replace(/^NPC .* \(nid 1\) /, ''));
             };
             try {
                 ScriptRunner.execute(ScriptRunner.init(f, npc));

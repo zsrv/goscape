@@ -7,7 +7,7 @@ import (
 
 // GetObj returns the first obj at (level, x, z) whose type matches objId and
 // is visible to receiverID, or nil. Mirrors TS World.getObj / Zone.getObj
-// (Zone.ts:353-360 @2e3bcf43): matches public objs (ReceiverID ==
+// (Zone.ts:377-384 @1d25566c): matches public objs (ReceiverID ==
 // zone.PublicReceiver) OR objs private to this player (ReceiverID ==
 // receiverID). Callers pass the player's hash64 (Player.Hash64(), TS
 // `player.hash64`: OpObjHandler.ts:30, OpObjTHandler.ts:41,

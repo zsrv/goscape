@@ -10,7 +10,7 @@ import (
 
 func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 5}
+	il := &ast.IntegerLiteral{Value: "5", Radix: ast.RadixDecimal}
 	tc.Visit(il)
 	gotType, _ := il.Type.(typ.Type)
 	if gotType != typ.PrimitiveInt {
@@ -20,7 +20,7 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 
 func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 1}
+	il := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	il.TypeHint = typ.PrimitiveBoolean
 	tc.Visit(il)
 	gotType, _ := il.Type.(typ.Type)
@@ -72,7 +72,7 @@ func TestVisitBooleanLiteral_Enabled(t *testing.T) {
 
 // A boolean literal is a boolean whatever the hint: TS visitBooleanLiteral
 // tests the literal's own type (unset before the visit), not its hint. RUN
-// against @lostcityrs/runescript 0.9.6 — `def_string $s = true;` is "Type
+// against @lostcityrs/runescript 0.9.7 — `def_string $s = true;` is "Type
 // mismatch: 'boolean' was given but 'string' was expected." there
 // (testdata/literals254, k-a05); goscape typed it string.
 func TestVisitBooleanLiteral_StringHintStaysBoolean(t *testing.T) {
@@ -97,13 +97,26 @@ func TestVisitCharacterLiteral(t *testing.T) {
 	}
 }
 
-func TestVisitNullLiteral_DefaultsToInt(t *testing.T) {
+// TestVisitNullLiteral_NoHintIsAmbiguous pins runescript 0.9.7 (RuneScriptTS
+// 257f2e3): a null literal with no type hint is MetaError plus
+// NULL_AMBIGUOUS. This test used to be ..._DefaultsToInt and pinned the 0.9.6
+// behaviour, where it silently became an int.
+func TestVisitNullLiteral_NoHintIsAmbiguous(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	nl := &ast.NullLiteral{}
 	tc.Visit(nl)
 	gotType, _ := nl.Type.(typ.Type)
-	if gotType != typ.PrimitiveInt {
-		t.Errorf("nl.Type = %v, want PrimitiveInt", nl.Type)
+	if gotType != typ.MetaError {
+		t.Errorf("nl.Type = %v, want MetaError", nl.Type)
+	}
+	found := false
+	for _, d := range tc.diagnostics.List() {
+		if strings.Contains(d.Message, "Cannot infer type of 'null' from context.") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected MessageNullAmbiguous; got %v", tc.diagnostics.List())
 	}
 }
 

@@ -3,35 +3,42 @@ package world
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+
+	packmaps "github.com/zsrv/goscape/pkg/pack/maps"
 )
 
-// ref254Cache is the rev-254 reference cache (Engine-TS 2e3bcf43 + the
-// pinned Content, bun-packed via the Server254-ref worktrees at the
-// pin-advance, addendum Task T17). ALL modules/world tests that read a
-// packed cache resolve it here.
-//
-// Re-pinned from the 245.2 reference at addendum Task A1: the 2e3bcf43
-// script-op enum regen (418→396, 231 values moved) makes the 245.2
-// script.dat semantically incompatible with the rev-254 opcode table, and
-// the new cache's script.dat header reads compiler version 27
-// (pkg/script.CompilerVersion). Task A17 additionally renames the
-// pack-parity env gate to GOSCAPE_REF254_DIR.
-//
-// History: tests used to resolve the repo's own data/pack with a
-// git-common-dir fallback (realCacheDir) that, from a linked worktree,
-// landed on the MAIN checkout's cache. data/pack is revision-specific
-// generated output, so the moment the main checkout moves to a different
-// revision branch every other branch's cache tests silently read a
-// wrong-format cache. Pinning each branch to its own reference cache
-// removes the cross-revision hazard; the pinned worktree is the same
-// byte-parity baseline the pack gates use.
+// ref254Cache is the rev-254 reference cache: what the pinned Engine-TS packs
+// from the pinned Content. ALL modules/world tests that read a packed cache
+// resolve it here, never the repo's own data/pack: that is generated output of
+// whichever revision was packed last, and the numbering of the script commands
+// differs between revisions, so another revision's script.dat would run as
+// other commands.
 //
 // Resolved from GOSCAPE_REF254_DIR (pointing at .../engine, pack derived as
 // data/pack); returns "" when the env var is unset.
 func ref254Cache() string {
 	if ref := os.Getenv("GOSCAPE_REF254_DIR"); ref != "" {
 		return filepath.Join(ref, "data", "pack")
+	}
+	return ""
+}
+
+// ref254Content is the rev-254 Content worktree (the source maps/ tree the
+// reference toolchain packs). The reference engine keeps its server-side maps
+// in one file, data/pack/server/maps (src/io/BlobStore.ts), which goscape
+// neither writes nor reads, so there is no loose maps directory. The
+// map-dependent collision and pathing tests therefore take LOOSE maps from
+// this Content tree through goscape's own pkg/pack/maps packer (see
+// packTestServerMapsLoose). The other cache data (loc.dat, script.dat, ...)
+// still resolves from ref254Cache, which has it.
+//
+// Resolved from GOSCAPE_REF254_DIR (content derived as a sibling of
+// .../engine); returns "" when the env var is unset.
+func ref254Content() string {
+	if ref := os.Getenv("GOSCAPE_REF254_DIR"); ref != "" {
+		return filepath.Join(ref, "..", "content")
 	}
 	return ""
 }
@@ -48,4 +55,54 @@ func ref254CacheDir(t *testing.T) string {
 		t.Skipf("Server254-ref cache unavailable: %v", err)
 	}
 	return cache
+}
+
+var (
+	looseMapsOnce sync.Once
+	looseMapsDir  string
+	looseMapsErr  error
+)
+
+// packTestServerMapsLoose packs the rev-254 Content's maps into a temporary
+// cache directory with the loose server/maps/ layout (m/l/n/o + CSVs) that
+// gamemap.Init reads, using goscape's own pkg/pack/maps packer — the exact
+// production path, byte-parity-verified at plan Task T20.
+//
+// The reference engine cache keeps maps in one file, server/maps, so it
+// has no loose server/maps/. This helper restores that loose layout for the
+// map-dependent collision/pathing tests (NAI-95, NAI-101) without reading the
+// upstream build-infra zip. The result is cached per test process (~1.3s to
+// pack all 483 mapsquares) and shared via t.TempDir-independent storage
+// (os.MkdirTemp) so it survives across the subtests of every caller.
+//
+// Skips the test when the Content worktree is absent.
+func packTestServerMapsLoose(t *testing.T) string {
+	t.Helper()
+	content := ref254Content()
+	if content == "" {
+		t.Skip("Server254-ref content unavailable: GOSCAPE_REF254_DIR not set")
+	}
+	if _, err := os.Stat(filepath.Join(content, "maps")); err != nil {
+		t.Skipf("Server254-ref content maps unavailable: %v", err)
+	}
+	looseMapsOnce.Do(func() {
+		out, err := os.MkdirTemp("", "goscape-loosemaps-")
+		if err != nil {
+			looseMapsErr = err
+			return
+		}
+		// PackServerMaps writes only the loose server m/l/n/o streams + CSVs
+		// that gamemap.Init reads — the same byte-parity-verified encoders the
+		// production Pack uses, without the worldmap rebuild or NPC validation
+		// (which would need config artifacts these collision tests don't load).
+		if err := packmaps.PackServerMaps(content, out); err != nil {
+			looseMapsErr = err
+			return
+		}
+		looseMapsDir = out
+	})
+	if looseMapsErr != nil {
+		t.Fatalf("packTestServerMapsLoose: %v", looseMapsErr)
+	}
+	return looseMapsDir
 }

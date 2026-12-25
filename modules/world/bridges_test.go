@@ -362,7 +362,7 @@ func TestDefaultLoginBridgeMod_NilClient_ReturnsNoop(t *testing.T) {
 }
 
 // TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords pins TS
-// World.notifyPlayerBan (World.ts:2277-2293): the online target is flagged
+// World.notifyPlayerBan (World.ts:2307-2323): the online target is flagged
 // for logout AND the ban is sent to the login service. Only the second half
 // used to happen.
 func TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords(t *testing.T) {
@@ -393,7 +393,7 @@ func TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords(t *testing.T) {
 }
 
 // TestNotifyPlayerMute_MutesOnlineTargetAndRecords pins TS
-// World.notifyPlayerMute (World.ts:2295-2307): `other.muted_until = new
+// World.notifyPlayerMute (World.ts:2325-2337): `other.muted_until = new
 // Date(until)` on the online target, plus the login-service record.
 func TestNotifyPlayerMute_MutesOnlineTargetAndRecords(t *testing.T) {
 	p, cc, s := teleTestPlayer(t)

@@ -2490,7 +2490,7 @@ func TestRecomputeCombatLevel_Change_RebuildTrue_UsesWornInv(t *testing.T) {
 }
 
 // TestTeleJump_IsTeleportPlusInstantAndJump pins (*Player).TeleJump to TS
-// PathingEntity.teleJump (PathingEntity.ts:283-287 @2e3bcf43):
+// PathingEntity.teleJump (PathingEntity.ts:281-285 @1d25566c):
 //
 //	this.teleport(x, z, level);
 //	this.moveSpeed = MoveSpeed.INSTANT;
@@ -2564,8 +2564,8 @@ func TestTeleJump_GoesThroughTeleportGuards(t *testing.T) {
 }
 
 // TestUnsetMapFlag_ClearsWaypoints pins the script-facing UnsetMapFlag
-// (P_EXACTMOVE, TS PlayerOps.ts:900) to TS Player.unsetMapFlag
-// (Player.ts:2251-2254): clearWaypoints() and the packet, not the packet alone.
+// (P_EXACTMOVE, TS PlayerOps.ts:945) to TS Player.unsetMapFlag
+// (Player.ts:2247-2250): clearWaypoints() and the packet, not the packet alone.
 func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
 	p, cc, _ := teleTestPlayer(t)
 	go io.Copy(io.Discard, cc)
@@ -2578,8 +2578,8 @@ func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
 	}
 }
 
-// TestAddXP_Int32WrapBeforeCap pins TS Player.addXp (Player.ts:1829-1834
-// @2e3bcf43):
+// TestAddXP_Int32WrapBeforeCap pins TS Player.addXp (Player.ts:1831-1836
+// @1d25566c):
 //
 //	this.stats[stat] += xp * multi;                       // Int32Array store
 //	if (this.stats[stat] > 2_000_000_000) { this.stats[stat] = 2_000_000_000; }
