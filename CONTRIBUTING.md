@@ -14,8 +14,8 @@ docs-site tooling. The server lives on the revision branches:
 | Branch | Target |
 |---|---|
 | `main` | this branch: cross-revision docs and the docs-site tooling |
-| `rev-274` | newest revision; default target for engine fixes |
-| `rev-254`, `rev-245.2`, `rev-244`, `rev-225` | earlier revisions, all maintained |
+| `rev-289` | newest revision; default target for engine fixes |
+| `rev-274`, `rev-254`, `rev-245.2`, `rev-244`, `rev-225` | earlier revisions, all maintained |
 
 Branch from the revision you are fixing. If a bug affects several revisions, fix
 it on the newest affected branch first; backports follow, and it is fine to leave
@@ -46,12 +46,12 @@ undocumented divergence is the thing most likely to get a change sent back.
 `main` holds the cross-revision documentation (`REFERENCES.md`,
 `PORTING-LESSONS.md`, `docs/`) and the tooling that assembles the versioned
 site. It has no Go code, so the module resolves per revision —
-`go install github.com/zsrv/goscape/cmd/goscape@rev-274`, not `@latest`.
+`go install github.com/zsrv/goscape/cmd/goscape@rev-289`, not `@latest`.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest tools/docsgen/tests -q       # tooling unit tests
-.venv/bin/python tools/build.py assemble --revision 274 # stage one revision's site
+.venv/bin/python tools/build.py assemble --revision 289 # stage one revision's site
 ```
 
 `assemble` reads nothing outside this repository. Regenerating the per-revision
@@ -71,7 +71,7 @@ the shared pages:
 
 ```bash
 .venv/bin/python -m pytest tools/docsgen/tests -q
-for rev in 225 244 245.2 254 274; do
+for rev in 225 244 245.2 254 274 289; do
   .venv/bin/python tools/build.py assemble --revision "$rev"
 done
 ```

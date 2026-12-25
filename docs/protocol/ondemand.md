@@ -66,7 +66,7 @@ Notes:
   the Java-applet bootstrap when `plugin=1` **and** debug mode is on. It fills in
   node id, low-memory, members, and (for the applet) a port offset of
   `world port − 43594`.
-- With `ondemand.node_debug` on, revisions 254 and 274 also serve the world map
+- With `ondemand.node_debug` on, revisions 254, 274 and 289 also serve the world map
   at `/worldmap.jag`.
 - The `/ondemand.zip` and `/build` routes that 244 to 254 once had were dropped
   upstream and are **not** served on any revision. A client loads its models,

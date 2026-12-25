@@ -177,3 +177,9 @@ worktree root, with the venv on `PATH` — see [Dev environment](dev-setup.md)):
    updating it in step 5 of the engine steps above is also what publishes the new
    revision's pins to the [References & pins](references-pins.md) page — there is
    no separate page to edit.
+
+4. **Name it where the revisions are listed.** The tables in `README.md`,
+   `CONTRIBUTING.md`, `SECURITY.md`, the [home page](../index.md), the
+   [Branch model](branches.md) and the [Revision comparison](../player/revision-comparison.md),
+   and the two workflows on `main`: `docs.yml` assembles each revision's site and
+   `vulnerabilities.yml` scans each branch once a day.

@@ -6,8 +6,8 @@
 # <root>/zsrv/goscape layout needs no configuration) and can be pointed
 # anywhere with the GOSCAPE_SRC_ROOT environment variable. Keeping these
 # relative is what lets docsgen run on a machine that is not the author's.
-order = ["225", "244", "245.2", "254", "274"]
-latest = "274"
+order = ["225", "244", "245.2", "254", "274", "289"]
+latest = "289"
 
 [revisions.225]
 branch = "rev-225"
@@ -46,7 +46,14 @@ unpack_revision = 274
 content_dir = "LostCityRS/Server274-ref/content"
 cache_dir = "LostCityRS/Server274-ref/unpack-ref/cache"
 
-# Item-icon rasterizer, all five revisions. client_worktree/client_branch
+# The 289 cache is the one Engine-TS packs itself (`npm run build` in engine/).
+[revisions.289]
+branch = "rev-289"
+unpack_revision = 289
+content_dir = "LostCityRS/Server289-ref/content"
+cache_dir = "LostCityRS/Server289-ref/engine/data/pack"
+
+# Item-icon rasterizer, all revisions. client_worktree/client_branch
 # are declarative: each points at the persistent sibling goscape-client
 # checkout already on that revision's branch (docsgen only asserts the
 # match — SystemExit if not — it never mutates these worktrees). Every
@@ -82,3 +89,9 @@ enabled = true
 client_worktree = "zsrv/goscape-client"
 client_branch = "rev-274"
 cache_dir = "LostCityRS/Server274-ref/unpack-ref/cache"
+
+[revisions.289.icons]
+enabled = true
+client_worktree = "zsrv/goscape-client-rev289"
+client_branch = "rev-289"
+cache_dir = "LostCityRS/Server289-ref/engine/data/pack"

@@ -1,0 +1,30 @@
+      - Items:
+          - player/items/index.md
+          - "page 1 (Dwarf remains – cert_macro_broken_steel_hatchet)": player/items/page-001.md
+          - "page 2 (Broken axe – Coins 5)": player/items/page-002.md
+          - "page 3 (Coins 25 – Amulet of holthion)": player/items/page-003.md
+          - "page 4 (Iban's shadow – Incomplete stew)": player/items/page-004.md
+          - "page 5 (cert_stew2 – Dragonhide body)": player/items/page-005.md
+          - "page 6 (cert_blue_dragonhide_body – cert_toadflax)": player/items/page-006.md
+          - "page 7 (Snapdragon – Clue scroll)": player/items/page-007.md
+          - "page 8 (Clue scroll – cert_reinitialisation_24_inactive)": player/items/page-008.md
+          - "page 9 (mm_helper – cert_dragon_platelegs)": player/items/page-009.md
+      - NPCs:
+          - player/npcs/index.md
+          - "page 1 (Hans – Banker)": player/npcs/page-001.md
+          - "page 2 (Mosol Rei – Doomion)": player/npcs/page-002.md
+          - "page 3 (Holthion – toms_jail guard)": player/npcs/page-003.md
+          - "page 4 (toms_adviser – Saniboch)": player/npcs/page-004.md
+      - Locations:
+          - player/locs/index.md
+          - "page 1 (Crate – loc_499)": player/locs/page-001.md
+          - "page 2 (loc_500 – loc_999)": player/locs/page-002.md
+          - "page 3 (loc_1000 – loc_1499)": player/locs/page-003.md
+          - "page 4 (loc_1500 – Crate)": player/locs/page-004.md
+          - "page 5 (Door – Mysterious glow)": player/locs/page-005.md
+          - "page 6 (Mysterious glow – loc_2999)": player/locs/page-006.md
+          - "page 7 (Timber defence – Monument)": player/locs/page-007.md
+          - "page 8 (Church organ – Dense forest)": player/locs/page-008.md
+          - "page 9 (Tent roof – Cave Entrance)": player/locs/page-009.md
+          - "page 10 (Tunnel – loc_4999)": player/locs/page-010.md
+          - "page 11 (loc_5000 – Fungus)": player/locs/page-011.md

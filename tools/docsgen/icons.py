@@ -1,4 +1,4 @@
-"""Item-icon rasterizer integration, all five revisions.
+"""Item-icon rasterizer integration, all revisions.
 
 Two inputs feed this step:
 

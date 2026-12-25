@@ -9,7 +9,7 @@ revision**. `main` carries no engine code — only the cross-revision
 documentation below and the tooling for the documentation site.
 
 Because `main` holds no Go code, the module resolves per revision rather than
-from the default branch — `go install github.com/zsrv/goscape/cmd/goscape@rev-274`
+from the default branch — `go install github.com/zsrv/goscape/cmd/goscape@rev-289`
 (or any other `rev-N`), not `@latest`.
 
 How to contribute, including which branch to target and the porting rules that
@@ -30,7 +30,8 @@ revision branch and carries the upstream delta forward.
 | `rev-244` | Complete revision-244 port, cut from `rev-225` — `@2004scape/rsbuf` bumps to `244.1.0` |
 | `rev-245.2` | Complete revision-245.2 port, cut from `rev-244` — reverts two 244-only commits; no toolchain change |
 | `rev-254` | Complete revision-254 port, cut from `rev-245.2` — `@2004scape/rsbuf` `254.1.0` widens NPC ids to 14 bits |
-| `rev-274` | Complete revision-274 port, cut from `rev-254` — rsbuf and rsmod-pathfinder are internalised into Engine-TS; the newest revision |
+| `rev-274` | Complete revision-274 port, cut from `rev-254` — rsbuf and rsmod-pathfinder are internalised into Engine-TS |
+| `rev-289` | Complete revision-289 port, cut from `rev-274` — every packet has a new number, locs that show as another one by a variable, teams; the newest revision |
 
 Since December 2026 upstream runs the engine of its 274 branch on every
 revision, and so do these branches: each carries `rev-274`'s code, less what its
@@ -57,7 +58,7 @@ on each revision branch: see `README.md`, `CLAUDE.md`, `PORTING.md`, and
 ## Documentation site
 
 A versioned documentation site is built from this branch. It publishes one
-documentation set per game revision — all five, `rev-225` through `rev-274`
+documentation set per game revision — all six, `rev-225` through `rev-289`
 (the newest, served as `latest`) — behind a single **version switcher**. The
 cross-revision files above (`REFERENCES.md`, `PORTING-LESSONS.md`) are injected
 into it verbatim, and each revision's item/NPC/location/command tables are

@@ -228,6 +228,34 @@ Notes:
    engine fixes; upstream's unpack tools were deleted, so goscape's are its own
    from here on. docs/PORTING.md on `rev-274` has the list.
 
+## rev-289 — Go branch `rev-289`
+
+| Repo | Role | URL | Branch | Pinned commit |
+|---|---|---|---|---|
+| Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `289` | `d27dc32057ef024149732132639e6db28ee86f2c` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `289` | `a922d4220611f13384058fed2843c512cd06cca1` |
+| Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `289` | `6834c7255f559db5f1702b8b0e5e7286a7d61244` |
+| Client-TS | second client reference: reads better than the 289 Client-Java (note 3), and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `289` | `5368ee96217eedcd37f9ad645826ec24a007dc0d` |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+
+(Commits captured 2026-12-25. Go branch `rev-289` is cut from `rev-274` at
+`9208aa8c`.)
+
+Notes:
+
+1. Work list = `git -C Engine-TS diff fba2f4a3..d27dc320`: 27 files outside
+   `tools/unpack`. It is short because most of what upstream calls "289" was on
+   its 274 branch first and came to goscape with the re-pins of rev-274 (its
+   notes 6 and 7). docs/PORTING.md on `rev-289`, "rev-289 audit trail", has the
+   correspondence table and how it was checked.
+2. **Upstream has its unpack tools again** on this branch, so goscape's are held
+   to them here, which they are not on rev-274.
+3. The 289 Client-Java is a first deobfuscation: parameters are in another
+   order than in 274, many fields and methods have only numbers for names, and
+   constants are folded into the code. Diff it against 274 with that in mind;
+   `tools/javaref/followup/README.md` on goscape-client's `rev-289` branch says
+   what not to take from it.
+
 ## Future revisions
 
 When porting revision *N*:

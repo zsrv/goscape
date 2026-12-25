@@ -9,5 +9,6 @@
 | rev-245.2 | 2978 | 2978 | 1055 | 3550 | 309 | 242 | 269 | 114 |
 | rev-254 | 3142 | 3142 | 1162 | 3855 | 320 | 270 | 314 | 119 |
 | rev-274 | 3894 | 3894 | 1359 | 4671 | 359 | 282 | 345 | 136 |
+| rev-289 | 4089 | 4089 | 1596 | 5116 | 394 | 308 | 366 | 136 |
 
 - **rev-225:** Item/NPC/location/varp data parsed from the pinned rev-225 content tree (no rev-225 client cache exists and the unpack tooling postdates this revision); counts include every *.obj/*.npc/*.loc/*.varp file under the content tree's scripts/ directory, including the scripts/_unpack staging dumps, whereas later revisions count every entry decoded from the packed client cache.

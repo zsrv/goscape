@@ -125,7 +125,7 @@ to re-run it when those inputs change — for example when a Content pin moves o
 new revision is added:
 
 ```bash
-python -m tools.docsgen --revision 274      # one revision
+python -m tools.docsgen --revision 289      # one revision
 python -m tools.docsgen --revision all      # every revision + the comparison table
 ```
 
@@ -143,8 +143,8 @@ injecting `REFERENCES.md`/`PORTING-LESSONS.md` as the pins and lessons pages, an
 rendering `mkdocs.yml` from the template), and then zensical renders it:
 
 ```bash
-python tools/build.py assemble --revision 274
-zensical build --strict -f .build/rev-274/mkdocs.yml
+python tools/build.py assemble --revision 289
+zensical build --strict -f .build/rev-289/mkdocs.yml
 ```
 
 `--strict` turns warnings (such as broken internal links) into errors, so a

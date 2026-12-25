@@ -30,7 +30,7 @@ jobs:
       # One branch's finding must not hide another's.
       fail-fast: false
       matrix:
-        branch: [rev-225, rev-244, rev-245.2, rev-254, rev-274]
+        branch: [rev-225, rev-244, rev-245.2, rev-254, rev-274, rev-289]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

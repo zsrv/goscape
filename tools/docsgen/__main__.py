@@ -18,17 +18,18 @@ FLOOR_COMMANDS = 20
 FLOOR_ENGINE_COMMANDS = 20
 
 # Golden facts (id: debugname) per revision, gating icons.map_records's
-# id-density mapping for the four cache-backed revisions (see each rev's
+# id-density mapping for the cache-backed revisions (see each rev's
 # goscape-client cmd/icondump/testdata/icons<rev>/sample.json). Verified
 # directly against each revision's content tree pack/obj.pack: knife and
 # bronze_dagger happen to hold the SAME ids (946/1205) on every revision
-# 244-274 — pinned per revision anyway, not shared, since a future revision
+# 244-289 — pinned per revision anyway, not shared, since a future revision
 # could renumber either.
 ICON_SPOT_CHECKS = {
     "244": {1205: "bronze_dagger", 946: "knife"},
     "245.2": {1205: "bronze_dagger", 946: "knife"},
     "254": {1205: "bronze_dagger", 946: "knife"},
     "274": {1205: "bronze_dagger", 946: "knife"},
+    "289": {1205: "bronze_dagger", 946: "knife"},
 }
 
 # rev-225 (config_source = content-tree): records have no obj id, so the

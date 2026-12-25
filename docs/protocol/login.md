@@ -100,12 +100,12 @@ In wire order (`req.go`, `MarshalBinary` / `UnmarshalHeader`):
 | 4 | Low-memory flag | 1 | `PBool` / `G1 & 0x1` | server takes the **low bit only** |
 | 5 | Archive checksums `[0..8]` | 36 | `P4`/`G4` ×9 | nine big-endian CRC-32 values |
 
-**Revision encoding (rev-{{ revision }}).** Revision `274` no longer fits one
-byte. The client writes `0xff` as an escape marker followed by a 2-byte
-big-endian revision (`P1(0xff)` + `P2(274)`, i.e. `FF 01 12`); the server reads
+**Revision encoding.** Revisions `274` and `289` do not fit one byte. The client
+writes `0xff` as an escape marker followed by a 2-byte big-endian revision
+(`P1(0xff)` + `P2(289)`, i.e. `FF 01 21`; `FF 01 12` for 274); the server reads
 `G1`, and if it sees `0xff` reads a further `G2`. Revisions below `0xff` use the
-historical single byte. A revision that does not equal the compiled expected
-revision (`274`) is rejected with reply `6` ("RuneScape has been updated!").
+historical single byte. A revision other than the one the server was built for
+is rejected with reply `6` ("RuneScape has been updated!").
 
 **Archive CRC check.** The nine `G4` checksums are compared against the server's
 own archive CRC table (`slices.Equal`). A mismatch is rejected with reply `6`.
@@ -207,7 +207,8 @@ All non-accepting replies are followed by a connection close.
 
 ## The older revisions
 
-The tables above are revision 274's. The others differ in this:
+The tables above are those of revisions 274 and 289, which log in alike. The
+others differ in this:
 
 | Revision | Seed | Revision number | Accepted reply |
 |---|---|---|---|

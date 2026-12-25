@@ -60,8 +60,8 @@ the documentation for every one of them together. The **version selector in the
 header** switches between them:
 
 - Each revision is published as its own version, from `rev-225` (the oldest)
-  through `rev-274` (the newest).
-- `latest` is an alias for the newest revision, **rev-274** — a fresh visit
+  through `rev-289` (the newest).
+- `latest` is an alias for the newest revision, **rev-289** — a fresh visit
   lands there.
 - When you are reading an older revision, a banner at the top of the page says
   so and links you to the latest one. The revision this particular build
