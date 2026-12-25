@@ -1,4 +1,4 @@
-# 244 reference-cache manifest: Engine-TS aade159f + Content f1b50fa24, with
+# 244 reference-cache manifest: Engine-TS aade159f + Content 2b4ea53eb, with
 # @lostcityrs/runescript 0.9.8.
 # Taken 2026-12-25 from a build of those commits (node 26, `node --import tsx tools/pack/Build.ts`).
 # gzip members are stock zlib 1.3.1 level-6 (OS byte zeroed): see pkg/io/gziputil CompressSZGz (T17b).
@@ -45,10 +45,10 @@ fb93a4dc1581aa9e9e2e3c7309d685c686ffe879c5df2dbd487557f3c47dc3b2  data/pack/serv
 707159bfe46ae861d8fc96b1f3d976b785ed99ac42a862f9b43b09d0e8367d75  data/pack/server/npc.idx
 1b5ed9ebec7a6421db28c954a698f1a42959095eda7e4e6204e364cabab562eb  data/pack/server/obj.dat
 0db9819aebbd6ac92be64d1e741743a8fb1ea756c0b9e23ff508b6384ff79866  data/pack/server/obj.idx
-4cccdf72c147457405eefcd5da4327fc05141df42afba6cbc6c7f5765e1ed513  data/pack/server/param.dat
-21c0ae8abb52f09e6623392e922361624bfabe2fd39c990171968946ac8e04c3  data/pack/server/param.idx
-62e29efe0ec72af3006db58e51f00f1325303fe15c22b784b4ad866c996db514  data/pack/server/script.dat
-0e8ed0433971f81bf1445116b5f2abe2ffa0bd2655990ca1ddb3dc93ca0ba0e8  data/pack/server/script.idx
+dcc8aee12dc24d25767604bd94e8013d4c8b3d1271a9d34105182462c71eb7ec  data/pack/server/param.dat
+6b3f4663ae72cd720e7c6a446362615f29e75baffbaae98e2c32a07c7f7fe0be  data/pack/server/param.idx
+1a7b3471e3f39d15817a1b1c63d448f1c3546b62a407b1b488496a1582e65640  data/pack/server/script.dat
+fe14a7bda82e5221bcb3bff7c9111d378de41eb3a9f928ae7f0782548ece2243  data/pack/server/script.idx
 005cc137647c2f2254e6d450110fc9f3433efb27be6d86050880550d714ff3b5  data/pack/server/seq.dat
 81abbd49ca7e1b27ce3db91573a3605cbbad6a999fcd475c498028913dbd910f  data/pack/server/seq.idx
 3e0c4e604028d7d94e8c4cfe1f11431e14dbb92db3eee7d2e7c202d1e1b9a618  data/pack/server/spotanim.dat
