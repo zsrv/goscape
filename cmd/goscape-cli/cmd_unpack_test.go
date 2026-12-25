@@ -129,9 +129,9 @@ func buildVersionlistCacheForTest(t *testing.T, cacheDir string, members map[str
 	fs2.Close()
 }
 
-// buildChecksumCacheForTest writes a minimal 3-archive cache (config jag at
-// archive 0 / file 2, interface jag at 0/3, synth jag at 0/8) suitable for
-// checksum.Run to process. Mirrors the fixture in checksum_test.go.
+// buildChecksumCacheForTest writes a cache with the six archives checksum.Run
+// reads (0/1 title, 0/2 config, 0/3 interface, 0/4 media, 0/7 wordenc and
+// 0/8 synth), one member in each.
 func buildChecksumCacheForTest(t *testing.T, cacheDir string) {
 	t.Helper()
 
@@ -162,18 +162,23 @@ func buildChecksumCacheForTest(t *testing.T, cacheDir string) {
 		fs2.Close()
 	}
 
-	writeJag(0, 2, true, []struct {
+	for i, member := range []struct {
+		file int
 		name string
 		data []byte
-	}{{"flo.dat", []byte{0x10, 0x20}}})
-	writeJag(0, 3, false, []struct {
-		name string
-		data []byte
-	}{{"data", []byte{0xAA, 0xBB}}})
-	writeJag(0, 8, false, []struct {
-		name string
-		data []byte
-	}{{"sounds.dat", []byte{0xFF}}})
+	}{
+		{1, "title.dat", []byte{0xFF, 0xD8}},
+		{2, "flo.dat", []byte{0x10, 0x20}},
+		{3, "data", []byte{0xAA, 0xBB}},
+		{4, "index.dat", []byte{0x01}},
+		{7, "badenc.txt", []byte{0x00}},
+		{8, "sounds.dat", []byte{0xFF}},
+	} {
+		writeJag(0, member.file, i == 0, []struct {
+			name string
+			data []byte
+		}{{member.name, member.data}})
+	}
 }
 
 // ---- end-to-end smoke tests ----

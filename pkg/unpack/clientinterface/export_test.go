@@ -9,113 +9,15 @@ import (
 	"github.com/zsrv/goscape/pkg/pack"
 )
 
-// -----------------------------------------------------------------------
-// renameModel tests
-// -----------------------------------------------------------------------
-
-// TestRenameModelFull_StableNamePassthrough verifies that a model whose name
-// does NOT start with "model_" is returned unchanged without touching the pack.
-func TestRenameModelFull_StableNamePassthrough(t *testing.T) {
-	dir := t.TempDir()
-	pf, err := pack.NewPackFile(dir, "model", nil)
-	if err != nil {
-		t.Fatal(err)
+// TestModelName: a model goes by its name, and by its id if it has none.
+func TestModelName(t *testing.T) {
+	models := makeModelPack(t)
+	models.Register(42, "tutorial_model_2")
+	if got := modelName(models, 42); got != "tutorial_model_2" {
+		t.Errorf("named: got %q", got)
 	}
-	pf.Register(42, "com_i3")
-
-	calls := 0
-	got := renameModelFull(42, pf, dir, nil, nil, func(src, dst string) error {
-		calls++
-		return nil
-	})
-	if got != "com_i3" {
-		t.Errorf("got %q, want com_i3", got)
-	}
-	if calls != 0 {
-		t.Errorf("rename should not have been called")
-	}
-}
-
-// TestRenameModelFull_FirstAvailableSlot verifies that model_N is renamed to
-// com_i1 when com_i1 is free.
-func TestRenameModelFull_FirstAvailableSlot(t *testing.T) {
-	dir := t.TempDir()
-	pf, _ := pack.NewPackFile(dir, "model", nil)
-	pf.Register(10, "model_3024")
-
-	// Create a fake .ob2 file so the rename fires.
-	modelsDir := filepath.Join(dir, "models")
-	_ = os.MkdirAll(modelsDir, 0o755)
-	_ = os.WriteFile(filepath.Join(modelsDir, "model_3024.ob2"), []byte("data"), 0o644)
-
-	existing := pack.ListFilesExt(modelsDir, ".ob2")
-
-	var renames [][2]string
-	got := renameModelFull(10, pf, dir, existing, nil, func(src, dst string) error {
-		renames = append(renames, [2]string{src, dst})
-		return nil
-	})
-
-	if got != "com_i1" {
-		t.Errorf("got %q, want com_i1", got)
-	}
-	if len(renames) != 1 {
-		t.Fatalf("rename calls: got %d, want 1", len(renames))
-	}
-	if !strings.HasSuffix(renames[0][0], "model_3024.ob2") {
-		t.Errorf("rename src: got %s, want …/model_3024.ob2", renames[0][0])
-	}
-	if !strings.HasSuffix(renames[0][1], "com_i1.ob2") {
-		t.Errorf("rename dst: got %s, want …/com_i1.ob2", renames[0][1])
-	}
-	if pf.GetByID(10) != "com_i1" {
-		t.Errorf("pack entry: got %q, want com_i1", pf.GetByID(10))
-	}
-}
-
-// TestRenameModelFull_CollisionLoop verifies that when com_i1 and com_i2 are
-// already taken, the new model is assigned com_i3.
-func TestRenameModelFull_CollisionLoop(t *testing.T) {
-	dir := t.TempDir()
-	pf, _ := pack.NewPackFile(dir, "model", nil)
-	pf.Register(1, "com_i1")
-	pf.Register(2, "com_i2")
-	pf.Register(10, "model_9999")
-	pf.RefreshNames()
-
-	modelsDir := filepath.Join(dir, "models")
-	_ = os.MkdirAll(modelsDir, 0o755)
-	_ = os.WriteFile(filepath.Join(modelsDir, "model_9999.ob2"), []byte("x"), 0o644)
-	existing := pack.ListFilesExt(modelsDir, ".ob2")
-
-	got := renameModelFull(10, pf, dir, existing, nil, func(src, dst string) error {
-		return nil
-	})
-	if got != "com_i3" {
-		t.Errorf("got %q, want com_i3", got)
-	}
-}
-
-// TestRenameModelFull_FileNotFound verifies that when the .ob2 file is absent,
-// the error callback fires and the model is still registered.
-func TestRenameModelFull_FileNotFound(t *testing.T) {
-	dir := t.TempDir()
-	pf, _ := pack.NewPackFile(dir, "model", nil)
-	pf.Register(7, "model_4242")
-
-	var errors []string
-	got := renameModelFull(7, pf, dir, nil, func(format string, args ...any) {
-		errors = append(errors, format)
-	}, func(src, dst string) error { return nil })
-
-	if got != "com_i1" {
-		t.Errorf("got %q, want com_i1", got)
-	}
-	if len(errors) == 0 {
-		t.Error("expected errorf to be called on missing file")
-	}
-	if pf.GetByID(7) != "com_i1" {
-		t.Errorf("pack entry: got %q, want com_i1", pf.GetByID(7))
+	if got := modelName(models, 43); got != "model_43" {
+		t.Errorf("without a name: got %q, want model_43", got)
 	}
 }
 
@@ -199,9 +101,14 @@ func makeVarbitPack(t *testing.T) *pack.PackFile {
 	return pf
 }
 
-// noRenameModel is a renameModel stub that returns id as "model_<id>" for tests.
-func noRenameModel(id int) string {
-	return "test_model"
+// makeModelPack returns an empty registry of model names.
+func makeModelPack(t *testing.T) *pack.PackFile {
+	t.Helper()
+	pf, err := pack.NewPackFile(t.TempDir(), "model", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pf
 }
 
 // TestExport_TypeText pins the exact .if lines for a TYPE_TEXT child component.
@@ -242,7 +149,7 @@ func TestExport_TypeText(t *testing.T) {
 	components[0] = root
 	components[1] = child
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 
 	joined := strings.Join(lines, "\n")
 	checks := []string{
@@ -311,7 +218,7 @@ func TestExport_FontNames_Full(t *testing.T) {
 			}
 			components := []*Component{root, child}
 
-			lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+			lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 			joined := strings.Join(lines, "\n")
 
 			want := wantByFont[font]
@@ -341,7 +248,7 @@ func TestExport_TypeLayer_Root(t *testing.T) {
 	}
 	components := []*Component{root}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	// Root should NOT emit [myui] header
@@ -380,7 +287,8 @@ func TestExport_TypeModel(t *testing.T) {
 		Yan:         200,
 	}
 
-	rmFn := func(id int) string { return "com_i1" }
+	models := makeModelPack(t)
+	models.Register(256, "com_i1")
 
 	root := &Component{
 		ID:        0,
@@ -394,7 +302,7 @@ func TestExport_TypeModel(t *testing.T) {
 	components[0] = root
 	components[1] = child
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), seqPack, makeVarpPack(t), makeVarbitPack(t), rmFn, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), seqPack, makeVarpPack(t), makeVarbitPack(t), models, nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	checks := []string{
@@ -470,7 +378,7 @@ func TestExport_TypeInv(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	checks := []string{
@@ -516,7 +424,7 @@ func TestExport_TypeGraphic(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "graphic=coins,1") {
@@ -559,7 +467,7 @@ func TestExport_ScriptOp_PushVar(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), varpPack, makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), varpPack, makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "script1op1=pushvar,com_mode") {
@@ -598,7 +506,7 @@ func scriptOpFixture(t *testing.T, script [][]uint16, varbitPack *pack.PackFile)
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), varbitPack, noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), varbitPack, makeModelPack(t), nil, 0, 0, "")
 	return strings.Join(lines, "\n")
 }
 
@@ -674,7 +582,7 @@ func TestExport_ColourHexFormat(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "colour=0x00C000") {
@@ -731,7 +639,7 @@ func TestExport_ActionTarget_BitfieldAll(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "actiontarget=obj,npc,loc,player,heldobj") {
@@ -777,7 +685,7 @@ func TestExport_ChildLayerRecursion(t *testing.T) {
 	}
 	components := []*Component{root, subLayer, grandchild}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	// sub-layer header
@@ -832,7 +740,7 @@ func TestExportSrc_NamingPasses(t *testing.T) {
 		Order:      []int{0, 1, 5, 6},
 	}
 
-	err := ExportSrc(dec, ifPack, modelPack, objPack, seqPack, varpPack, makeVarbitPack(t), dir, nil, func(src, dst string) error { return nil })
+	err := ExportSrc(dec, ifPack, modelPack, objPack, seqPack, varpPack, makeVarbitPack(t), dir)
 	if err != nil {
 		t.Fatalf("ExportSrc: %v", err)
 	}
@@ -852,6 +760,53 @@ func TestExportSrc_NamingPasses(t *testing.T) {
 	// Child 6 should be inter_1:com_0.
 	if ifPack.GetByID(6) != "inter_1:com_0" {
 		t.Errorf("child 6: got %q, want inter_1:com_0", ifPack.GetByID(6))
+	}
+}
+
+// TestExportSrc_ExistingFile: an interface that is somewhere under scripts/ is
+// written there and stays an overlay if it is one, which the cache does not say.
+func TestExportSrc_ExistingFile(t *testing.T) {
+	for _, tc := range []struct{ name, before, want string }{
+		{"overlay", "type=overlay\n\n[com_0]\n", "type=overlay\n\n[com_0]\n"},
+		{"overlay with CRLF", "type=overlay\r\n\r\n[com_0]\r\n", "type=overlay\n\n[com_0]\n"},
+		{"not an overlay", "[com_0]\ntype=overlay\n", "[com_0]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "scripts", "minigames", "game", "kit.if")
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(tc.before), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			names := map[string]*pack.PackFile{}
+			for _, typ := range []string{"interface", "model", "obj", "seq", "varp"} {
+				pf, err := pack.NewPackFile(dir, typ, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names[typ] = pf
+			}
+			names["interface"].Register(0, "kit")
+			dec := &Decoded{Count: 2, Order: []int{0, 1}, Components: []*Component{
+				{ID: 0, RootLayer: 0, ComType: TypeLayer, ChildID: []int{1}, ChildX: []int{0}, ChildY: []int{0}},
+				{ID: 1, RootLayer: 0, ComType: TypeRect},
+			}}
+			if err := ExportSrc(dec, names["interface"], names["model"], names["obj"], names["seq"], names["varp"], makeVarbitPack(t), dir); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(got), tc.want) {
+				t.Errorf("got %q, want it to start with %q", got, tc.want)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "scripts", "interfaces", "kit.if")); err == nil {
+				t.Error("written to scripts/interfaces too")
+			}
+		})
 	}
 }
 
@@ -879,7 +834,7 @@ func TestExportSrc_FatalCondition(t *testing.T) {
 		Order:      []int{0, 1},
 	}
 
-	err := ExportSrc(dec, ifPack, modelPack, objPack, seqPack, varpPack, makeVarbitPack(t), dir, nil, func(src, dst string) error { return nil })
+	err := ExportSrc(dec, ifPack, modelPack, objPack, seqPack, varpPack, makeVarbitPack(t), dir)
 	if err == nil {
 		t.Error("expected fatal error for child with non-colon name, got nil")
 	}
@@ -920,7 +875,7 @@ func TestExportComponent_CycleGuard(t *testing.T) {
 	components := []*Component{compA, compB}
 
 	// Must terminate (no stack overflow).
-	lines := exportComponent(compA, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(compA, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	// B's header must be present (non-cyclic output was still emitted).
@@ -959,7 +914,7 @@ func TestExport_Trans_Emitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "trans=128") {
@@ -1004,7 +959,7 @@ func TestExport_Trans_Zero_Omitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if strings.Contains(joined, "trans=") {
@@ -1041,7 +996,7 @@ func TestExport_Trans_PositionedBeforeOverlayer(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	transIdx := strings.Index(joined, "trans=")
@@ -1090,7 +1045,7 @@ func TestExport_Swappable_Emitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "swappable=yes") {
@@ -1134,7 +1089,7 @@ func TestExport_Swappable_False_Omitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if strings.Contains(joined, "swappable=") {
@@ -1171,7 +1126,7 @@ func TestExport_ActiveOverColour_Emitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if !strings.Contains(joined, "activeovercolour=0x00AABB") {
@@ -1215,7 +1170,7 @@ func TestExport_ActiveOverColour_Zero_Omitted(t *testing.T) {
 	}
 	components := []*Component{root, child}
 
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	if strings.Contains(joined, "activeovercolour=") {
@@ -1251,7 +1206,7 @@ func TestExportComponent_StatNameOutOfRange(t *testing.T) {
 	components := []*Component{root, child}
 
 	// Must not panic.
-	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), noRenameModel, nil, 0, 0, "")
+	lines := exportComponent(root, components, ifPack, makeObjPack(t), makeSeqPack(t), makeVarpPack(t), makeVarbitPack(t), makeModelPack(t), nil, 0, 0, "")
 	joined := strings.Join(lines, "\n")
 
 	// TS STATS[99] → undefined → string coercion "undefined".

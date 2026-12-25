@@ -148,7 +148,7 @@ func TestUnpackLoc_Opcode2_Name(t *testing.T) {
 	body := append([]byte{2}, []byte("Oak tree\x0a")...)
 	body = append(body, 0)
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "oak"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "oak"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestUnpackLoc_Opcode2_Name(t *testing.T) {
 func TestUnpackLoc_Opcode14_15_Width_Length(t *testing.T) {
 	body := []byte{14, 3, 15, 5, 0} // width=3, length=5
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestUnpackLoc_Opcode14_15_Width_Length(t *testing.T) {
 func TestUnpackLoc_Opcode17_18_Block(t *testing.T) {
 	body := []byte{17, 18, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "decor"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "decor"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestUnpackLoc_Opcode19_Active(t *testing.T) {
 	// active=true
 	body := []byte{19, 1, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestUnpackLoc_Opcode19_Active(t *testing.T) {
 	// active=false (byte 0)
 	body2 := []byte{19, 0, 0}
 	cfg2 := buildLocCfgIdx(body2)
-	got2, err := unpackLoc(cfg2, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil)
+	got2, err := unpackLoc(cfg2, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestUnpackLoc_Opcode19_Active(t *testing.T) {
 	// This pins the fix vs the former g1 != 0 implementation (TS LocConfig.ts:213 gbool).
 	body3 := []byte{19, 2, 0}
 	cfg3 := buildLocCfgIdx(body3)
-	got3, err := unpackLoc(cfg3, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil)
+	got3, err := unpackLoc(cfg3, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestUnpackLoc_Opcode69_ForceApproach(t *testing.T) {
 	for _, tc := range cases {
 		body := []byte{69, tc.flags, 0}
 		cfg := buildLocCfgIdx(body)
-		got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil)
+		got, err := unpackLoc(cfg, 0, makePackFile(0, "door"), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,7 +254,7 @@ func TestUnpackLoc_Opcode70_72_Offsets(t *testing.T) {
 		0,
 	}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestUnpackLoc_Opcode1_DuplicateNameSkip(t *testing.T) {
 
 	body := []byte{1, 2, 0x00, 100, 0, 0x00, 101, 0, 0} // count=2, both shape=0
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, modelPack, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, nil, modelPack, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestUnpackLoc_Opcode1_DifferentNames_BothEmitted(t *testing.T) {
 	// two models with different names
 	body := []byte{1, 2, 0x00, 100, 0, 0x00, 101, 1, 0} // shape 0 and 1
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, modelPack, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "wall"), nil, nil, nil, modelPack, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestUnpackLoc_Opcode1_DifferentNames_BothEmitted(t *testing.T) {
 func TestUnpackLoc_Opcode24_Anim_Fallback(t *testing.T) {
 	body := []byte{24, 0x00, 0x0A, 0} // seqId=10
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,23 +321,22 @@ func TestUnpackLoc_Opcode24_Anim_Fallback(t *testing.T) {
 	assertLines(t, want, got)
 }
 
-// TestUnpackLoc_Opcode25_HasAlpha checks hasalpha=yes.
-func TestUnpackLoc_Opcode25_HasAlpha(t *testing.T) {
-	body := []byte{25, 0}
-	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
+// TestUnpackLoc_Opcode25_Refused: the code said that the loc is animated with
+// transparency; the client has not read it since 254, and the tool refuses it.
+//
+// TS source: LocConfig.ts @d27dc320, which has no branch for it.
+func TestUnpackLoc_Opcode25_Refused(t *testing.T) {
+	_, err := unpackLoc(buildLocCfgIdx([]byte{25, 0}), 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "unknown loc code 25") {
+		t.Errorf("err = %v, want unknown loc code 25", err)
 	}
-	want := []string{"[loc]", "hasalpha=yes"}
-	assertLines(t, want, got)
 }
 
 // TestUnpackLoc_Opcode62_Mirror checks mirror=yes.
 func TestUnpackLoc_Opcode62_Mirror(t *testing.T) {
 	body := []byte{62, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +348,7 @@ func TestUnpackLoc_Opcode62_Mirror(t *testing.T) {
 func TestUnpackLoc_Opcode64_Shadow(t *testing.T) {
 	body := []byte{64, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +360,7 @@ func TestUnpackLoc_Opcode64_Shadow(t *testing.T) {
 func TestUnpackLoc_Opcode73_ForceDecor(t *testing.T) {
 	body := []byte{73, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +373,7 @@ func TestUnpackLoc_Opcode73_ForceDecor(t *testing.T) {
 func TestUnpackLoc_Opcode74_BreakRouteFinding(t *testing.T) {
 	body := []byte{74, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +386,7 @@ func TestUnpackLoc_Opcode74_BreakRouteFinding(t *testing.T) {
 func TestUnpackLoc_UnknownOpcode_ReturnsError(t *testing.T) {
 	body := []byte{200, 0}
 	cfg := buildLocCfgIdx(body)
-	_, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	_, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected error for unknown opcode, got nil")
 	}
@@ -407,7 +406,7 @@ func TestUnpackLoc_Recol_Threshold100(t *testing.T) {
 		0,
 	}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +448,7 @@ func TestUnpackLoc_Recol_LocMode_RetexWhenReverseHslEmpty(t *testing.T) {
 		0,
 	}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), texPack, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), texPack, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +476,7 @@ func TestUnpackLoc_Recol_Dense_NotSparse(t *testing.T) {
 		0,
 	}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "loc"), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -561,17 +560,42 @@ func TestUnpackLocModels_Opcode5_CollectsCentrepieceModels(t *testing.T) {
 	}
 }
 
-// TestUnpackLocModels_Opcode77_NowUnknown verifies the code-77 multivariant path
-// is GONE at 254 (TS LocConfig.ts dropped it; 254 caches don't carry it) — it
-// now hits the Go unknown-opcode bail.
-func TestUnpackLocModels_Opcode77_NowUnknown(t *testing.T) {
-	body := []byte{77, 0x00, 1, 0x00, 2, 0, 0}
-	cfg := buildLocCfgIdx(body)
-	var warns []string
-	warnf := func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) }
-	unpackLocModels(cfg, 0, warnf)
-	if len(warns) != 1 || warns[0] != "unknown loc model code 77" {
-		t.Errorf("want [\"unknown loc model code 77\"], got %v", warns)
+// TestUnpackLocModels_Opcode77_Skipped: the models of a loc that comes after its
+// states are still found.
+//
+// TS source: LocConfig.ts:133-139 @d27dc320.
+func TestUnpackLocModels_Opcode77_Skipped(t *testing.T) {
+	body := []byte{
+		77, 0x00, 9, 1, 0x00, 1, 0xff, 0xff, // varbit 9, two values
+		1, 1, 0x00, 42, 5,
+		0,
+	}
+	result := unpackLocModels(buildLocCfgIdx(body), 0, func(f string, a ...any) { t.Errorf(f, a...) })
+	if len(result.Models) != 1 || result.Models[0].Model != 42 || result.Models[0].Shape != 5 {
+		t.Errorf("models = %+v, want {42 5}", result.Models)
+	}
+}
+
+// TestUnpackLoc_Opcode77_Multiloc: a line for each value of the varbit that has
+// a loc, by name where there is one. The key of the varbit is upstream's, which
+// is not the one the packer reads (`multivar`).
+//
+// TS source: LocConfig.ts:348-362 @d27dc320.
+func TestUnpackLoc_Opcode77_Multiloc(t *testing.T) {
+	body := []byte{77, 0x00, 9, 3, 0x00, 1, 0xff, 0xff, 0x01, 0x00, 0x00, 0, 0}
+	locs := makeMultiPackFile(map[int]string{0: "patch", 1: "patch_weeds"})
+	got, err := unpackLoc(buildLocCfgIdx(body), 0, locs, nil, nil, makePackFile(9, "farming_patch"), nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertLines(t, []string{"[patch]", "multivarbit=farming_patch", "multiloc=0,patch_weeds", "multiloc=2,loc_256", "multiloc=3,patch"}, got)
+
+	got, err = unpackLoc(buildLocCfgIdx(body), 0, locs, nil, nil, makePackFile(8, "other"), nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[1] != "multivarbit=varbit_9" {
+		t.Errorf("without a name: got %q, want multivarbit=varbit_9", got[1])
 	}
 }
 
@@ -588,7 +612,7 @@ func TestUnpackLoc_Opcode5_ModelEmission(t *testing.T) {
 	// opcode 5, count=3, models 100..102, terminator
 	body := []byte{5, 3, 0x00, 100, 0x00, 101, 0x00, 102, 0}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "statue"), nil, nil, modelPack, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "statue"), nil, nil, nil, modelPack, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,31 +620,27 @@ func TestUnpackLoc_Opcode5_ModelEmission(t *testing.T) {
 	assertLines(t, want, got)
 }
 
-// TestUnpackLoc_Opcode5_ExclusiveAdd pins the dedupe semantics: a repeated
-// identical line (same index AND same name from a second code-5 block) is added
-// only once, while a same-name different-index line is still added.
+// TestUnpackLoc_ModelNamesOnce: a model's name is written once, whichever shapes
+// and codes it comes with, and the numbers count the names that were written.
 //
-// TS source: LocConfig.ts:157-161 (exclusiveAdd) + 224 @2e3bcf43.
-func TestUnpackLoc_Opcode5_ExclusiveAdd(t *testing.T) {
+// TS source: LocConfig.ts:189-198 (addModel) @d27dc320.
+func TestUnpackLoc_ModelNamesOnce(t *testing.T) {
 	modelPack := makeMultiPackFile(map[int]string{
 		100: "statue_a",
-		101: "statue_a", // same name at a different index
+		101: "statue_a", // the same name again
+		102: "statue_b",
 	})
-	// two opcode-5 blocks: first {100}, second {100, 101}
 	body := []byte{
-		5, 1, 0x00, 100,
-		5, 2, 0x00, 100, 0x00, 101,
+		1, 3, 0x00, 100, 0, 0x00, 102, 1, 0x00, 101, 2,
+		5, 2, 0x00, 100, 0x00, 102,
 		0,
 	}
 	cfg := buildLocCfgIdx(body)
-	got, err := unpackLoc(cfg, 0, makePackFile(0, "statue"), nil, nil, modelPack, nil, nil)
+	got, err := unpackLoc(cfg, 0, makePackFile(0, "statue"), nil, nil, nil, modelPack, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Block 1 adds "model=statue_a". Block 2's i=0 regenerates the identical
-	// line → skipped; i=1 produces "model2=statue_a" → added (different line).
-	want := []string{"[statue]", "model=statue_a", "model2=statue_a"}
-	assertLines(t, want, got)
+	assertLines(t, []string{"[statue]", "model=statue_a", "model2=statue_b"}, got)
 }
 
 // TestUnpackLoc_Opcode75_RaiseObject pins raiseobject=yes/no from gbool.
@@ -630,7 +650,7 @@ func TestUnpackLoc_Opcode75_RaiseObject(t *testing.T) {
 	t.Run("yes", func(t *testing.T) {
 		body := []byte{75, 1, 0}
 		cfg := buildLocCfgIdx(body)
-		got, err := unpackLoc(cfg, 0, makePackFile(0, "table"), nil, nil, nil, nil, nil)
+		got, err := unpackLoc(cfg, 0, makePackFile(0, "table"), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -639,7 +659,7 @@ func TestUnpackLoc_Opcode75_RaiseObject(t *testing.T) {
 	t.Run("no", func(t *testing.T) {
 		body := []byte{75, 0, 0}
 		cfg := buildLocCfgIdx(body)
-		got, err := unpackLoc(cfg, 0, makePackFile(0, "table"), nil, nil, nil, nil, nil)
+		got, err := unpackLoc(cfg, 0, makePackFile(0, "table"), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

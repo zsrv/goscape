@@ -1,45 +1,101 @@
-# rev-274 TS-reference unpack changed-set manifest - family: checksum
-# Engine-TS pin dee467c8 + Content pin 7f97b0a5; inputs: the rev-274
-# reference-pack client cache (Server274-ref/engine/data/pack
-# main_file_cache.dat/idx0-4) + the pin-generated mapview/worldmap.jag
-# (maps/ignore.csv exists at the 274 Content pin — vanilla worldmap path).
-# config family ran with the scratch engine's data/pack moved aside (plain
-# emission path, not the merge-compare path). Toolchain: Node 24 (local tsx),
-# NOT bun (the 274 runtime swap); the source dir is set via world.json
-# build.srcDir (process.env BUILD_SRC_DIR is no longer read at 274). Procedure:
-# rev-244 B7 plan Tasks 1-3 (docs/superpowers/plans/2026-06-06-rev244-b7-unpack.md),
-# re-run at the 274 pins per the rev-274 plan Task 24.
-# Generated 2026-06-13. Sections: ADDED/MODIFIED/DELETED (+CACHE-*) = content
-# (resp. cache-dir) changed-set with sha256 of post-run bytes; WROTE = files
-# (re)written by the run incl. identical-bytes rewrites (mtime-based; CACHE:
-# prefix = cache dir; PackFile module-load registry rewrites subtracted;
-# renameSync moves preserve mtime so renames appear in ADDED/DELETED only);
-# STDOUT-NORM = sha256 of stdout with per-line 'M/D/YYYY H:MM:SS AM\t LEVEL\t '
-# TS-Logger prefixes stripped.
-# pack/category.pack is ALSO subtracted from the changed-set — TS
-# validateCategoryPack (PackFile.ts @dee467c8) regenerates it at module load
-# whenever any .loc/.npc/.obj source is mtime-newer; module-load noise, not
-# unpack-family behavior (a no-op subtraction when the committed bytes match).
+# What Engine-TS's unpack tool of the family "checksum" does: Engine-TS d27dc3205 on the
+# client cache it packed from Content a922d4220, starting from that content.
+# Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
+#
+# ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
+# the new bytes (CACHE-...: in the cache directory). WROTE: the files written,
+# those that got the bytes they had included (CACHE:...: in the cache
+# directory); a renamed file is not one of them. STDOUT-NORM: the sha256 of what
+# it printed, without the date and level the logger puts in front of a line.
 CACHE-ADDED config/flo.dat 99ab3bc5c45a2cc66e385ad0b1bf20d688c3574749a6d1d603ef1a5ccb97e8a9
 CACHE-ADDED config/flo.idx 79bf33b6508dd732b32b724b0803b25606df126086d1ccba3c41bda48b90f587
 CACHE-ADDED config/idk.dat a8c167a19054464a0aeb9167678bc7409fc94712fc761e506ddc0832045ee29e
 CACHE-ADDED config/idk.idx 4ee139253659ffa8d2c93d342f2abfa3dc9188ce8ee016af2af260538df75fab
-CACHE-ADDED config/loc.dat 4354a7652dd6354b63a570ae6dc945d78975f5eae0d4eeaaccfdc2dd5957ecff
-CACHE-ADDED config/loc.idx 47fafa8725b99dee1fd1d7c61c398f2562362391f8c2bb812de151da9fc24346
-CACHE-ADDED config/npc.dat 8d5211621323c2bcbe32b6fe286a6a3cb0e4be320d79484c1e7a89772b5bf3e5
-CACHE-ADDED config/npc.idx d14f8ba8744c0b30b6bf3d71d88a164d4abeac66944df4e19d5f0a5c3dc3ffa8
-CACHE-ADDED config/obj.dat b73f2e3b22079e194b6c48c1989d3ba553c752f3d3b4d362036b6284d7c7d2eb
-CACHE-ADDED config/obj.idx f6b15f276e3601b15db83742fccfec2b6434337ffd63f7c0e22e0d05223c775e
-CACHE-ADDED config/seq.dat 9d2c20d57c3d263adf01ccb28bb6b402dcc0d82d4123f8593c9307aacc5b2da0
-CACHE-ADDED config/seq.idx 89b56701af0e773b63356943e7f3bf4c1f25dbfaaf865baf4d73ded52e11d2e6
-CACHE-ADDED config/spotanim.dat a1ee1a7a08644a630e109e5830fdbfa9274d4da0448139ec3c3fc4630f31f114
-CACHE-ADDED config/spotanim.idx 9aa503cb9c0562b7e91207b3649773d38396bcebc9890f59d7c1966e0871223f
-CACHE-ADDED config/varbit.dat 36b93fb61cd9967a57e05a936d733e88aeea027beae7524bcc63c1b8961318d1
-CACHE-ADDED config/varbit.idx 515f806b8b7d64bd4810535ea73007be956a0dba060f4b042baca5fb6b7ec007
-CACHE-ADDED config/varp.dat 46e36b2fb7a3e6d39e88af8be8b2c4b64eee7454b0ddf8ae7388e269666ae14b
-CACHE-ADDED config/varp.idx 8ea35411738dda2d167bace289c349d98c18ab04481d811f8f640de255fd6a57
-CACHE-ADDED interface/data 19e934aedbf9bc515d273fe24e1641794208761e9128bf10757e3f8e8a0c2c82
-CACHE-ADDED synth/sounds.dat b5a791f73be1e7cbcd2a17e208f39a6cdeab07bf1b746827379650b89e52389a
+CACHE-ADDED config/loc.dat 43bbf07684ba4b679b33a49a8847fbd290b5296287fd169b2db2415c167c37cf
+CACHE-ADDED config/loc.idx 6fe4b93d015e715f847a38bf351639c215f6626219ea5bdf978a0a3c106bb550
+CACHE-ADDED config/npc.dat 221222e1b2a4293b35e8edc0573c84b6c314cd55110a0a8af67c184e0c14e44b
+CACHE-ADDED config/npc.idx 5a8cba9d69c0038e16440c973e74eeededfa41667e0582f852a5d04933ebd638
+CACHE-ADDED config/obj.dat c347818a9953ff8f277d51aebc1aa87d2b6cc2b3ee4796a3419cc349f0fc1f6c
+CACHE-ADDED config/obj.idx 8c136678a9a251d35d9ea1d08349180be9f5ecab85aecf6381f884fff26f4250
+CACHE-ADDED config/seq.dat 72a149dd1941827dd7a414bcc233dafb3a648df78afe17365d07ffcf17107f5b
+CACHE-ADDED config/seq.idx 7f5868bfea307d3302337373b58aad5e475f45bce0b6e8c3cb2585152be2035f
+CACHE-ADDED config/spotanim.dat 7bd467852704e19145496720fb2d4d2cfbbd4445aeecf53b9c004f0380dbbf06
+CACHE-ADDED config/spotanim.idx 6f7492e20b4d2b248a379157d272c2152e8b34902a2bc2d4673ccf8f15fbf3b1
+CACHE-ADDED config/varbit.dat 7240fbcd8589f916738294a6c3628f1c4582bb75be7605c2877b0f49568413d9
+CACHE-ADDED config/varbit.idx b2aac040c3d0ba36f3672d810942159d04d5e8b8016b4dcc40da1115b3ed1950
+CACHE-ADDED config/varp.dat a68c4e4eed9eb5a96822d1f62c0af9f75996e0e4d7cdbaa85774b72a6558723d
+CACHE-ADDED config/varp.idx e7c58e4bd8cc0513a27137d5df96c3b22769ba19f362e4859a0d750a26fc7308
+CACHE-ADDED interface/data 79f1d25254ee868fa6449ceb93a8fcda424924f6f71cbc4a4ea32f3bc5ac3917
+CACHE-ADDED media/backbase1.dat e23d6db1cfe05e428fe1d5a339b4e723f05c88da4b42cd56dfd596e9d643ec77
+CACHE-ADDED media/backbase2.dat ca61d46bdf94c6124e81cca6ed2ab2632dc874272086320cee95bb655346e312
+CACHE-ADDED media/backhmid1.dat aed2eb433b967276440534a7227e08ed8f84ce4650b419e9367b4e563c2b15d1
+CACHE-ADDED media/backhmid2.dat ee60891509b0eb58f331d9c20d87b2e25cc4fee2c6cac4731491473581c4a6fa
+CACHE-ADDED media/backleft1.dat 0f90c9b7133ab1012154b6450bbe9b4f3a9e1e8250b0e2fc5a72a3e3696bc340
+CACHE-ADDED media/backleft2.dat 3b7bf878251cd1aff6a70a43e6cd3a117ef2e89b19b58867fccb19a677cf9a48
+CACHE-ADDED media/backright1.dat fbb5a39af0058929568dbe88a58f3844fd10b3d124da4cdde66f21d821aebfdb
+CACHE-ADDED media/backright2.dat f32b40a1ddf914f9c4b488bc4331dbf024f607c816c155c6e3d8275acf318932
+CACHE-ADDED media/backtop1.dat 2920967ea00ea713c306866d9f646807fbc674780c7c1c198218c16da5bfed75
+CACHE-ADDED media/backvmid1.dat 7a718c5e611ed6db6ce5211b7436e78b195d328d7de0ed882fb544a793fbc684
+CACHE-ADDED media/backvmid2.dat 22e25bc2c9067ca42af864f857093f071915db7ff4e3e39cb61c7fe07cfd804f
+CACHE-ADDED media/backvmid3.dat 1c292b4fcfd0104a409b71af2cb2a035721de7d47f31a3271b45f5e7dcd29fbb
+CACHE-ADDED media/chatback.dat 4e1f6155af8eff880aac675ed0dadb3f366385efdab9ccaef9364a766524a744
+CACHE-ADDED media/combatboxes.dat bc491e291291cbd498b2d1b719931207689d42eb7e645caddd3a49b755c71f7d
+CACHE-ADDED media/combaticons.dat ad923414cb1954c56edf471ef6c9170900bb7ddc4e7ce183f13a1905084448d2
+CACHE-ADDED media/combaticons2.dat 6db2b4ce81aeaebb27f0838e454ce06052233e57a5bd1558ee3442beaade2b66
+CACHE-ADDED media/combaticons3.dat 2d719ee0e7b2457751f8d877c1921b186db3fa76f69399f1202ec6fe615171f7
+CACHE-ADDED media/compass.dat b2e4d1ed7510b825454a2c33626e7c6af7481b53c834d63f1eb308d2188da654
+CACHE-ADDED media/cross.dat 537db114459f9582d0520954fe49c8e414a5bccbd29602411e0e170faf5c47c5
+CACHE-ADDED media/gnomeball_buttons.dat bf51f6bc766a89f566121f9a029d5645736c351589df23a808dd673c3ddb545f
+CACHE-ADDED media/headicons.dat 3557197cfdfaeba39f12746daee6ef3e24424097c56c07adfd58288756b9364f
+CACHE-ADDED media/hitmarks.dat e85bfe7bd5581405d00b66001bb20ec1711ff4c46b69084d81a3e691c12c3828
+CACHE-ADDED media/index.dat ae0e6f7a33a7537671b57fa0be657248ac912e92d56bfb541b7e36de7c5c0c53
+CACHE-ADDED media/invback.dat 892252e79107325d5049ad2528a03361874beb66c0d2b4d8e674699bee2ed6e0
+CACHE-ADDED media/leftarrow.dat 54ce5a17ae2057011dfb34cfcbb3f8a5839800066798315a7a7347ed00c9b97f
+CACHE-ADDED media/magicoff.dat de13781c4a8345c054b9e2205f709cfde6068da03b0172b9488e6d944863f8cf
+CACHE-ADDED media/magicoff2.dat 43feab8949104a1b96e52e7452fcf428df9aba905da15676d600c2e994cd96a4
+CACHE-ADDED media/magicon.dat aab8a6a85ef593b0e86167742d3f58260e43c4b780b4014fa28817d960cc771b
+CACHE-ADDED media/magicon2.dat 5d5fd3f59c0b26a07212302475e1dfd269896c95ee10733fe586bc5172a03c86
+CACHE-ADDED media/mapback.dat 7415aeb0f43bd4f001385ddd1c77b0114a3f34ed574cffac6b542a7704a8dddc
+CACHE-ADDED media/mapdots.dat 516d07b37f1b021f939857eda88834bde7952305edb243625d1fbe157dd8c834
+CACHE-ADDED media/mapedge.dat 8a84f8c6dae40606006949a5c65334447205b769b3e6d699a9e5fa4ea160b74a
+CACHE-ADDED media/mapfunction.dat f50a865b79b8baeb2c78739a8d76f72206f8f24c7931ab8401ccc8fc05530f0a
+CACHE-ADDED media/mapmarker.dat 7c67a677821f60d15652d5ae65684dead5f2d3fa4e81c6f30a75089f113d9b3d
+CACHE-ADDED media/mapscene.dat 89a46569e4185edd882c0d804e01b5b3dfe7bd17c3123def1fcaa075f8fb7373
+CACHE-ADDED media/miscgraphics.dat a7a8e8b7732fd4ac04ab32cbdbda43c1570f28e664b3fc234e94850e2fe3f71c
+CACHE-ADDED media/miscgraphics2.dat 20bb7ec0a94d2e20ab812931411e94b6eb4ee85720a138e3655d903d9b101b9a
+CACHE-ADDED media/miscgraphics3.dat 85301b3db8d4791ef93277c2506f7935af93a8bff1f191e88ca12141707da22a
+CACHE-ADDED media/mod_icons.dat 2e9f636feebe93285771bd4b337d64fdc117637dc0d073ff26255d8825037396
+CACHE-ADDED media/prayerglow.dat 3facc4e3b4a8ddbd8cf2b21679352820f35a29a20bfa98f93a9638a8bddd8958
+CACHE-ADDED media/prayeroff.dat 5a7dc258a3476ade30118f84dec949bebbe865577ca624140a54ab9d1816b3f6
+CACHE-ADDED media/prayeron.dat a415bb4326bf938d5b72a8faef5bf1c2051de1c084241f27f3f5004e3cb7794b
+CACHE-ADDED media/redstone1.dat 6197be79528ad414b8cc8480cae108d538d10f79d2471a2c53ee0f0d4742920b
+CACHE-ADDED media/redstone2.dat 05168de04f0125829232f834428a20a0f2ea1b0aebefc77d7cc444c64535e28a
+CACHE-ADDED media/redstone3.dat 0699d01ffb848245c405eb7317b9e57ea8d78cf040b86f9b73c5c3c5eaa58ce4
+CACHE-ADDED media/rightarrow.dat d671e1bccae7ddae5a7354ea2699422add5e1dde718c66148a358fefe4fc55f3
+CACHE-ADDED media/scrollbar.dat c1a40fb83774af44482790ca456f62ec684fc4fe7f29a223673e1bb0a7fbc36a
+CACHE-ADDED media/sideicons.dat a041646bead65c5e3ad3ca6c9606c3a7c6b85010027a90634f582ca0a33ec805
+CACHE-ADDED media/staticons.dat c1a5147380f3e242f1b615cf1520f9a053f79eee385a16e7b3242b9387503c1c
+CACHE-ADDED media/staticons2.dat 241a3bba71d86e3f546e032a58119bc960c19b0dd8616a47f6e98ea62579f690
+CACHE-ADDED media/steelborder.dat 00902416b39c74a1556cbe5a86763a0b3fb8eb5a3ed2e9516aaaf8230fdeaebd
+CACHE-ADDED media/steelborder2.dat cce695f8ed5a9e8383cc6f7946ec58aa1f64cc6ac729199dd44706f0b65a21fd
+CACHE-ADDED media/sworddecor.dat 06dd2c8dcbdf62fb4f004dae599071f247825f0ed0913e47ff4ba786b8451d7c
+CACHE-ADDED media/tradebacking.dat bb5ced8f0a9a94098f4835a8a615e95fd88e065d5d44a1ddbbc57a83c220037d
+CACHE-ADDED media/wornicons.dat 394ce9c8c91bfb6d1e9d74b096e7b025f26900ec930af490d8f52b87962203c6
+CACHE-ADDED synth/sounds.dat 5f95cde16fc4a5034897705d175e2ea38146d69d1ca5fd90e8ad89cff62b9159
+CACHE-ADDED title/b12_full.dat 538870236875a84878458b1474a693fd0e8598064630262d855f433c4123602b
+CACHE-ADDED title/index.dat 5eb1039ce42c4b2d1e7568a98abf11b5f0a70579e7aea65518f7d1dc9fb1ae7f
+CACHE-ADDED title/logo.dat 7c67e31cee67276ec9c5f5018f5ef7af201b7f41d1bb692439f57911a853334a
+CACHE-ADDED title/p11_full.dat 73da3a218bff09685b56ab89fa3b9b73ddb256d2fccff8326c0cd080c4afc9b9
+CACHE-ADDED title/p12_full.dat ce8fa6a1b27b4fd030aca1a281019c9c49813b1c9d97c675918f36463289269b
+CACHE-ADDED title/q8_full.dat 8296f9e6627df4ae588901b87dbbf293aae117618f6f098eae017a1d39463ef4
+CACHE-ADDED title/runes.dat c818eb2ec34d2618f81a5badc38e0e6170b084172f4f2882fcba8613c2aa6f11
+CACHE-ADDED title/title.dat 4b7ea37525b72ebab33dd6613e96f484195ab3cad5b45d27a596ea4569076aea
+CACHE-ADDED title/titlebox.dat 3c8191715b8c53d0858fad8d73f6989249eea9ab4a643728b0dc900abf6bf6bd
+CACHE-ADDED title/titlebutton.dat 1075a162a574eb21edc09cabec0d7da3a7810e2c1eabda7cc273931dcc237062
+CACHE-ADDED wordenc/badenc.txt 6fcc8e84edd8a6c2bf0f6c2a76c1398c7d479a31f34b23f793f76d5f437d707b
+CACHE-ADDED wordenc/domainenc.txt 842e1e1defc2e6f82a342b2c2582ec7022dcec0a20898b746bf4f68cdf7946fa
+CACHE-ADDED wordenc/fragmentsenc.txt 94d7f018681f5b780eedae940b273d72876f690861a8b39f41a299e479a767da
+CACHE-ADDED wordenc/tldlist.txt e3ce6331298672265792afcddac75bdfc89fa005daa02d9fc93436a14ce2b506
 WROTE CACHE:config/flo.dat
 WROTE CACHE:config/flo.idx
 WROTE CACHE:config/idk.dat
@@ -59,5 +115,74 @@ WROTE CACHE:config/varbit.idx
 WROTE CACHE:config/varp.dat
 WROTE CACHE:config/varp.idx
 WROTE CACHE:interface/data
+WROTE CACHE:media/backbase1.dat
+WROTE CACHE:media/backbase2.dat
+WROTE CACHE:media/backhmid1.dat
+WROTE CACHE:media/backhmid2.dat
+WROTE CACHE:media/backleft1.dat
+WROTE CACHE:media/backleft2.dat
+WROTE CACHE:media/backright1.dat
+WROTE CACHE:media/backright2.dat
+WROTE CACHE:media/backtop1.dat
+WROTE CACHE:media/backvmid1.dat
+WROTE CACHE:media/backvmid2.dat
+WROTE CACHE:media/backvmid3.dat
+WROTE CACHE:media/chatback.dat
+WROTE CACHE:media/combatboxes.dat
+WROTE CACHE:media/combaticons.dat
+WROTE CACHE:media/combaticons2.dat
+WROTE CACHE:media/combaticons3.dat
+WROTE CACHE:media/compass.dat
+WROTE CACHE:media/cross.dat
+WROTE CACHE:media/gnomeball_buttons.dat
+WROTE CACHE:media/headicons.dat
+WROTE CACHE:media/hitmarks.dat
+WROTE CACHE:media/index.dat
+WROTE CACHE:media/invback.dat
+WROTE CACHE:media/leftarrow.dat
+WROTE CACHE:media/magicoff.dat
+WROTE CACHE:media/magicoff2.dat
+WROTE CACHE:media/magicon.dat
+WROTE CACHE:media/magicon2.dat
+WROTE CACHE:media/mapback.dat
+WROTE CACHE:media/mapdots.dat
+WROTE CACHE:media/mapedge.dat
+WROTE CACHE:media/mapfunction.dat
+WROTE CACHE:media/mapmarker.dat
+WROTE CACHE:media/mapscene.dat
+WROTE CACHE:media/miscgraphics.dat
+WROTE CACHE:media/miscgraphics2.dat
+WROTE CACHE:media/miscgraphics3.dat
+WROTE CACHE:media/mod_icons.dat
+WROTE CACHE:media/prayerglow.dat
+WROTE CACHE:media/prayeroff.dat
+WROTE CACHE:media/prayeron.dat
+WROTE CACHE:media/redstone1.dat
+WROTE CACHE:media/redstone2.dat
+WROTE CACHE:media/redstone3.dat
+WROTE CACHE:media/rightarrow.dat
+WROTE CACHE:media/scrollbar.dat
+WROTE CACHE:media/sideicons.dat
+WROTE CACHE:media/staticons.dat
+WROTE CACHE:media/staticons2.dat
+WROTE CACHE:media/steelborder.dat
+WROTE CACHE:media/steelborder2.dat
+WROTE CACHE:media/sworddecor.dat
+WROTE CACHE:media/tradebacking.dat
+WROTE CACHE:media/wornicons.dat
 WROTE CACHE:synth/sounds.dat
-STDOUT-NORM 3090b70e1fce52cf942bf8c72178198d7582219e9fd8ff81ab747c56d79a104e
+WROTE CACHE:title/b12_full.dat
+WROTE CACHE:title/index.dat
+WROTE CACHE:title/logo.dat
+WROTE CACHE:title/p11_full.dat
+WROTE CACHE:title/p12_full.dat
+WROTE CACHE:title/q8_full.dat
+WROTE CACHE:title/runes.dat
+WROTE CACHE:title/title.dat
+WROTE CACHE:title/titlebox.dat
+WROTE CACHE:title/titlebutton.dat
+WROTE CACHE:wordenc/badenc.txt
+WROTE CACHE:wordenc/domainenc.txt
+WROTE CACHE:wordenc/fragmentsenc.txt
+WROTE CACHE:wordenc/tldlist.txt
+STDOUT-NORM 1d92b5d9a509c5271c73decd15716ca4ba7e8e2e6265c4ea6ca15d1d969bf874

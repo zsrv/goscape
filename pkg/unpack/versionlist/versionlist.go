@@ -111,14 +111,7 @@ func AnimIndex(cacheDir string, out io.Writer) error {
 //	console.log(i, MidiPack.getById(i), prefetch)
 //
 // JS console.log with three args joins them with a space: "<i> <name> <prefetch>".
-// At 274 (suspendAutoReload) MidiPack is empty, so getById(i) returns the JS
-// empty string (not undefined):
-//
-//	''
-//
-// console.log renders it as nothing, producing a double space
-// "<i>  <prefetch>" (e.g. "0  0"). Go mirrors the empty-name path
-// directly (see the inline note at the emit site below).
+// An id without a name leaves a double space: "<i>  <prefetch>".
 //
 // srcDir is the content tree root (BUILD_SRC_DIR in TS); the MidiPack
 // registry is loaded from <srcDir>/pack/midi.pack.
@@ -143,10 +136,7 @@ func MidiIndex(cacheDir, srcDir string, out io.Writer) error {
 		return fmt.Errorf("MidiIndex: read midi_index: %w", err)
 	}
 
-	// MidiPack is the shared #tools/pack/PackFile.js singleton, constructed
-	// empty under 274 suspendAutoReload (TS PackFile.ts:276 @dee467c8), so
-	// getById returns "" for every id — the index prints an empty name field.
-	reg := &pack.Registry{SrcDir: srcDir, SuspendAutoReload: true}
+	reg := &pack.Registry{SrcDir: srcDir}
 	midiPack, err := reg.EnsureMidi()
 	if err != nil {
 		return fmt.Errorf("MidiIndex: ensure midi pack: %w", err)
@@ -156,11 +146,8 @@ func MidiIndex(cacheDir, srcDir string, out io.Writer) error {
 	size := index.Length()
 
 	// TS lines 11-13: for i < size; g1(); console.log(i, MidiPack.getById(i), prefetch).
-	// getById returns '' (PackFileBase.ts:131 `?? ''`), never undefined, so
-	// console.log joins `i`, the (possibly empty) name and prefetch with single
-	// spaces: an empty name leaves a double space (e.g. "0  5"). Under 274
-	// suspendAutoReload the registry is empty, so every line carries the empty
-	// name field.
+	// getById returns '' for an id without a name, never undefined, so
+	// console.log leaves a double space for one (e.g. "0  5").
 	for i := range size {
 		prefetch := int(index.G1())
 		name := midiPack.GetByID(i)
@@ -216,11 +203,8 @@ func ModelIndex(cacheDir, srcDir string, out io.Writer) error {
 		return fmt.Errorf("ModelIndex: create model_index.txt: %w", err)
 	}
 
-	// ModelPack is the shared #tools/pack/PackFile.js singleton, constructed
-	// empty under 274 suspendAutoReload (TS PackFile.ts:276 @dee467c8), so
-	// getById misses for every id and the index falls back to the numeric id
-	// (TS `ModelPack.getById(i) || i`).
-	reg := &pack.Registry{SrcDir: srcDir, SuspendAutoReload: true}
+	// A model without a name is listed by its id (TS `ModelPack.getById(i) || i`).
+	reg := &pack.Registry{SrcDir: srcDir}
 	modelPack, err := reg.EnsureModel()
 	if err != nil {
 		return fmt.Errorf("ModelIndex: ensure model pack: %w", err)

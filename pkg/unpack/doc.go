@@ -1,27 +1,21 @@
 // Package unpack is goscape's cache-unpacking toolchain: it decodes a packed
 // RS2 cache back into the source-tree formats the packer consumes. It backs
 // the `goscape-cli unpack` subcommand and covers 16 families (config, sprite,
-// model, anim, midi, sound, map, interface, versionlist, worldmap, …).
+// model, anim, midi, sound, map, interface, versionlist, worldmap, …), each
+// the port of a program under tools/unpack in Engine-TS (d27dc320; a comment
+// that names another commit was written when that was the pin and the code is
+// the same now).
 //
-// # PORTING-EXCEPTION (unpack-tools-go-only) — DEVIATION SYNC289-D2
+// The tools read the names of the content tree they write to (pack/*.pack) and
+// write the files that are there already in place, so that running them over
+// the tree a cache was packed from changes next to nothing.
 //
-// This package no longer has an upstream counterpart. Engine-TS 8139461a
-// ("Synced engine with 289 improvements", the rev-274 sync landed 2026-08-31)
-// deleted tools/unpack/** and tools/render/sound/** outright, ~4,900 lines.
-// goscape deliberately KEEPS its equivalent, following the precedent set by
-// symbols-export-go-only (see docs/PORTING.md).
+// The reference tests of each family compare all it writes and prints with
+// what Engine-TS's own tool does on the same cache and content:
+// testdata/ref289, made by tools/unpackref/capture.sh.
 //
-// Rationale: the upstream deletion is repo housekeeping with no runtime,
-// packed-byte or wire consequence — no server code path, no cache artifact and
-// no protocol message depends on it. goscape's counterpart, by contrast, is a
-// shipped capability with a documented CLI surface and a decoder-conformance
-// fixture corpus (Server274-ref/unpack-ref). Mirroring the deletion would
-// remove working functionality and its tests to track a change that means
-// nothing on the Go side.
-//
-// Consequence for future parity work: from the 1d25566c pin forward this
-// package is goscape-owned. An audit must NOT report its divergence from a
-// (now absent) TS reference as unclosed drift. The last upstream unpack change
-// goscape will ever port is Pix.ts's write-only-if-changed / .opt-cleanup
-// behaviour from that same commit.
+// Not ported, because they are no unpack tools but helpers for working on the
+// content, which nothing in the engine calls: config/SortNpc.ts,
+// sound/{Generate,Match,PrintDirectory,PrintOrderDirectory,RenameFile,Reorganize}.ts
+// and sprite/{bmfont,bmfont-parser}.ts.
 package unpack

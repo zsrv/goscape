@@ -96,22 +96,15 @@ func TestAnimIndex_NilOut(t *testing.T) {
 
 // ---- MidiIndex tests ----
 
-// TestMidiIndex_WithRegistry verifies that midi names from the pack registry
-// are rendered correctly and absent entries emit "undefined".
-// TestMidiIndex_IgnoresRegistry verifies that under 274 suspendAutoReload the
-// MidiPack singleton is constructed empty (TS PackFile.ts:276 @dee467c8), so a
-// midi.pack on disk is NOT consulted and every line carries the empty name
-// field, rendering "<i>  <prefetch>" (double space) — TS:
-//
-//	console.log(i, '', prefetch)
-func TestMidiIndex_IgnoresRegistry(t *testing.T) {
+// TestMidiIndex_Names: a midi is printed with its name in midi.pack; one without
+// leaves the field empty, so that two spaces follow the id.
+func TestMidiIndex_Names(t *testing.T) {
 	// midi_index: 3 entries with prefetch bytes [0, 1, 0].
 	midiIndexBytes := []byte{0, 1, 0}
 
 	cacheDir := t.TempDir()
 	buildVersionlistCache(t, cacheDir, map[string][]byte{"midi_index": midiIndexBytes})
 
-	// Seed midi.pack naming id=0 "guthix" — must be ignored under suspendAutoReload.
 	srcDir := t.TempDir()
 	packDir := filepath.Join(srcDir, "pack")
 	if err := os.MkdirAll(packDir, 0o755); err != nil {
@@ -131,9 +124,8 @@ func TestMidiIndex_IgnoresRegistry(t *testing.T) {
 		t.Fatalf("got %d lines, want 3", len(lines))
 	}
 
-	// midi.pack's "guthix" is ignored; every name field is empty (double space).
 	want := []string{
-		"0  0",
+		"0 guthix 0",
 		"1  1",
 		"2  0",
 	}
@@ -229,11 +221,9 @@ func TestModelIndex_FlagDecoding(t *testing.T) {
 	}
 }
 
-// TestModelIndex_IgnoresPack verifies that under 274 suspendAutoReload the
-// ModelPack singleton is constructed empty (TS PackFile.ts:276 @dee467c8), so a
-// model.pack on disk is NOT consulted and every id falls back to the numeric
-// form (TS `ModelPack.getById(i) || i`).
-func TestModelIndex_IgnoresPack(t *testing.T) {
+// TestModelIndex_Names: a model is listed by its name in model.pack, and by its id
+// if it has none (TS `ModelPack.getById(i) || i`).
+func TestModelIndex_Names(t *testing.T) {
 	flags := []byte{0x00, 0x01}
 
 	cacheDir := t.TempDir()
@@ -244,7 +234,6 @@ func TestModelIndex_IgnoresPack(t *testing.T) {
 	if err := os.MkdirAll(packDir, 0o755); err != nil {
 		t.Fatalf("mkdir pack: %v", err)
 	}
-	// Seed model.pack naming id=1 — must be ignored under suspendAutoReload.
 	if err := os.WriteFile(filepath.Join(packDir, "model.pack"), []byte("1=player_body\n"), 0o644); err != nil {
 		t.Fatalf("write model.pack: %v", err)
 	}
@@ -262,12 +251,10 @@ func TestModelIndex_IgnoresPack(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("got %d lines, want 2: %s", len(lines), got)
 	}
-	// id=0: numeric "0"
 	if want := "0=none, 0x00 (0b00000000)"; lines[0] != want {
 		t.Errorf("line 0: got %q, want %q", lines[0], want)
 	}
-	// id=1: model.pack's "player_body" is ignored → numeric "1"
-	if want := "1=tutorial, 0x01 (0b00000001)"; lines[1] != want {
+	if want := "player_body=tutorial, 0x01 (0b00000001)"; lines[1] != want {
 		t.Errorf("line 1: got %q, want %q", lines[1], want)
 	}
 }

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/unpack/internal/model"
@@ -46,8 +48,8 @@ type LocModelShape struct {
 }
 
 // LocModels is the result of unpackLocModels: models discovered from opcodes
-// 1 and 5. The 254 TS dropped the ldModels half entirely (code 77 gone).
-// TS source: LocConfig.ts:23 (type LocModels @2e3bcf43).
+// 1 and 5.
+// TS source: LocConfig.ts:33 (type LocModels @d27dc320).
 type LocModels struct {
 	Models []LocModelShape
 }
@@ -56,7 +58,7 @@ type LocModels struct {
 // model-shape pairs from opcodes 1 and 5. All other opcodes are consumed and
 // discarded. Called by Env.UnpackLocModels; also directly by tests.
 //
-// TS source: tools/unpack/config/LocConfig.ts:26-135 @2e3bcf43.
+// TS source: tools/unpack/config/LocConfig.ts:35-146 @d27dc320.
 func unpackLocModels(cfg *ConfigIdx, id int, warnf func(string, ...any)) LocModels {
 	dat := cfg.Dat
 	dat.Pos = cfg.Pos[id]
@@ -153,29 +155,21 @@ func unpackLocModels(cfg *ConfigIdx, id int, warnf func(string, ...any)) LocMode
 			// no-op
 		case code == 75:
 			dat.G1() // skip bool (gbool)
+		case code == 77:
+			dat.G2() // skip varbit
+			for range int(dat.G1()) + 1 {
+				dat.G2() // skip multiloc
+			}
 		default:
-			// Code 77 (the old multivariant/ldModels block) is GONE at 254
-			// (TS LocConfig.ts @2e3bcf43 no longer handles it) — it lands here.
-			// TS LocConfig.ts has no default either and would loop forever on unknown
-			// opcodes here (unlike unpackLoc which calls printFatalError). Go bails
-			// instead — cannot affect parity because no reference output exists for
-			// data that hangs TS.
+			// TS has no default: it takes the unknown code for one without
+			// data and reads on. Go stops here — unpackLoc refuses the code
+			// (as TS unpackLocConfig does, with printFatalError).
 			warnf("unknown loc model code %d", code)
 			return LocModels{Models: models}
 		}
 	}
 
 	return LocModels{Models: models}
-}
-
-// exclusiveAdd appends value to collection only when it is not already present.
-//
-// TS source: LocConfig.ts:157-161 @2e3bcf43.
-func exclusiveAdd(collection []string, value string) []string {
-	if slices.Contains(collection, value) {
-		return collection
-	}
-	return append(collection, value)
 }
 
 // unpackLoc is the core implementation of LocConfig unpacking.
@@ -185,12 +179,13 @@ func exclusiveAdd(collection []string, value string) []string {
 // TS printFatalError on unknown opcode → Go returns error.
 // All other behaviours mirror TS faithfully.
 //
-// TS source: tools/unpack/config/LocConfig.ts:157-330.
+// TS source: tools/unpack/config/LocConfig.ts:174-409 @d27dc320.
 func unpackLoc(
 	cfg *ConfigIdx,
 	id int,
 	locPack, texturePack *pack.PackFile,
 	seqPack *pack.PackFile,
+	varbitPack *pack.PackFile,
 	modelPack *pack.PackFile,
 	models *model.Store,
 	warnf func(string, ...any),
@@ -208,6 +203,27 @@ func unpackLoc(
 	var recolSrc []int
 	var recolDst []int
 
+	// TS lines 189-198 (addModel): a model's name is written once, whichever
+	// shapes it has, and the lines are numbered by the names written: model,
+	// model2, model3 …
+	var modelNames []string
+	addModel := func(modelID, shape int) {
+		modelIDs = append(modelIDs, modelID)
+		var name string
+		if modelPack != nil {
+			name = renameModelLoc(modelID, shape, modelPack)
+		}
+		if slices.Contains(modelNames, name) {
+			return
+		}
+		index := ""
+		if len(modelNames) > 0 {
+			index = strconv.Itoa(len(modelNames) + 1)
+		}
+		def = append(def, fmt.Sprintf("model%s=%s", index, name))
+		modelNames = append(modelNames, name)
+	}
+
 	// TS line 159: dat.pos = pos[id]
 	dat.Pos = cfg.Pos[id]
 	for {
@@ -218,37 +234,10 @@ func unpackLoc(
 
 		switch {
 		case code == 1:
-			// TS lines 177-195: model list with shape suffixes + duplicate-name skip.
-			// written tracks 1-based output model index; lastName deduplicates consecutive names.
-			// TS `let lastName` starts undefined, so the FIRST entry always emits even when its
-			// name is the empty string (TS `lastName !== name` is true: undefined !== ''). Under
-			// 274 suspendAutoReload every model name is "" (empty ModelPack), so this path is
-			// reachable: the first `model=` line MUST emit. We track "no previous name yet" with
-			// a *string sentinel rather than the zero-value "" that would wrongly dedupe a
-			// leading empty name.
-			count := int(dat.G1())
-			written := 1
-			var lastName *string
-			for range count {
+			// TS lines 206-217: one model per shape
+			for range int(dat.G1()) {
 				modelID := int(dat.G2())
-				shape := int(dat.G1())
-				modelIDs = append(modelIDs, modelID)
-
-				var name string
-				if modelPack != nil {
-					name = renameModelLoc(modelID, shape, modelPack)
-				}
-				// TS lines 189-194: skip if same as lastName (consecutive duplicate);
-				// undefined lastName (first entry) never matches, so it always emits.
-				if lastName == nil || *lastName != name {
-					if written > 1 {
-						def = append(def, fmt.Sprintf("model%d=%s", written, name))
-					} else {
-						def = append(def, fmt.Sprintf("model=%s", name))
-					}
-					written++
-					lastName = &name
-				}
+				addModel(modelID, int(dat.G1()))
 			}
 
 		case code == 2:
@@ -262,24 +251,9 @@ func unpackLoc(
 			def = append(def, fmt.Sprintf("desc=%s", desc))
 
 		case code == 5:
-			// TS lines 213-226 @2e3bcf43: multiple models for the default
-			// centrepiece shape — index-suffixed model lines via exclusiveAdd
-			// (identical lines deduplicated; first index has no suffix).
-			count := int(dat.G1())
-			for i := range count {
-				index := i + 1
-				modelID := int(dat.G2())
-				modelIDs = append(modelIDs, modelID)
-
-				var name string
-				if modelPack != nil {
-					name = renameModelLoc(modelID, 10, modelPack) // LocShapeSuffix._8
-				}
-				line := fmt.Sprintf("model=%s", name)
-				if index > 1 {
-					line = fmt.Sprintf("model%d=%s", index, name)
-				}
-				def = exclusiveAdd(def, line)
+			// TS lines 224-235: multiple models for the default shape, _8
+			for range int(dat.G1()) {
+				addModel(int(dat.G2()), 10)
 			}
 
 		case code == 14:
@@ -329,10 +303,6 @@ func unpackLoc(
 				seq = fmt.Sprintf("seq_%d", seqID)
 			}
 			def = append(def, fmt.Sprintf("anim=%s", seq))
-
-		case code == 25:
-			// TS line 225-226: push hasalpha=yes
-			def = append(def, "hasalpha=yes")
 
 		case code == 28:
 			// TS lines 229-231: wallwidth = g1
@@ -444,6 +414,18 @@ func unpackLoc(
 				def = append(def, "raiseobject=yes")
 			} else {
 				def = append(def, "raiseobject=no")
+			}
+
+		case code == 77:
+			// TS lines 348-362: the varbit, the last value, and a loc for each
+			// value, 65535 for none. The key is not the one the packer reads
+			// (`multivar`, codecs/loc.ts:188), in TS either.
+			varbitID := int(dat.G2())
+			def = append(def, "multivarbit="+cmp.Or(getByID(varbitPack, varbitID), fmt.Sprintf("varbit_%d", varbitID)))
+			for value := range int(dat.G1()) + 1 {
+				if locID := int(dat.G2()); locID != 65535 {
+					def = append(def, fmt.Sprintf("multiloc=%d,%s", value, cmp.Or(getByID(locPack, locID), fmt.Sprintf("loc_%d", locID))))
+				}
 			}
 
 		default:

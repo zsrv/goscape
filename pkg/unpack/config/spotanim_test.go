@@ -59,15 +59,6 @@ func TestUnpackSpotAnim_Opcode2_Anim_Pack(t *testing.T) {
 	assertLines(t, want, got)
 }
 
-// TestUnpackSpotAnim_Opcode3_HasAlpha checks hasalpha=yes.
-func TestUnpackSpotAnim_Opcode3_HasAlpha(t *testing.T) {
-	body := []byte{3, 0}
-	cfg := buildSpotAnimCfgIdx(body)
-	got := unpackSpotAnim(cfg, 0, nil, 0, makePackFile(0, "spot"), nil, nil, nil, nil, "", nil, nil)
-	want := []string{"[spot]", "hasalpha=yes"}
-	assertLines(t, want, got)
-}
-
 // TestUnpackSpotAnim_Opcode4_5_ResizeH_V checks resizeh/resizev.
 func TestUnpackSpotAnim_Opcode4_5_ResizeH_V(t *testing.T) {
 	body := []byte{4, 0x00, 200, 5, 0x01, 0x00, 0}

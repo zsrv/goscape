@@ -18,9 +18,9 @@ import (
 // The test runs Unpack against a temp scratch copy of the reference content tree
 // and asserts the result against testdata/ref289/config.manifest.txt.
 //
-// DisplaySrcDir is set to "../unpack-ref/scratch" so that the "Unpacking rev …
-// into …/scripts" stdout line matches the TS reference run that was captured with
-// the engine running from that relative path. See Options.DisplaySrcDir doc.
+// DisplaySrcDir is set to "../content" so that the "Unpacking rev … into
+// …/scripts" stdout line matches the TS reference run, which has its content
+// tree there. See Options.DisplaySrcDir doc.
 func TestConfigParity(t *testing.T) {
 	refRoot := unpacktest.RefDir(t)
 	contentDir := unpacktest.ContentDir(t)
@@ -35,9 +35,9 @@ func TestConfigParity(t *testing.T) {
 	err := Unpack(Options{
 		CacheDir:      cacheDir,
 		SrcDir:        scratch,
-		Revision:      "274",
+		Revision:      "289",
 		Out:           &out,
-		DisplaySrcDir: "../unpack-ref/scratch",
+		DisplaySrcDir: "../content",
 	})
 	if err != nil {
 		t.Fatalf("Unpack: %v", err)

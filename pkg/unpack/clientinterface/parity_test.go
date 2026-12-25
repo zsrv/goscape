@@ -18,8 +18,8 @@ import (
 // The test runs Unpack against a temp scratch copy of the reference content
 // tree and asserts the result against testdata/ref289/interface.manifest.txt.
 //
-// STDOUT-NORM is sha256 of the empty string (interface family emits nothing
-// to Out; console.error goes to Errorf, not Out).
+// STDOUT-NORM is sha256 of the empty string: the interface family prints
+// nothing.
 func TestInterfaceParity(t *testing.T) {
 	refRoot := unpacktest.RefDir(t)
 	contentDir := unpacktest.ContentDir(t)
@@ -28,19 +28,10 @@ func TestInterfaceParity(t *testing.T) {
 	marker := unpacktest.Marker(t)
 
 	var out bytes.Buffer
-	var errLines []string
-	errorf := func(format string, args ...any) {
-		// Capture errorf output but do not write to out (matches TS console.error).
-		_ = format
-		_ = args
-		errLines = append(errLines, format)
-	}
-
 	err := Unpack(Options{
 		CacheDir: cacheDir,
 		SrcDir:   scratch,
 		Out:      &out,
-		Errorf:   errorf,
 	})
 	if err != nil {
 		t.Fatalf("Unpack: %v", err)

@@ -267,13 +267,13 @@ func Anims(opts Options) error {
 	}
 
 	// TS lines 115-117: save in order AnimSetPack, BasePack, FramePack.
-	if err := animSetPack.Save(); err != nil {
+	if err := animSetPack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("graphics/anims: save animset pack: %w", err)
 	}
-	if err := basePack.Save(); err != nil {
+	if err := basePack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("graphics/anims: save base pack: %w", err)
 	}
-	if err := framePack.Save(); err != nil {
+	if err := framePack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("graphics/anims: save anim (frame) pack: %w", err)
 	}
 

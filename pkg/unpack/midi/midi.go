@@ -1,9 +1,10 @@
 // Package midi — midi.go implements the midi-family unpack entry point that
-// mirrors TS tools/unpack/midi/Unpack.ts (43 lines, Engine-TS 9aadcec4).
+// mirrors TS tools/unpack/midi/Unpack.ts (Engine-TS d27dc320).
 //
 // The unpack reads archive 0 / file 5 (versionlist) from the cache, parses
 // the midi_index jagfile member (1 byte per entry: jingle flag), and for each
-// midi in archive 3 writes raw data to <srcDir>/songs/<name>.mid or
+// midi in archive 3 writes raw data over the <name>.mid that is already
+// somewhere under jingles/ or songs/, or else to <srcDir>/songs/<name>.mid or
 // <srcDir>/jingles/<name>.mid based on the jingle flag.  Missing midi data
 // emits a printWarning.  Calls MidiPack.save() after the loop.
 //
@@ -15,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/jagfile"
@@ -47,7 +49,8 @@ type Options struct {
 //  4. Iterates cache.count(3) midis: reads data from archive 3; resolves
 //     name from MidiPack or falls back to "midi_<i>"; registers (i, name);
 //     reads g1() jingle flag (BEFORE the data-nil check — TS line order);
-//     writes raw data to songs/ or jingles/; warns on missing data.
+//     writes raw data over the file of that name, or to songs/ or jingles/;
+//     warns on missing data.
 //  5. Calls MidiPack.save().
 //
 // TS source: tools/unpack/midi/Unpack.ts.
@@ -94,14 +97,21 @@ func Unpack(opts Options) error {
 		return fmt.Errorf("midi: read midi_index: %w", err)
 	}
 
-	// MidiPack is imported from the shared #tools/pack/PackFile.js, whose
-	// singletons are constructed empty under suspendAutoReload (NEW at 274,
-	// TS PackFile.ts:276 @dee467c8). So getById misses for every id and the
-	// loop falls back to midi_<i>. SuspendAutoReload mirrors that.
-	reg := &pack.Registry{SrcDir: opts.SrcDir, SuspendAutoReload: true}
+	reg := &pack.Registry{SrcDir: opts.SrcDir}
 	midiPack, err := reg.EnsureMidi()
 	if err != nil {
 		return fmt.Errorf("midi: ensure midi pack: %w", err)
+	}
+
+	// TS line 25: the first file of a name is the one that is written.
+	existing := make(map[string]string)
+	for _, dir := range []string{jinglesDir, songsDir} {
+		for _, file := range pack.ListFilesExt(dir, ".mid") {
+			name := strings.TrimSuffix(filepath.Base(file), ".mid")
+			if _, ok := existing[name]; !ok {
+				existing[name] = file
+			}
+		}
 	}
 
 	// TS line 24: cache.count(3).
@@ -122,14 +132,16 @@ func Unpack(opts Options) error {
 		jingle := index.G1()
 
 		if fileData != nil {
-			// TS line 36: writeFileSync to songs/ or jingles/ based on jingle flag.
-			var dir string
-			if jingle != 0 {
-				dir = jinglesDir
-			} else {
-				dir = songsDir
+			// TS lines 45-46: over the file of that name, or a new one in
+			// songs/ or jingles/ based on the jingle flag.
+			outPath, ok := existing[name]
+			if !ok {
+				dir := songsDir
+				if jingle != 0 {
+					dir = jinglesDir
+				}
+				outPath = filepath.Join(dir, name+".mid")
 			}
-			outPath := filepath.Join(dir, name+".mid")
 			if err := os.WriteFile(outPath, fileData, 0o644); err != nil {
 				return fmt.Errorf("midi: write %s: %w", outPath, err)
 			}
@@ -140,7 +152,7 @@ func Unpack(opts Options) error {
 	}
 
 	// TS line 43: MidiPack.save().
-	if err := midiPack.Save(); err != nil {
+	if err := midiPack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("midi: save midi pack: %w", err)
 	}
 

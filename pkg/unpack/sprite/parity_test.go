@@ -1,7 +1,6 @@
 package sprite
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/unpack/unpacktest"
@@ -43,14 +42,6 @@ func TestSpriteMediaParity(t *testing.T) {
 		CachePostDir: cacheDir,
 	}
 
-	// The frame around the game is written as one image, as the content tree has
-	// it since 77056a8b9; upstream's tool, which is older, wrote its pieces.
-	const frame = "sprites/back.png"
-	if !slices.Contains(r.Wrote, frame) {
-		t.Errorf("%s not written", frame)
-	}
-	r.Wrote = slices.DeleteFunc(r.Wrote, func(p string) bool { return p == frame })
-	r.Content = slices.DeleteFunc(r.Content, func(e unpacktest.Entry) bool { return e.Path == frame })
 	unpacktest.AssertManifest(t, refRoot, "sprite-media", r)
 }
 

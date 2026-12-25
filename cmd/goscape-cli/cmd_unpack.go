@@ -115,7 +115,7 @@ func unpackUsage(w io.Writer) {
 	fmt.Fprintln(w, "  -src-dir    string   Content source tree root (default: data/src).")
 	fmt.Fprintln(w, "  -pack-dir   string   Pack output directory for compare/worldmap/config (default: data/pack).")
 	fmt.Fprintln(w, "                       For config: merge-compare path used only when <pack-dir>/main_file_cache.dat exists.")
-	fmt.Fprintln(w, "  -revision   string   Revision tag embedded in config output path (default: 274; config only).")
+	fmt.Fprintln(w, "  -revision   string   Revision tag embedded in config output path (default: 289; config only).")
 	fmt.Fprintln(w, "  -type       string   Config type for compare (default: npc; compare only).")
 	fmt.Fprintln(w, "  -log.level  string   Log severity (debug|info|warn|error; default: info).")
 	fmt.Fprintln(w, "  -log.format string   Log format (text|json; default: text).")
@@ -154,9 +154,8 @@ func parseUnpackFlags(name string, args []string, stderr io.Writer, showPackDir,
 	}
 	if showRevision {
 		// TS hardcodes the revision tag at the unpackConfigs call site:
-		// '274' at Unpack.ts:356 @dee467c8 ('254' at Unpack.ts:356
-		// @43e02957; '245' at Unpack.ts:368 @3c16994c).
-		fs.StringVar(&f.revision, "revision", "274",
+		// '289' at Unpack.ts:365 @d27dc320.
+		fs.StringVar(&f.revision, "revision", "289",
 			"Revision tag embedded in config output path (scripts/_unpack/<revision>/…).")
 	}
 	if showType {
@@ -237,7 +236,6 @@ func runUnpackInterface(args []string, stdout, stderr io.Writer) int {
 		CacheDir: f.cacheDir,
 		SrcDir:   f.srcDir,
 		Out:      stdout,
-		Errorf:   errorfFromLogger(logger),
 	}
 	if err := clientinterface.Unpack(opts); err != nil {
 		logger.Error("unpack interface failed", "err", err)

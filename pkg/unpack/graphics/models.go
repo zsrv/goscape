@@ -190,7 +190,7 @@ func Models(opts Options) error {
 	}
 
 	// TS line 57: ModelPack.save().
-	if err := modelPack.Save(); err != nil {
+	if err := modelPack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("graphics/models: save model pack: %w", err)
 	}
 

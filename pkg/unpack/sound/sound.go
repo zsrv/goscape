@@ -129,11 +129,8 @@ func Unpack(opts Options) error {
 		return fmt.Errorf("sound: missing sounds.dat: %w", err)
 	}
 
-	// SynthPack is the shared #tools/pack/PackFile.js singleton, constructed
-	// empty under 274 suspendAutoReload (TS PackFile.ts:276 @dee467c8), so
-	// getById misses for every id and each sound falls back to sound_<id>
-	// (TS `SynthPack.getById(id) || sound_${id}`).
-	reg := &pack.Registry{SrcDir: opts.SrcDir, SuspendAutoReload: true}
+	// TS SynthPack.load(): an id without a name becomes sound_<id>.
+	reg := &pack.Registry{SrcDir: opts.SrcDir}
 	synthPack, err := reg.EnsureSynth()
 	if err != nil {
 		return fmt.Errorf("sound: ensure synth pack: %w", err)
@@ -243,7 +240,7 @@ func waveUnpack(buf *packet.Packet, synthPack *pack.PackFile, srcDir, synthDir s
 	}
 
 	// TS line 93: SynthPack.save().
-	if err := synthPack.Save(); err != nil {
+	if err := synthPack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("sound: save synth pack: %w", err)
 	}
 

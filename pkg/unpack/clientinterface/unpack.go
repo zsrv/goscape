@@ -1,7 +1,7 @@
 // Package clientinterface — unpack.go implements the top-level Unpack entry
 // point and filesystem helpers used by export.go.
 //
-// TS source: tools/unpack/interface/Unpack.ts:859-876 (main flow).
+// TS source: tools/unpack/interface/Unpack.ts:889-904 @d27dc320 (main flow).
 package clientinterface
 
 import (
@@ -30,27 +30,18 @@ type Options struct {
 	// TS printInfo → Out. (Interface family emits no printInfo in production;
 	// kept for structural parity with config Options.)
 	Out io.Writer
-
-	// Errorf is the console.error sink; nil = no-op.
-	Errorf func(format string, args ...any)
 }
 
 // Unpack is the top-level entry point for the client-interface unpack.
-// It mirrors the TS Unpack.ts main script (lines 859-876):
+// It mirrors the TS Unpack.ts main script (lines 889-904):
 //
 //  1. Open FileStream(CacheDir), read archive 0 / file 3 (interface jagfile).
 //  2. Decode the jagfile.
-//  3. mkdir models/com (TS line 867-869).
-//  4. ExportOrder → pack/interface.order.
-//  5. ExportSrc → naming passes + .if files.
-//  6. ModelPack.save().
+//  3. ExportOrder → pack/interface.order.
+//  4. ExportSrc → naming passes + .if files.
 //
-// TS source: tools/unpack/interface/Unpack.ts:859-876.
+// TS source: tools/unpack/interface/Unpack.ts:889-904 @d27dc320.
 func Unpack(opts Options) error {
-	if opts.Errorf == nil {
-		opts.Errorf = func(string, ...any) {}
-	}
-
 	// TS line 859: const cache = new FileStream('data/unpack')
 	cache, err := filestream.New(opts.CacheDir, false, false)
 	if err != nil {
@@ -64,12 +55,6 @@ func Unpack(opts Options) error {
 		return fmt.Errorf("No interface data in cache")
 	}
 
-	// TS line 867-869: mkdir models/com
-	comDir := filepath.Join(opts.SrcDir, "models", "com")
-	if err := mkdirAll(comDir); err != nil {
-		return fmt.Errorf("mkdir models/com: %w", err)
-	}
-
 	// TS line 871: IfType.unpack(new Jagfile(new Packet(interfaceData)))
 	jag, err := jagfile.NewJagfile(packet.NewPacket(interfaceData))
 	if err != nil {
@@ -80,14 +65,8 @@ func Unpack(opts Options) error {
 		return fmt.Errorf("decode interface: %w", err)
 	}
 
-	// Build Registry with opts.SrcDir. SuspendAutoReload mirrors TS 274:
-	// interface Unpack imports InterfacePack/ModelPack/ObjPack/SeqPack/
-	// VarpPack/VarbitPack from the shared #tools/pack/PackFile.js, whose
-	// singletons are constructed empty under PackFile.suspendAutoReload
-	// (TS PackFile.ts:276 @dee467c8). Every getById then misses → the
-	// interface/component names are synthesised (inter_<id>, <parent>:com_<n>)
-	// and the script cross-refs fall back to obj_<n>/varp_<n>/seq_<n>/etc.
-	reg := &pack.Registry{SrcDir: opts.SrcDir, SuspendAutoReload: true}
+	// TS line 900: loadPackFiles()
+	reg := &pack.Registry{SrcDir: opts.SrcDir}
 
 	interfacePack, err := reg.EnsureInterface()
 	if err != nil {
@@ -123,21 +102,11 @@ func Unpack(opts Options) error {
 	}
 
 	// TS line 873: IfType.exportSrc()
-	if err := ExportSrc(dec, interfacePack, modelPack, objPack, seqPack, varpPack, varbitPack, opts.SrcDir, opts.Errorf, nil); err != nil {
+	if err := ExportSrc(dec, interfacePack, modelPack, objPack, seqPack, varpPack, varbitPack, opts.SrcDir); err != nil {
 		return fmt.Errorf("exportSrc: %w", err)
 	}
 
-	// TS line 875: ModelPack.save()
-	if err := modelPack.Save(); err != nil {
-		return fmt.Errorf("save model pack: %w", err)
-	}
-
 	return nil
-}
-
-// defaultRename is the real os.Rename used when no hook is injected.
-func defaultRename(src, dst string) error {
-	return os.Rename(src, dst)
 }
 
 // writeFileMkdir writes content to path, creating parent directories as needed.

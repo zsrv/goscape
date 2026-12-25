@@ -1,8 +1,13 @@
 package sprite
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +15,7 @@ import (
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/io/packet"
+	"github.com/zsrv/goscape/pkg/pack/sprites"
 )
 
 // ---- fixture helpers --------------------------------------------------------
@@ -54,6 +60,39 @@ func buildJagWithSprite(t *testing.T, name string, w, h int, pixels []uint8, pal
 	return loaded
 }
 
+// buildMedia is a media archive: a sprite and the parts of the frame around the
+// game, which every media archive has, each of its own size and colour.
+func buildMedia(t *testing.T, name string) *jagfile.Jagfile {
+	t.Helper()
+	jag := jagfile.NewEmptyJagfile(true)
+	index := packet.Alloc(4096)
+	write := func(name string, w, h int, rgb uint32) {
+		dat := packet.Alloc(2 + w*h)
+		dat.P2(uint16(index.Length()))
+		dat.PData(bytes.Repeat([]byte{1}, w*h))
+		index.P2(uint16(w))
+		index.P2(uint16(h))
+		index.P1(2) // the background and one colour
+		index.P3(rgb)
+		index.P2(0) // crop left, top
+		index.P2(uint16(w))
+		index.P2(uint16(h))
+		index.P1(0) // row by row
+		jag.Write(name+".dat", dat)
+	}
+	for i, r := range sprites.BackPieces {
+		write(r.Name, r.W, r.H, uint32(i+1))
+	}
+	write(name, 2, 2, 0xff0000)
+	jag.Write("index.dat", index)
+
+	path := filepath.Join(t.TempDir(), "media.jag")
+	require.NoError(t, jag.Save(path))
+	loaded, err := jagfile.LoadJagfile(path)
+	require.NoError(t, err)
+	return loaded
+}
+
 // writeCacheJag serialises jag to a filestream cache at (archive, file).
 func writeCacheJag(t *testing.T, jag *jagfile.Jagfile, archive, file int) string {
 	t.Helper()
@@ -89,7 +128,7 @@ func TestStripExt(t *testing.T) {
 
 // TestMedia_MkdirSprites verifies that Media creates the sprites/ directory.
 func TestMedia_MkdirSprites(t *testing.T) {
-	jag := buildSingleSprite(t, "chatback")
+	jag := buildMedia(t, "chatback")
 	cacheDir := writeCacheJag(t, jag, 0, 4)
 	srcDir := t.TempDir()
 
@@ -102,7 +141,7 @@ func TestMedia_MkdirSprites(t *testing.T) {
 
 // TestMedia_WritesPNG verifies that Media writes a PNG for a named sprite.
 func TestMedia_WritesPNG(t *testing.T) {
-	jag := buildSingleSprite(t, "chatback")
+	jag := buildMedia(t, "chatback")
 	cacheDir := writeCacheJag(t, jag, 0, 4)
 	srcDir := t.TempDir()
 
@@ -114,12 +153,45 @@ func TestMedia_WritesPNG(t *testing.T) {
 // (coming from the jag's index.dat) does not cause an error. UnpackFull
 // silently returns 0 sprites for it.
 func TestMedia_IndexDatDoesNotError(t *testing.T) {
-	jag := buildSingleSprite(t, "test_sprite")
+	jag := buildMedia(t, "test_sprite")
 	cacheDir := writeCacheJag(t, jag, 0, 4)
 	srcDir := t.TempDir()
 
 	// No error even though FileName slice includes "index.dat" → "index".
 	require.NoError(t, Media(Options{CacheDir: cacheDir, SrcDir: srcDir}))
+}
+
+// TestMedia_Frame: the parts of the frame around the game are put together to one
+// image, and the images of the parts an older content tree has go.
+//
+// TS source: media.ts:18-47 @d27dc320.
+func TestMedia_Frame(t *testing.T) {
+	cacheDir := writeCacheJag(t, buildMedia(t, "chatback"), 0, 4)
+	srcDir := t.TempDir()
+	dir := filepath.Join(srcDir, "sprites")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "backtop1.png"), []byte("old"), 0o644))
+
+	require.NoError(t, Media(Options{CacheDir: cacheDir, SrcDir: srcDir}))
+
+	f, err := os.Open(filepath.Join(dir, "back.png"))
+	require.NoError(t, err)
+	defer f.Close()
+	img, err := png.Decode(f)
+	require.NoError(t, err)
+	assert.Equal(t, image.Rect(0, 0, 765, 503), img.Bounds())
+	for i, r := range sprites.BackPieces {
+		assert.Equal(t, color.NRGBA{B: uint8(i + 1), A: 0xff}, color.NRGBAModel.Convert(img.At(r.X+r.W-1, r.Y+r.H-1)), r.Name)
+		assert.NoFileExists(t, filepath.Join(dir, r.Name+".png"))
+	}
+	assert.Equal(t, color.NRGBA{R: 0xff, B: 0xff, A: 0xff}, color.NRGBAModel.Convert(img.At(10, 10)), "what no part covers")
+}
+
+// TestMedia_FrameIncomplete: a cache without a part of the frame is refused.
+func TestMedia_FrameIncomplete(t *testing.T) {
+	cacheDir := writeCacheJag(t, buildSingleSprite(t, "chatback"), 0, 4)
+	err := Media(Options{CacheDir: cacheDir, SrcDir: t.TempDir()})
+	assert.ErrorContains(t, err, "backbase1")
 }
 
 // ---- Textures ---------------------------------------------------------------
@@ -137,24 +209,29 @@ func TestTextures_MkdirTextures(t *testing.T) {
 	assert.True(t, info.IsDir())
 }
 
-// TestTextures_UsesTexturePackName verifies that the output uses the texture.pack
-// name ("door") rather than the numeric id ("0").
-// TestTextures_IgnoresTexturePackName verifies that under 274 suspendAutoReload
-// the TexturePack singleton is constructed empty (TS PackFile.ts:276 @dee467c8),
-// so a texture.pack on disk is NOT consulted and the output stem stays numeric.
-func TestTextures_IgnoresTexturePackName(t *testing.T) {
+// TestTextures_UsesTexturePackName: a texture goes by its name in texture.pack,
+// and one without a name there gets its id for one, in the file too.
+//
+// TS source: textures.ts:19-27 @d27dc320.
+func TestTextures_UsesTexturePackName(t *testing.T) {
 	jag := buildSingleSprite(t, "0")
 	cacheDir := writeCacheJag(t, jag, 0, 6)
 
 	srcDir := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(srcDir, "pack"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(srcDir, "pack", "texture.pack"), []byte("0=door\n"), 0o644))
+	names := filepath.Join(srcDir, "pack", "texture.pack")
+	require.NoError(t, os.MkdirAll(filepath.Dir(names), 0o755))
+	require.NoError(t, os.WriteFile(names, []byte("0=door\n"), 0o644))
 
 	require.NoError(t, Textures(Options{CacheDir: cacheDir, SrcDir: srcDir}))
-	require.NoFileExists(t, filepath.Join(srcDir, "textures", "door.png"),
-		"texture.pack must be ignored under 274 suspendAutoReload")
-	require.FileExists(t, filepath.Join(srcDir, "textures", "0.png"),
-		"output stem must be the numeric id '0' (empty TexturePack)")
+	require.FileExists(t, filepath.Join(srcDir, "textures", "door.png"))
+	require.NoFileExists(t, filepath.Join(srcDir, "textures", "0.png"))
+
+	got, err := os.ReadFile(names)
+	require.NoError(t, err)
+	lines := strings.Split(string(got), "\n")
+	require.Len(t, lines, 51) // 50 textures and the end of the file
+	assert.Equal(t, "0=door", lines[0])
+	assert.Equal(t, "49=49", lines[49])
 }
 
 // TestTextures_FallbackToNumericID verifies that when texture.pack has no entry

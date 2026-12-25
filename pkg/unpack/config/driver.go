@@ -31,24 +31,20 @@ type Options struct {
 	// (the "data/pack" path in TS). Empty string disables the path.
 	PackDir string
 
-	// SrcDir is the content tree root (BUILD_SRC_DIR in TS). All output files
+	// SrcDir is the content tree root (build.srcDir in TS). All output files
 	// are written relative to this directory.
 	SrcDir string
 
 	// DisplaySrcDir is the string printed in the "Unpacking rev … into …/scripts"
 	// line in place of SrcDir. This exists because the reference STDOUT-NORM was
-	// captured with TS running under a relative path ("../unpack-ref/scratch") that
-	// differs from any absolute temp path a Go test would use. Pass "" to fall back
-	// to SrcDir (the faithful default for non-parity callers).
-	//
-	// Infra-adaptation: parity test passes DisplaySrcDir: "../unpack-ref/scratch"
-	// while SrcDir points at the real temp scratch.
+	// captured with TS running under a relative path ("../content") that differs
+	// from any absolute temp path a Go test would use. Pass "" to fall back to
+	// SrcDir (the faithful default for non-parity callers).
 	DisplaySrcDir string
 
 	// Revision is embedded in the output path scripts/_unpack/<Revision>/all.<type>.
-	// TS hardcodes "274" at the call site (Unpack.ts:356 @dee467c8; was "254" at
-	// Unpack.ts:356 @2e3bcf43; was "245" at Unpack.ts:368 @3c16994c). goscape
-	// drives it from the -revision CLI flag (default 274), so this is data, not a
+	// TS hardcodes "289" at the call site (Unpack.ts:365 @d27dc320). goscape
+	// drives it from the -revision CLI flag (default 289), so this is data, not a
 	// constant.
 	Revision string
 
@@ -70,16 +66,10 @@ type reorderUnpackedSettings struct {
 	moveModel bool
 }
 
-// reorderUnpacked mirrors TS Unpack.ts:84-111 @2e3bcf43.
+// reorderUnpacked mirrors TS Unpack.ts:90-117 @d27dc320.
 // Splits the config lines into buckets and returns them in the canonical order:
 // debugname (lines starting with '['), name=, desc=, model, recol/retex, others.
 // Buckets are only populated when the corresponding settings flag is true.
-//
-// 254 deltas: the model bucket matches only the 'model' prefix ('ldmodel' is
-// gone from the check), and hasalpha=/code9= lines are DROPPED entirely
-// (TS line 106 excludes them from the others bucket).
-//
-// TS source: tools/unpack/config/Unpack.ts:84-111 @2e3bcf43.
 func reorderUnpacked(config []string, settings reorderUnpackedSettings) []string {
 	var debugname, name, desc, model, recol, others []string
 
@@ -95,7 +85,7 @@ func reorderUnpacked(config []string, settings reorderUnpackedSettings) []string
 			model = append(model, line)
 		case settings.moveRecol && (strings.HasPrefix(line, "recol") || strings.HasPrefix(line, "retex")):
 			recol = append(recol, line)
-		case !strings.HasPrefix(line, "hasalpha=") && !strings.HasPrefix(line, "code9="):
+		default:
 			others = append(others, line)
 		}
 	}
@@ -184,7 +174,7 @@ func unpackConfigNames(typeName string, jag *jagfile.Jagfile, reg *pack.Registry
 	}
 
 	// TS line 78: pack.save()
-	if err := pf.Save(); err != nil {
+	if err := pf.SaveIfChanged(); err != nil {
 		return fmt.Errorf("save %s pack: %w", typeName, err)
 	}
 
@@ -491,7 +481,7 @@ func unpackModelNames(jag, jag2 *jagfile.Jagfile, modelRenameOffset int, env *En
 
 	// TS line 275: ModelPack.save()
 	if modelPack != nil {
-		if err := modelPack.Save(); err != nil {
+		if err := modelPack.SaveIfChanged(); err != nil {
 			return fmt.Errorf("save model pack (unpackModelNames): %w", err)
 		}
 	}
@@ -619,15 +609,9 @@ func Unpack(opts Options) error {
 	}
 	printInfo(fmt.Sprintf("Unpacking rev %s into %s/scripts", opts.Revision, displaySrcDir))
 
-	// Build pack.Registry with opts.SrcDir so all PackFiles resolve relative
-	// to it. SuspendAutoReload mirrors TS 274: config Unpack imports every
-	// pack (LocPack, NpcPack, ObjPack, SeqPack, IdkPack, FloPack, VarpPack,
-	// VarbitPack, SpotAnimPack, ModelPack) from the shared
-	// #tools/pack/PackFile.js, whose singletons are constructed empty under
-	// PackFile.suspendAutoReload (TS PackFile.ts:276 @dee467c8). Every getById
-	// then misses → default cross-ref names (loc_<n>, etc.); and ModelPack.max
-	// is 0, so the model-store loop and the loc-model rename pass are no-ops.
-	reg := &pack.Registry{SrcDir: opts.SrcDir, SuspendAutoReload: true}
+	// The name files of the content tree (TS loadPackFiles, Unpack.ts:22-27):
+	// an id that has a name keeps it, any other becomes <type>_<id>.
+	reg := &pack.Registry{SrcDir: opts.SrcDir}
 
 	// TS lines 318-321: for id 0..ModelPack.max: Model.unpack(id, cache.read(1, id, true))
 	modelPack, err := reg.EnsureModel()
@@ -717,7 +701,7 @@ func Unpack(opts Options) error {
 	}
 
 	// TS line 363: ModelPack.save()
-	if err := env.Model.Save(); err != nil {
+	if err := env.Model.SaveIfChanged(); err != nil {
 		return fmt.Errorf("save model pack: %w", err)
 	}
 

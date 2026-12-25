@@ -105,10 +105,6 @@ func unpackNpc(
 			}
 			def = append(def, fmt.Sprintf("walkanim=%s", walkanim))
 
-		case code == 16:
-			// TS line 90-91: push hasalpha=yes
-			def = append(def, "hasalpha=yes")
-
 		case code == 17:
 			// TS lines 93-103: four walk anim ids, comma-joined.
 			// walkanim fallback uses 'seq_' + id (NO space — NpcConfig.ts:98).

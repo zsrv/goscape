@@ -1,4 +1,4 @@
-// Package config implements the config-archive unpackers for the RS2 254 tool chain.
+// Package config implements the config-archive unpackers.
 //
 // TS source: tools/unpack/config/Common.ts, tools/unpack/config/Unpack.ts (readConfigIdx only).
 package config
@@ -171,14 +171,14 @@ func (e *Env) UnpackSpotAnim(cfg *ConfigIdx, id int, compare *ConfigIdx, modelRe
 // UnpackLoc mirrors tools/unpack/config/LocConfig.ts:unpackLocConfig.
 // Returns an error when an unknown opcode is encountered (TS printFatalError).
 //
-// TS source: tools/unpack/config/LocConfig.ts:157-330.
+// TS source: tools/unpack/config/LocConfig.ts:174-409 @d27dc320.
 func (e *Env) UnpackLoc(cfg *ConfigIdx, id int) ([]string, error) {
-	return unpackLoc(cfg, id, e.Loc, e.Texture, e.Seq, e.Model, e.Models, e.warnf)
+	return unpackLoc(cfg, id, e.Loc, e.Texture, e.Seq, e.Varbit, e.Model, e.Models, e.warnf)
 }
 
 // UnpackLocModels mirrors tools/unpack/config/LocConfig.ts:unpackLocModels.
 //
-// TS source: tools/unpack/config/LocConfig.ts:25-129.
+// TS source: tools/unpack/config/LocConfig.ts:35-146 @d27dc320.
 func (e *Env) UnpackLocModels(cfg *ConfigIdx, id int) LocModels {
 	return unpackLocModels(cfg, id, e.warnf)
 }

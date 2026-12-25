@@ -6,7 +6,6 @@ package unpacktest
 
 import (
 	"bufio"
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -24,29 +22,20 @@ import (
 	"time"
 )
 
-// RefDir returns the root of the checkout that holds the captured output of
-// upstream's unpack tools (unpack-ref/) and the content tree they ran on,
-// skipping the test when there is none.
-//
-// Upstream deleted those tools (Engine-TS 8139461a), so the capture cannot be
-// made again and stays with the content of its day (2b62ae68d), while
-// GOSCAPE_REF289_DIR moves on with upstream. GOSCAPE_REF289_UNPACK_DIR names
-// the engine directory of the checkout with the capture; without it the one
-// of GOSCAPE_REF289_DIR is taken, if it has a capture.
+// RefDir returns the root of the reference build, which holds the captured
+// output of upstream's unpack tools (unpack-ref/, made by
+// tools/unpackref/capture.sh) and the content tree they ran on, skipping the
+// test when there is none.
 func RefDir(t *testing.T) string {
 	t.Helper()
-	env := cmp.Or(os.Getenv("GOSCAPE_REF289_UNPACK_DIR"), os.Getenv("GOSCAPE_REF289_DIR"))
-	if env == "" {
-		t.Skip("GOSCAPE_REF289_UNPACK_DIR and GOSCAPE_REF289_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
-	}
-	root := filepath.Dir(filepath.Clean(env))
+	root := filepath.Dir(EngineDir(t))
 	if _, err := os.Stat(filepath.Join(root, "unpack-ref")); err != nil {
-		t.Skipf("no captured unpack output: %v (GOSCAPE_REF289_UNPACK_DIR names a checkout with one)", err)
+		t.Skipf("no captured unpack output (tools/unpackref/capture.sh makes it): %v", err)
 	}
 	return root
 }
 
-// EngineDir returns the engine directory of the current reference build,
+// EngineDir returns the engine directory of the reference build,
 // GOSCAPE_REF289_DIR, skipping the test when the variable is unset. Its
 // content tree is beside it.
 func EngineDir(t *testing.T) string {
@@ -371,17 +360,8 @@ func assertManifestFile(t *testing.T, manifestPath, refRoot, family string, r Re
 	}
 
 	// --- WROTE set comparison ---
-	// Manifest WROTE entries were captured from the TS reference runs with the
-	// PackFile module-load registry rewrites subtracted (importing
-	// tools/pack/PackFile.js rewrites 20 pack/*.pack files byte-identically in
-	// EVERY family, even print-only ones — see the manifest header). That
-	// subtraction makes genuine registry saves un-attributable when they land
-	// on a noise-listed path (e.g. config's ModelPack.save touches
-	// pack/model.pack, midi's MidiPack.save rewrites pack/midi.pack with
-	// identical bytes). So the WROTE check is asymmetric: every manifest WROTE
-	// must be present in the result, and result extras are failures UNLESS
-	// they are registry .pack files under pack/ (content correctness for those
-	// is still pinned by the ADDED/MODIFIED changed-set when bytes change).
+	// Which files are written, those that get the bytes they had included: the
+	// tools leave a registry (pack/*.pack) alone when no name changed.
 	wroteMani := make(map[string]bool, len(manifest.wrote))
 	for _, p := range manifest.wrote {
 		wroteMani[p] = true
@@ -397,7 +377,7 @@ func assertManifestFile(t *testing.T, manifestPath, refRoot, family string, r Re
 		}
 	}
 	for p := range wroteResult {
-		if !wroteMani[p] && !isRegistryPack(p) {
+		if !wroteMani[p] {
 			mismatches = append(mismatches, fmt.Sprintf("WROTE %s: in result but missing from manifest", p))
 		}
 	}
@@ -614,15 +594,6 @@ func sha256File(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// isRegistryPack reports whether p is a name-registry file (pack/<type>.pack,
-// optionally CACHE:-prefixed) — the only paths exempt from the
-// extra-WROTE-entry check (see the WROTE comparison comment).
-func isRegistryPack(p string) bool {
-	p = strings.TrimPrefix(p, "CACHE:")
-	dir, file := path.Split(p)
-	return dir == "pack/" && strings.HasSuffix(file, ".pack")
 }
 
 // sha256Hex returns the lowercase hex sha256 of b.

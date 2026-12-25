@@ -162,17 +162,12 @@ func TestUnpack_MissingDataWarning(t *testing.T) {
 	}
 }
 
-// TestUnpack_NameFallback verifies that under 274 suspendAutoReload the midi
-// unpack ALWAYS uses the "midi_<i>" default name — even when a midi.pack on disk
-// names the id. The shared MidiPack singleton is constructed empty in the unpack
-// process (TS PackFile.ts:276 @dee467c8), so getById misses for every id and the
-// real .pack file is never consulted.
+// TestUnpack_NameFallback: a midi goes by its name in midi.pack, and one without
+// a name there is midi_<i> and gets a line of its own.
 func TestUnpack_NameFallback(t *testing.T) {
 	cacheDir := t.TempDir()
 	srcDir := t.TempDir()
 
-	// Seed midi.pack with id=0 named "my_song" — this MUST be ignored
-	// because the unpack registry runs with SuspendAutoReload.
 	packDir := filepath.Join(srcDir, "pack")
 	if err := os.MkdirAll(packDir, 0o755); err != nil {
 		t.Fatalf("mkdir pack: %v", err)
@@ -189,15 +184,17 @@ func TestUnpack_NameFallback(t *testing.T) {
 		t.Fatalf("Unpack: %v", err)
 	}
 
-	// midi.pack's "my_song" must be ignored under suspendAutoReload.
-	if _, err := os.Stat(filepath.Join(srcDir, "songs", "my_song.mid")); err == nil {
-		t.Errorf("songs/my_song.mid exists: 274 suspendAutoReload should ignore midi.pack and use the midi_0 default")
+	if _, err := os.Stat(filepath.Join(srcDir, "songs", "my_song.mid")); err != nil {
+		t.Errorf("songs/my_song.mid not found: %v", err)
 	}
-	// id=0 uses the default name "midi_0".
-	if _, err := os.Stat(filepath.Join(srcDir, "songs", "midi_0.mid")); err != nil {
-		t.Errorf("songs/midi_0.mid not found: %v", err)
+	names, err := os.ReadFile(filepath.Join(packDir, "midi.pack"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	// id=1 also uses the default "midi_1".
+	if want := "0=my_song\n1=midi_1\n"; string(names) != want {
+		t.Errorf("midi.pack = %q, want %q", names, want)
+	}
+	// id=1 has no name there.
 	if _, err := os.Stat(filepath.Join(srcDir, "songs", "midi_1.mid")); err != nil {
 		t.Errorf("songs/midi_1.mid not found: %v", err)
 	}
@@ -215,5 +212,42 @@ func TestUnpack_NilOut(t *testing.T) {
 
 	if err := Unpack(Options{CacheDir: cacheDir, SrcDir: srcDir, Out: nil}); err != nil {
 		t.Fatalf("Unpack with nil Out: %v", err)
+	}
+}
+
+// TestUnpack_ExistingFile: a midi that is in the tree already is written where it
+// is, whatever the archive says it is and however deep it lies.
+//
+// TS source: midi/Unpack.ts:45-46 @d27dc320.
+func TestUnpack_ExistingFile(t *testing.T) {
+	cacheDir := t.TempDir()
+	srcDir := t.TempDir()
+	for path, content := range map[string]string{
+		"pack/midi.pack":              "0=level_up\n1=harmony\n",
+		"jingles/skills/level_up.mid": "old",
+		"songs/harmony.mid":           "old",
+	} {
+		path = filepath.Join(srcDir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 0 is no jingle to the archive, and 1 is one.
+	buildTestCache(t, cacheDir, []byte{0, 1}, [][]byte{[]byte("data0"), []byte("data1")})
+	if err := Unpack(Options{CacheDir: cacheDir, SrcDir: srcDir}); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"jingles/skills/level_up.mid": "data0", "songs/harmony.mid": "data1"} {
+		if got, err := os.ReadFile(filepath.Join(srcDir, path)); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", path, got, err, want)
+		}
+	}
+	for _, path := range []string{"songs/level_up.mid", "jingles/harmony.mid"} {
+		if _, err := os.Stat(filepath.Join(srcDir, path)); err == nil {
+			t.Errorf("%s written as well", path)
+		}
 	}
 }

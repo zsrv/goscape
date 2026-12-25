@@ -61,15 +61,7 @@ func NewPackFile(srcDir, packType string, validator Validator) (*PackFile, error
 	return pf, nil
 }
 
-// newEmptyPackFile constructs a PackFile WITHOUT reloading — the four
-// maps are initialised empty and Max stays 0.
-//
-// This is the suspendAutoReload path: TS PackFileBase.ts constructor
-// skips this.reload() when PackFile.suspendAutoReload is true (the
-// static flag tools/pack/PackFile.ts:276 sets before the shared name
-// registries are constructed, @dee467c8). The unpack tools that import
-// those shared singletons therefore see them empty and emit default
-// cross-reference names. See Registry.SuspendAutoReload.
+// newEmptyPackFile constructs a PackFile without reading its file.
 func newEmptyPackFile(srcDir, packType string, validator Validator) *PackFile {
 	return &PackFile{
 		Type:      packType,
@@ -225,8 +217,7 @@ func (pf *PackFile) RefreshNames() {
 // entries.map(([id,name]) => `${id}=${name}`).join('\n') + '\n'.
 // For a NON-empty pack that is "0=a\n1=b\n" (each line newline-terminated);
 // for an EMPTY pack it is a single "\n" (the join yields "" + the trailing
-// '\n'). The empty case matters under 274 suspendAutoReload, where the
-// unpack tools save empty shared registries (e.g. an empty model.pack).
+// '\n').
 //
 // TS source: tools/pack/PackFileBase.ts:120-127 @ dee467c8.
 func (pf *PackFile) Save() error {
@@ -247,10 +238,10 @@ func (pf *PackFile) content() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// saveIfChanged is Save for the validators: TS PackFileBase.save() goes
-// through writeFileIfChanged (FsCache.ts), which leaves an identical file
-// — and its mtime, which the freshness gates read — untouched.
-func (pf *PackFile) saveIfChanged() error {
+// SaveIfChanged is Save that leaves a file with the same content — and its
+// mtime, which the freshness gates read — untouched, as TS IdPack.save()
+// (tools/pack/core/IdPack.ts) does. The validators and the unpack tools use it.
+func (pf *PackFile) SaveIfChanged() error {
 	path := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")
 	if cur, err := os.ReadFile(path); err == nil && string(cur) == pf.content() {
 		return nil
@@ -300,7 +291,7 @@ func validateFilesPack(paths []string, ext string, verify Verify, names func(fil
 				return err
 			}
 		}
-		return pf.saveIfChanged()
+		return pf.SaveIfChanged()
 	}
 }
 
@@ -365,7 +356,7 @@ func validateImagePack(path, ext string, verify Verify) Validator {
 				}
 			}
 		}
-		return pf.saveIfChanged()
+		return pf.SaveIfChanged()
 	}
 }
 
@@ -439,7 +430,7 @@ func validateInterfacePack(verify Verify) Validator {
 		if err := saveOrder(orderFile, order); err != nil {
 			return err
 		}
-		return pf.saveIfChanged()
+		return pf.SaveIfChanged()
 	}
 }
 

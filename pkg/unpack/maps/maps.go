@@ -351,7 +351,7 @@ func Unpack(opts Options) error {
 	}
 
 	// TS line 264: MapPack.save()
-	if err := mapPack.Save(); err != nil {
+	if err := mapPack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("save map pack: %w", err)
 	}
 

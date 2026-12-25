@@ -73,10 +73,6 @@ func unpackSpotAnim(
 			}
 			def = append(def, fmt.Sprintf("anim=%s", seqName))
 
-		case code == 3:
-			// TS line 71-73: push hasalpha=yes
-			def = append(def, "hasalpha=yes")
-
 		case code == 4:
 			// TS lines 74-77: resizeh = g2
 			resizeh := dat.G2()

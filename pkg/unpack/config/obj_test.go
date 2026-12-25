@@ -50,13 +50,14 @@ func TestUnpackObj_Opcode7_2dxof_Signed(t *testing.T) {
 	assertLines(t, want, got)
 }
 
-// TestUnpackObj_Opcode9_Code9 checks code9=yes.
-func TestUnpackObj_Opcode9_Code9(t *testing.T) {
-	body := []byte{9, 0}
+// TestUnpackObj_Opcode115_Team checks team=N.
+//
+// TS source: ObjConfig.ts:278-280 @d27dc320.
+func TestUnpackObj_Opcode115_Team(t *testing.T) {
+	body := []byte{115, 50, 0}
 	cfg := buildObjCfgIdx(body)
-	got := unpackObj(cfg, 0, nil, 0, makePackFile(0, "sword"), nil, nil, nil, nil, "", nil, nil)
-	want := []string{"[sword]", "code9=yes"}
-	assertLines(t, want, got)
+	got := unpackObj(cfg, 0, nil, 0, makePackFile(0, "team_cape"), nil, nil, nil, nil, "", nil, nil)
+	assertLines(t, []string{"[team_cape]", "team=50"}, got)
 }
 
 // TestUnpackObj_Opcode10_Code10_Fallback checks seq_N fallback.

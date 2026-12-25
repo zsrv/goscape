@@ -106,15 +106,6 @@ func TestUnpackNpc_Opcode17_WalkAnim_RegistryHit(t *testing.T) {
 	assertLines(t, want, got)
 }
 
-// TestUnpackNpc_Opcode16_HasAlpha checks hasalpha=yes.
-func TestUnpackNpc_Opcode16_HasAlpha(t *testing.T) {
-	body := []byte{16, 0}
-	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
-	want := []string{"[npc]", "hasalpha=yes"}
-	assertLines(t, want, got)
-}
-
 // TestUnpackNpc_Opcode95_Vislevel0_Hide checks vislevel=hide when value is 0.
 func TestUnpackNpc_Opcode95_Vislevel0_Hide(t *testing.T) {
 	body := []byte{95, 0x00, 0x00, 0} // vislevel=0

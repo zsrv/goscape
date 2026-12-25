@@ -1,11 +1,13 @@
-// Package clientinterface — export.go implements the naming passes, .if
-// emission, and renameModel helper that mirror TS Unpack.ts lines 11–35,
-// 290–357, and 359–807.
+// Package clientinterface — export.go implements the naming passes and the
+// .if emission of TS tools/unpack/interface/Unpack.ts.
 package clientinterface
 
 import (
+	"cmp"
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,55 +49,10 @@ func statName(stat int) string {
 	return "undefined"
 }
 
-// renameModelFull is the fs-side wrapper used at run time. It performs the
-// filesystem rename (if the file is found) and then updates the pack, returning
-// the stable name. Mirrors TS Unpack.ts:11-35 fully.
-//
-// TS source: tools/unpack/interface/Unpack.ts:11-35.
-func renameModelFull(
-	id int,
-	modelPack *pack.PackFile,
-	srcDir string,
-	existingFiles []string,
-	errorf func(format string, args ...any),
-	renameFn func(src, dst string) error,
-) string {
-	model := modelPack.GetByID(id)
-	if !strings.HasPrefix(model, "model_") {
-		return model
-	}
-
-	// Collision loop — TS Unpack.ts:16-21.
-	name := "com_i1"
-	i := 2
-	for modelPack.GetByName(name) != -1 {
-		name = fmt.Sprintf("com_i%d", i)
-		i++
-	}
-
-	// Filesystem rename — TS Unpack.ts:23-28.
-	filePath := ""
-	for _, f := range existingFiles {
-		if strings.HasSuffix(f, "/"+model+".ob2") {
-			filePath = f
-			break
-		}
-	}
-	if filePath != "" {
-		dest := filepath.Join(srcDir, "models", "com", name+".ob2")
-		if err := renameFn(filePath, dest); err != nil && errorf != nil {
-			errorf("Model not found on filesystem com %s", model) // TS line 27
-		}
-	} else {
-		if errorf != nil {
-			errorf("Model not found on filesystem com %s", model) // TS line 27
-		}
-	}
-
-	// TS line 30-31: model = name; ModelPack.register(id, model)
-	modelPack.Register(id, name)
-
-	return name
+// modelName is the name of a model, or model_N for one without.
+// TS Unpack.ts:707,711 @d27dc320.
+func modelName(modelPack *pack.PackFile, id int) string {
+	return cmp.Or(modelPack.GetByID(id), fmt.Sprintf("model_%d", id))
 }
 
 // ExportOrder writes pack/interface.order, one component ID per line, newline-
@@ -126,8 +83,6 @@ func ExportOrder(dec *Decoded, destPath string) error {
 //   - varbitPack: registry for varbit names (EnsureVarbit result; NEW at 254
 //     for the script op 14 push_varbit resolution)
 //   - srcDir: content tree root (BUILD_SRC_DIR)
-//   - errorf: console.error sink (nil = no-op)
-//   - renameFn: filesystem rename hook (nil = real os.Rename)
 //
 // Returns an error if a fatal naming condition is detected (TS printFatalError).
 //
@@ -141,16 +96,7 @@ func ExportSrc(
 	varpPack *pack.PackFile,
 	varbitPack *pack.PackFile,
 	srcDir string,
-	errorf func(format string, args ...any),
-	renameFn func(src, dst string) error,
 ) error {
-	if errorf == nil {
-		errorf = func(string, ...any) {}
-	}
-	if renameFn == nil {
-		renameFn = defaultRename
-	}
-
 	// TS lines 296-313: pass 1 — name roots.
 	// ifId is the sequential counter for inter_N names.
 	// comCount[rootID] = how many children have been named for that root.
@@ -204,7 +150,7 @@ func ExportSrc(
 	}
 
 	// TS line 335: InterfacePack.save()
-	if err := interfacePack.Save(); err != nil {
+	if err := interfacePack.SaveIfChanged(); err != nil {
 		return fmt.Errorf("save interface pack: %w", err)
 	}
 
@@ -217,16 +163,6 @@ func ExportSrc(
 	// TS line 342: existingFiles for .if search
 	existingIFFiles := pack.ListFilesExt(filepath.Join(srcDir, "scripts"), ".if")
 
-	// Pre-scan all .ob2 model files once — TS Unpack.ts:12 calls listFilesExt
-	// inside renameModel which runs once per model reference. We pre-build the
-	// slice and pass it into the export context.
-	existingModelFiles := pack.ListFilesExt(filepath.Join(srcDir, "models"), ".ob2")
-
-	// Build a renameModelFn closure with the context bound.
-	rmFn := func(id int) string {
-		return renameModelFull(id, modelPack, srcDir, existingModelFiles, errorf, renameFn)
-	}
-
 	// TS lines 344-356: for each root, export and write.
 	for id := range dec.Count {
 		com := dec.Components[id]
@@ -235,7 +171,7 @@ func ExportSrc(
 		}
 
 		name := interfacePack.GetByID(com.ID)
-		src := exportComponent(com, dec.Components, interfacePack, objPack, seqPack, varpPack, varbitPack, rmFn, nil, 0, 0, "")
+		src := exportComponent(com, dec.Components, interfacePack, objPack, seqPack, varpPack, varbitPack, modelPack, nil, 0, 0, "")
 
 		// TS lines 353-355: find existing .if or fall back to scripts/interfaces/<name>.if
 		destFile := ""
@@ -247,6 +183,17 @@ func ExportSrc(
 		}
 		if destFile == "" {
 			destFile = filepath.Join(srcDir, "scripts", "interfaces", name+".if")
+		} else {
+			// TS Unpack.ts:344-346 @d27dc320: that an interface is an overlay
+			// is not in the cache; the file that is there says it.
+			old, err := os.ReadFile(destFile)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", destFile, err)
+			}
+			first, _, _ := strings.Cut(string(old), "\n")
+			if strings.TrimSuffix(first, "\r") == "type=overlay" {
+				src = slices.Insert(src, 0, "type=overlay", "")
+			}
 		}
 
 		content := strings.Join(src, "\n") + "\n"
@@ -265,7 +212,7 @@ func ExportSrc(
 //   - com: the component to emit
 //   - components: full sparse slice (for child lookup)
 //   - ifPack, objPack, seqPack, varpPack: name registries
-//   - rmFn: renameModel function (id → stable model name)
+//   - modelPack: registry for model names
 //   - temp: existing accumulation (for recursion); pass nil for top call
 //   - x, y: parent-supplied child coordinates (0,0 for roots)
 //   - parent: parent's comName part (empty for top-level, comName for sub-layers)
@@ -284,13 +231,13 @@ func exportComponent(
 	seqPack *pack.PackFile,
 	varpPack *pack.PackFile,
 	varbitPack *pack.PackFile,
-	rmFn func(int) string,
+	modelPack *pack.PackFile,
 	temp []string,
 	x, y int,
 	parent string,
 ) []string {
 	visited := make(map[int]struct{})
-	return exportComponentInner(com, components, ifPack, objPack, seqPack, varpPack, varbitPack, rmFn, temp, x, y, parent, visited)
+	return exportComponentInner(com, components, ifPack, objPack, seqPack, varpPack, varbitPack, modelPack, temp, x, y, parent, visited)
 }
 
 func exportComponentInner(
@@ -301,7 +248,7 @@ func exportComponentInner(
 	seqPack *pack.PackFile,
 	varpPack *pack.PackFile,
 	varbitPack *pack.PackFile,
-	rmFn func(int) string,
+	modelPack *pack.PackFile,
 	temp []string,
 	x, y int,
 	parent string,
@@ -658,10 +605,10 @@ func exportComponentInner(
 	// TS lines 674-702: TYPE_MODEL.
 	if com.ComType == TypeModel {
 		if com.Model != 0 {
-			temp = append(temp, fmt.Sprintf("model=%s", rmFn(com.Model)))
+			temp = append(temp, fmt.Sprintf("model=%s", modelName(modelPack, com.Model)))
 		}
 		if com.ActiveModel != 0 {
-			temp = append(temp, fmt.Sprintf("activemodel=%s", rmFn(com.ActiveModel)))
+			temp = append(temp, fmt.Sprintf("activemodel=%s", modelName(modelPack, com.ActiveModel)))
 		}
 		if com.Anim != -1 {
 			animName := seqPack.GetByID(com.Anim)
@@ -798,7 +745,7 @@ func exportComponentInner(
 				}
 			}
 
-			temp = exportComponentInner(child, components, ifPack, objPack, seqPack, varpPack, varbitPack, rmFn, temp, com.ChildX[i], com.ChildY[i], parentName, visited)
+			temp = exportComponentInner(child, components, ifPack, objPack, seqPack, varpPack, varbitPack, modelPack, temp, com.ChildX[i], com.ChildY[i], parentName, visited)
 		}
 	}
 

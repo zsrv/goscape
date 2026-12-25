@@ -1,9 +1,9 @@
 // Package sprite — sprite.go implements the sprite-family unpack entry points
 // that mirror the TS tools at:
 //
-//   - tools/unpack/sprite/media.ts    (17 lines, Engine-TS 9aadcec4)
-//   - tools/unpack/sprite/textures.ts (19 lines, Engine-TS 9aadcec4)
-//   - tools/unpack/sprite/title.ts    (39 lines, Engine-TS 9aadcec4)
+//   - tools/unpack/sprite/media.ts
+//   - tools/unpack/sprite/textures.ts
+//   - tools/unpack/sprite/title.ts
 //
 // Each function reads a Jagfile from the FileStream cache and decodes its
 // sprite entries via [pix.UnpackFull] into the appropriate sub-directory of
@@ -11,7 +11,9 @@
 package sprite
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,13 +44,11 @@ type Options struct {
 // Media decodes all sprites from the media Jagfile (cache archive 0 / file 4)
 // into <SrcDir>/sprites/.
 //
-// Mirrors TS tools/unpack/sprite/media.ts:
+// The frame around the game is one image in the content tree, sprites/back.png,
+// which the packer cuts up; here it is put together again, and images of its
+// parts are removed. A cache without one of the parts is refused.
 //
-//	const media = new Jagfile(new Packet(cache.read(0, 4)!));
-//	fs.mkdirSync(`${BUILD_SRC_DIR}/sprites`, { recursive: true });
-//	for (const name of media.fileName) {
-//	    Pix.unpackFull(media, path.basename(name, path.extname(name)), `${BUILD_SRC_DIR}/sprites`);
-//	}
+// TS source: tools/unpack/sprite/media.ts @ d27dc320.
 func Media(opts Options) error {
 	cache, err := filestream.New(opts.CacheDir, false, true)
 	if err != nil {
@@ -73,33 +73,31 @@ func Media(opts Options) error {
 		return fmt.Errorf("sprite: Media: mkdir sprites: %w", err)
 	}
 
-	// TS media.ts:15-17 — iterate all jag members; strip extension for name.
+	// TS media.ts:18-37 — the frame.
+	if err := pix.UnpackRegions(media, spritesDir, "back", sprites.BackPieces); err != nil {
+		return fmt.Errorf("sprite: Media: %w", err)
+	}
+
+	// TS media.ts:39-51 — iterate all jag members; strip extension for name.
 	// media.fileName contains "index.dat" too — passing "index" to UnpackFull
 	// produces 0 sprites (null return in TS), so it contributes nothing.
 	// TS path.basename(name, path.extname(name)) strips the file extension.
 	// The name == "" guard below differs from TS only for a hypothetical
 	// bare-dot member (".dat"): Go's path.Ext(".dat")==".dat" strips to "",
 	// where Node's extname(".dat")=="" keeps it. No real member is bare-dot.
-	//
-	// The frame around the game is one image in the content tree, and the
-	// packer cuts it up (goscape only: upstream has no unpack tools any more).
-	var frame bool
 	for _, fullName := range media.FileName {
 		name := stripExt(fullName)
 		if name == "" {
 			continue
 		}
 		if slices.ContainsFunc(sprites.BackPieces, func(r pixpack.Region) bool { return r.Name == name }) {
-			frame = true
+			if err := os.Remove(filepath.Join(spritesDir, name+".png")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("sprite: Media: %w", err)
+			}
 			continue
 		}
 		if err := pix.UnpackFull(media, spritesDir, name, "", opts.Errorf); err != nil {
 			return fmt.Errorf("sprite: Media: unpack %q: %w", name, err)
-		}
-	}
-	if frame {
-		if err := pix.UnpackRegions(media, spritesDir, "back", sprites.BackPieces); err != nil {
-			return fmt.Errorf("sprite: Media: %w", err)
 		}
 	}
 	return nil
@@ -108,15 +106,10 @@ func Media(opts Options) error {
 // Textures decodes all texture sprites from the textures Jagfile (cache
 // archive 0 / file 6) into <SrcDir>/textures/.
 //
-// Mirrors TS tools/unpack/sprite/textures.ts:
+// A texture is written under its name in pack/texture.pack (0 → "door"); one
+// without is named after its id there, whether the archive has it or not.
 //
-//	const textures = new Jagfile(new Packet(cache.read(0, 6)!));
-//	for (let id = 0; id < 50; id++) {
-//	    Pix.unpackFull(textures, id.toString(), `${BUILD_SRC_DIR}/textures`, TexturePack.getById(id) || id.toString());
-//	}
-//
-// TexturePack.getById reads pack/texture.pack to map id → name (e.g. 0 → "door").
-// The overrideName controls the output file stem; the jag lookup key is id.toString().
+// TS source: tools/unpack/sprite/textures.ts @ d27dc320.
 func Textures(opts Options) error {
 	cache, err := filestream.New(opts.CacheDir, false, true)
 	if err != nil {
@@ -141,11 +134,7 @@ func Textures(opts Options) error {
 		return fmt.Errorf("sprite: Textures: mkdir textures: %w", err)
 	}
 
-	// TexturePack is the shared #tools/pack/PackFile.js singleton, constructed
-	// empty under 274 suspendAutoReload (TS PackFile.ts:276 @dee467c8), so
-	// getById misses for every id and each texture falls back to the numeric
-	// id (TS `TexturePack.getById(id) || id.toString()`).
-	reg := &pack.Registry{SrcDir: opts.SrcDir, SuspendAutoReload: true}
+	reg := &pack.Registry{SrcDir: opts.SrcDir}
 	texturePack, err := reg.EnsureTexture()
 	if err != nil {
 		return fmt.Errorf("sprite: Textures: ensure texture pack: %w", err)
@@ -158,11 +147,16 @@ func Textures(opts Options) error {
 		if outputName == "" {
 			outputName = jagKey
 		}
+		texturePack.Register(id, outputName)
 		if err := pix.UnpackFull(textures, texturesDir, jagKey, outputName, opts.Errorf); err != nil {
 			return fmt.Errorf("sprite: Textures: unpack id=%d: %w", id, err)
 		}
 	}
 
+	// TS textures.ts:27 — TexturePack.save()
+	if err := texturePack.SaveIfChanged(); err != nil {
+		return fmt.Errorf("sprite: Textures: save texture pack: %w", err)
+	}
 	return nil
 }
 

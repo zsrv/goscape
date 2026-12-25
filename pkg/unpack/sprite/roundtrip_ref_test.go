@@ -2,11 +2,9 @@ package sprite
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
@@ -16,8 +14,7 @@ import (
 )
 
 // TestSpriteUnpackRoundTrip_Ref289 is the gate behind the one-line .opt
-// sidecar (TS Pix.ts:70-75 @1d25566c) that needs no TS unpack run, which
-// upstream can no longer provide: tools/unpack/sprite was deleted at 8139461a.
+// sidecar (TS Pix.ts:70-75 @1d25566c) that needs no run of upstream's tools.
 // It unpacks the title, media and textures archives of the pinned reference
 // cache into an EMPTY tree and checks the two things that make the output
 // correct:
@@ -106,19 +103,8 @@ func TestSpriteUnpackRoundTrip_Ref289(t *testing.T) {
 	t.Logf("sidecars: %d written, %d shipped", len(got), len(shipped))
 
 	// ── 2. round trip ───────────────────────────────────────────────────────
-	// The unpack names textures by id (TexturePack is empty in the unpack
-	// process), so the index that packs them back is the identity.
-	var texturePack strings.Builder
-	for id := range 50 {
-		fmt.Fprintf(&texturePack, "%d=%d\n", id, id)
-	}
-	if err := os.MkdirAll(filepath.Join(src, "pack"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "pack", "texture.pack"), []byte(texturePack.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
+	// Without a texture.pack the unpack named the textures by their ids and
+	// wrote one, which packs them back.
 	pack.ClearFsCache()
 	out := t.TempDir()
 	reg := pack.NewPackRegistry(src, pack.DefaultVerify())

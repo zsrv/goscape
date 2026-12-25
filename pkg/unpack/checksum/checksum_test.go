@@ -54,134 +54,62 @@ func writeCacheJag(t *testing.T, cacheDir string, createNew bool, archive, file 
 
 // ---- unit tests ----
 
-// TestRun_PrintsLinesAndExtractsFiles verifies Run with a tiny 3-jag cache:
-// stdout has one line per member in directory order, and each member is
-// extracted to <cacheDir>/<jagName>/<name>.
-func TestRun_PrintsLinesAndExtractsFiles(t *testing.T) {
+// TestRun checks that every archive gets a line with its CRC and, after it, one
+// for each of its members in the order of its directory, and that the members
+// are extracted to <cacheDir>/<jag>/<name>. CRCs are signed, as console.log
+// prints what Packet.getcrc returns.
+func TestRun(t *testing.T) {
+	type members = []struct {
+		name string
+		data []byte
+	}
+	jags := []struct {
+		name    string
+		file    int
+		members members
+	}{
+		{"title", 1, members{{"title.dat", []byte{0xff, 0xd8}}}},
+		{"config", 2, members{{"flo.dat", []byte{0xff, 0xff, 0xff, 0xff}}, {"flo.idx", []byte{0x30}}}},
+		{"interface", 3, members{{"data", []byte{0xaa, 0xbb, 0xcc}}}},
+		{"media", 4, members{{"index.dat", []byte{1, 2, 3}}}},
+		{"wordenc", 7, members{{"badenc.txt", []byte{0}}, {"domainenc.txt", []byte{4, 5}}}},
+		{"synth", 8, members{{"sounds.dat", []byte{0xff}}}},
+	}
+
 	cacheDir := t.TempDir()
-
-	configMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"flo.dat", []byte{0x10, 0x20}},
-		{"flo.idx", []byte{0x30}},
+	for i, j := range jags {
+		writeCacheJag(t, cacheDir, i == 0, 0, j.file, buildSimpleJag(j.members))
 	}
-	ifaceMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"data", []byte{0xAA, 0xBB, 0xCC}},
+	cache, err := filestream.New(cacheDir, false, true)
+	if err != nil {
+		t.Fatal(err)
 	}
-	synthMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"sounds.dat", []byte{0xFF}},
-	}
-
-	writeCacheJag(t, cacheDir, true, 0, 2, buildSimpleJag(configMembers))
-	writeCacheJag(t, cacheDir, false, 0, 3, buildSimpleJag(ifaceMembers))
-	writeCacheJag(t, cacheDir, false, 0, 8, buildSimpleJag(synthMembers))
+	defer cache.Close()
 
 	var out bytes.Buffer
 	if err := Run(cacheDir, &out); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
-	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
-	// expect 4 lines: 2 config + 1 interface + 1 synth
-	if len(lines) != 4 {
-		t.Fatalf("want 4 lines, got %d:\n%s", len(lines), out.String())
-	}
-
-	// Verify format: "<jagName> <memberName> <signedInt32>"
-	if !strings.HasPrefix(lines[0], "config flo.dat ") {
-		t.Errorf("line 0: want prefix 'config flo.dat ', got %q", lines[0])
-	}
-	if !strings.HasPrefix(lines[1], "config flo.idx ") {
-		t.Errorf("line 1: want prefix 'config flo.idx ', got %q", lines[1])
-	}
-	if !strings.HasPrefix(lines[2], "interface data ") {
-		t.Errorf("line 2: want prefix 'interface data ', got %q", lines[2])
-	}
-	if !strings.HasPrefix(lines[3], "synth sounds.dat ") {
-		t.Errorf("line 3: want prefix 'synth sounds.dat ', got %q", lines[3])
-	}
-
-	// Verify extracted files exist with correct bytes.
-	for _, m := range configMembers {
-		got, err := os.ReadFile(filepath.Join(cacheDir, "config", m.name))
-		if err != nil {
-			t.Errorf("config/%s: read extracted file: %v", m.name, err)
-			continue
-		}
-		if !bytes.Equal(got, m.data) {
-			t.Errorf("config/%s: want %x got %x", m.name, m.data, got)
+	var want strings.Builder
+	crc := func(b []byte) int32 { return int32(packet.GetCRC(b, 0, len(b))) }
+	negative := false
+	for _, j := range jags {
+		raw := cache.Read(0, j.file, false)
+		fmt.Fprintf(&want, "%s %d\n", j.name, crc(raw))
+		for _, m := range j.members {
+			fmt.Fprintf(&want, "%s %s %d\n", j.name, m.name, crc(m.data))
+			negative = negative || crc(m.data) < 0
+			if got, err := os.ReadFile(filepath.Join(cacheDir, j.name, m.name)); err != nil || !bytes.Equal(got, m.data) {
+				t.Errorf("%s/%s = %x, %v; want %x", j.name, m.name, got, err, m.data)
+			}
 		}
 	}
-	got, err := os.ReadFile(filepath.Join(cacheDir, "interface", "data"))
-	if err != nil {
-		t.Errorf("interface/data: read extracted file: %v", err)
-	} else if !bytes.Equal(got, ifaceMembers[0].data) {
-		t.Errorf("interface/data: want %x got %x", ifaceMembers[0].data, got)
+	if out.String() != want.String() {
+		t.Errorf("printed:\n%s\nwant:\n%s", out.String(), want.String())
 	}
-	got2, err := os.ReadFile(filepath.Join(cacheDir, "synth", "sounds.dat"))
-	if err != nil {
-		t.Errorf("synth/sounds.dat: read extracted file: %v", err)
-	} else if !bytes.Equal(got2, synthMembers[0].data) {
-		t.Errorf("synth/sounds.dat: want %x got %x", synthMembers[0].data, got2)
-	}
-}
-
-// TestRun_SignedInt32CRC verifies that the CRC is printed as a signed int32,
-// matching JavaScript's console.log(Packet.getcrc(...)) semantics where
-// getcrc returns ~crc (bitwise NOT yielding signed int32).
-func TestRun_SignedInt32CRC(t *testing.T) {
-	cacheDir := t.TempDir()
-
-	// Use data whose uint32 CRC may have the high bit set (prints negative).
-	npcData := []byte{0xFF, 0xFF, 0xFF, 0xFF}
-	configMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"npc.dat", npcData},
-	}
-	ifaceMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"data", []byte{0x00}},
-	}
-	synthMembers := []struct {
-		name string
-		data []byte
-	}{
-		{"sounds.dat", []byte{0x00}},
-	}
-
-	writeCacheJag(t, cacheDir, true, 0, 2, buildSimpleJag(configMembers))
-	writeCacheJag(t, cacheDir, false, 0, 3, buildSimpleJag(ifaceMembers))
-	writeCacheJag(t, cacheDir, false, 0, 8, buildSimpleJag(synthMembers))
-
-	var out bytes.Buffer
-	if err := Run(cacheDir, &out); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
-	// line 0 is "config npc.dat <crc>"
-	var crcVal int32
-	if _, err := fmt.Sscanf(lines[0], "config npc.dat %d", &crcVal); err != nil {
-		t.Fatalf("parse crc from %q: %v", lines[0], err)
-	}
-
-	// Compute expected signed int32 CRC.
-	rawU32 := packet.GetCRC(npcData, 0, len(npcData))
-	want := int32(rawU32)
-	if crcVal != want {
-		t.Errorf("CRC: want %d got %d (uint32=%d)", want, crcVal, rawU32)
+	if !negative {
+		t.Error("no CRC of this test is negative, so it does not show the sign")
 	}
 }
 

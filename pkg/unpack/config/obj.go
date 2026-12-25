@@ -101,10 +101,6 @@ func unpackObj(
 			yof2d := int(int16(dat.G2()))
 			def = append(def, fmt.Sprintf("2dyof=%d", yof2d))
 
-		case code == 9:
-			// TS line 87-88: push code9=yes
-			def = append(def, "code9=yes")
-
 		case code == 10:
 			// TS lines 89-93: seqId = g2; lookup or 'seq_' + seqId
 			seqID := int(dat.G2())
@@ -269,6 +265,10 @@ func unpackObj(
 			// TS line 220-222: contrast = g1b (signed)
 			contrast := int(int8(dat.G1()))
 			def = append(def, fmt.Sprintf("contrast=%d", contrast))
+
+		case code == 115:
+			// TS ObjConfig.ts:278-280 @d27dc320: team = g1
+			def = append(def, fmt.Sprintf("team=%d", dat.G1()))
 
 		default:
 			// TS line 223-225: printWarning(`unknown obj code ${code}`)

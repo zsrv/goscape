@@ -16,30 +16,12 @@ package pack
 type Registry struct {
 	SrcDir string
 
-	// SuspendAutoReload, when true, makes every EnsureX accessor
-	// construct an EMPTY PackFile (skipping the .pack-file reload) so
-	// GetByID returns "" for every id. The unpack tools that consume
-	// the shared name registries then emit DEFAULT cross-reference
-	// names (loc_<n>, midi_<n>, numeric texture ids, empty model=, ...).
-	//
-	// This mirrors TS PackFile.suspendAutoReload (PackFileBase.ts:31-33
-	// constructor), which tools/pack/PackFile.ts:276 sets true around the
-	// shared `export const` registries (@dee467c8, NEW at 274). Those
-	// singletons are therefore constructed empty in the unpack process.
-	// The PACK pipeline leaves this false (its registries reload).
-	//
-	// The graphics unpack tools (UnpackModels/UnpackAnims) import
-	// PackFile from PackFileBase.js and construct their OWN local packs
-	// AFTER module init (when suspendAutoReload is back to false), so
-	// those self-load — goscape's graphics unpack keeps this flag false.
-	SuspendAutoReload bool
-
 	// ValidateSources attaches the TS source-file validators to the file-
 	// backed packs (model, animset, anim, base, map, midi, synth, texture),
 	// as the shared `export const` registries in tools/pack/PackFile.ts
-	// :278-307 do. The pack pipeline sets it (NewPackRegistry); the
-	// graphics/maps unpack tools construct validator-less local packs in TS
-	// (`new PackFile('model')`) and leave it false.
+	// :278-307 do. The pack pipeline sets it (NewPackRegistry); the unpack
+	// tools only read and write the name files (TS `new IdPack('model', dir)`)
+	// and leave it false.
 	ValidateSources bool
 
 	// Verify is the TS build.verify / build.verifyFolder / build.verifyPack
@@ -63,12 +45,6 @@ func NewPackRegistry(srcDir string, verify Verify) *Registry {
 func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) {
 	if *field != nil {
 		return *field, nil
-	}
-	if r.SuspendAutoReload {
-		pf := newEmptyPackFile(r.SrcDir, packType, nil)
-		pf.Verify = r.Verify
-		*field = pf
-		return pf, nil
 	}
 	var validator Validator
 	if r.ValidateSources {

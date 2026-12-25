@@ -62,25 +62,6 @@ func TestReorderUnpacked_BucketOrder(t *testing.T) {
 		}
 	})
 
-	t.Run("drops_hasalpha_and_code9", func(t *testing.T) {
-		// 254 delta: hasalpha=/code9= lines are dropped from the output entirely
-		// (TS Unpack.ts:106 @2e3bcf43 — the others bucket excludes them).
-		in := []string{
-			"[myname]",
-			"hasalpha=yes",
-			"code9=yes",
-			"active=yes",
-		}
-		got := reorderUnpacked(in, reorderUnpackedSettings{})
-		want := []string{
-			"[myname]",
-			"active=yes",
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("drops_hasalpha_and_code9:\n got  %v\n want %v", got, want)
-		}
-	})
-
 	t.Run("loc_settings", func(t *testing.T) {
 		// loc: moveName=true, moveDesc=true, moveRecol=true, moveModel=true
 		in := []string{
