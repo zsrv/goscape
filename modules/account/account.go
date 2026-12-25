@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -132,6 +133,15 @@ func (a *Account) running(ctx context.Context) error {
 	httpDone := make(chan error, 1)
 	grpcLis, httpLis := a.grpcLis, a.httpLis
 	a.grpcLis, a.httpLis = nil, nil // servers own the listeners now
+
+	// Over before the pool is closed, whichever way this returns.
+	hkCtx, stopHousekeeping := context.WithCancel(ctx)
+	var hk sync.WaitGroup
+	hk.Go(func() { housekeeping(hkCtx, a.store, a.cfg, a.log, housekeepingEvery) })
+	defer func() {
+		stopHousekeeping()
+		hk.Wait()
+	}()
 
 	go func() { grpcDone <- a.grpcSrv.Serve(grpcLis) }()
 	go func() {
