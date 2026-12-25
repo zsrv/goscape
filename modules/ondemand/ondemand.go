@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sync"
 
 	"github.com/zsrv/goscape/pkg/cache"
@@ -34,6 +35,8 @@ type OnDemand struct {
 	// so handler-level log lines like the unmatched-path debug log surface
 	// the same source IP that the request-logging middleware records.
 	sourceIPs *middleware.SourceIPExtractor
+	// trustedProxies is cfg.WebSocket.TrustedProxies; see remoteAddr.
+	trustedProxies []netip.Prefix
 
 	// worldConn is the destination for accepted WebSocket-framed connections
 	// (see WebSocketHandler). May be nil when running ondemand-only (no world
@@ -58,6 +61,10 @@ func New(cfg Config, logger *slog.Logger, serv *server.Server, worldConn connhan
 		return nil, err
 	}
 
+	trusted, err := parseTrustedProxies(cfg.WebSocket.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	sourceIPs, err := middleware.NewSourceIPs(cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex, cfg.Server.LogSourceIPsFull)
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure source IP extractor: %w", err)
@@ -69,8 +76,9 @@ func New(cfg Config, logger *slog.Logger, serv *server.Server, worldConn connhan
 
 		Server: serv,
 
-		sourceIPs: sourceIPs,
-		worldConn: worldConn,
+		sourceIPs:      sourceIPs,
+		trustedProxies: trusted,
+		worldConn:      worldConn,
 	}
 
 	// Open the read-only FileStream used by the archive HTTP routes (web.ts:65-80

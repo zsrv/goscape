@@ -226,6 +226,11 @@ ondemand:
     # the Origin header must exactly match an entry or the upgrade is refused
     # with 401. (yaml-only; no CLI flag.)
     allowed_origins: []
+    # Reverse proxies in front of the bridge, as addresses or CIDRs. Players who
+    # come through one get the address in its X-Forwarded-For header, for
+    # address bans, login limits and the session log. Without this they all have
+    # the proxy's. (yaml-only; no CLI flag.)
+    trusted_proxies: []
     # Max size of a single inbound WS message, in bytes. A larger message
     # closes the connection.
     # CLI: --ondemand.websocket-max-payload-bytes (default: 1600)

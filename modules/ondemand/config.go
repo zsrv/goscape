@@ -79,6 +79,12 @@ type WebSocketConfig struct {
 	// the slice-shape registration pattern used elsewhere in this repo).
 	AllowedOrigins []string `yaml:"allowed_origins"`
 
+	// TrustedProxies lists the reverse proxies in front of the bridge, as
+	// addresses or CIDRs. A player who comes through one has the address its
+	// X-Forwarded-For header gives; the header is ignored from anybody else.
+	// Empty (the default, as TS web.trustProxy '') trusts nobody. YAML only.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+
 	// MaxPayloadBytes caps the size of one inbound WS message. TS:
 	// `maxPayload: 1600` (web.ts:66 @1d25566c). A larger message closes
 	// the connection with status 1009.
@@ -145,6 +151,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 // reads and parses the PEM at module load — a bad or missing file causes a
 // startup-fatal error rather than a per-request failure.
 func (c *Config) Validate() error {
+	if _, err := parseTrustedProxies(c.WebSocket.TrustedProxies); err != nil {
+		return err
+	}
 	if c.WsTokenProtection {
 		if len(c.PubPEM) == 0 {
 			return errors.New("ondemand: WsTokenProtection requires pub_pem to be set")

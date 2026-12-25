@@ -104,6 +104,7 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// for the duration of HandleConn (which owns close), not r.Context()
 	// (which is cancelled when this handler returns per http.Hijacker docs).
 	netConn := newWSMessageConn(context.Background(), wsConn, a.cfg.WebSocket.MaxPayloadBytes)
+	netConn.remote = remoteAddr(r, a.trustedProxies)
 
 	// HandleConn takes ownership of netConn (including closing it) and
 	// blocks for the lifetime of the connection.
@@ -121,7 +122,7 @@ func (a *OnDemand) originAllowed(origin string) bool {
 }
 
 // wsMessageConn is the net.Conn the world reads a WebSocket client through.
-// Writes, Close, addresses and the write deadline are websocket.NetConn's.
+// Writes, Close, the local address and the write deadline are websocket.NetConn's.
 // Reads are its own, one whole message at a time, for the sake of the size
 // limit:
 //
@@ -137,6 +138,10 @@ func (a *OnDemand) originAllowed(origin string) bool {
 type wsMessageConn struct {
 	net.Conn
 	ws *websocket.Conn
+
+	// remote is the player's address if a trusted proxy is in between, else
+	// nil (see remoteAddr).
+	remote net.Addr
 
 	// rest is what Read has not yet returned of the current message.
 	rest []byte
@@ -207,6 +212,14 @@ func (c *wsMessageConn) Read(p []byte) (int, error) {
 	n := copy(p, c.rest)
 	c.rest = c.rest[n:]
 	return n, nil
+}
+
+// RemoteAddr is the address the world bans, limits and records a login by.
+func (c *wsMessageConn) RemoteAddr() net.Addr {
+	if c.remote != nil {
+		return c.remote
+	}
+	return c.Conn.RemoteAddr()
 }
 
 func (c *wsMessageConn) SetReadDeadline(t time.Time) error {
