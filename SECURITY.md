@@ -96,7 +96,9 @@ and see the chart README for what the policy does and does not cover.
   and the game together (`account.login_throttle`: waits from the fifth wrong
   password in a row, 30 seconds doubling to 15 minutes). It applies to portal
   accounts only; `login.auth_mode: local` has the per-address limits and nothing
-  else.
+  else. A new portal password that is among the first anybody would try is
+  refused; one set before that rule existed keeps working, and nothing is
+  checked against lists of leaked passwords.
 - **`account.website.origins` and `account.session.cookie_domain` widen who is
   shown a session.** Each listed origin may read `GET /api/v1/session` with the
   visitor's cookie and may be the target of a post-login redirect; a cookie

@@ -82,8 +82,13 @@ with an email address and create your characters. On such a server:
   waiting for you to **approve the place you are logging in from**. Log in to
   the website from there — or, if you were mailed a link, open it — and try
   again. By default this applies to accounts with two-factor login.
+- Pick a password nobody would guess: common words, runs like `qwerty123`, and
+  your own address or character names are refused. Two or three short unrelated
+  words are easy to remember and make a good one.
 - Changing your password, or resetting it, normally logs your characters out of
   the game.
+- *Settings* on the website shows where you are logged in to it, and can log
+  those browsers out — one you left logged in somewhere, for example.
 
 The operator's side of this is [Accounts and the portal](../admin/accounts.md).
 

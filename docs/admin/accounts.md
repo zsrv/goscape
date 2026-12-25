@@ -94,8 +94,24 @@ this page.
 ## What protects an account's password
 
 One password opening both the website and the game makes that password worth
-more, so four things guard it. All four act only on accounts — a server on
-`auth_mode: local` sees none of them.
+more, so several things guard it. All of them act only on accounts — a server
+on `auth_mode: local` sees none of them.
+
+### Passwords that are refused
+
+A password is 8 to 20 characters the game client can type. A new one — at
+registration, on a change, on a reset — is also refused when it is one of the
+first somebody would try: a common word however it is decorated
+(`Password1!`, `p@ssw0rd`), a run of keys (`qwerty123`, `12345678`), something
+short repeated, or a word known of that very account: its email address, the
+name of one of its characters, the name of the site. No particular mix of
+letters, digits and signs is asked for; two or three short unrelated words
+make a good password.
+
+The list is short and built in. It is meant to work together with the limit
+below, which leaves a guesser only a handful of tries, and it is not a check
+against leaked passwords. There is nothing to configure. **Passwords that are
+already set keep working**, whatever they are, until their owner changes them.
 
 ### A limit on guessing
 
@@ -185,6 +201,18 @@ address twice: when it is asked for, while there is still time to cancel it,
 and when it has happened. The link lasts an hour; setting a new password
 cancels a change that has not been confirmed.
 
+### Seeing and ending website logins
+
+*Settings* lists the browsers an account is logged in to the website with: the
+browser and system, the address it logged in from, when, and when it was last
+used. The owner can log out one of them, or every one but the browser they are
+using. Neither asks for the password. The browser's name is what the browser
+says about itself, so it is a label and not evidence.
+
+This ends website logins only. Characters in the game stay in it, and somebody
+who knows the password can log in again; changing the password is what ends
+both.
+
 ## Sharing the login with the game website
 
 The game website does not log anybody in. The portal keeps the login pages and
@@ -257,6 +285,20 @@ All three settings are off by default: with `website.origins` empty, only the
 portal's own pages can read the session and `return_to` can only point at the
 portal.
 
+## What is kept, and for how long
+
+The portal deletes what has run out when it starts and once an hour: website
+logins past `account.session.idle_ttl` or `absolute_ttl`, mailed links (used or
+not) past their time, address changes nobody confirmed, game logins nobody
+approved, approved places past `trust_ttl`, and finished runs of wrong
+passwords. All of these had stopped counting already; deleting them only keeps
+addresses and names from piling up in the database. There is nothing to
+configure, and several account services on one database may all do it.
+
+The **audit log is never deleted**, and neither are the networks an account is
+known to log in from (`portal_known_network`) or the accounts themselves. How
+long to keep those is for whoever runs the server to decide.
+
 ## Behind a reverse proxy
 
 Every limit on this page that speaks of an address or a network needs the real
@@ -271,7 +313,7 @@ looks like one network to the guessing limit.
   `login.throttled`, `game_login.unconfirmed`, `game_login.approve` /
   `refuse` / `forget`, `account.email_change_request` / `email_change` /
   `email_change_cancel`, `account.password_change`, `account.password_reset`,
-  `account.game_logout`.
+  `account.game_logout`, `account.session_end` / `session_end_others`.
 - **Events.** With event export on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a
