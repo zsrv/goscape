@@ -137,10 +137,11 @@ func (p *portal) render(w http.ResponseWriter, r *http.Request, page string, dat
 // the same rule that makes the cookies Secure — so an http-only dev
 // deployment does not pin browsers to TLS it cannot serve.
 func (p *portal) secureHeaders(next http.Handler) http.Handler {
+	csp := p.contentSecurityPolicy()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		https := strings.HasPrefix(p.cfg.PublicURL, "https://")
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
