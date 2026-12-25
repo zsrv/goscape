@@ -1,4 +1,4 @@
-# One line per call of a real command handler of Engine-TS 1d25566c (the
+# One line per call of a real command handler of Engine-TS fba2f4a3 (the
 # rev-274 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)

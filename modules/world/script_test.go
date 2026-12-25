@@ -2,6 +2,8 @@ package world
 
 import (
 	"bytes"
+	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -92,8 +94,8 @@ func TestRunScriptHandlesError(t *testing.T) {
 	// not panic.
 	//
 	// script-core-1 closure (2026-05-31): post-fix the runner-level error
-	// path emits 4+ MessageGame frames to the player ("script error: ...",
-	// "file: ...", "stack backtrace:", then per-frame trace lines).
+	// path tells the player ("script error: ..." and the backtrace, or
+	// "Something went wrong.").
 	// Pre-fix this test pinned "0 bytes" as a passive observation of the
 	// dropped player/NPC script-error path. The assertion now flips to
 	// "non-zero bytes were written" — pinning that the TS-faithful
@@ -117,16 +119,9 @@ func TestRunScriptHandlesError(t *testing.T) {
 }
 
 // TestRunScript_PlayerScriptErrorIsWordWrapped pins that every line of a
-// script error reaches the player through wrappedMessageGame, as in TS
-// ScriptRunner.ts:191-201 @1d25566c:
-//
-//	state.self.wrappedMessageGame(`script error: ${err.message}`);
-//	state.self.wrappedMessageGame(`file: ${state.script.fileName}`);
-//	state.self.wrappedMessageGame('stack backtrace:');
-//	state.self.wrappedMessageGame(`    1: ${state.script.name} - ${state.script.fileName}:...`);
-//
-// i.e. `FontType.get(1).split(mes, 456)`, one MESSAGE_GAME per line.
-// goscape sent each as a single MESSAGE_GAME however long it was.
+// script error reaches the player of a debug node through wrappedMessageGame,
+// `FontType.get(1).split(mes, 456)`, one MESSAGE_GAME per line
+// (ScriptRunner.ts:194-197 @fba2f4a3).
 //
 // The test font is the zero value: every glyph is 0 wide, so the only breaks
 // are split()'s forced ones at '|', which the file name supplies. Expected
@@ -134,6 +129,7 @@ func TestRunScriptHandlesError(t *testing.T) {
 // zero-advance font.
 func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 	s := newTestServer(t)
+	s.cfg.NodeDebug = true
 	s.fontTypes = []*fonttype.FontType{{}, {}}
 	p, cc := newTestPlayer(t)
 	p.client.server = s
@@ -167,8 +163,6 @@ func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 	// lines[-1]: `undefined` (ScriptFile.ts:141-149 @1d25566c; RUN,
 	// pkg/script/testdata/ts274_linenumber.txt). goscape printed 0.
 	want := []string{
-		"file: dir", "bad.rs2",
-		"stack backtrace:",
 		"    1: bad - dir", "bad.rs2:undefined",
 	}
 	if !slices.Equal(got[1:], want) {
@@ -2291,38 +2285,57 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 }
 
 // TestExecuteScript_DebugProfileCPUWarning pins the debugProfile arm of TS
-// ScriptRunner.execute (ScriptRunner.ts:159-169 @1d25566c): a script that
-// ran longer than the threshold is reported to its player —
-// `Warning [cpu time]: Script: <name>, time: <N>us, opcount: <n>` through
-// wrappedMessageGame — and only when the option is on. The option
-// (world.node_debug_profile) existed in goscape with no reader.
+// ScriptRunner.execute (ScriptRunner.ts:160-165 @fba2f4a3): a script that ran
+// longer than the threshold is reported in the log, with the player it ran
+// for — who is told nothing — and only when the option is on.
 func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
 	// Any run time is "too long" for the test.
 	old := scriptCPUWarnThreshold
 	scriptCPUWarnThreshold = -1
 	t.Cleanup(func() { scriptCPUWarnThreshold = old })
 
-	run := func(t *testing.T, profile bool) []string {
+	sf := &script.ScriptFile{
+		Name:        "[proc,slow]",
+		Opcodes:     []script.Opcode{script.OpReturn},
+		IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+	}
+	for _, tc := range []struct {
+		profile, npc bool
+		want         string // a regular expression, "" for no report
+	}{
+		{true, false, `^Slow script \[proc,slow\]: \d+us, 1 opcodes, player p1$`},
+		{true, true, `^Slow script \[proc,slow\]: \d+us, 1 opcodes$`},
+		{false, false, ""},
+	} {
 		s := newTestServer(t)
-		s.cfg.NodeDebugProfile = profile
+		s.cfg.NodeDebugProfile = tc.profile
+		logged := &capturingHandler{}
+		s.logScript = slog.New(logged)
 		p, _ := newTestPlayer(t)
 		p.client.server = s
+		p.username = "p1"
 		read := captureMessages(t, p)
-		sf := &script.ScriptFile{
-			Name:        "[proc,slow]",
-			Opcodes:     []script.Opcode{script.OpReturn},
-			IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+		if tc.npc {
+			n := newTestNpc(1)
+			n.server = s
+			s.runNpcScript(sf, n, nil, script.TriggerProc, nil, nil)
+		} else {
+			s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
 		}
-		s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
-		return read()
-	}
-
-	got := run(t, true)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "Warning [cpu time]: Script: [proc,slow], time: ") || !strings.HasSuffix(got[0], "us, opcount: 1") {
-		t.Errorf("debug-profile world: got %q, want one cpu-time warning for [proc,slow] with opcount 1", got)
-	}
-	if got := run(t, false); len(got) != 0 {
-		t.Errorf("profile off: got %q, want nothing", got)
+		if got := read(); len(got) != 0 {
+			t.Errorf("profile %v: the player was told %q", tc.profile, got)
+		}
+		var got []string
+		for _, r := range logged.records {
+			got = append(got, r.Message)
+		}
+		if tc.want == "" {
+			if len(got) != 0 {
+				t.Errorf("profile off: logged %q", got)
+			}
+		} else if len(got) != 1 || !regexp.MustCompile(tc.want).MatchString(got[0]) {
+			t.Errorf("logged %q, want one line like %s", got, tc.want)
+		}
 	}
 }
 

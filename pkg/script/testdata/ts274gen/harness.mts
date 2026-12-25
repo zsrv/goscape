@@ -1,6 +1,6 @@
 // Reference-vector generator for goscape's pkg/script handler tests.
 //
-// Calls the real command handlers of Engine-TS (rev-274 pin, 1d25566c) on a
+// Calls the real command handlers of Engine-TS (rev-274 pin, fba2f4a3) on a
 // real ScriptState, one call per line, and records what each call did: the
 // operand stacks afterwards, what was thrown, what the handler asked of the
 // entities / the world, and how the script state changed.
@@ -22,6 +22,7 @@ import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
 import Player from '#/engine/entity/Player.js';
 import Npc from '#/engine/entity/Npc.js';
+import HeroPoints from '#/engine/entity/HeroPoints.js';
 import Loc from '#/engine/entity/Loc.js';
 import Obj from '#/engine/entity/Obj.js';
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
@@ -155,6 +156,13 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             return v;
         },
         set(t, prop, value) {
+            // An npc's hero points are dropped where a player's are cleared
+            // (NpcOps.ts:271 @fba2f4a3); the vectors say "cleared" for both.
+            if (prop === 'heroPoints' && value === null) {
+                if (depth === 0) log.push(`${name} heroPoints.clear()`);
+                t.heroPoints.clear();
+                return true;
+            }
             if (depth === 0) log.push(`${name} ${String(prop)}=${render(value)}`);
             return Reflect.set(t, prop, value, t);
         }
@@ -405,6 +413,7 @@ export function mkFixture(c: Case): Fixture {
     const mkNpc = (nid: number) => {
         const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any);
         n.isActive = true;
+        n.heroPoints = new HeroPoints(16); // made on first use since fba2f4a3
         return n;
     };
     if (s.includes('n')) {
@@ -617,7 +626,7 @@ export function resetHeader() {
 }
 
 export const DOC = [
-    'One line per call of a real command handler of Engine-TS 1d25566c (the',
+    'One line per call of a real command handler of Engine-TS fba2f4a3 (the',
     'rev-274 pin), RUN under node on a real ScriptState. Tab-separated:',
     '',
     '  COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)',

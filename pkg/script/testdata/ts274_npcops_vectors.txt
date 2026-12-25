@@ -1,4 +1,4 @@
-# One line per call of a real command handler of Engine-TS 1d25566c (the
+# One line per call of a real command handler of Engine-TS fba2f4a3 (the
 # rev-274 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
@@ -44,7 +44,7 @@
 #tok C1 320867456
 #tok CAT 164
 #tok CAT2 103
-#tok CATCOUNT 298
+#tok CATCOUNT 301
 #tok CFAR 54070500
 #tok CN1 52448385
 #tok CP 52432000
@@ -4804,7 +4804,7 @@ NPC_FINDCAT	0	-	world	CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	0	-	world	CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	0	-	world	CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	0	-	world	CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	0	-	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	0	-	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	0	-	world	CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	0	-	world	CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	0	-	world	CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4821,7 +4821,7 @@ NPC_FINDCAT	0	n	world	CP,CAT,5,0	[]	ok	1	[]
 NPC_FINDCAT	0	n	world	CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	0	n	world	CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	0	n	world	CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	0	n	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	0	n	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	0	n	world	CP,CAT,5,1	[]	ok	1	[]		
 NPC_FINDCAT	0	n	world	CP,CAT,5,2	[]	ok	1	[]		
 NPC_FINDCAT	0	n	world	CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4838,7 +4838,7 @@ NPC_FINDCAT	0	-		CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	0	-		CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	0	-		CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	0	-		CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	0	-		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	0	-		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	0	-		CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	0	-		CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	0	-		CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4855,7 +4855,7 @@ NPC_FINDCAT	0	n		CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	0	n		CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	0	n		CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	0	n		CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	0	n		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	0	n		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	0	n		CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	0	n		CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	0	n		CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4872,7 +4872,7 @@ NPC_FINDCAT	1	-	world	CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	1	-	world	CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	1	-	world	CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	1	-	world	CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	1	-	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	1	-	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	1	-	world	CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	1	-	world	CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	1	-	world	CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4889,7 +4889,7 @@ NPC_FINDCAT	1	n	world	CP,CAT,5,0	[]	ok	1	[]	ptr+ActiveNpc2; an2=N1
 NPC_FINDCAT	1	n	world	CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	1	n	world	CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	1	n	world	CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	1	n	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	1	n	world	CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	1	n	world	CP,CAT,5,1	[]	ok	1	[]	ptr+ActiveNpc2; an2=N1	
 NPC_FINDCAT	1	n	world	CP,CAT,5,2	[]	ok	1	[]	ptr+ActiveNpc2; an2=N1	
 NPC_FINDCAT	1	n	world	CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4906,7 +4906,7 @@ NPC_FINDCAT	1	-		CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	1	-		CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	1	-		CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	1	-		CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	1	-		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	1	-		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	1	-		CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	1	-		CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	1	-		CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.
@@ -4923,7 +4923,7 @@ NPC_FINDCAT	1	n		CP,CAT,5,0	[]	ok	0	[]
 NPC_FINDCAT	1	n		CP,CAT2,5,0	[]	ok	0	[]		
 NPC_FINDCAT	1	n		CP,X,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 99999.
 NPC_FINDCAT	1	n		CP,N,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was -1.
-NPC_FINDCAT	1	n		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 298.
+NPC_FINDCAT	1	n		CP,CATCOUNT,5,0	[]	throw:bad:cat		[]		An input for a Cat type was not valid to use. Input was 301.
 NPC_FINDCAT	1	n		CP,CAT,5,1	[]	ok	0	[]		
 NPC_FINDCAT	1	n		CP,CAT,5,2	[]	ok	0	[]		
 NPC_FINDCAT	1	n		CP,CAT,5,3	[]	throw:bad:huntvis		[]		An input for a HuntVis was out of range. Range should be: 0 to 2. Input was 3.

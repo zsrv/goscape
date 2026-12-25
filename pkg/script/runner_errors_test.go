@@ -29,13 +29,13 @@ type runnerErrorCase struct {
 	PC      int      `json:"pc"`
 	Sent    []string `json:"sent"`
 	Wrapped []string `json:"wrapped"`
+	Quiet   []string `json:"quiet"`
 	Log     string   `json:"log"`
-	Console []string `json:"console"`
 }
 
 // TestExecute_ReferenceErrorReports runs, through Execute, the scripts that
 // testdata/ts274gen/runner.mts ran through ScriptRunner.execute of Engine-TS
-// 1d25566c, and compares everything the reference's catch block produces:
+// fba2f4a3, and compares everything the reference's catch block produces:
 //
 //   - the message — the thrown text with the opcode at state.pc in front,
 //     "undefined" for an opcode without a name, a '.' for a secondary operand;
@@ -43,10 +43,10 @@ type runnerErrorCase struct {
 //     backward branch leaves it ("Too many instructions" of a loop that ends
 //     in a BRANCH) and where a bad jump puts it ("Invalid program counter");
 //   - state.pc, which the backtrace's first line is read from;
-//   - the lines sent to the player the script was started on and the lines
-//     printed with console.error (PlayerErrorLines, ConsoleErrorLines) — the
-//     backtrace walks the DEBUG frames, which a JUMP adds to and only a
-//     RETURN to a caller takes from.
+//   - the lines (ErrorLines) printed, and sent to the player the script was
+//     started on — the backtrace walks the DEBUG frames, which a JUMP adds to
+//     and only a RETURN to a caller takes from. Who the report names is the
+//     world's part: TestScriptError_ReferenceReport.
 //
 // It replaces TestBacktrace and TestBacktrace_IncludesFrameZero, which built
 // call frames by hand and expected one backtrace line per call frame.
@@ -105,7 +105,7 @@ func TestExecute_ReferenceErrorReports(t *testing.T) {
 
 			err := Execute(s)
 			if err == nil {
-				t.Fatalf("no error; the reference: %q", c.Console[0])
+				t.Fatalf("no error; the reference: %q", c.Log)
 			}
 			if c.Exec != "ABORTED" || s.Execution != Aborted {
 				t.Errorf("execution %v, want %s", s.Execution, c.Exec)
@@ -114,11 +114,13 @@ func TestExecute_ReferenceErrorReports(t *testing.T) {
 			if s.PC != c.PC {
 				t.Errorf("pc %d, want %d", s.PC, c.PC)
 			}
-			if got := ConsoleErrorLines(s, err); !slices.Equal(got, c.Console) {
-				t.Errorf("console lines:\n got  %q\n want %q", got, c.Console)
+			got := ErrorLines(s, err)
+			want := strings.Split(c.Log[strings.Index(c.Log, "script error: "):], "\n")
+			if !slices.Equal(got, want) {
+				t.Errorf("printed:\n got  %q\n want %q", got, want)
 			}
 			if c.Self == "player" {
-				if got := PlayerErrorLines(s, err); !slices.Equal(got, c.Sent) {
+				if !slices.Equal(got, c.Sent) {
 					t.Errorf("lines sent to the player:\n got  %q\n want %q", got, c.Sent)
 				}
 			} else if len(c.Sent) != 0 {
@@ -133,7 +135,7 @@ func TestExecute_ReferenceErrorReports(t *testing.T) {
 
 // TestBacktrace_Cap pins DEVIATION BACKTRACE-CAP: a label that jumps to itself
 // until the instruction limit. The reference lists every jump (500,005 lines
-// with the four around them, RUN); goscape the newest maxDebugFrames.
+// with the three around them, RUN); goscape the newest maxDebugFrames.
 func TestBacktrace_Cap(t *testing.T) {
 	a := &ScriptFile{
 		Name: "[label,a]", FileName: "a.rs2", PCs: []uint32{0}, Lines: []uint32{3},
@@ -149,7 +151,7 @@ func TestBacktrace_Cap(t *testing.T) {
 	if n := len(s.DebugFrames); n > 2*maxDebugFrames {
 		t.Errorf("%d debug frames kept", n)
 	}
-	got := Backtrace(s)
+	got := ErrorLines(s, err)
 	if len(got) != 2+maxDebugFrames {
 		t.Fatalf("%d lines, want %d", len(got), 2+maxDebugFrames)
 	}

@@ -223,74 +223,45 @@ func scriptOpcodePrefix(s *ScriptState) string {
 	return name + " "
 }
 
-// Backtrace returns the stack-trace lines of a script error: the literal
-// header "stack backtrace:", then "    N: <name> - <fileName>:<line>" —
-// frame 1 is the script that was running (state.Script @ state.PC), frames
-// 2..N the debug frames from the most recent down to the oldest:
+// ErrorLines is the report of a script the engine could not finish, as the
+// catch block of ScriptRunner.execute makes it (ScriptRunner.ts:184-188
+// @fba2f4a3):
 //
-//	`    1: ${state.script.name} - ${state.script.fileName}:${state.script.lineNumber(state.pc)}`
-//	let trace = 1;
+//	const lines = [`script error: ${err.message}`, `    1: ${state.script.name} - ${state.script.fileName}:${state.script.lineNumber(state.pc)}`];
 //	for (let i = state.debugFp - 1; i >= 0; i--) {
 //	    const frame = state.debugFrames[i];
-//	    `    ${++trace}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`
+//	    lines.push(`    ${lines.length}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`);
 //	}
 //
-// (ScriptRunner.ts:194-201 and :219-226 @1d25566c — the player's copy and
-// the console's are the same lines.) The debug frames are not the call
-// stack: a JUMP leaves one behind although nothing returns to it (see
-// ScriptState.DebugFrames). goscape used to walk the call frames, so a
-// script reached by a jump lost every frame before the jump.
-// At most maxDebugFrames of them are listed (DEVIATION BACKTRACE-CAP).
+// err is the error Execute returned: its text is the reference's
+// err.message, opcode prefix included. Frame 1 is the script that was running,
+// frames 2..N the debug frames from the most recent down to the oldest. The
+// debug frames are not the call stack: a JUMP leaves one behind although
+// nothing returns to it (see ScriptState.DebugFrames). At most maxDebugFrames
+// of them are listed (DEVIATION BACKTRACE-CAP).
 //
 // Safe on a partially-initialised state — a nil/empty Script.PCs gives
 // ":undefined" entries, as the reference's lineNumber does on an empty table.
-func Backtrace(s *ScriptState) []string {
+func ErrorLines(s *ScriptState, err error) []string {
+	out := []string{"script error: " + err.Error()}
 	if s == nil || s.Script == nil {
-		return nil
+		return out
 	}
-	out := []string{"stack backtrace:"}
-	out = append(out, fmt.Sprintf("    1: %s - %s:%s",
-		s.Script.Name, s.Script.FileName, lineText(s.Script, s.PC)))
-	trace := 1
+	frame := func(f *ScriptFile, pc int) {
+		out = append(out, fmt.Sprintf("    %d: %s - %s:%s", len(out), f.Name, f.FileName, lineText(f, pc)))
+	}
+	frame(s.Script, s.PC)
 	frames := s.DebugFrames[max(0, len(s.DebugFrames)-maxDebugFrames):] // DEVIATION BACKTRACE-CAP
 	for _, f := range slices.Backward(frames) {
-		if f.Script == nil {
-			continue
+		if f.Script != nil {
+			frame(f.Script, f.PC)
 		}
-		trace++
-		out = append(out, fmt.Sprintf("    %d: %s - %s:%s",
-			trace, f.Script.Name, f.Script.FileName, lineText(f.Script, f.PC)))
 	}
 	return out
 }
 
-// PlayerErrorLines is what the catch block of ScriptRunner.execute sends the
-// player the script was started on, one wrappedMessageGame per line
-// (ScriptRunner.ts:191-201 @1d25566c):
-//
-//	script error: <message>
-//	file: <fileName>
-//	stack backtrace:
-//	    1: <name> - <fileName>:<line>
-//	    ...
-//
-// err is the error Execute returned: its text is the reference's
-// err.message, opcode prefix included.
-func PlayerErrorLines(s *ScriptState, err error) []string {
-	out := []string{"script error: " + err.Error(), "file: " + s.Script.FileName}
-	return append(out, Backtrace(s)...)
-}
-
-// ConsoleErrorLines is what the same catch block prints with console.error
-// (ScriptRunner.ts:215-226 @1d25566c): the player's lines with an empty line
-// before the backtrace.
-func ConsoleErrorLines(s *ScriptState, err error) []string {
-	out := []string{"script error: " + err.Error(), "file: " + s.Script.FileName, ""}
-	return append(out, Backtrace(s)...)
-}
-
-// lineText is `${script.lineNumber(pc)}` (ScriptRunner.ts:195,200 and
-// :220,225 @1d25566c): the line, or "undefined" where the script's line
+// lineText is `${script.lineNumber(pc)}` (ScriptRunner.ts:184-187
+// @fba2f4a3): the line, or "undefined" where the script's line
 // table has none for pc.
 func lineText(f *ScriptFile, pc int) string {
 	if line, ok := f.LineNumberOK(pc); ok {

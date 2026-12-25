@@ -1,4 +1,4 @@
-# One line per call of a real command handler of Engine-TS 1d25566c (the
+# One line per call of a real command handler of Engine-TS fba2f4a3 (the
 # rev-274 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
@@ -61,7 +61,7 @@
 #tok VARPX 65534
 #tok VARPX2 131070
 #tok VARS 0
-#tok VARSCOUNT 79
+#tok VARSCOUNT 80
 #tok VARSSTR 2
 #cfg varp {"id":36,"debugname":"damagetype","type":105,"protect":false,"scope":0,"transmit":false}
 #cfg varp {"id":0,"debugname":"mcannon","type":105,"protect":true,"scope":1,"transmit":false}
@@ -2386,18 +2386,18 @@ PUSH_VARS	VARS	-			[]	ok	0	[]
 PUSH_VARS	VARS	-	vars		[]	ok	4242	[]		
 PUSH_VARS	VARSSTR	-			[]	ok		[""]		
 PUSH_VARS	VARSSTR	-	vars		[]	ok		["shared"]		
-PUSH_VARS	VARSCOUNT	-			[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 79.
-PUSH_VARS	VARSCOUNT	-	vars		[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 79.
+PUSH_VARS	VARSCOUNT	-			[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 80.
+PUSH_VARS	VARSCOUNT	-	vars		[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 80.
 PUSH_VARS	VARPX	-			[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 65534.
 PUSH_VARS	VARPX	-	vars		[]	throw:bad:vars		[]		An input for a Vars type was not valid to use. Input was 65534.
 POP_VARS	VARS	-		7	[]	ok		[]	W vars[0]=7	
 POP_VARS	VARS	-		0	[]	ok		[]		
 POP_VARS	VARS	-		N	[]	ok		[]	W vars[0]=-1	
 POP_VARS	VARS	-		-2147483648	[]	ok		[]	W vars[0]=-2147483648	
-POP_VARS	VARSCOUNT	-		7	[]	throw:bad:vars	7	[]		An input for a Vars type was not valid to use. Input was 79.
-POP_VARS	VARSCOUNT	-		0	[]	throw:bad:vars	0	[]		An input for a Vars type was not valid to use. Input was 79.
-POP_VARS	VARSCOUNT	-		N	[]	throw:bad:vars	-1	[]		An input for a Vars type was not valid to use. Input was 79.
-POP_VARS	VARSCOUNT	-		-2147483648	[]	throw:bad:vars	-2147483648	[]		An input for a Vars type was not valid to use. Input was 79.
+POP_VARS	VARSCOUNT	-		7	[]	throw:bad:vars	7	[]		An input for a Vars type was not valid to use. Input was 80.
+POP_VARS	VARSCOUNT	-		0	[]	throw:bad:vars	0	[]		An input for a Vars type was not valid to use. Input was 80.
+POP_VARS	VARSCOUNT	-		N	[]	throw:bad:vars	-1	[]		An input for a Vars type was not valid to use. Input was 80.
+POP_VARS	VARSCOUNT	-		-2147483648	[]	throw:bad:vars	-2147483648	[]		An input for a Vars type was not valid to use. Input was 80.
 POP_VARS	VARPX	-		7	[]	throw:bad:vars	7	[]		An input for a Vars type was not valid to use. Input was 65534.
 POP_VARS	VARPX	-		0	[]	throw:bad:vars	0	[]		An input for a Vars type was not valid to use. Input was 65534.
 POP_VARS	VARPX	-		N	[]	throw:bad:vars	-1	[]		An input for a Vars type was not valid to use. Input was 65534.

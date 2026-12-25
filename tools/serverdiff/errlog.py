@@ -1,33 +1,30 @@
 #!/usr/bin/env python3
 """errlog.py <scenario>.ts.log <scenario>.go.log -- compare what the two
-servers LOGGED for script errors. Engine-TS prints a report with console.error
-("Player script error - username:...", "script error: ...", "file: ...", the
-backtrace); goscape logs one record whose "report" attribute is the same
-lines. Exit 0 when the two lists are equal."""
+servers LOGGED for script errors. Engine-TS prints a report with printError
+("<time>  ERROR  Player <name> script error: ..." and the backtrace); goscape
+logs one record whose "report" attribute is the same lines. Exit 0 when the
+two lists are equal."""
 import json
 import re
 import sys
 
-HEAD = re.compile(r'(?:Player|NPC) script error - .*')
-LINE = re.compile(r'file: |stack backtrace:$|    \d+: |$')
+HEAD = re.compile(r'ERROR\t\s((?:Player \S+ |NPC .* \(nid \d+\) )?script error: .*)')
+LINE = re.compile(r'    \d+: ')
 
 
 def reports_ts(path):
-    out, cur, head = [], None, None
+    out, cur = [], None
     for line in open(path, encoding='utf-8', errors='replace'):
         line = re.sub(r'\x1b\[[0-9;]*m', '', line.rstrip('\n'))
         m = HEAD.search(line)
         if m:
-            head, cur = m.group(0), None
-        elif line.startswith('script error: '):
-            cur = ([head] if head else []) + [line]
-            head = None
+            cur = [m.group(1)]
             out.append(cur)
         elif cur is not None and LINE.match(line):
             cur.append(line)
         else:
             cur = None
-    return ['\n'.join(r).rstrip('\n') for r in out]
+    return ['\n'.join(r) for r in out]
 
 
 def reports_go(path):

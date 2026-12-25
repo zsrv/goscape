@@ -1,4 +1,4 @@
-# One line per call of a real command handler of Engine-TS 1d25566c (the
+# One line per call of a real command handler of Engine-TS fba2f4a3 (the
 # rev-274 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
@@ -49,8 +49,8 @@
 #cfg obj {"id":599,"name":null,"debugname":"obj_599","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
 #cfg obj {"id":79,"name":"Ice arrow 4","debugname":"ice_arrow_4","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":true,"certtemplate":-1,"certlink":-1,"dummyitem":2,"op":[null,null,"Take",null,null],"params":[]}
 #cfg obj {"id":7,"name":"Cannon base","debugname":"cert_twpart1","desc":"Swap this note at any bank for a Cannon base.","category":-1,"members":true,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":6,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
-#cfg obj {"id":6,"name":"Cannon base","debugname":"twpart1","desc":"The cannon is built on this.","category":235,"members":true,"weight":10000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":false,"certtemplate":-1,"certlink":7,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
-#cfg obj {"id":74,"name":"Khazard helmet","debugname":"khazard_helmet","desc":"A helmet, as worn by the minions of General Khazard.","category":184,"members":true,"weight":2721,"wearpos":0,"wearpos2":8,"wearpos3":-1,"cost":10,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[[103,4],[104,5],[105,3]]}
+#cfg obj {"id":6,"name":"Cannon base","debugname":"twpart1","desc":"The cannon is built on this.","category":239,"members":true,"weight":10000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":false,"certtemplate":-1,"certlink":7,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":74,"name":"Khazard helmet","debugname":"khazard_helmet","desc":"A helmet, as worn by the minions of General Khazard.","category":185,"members":true,"weight":2721,"wearpos":0,"wearpos2":8,"wearpos3":-1,"cost":10,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[[103,4],[104,5],[105,3]]}
 #cfg obj {"id":284,"name":"Plague jacket","debugname":"plague_jacket","desc":"A thick heavy leather top.","category":-1,"members":true,"weight":2721,"wearpos":4,"wearpos2":6,"wearpos3":9,"cost":50,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
 #cfg obj {"id":0,"name":"Dwarf remains","debugname":"mcannonremains","desc":"The body of a Dwarf savaged by Goblins.","category":-1,"members":true,"weight":16000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
 #cfg obj {"id":114,"name":"Strength potion(4)","debugname":"cert_strength4","desc":"Swap this note at any bank for a Strength potion(4).","category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":14,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":113,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
@@ -74,8 +74,8 @@ OC_CATEGORY	0	-		OBJP	[]	ok	171	[]
 OC_CATEGORY	0	-		OBJNONAME	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJNODESC	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJCERT	[]	ok	-1	[]		
-OC_CATEGORY	0	-		OBJLINK	[]	ok	235	[]		
-OC_CATEGORY	0	-		OBJWORN	[]	ok	184	[]		
+OC_CATEGORY	0	-		OBJLINK	[]	ok	239	[]		
+OC_CATEGORY	0	-		OBJWORN	[]	ok	185	[]		
 OC_CATEGORY	0	-		OBJWORN3	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJMEM	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJSTACK	[]	ok	-1	[]		

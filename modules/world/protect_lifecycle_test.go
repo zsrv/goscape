@@ -118,6 +118,7 @@ const (
 func newProtectFixture(t *testing.T) *protectFixture {
 	t.Helper()
 	s := newTestServer(t)
+	s.cfg.NodeDebug = true // a script error is told to its player in full
 	s.worldVars = worldVarsView{s: s}
 	s.configsView = serverConfigsView{s: s}
 	s.currentTick = 100
