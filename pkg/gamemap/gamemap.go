@@ -33,17 +33,16 @@ type ObjSpawn struct {
 // GameMap holds collision data for the game world.
 type GameMap struct {
 	Pathfinder       *routefinder.PathFinderAPI
-	multimap         map[int]bool      // packed zone coord -> multi combat
-	freemap          map[int]bool      // packed zone coord -> F2P
-	mData            map[uint16][]byte // (mapX<<8)|mapZ -> raw m{x}_{z} bytes (sub-spec 5b)
-	lData            map[uint16][]byte // (mapX<<8)|mapZ -> raw l{x}_{z} bytes (sub-spec 5b)
-	landsByMapSquare map[uint16][]int8 // (mapX<<8)|mapZ -> mapLevels*64*64 land bytes; populated by loadGround, consumed by loadLocs (NAI-96 LINK_BELOW)
-	staticLocs       []*entity.Loc     // parsed static locs with absolute world coords
+	multimap         map[int]bool  // packed zone coord -> multi combat
+	freemap          map[int]bool  // packed zone coord -> F2P
+	staticLocs       []*entity.Loc // parsed static locs with absolute world coords
 	npcSpawns        []NpcSpawn
 	objSpawns        []ObjSpawn
-	members          bool                    // NodeMembers flag — defaults to true (the world.node-members default); set via SetMembers before Init. Mirrors TS GameMap.members / Environment.node.members. NAI-151.
-	objTypes         *objtype.ObjTypeConfigs // optional; consumed by loadObjs gate. nil-OK preserves t.TempDir() test fixtures with empty caches. NAI-151.
-	locTypes         *objtype.LocTypeConfigs // optional; when set before Init, loadLocs uses lt.Width/lt.Length per LocType (NAI-100). nil-OK preserves t.TempDir() test fixtures.
+	members          bool                               // NodeMembers flag — defaults to true (the world.node-members default); set via SetMembers before Init. Mirrors TS GameMap.members / Environment.node.members. NAI-151.
+	objTypes         *objtype.ObjTypeConfigs            // optional; consumed by loadObjs gate. nil-OK preserves t.TempDir() test fixtures with empty caches. NAI-151.
+	locTypes         *objtype.LocTypeConfigs            // optional; when set before Init, parseLocs uses lt.Width/lt.Length per LocType (NAI-100). nil-OK preserves t.TempDir() test fixtures.
+	bootLocTypes     *objtype.LocTypeConfigs            // the types Init loaded the locs with; see LocTypesOfSquare
+	reloadedLocTypes map[uint16]*objtype.LocTypeConfigs // by square, for the squares a rebuild changed since
 	log              *slog.Logger
 }
 
@@ -53,9 +52,7 @@ func New(log *slog.Logger) *GameMap {
 		Pathfinder:       &pf,
 		multimap:         make(map[int]bool),
 		freemap:          make(map[int]bool),
-		mData:            map[uint16][]byte{},
-		lData:            map[uint16][]byte{},
-		landsByMapSquare: map[uint16][]int8{},
+		reloadedLocTypes: map[uint16]*objtype.LocTypeConfigs{},
 		// A members world unless told otherwise: the same default as the
 		// world.node-members flag and TS Environment.node.members. The flag
 		// now also gates CanTravel, so a map that was never told its world
@@ -66,18 +63,18 @@ func New(log *slog.Logger) *GameMap {
 	}
 }
 
-// SetLocTypes registers the LocType configs used by loadLocs to thread
+// SetLocTypes registers the LocType configs used by parseLocs to thread
 // per-instance Width/Length into static *entity.Loc construction. Must be
 // called BEFORE Init for static-loc footprint correctness; calling later
-// has no effect on already-loaded static locs. nil-OK: when unset,
-// loadLocs falls back to 1×1 (preserves test fixtures with empty caches).
+// has no effect on already-loaded static locs, only on squares that are
+// loaded again (LoadSquare). nil-OK: when unset, parseLocs falls back to 1×1 (preserves test fixtures with empty caches).
 // Mirrors TS GameMap.ts:248-263 where loadLocations consults LocType.get().
 func (gm *GameMap) SetLocTypes(cfgs *objtype.LocTypeConfigs) {
 	gm.locTypes = cfgs
 }
 
 // SetMembers registers the world's NodeMembers flag, used by the map loaders
-// (loadGround/loadLocs/loadNpcs/loadObjs F2P filtering) and by CanTravel.
+// (loadGround/parseLocs/loadNPCs/loadObjs F2P filtering) and by CanTravel.
 // Must be called BEFORE Init for the loaders; calling later has no effect on
 // already-loaded static content. Default true (see New). Mirrors TS
 // GameMap.members. NAI-151.
@@ -212,6 +209,7 @@ func (gm *GameMap) Init(cacheDir string) error {
 	}
 
 	gm.sortByPackOrder(cacheDir, mMatches)
+	gm.bootLocTypes = gm.locTypes
 
 	loaded := 0
 	for _, mPath := range mMatches {
@@ -230,14 +228,11 @@ func (gm *GameMap) Init(cacheDir string) error {
 			gm.log.Warn("failed to read mapsquare data", "path", mPath, "err", err)
 			continue
 		}
-		key := uint16((sqX << 8) | sqZ)
-		gm.mData[key] = mData
-		gm.loadGround(mData, sqX, sqZ)
+		lands := gm.loadGround(mData, sqX, sqZ, true)
 
 		lPath := filepath.Join(mapsDir, fmt.Sprintf("l%d_%d", sqX, sqZ))
 		if lData, err := os.ReadFile(lPath); err == nil {
-			gm.lData[key] = lData
-			gm.loadLocs(lData, sqX, sqZ)
+			gm.staticLocs = append(gm.staticLocs, gm.parseLocs(lands, lData, sqX, sqZ, gm.locTypes)...)
 		}
 		nPath := filepath.Join(mapsDir, fmt.Sprintf("n%d_%d", sqX, sqZ))
 		if nData, err := os.ReadFile(nPath); err == nil {
@@ -318,27 +313,6 @@ func (gm *GameMap) StaticLocs() []*entity.Loc { return gm.staticLocs }
 // need to seed a synthetic map.
 func (gm *GameMap) AddStaticLoc(loc *entity.Loc) {
 	gm.staticLocs = append(gm.staticLocs, loc)
-}
-
-// LandBytes returns the raw (on-disk) bytes of m{X}_{Z}, or nil if unloaded.
-func (gm *GameMap) LandBytes(mapX, mapZ int) []byte {
-	return gm.mData[uint16((mapX<<8)|mapZ)]
-}
-
-// LocBytes returns the raw (on-disk) bytes of l{X}_{Z}, or nil if unloaded.
-func (gm *GameMap) LocBytes(mapX, mapZ int) []byte {
-	return gm.lData[uint16((mapX<<8)|mapZ)]
-}
-
-// SetLandBytesForTest seeds raw m{mapX}_{mapZ} bytes for tests that want
-// to exercise serving without real cache files.
-func (gm *GameMap) SetLandBytesForTest(mapX, mapZ int, b []byte) {
-	gm.mData[uint16((mapX<<8)|mapZ)] = b
-}
-
-// SetLocBytesForTest seeds raw l{mapX}_{mapZ} bytes for tests.
-func (gm *GameMap) SetLocBytesForTest(mapX, mapZ int, b []byte) {
-	gm.lData[uint16((mapX<<8)|mapZ)] = b
 }
 
 // LoadObjsForTest exposes the unexported loadObjs parser for tests in

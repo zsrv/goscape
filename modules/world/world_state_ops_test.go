@@ -141,7 +141,7 @@ func TestWorldStateOps_Reload_CallsReloadConfigOnly(t *testing.T) {
 
 	var gotClearInvs bool
 	var calls int
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		calls++
 		gotClearInvs = clearInvs
 		return nil

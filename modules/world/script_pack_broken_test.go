@@ -165,29 +165,24 @@ func withoutScripts(t *testing.T, names ...string) string {
 //
 // RUN on both servers at 1d25566c, the pack swapped under them between two
 // `::reload`s for one without [debugproc,bank] and
-// [if_button,controls:com_15]: both announce "Loaded 10938 scripts.",
-// `::~bank` then does nothing and the button is answered "No trigger for
-// [if_button,controls:com_15]"; after the reload of the whole pack ("Loaded
-// 10940 scripts.") both work again. 655 packets, identical.
+// [if_button,controls:com_15]: `::~bank` then does nothing and the button is
+// answered "No trigger for [if_button,controls:com_15]"; after the reload of
+// the whole pack both work again. 655 packets, identical.
 func TestReload_DeletedScriptsAreGone(t *testing.T) {
 	const proc, button = "[debugproc,bank]", "[if_button,controls:com_15]"
 	good := ref274CacheDir(t)
 	s := newTestServerWithCachePath(t, good)
-	var said []string
-	s.broadcastMesFunc = func(msg string) { said = append(said, msg) }
-	reload := func(dir, want string) {
+	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
+	reload := func(dir string) int {
 		t.Helper()
 		s.cfg.CachePath = dir
-		said = nil
 		if err := s.Reload(true); err != nil {
 			t.Fatalf("Reload: %v", err)
 		}
-		if len(said) == 0 || said[len(said)-1] != want {
-			t.Errorf("broadcasts %q, want %q last", said, want)
-		}
+		return s.scriptProvider.Count()
 	}
 
-	reload(good, "Loaded 10940 scripts.")
+	all := reload(good)
 	b := s.scriptProvider.GetByName(button)
 	if s.scriptProvider.GetByName(proc) == nil || b == nil {
 		t.Fatal("the whole pack does not have the two scripts")
@@ -197,7 +192,9 @@ func TestReload_DeletedScriptsAreGone(t *testing.T) {
 		t.Fatalf("%s is not found by its trigger key", button)
 	}
 
-	reload(withoutScripts(t, proc, button), "Loaded 10938 scripts.")
+	if n := reload(withoutScripts(t, proc, button)); n != all-2 {
+		t.Errorf("%d scripts without the two, want %d", n, all-2)
+	}
 	if f := s.scriptProvider.GetByName(proc); f != nil {
 		t.Errorf("%s is still found by name after the reload that deleted it", proc)
 	}
@@ -208,7 +205,9 @@ func TestReload_DeletedScriptsAreGone(t *testing.T) {
 		t.Errorf("%s is still found by its trigger key after the reload that deleted it", button)
 	}
 
-	reload(good, "Loaded 10940 scripts.")
+	if n := reload(good); n != all {
+		t.Errorf("%d scripts after the reload of the whole pack, want %d", n, all)
+	}
 	if s.scriptProvider.GetByName(proc) == nil || s.scriptProvider.GetByLookupKey(key) == nil {
 		t.Error("the two scripts are not back after the reload of the whole pack")
 	}

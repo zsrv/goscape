@@ -262,6 +262,10 @@ func (s *Server) tickOnce() {
 	s.processCleanup()
 	s.addCycleTime(statCleanup, t0)
 
+	if s.mapUpdateTick != -1 && s.currentTick >= s.mapUpdateTick {
+		s.processMapUpdate()
+	}
+
 	// processSessionLogs counts only toward CYCLE (like TS's
 	// session-log block at W.ts:462-485, which runs after CLEANUP and
 	// before the CYCLE measurement).
@@ -561,6 +565,10 @@ func (s *Server) processLogouts() {
 			p.markLoggingOut(eventspb.LogoutEvent_REASON_CONNECTION_LOST)
 			force = true
 			p.setCloseReason(closeReasonCodeTimeout)
+		} else if s.loggedOutForMap(p) {
+			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
+			force = true
+			p.setCloseReason(closeReasonCodeShutdown)
 		} else if s.currentTick-p.lastConnected >= timeoutNoConnection {
 			p.requestIdleLogout = true
 			p.setCloseReason(closeReasonCodeTimeout)

@@ -187,7 +187,7 @@ func (s *Server) RelayShutdown(durationTicks int32) {
 // NAI-S5A-D-DISPATCHER-NO-ACTION (RELOAD bullet) — retired here.
 func (s *Server) RelayReload() {
 	s.enqueueRelayAction(func() {
-		if err := s.reloadFn(false); err != nil {
+		if err := s.reloadFn(false, nil); err != nil {
 			s.log.Error("RELAY_RELOAD: config reload failed", "err", err)
 		}
 	})

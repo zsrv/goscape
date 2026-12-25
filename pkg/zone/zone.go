@@ -206,6 +206,75 @@ func encodeNested(opcode byte, fn func(*packet.Packet)) []byte {
 	return append([]byte(nil), buf.Data...)
 }
 
+// ---- a mapsquare that changed under a running world ----
+
+// StaticLocs returns the locs of the zone that come from the map, whether they
+// are in the world at the moment or not. TS Zone.getStaticLocs (Zone.ts:240-248
+// @fba2f4a3).
+func (z *Zone) StaticLocs() []*entity.Loc {
+	var locs []*entity.Loc
+	for _, loc := range z.Locs {
+		if loc.Lifecycle == entity.LifecycleRespawn {
+			locs = append(locs, loc)
+		}
+	}
+	return locs
+}
+
+// RemoveStaticLoc takes a loc of the map out of the zone for good. No event is
+// queued: the players who saw it are about to be logged out for the new map.
+// TS Zone.removeStaticLoc.
+func (z *Zone) RemoveStaticLoc(loc *entity.Loc, currentTick int) {
+	z.clearQueuedEvents(&loc.NonPathing)
+	z.locsUnlink(loc)
+	loc.IsActive = false
+	loc.SetLifeCycle(-1, currentTick, nil)
+}
+
+// StaticObj finds a ground obj of the map, or nil. TS Zone.getStaticObj.
+func (z *Zone) StaticObj(x, zCoord, typ, count int) *entity.Obj {
+	for _, obj := range z.Objs {
+		if obj.Lifecycle == entity.LifecycleRespawn && obj.X == x && obj.Z == zCoord && obj.Type == typ && obj.Count == count {
+			return obj
+		}
+	}
+	return nil
+}
+
+// RevealStaticObj shows the players in the zone an obj that AddStaticObj has
+// just put there. TS Zone.revealStaticObj.
+func (z *Zone) RevealStaticObj(obj *entity.Obj) {
+	coord := coordgrid.PackZoneCoord(obj.X, obj.Z)
+	z.queueEvent(&obj.NonPathing, ZoneEvent{
+		Type:       ZoneEventEnclosed,
+		ReceiverID: PublicReceiver,
+		Bytes: encodeNested(rsbuf.ZoneOpObjAdd, func(buf *packet.Packet) {
+			rsbuf.EncodeObjAdd(buf, coord, obj.Type, obj.Count)
+		}),
+	})
+}
+
+// RemoveStaticObj takes an obj of the map out of the zone for good, and off
+// the players' screens if it is there now. TS Zone.removeStaticObj.
+func (z *Zone) RemoveStaticObj(obj *entity.Obj, currentTick int) {
+	z.clearQueuedEvents(&obj.NonPathing)
+	if obj.IsActive {
+		coord := coordgrid.PackZoneCoord(obj.X, obj.Z)
+		z.queueEvent(&obj.NonPathing, ZoneEvent{
+			Type:       ZoneEventEnclosed,
+			ReceiverID: PublicReceiver,
+			Bytes: encodeNested(rsbuf.ZoneOpObjDel, func(buf *packet.Packet) {
+				rsbuf.EncodeObjDel(buf, coord, obj.Type)
+			}),
+		})
+	}
+	if i := slices.Index(z.Objs, obj); i >= 0 {
+		z.Objs = slices.Delete(z.Objs, i, i+1)
+	}
+	obj.IsActive = false
+	obj.SetLifeCycle(-1, currentTick, nil)
+}
+
 // ---- loc mutations ----
 
 // AddStaticLoc appends a static (LifecycleRespawn) loc to z.Locs WITHOUT

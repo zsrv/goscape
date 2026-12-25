@@ -171,6 +171,25 @@ func newOnDemand(cache *filestream.FileStream) *onDemand {
 	}
 }
 
+// reloadCache opens the client cache again after a rebuild: the files a build
+// puts in place are new ones, and a FileStream keeps what it has read. TS
+// OnDemand.reloadCache and its worker's (OnDemandThread.ts:132-135 @fba2f4a3).
+// On an error the old cache goes on being served.
+func (od *onDemand) reloadCache(cachePath string) error {
+	fresh, err := filestream.New(cachePath, false, true)
+	if err != nil {
+		return err
+	}
+	od.cacheMu.Lock()
+	old := od.cache
+	od.cache = fresh
+	od.cacheMu.Unlock()
+	if old != nil {
+		_ = old.Close()
+	}
+	return nil
+}
+
 // signalPump wakes the pump goroutine (non-blocking; coalesces). Mirrors TS
 // schedulePump() (OnDemandThread.ts:159-166) but without the event-loop
 // debounce — the buffered cap-1 channel is the debounce.

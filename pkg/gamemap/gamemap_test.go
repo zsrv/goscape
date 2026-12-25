@@ -1,7 +1,6 @@
 package gamemap
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
@@ -163,34 +162,6 @@ func TestLoadNpcsLoadsFromServerMapsDirectory(t *testing.T) {
 	}
 }
 
-func TestGameMapRetainsRawBytes(t *testing.T) {
-	dir := t.TempDir()
-	mapsDir := filepath.Join(dir, "server", "maps")
-	if err := os.MkdirAll(mapsDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mapsDir, "m50_51"), []byte{0xDE, 0xAD}, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mapsDir, "l50_51"), []byte{0xBE, 0xEF}, 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	gm := New(discardLogger())
-	if err := gm.Init(dir); err != nil {
-		t.Fatal(err)
-	}
-	if got := gm.LandBytes(50, 51); !bytes.Equal(got, []byte{0xDE, 0xAD}) {
-		t.Errorf("LandBytes: got %v, want [0xDE, 0xAD]", got)
-	}
-	if got := gm.LocBytes(50, 51); !bytes.Equal(got, []byte{0xBE, 0xEF}) {
-		t.Errorf("LocBytes: got %v, want [0xBE, 0xEF]", got)
-	}
-	if gm.LandBytes(0, 0) != nil {
-		t.Errorf("LandBytes(0,0) unloaded should return nil; got %v", gm.LandBytes(0, 0))
-	}
-}
-
 func TestAddStaticLocPublicAPI(t *testing.T) {
 	gm := New(discardLogger())
 	loc := entity.NewLoc(0, 100, 200, 1, 1, entity.LifecycleRespawn, 42, 0, 0)
@@ -212,7 +183,7 @@ func TestLoadLocsParsesKnownFixture(t *testing.T) {
 	}
 	gm := New(discardLogger())
 	gm.SetMembers(true) // members world: parse-only test, not exercising F2P gating
-	gm.loadLocs(fixture, 50, 51)
+	gm.staticLocs = gm.parseLocs(nil, fixture, 50, 51, gm.locTypes)
 
 	statics := gm.StaticLocs()
 	if len(statics) != 1 {
@@ -256,7 +227,7 @@ func TestLoadLocsMultipleLocIDs(t *testing.T) {
 	}
 	gm := New(discardLogger())
 	gm.SetMembers(true) // members world: parse-only test, not exercising F2P gating
-	gm.loadLocs(fixture, 0, 0)
+	gm.staticLocs = gm.parseLocs(nil, fixture, 0, 0, gm.locTypes)
 	if got := len(gm.StaticLocs()); got != 2 {
 		t.Errorf("StaticLocs count: got %d, want 2", got)
 	}
@@ -275,7 +246,7 @@ func TestLoadLocsEmptyFile(t *testing.T) {
 		}
 	}()
 	gm := New(discardLogger())
-	gm.loadLocs([]byte{}, 0, 0)
+	gm.staticLocs = gm.parseLocs(nil, []byte{}, 0, 0, gm.locTypes)
 	if got := len(gm.StaticLocs()); got != 0 {
 		t.Errorf("empty input should produce 0 locs; got %d", got)
 	}

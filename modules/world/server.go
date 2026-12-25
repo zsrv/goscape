@@ -182,6 +182,12 @@ type Server struct {
 	// Mirrors TS World.shutdownTick (World.ts:166). NAI-182.
 	shutdownTick int
 
+	// mapUpdateTick is the tick on which the players in mapUpdatePlayers are
+	// logged out because the map they are on has changed; -1 when none are
+	// waiting for that. See map_update.go. TS World.mapUpdateTick.
+	mapUpdateTick    int
+	mapUpdatePlayers map[*Player]struct{}
+
 	// shutdownGraceful is set by Server.processShutdown when zero
 	// players remain after a reboot. The tick loop returns when set,
 	// and world.go runFn distinguishes this from an "unexpected" stop
@@ -429,11 +435,6 @@ type Server struct {
 	// impossible.
 	rebuildResult chan rebuildResult
 
-	// rebuildProgress carries the worker's "Packing changes" line (TS
-	// dev_progress) to the tick, which broadcasts it. Depth 1, non-blocking
-	// send; drained ahead of rebuildResult.
-	rebuildProgress chan string
-
 	// rebuildMu guards rebuildBusy + rebuildPending.
 	// Held only across state transitions; never across packFn.
 	rebuildMu sync.Mutex
@@ -448,12 +449,12 @@ type Server struct {
 	rebuildPending bool
 
 	// packFn is the function the worker invokes. Defaults to
-	// packall.PackAll; test code overrides to avoid 7s real-content packs.
-	packFn func(srcDir, outDir, dataPackDir, rawDir string) error
+	// packall.Build; test code overrides to avoid 7s real-content packs.
+	packFn func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error)
 
 	// reloadFn is the function the tick-drain invokes on success. Defaults
-	// to s.Reload; test code overrides to record invocations / inject errors.
-	reloadFn func(clearInvs bool) error
+	// to s.reload; test code overrides to record invocations / inject errors.
+	reloadFn func(clearInvs bool, changed map[string]bool) error
 
 	// watchSessionFn is the function runContentWatcher's supervisor loop
 	// invokes for each fsnotify watcher session. Defaults to
@@ -541,11 +542,11 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		locObjTracker:    newLocObjTracker(),
 		rsbuf:            rsbuf.New(),
 		shutdownTick:     -1,
+		mapUpdateTick:    -1,
 		tickRate:         defaultTickRate,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
-		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		players:          newPlayerList(2048),
 		// ready.go's boot grace is measured from here: module init, which
@@ -562,10 +563,10 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.pmCount.Store(1)
 	s.initChildLoggers(logger)
 	s.rsaKey = rsaKey
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
-		return packall.PackAll(srcDir, outDir, dataPackDir, rawDir, cfg.packVerify())
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
+		return packall.Build(srcDir, outDir, dataPackDir, rawDir, cfg.packVerify())
 	}
-	s.reloadFn = s.Reload
+	s.reloadFn = s.reload
 	s.watchSessionFn = s.runWatchSession
 	s.runScriptFn = s.runScript
 	s.tickBodyFn = s.tickOnce
@@ -795,27 +796,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	// and playSong/playJingle are id-based. The runtime Midi length cache
 	// loads below, next to the OnDemand FileStream it reads from.
 
-	for _, spawn := range s.gamemap.NpcSpawns() {
-		// Nil/bounds guard: invalid type IDs are rejected before nid
-		// consumption (TS GameMap.ts:126-129 at 9aadcec4 — printFatalError
-		// + continue fires before `new Npc`).
-		if spawn.TypeID < 0 || spawn.TypeID >= len(npcTypes.Configs) {
-			continue
-		}
-		typ := npcTypes.Configs[spawn.TypeID]
-		if typ == nil {
-			continue
-		}
-		// 254 pin: spawnBootNpc gates on members BEFORE allocating a nid
-		// (TS GameMap.ts:132-136 @2e3bcf43 — the Npc ctor moved inside the
-		// members gate; the 244 nid-burn hoist is gone). [gamemap-2]
-		_, err := s.spawnBootNpc(typ, spawn.TypeID, spawn.X, spawn.Z, spawn.Level, cfg.NodeMembers)
-		if err != nil {
-			s.log.Warn("npc registry full; dropping remaining spawns", "err", err)
-			break
-		}
-	}
-
+	s.spawnStaticNpcs()
 	s.populateStaticLocsIntoZones()
 	s.populateStaticObjsIntoZones()
 
@@ -915,6 +896,28 @@ func shouldSpawnNpc(typ *objtype.NpcType, worldMembers bool) bool {
 	return true
 }
 
+// spawnStaticNpcs puts the npcs of the map into the world, at boot.
+func (s *Server) spawnStaticNpcs() {
+	for _, spawn := range s.gamemap.NpcSpawns() {
+		// Nil/bounds guard: invalid type IDs are rejected before nid
+		// consumption (TS GameMap.ts:126-129 at 9aadcec4 — printFatalError
+		// + continue fires before `new Npc`).
+		typ := configOrNil(s.npcTypes.Configs, spawn.TypeID)
+		if typ == nil {
+			s.logInvalidSpawn("npc", spawn.TypeID, spawn.X, spawn.Z)
+			continue
+		}
+		// 254 pin: spawnBootNpc gates on members BEFORE allocating a nid
+		// (TS GameMap.ts:132-136 @2e3bcf43 — the Npc ctor moved inside the
+		// members gate; the 244 nid-burn hoist is gone). [gamemap-2]
+		_, err := s.spawnBootNpc(typ, spawn.TypeID, spawn.X, spawn.Z, spawn.Level, s.cfg.NodeMembers)
+		if err != nil {
+			s.log.Warn("npc registry full; dropping remaining spawns", "err", err)
+			break
+		}
+	}
+}
+
 // populateStaticLocsIntoZones pushes each parsed static loc from the gamemap
 // into its owning Zone via Zone.AddStaticLoc and writes the loc's collision
 // into the FlagMap when its LocType has BlockWalk=true. Called once at
@@ -928,26 +931,31 @@ func shouldSpawnNpc(typ *objtype.NpcType, worldMembers bool) bool {
 // in NAI-92 smoke).
 func (s *Server) populateStaticLocsIntoZones() {
 	for _, loc := range s.gamemap.StaticLocs() {
-		lt := s.locTypeOrNil(loc.Type())
-		// Collision is written REGARDLESS of active, gated only on blockwalk
-		// (TS GameMap.ts:280-282 @dee467c8: `if (type.blockwalk)
-		// changeLocCollision(...)`).
-		if lt != nil && lt.BlockWalk {
-			s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
-				loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
-		}
-		// rev-274 zone-registration gate (TS GameMap.ts:284-286 @dee467c8:
-		// `if (type.active) { ...addStaticLoc(...) }`): a static loc is added
-		// to its owning zone ONLY when its LocType is active. Inactive locs
-		// still contribute collision (above) but are absent from the zone's
-		// loc list, so they cannot be op'd/animated as scenery. When the
-		// LocType registry is unloaded (lt == nil — the empty-cache test
-		// fixture path; TS would printFatalError on a missing type), preserve
-		// the prior permissive add since there is no active flag to consult.
-		if lt == nil || lt.Active != 0 {
-			z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
-			z.AddStaticLoc(loc)
-		}
+		s.placeStaticLoc(loc)
+	}
+}
+
+// placeStaticLoc puts one loc of the map into the world.
+func (s *Server) placeStaticLoc(loc *entitypkg.Loc) {
+	lt := s.locTypeOrNil(loc.Type())
+	// Collision is written REGARDLESS of active, gated only on blockwalk
+	// (TS GameMap.ts:280-282 @dee467c8: `if (type.blockwalk)
+	// changeLocCollision(...)`).
+	if lt != nil && lt.BlockWalk {
+		s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
+			loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
+	}
+	// rev-274 zone-registration gate (TS GameMap.ts:284-286 @dee467c8:
+	// `if (type.active) { ...addStaticLoc(...) }`): a static loc is added
+	// to its owning zone ONLY when its LocType is active. Inactive locs
+	// still contribute collision (above) but are absent from the zone's
+	// loc list, so they cannot be op'd/animated as scenery. When the
+	// LocType registry is unloaded (lt == nil — the empty-cache test
+	// fixture path; TS would printFatalError on a missing type), preserve
+	// the prior permissive add since there is no active flag to consult.
+	if lt == nil || lt.Active != 0 {
+		z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
+		z.AddStaticLoc(loc)
 	}
 }
 

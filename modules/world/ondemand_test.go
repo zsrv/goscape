@@ -3,6 +3,8 @@ package world
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -764,4 +766,44 @@ func TestOnDemandPumpYieldsWhenBacklogged(t *testing.T) {
 	if closed {
 		t.Fatal("client closed while being served normally")
 	}
+}
+
+// A rebuild puts new cache files in place; reloadCache serves them from then
+// on, and a cache that cannot be opened leaves the old one in use.
+func TestOnDemandReloadCache(t *testing.T) {
+	build := func(text string) string {
+		t.Helper()
+		dir := t.TempDir()
+		fs, err := filestream.New(dir, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fs.Write(3, 7, []byte(text), 1) || fs.Close() != nil {
+			t.Fatal("cannot write the cache")
+		}
+		return dir
+	}
+	fs, err := filestream.New(build("old"), false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	od := newOnDemand(fs)
+	incomplete := build("bad")
+	if err := os.Remove(filepath.Join(incomplete, "main_file_cache.idx3")); err != nil {
+		t.Fatal(err)
+	}
+	if err := od.reloadCache(incomplete); err == nil {
+		t.Error("no error for a cache without an index")
+	}
+	// The stored file ends in its 2-byte version.
+	if got := string(od.cache.Read(3, 7, false)); got != "old\x00\x01" {
+		t.Errorf("after the failed reload: %q", got)
+	}
+	if err := od.reloadCache(build("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(od.cache.Read(3, 7, false)); got != "new\x00\x01" {
+		t.Errorf("after the reload: %q", got)
+	}
+	_ = od.cache.Close()
 }

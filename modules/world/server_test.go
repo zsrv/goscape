@@ -322,11 +322,11 @@ func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
 		locObjTracker:    newLocObjTracker(),
 		rsbuf:            rsbuf.New(),
 		shutdownTick:     -1,
+		mapUpdateTick:    -1,
 		tickRate:         defaultTickRate,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
-		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		bridgesCtx:       bridgesCtx,
 		bridgesCancel:    bridgesCancel,
@@ -367,7 +367,7 @@ func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
 		})
 	}
 	s.locOps = &serverLocOps{s: s}
-	s.reloadFn = s.Reload
+	s.reloadFn = s.reload
 	s.watchSessionFn = s.runWatchSession
 	s.runScriptFn = s.runScript
 	s.tickBodyFn = s.tickOnce

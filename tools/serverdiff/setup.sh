@@ -20,18 +20,19 @@ cp "$REF"/data/pack/main_file_cache.* "$T/data/pack/"      # FileStream opens th
 cp "$REF"/data/config/*.pem "$T/data/config/"
 cp -r "$SD/ts/." "$T/"                                     # diffapp.ts, mkdb.mjs, lift/
 
-# REVISION-SPECIFIC: how the pin is configured. At 1d25566c that is
-# data/config/world.json (src/util/WorldConfig.ts); earlier pins read a .env
-# (src/util/Environment.ts) — write the same settings there instead.
+# REVISION-SPECIFIC: how the pin is configured. At fba2f4a3 that is
+# data/config/world.json (src/util/WorldConfig.ts), which only has to name what
+# differs from the defaults; earlier pins read a .env (src/util/Environment.ts)
+# — write the same settings there instead.
 # The settings: login and friend servers run in-process (easyStartup), accounts
 # are created on first login, no content watcher, and the content directory is
 # given absolutely (GameMap.init reads the multiway/free2play CSVs from it).
 python3 - "$REF/data/config/world.json" "$T/data/config/world.json" "$CONTENT" \
     "$SERVERDIFF_GAME_PORT" "$SERVERDIFF_TS_LOGIN_PORT" "$SERVERDIFF_TS_FRIEND_PORT" \
     "$SERVERDIFF_TS_LOGGER_PORT" "$SERVERDIFF_TS_WEB_PORT" "$SERVERDIFF_TS_WEBMGMT_PORT" <<'PY'
-import json, sys
+import collections, json, os, sys
 src, dst, content, game, login, friend, logger, web, mgmt = sys.argv[1:]
-c = json.load(open(src))
+c = collections.defaultdict(dict, json.load(open(src)) if os.path.exists(src) else {})
 c['easyStartup'] = True
 c['website']['registration'] = False   # LoginServer.ts:203: auto-register when there is no website
 c['web']['port'] = int(web); c['web']['managementPort'] = int(mgmt)
@@ -71,16 +72,24 @@ done
 mv "$WORK/gopack/server/maps" "$WORK/gocache/server/maps"
 rm -rf "$WORK/gopack" "$WORK/symbols"
 # The map streams must be the reference's, byte for byte. REVISION-SPECIFIC:
-# at 1d25566c the reference keeps them in data/pack/.cache/maps-server.zip;
-# earlier pins keep them as files in data/pack/server/maps/.
+# at fba2f4a3 the reference keeps them in one file, data/pack/server/maps
+# (src/io/BlobStore.ts); earlier pins keep them as files in a directory of that
+# name.
 python3 - "$REF/data/pack" "$WORK/gocache/server/maps" <<'PY'
-import os, sys, zipfile
+import os, struct, sys
 pack, mine = sys.argv[1:]
-zpath = os.path.join(pack, '.cache', 'maps-server.zip')
-if os.path.exists(zpath):
-    z = zipfile.ZipFile(zpath); ref = {n: z.read(n) for n in z.namelist()}
+d = os.path.join(pack, 'server', 'maps')
+if os.path.isfile(d):
+    log, ref, at = open(d, 'rb').read(), {}, 0
+    while at < len(log):                                   # kind, key length, value length, key, value
+        kind, klen, vlen = struct.unpack_from('>BHI', log, at)
+        key = log[at + 7:at + 7 + klen].decode(); at += 7 + klen
+        if kind == 1:
+            ref[key] = log[at:at + vlen]; at += vlen
+        else:
+            ref.pop(key, None)
+    ref = {n: v for n, v in ref.items() if n[0] in 'mlno'}
 else:
-    d = os.path.join(pack, 'server', 'maps')
     ref = {n: open(os.path.join(d, n), 'rb').read() for n in os.listdir(d) if n[0] in 'mlno' and '.' not in n}
 bad = [n for n, data in ref.items() if not os.path.exists(os.path.join(mine, n)) or open(os.path.join(mine, n), 'rb').read() != data]
 print(f"maps: {len(ref)} reference streams, {len(bad)} differ from goscape's pack", bad[:5])

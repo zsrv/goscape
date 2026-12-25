@@ -228,8 +228,8 @@ func (a *OnDemand) serveWorldmap(w http.ResponseWriter, _ *http.Request) {
 func (a *OnDemand) serveArchive(w http.ResponseWriter, r *http.Request, archive, file int) {
 	a.cacheMu.Lock()
 	var data []byte
-	if a.cache != nil {
-		data = a.cache.Read(archive, file, false)
+	if fs := a.openCache(); fs != nil {
+		data = fs.Read(archive, file, false)
 	}
 	a.cacheMu.Unlock()
 

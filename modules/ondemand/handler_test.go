@@ -3,6 +3,7 @@ package ondemand
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/io/filestream"
 )
 
 // TestRootHandlerCrcEndpointServesOnEveryRequest pins the fix for the
@@ -397,5 +399,61 @@ func TestRootHandler_WorldmapJag(t *testing.T) {
 	production := &OnDemand{log: discardLogger(), cfg: Config{Debug: false, CachePath: cacheDir}}
 	if rr := get(production); rr.Code != http.StatusNotFound {
 		t.Errorf("non-debug world: status = %d, want 404 (no such route)", rr.Code)
+	}
+}
+
+// TestRootHandler_ArchiveAfterRebuild: a rebuild of the running world puts new
+// cache files in place of the ones that are open, and announces them with a new
+// CRC table. The archives are served from the new files from then on (TS
+// OnDemand.reloadCache @fba2f4a3), and from the old ones until then.
+func TestRootHandler_ArchiveAfterRebuild(t *testing.T) {
+	prev := cache.CRC()
+	t.Cleanup(func() { cache.SetCRCForTest(prev) })
+	dir := t.TempDir()
+	pack := func(text string) {
+		t.Helper()
+		built := t.TempDir()
+		fs, err := filestream.New(built, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fs.Write(0, 2, []byte(text), 0) || fs.Close() != nil {
+			t.Fatal("cannot write the cache")
+		}
+		files, err := os.ReadDir(built)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if err := os.Rename(filepath.Join(built, f.Name()), filepath.Join(dir, f.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	get := func(a *OnDemand) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/config%d", cache.CRC().Table[2]), nil))
+		return rr.Body.String()
+	}
+
+	pack("old config")
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 1}})
+	fs, err := filestream.New(dir, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &OnDemand{log: discardLogger(), cfg: Config{CachePath: dir}, cache: fs, cacheOf: cache.CRC()}
+	t.Cleanup(func() { _ = a.Close() })
+	if got := get(a); got != "old config" {
+		t.Fatalf("before the rebuild: %q", got)
+	}
+
+	pack("new config")
+	if got := get(a); got != "old config" {
+		t.Errorf("before the new CRC table: %q, want the old file", got)
+	}
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 2}})
+	if got := get(a); got != "new config" {
+		t.Errorf("after the rebuild: %q, want the new file", got)
 	}
 }

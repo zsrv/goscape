@@ -3,6 +3,7 @@ package world
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/inventory"
@@ -10,8 +11,7 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// resizeVarShared mirrors TS World.reload's VarSharedType resize block
-// at World.ts:246-268. When the new VarSharedType count differs from
+// resizeVarShared mirrors TS World.reload's VarSharedType resize block. When the new VarSharedType count differs from
 // the old, allocates fresh slices of the new size, copies the overlap
 // from old, then re-initializes EVERY slot per type (DEVIATION-NAI-190-
 // D3-CANDIDATE-VARSHARED-CLOBBER — TS clobbers copied values; mirrored
@@ -95,197 +95,152 @@ func (s *Server) broadcast(msg string) {
 	s.BroadcastMes(msg)
 }
 
-// Reload re-loads all type-configs, scripts, and CRCs from cfg.CachePath.
-// Mirrors TS World.reload at World.ts:206-292.
+// Reload reads the whole pack in cfg.CachePath again: TS World.reload() with no
+// `changed` argument (World.ts:212 @fba2f4a3), which ::reload and the friends
+// server's RELAY_RELOAD (clearInvs=false) call.
+func (s *Server) Reload(clearInvs bool) error { return s.reload(clearInvs, nil) }
+
+// reload reads the parts of the pack that a rebuild changed, by the names
+// packall.Result.Changed gives them; nil is everything. TS
+// World.reload(clearInvs, changed).
 //
-// Callers: (1) handleClientCheat ::reload (always clearInvs=true);
-// (2) future friends-server inbound RELAY_RELOAD relay (clearInvs=false;
-// TS World.ts:2036 — caller absent at NAI-190; signature preserves the
-// parameter for the eventual wire-up).
+// Besides the time it saves, it matters which parts are named: the shared
+// inventories (the shops) start over only if the inv config changed, so an
+// edited script no longer empties them.
 //
-// Runs synchronously on the tick goroutine (memory
-// plan_race_tag_for_cross_goroutine_test); no locks acquired. Tick
-// spike during cache reload matches TS's blocking-main-thread posture.
+// Runs on the tick goroutine; the tick is held up for as long as it takes, as
+// TS's main thread is.
 //
-// DEVIATIONs:
-//   - D1-GAMEMAP-RE-INJECT: step 11 re-injects loc/obj types into the
-//     GameMap (TS reads package singletons; goscape goes through setters).
-//   - D2-HALF-SWAP: post-step-3 mid-pipeline errors leave s.* partially
-//     mutated. TS-parity (TS does not roll back). No rollback path.
-//   - D3-CANDIDATE-VARSHARED-CLOBBER: see resizeVarShared.
-//
-// NAI-190.
-func (s *Server) Reload(clearInvs bool) error {
+// Deviations:
+//   - The GameMap is handed the new loc and obj types; TS reads package
+//     singletons.
+//   - Everything up to and including the inv types is loaded before any of it
+//     is swapped in, so an unreadable config there changes nothing. TS replaces
+//     them one by one. After that an error leaves the rest as it was, as in TS.
+//   - See resizeVarShared for what happens to the shared vars.
+func (s *Server) reload(clearInvs bool, changed map[string]bool) error {
 	cachePath := s.cfg.CachePath
+	has := func(part string) bool { return changed == nil || changed[part] }
 
-	// ─── Step 1: load pre-inv registries into locals ───
-	varpTypes_, err := objtype.LoadVarpTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: varp types: %w", err)
-	}
-	// TS reload loads VarBitType right after VarPlayerType (World.ts:236).
-	varbitTypes_, err := objtype.LoadVarBitTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: varbit types: %w", err)
-	}
-	params_, err := objtype.LoadParams(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: params: %w", err)
-	}
-	objTypes_, err := objtype.LoadObjTypes(cachePath, params_, s.cfg.NodeMembers)
-	if err != nil {
-		return fmt.Errorf("reload: obj types: %w", err)
-	}
-	locTypes_, err := objtype.LoadLocTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: loc types: %w", err)
-	}
-	npcTypes_, err := objtype.LoadNPCTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: npc types: %w", err)
-	}
-	idkTypes_, err := objtype.LoadIdkTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: idk types: %w", err)
-	}
-	animFrames_, err := objtype.LoadAnimFrames(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: anim frames: %w", err)
-	}
-	seqTypes_, err := objtype.LoadSeqTypes(cachePath, animFrames_)
-	if err != nil {
-		return fmt.Errorf("reload: seq types: %w", err)
-	}
-	spotanim_, err := objtype.LoadSpotanimTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: spotanim types: %w", err)
-	}
-	categoryTypes_, err := objtype.LoadCategoryTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: category types: %w", err)
-	}
-	enumTypes_, err := objtype.LoadEnumTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: enum types: %w", err)
-	}
-	structTypes_, err := objtype.LoadStructTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: struct types: %w", err)
-	}
-
-	// ─── Step 2: load InvType ───
-	invTypes_, err := objtype.LoadInvTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: inv types: %w", err)
-	}
-
-	// ─── Step 3: atomic swap of pre-inv registries ───
-	s.varpTypes = varpTypes_
-	s.varbitTypes = varbitTypes_
-	s.paramTypes = params_
-	s.objTypes = objTypes_
-	s.locTypes = locTypes_
-	s.npcTypes = npcTypes_
-	s.idkTypes = idkTypes_
-	s.seqTypes = seqTypes_
-	s.spotanimTypes = spotanim_
-	s.categoryTypes = categoryTypes_
-	s.enumTypes = enumTypes_
-	s.structTypes = structTypes_
-	s.invTypes = invTypes_
-
-	// ─── Step 4: clearInvs reconcile ───
-	if clearInvs {
-		var allPlayers []*Player
-		for p := range s.players.all() {
-			allPlayers = append(allPlayers, p)
-		}
-		s.invs = reconcileInvs(allPlayers, s.invTypes)
-	}
-
-	// ─── Step 5: load post-inv configs ───
-	mesanim_, err := objtype.LoadMesanimTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: mesanim types: %w", err)
-	}
-	dbTable_, err := objtype.LoadDbTableTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: dbtable types: %w", err)
-	}
-	dbRow_, err := objtype.LoadDbRowTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: dbrow types: %w", err)
-	}
-	huntTypes_, err := objtype.LoadHuntTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: hunt types: %w", err)
-	}
-	varnTypes_, err := objtype.LoadVarnTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: varn types: %w", err)
-	}
-	varsTypes_, err := objtype.LoadVarsTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: vars types: %w", err)
-	}
-
-	// ─── Step 6: swap post-inv registries ───
-	s.mesanimTypes = mesanim_
-	s.dbTableTypes = dbTable_
-	s.dbRowTypes = dbRow_
-	s.dbTableIndex = objtype.BuildDbTableIndex(dbTable_, dbRow_)
-	s.huntTypes = huntTypes_
-	s.varnTypes = varnTypes_
-	s.varsTypes = varsTypes_
-
-	// ─── Step 7: VarShared resize ───
-	s.vars, s.varsStrings = resizeVarShared(s.vars, s.varsStrings, s.varsTypes.Configs)
-
-	// ─── Step 8: load + swap Component ───
-	componentTypes_, err := objtype.LoadComponentTypes(cachePath)
-	if err != nil {
-		return fmt.Errorf("reload: component types: %w", err)
-	}
-	s.componentTypes = componentTypes_
-
-	// ─── Step 9: reload scripts + broadcast result (TS L272-285) ───
-	serverDir := filepath.Join(cachePath, "server")
-	if s.scriptProvider == nil {
-		s.scriptProvider = script.NewProvider(s.log)
-	}
-	// A pack with one script that does not decode loads NOTHING and the
-	// scripts of the last good load keep running (ScriptProvider.parse
-	// returns -1 before it replaces its tables; script.Provider.Load does
-	// the same).
-	// DEVIATION (crash): an empty or other-version pack makes the reference
-	// EXIT here (printFatalError), and a truncated one kills it with an
-	// uncaught exception; goscape reports the issue and keeps running on the
-	// scripts it has.
-	count, scriptErr := s.scriptProvider.Load(serverDir)
-	if s.cfg.NodeDebug {
-		if scriptErr != nil {
-			s.broadcast("There was an issue while reloading scripts.")
-		} else {
-			s.broadcast(fmt.Sprintf("Loaded %d scripts.", count))
-		}
-	} else {
-		if scriptErr != nil {
-			s.logContent.Error("script reload failed", "err", scriptErr)
-		} else {
-			s.logContent.Debug("scripts reloaded", "count", count)
+	if has("client") || has("ondemand") {
+		if s.onDemand != nil {
+			if err := s.onDemand.reloadCache(cachePath); err != nil {
+				s.logContent.Error("client cache reload failed; the update server keeps the previous one", "err", err)
+			}
 		}
 	}
 
-	// ─── Step 10: CRC regen (TS L288) ───
-	// preloadClient() was removed at 244 (PreloadedPacks.ts deleted).
+	varps, err := loadIf(has("varp"), s.varpTypes, "varp", func() (*objtype.VarpTypeConfigs, error) { return objtype.LoadVarpTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	varbits, err := loadIf(has("varbit"), s.varbitTypes, "varbit", func() (*objtype.VarBitTypeConfigs, error) { return objtype.LoadVarBitTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	params, err := loadIf(has("param"), s.paramTypes, "param", func() (*objtype.ParamTypeConfigs, error) { return objtype.LoadParams(cachePath) })
+	if err != nil {
+		return err
+	}
+	objs, err := loadIf(has("obj"), s.objTypes, "obj", func() (*objtype.ObjTypeConfigs, error) {
+		return objtype.LoadObjTypes(cachePath, params, s.cfg.NodeMembers)
+	})
+	if err != nil {
+		return err
+	}
+	locs, err := loadIf(has("loc"), s.locTypes, "loc", func() (*objtype.LocTypeConfigs, error) { return objtype.LoadLocTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	npcs, err := loadIf(has("npc"), s.npcTypes, "npc", func() (*objtype.NPCTypeConfigs, error) { return objtype.LoadNPCTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	idks, err := loadIf(has("idk"), s.idkTypes, "idk", func() (*objtype.IdkTypeConfigs, error) { return objtype.LoadIdkTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	seqs, err := loadIf(has("seq"), s.seqTypes, "seq", func() (*objtype.SeqTypeConfigs, error) {
+		frames, err := objtype.LoadAnimFrames(cachePath)
+		if err != nil {
+			return nil, err
+		}
+		return objtype.LoadSeqTypes(cachePath, frames)
+	})
+	if err != nil {
+		return err
+	}
+	spotanims, err := loadIf(has("spotanim"), s.spotanimTypes, "spotanim", func() (*objtype.SpotanimTypeConfigs, error) { return objtype.LoadSpotanimTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	categories, err := loadIf(has("category"), s.categoryTypes, "category", func() (*objtype.CategoryTypeConfigs, error) { return objtype.LoadCategoryTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	enums, err := loadIf(has("enum"), s.enumTypes, "enum", func() (*objtype.EnumTypeConfigs, error) { return objtype.LoadEnumTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	structs, err := loadIf(has("struct"), s.structTypes, "struct", func() (*objtype.StructTypeConfigs, error) { return objtype.LoadStructTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+	invs, err := loadIf(has("inv"), s.invTypes, "inv", func() (*objtype.InvTypeConfigs, error) { return objtype.LoadInvTypes(cachePath) })
+	if err != nil {
+		return err
+	}
+
+	s.varpTypes, s.varbitTypes, s.paramTypes = varps, varbits, params
+	s.objTypes, s.locTypes, s.npcTypes = objs, locs, npcs
+	s.idkTypes, s.seqTypes, s.spotanimTypes = idks, seqs, spotanims
+	s.categoryTypes, s.enumTypes, s.structTypes, s.invTypes = categories, enums, structs, invs
+
+	if has("inv") && clearInvs {
+		s.invs = reconcileInvs(slices.Collect(s.players.all()), s.invTypes)
+	}
+
+	if s.mesanimTypes, err = loadIf(has("mesanim"), s.mesanimTypes, "mesanim", func() (*objtype.MesanimTypeConfigs, error) { return objtype.LoadMesanimTypes(cachePath) }); err != nil {
+		return err
+	}
+	if s.dbTableTypes, err = loadIf(has("dbtable"), s.dbTableTypes, "dbtable", func() (*objtype.DbTableTypeConfigs, error) { return objtype.LoadDbTableTypes(cachePath) }); err != nil {
+		return err
+	}
+	if s.dbRowTypes, err = loadIf(has("dbrow"), s.dbRowTypes, "dbrow", func() (*objtype.DbRowTypeConfigs, error) { return objtype.LoadDbRowTypes(cachePath) }); err != nil {
+		return err
+	}
+	if has("dbtable") || has("dbrow") {
+		s.dbTableIndex = objtype.BuildDbTableIndex(s.dbTableTypes, s.dbRowTypes)
+	}
+	if s.huntTypes, err = loadIf(has("hunt"), s.huntTypes, "hunt", func() (*objtype.HuntTypeConfigs, error) { return objtype.LoadHuntTypes(cachePath) }); err != nil {
+		return err
+	}
+	if s.varnTypes, err = loadIf(has("varn"), s.varnTypes, "varn", func() (*objtype.VarnTypeConfigs, error) { return objtype.LoadVarnTypes(cachePath) }); err != nil {
+		return err
+	}
+	if s.varsTypes, err = loadIf(has("vars"), s.varsTypes, "vars", func() (*objtype.VarsTypeConfigs, error) { return objtype.LoadVarsTypes(cachePath) }); err != nil {
+		return err
+	}
+	if has("vars") {
+		s.vars, s.varsStrings = resizeVarShared(s.vars, s.varsStrings, s.varsTypes.Configs)
+	}
+	if s.componentTypes, err = loadIf(has("interface"), s.componentTypes, "component", func() (*objtype.ComponentTypeConfigs, error) { return objtype.LoadComponentTypes(cachePath) }); err != nil {
+		return err
+	}
+
+	if has("script") {
+		s.reloadScripts(filepath.Join(cachePath, "server"), changed == nil)
+	}
+
 	// arch-29.7: a reload must never crash a running world over a cache
 	// read failure — log and keep serving the previous CRC snapshot rather
 	// than aborting the reload (which would leave later steps unapplied).
-	if err := cache.MakeCRCs(cachePath); err != nil {
-		s.logContent.Error("crc table reload failed; keeping previous snapshot", "err", err)
+	if has("client") {
+		if err := cache.MakeCRCs(cachePath); err != nil {
+			s.logContent.Error("crc table reload failed; keeping previous snapshot", "err", err)
+		}
 	}
 
-	// ─── Step 11: GameMap re-injection (DEVIATION-NAI-190-D1) ───
 	if s.gamemap != nil {
 		s.gamemap.SetLocTypes(s.locTypes)
 		s.gamemap.SetObjTypes(s.objTypes)
@@ -293,9 +248,57 @@ func (s *Server) Reload(clearInvs bool) error {
 	}
 
 	// Build-then-swap the concurrent-reader snapshot. All raw fields are now
-	// in their final Reload state; per-connection login goroutines will pick
+	// in their final reload state; per-connection login goroutines will pick
 	// this up on their next atomic load. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
 	s.storeConfigsSnapshot()
-
 	return nil
+}
+
+// reloadScripts is the script part of TS World.reload (World.ts:284-293
+// @fba2f4a3):
+//
+//	const count = ScriptProvider.load('data/pack');
+//	if (count === -1) {
+//	    if (Environment.node.debug) this.broadcastMes('There was an issue while reloading scripts.');
+//	} else if (changed === null) {
+//	    printDebug(`Loaded ${count} scripts`);
+//	}
+//
+// The players are told of a failure only; "Loaded N scripts." used to be
+// broadcast on a debug world.
+//
+// A pack with one script that does not decode loads NOTHING and the scripts of
+// the last good load keep running (ScriptProvider.parse returns -1 before it
+// replaces its tables; script.Provider.Load does the same).
+// DEVIATION (crash): an empty or other-version pack makes the reference EXIT
+// here (printFatalError), and a truncated one kills it with an uncaught
+// exception; goscape reports the issue and keeps running on the scripts it
+// has.
+func (s *Server) reloadScripts(serverDir string, whole bool) {
+	if s.scriptProvider == nil {
+		s.scriptProvider = script.NewProvider(s.log)
+	}
+	count, err := s.scriptProvider.Load(serverDir)
+	if err != nil {
+		s.logContent.Error("There was an issue while reloading scripts", "err", err)
+		if s.cfg.NodeDebug {
+			s.broadcast("There was an issue while reloading scripts.")
+		}
+		return
+	}
+	if whole {
+		s.logContent.Debug(fmt.Sprintf("Loaded %d scripts", count))
+	}
+}
+
+// loadIf returns what load reads if want is true, and current if not.
+func loadIf[T any](want bool, current T, name string, load func() (T, error)) (T, error) {
+	if !want {
+		return current, nil
+	}
+	fresh, err := load()
+	if err != nil {
+		return current, fmt.Errorf("reload: %s types: %w", name, err)
+	}
+	return fresh, nil
 }
