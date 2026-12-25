@@ -25,7 +25,6 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
-	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -101,24 +100,16 @@ func (h *QueueVarArgCommandHandler) GenerateCode(ctx semantics.CodeGenContext) b
 		var sb strings.Builder
 		for _, arg := range args2 {
 			if t := semantics.ExprType(arg); t != nil {
-				if thrown := typ.CodeGetterThrow(t); thrown != "" {
-					panic(thrown) // the jar's MetaType / ArrayType code getter throws
-				}
-				if code, ok := t.Code(); ok {
+				// `arg.type.code`, kept unless null: a meta or array
+				// type's getter throws (typ.JSCode)
+				if code, ok := typ.JSCode(t); ok {
 					sb.WriteString(code)
 				}
 			}
 		}
 		typecode = sb.String()
 	}
-	// The type codes are pushed with no line of their own: the jar's handler
-	// emits `instruction(PushConstantString, …)` without a lineInstruction,
-	// so the push stays on the line of the last argument, and only the
-	// command (cgc.Command) goes back to the call's line. RUN
-	// (testdata/vectors245.2 r-ltab-*): in `softtimer(st⏎, 128, 5);` the line
-	// table returns to the call's line at the command, one instruction after
-	// where goscape, giving the push the call's line, returned to it.
-	cgc.Instruction(codegen.PushConstantString, typecode, lexer.NodeSourceLocation{})
+	cgc.Instruction(codegen.PushConstantString, typecode, noSource)
 
 	// Emit the Command.
 	cgc.Command()

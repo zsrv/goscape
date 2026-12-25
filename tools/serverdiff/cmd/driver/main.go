@@ -103,5 +103,6 @@ func main() {
 		}()
 		run(h)
 	}()
+	h.refusals()
 	h.quit()
 }

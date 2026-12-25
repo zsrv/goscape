@@ -16,8 +16,8 @@ import (
 // also carries an ActiveNpc (the plant), so npc_delay transitions the script
 // to NpcSuspended and delays the NPC.
 //
-// TS Player.executeScript stores the NpcSuspended continuation ON THE ACTIVE
-// NPC:
+// TS Player.executeScript (Engine-TS Player.ts:2220-2221) stores the
+// NpcSuspended continuation ON THE ACTIVE NPC:
 //
 //	} else if (state === ScriptState.NPC_SUSPENDED) {
 //	    script.activeNpc.activeScript = script;
@@ -31,10 +31,10 @@ import (
 // the default case, logged "unsupported execution state", and dropped the
 // continuation. The plant was delayed 22 ticks but never deleted, so its
 // ai_timer resumed and turned it hostile — the user picked the fruit yet was
-// still attacked. Fix backported from rev-274 (59d007f1).
+// still attacked.
 func TestOpNpcScriptNpcDelayStoresContinuationOnNpc(t *testing.T) {
 	s := newTestServer(t)
-	s.worldVars = worldVarsView{s: s} // production wiring (server.go New)
+	s.worldVars = worldVarsView{s: s} // production wiring (server.go:533)
 	s.currentTick = 100
 
 	typ := &objtype.NpcType{

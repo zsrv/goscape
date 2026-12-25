@@ -290,8 +290,9 @@ func TestDecodeRealCacheBlob(t *testing.T) {
 // the consequence-of-script-core-1 line-mapping closure). Mirrors TS
 // ScriptFile.lineNumber semantics: scan PCs for the first threshold strictly
 // greater than pc and return the preceding line; pc past the last threshold
-// returns the final line. Edge cases (empty table, pc before first PC)
-// degrade defensively to 0 — TS would return undefined.
+// returns the final line. Where the reference has no line (empty table, pc
+// before the first PC: `undefined`) LineNumber gives 0 and LineNumberOK says
+// so; TestLineNumber_ReferenceVectors holds both to the reference, RUN.
 func TestScriptFileLineNumber(t *testing.T) {
 	// Synthetic line table: PCs={0, 5, 12, 20}, Lines={10, 11, 12, 13}.
 	// PC 0..4 → line 10; PC 5..11 → line 11; PC 12..19 → line 12; PC 20+ → line 13.
@@ -312,7 +313,7 @@ func TestScriptFileLineNumber(t *testing.T) {
 		{19, 12},  // last instruction at threshold 12
 		{20, 13},  // jump to threshold 20
 		{999, 13}, // past last threshold → final line
-		{-1, 0},   // before first threshold → defensive 0 (TS undefined)
+		{-1, 0},   // before first threshold → 0, and LineNumberOK false (TS undefined)
 	}
 	for _, tc := range tests {
 		if got := f.LineNumber(tc.pc); got != tc.want {
@@ -320,9 +321,16 @@ func TestScriptFileLineNumber(t *testing.T) {
 		}
 	}
 
-	// Empty table degrades defensively.
+	if _, ok := f.LineNumberOK(-1); ok {
+		t.Error("LineNumberOK(-1) reports a line before the first threshold")
+	}
+
+	// Empty table: no line.
 	empty := &ScriptFile{}
 	if got := empty.LineNumber(0); got != 0 {
 		t.Errorf("LineNumber on empty table = %d, want 0", got)
+	}
+	if _, ok := empty.LineNumberOK(0); ok {
+		t.Error("LineNumberOK on an empty table reports a line")
 	}
 }

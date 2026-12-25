@@ -10,9 +10,9 @@ var linkSeq atomic.Uint64
 func nextLinkSeq() uint64 { return linkSeq.Add(1) }
 
 // linkListWalk visits the entries of *q selected by match, in slice order,
-// with the cursor semantics of TS LinkList iteration (util/LinkList.ts
-// @3c16994c, `head()` / `next()` / `all()`), which the queue timing of the
-// game depends on. goscape keeps its queues in slices; a plain index loop over a live slice
+// with the cursor semantics of TS LinkList iteration (datastruct/LinkList.ts,
+// `head()` / `next()` / `all()`), which the queue timing of the game depends
+// on. goscape keeps its queues in slices; a plain index loop over a live slice
 // is NOT equivalent.
 //
 // The TS iterator caches the successor at the moment a node is handed out,
@@ -23,10 +23,7 @@ func nextLinkSeq() uint64 { return linkSeq.Add(1) }
 //	        (returns null when node is the sentinel or null)
 //
 // and all() restores that cached cursor after the body, so nested iteration
-// inside the body cannot disturb it. (At this pin the player queues are
-// walked with head()/next() directly; where that loop does not protect its
-// cursor the caller handles it — see processPlayerQueueForType.) Three
-// consequences, all reproduced here:
+// inside the body cannot disturb it. Three consequences, all reproduced here:
 //
 //  1. An entry appended while the LAST entry is being visited is not visited
 //     in this pass — the cached cursor was already the sentinel. This is the
@@ -36,8 +33,7 @@ func nextLinkSeq() uint64 { return linkSeq.Add(1) }
 //  2. An entry appended while an EARLIER entry is being visited IS reached in
 //     this pass: the successor of each later node is read when that node is
 //     handed out, by which time the append has happened. This is the
-//     "queue speedup" quirk the TS comment calls authentic (Player.ts:877-881
-//     @3c16994c).
+//     "queue speedup" quirk the TS comment calls authentic (Player.ts:892-896).
 //  3. If the body unlinks the node the cursor is parked on (clearqueue, a
 //     weak-queue clear), that node is STILL handed out once — it is no longer
 //     in the list, but the cursor holds it — and because an unlinked node's

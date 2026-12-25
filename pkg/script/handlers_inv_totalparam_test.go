@@ -9,7 +9,7 @@ import (
 )
 
 // TestInvTotalParam_TSVectors pins INV_TOTALPARAM and INV_TOTALPARAM_STACK to
-// TS Player._invTotalParam (Player.ts:1679-1705). Every row was produced by
+// TS Player._invTotalParam (Player.ts:1718-1744). Every row was produced by
 // calling `player.invTotalParam(inv, param) | 0` and
 // `player.invTotalParamStack(inv, param) | 0` under bun, with Inventory.ts,
 // ParamHelper.ts and the Player inventory methods sliced verbatim from the
@@ -50,15 +50,15 @@ func TestInvTotalParam_TSVectors(t *testing.T) {
 		{"empty", 50, 99, abort, abort, "invTotalParam: Invalid inventory type: 50"},
 
 		{"swords5", testInvMain, 1, 25, 25, ""},
-		{"swords5", testInvMain, 2, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
-		{"swords5", testInvMain, -1, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
-		{"swords5", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"swords5", testInvMain, 2, abort, abort, "Cannot read properties of undefined (reading 'id')"},
+		{"swords5", testInvMain, -1, abort, abort, "Cannot read properties of undefined (reading 'id')"},
+		{"swords5", testInvMain, 99, abort, abort, "Cannot read properties of undefined (reading 'id')"},
 
 		{"coins10", testInvMain, 1, 5, 50, ""},
-		{"coins10", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"coins10", testInvMain, 99, abort, abort, "Cannot read properties of undefined (reading 'id')"},
 
 		{"mixed", testInvMain, 1, 10, 55, ""}, // obj 7 has no params[1] → defaultInt 0
-		{"mixed", testInvMain, 2, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"mixed", testInvMain, 2, abort, abort, "Cannot read properties of undefined (reading 'id')"},
 
 		{"badObjOnly", testInvMain, 1, 0, 0, ""},
 		{"badObjOnly", testInvMain, 2, 0, 0, ""}, // every item skipped before paramType is read
@@ -66,7 +66,7 @@ func TestInvTotalParam_TSVectors(t *testing.T) {
 		{"badObjOnly", testInvMain, 99, 0, 0, ""},
 
 		{"badObjThenGood", testInvMain, 1, 5, 10, ""},
-		{"badObjThenGood", testInvMain, 99, abort, abort, "undefined is not an object (evaluating 'paramType.id')"},
+		{"badObjThenGood", testInvMain, 99, abort, abort, "Cannot read properties of undefined (reading 'id')"},
 
 		// 2 × (2^31-1)² + 3 × (2^31-1) passes 2^53: the JS sum loses its low
 		// bits before toInt32. Exact integer arithmetic would give 2147483647.

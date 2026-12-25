@@ -34,36 +34,33 @@ func checkApTrigger(op int) bool {
 }
 
 // resetDefaults returns the NPC to its type's idle baseline. Literal port of
-// TS Npc.resetDefaults (Npc.ts:411-425 @3c16994c):
+// TS Npc.resetDefaults (Npc.ts:429-441 @1d25566c):
 //
 //	this.clearInteraction();
 //	this.targetOp = type.defaultmode;
-//	this.faceEntity = -1;
-//	this.masks |= this.entitymask;
 //	this.huntMode = npcType.huntmode;
 //	this.huntrange = npcType.huntrange;
 //	this.huntClock = 0;
-//	this.huntTarget = nil;
+//	this.huntTarget = null;
 //	this.timerInterval = type.timer;
 //
-// At this pin the `faceEntity = -1; masks |= entitymask` tail is still
-// present (a later revision derives facing per turn instead), so it is kept.
+// ee28c1aa REMOVED the `faceEntity = -1; masks |= entitymask` tail (facing is
+// derived per-turn by setFaceEntity(), called from turn() after
+// processMovementInteraction and from the ResetMasks tail), so facing is not
+// touched here.
 //
 // The hunt re-seed is load-bearing, not housekeeping: consumeHuntTarget sets
 // huntMode = -1 once a target is found unless the hunt type opts into
 // find_keephunting ("it will no longer hunt until its interactions are
-// cleared", Npc.ts:922-926 @3c16994c) — and THIS is where interactions are
-// cleared. goscape used to reset only target/targetOp here (a scope cut
-// recorded in the NAI-14 spec as a "continuing deviation" for apRange/
-// apRangeCalled/targetSubject only), so an aggressive NPC hunted exactly once
-// per life and stayed passive until it respawned. npc_sethunt /
-// npc_sethuntmode / npc_settimer overrides also survived a reset, where TS
-// reverts them.
+// cleared", Npc.ts:988-993) — and THIS is where interactions are cleared.
+// goscape used to reset only target/targetOp here (a scope cut recorded in
+// the NAI-14 spec as a "continuing deviation" for apRange/apRangeCalled/
+// targetSubject only), so an aggressive NPC hunted exactly once per life and
+// stayed passive until it respawned. npc_sethunt / npc_sethuntmode /
+// npc_settimer overrides also survived a reset, where TS reverts them.
 func (n *Npc) resetDefaults() {
 	n.clearInteraction()
 	n.targetOp = n.defaultMode()
-	n.faceEntity = -1
-	n.masks |= n.entitymask
 	if n.typ != nil {
 		n.huntMode = n.typ.HuntMode
 		n.huntRange = int(n.typ.HuntRange)
@@ -74,19 +71,20 @@ func (n *Npc) resetDefaults() {
 }
 
 // clearInteraction resets interaction state to idle: target, targetOp,
-// apRange, apRangeCalled, targetSubject, faceEntity. Emits the
-// faceEntity mask bit so clients see the NPC stop facing its old target.
-// Matches TS Npc.clearInteraction at Engine-TS/.../Npc.ts:402-409,
-// which overrides PathingEntity.clearInteraction (PathingEntity.ts:550-556)
-// with the `faceEntity = -1` and `masks |= FACE_ENTITY` tail at :407-408.
+// apRange, apRangeCalled, targetSubject. Matches TS Npc.clearInteraction
+// at Engine-TS/.../Npc.ts:407-410 @2e3bcf43 — ee28c1aa REMOVED the
+// `faceEntity = -1; masks |= FACE_ENTITY` tail (clients see the NPC stop
+// facing via the per-turn setFaceEntity() derivation instead).
+//
+// Pre-existing deviation (NOT ee28c1aa scope): TS sets targetOp =
+// NpcMode.NONE (0); goscape keeps -1 (NPCModeNull), which the
+// processMovementInteraction failsafe coerces to defaultMode() next turn.
 func (n *Npc) clearInteraction() {
 	n.target = nil
 	n.targetOp = -1
 	n.apRange = 10
 	n.apRangeCalled = false
 	n.targetSubject = npcTargetSubject{com: -1, typ: -1}
-	n.faceEntity = -1
-	n.masks |= n.entitymask
 }
 
 // noMode is the NPCMode.NONE branch — just walks the existing path if
@@ -97,33 +95,34 @@ func (n *Npc) noMode(s *Server) {
 
 // wanderMode is the NPCMode.WANDER branch — a 1/8-tick random walk
 // within WanderRange of spawn plus movement + a 500-tick
-// teleport-to-spawn counter. Matches TS wanderMode at Npc.ts:697-715.
+// teleport-to-spawn counter. Matches TS wanderMode at Npc.ts:703-721
+// @2e3bcf43. (The pin range renamed TS's private Npc.randomWalk(range)
+// to wander(range) — goscape inlines that roll right here, so the
+// rename is a no-op for Go; PathingEntity.randomWalk() (no-arg, one
+// tile) is a DIFFERENT method, ported at movement.go/npc_interaction.go.)
 //
 // The QueueWaypoint skip-if-equal-to-current guard mirrors the TS
 // "if we rolled our own tile, don't queue a null path" check.
 //
 // The 1/8 roll gate is `moverestrict !== NOMOVE && Math.random() < 0.125`
-// per TS Npc.ts:701; TS then calls `randomWalk(wanderrange)` UNCONDITIONALLY
-// (Npc.ts:702). For WanderRange=0, the inner block's
+// per TS Npc.ts:707; TS then calls `wander(wanderrange)` UNCONDITIONALLY
+// (Npc.ts:708). For WanderRange=0, the inner block's
 // `rand.IntN(rng*2+1)` reduces to `rand.IntN(1) == 0` so dx=dz=0; the
 // QueueWaypoint skip-if-equal-to-current guard then re-queues
 // (startX, startZ) only when the NPC has drifted off-spawn — matching
-// TS randomWalk(0) at Npc.ts:682-691. 2026-05-28 audit row npc-ai-4
+// TS wander(0) at Npc.ts:688-697. 2026-05-28 audit row npc-ai-4
 // removed the goscape-only `&& WanderRange > 0` clause that suppressed
 // the wander roll entirely for 0-range NPCs.
 func (n *Npc) wanderMode(s *Server) {
 	if n.typ == nil {
 		return
 	}
-	// 2026-05-28 audit row npc-core-2: read moverestrict LIVE from n.typ,
-	// not from the frozen n.moveRestrict snapshot captured at NewNpc.
-	// TS Npc.wanderMode (Npc.ts:697-703) does `NpcType.get(this.type)`
-	// on every tick, so a ChangeType to a different-moverestrict type
-	// must take effect immediately on the next wander roll. n.typ is
-	// already refreshed on ChangeType (npc_masks.go:87) but n.moveRestrict
-	// is not.
-	if MoveRestrict(n.typ.MoveRestrict) != MoveRestrictNoMove && random.Float64() < 0.125 {
-		// TS Npc.randomWalk (Npc.ts:689-691 @3c16994c):
+	// Read moverestrict LIVE from the current type: TS Npc.wanderMode
+	// (Npc.ts:703-709) does `NpcType.get(this.type)` on every tick, so a
+	// ChangeType to a different-moverestrict type takes effect immediately
+	// on the next wander roll (2787f1fb removed the frozen field entirely).
+	if n.liveMoveRestrict() != MoveRestrictNoMove && random.IntN(8) == 0 {
+		// TS Npc.wander (Npc.ts:705-707 @1d25566c):
 		//
 		//	const dx = Math.round(Math.random() * (range * 2) - range);
 		//	const dz = Math.round(Math.random() * (range * 2) - range);
@@ -142,62 +141,90 @@ func (n *Npc) wanderMode(s *Server) {
 	}
 	n.updateMovement(s)
 	onSpawn := n.x == n.startX && n.z == n.startZ && n.level == n.startLevel
-	// TS Npc.wanderMode (Npc.ts:716-721 @3c16994c):
-	//
-	//	if (this.wanderCounter++ >= 500) { ... this.wanderCounter = 0; }
-	//
-	// The post-increment compares the value BEFORE this tick's increment, so
-	// the teleport home fires on the turn that starts with the counter at
-	// 500 — the 501st consecutive wander turn without a move. goscape
-	// incremented first and compared the new value, firing one turn early.
-	counter := n.wanderCounter
-	n.wanderCounter++
-	if counter >= 500 {
+
+	// TS Npc.wanderMode @dee467c8 (Npc.ts:716-722): `if (this.stuckCounter++ > 500)`.
+	// Post-increment compares the PRE-increment value to 500, then always
+	// increments — so the teleport fires the tick stuckCounter reaches 501
+	// (the "501 ticks after last movement" comment), one tick later than the
+	// old `++; >= 500` form (which fired at 500). The if/else captures the
+	// post-increment-then-overwrite-with-0 behaviour exactly: branch taken →
+	// counter reset to 0; branch not taken → counter incremented.
+	if n.stuckCounter > 500 {
 		if !onSpawn {
 			n.Teleport(n.startX, n.startZ, n.startLevel)
 		}
-		n.wanderCounter = 0
+		n.stuckCounter = 0
+	} else {
+		n.stuckCounter++
 	}
 }
 
-// patrolMode is the NPCMode.PATROL branch — advance through PatrolCoord
-// with per-waypoint PatrolDelay, 30-tick stuck-teleport horizon, and a
-// delayedPatrol latch so the at-waypoint delay doesn't double-trigger.
-// Matches TS patrolMode at Engine-TS/.../Npc.ts:717-744.
+// patrolMode is the NPCMode.PATROL branch, rewritten to TS patrolMode at
+// Engine-TS/.../Npc.ts:725-765 (@dee467c8). Per tick:
+//
+//  1. Empty patrol route → just updateMovement and return.
+//  2. Re-queue the current dest waypoint if the NPC has neither waypoints
+//     nor a target (recovers a patrol that was interrupted by interaction).
+//  3. stuckCounter++ every patrol tick; force-teleport to dest when stuck
+//     for >= 32 ticks OR when the dest is on a different floor (level
+//     mismatch can't be walked), resetting the counter on teleport.
+//  4. On arrival at dest: seed patrolDelayTicksRemaining from PatrolDelay
+//     when uninitialised (< 0), then post-decrement-compare (`v-- <= 0`):
+//     advance to the next patrol point (wrapping) and re-arm the dwell
+//     (-1) once the countdown elapses.
+//  5. updateMovement is the LAST call (moved to the end by @dee467c8 —
+//     previously it ran first).
+//
+// Note vs the old (2e3bcf43) impl: the absolute-tick nextPatrolTick /
+// delayedPatrol pair and the 30-tick horizon are gone; the new design
+// counts relative stuck ticks (>= 32) and a per-point dwell countdown.
 func (n *Npc) patrolMode(s *Server) {
 	if n.typ == nil || len(n.typ.PatrolCoord) == 0 {
+		// TS early-return still calls updateMovement (Npc.ts:729-732).
+		n.updateMovement(s)
 		return
 	}
-	patrolDelay := 0
-	if n.nextPatrolPoint < len(n.typ.PatrolDelay) {
-		patrolDelay = int(n.typ.PatrolDelay[n.nextPatrolPoint])
-	}
+
 	dest := coordgrid.UnpackCoord(int(n.typ.PatrolCoord[n.nextPatrolPoint]))
 
-	n.updateMovement(s)
-
+	// Requeue waypoints in cases where an npc was interacting and the
+	// interaction has been cleared (TS Npc.ts:736-739). goscape's
+	// hasWaypoints == waypointIndex >= 0.
 	if n.waypointIndex < 0 && n.target == nil {
 		n.QueueWaypoint(dest.X, dest.Z)
 	}
-	if (n.x != dest.X || n.z != dest.Z) && n.nextPatrolTick > -1 && s.currentTick >= n.nextPatrolTick {
-		// NAI-36-T7: pass dest.Level (was hardcoded 0) per TS Npc.ts:729.
-		// PatrolCoord packs the level via PackCoord; preserving it through
-		// the patrol-tele preserves multi-level patrol routes.
+
+	n.stuckCounter++
+
+	// Teleport 32 ticks after last movement, or if it needs to change floors.
+	if n.stuckCounter >= 32 || n.level != dest.Level {
 		n.Teleport(dest.X, dest.Z, dest.Level)
-	}
-	if n.x == dest.X && n.z == dest.Z && !n.delayedPatrol {
-		n.nextPatrolTick = s.currentTick + patrolDelay
-		n.delayedPatrol = true
-	}
-	if n.nextPatrolTick > s.currentTick {
-		return
+		n.stuckCounter = 0
 	}
 
-	n.nextPatrolPoint = (n.nextPatrolPoint + 1) % len(n.typ.PatrolCoord)
-	n.nextPatrolTick = s.currentTick + 30
-	n.delayedPatrol = false
-	dest = coordgrid.UnpackCoord(int(n.typ.PatrolCoord[n.nextPatrolPoint]))
-	n.QueueWaypoint(dest.X, dest.Z)
+	if n.x == dest.X && n.z == dest.Z {
+		// Seed the dwell from PatrolDelay[nextPatrolPoint] (?? 0) on arrival.
+		if n.patrolDelayTicksRemaining < 0 {
+			patrolDelay := 0
+			if n.nextPatrolPoint < len(n.typ.PatrolDelay) {
+				patrolDelay = int(n.typ.PatrolDelay[n.nextPatrolPoint])
+			}
+			n.patrolDelayTicksRemaining = patrolDelay
+		}
+
+		// TS `this.patrolDelayTicksRemaining-- <= 0`: compare the
+		// pre-decrement value to 0, then decrement.
+		advance := n.patrolDelayTicksRemaining <= 0
+		n.patrolDelayTicksRemaining--
+		if advance {
+			n.nextPatrolPoint = (n.nextPatrolPoint + 1) % len(n.typ.PatrolCoord)
+			n.patrolDelayTicksRemaining = -1
+			dest = coordgrid.UnpackCoord(int(n.typ.PatrolCoord[n.nextPatrolPoint]))
+			n.QueueWaypoint(dest.X, dest.Z)
+		}
+	}
+
+	n.updateMovement(s)
 }
 
 // processMovementInteraction is the NPC's per-tick movement + interaction
@@ -214,6 +241,25 @@ func (n *Npc) patrolMode(s *Server) {
 //  5. Targeted-mode dispatch: PLAYER* modes → dedicated methods (NAI-13);
 //     everything else routes to aiMode.
 //
+// validateDistanceWalked forces a teleport-style jump when the NPC moved more
+// than 2 tiles from its start-of-tick position this tick. Mirrors TS
+// PathingEntity.validateDistanceWalked (PathingEntity.ts:303-315), called from
+// the NPC processing tail (Npc.ts:186). lastTickX/Z hold the previous tick's
+// end position (set in resetPathingEntity at end-of-tick) = this tick's start.
+// Distance uses the NPC's own footprint on both sides (size×size).
+//
+// rev-274: previously a documented dead-API skip (PORTING-EXCEPTION M3) — the
+// NpcInfo protocol had no jump bit. The rev-274 add-leaf jump bit (crate
+// 66911610) materialised the consumer, so n.jump now reaches the wire via
+// rsbuf.ComputeNpc. Unlike the player path, TS does NOT gate the NPC call on
+// EXACT_MOVE (Npc.ts:186 is unconditional; World.ts:733 is the player-only gate).
+func (n *Npc) validateDistanceWalked() {
+	if coordgrid.DistanceTo(n.x, n.z, n.Width(), n.Length(),
+		n.lastTickX, n.lastTickZ, n.Width(), n.Length()) > 2 {
+		n.jump = true
+	}
+}
+
 // Note: last-tick coord bookkeeping (lastTickX/Z/lastLevel) and tele flag
 // reset have moved to resetPathingEntity (npc_masks.go), called from
 // processCleanup at end-of-tick — NAI-167.
@@ -275,7 +321,10 @@ func (n *Npc) aiMode(s *Server) {
 	if n.typ == nil {
 		return
 	}
-	n.wanderCounter = 0
+	// Reset the stuck timer if the NPC runs its aimode (TS Npc.ts:893-894
+	// @dee467c8 — NAI-82 regression class: a chasing NPC must not accumulate
+	// the wander/patrol stuck count).
+	n.stuckCounter = 0
 
 	// Pre-move attempt.
 	if n.tryInteract(s, true) {
@@ -311,7 +360,7 @@ func (n *Npc) tryInteract(s *Server, allowOpScenery bool) bool {
 		return false
 	}
 
-	// TS Npc.tryInteract (Npc.ts:868-888 @3c16994c) resolves the script up
+	// TS Npc.tryInteract (Npc.ts:936-956 @1d25566c) resolves the script up
 	// front and, in both branches, does
 	//
 	//	if (script) { this.executeScript(...); }
@@ -345,7 +394,7 @@ func (n *Npc) tryInteract(s *Server, allowOpScenery bool) bool {
 	return false
 }
 
-// updateMovement is TS Npc.updateMovement (Npc.ts:340-371 @3c16994c):
+// updateMovement is TS Npc.updateMovement (Npc.ts:349-380 @1d25566c):
 //
 //	if (type.moverestrict === MoveRestrict.NOMOVE) return false;
 //	if (this.moveSpeed !== MoveSpeed.INSTANT) this.moveSpeed = this.defaultMoveSpeed();
@@ -354,7 +403,7 @@ func (n *Npc) tryInteract(s *Server, allowOpScenery bool) bool {
 //	    super.processMovement();
 //	}
 //	const moved = this.lastTickX !== this.x || this.lastTickZ !== this.z;
-//	if (moved) { this.lastMovement = World.currentTick + 1; this.wanderCounter = 0; }
+//	if (moved) { this.lastMovement = World.currentTick + 1; this.stuckCounter = 0; }
 //	return moved;
 //
 // It returns "the npc's position changed this tick" — true after a teleport
@@ -365,13 +414,7 @@ func (n *Npc) updateMovement(s *Server) bool {
 	// out of NoMove) type takes effect at once. walkDir/runDir are left as
 	// they are: nothing in updateMovement resets them, the end-of-tick
 	// resetPathingEntity does.
-	// (n.typ is refreshed by ChangeType; the n.moveRestrict snapshot from
-	// NewNpc is only the fallback for a test fixture with no typ.)
-	moveRestrict := n.moveRestrict
-	if n.typ != nil {
-		moveRestrict = MoveRestrict(n.typ.MoveRestrict)
-	}
-	if moveRestrict == MoveRestrictNoMove {
+	if n.liveMoveRestrict() == MoveRestrictNoMove {
 		return false
 	}
 
@@ -405,26 +448,26 @@ func (n *Npc) updateMovement(s *Server) bool {
 
 	// lastMovement is read by AI_ARRIVEDELAY / AI_TARGETMOVED.
 	//
-	// The wanderCounter reset is what makes the wanderMode 500-tick
+	// The stuckCounter reset is what makes the wanderMode 501-tick
 	// teleport-to-spawn a *stuck-recovery*: a wandering NPC that keeps moving
-	// never accumulates 500, so it only snaps home after 500 consecutive
+	// never accumulates 501, so it only snaps home after consecutive
 	// stationary ticks. Omitting it (pre-fix) made every healthy wandering
 	// NPC teleport home every ~500 ticks (Hans / Lumbridge goblins resetting).
 	moved := n.x != n.lastTickX || n.z != n.lastTickZ
 	if moved {
 		n.lastMovement = s.currentTick + 1
-		n.wanderCounter = 0
+		n.stuckCounter = 0
 	}
 	return moved
 }
 
-// defaultMoveSpeed is TS Npc.defaultMoveSpeed (Npc.ts:403-405 @3c16994c).
+// defaultMoveSpeed is TS Npc.defaultMoveSpeed (Npc.ts:420-422 @1d25566c).
 func (n *Npc) defaultMoveSpeed() MoveSpeed {
 	return MoveSpeedWalk
 }
 
 // processMovement is TS PathingEntity.processMovement (PathingEntity.ts:
-// 137-154 @3c16994c):
+// 135-152 @1d25566c):
 //
 //	if (!this.hasWaypoints() || this.moveSpeed === MoveSpeed.STATIONARY || this.moveSpeed === MoveSpeed.INSTANT) {
 //	    return false;
@@ -458,167 +501,137 @@ func (n *Npc) processMovement(s *Server) bool {
 	if n.moveSpeed == MoveSpeedCrawl {
 		n.lastCrawl = !n.lastCrawl
 		if n.lastCrawl && n.walkDir == -1 {
-			n.walkDir, _ = n.validateAndAdvanceStep(s)
+			n.walkDir = n.validateAndAdvanceStep(s)
 		}
 	} else if n.walkDir == -1 {
 		// either walk or run speed here.
-		n.walkDir, _ = n.validateAndAdvanceStep(s)
+		n.walkDir = n.validateAndAdvanceStep(s)
 		if n.moveSpeed == MoveSpeedRun && n.walkDir != -1 && n.runDir == -1 {
-			n.runDir, _ = n.validateAndAdvanceStep(s)
+			n.runDir = n.validateAndAdvanceStep(s)
 		}
 	}
 	return true
 }
 
-// stepOnce walks one tile toward the current waypoint and returns
-// (dir, status). Mirrors TS PathingEntity.takeStep (PathingEntity.ts:617-683).
-// Position update + dest-check decrement of waypointIndex happen inline via
-// applyStep; transient-block / done / no-move classifications go to the
-// validateAndAdvanceStep wrapper for waypointIndex bookkeeping.
+// takeStep computes the (dx, dz) delta for one tile of travel toward the
+// current waypoint WITHOUT mutating position. Mirrors TS PathingEntity.
+// takeStep at the rev-254 pin (PathingEntity.ts:629-675, rewritten by
+// f0ccbe8a): returns (0,0) on failsafe (no waypoint / nil strategy) or when
+// every canTravel arm fails. The diagonal arm is gated on width==1, so
+// width>1 NPCs naturally fall through to the E/W → N/S axis arms — this
+// supersedes the pre-rev-254 NAI-176 D3 width>1 axis-split special case.
 //
-// Tri-state contract (mirrors TS takeStep return number | null):
-//
-//	stepBlocked = TS null   → all canTravel arms failed; wrapper preserves waypointIndex (NAI-176 D2)
-//	stepDone    = TS -1     → strategy null / extraFlag null / Face==-1; wrapper decrements
-//	stepMoved   = TS number → moved; position applied via applyStep
-//
-// NAI-175 status: D0 strategy plumbing (T4) + D1 axis-fallback (T6) +
-// D2 wrapper waypoint retention (NAI-176 B1) + D3 width>1 axis split
-// (NAI-176 B2) all shipped.
-func (n *Npc) stepOnce(s *Server) (int, stepStatus) {
-	if n.waypointIndex < 0 {
-		return -1, stepBlocked
+// NAI-176-D-FLY-NO-CONTENT-WIRES: MoveStrategyFly bypasses collision
+// entirely (TS L654-657). No NpcType or content in goscape's cache currently
+// assigns Fly; engine-fidelity only.
+func (n *Npc) takeStep(s *Server) (int, int) {
+	if n.waypointIndex == -1 {
+		// failsafe check (TS L632-635)
+		return 0, 0
 	}
 	cs := n.getCollisionStrategy()
-	if cs == nil {
-		return -1, stepDone
-	}
 	extraFlag := n.blockWalkFlag()
-	if extraFlag == collision.FlagNull {
-		return -1, stepDone
+	if cs == nil {
+		// failsafe check (TS L640-643)
+		return 0, 0
 	}
+
 	dest := coordgrid.UnpackCoord(n.waypoints[n.waypointIndex])
-
-	// NAI-176 D3: TS PathingEntity.takeStep (PathingEntity.ts:648-658
-	// @3c16994c) — width>1 NPCs use axis-only Face checks (no diagonal
-	// step). X-axis tried first; if both axes fail TS returns -1, not null:
-	// the waypoint is DROPPED and the wrapper goes on to the next one.
-	if n.size > 1 {
-		if s != nil && s.gamemap != nil {
-			tryDirX := coordgrid.Face(n.x, 0, dest.X, 0)
-			if tryDirX != -1 && s.gamemap.CanTravel(n.level, n.x, n.z, coordgrid.DeltaX(tryDirX), 0, n.Width(), extraFlag, *cs) {
-				return n.applyStep(s, dest, coordgrid.DeltaX(tryDirX), 0, int(tryDirX))
-			}
-			tryDirZ := coordgrid.Face(0, n.z, 0, dest.Z)
-			if tryDirZ != -1 && s.gamemap.CanTravel(n.level, n.x, n.z, 0, coordgrid.DeltaZ(tryDirZ), n.Width(), extraFlag, *cs) {
-				return n.applyStep(s, dest, 0, coordgrid.DeltaZ(tryDirZ), int(tryDirZ))
-			}
-			// Both axes failed. TS `return -1;` (PathingEntity.ts:657
-			// @3c16994c) — the same value as "reached the destination", so
-			// validateAndAdvanceStep decrements waypointIndex and tries the
-			// next waypoint (PathingEntity.ts:207-212). goscape returned
-			// stepBlocked here, the `null` of the width-1 arm, and so kept
-			// a blocked multi-tile npc pushing at the same waypoint every
-			// tick where TS gives that waypoint up. (canTravel with a zero
-			// offset is false in rsmod-pathfinder 5.0.4 for every collision
-			// type, so the `!= -1` guards above change nothing.)
-			return -1, stepDone
-		}
-		// Test-fixture path with no gamemap — fall through to single-tile
-		// arm below (Face on full delta). Width>1 only matters when canTravel
-		// actually runs.
-	}
-
 	dir := coordgrid.Face(n.x, n.z, dest.X, dest.Z)
-	if dir == -1 {
-		// TS L659-661: dx==0 && dz==0 → -1 (waypoint reached on current tile).
-		return -1, stepDone
-	}
 	dx := coordgrid.DeltaX(dir)
 	dz := coordgrid.DeltaZ(dir)
 
-	// NAI-176-D-FLY-NO-CONTENT-WIRES: TS PathingEntity.takeStep:663-665
-	// — MoveStrategyFly bypasses collision entirely. No NpcType or content
-	// in goscape's cache currently assigns MoveStrategyFly; the enum +
-	// early-return ship for engine-fidelity only. To retire: when first
-	// FLY-moveStrategy content (wyvern, dragon) ports + a smoke binds.
+	// Already on the waypoint tile (Face == -1 → zero deltas). TS feeds the
+	// (0,0) deltas through canTravel, whose result is irrelevant — every arm
+	// yields [0,0] either way. goscape's StepValidator panics on a (0,0)
+	// offset, so short-circuit the observationally-identical result here.
+	if dx == 0 && dz == 0 {
+		return 0, 0
+	}
+
 	if n.moveStrategy == MoveStrategyFly {
-		return n.applyStep(s, dest, dx, dz, int(dir))
+		return dx, dz
 	}
 
 	if s == nil || s.gamemap == nil {
-		// Test-fixture path: no gamemap → skip collision and apply step.
-		return n.applyStep(s, dest, dx, dz, int(dir))
+		// Test-fixture path: no gamemap → skip collision and step freely.
+		// (goscape defensive; TS always has rsmod loaded.)
+		return dx, dz
 	}
-	// NAI-175 D1: TS takeStep PathingEntity.ts:668-682 — direct, then X-only,
-	// then Z-only fallback before giving up.
-	if s.gamemap.CanTravel(n.level, n.x, n.z, dx, dz, n.Width(), extraFlag, *cs) {
-		return n.applyStep(s, dest, dx, dz, int(dir))
+	// Move diagonal (TS L659-662) — gated on width==1; width>1 NPCs never
+	// step diagonally.
+	if n.Width() == 1 && s.gamemap.CanTravel(n.level, n.x, n.z, dx, dz, n.Width(), extraFlag, *cs) {
+		return dx, dz
 	}
+	// Move E/W (TS L664-667).
 	if dx != 0 && s.gamemap.CanTravel(n.level, n.x, n.z, dx, 0, n.Width(), extraFlag, *cs) {
-		axisDir := coordgrid.Face(n.x, n.z, dest.X, n.z)
-		return n.applyStep(s, dest, dx, 0, int(axisDir))
+		return dx, 0
 	}
+	// Move N/S (TS L669-672).
 	if dz != 0 && s.gamemap.CanTravel(n.level, n.x, n.z, 0, dz, n.Width(), extraFlag, *cs) {
-		axisDir := coordgrid.Face(n.x, n.z, n.x, dest.Z)
-		return n.applyStep(s, dest, 0, dz, int(axisDir))
+		return 0, dz
 	}
-	// NAI-176 D2: TS L682 returns null here (transient block); wrapper
-	// preserves waypointIndex.
-	return -1, stepBlocked
+	// https://x.com/JagexAsh/status/1727609489954664502
+	return 0, 0
 }
 
-// applyStep advances the NPC one tile by (dx, dz), refreshes its zone,
-// and decrements waypointIndex if the destination is reached. Factored
-// from stepOnce so axis-fallback arms share the same post-step bookkeeping.
-// Returns (dir, stepMoved) — applyStep is only invoked from the moved arms.
-func (n *Npc) applyStep(s *Server, dest coordgrid.Position, dx, dz, dir int) (int, stepStatus) {
-	prevX, prevZ := n.x, n.z
+// validateAndAdvanceStep validates and applies one step of movement,
+// returning the step direction or -1 when no tile was covered. Mirrors TS
+// PathingEntity.validateAndAdvanceStep at the rev-254 pin (PathingEntity.ts:
+// 202-248, rewritten by f0ccbe8a). See the Player fork in movement.go for
+// the structural notes (nomove → clear waypoints; no recursion; zone
+// presence refreshed even on a blocked attempt).
+func (n *Npc) validateAndAdvanceStep(s *Server) int {
+	cs := n.getCollisionStrategy()
+	extraFlag := n.blockWalkFlag()
+
+	// Clear waypoints if no movement is allowed (TS L206-209).
+	if cs == nil || extraFlag == collision.FlagNull {
+		n.waypointIndex = -1
+	}
+
+	// If no waypoints, return (TS L211-214).
+	if n.waypointIndex == -1 {
+		return -1
+	}
+
+	dx, dz := n.takeStep(s)
+
+	srcX, srcZ := n.x, n.z
+
+	// Move entity (TS L222-224).
 	n.x += dx
 	n.z += dz
-	// M2: per-step focus (TS PathingEntity.ts:216-220) — face one tile ahead in
-	// the travel direction so faceAngle tracks movement. client=false → faceAngle
-	// only. Paired with D1's per-tick faceSquare reset so a wandering NPC's
-	// rendered orientation follows its walk for newly-visible observers.
-	n.focus(coordgrid.Fine(coordgrid.MoveX(n.x, coordgrid.Direction(dir)), n.size), coordgrid.Fine(coordgrid.MoveZ(n.z, coordgrid.Direction(dir)), n.size), false)
-	n.stepsTaken++
-	// Full zone presence (collision-follow + zone swap) per TS
-	// PathingEntity.ts:225 → refreshZonePresence(:163-188).
-	refreshNpcZonePresence(s, n, prevX, prevZ, n.level)
-	if n.x == dest.X && n.z == dest.Z {
-		n.waypointIndex--
-	}
-	return dir, stepMoved
-}
 
-// validateAndAdvanceStep wraps stepOnce with the TS waypointIndex
-// bookkeeping + recursive try-next-waypoint cascade. Mirrors TS
-// PathingEntity.validateAndAdvanceStep (PathingEntity.ts:202-232).
-// Returns (dir, true) when a step landed, (-1, false) when blocked /
-// done / no-move.
-func (n *Npc) validateAndAdvanceStep(s *Server) (int, bool) {
-	dir, status := n.stepOnce(s)
-	switch status {
-	case stepBlocked:
-		// NAI-176 D2: waypointIndex preserved; entity stays put this tick.
-		return -1, false
-	case stepDone:
-		n.waypointIndex--
-		if n.waypointIndex >= 0 {
-			return n.validateAndAdvanceStep(s)
+	// Refresh zone presence if we had a waypoint, even if we didn't move
+	// (TS L226-227). Collision-follow + zone swap per refreshNpcZonePresence.
+	refreshNpcZonePresence(s, n, srcX, srcZ, n.level)
+
+	// Update waypoint index if we reached the current waypoint (TS L229-235).
+	if n.waypointIndex != -1 {
+		coord := coordgrid.UnpackCoord(n.waypoints[n.waypointIndex])
+		if coord.X == n.x && coord.Z == n.z {
+			n.waypointIndex--
 		}
-		return -1, false
-	case stepMoved:
-		// Position already applied inside stepOnce.applyStep.
-		return dir, true
 	}
-	return -1, false
+
+	// If we actually moved, update orientation and steps taken (TS L237-245).
+	if n.x != srcX || n.z != srcZ {
+		// Focus the tile in front (faceAngle only; no FACE_COORD wire mask).
+		focusX := n.x + dx
+		focusZ := n.z + dz
+		n.focus(coordgrid.Fine(focusX, n.size), coordgrid.Fine(focusZ, n.size), false)
+		n.stepsTaken++
+		return int(coordgrid.Face(srcX, srcZ, n.x, n.z))
+	}
+
+	return -1
 }
 
-// pathToTarget mirrors TS Npc.pathToTarget (Npc.ts:319-335). Override of
-// PathingEntity.pathToTarget that short-circuits PathingEntity targets to
-// FindNaivePath when bbox-intersect (UNCONDITIONAL — no NodeClientRoutefinder
-// gate, unlike Player-side PathingEntity branch). Otherwise delegates to
+// pathToTarget mirrors TS Npc.pathToTarget at the rev-254 pin
+// (Npc.ts:321-337). Override of PathingEntity.pathToTarget that
+// random-walks one tile when bbox-intersecting a PathingEntity target
+// (f0ccbe8a — was a FindNaivePath escape). Otherwise delegates to
 // pathToTargetBase which mirrors PathingEntity.pathToTarget.
 func (n *Npc) pathToTarget() {
 	if n.target == nil {
@@ -629,20 +642,76 @@ func (n *Npc) pathToTarget() {
 		tx, tz, _ := t.Coords()
 		tw, tl := t.Width(), t.Length()
 		if coordgrid.Intersects(n.x, n.z, n.Width(), n.Length(), tx, tz, tw, tl) {
-			pf := n.pathfinder()
-			if pf == nil {
-				// (goscape defensive; TS skips this check) — gamemap absent
-				// in test fixtures; queue a single waypoint at target tile.
-				n.QueueWaypoint(tx, tz)
-				return
-			}
-			route := pf.FindNaivePath(n.level, n.x, n.z, tx, tz, n.Width(), n.Length(), tw, tl, 0, collision.TypeNormal)
-			n.queueWaypoints(routeToPacked(route))
+			// TS Npc.ts:331-334 (f0ccbe8a): overlapped → randomWalk.
+			n.randomWalk()
 			return
 		}
 	}
 
 	n.pathToTargetBase()
+}
+
+// randomWalk queues a single waypoint one tile away on a random axis.
+// Mirrors TS PathingEntity.randomWalk (PathingEntity.ts:430-439, added by
+// f0ccbe8a). Distinct from the wanderMode wander-range roll (TS wander(),
+// renamed from randomWalk(range) by the same commit — goscape inlines that
+// roll in wanderMode).
+func (n *Npc) randomWalk() {
+	x, z := n.x, n.z
+	if random.IntN(2) == 0 {
+		if random.IntN(2) == 0 {
+			x--
+		} else {
+			x++
+		}
+	} else {
+		if random.IntN(2) == 0 {
+			z--
+		} else {
+			z++
+		}
+	}
+	n.QueueWaypoint(x, z)
+}
+
+// naivePathToTarget is the base-class naive chase repath — TS PathingEntity.
+// naivePathToTarget (PathingEntity.ts:441-455, added by f0ccbe8a). Queues
+// the naive route unless its first coord is the NPC's current tile
+// ("don't queue naive waypoint if already there").
+//
+// NOTE: TS passes the Loc angle in findNaivePath's extraFlag parameter slot
+// (PathingEntity.ts:449) — mirrored verbatim. The Loc arm is currently
+// unreachable (the only caller gates on PathingEntity targets) but kept for
+// base-class parity.
+func (n *Npc) naivePathToTarget() {
+	if n.target == nil {
+		return
+	}
+	angle := 0
+	if loc, ok := n.target.(*entitypkg.Loc); ok {
+		angle = loc.Angle()
+	}
+	tx, tz, _ := n.target.Coords()
+	tw, tl := approachTargetSize(n.target)
+	pf := n.pathfinder()
+	if pf == nil {
+		// (goscape defensive; TS skips this check) — gamemap absent in
+		// test fixtures; queue a single waypoint at the target tile.
+		n.QueueWaypoint(tx, tz)
+		return
+	}
+	route := pf.FindNaivePath(n.level, n.x, n.z, tx, tz, n.Width(), n.Length(), tw, tl, angle, collision.TypeNormal)
+	packed := routeToPacked(route)
+	if len(packed) == 0 {
+		// TS unpackCoord(undefined) yields NaN ≠ x/z → queueWaypoints(empty)
+		// → waypoint clear; mirror the clear explicitly.
+		n.queueWaypoints(nil)
+		return
+	}
+	first := coordgrid.UnpackCoord(packed[0])
+	if first.X != n.x || first.Z != n.z {
+		n.queueWaypoints(packed)
+	}
 }
 
 // pathToTargetBase is the shared base dispatch consumed by Npc, mirroring
@@ -742,17 +811,14 @@ func (n *Npc) pathToTargetNaive() {
 		return
 	}
 
-	tx, tz, _ := n.target.Coords()
-	if t, ok := n.target.(pathingEntity); ok {
-		pf := n.pathfinder()
-		if pf == nil {
-			// (goscape defensive; TS skips this check)
-			n.QueueWaypoint(tx, tz)
-			return
-		}
-		route := pf.FindNaivePath(n.level, n.x, n.z, tx, tz, n.Width(), n.Length(), t.Width(), t.Length(), extraFlag, *cs)
-		n.queueWaypoints(routeToPacked(route))
+	if _, ok := n.target.(pathingEntity); ok {
+		// TS PathingEntity.ts:485-486 (f0ccbe8a): dispatch to
+		// naivePathToTarget — angle-aware, plain NORMAL collision (the
+		// pre-rev-254 extraFlag/collisionStrategy-parameterized
+		// FindNaivePath call is retired; the guards above remain).
+		n.naivePathToTarget()
 	} else {
+		tx, tz, _ := n.target.Coords()
 		n.QueueWaypoint(tx, tz)
 	}
 }
@@ -778,7 +844,7 @@ func (n *Npc) pathToTargetNoStrategy() {
 //  3. targetSubject.typ equality (catches changetype mid-interaction)
 //     for Npc/Loc targets.
 //  4. Concrete lifecycle: *Npc → isActive only (!dead — a DELAYED npc
-//     target stays valid, TS Npc.ts:629-632); *Loc/*Obj → intrinsic +
+//     target stays valid, TS Npc.ts:645-648); *Loc/*Obj → intrinsic +
 //     zone-membership; *Player → IsValid.
 //
 // The *Npc branch is the one place that must not use Npc.IsValid(): a
@@ -815,7 +881,7 @@ func (n *Npc) validateTarget() bool {
 	// Gate 4: concrete lifecycle.
 	switch t := n.target.(type) {
 	case *Npc:
-		// TS Npc.validateTarget (Npc.ts:629-632 @3c16994c):
+		// TS Npc.validateTarget (Npc.ts:645-648 @1d25566c):
 		//
 		//	// Npcs can interact with other Npcs who are delayed, so this is a special check
 		//	if (this.target instanceof Npc) {
@@ -841,22 +907,20 @@ func (n *Npc) validateTarget() bool {
 }
 
 // targetWithinMaxRange enforces the per-mode maxrange rules on n.target.
-// Five branches: PLAYERFOLLOW (always true), PLAYERESCAPE (AND-gated
-// retreat using NPC-to-start AND target-to-start), OP (maxrange+1 with
-// corner-removal quirk), AP (maxrange + attackrange SW-distance), default
-// (maxrange+1 SW-distance). Matches TS Npc.targetWithinMaxRange at
-// Engine-TS/.../Npc.ts:629-680.
+// Four branches: PLAYERESCAPE (AND-gated retreat using NPC-to-start AND
+// target-to-start), OP (maxrange+1 with corner-removal quirk), AP (maxrange +
+// attackrange SW-distance), default (maxrange+1 SW-distance). Matches TS
+// Npc.targetWithinMaxRange (Npc.ts:651-695 @fba2f4a3).
+//
+// PLAYERFOLLOW takes the default branch: an npc that follows a player gives up
+// once the player is more than maxrange+1 from where the npc spawned. Until
+// upstream's sync of 2026-12-12 it was exempt and followed without limit.
 func (n *Npc) targetWithinMaxRange() bool {
 	if n.target == nil {
 		return true
 	}
 	if n.typ == nil {
 		return false
-	}
-
-	// TS :633-635 — PLAYERFOLLOW has no retreat bound.
-	if n.targetOp == objtype.NPCModePlayerFollow {
-		return true
 	}
 
 	maxrng := int(n.typ.MaxRange)
@@ -1016,8 +1080,8 @@ func approachEntitySize(e entity) (width, length int) {
 		size := int(t.size)
 		return size, size
 	case *entitypkg.Loc:
-		// TS passes `target.width, target.length` (PathingEntity.ts:406
-		// @3c16994c) — for a Loc, the entity's own dimensions. goscape
+		// TS passes `target.width, target.length` (PathingEntity.ts:433
+		// @1d25566c) — for a Loc, the entity's own dimensions. goscape
 		// treated every non-pathing target as 1x1, so an npc approaching a
 		// multi-tile loc (ai_aploc: a 2x2 or larger scenery object) cast its
 		// line of sight from a 1x1 source at the loc's corner.
@@ -1038,7 +1102,7 @@ func approachEntitySize(e entity) (width, length int) {
 // types" — source is target, dest is self. TS's isApproached
 // (GameMap.ts:433-435) dispatches to hasLineOfSight with
 // CollisionFlag.PLAYER as extraFlag — Go equivalent
-// collision.FlagBlockPlayers.
+// collision.FlagBlockNpcAndPlayers.
 //
 // FIDELITY: LoS sizing uses approachEntitySize per target concrete
 // type (*Player → 1, *Npc → typ.Size; all current pathing entities
@@ -1047,7 +1111,7 @@ func approachEntitySize(e entity) (width, length int) {
 // RayCast), which is lossless for square entities. NAI-18 closed the
 // NAI-12 tracked size-aware deferral.
 func (n *Npc) inApproachDistance(rng int, target entity) bool {
-	// TS has no early-out on the range (PathingEntity.ts:406 @3c16994c):
+	// TS has no early-out on the range (PathingEntity.ts:433 @1d25566c):
 	// range 0 is satisfied at distance 0. A negative range matches nothing,
 	// which the distance test below already yields.
 	tx, tz, tlevel := target.Coords()
@@ -1083,22 +1147,26 @@ func (n *Npc) inApproachDistance(rng int, target entity) bool {
 	if n.server != nil && n.server.gamemap != nil &&
 		!n.server.gamemap.Pathfinder.LineValidator.HasLineOfSight(
 			n.level, tx, tz, n.x, n.z, targetSize, selfSize, selfSize,
-			collision.FlagBlockPlayers) {
+			collision.FlagBlockNpcAndPlayers) {
 		return false
 	}
 	return true
 }
 
 // SetInteraction anchors the NPC's interaction on target. Mirrors TS
-// PathingEntity.setInteraction at Engine-TS/.../PathingEntity.ts:510-548.
-// Closes the seven NAI-10 deferred setInteraction fields:
+// PathingEntity.setInteraction at Engine-TS/.../PathingEntity.ts:526-557
+// @4c95f87e. Side-effect set (ex-NAI-10 deferrals):
 //  1. apRange = 10
 //  2. apRangeCalled = false
 //  3. targetSubject.com/typ snapshot
-//  4. focus() → faceAngleX/Z
-//  5. faceEntity + masks|=entitymask (Player/Npc targets)
-//  6. targetX/targetZ (Loc/Obj targets)
-//  7. target.IsValid() pre-check
+//  4. targetX/targetZ (Loc/Obj targets)
+//  5. target.IsValid() pre-check
+//
+// faceEntity is NOT written here — ee28c1aa @2e3bcf43 removed the
+// Player/Npc faceEntity arms; facing is derived per-turn by
+// setFaceEntity() (face_entity.go). Nor does focus() run here —
+// e31a8719 @4c95f87e moved facing to the entity's own turn
+// (reorientEntity()/reorient()).
 //
 // TS quirk preserved: `com ? com : -1` coerces 0 → -1 on subject.com.
 func (n *Npc) SetInteraction(kind InteractionKind, target entity, op, com int) bool {
@@ -1130,37 +1198,27 @@ func (n *Npc) SetInteraction(kind InteractionKind, target entity, op, com int) b
 		n.targetSubject.typ = -1
 	}
 
-	// focus — fine-grained face-angle coord. Non-pathing targets
-	// (Loc/Obj) use the engine-face path when the kind is engine;
-	// pathing targets (Player/Npc) never set instant.
-	tx, tz, _ := target.Coords()
-	tw, tl := targetWidthLength(target)
-	fx := coordgrid.Fine(tx, tw)
-	fz := coordgrid.Fine(tz, tl)
-	isNonPathing := false
+	// Upstream #100 (@dee467c8) deleted the f0ccbe8a SCRIPT-interaction
+	// allowRepath set-site (TS PathingEntity.ts:533-536) along with the whole
+	// AllowRepath mechanism — the "I can't reach that!" fix.
+
+	// Setting an interaction no longer focus()es here — facing only
+	// changes during the entity's own turn (reorientEntity() for a
+	// pathing target, reorient() for loc/obj; both from Npc.turn /
+	// processPlayers). For non-pathing targets we still record targetX/Z
+	// for reorient() to consume. TS PathingEntity.ts @4c95f87e
+	// (setInteraction, e31a8719).
 	switch target.(type) {
 	case *entitypkg.Loc, *entitypkg.Obj:
-		isNonPathing = true
+		tx, tz, _ := target.Coords()
+		tw, tl := targetWidthLength(target)
+		n.targetX = coordgrid.Fine(tx, tw)
+		n.targetZ = coordgrid.Fine(tz, tl)
 	}
-	n.focus(fx, fz, isNonPathing && kind == InteractionEngine)
 
-	// faceEntity (Player/Npc) or targetX/Z (Loc/Obj) dispatch.
-	switch t := target.(type) {
-	case *Player:
-		pid := t.pid + 32768
-		if n.faceEntity != pid {
-			n.faceEntity = pid
-			n.masks |= n.entitymask
-		}
-	case *Npc:
-		if n.faceEntity != t.nid {
-			n.faceEntity = t.nid
-			n.masks |= n.entitymask
-		}
-	default:
-		n.targetX = fx
-		n.targetZ = fz
-	}
+	// ee28c1aa @2e3bcf43: setInteraction no longer writes faceEntity — the
+	// Player/Npc faceEntity arms moved to setFaceEntity() (face_entity.go),
+	// called per-turn (npc_ai.go turn() + ResetMasks tail).
 
 	return true
 }
@@ -1183,11 +1241,11 @@ func targetWidthLength(target entity) (width, length int) {
 // (*Npc).FaceSquare in modules/world/npc_masks.go which takes absolute
 // coords and applies *2+1.
 //
-// Drivers per TS: takeStep (PathingEntity.ts:220), Teleport
-// (PathingEntity.ts:289), reorient (PathingEntity.ts:353,358),
-// setInteraction (PathingEntity.ts:528). The setInteraction site
-// (modules/world/npc_interaction.go:665) is the only one that ever
-// passes instant=true.
+// Drivers per TS @4c95f87e: takeStep (PathingEntity.ts:220), Teleport
+// (PathingEntity.ts:289), reorientEntity (PathingEntity.ts:364-369,
+// client=false), reorient (PathingEntity.ts:377-388, client=true).
+// setInteraction no longer calls focus() (e31a8719) — reorient() is now
+// the only driver that ever passes instant=true.
 func (n *Npc) focus(fx, fz int, instant bool) {
 	n.faceAngleX = fx
 	n.faceAngleZ = fz
@@ -1226,23 +1284,37 @@ func (n *Npc) effectiveFaceCoord() (x, z int) {
 	return n.faceSquareX, n.faceSquareZ
 }
 
-// reorient is the Npc-side per-tick refocus invoked from
-// Server.processInfo before rsbuf compute. Mirrors TS
-// PathingEntity.reorient at PathingEntity.ts:349-361. Same shape as
-// (*Player).reorient.
-func (n *Npc) reorient() {
+// reorientEntity refocuses the serverside faceAngle toward a pathing
+// (Player/Npc) target, run BEFORE movement/interaction (from turn(),
+// between processMovementInteraction and setFaceEntity). client=false: no
+// face-coord mask. Mirrors TS PathingEntity.reorientEntity, same shape as
+// (*Player).reorientEntity. TS PathingEntity.ts @4c95f87e
+// (Engine-TS/src/engine/entity/PathingEntity.ts:364-369).
+func (n *Npc) reorientEntity() {
 	switch t := n.target.(type) {
 	case *Player:
 		n.focus(coordgrid.Fine(t.x, 1), coordgrid.Fine(t.z, 1), false)
 	case *Npc:
 		n.focus(coordgrid.Fine(t.x, t.size), coordgrid.Fine(t.z, t.size), false)
-	default:
-		_ = t
-		if n.targetX != -1 && n.stepsTaken == 0 {
-			n.focus(n.targetX, n.targetZ, false)
-			n.targetX = -1
-			n.targetZ = -1
-		}
+	}
+}
+
+// reorient faces a loc/obj target once the npc has stopped moving
+// (targetX != -1 && stepsTaken == 0), shipping the face-coord mask
+// (client=true). Early-returns for a pathing target: reorientEntity
+// already handled it earlier this turn. MUST run AFTER
+// processMovementInteraction so stepsTaken reflects this tick. Mirrors TS
+// PathingEntity.reorient, same shape as (*Player).reorient. TS
+// PathingEntity.ts @4c95f87e (Engine-TS/src/engine/entity/PathingEntity.ts:377-388).
+func (n *Npc) reorient() {
+	switch n.target.(type) {
+	case *Player, *Npc:
+		return
+	}
+	if n.targetX != -1 && n.stepsTaken == 0 {
+		n.focus(n.targetX, n.targetZ, true)
+		n.targetX = -1
+		n.targetZ = -1
 	}
 }
 
@@ -1258,12 +1330,16 @@ func (n *Npc) defaultMode() int {
 	return n.typ.DefaultMode
 }
 
-// clearPatrol resets the patrol-tick countdown so the NPC immediately
-// resumes patrol-pathing on the next tick. Mirrors TS Npc.clearPatrol at
-// Engine-TS/.../Npc.ts:377-379.
+// clearPatrol resets the patrol state so the NPC restarts its route from
+// the first patrol point with a fresh dwell + stuck counter. Mirrors TS
+// Npc.clearPatrol at Engine-TS/.../Npc.ts:378-382 (@dee467c8 — rewritten
+// from the old single `nextPatrolTick = -1` to reset all three patrol
+// fields).
 //
 // Called by the NPC_SETMODE script handler when the new mode is PATROL
 // (NAI-36).
 func (n *Npc) clearPatrol() {
-	n.nextPatrolTick = -1
+	n.nextPatrolPoint = 0
+	n.stuckCounter = 0
+	n.patrolDelayTicksRemaining = -1
 }

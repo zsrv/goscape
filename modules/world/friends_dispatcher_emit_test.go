@@ -12,8 +12,8 @@ import (
 
 // TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry
 // pins that the dispatcher closes over a single closure that emits one
-// UPDATE_FRIENDLIST packet per FriendEntry — matching TS World.ts:1964-1966
-// (for-loop over data.friends).
+// UPDATE_FRIENDLIST packet per FriendEntry and nothing after them, as the loop
+// over data.friends in World.onFriendMessage does (World.ts @8a984057).
 func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -23,7 +23,7 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *t
 	const viewer uint64 = 0x1111222233334444
 	p.username37 = viewer
 	p.active = true
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
@@ -37,8 +37,8 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *t
 	p.client.flushWrite()
 
 	got := <-received
-	// Expect two UPDATE_FRIENDLIST packets back-to-back: each is
-	// 1 opcode byte + 8 username37 + 1 worldId = 10 bytes.
+	// Expect two UPDATE_FRIENDLIST packets back-to-back (each 1 opcode byte
+	// + 8 username37 + 1 worldId = 10 bytes).
 	want := []byte{
 		byte((int(gameserver.OpUpdateFriendList.Opcode) + int(enc.GetNext())) & 0xff),
 		0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x01,
@@ -79,7 +79,7 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_LogoutBetweenEnqueueAndDrain(t
 	const viewer uint64 = 0xCAFE
 	p.username37 = viewer
 	p.active = true
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
@@ -104,7 +104,7 @@ func TestEmitFriendsDispatcher_OnIgnorelistUpdate_EmitsSnapshot(t *testing.T) {
 	const viewer uint64 = 0x1111
 	p.username37 = viewer
 	p.active = true
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
@@ -138,7 +138,7 @@ func TestEmitFriendsDispatcher_OnPrivateMessage_EmitsPacket(t *testing.T) {
 	const target uint64 = 0x4444
 	p.username37 = target
 	p.active = true
-	p.pid = 1
+	p.slot = 1
 	p.client.server = s // required: sendMessagePrivate calls server.wordenc.Filter
 	s.players.set(1, p)
 

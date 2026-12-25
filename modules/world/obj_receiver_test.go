@@ -39,7 +39,7 @@ func loginZoneWatcher(t *testing.T, s *Server, username37 uint64, slot, x, z int
 func (w *zoneWatcher) sent(t *testing.T) string {
 	t.Helper()
 	_ = w.client.bufw.Flush()
-	pkts := decodeGameStream(t, w.out.Bytes(), [4]uint32{uint32(w.pid), 2, 3, 4})
+	pkts := decodeGameStream(t, w.out.Bytes(), [4]uint32{uint32(w.slot), 2, 3, 4})
 	var names []string
 	for _, pk := range pkts[w.seen:] {
 		switch pk.name {
@@ -101,15 +101,15 @@ func enclosedSent(t *testing.T, z *zone.Zone) string {
 
 // TestPrivateObj_BelongsToTheAccount pins who a private ground obj belongs
 // to. TS keys Obj.receiver64 and ZoneEvent.receiver64 by `player.hash64` —
-// the base-37 username — at every site (@3c16994c):
+// the base-37 username — at every site (@1d25566c):
 //
-//	World.addObj(obj, player.hash64, duration)          ObjOps.ts:43,50  InvOps.ts:78..726
-//	new ObjDelayedRequest(obj, duration, delay, player.hash64)       InvOps.ts:209
-//	World.getObj(x, z, level, objId, player.hash64)     OpObjHandler.ts:29  ObjOps.ts:174
-//	this.target.isValid(this.hash64)                    Player.ts:1210
-//	obj.receiver64 !== player.hash64                    Zone.ts:137 (full replay)
-//	event.receiver64 !== player.hash64                  Zone.ts:190 (follows)
-//	World.getPlayerByHash64(initialReceiver)?.pid ?? 0  Zone.ts:321 (reveal)
+//	World.addObj(obj, player.hash64, duration)          ObjOps.ts:43,50  InvOps.ts:77..767
+//	new ObjDelayedRequest(obj, duration, delay, player.hash64)       InvOps.ts:208
+//	World.getObj(x, z, level, objId, player.hash64)     OpObjHandler.ts:30  ObjOps.ts:174
+//	this.target.isValid(this.hash64)                    Player.ts:1244
+//	obj.receiver64 !== player.hash64                    Zone.ts:162 (full replay)
+//	event.receiver64 !== player.hash64                  Zone.ts:137,141,214
+//	World.getPlayerByHash64(initialReceiver)?.slot ?? 0 Zone.ts:346 (reveal)
 //
 // goscape keyed all of them by the session uid, composeUID(username37,
 // slot), which contains the slot and only the low 21 bits of the name. A
@@ -118,8 +118,8 @@ func enclosedSent(t *testing.T, z *zone.Zone) string {
 // with a name agreeing in those 21 bits.
 //
 // Every expected string and flag below is the output of the TS itself: the
-// methods above were lifted verbatim out of Zone.ts, World.ts and Obj.ts at
-// this pin into a harness and run through these same steps ("bob" hash64 3295; the
+// methods above were lifted verbatim out of Zone.ts, World.ts and Obj.ts
+// into a harness and run through these same steps ("bob" hash64 3295; the
 // twin, 3295 + 2^21, has bob's uid when it sits in bob's old slot).
 func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 	const (
@@ -190,7 +190,7 @@ func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 
 	// Tick 1: bob logs out. The twin takes slot 5 — and with it bob's old
 	// uid — and bob comes back in slot 9. All three are replayed the zone.
-	s.players.remove(bob.pid)
+	s.players.remove(bob.Player)
 	twin := loginZoneWatcher(t, s, twinName, 5, x, z)
 	bob = loginZoneWatcher(t, s, bobName, 9, x, z)
 	check("after the relog, bob's replay", full(bob), "FULL PARTIAL ADD(995,10) PARTIAL ADD(4155,1)")
@@ -233,16 +233,12 @@ func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 	if bobsCape.ReceiverID != bob.Hash64() || bobsCape.Reveal != -1 {
 		t.Errorf("the cape: ReceiverID=%d Reveal=%d, want bob's hash64 %d and -1", bobsCape.ReceiverID, bobsCape.Reveal, bob.Hash64())
 	}
-	// Whoever enters the zone on this tick. At this pin the replay skips
-	// an obj only when its lifecycle was set this tick (Zone.ts:137
-	// @3c16994c); a reveal does not touch the lifecycle, so the replay
-	// carries the now-public pile for everyone. Bob's client ignores the
-	// reveal naming its own slot; the others are sent the pile twice, by
-	// the replay and by the reveal behind it. (Later Engine-TS looks at
-	// the tick's queued events instead and skips it for them.)
+	// Whoever enters the zone on this tick: bob's client ignores a reveal
+	// naming its own slot, so the replay must carry the pile for him; the
+	// others get it from the reveal.
 	check("reveal tick, bob's replay", full(bob), "FULL PARTIAL ADD(995,15) PARTIAL ADD(4155,1)")
-	check("reveal tick, the twin's replay", full(twin), "FULL PARTIAL ADD(995,15) PARTIAL ADD(995,3)")
-	check("reveal tick, carol's replay", full(carol), "FULL PARTIAL ADD(995,15)")
+	check("reveal tick, the twin's replay", full(twin), "FULL PARTIAL ADD(995,3)")
+	check("reveal tick, carol's replay", full(carol), "FULL")
 	check("reveal tick, bob's follows", partial(bob), "PARTIAL")
 	check("reveal tick, carol's follows", partial(carol), "PARTIAL")
 	if twinPile.Reveal != 2 {
@@ -260,7 +256,7 @@ func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 	check("after the reveal, bob's replay", full(bob), "FULL PARTIAL ADD(995,15) PARTIAL ADD(4155,1)")
 
 	// The twin logs out; their pile is revealed with nobody to name.
-	s.players.remove(twin.pid)
+	s.players.remove(twin.Player)
 	for twinPile.Reveal > -1 && s.currentTick < 200 {
 		nextTick()
 	}
@@ -281,7 +277,7 @@ func TestPrivateObj_BelongsToTheAccount(t *testing.T) {
 	// A delayed drop queued while bob is in slot 9 and added after he has
 	// moved to slot 12 is his.
 	worldVarsView{s: s}.EnqueueObjDelayed(0, x+1, z, cape, 1, 500, 1, bob.Hash64(), 0)
-	s.players.remove(bob.pid)
+	s.players.remove(bob.Player)
 	bob = loginZoneWatcher(t, s, bobName, 12, x, z)
 	s.processObjDelayedQueue()
 	check("delayed drop, still waiting, bob", partial(bob), "")

@@ -117,11 +117,10 @@ func newPackFileWithEntries(tmpDir, packType string, entries map[int]string) (*P
 }
 
 // TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict: TS fills its Set from
-// each pack's `names`, itself a Set (config/PackShared.ts:291-310,
-// PackFileBase.ts:16,108-113 @3c16994c), so a name listed under two ids of one
-// pack is a single entry. RUN at this pin: a tree whose varn.pack reads
-// "0=a\n1=a\n" gets past the var-name check (it stops later, at the .seq
-// checksum).
+// each pack's `names`, itself a Set (config/PackShared.ts:444-469,
+// PackFileBase.ts:112-117 @ 1d25566c), so a name listed under two ids of one
+// pack is a single entry. RUN: a tree whose varn.pack reads "0=a\n1=a\n" gets
+// past the var-name check (it stops later, at the .seq checksum).
 func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 	t.Parallel()
 	pf := &PackFile{
@@ -146,8 +145,8 @@ func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 // TestPackConfigs_VarNameConflictIsSeenInTheSamePack pins where the var-name
 // check sits: after the pack indexes have been revalidated (new names given
 // ids and saved) and after the constants have loaded. TS: packAll runs
-// revalidatePack (PackAll.ts:36), then packConfigs runs loadConstants and
-// the check (config/PackShared.ts:261-310 @3c16994c).
+// revalidatePack (PackAll.ts:126), then packConfigs runs loadConstants and
+// the check (config/PackShared.ts:442-469 @ 1d25566c).
 //
 // goscape ran the check first, against the indexes as they were on disk, so
 // a name added in this pack — every varn / vars name on a fresh clone, where
@@ -155,8 +154,8 @@ func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 // went through with the same name in two var domains.
 //
 // Every expectation — which error, and what pack/varn.pack, vars.pack and
-// varp.pack hold afterwards — is from RUNNING tools/pack/Build.ts at this pin
-// (bun, the 245.2 reference tools) over the same tiny tree (goscape's messages are TS's with the first letter
+// varp.pack hold afterwards — is from RUNNING tools/pack/Build.ts at the pin
+// over the same tiny tree (goscape's messages are TS's with the first letter
 // lower-cased; TS says "You may need to edit <src>/pack/varp.pack" for the
 // missing id).
 func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
@@ -206,7 +205,6 @@ func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
 				"scripts/configs/n.varn": "[aa]\ntype=int\n", "scripts/configs/s.vars": "[zz]\ntype=int\n"},
 			verify:  DefaultVerify(),
 			wantErr: "non-unique var name found: aa",
-			packs:   map[string]string{"varn.pack": "0=aa\n", "vars.pack": "0=zz\n"},
 		},
 		{
 			name:    "build.verify off: a new varp name is given an id, then compared",
@@ -236,49 +234,6 @@ func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
 				}
 				if readErr != nil || string(got) != want {
 					t.Errorf("pack/%s = %q (%v), want %q", name, got, readErr, want)
-				}
-			}
-		})
-	}
-}
-
-// TestPackConfigs_IndexIsRewrittenAsTSSavesIt: validateConfigPack ends in
-// pack.save() for every family it may register into — the server-only ones
-// always, the transmitted ones when BUILD_VERIFY is off (PackFile.ts:84-92,
-// :123-125 @3c16994c) — and save() writes the file from what load() kept
-// (PackFileBase.ts:115-127): a comment or blank line, a line whose id the
-// loader skips (" 7=x") and the tail of "0=a=tail" are gone afterwards. A
-// transmitted family's file is not touched while BUILD_VERIFY is on.
-//
-// The file contents are from RUNNING tools/pack/Build.ts at this pin over
-// this tree, with BUILD_VERIFY on and off. goscape rewrote an index only
-// when it had added a name to it, so those lines stayed.
-func TestPackConfigs_IndexIsRewrittenAsTSSavesIt(t *testing.T) {
-	for _, tc := range []struct {
-		name               string
-		verify             Verify
-		wantVarn, wantVarp string
-	}{
-		{"BUILD_VERIFY on", DefaultVerify(), "0=a\n", "// keep\n0=p\n"},
-		{"BUILD_VERIFY off", Verify{SkipBuild: true}, "0=a\n", "0=p\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeFile(t, filepath.Join(dir, "scripts", "configs", "n.varn"), "[a]\ntype=int\n")
-			writeFile(t, filepath.Join(dir, "scripts", "configs", "p.varp"), "[p]\n")
-			writeFile(t, filepath.Join(dir, "pack", "varn.pack"), "// note\n\n0=a=tail\n 7=x\n")
-			writeFile(t, filepath.Join(dir, "pack", "varp.pack"), "// keep\n0=p\n")
-			// The script index is saved by regenScriptPack on every pack.
-			writeFile(t, filepath.Join(dir, "scripts", "scripts", "a.rs2"), "[proc,a]\nreturn;\n")
-			writeFile(t, filepath.Join(dir, "pack", "script.pack"), "// note\n0=[proc,a]\n\n")
-			ClearFsCache()
-			// The pack itself stops later (this tree cannot match the pinned
-			// checksums); the indexes are revalidated before anything packs.
-			_ = PackConfigs(dir, filepath.Join(dir, "out"), tc.verify)
-			for name, want := range map[string]string{"varn.pack": tc.wantVarn, "varp.pack": tc.wantVarp, "script.pack": "0=[proc,a]\n"} {
-				got, err := os.ReadFile(filepath.Join(dir, "pack", name))
-				if err != nil || string(got) != want {
-					t.Errorf("pack/%s = %q (%v), want %q", name, got, err, want)
 				}
 			}
 		})

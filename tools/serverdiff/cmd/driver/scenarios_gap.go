@@ -145,6 +145,7 @@ func scenarioRespawnLong(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "diffrespawn", 22, 22)
 	h.cheatTick(a, "setstat attack 99")
+	h.cheatTick(a, "setstat defence 99") // the wait is long enough for a random event to attack
 	h.cheatTick(a, "setstat strength 99")
 	h.cheatTick(a, "setstat hitpoints 99")
 	h.cheatTick(a, "tele 1,50,52,44,56")
@@ -362,7 +363,7 @@ func scenarioSocial(h *harness) {
 		a.act(func() { a.ifButton(com) })
 		h.idle(3)
 	}
-	a.act(func() { a.send("TUTORIAL_CLICKSIDE", []byte{3}) })
+	a.act(func() { a.send("TUT_CLICKSIDE", []byte{3}) })
 	h.idle(2)
 	// the bank, rearranged by dragging in insert mode
 	for _, item := range []string{"bread 1", "logs 1", "coins 30"} {
@@ -457,12 +458,10 @@ func (h *harness) spawnRatHere(s *session) int {
 
 // `fight` WITHOUT the step off the rat's tile: six rats in turn are spawned
 // on the player's tile and attacked from it. A player standing on its target
-// steps off in a random cardinal direction (PathingEntity.ts:467-468
-// @3c16994c), and so does the rat when it turns on a player standing on it
-// (Npc.ts:333). At this pin that direction is drawn inside the path finder
-// wasm, not from Math.random; the harness keys the wasm's generator
-// (ts/diffapp.ts) and gives goscape a replica of it (cmd/gosrv), so the step
-// is part of the comparison.
+// steps off in a random cardinal direction, and so does the rat when it turns
+// on a player standing on it. At this pin the path finder is TypeScript and
+// the choice is a Math.random draw like any other; both servers must step the
+// same way every time.
 func scenarioOnTile(h *harness) {
 	h.idle(2)
 	a := h.enter("A", "diffontile")
@@ -478,19 +477,19 @@ func scenarioOnTile(h *harness) {
 		h.idle(30)
 	}
 	h.idle(10)
-	if h.steps == 0 {
-		panic("no step off a target's tile was taken: the scenario compared nothing")
-	}
-	h.logf("# steps off a target's tile: %d", h.steps)
 }
 
 // Input tracking on ticks whose op came with no route. The player stands
 // beside the Weaponsmaster and clicks Attack on EVERY tick from tick 170 to
 // tick 240: beside the npc the client finds no route, so each click is an
-// OPNPC2 alone, and World.processClientsIn leaves the player's iteration by
-// `continue` before it reaches the input tracking. The tracking window that
-// falls due some 200 ticks after the login (between 185 and 225) therefore
-// opens only on the first tick after the clicking stops.
+// OPNPC2 alone. A tracking window falls due some 200 ticks after the login
+// (between 185 and 225), in the middle of the clicking.
+//
+// At this pin World.processClientsIn runs the input tracking BEFORE it reads
+// the client's packets (World.ts:624), so nothing the player sends holds it
+// back and ENABLE_TRACKING goes out on the tick it is due. (At the 225 and
+// 244 pins the tracking comes after the decode, behind two `continue`s — an
+// op with no route, a delayed player — and waits for the clicking to stop.)
 func scenarioTrackSkip(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "difftrskip", 22, 22)
@@ -562,4 +561,23 @@ func scenarioItest(h *harness) {
 		h.idle(24)
 	}
 	h.idle(12)
+}
+
+// Two new accounts arrive on the tile a new account starts on, one after the
+// other, and stay in the tutorial: what each is sent of the other from the
+// tick the second arrives, with nothing but the [login] script having run
+// for either. Then one walks round the other.
+//
+// This is also the scenario for a world WITHOUT scripts (README, "A world
+// without scripts"), where it is expected to differ: DEVIATION RSBUF-D1.
+func scenarioNewPair(h *harness) {
+	h.idle(2)
+	a := h.enter("A", "diffpaira")
+	h.idle(2)
+	b := h.enter("B", "diffpairb")
+	h.idle(4)
+	b.walkPath(false, [2]int{b.px + 2, b.pz}, [2]int{b.px + 2, b.pz + 2}, [2]int{b.px, b.pz + 2}, [2]int{b.px, b.pz})
+	h.idle(10)
+	a.say(0, 0, "hello")
+	h.idle(3)
 }

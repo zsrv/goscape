@@ -46,8 +46,8 @@ func inWorldPlayer(t *testing.T, s *Server, username string) (*Player, net.Conn)
 
 // TestDisconnectedPlayerStaysInWorld pins the core of TS's disconnect
 // handling: the socket 'close' event only swaps in a NullClientSocket
-// (TcpServer.ts:43-50 @3c16994c). The player stays in the world and leaves
-// through World.processLogouts (World.ts:777-845 @3c16994c) like anyone else —
+// (TcpServer.ts:43-51 @1d25566c). The player stays in the world and leaves
+// through World.processLogouts (World.ts:738-793) like anyone else —
 // a logout REQUEST after 50 ticks without a connection, which
 // preventLogoutUntil (the combat logout timer) can hold off, and a forced
 // logout only after 100 ticks without a response.
@@ -117,36 +117,8 @@ func TestDisconnectedPlayerIdleLogoutAfterNoConnectionTimeout(t *testing.T) {
 	}
 }
 
-// TestDebugSocketLiftsLogoutTimeouts pins TS World.ts:126-127 @3c16994c:
-// with NODE_DEBUG_SOCKET both TIMEOUT_NO_CONNECTION and TIMEOUT_NO_RESPONSE
-// are 60000 ticks, so a player whose connection has dropped is still in the
-// world long after the normal 50- and 100-tick limits.
-func TestDebugSocketLiftsLogoutTimeouts(t *testing.T) {
-	s := newTestServer(t)
-	s.cfg.NodeDebugSocket = true
-	if nc, nr := s.logoutTimeouts(); nc != 60000 || nr != 60000 {
-		t.Fatalf("logoutTimeouts with node_debug_socket: got (%d, %d), want (60000, 60000)", nc, nr)
-	}
-	p, _ := inWorldPlayer(t, s, "bob")
-	p.client.closeConn()
-
-	for range timeoutNoResponse + timeoutNoConnection + 10 {
-		s.currentTick++
-		s.processClientsIn()
-		s.processLogouts()
-	}
-	if !s.registered(p) {
-		t.Error("player logged out on the normal schedule although node_debug_socket is set")
-	}
-
-	s.cfg.NodeDebugSocket = false
-	if nc, nr := s.logoutTimeouts(); nc != timeoutNoConnection || nr != timeoutNoResponse {
-		t.Errorf("logoutTimeouts without node_debug_socket: got (%d, %d), want (%d, %d)", nc, nr, timeoutNoConnection, timeoutNoResponse)
-	}
-}
-
 // TestProcessLogins_ReconnectTakesOverSession pins TS World.processLogins'
-// reconnect branch (World.ts:864-893 @3c16994c): a login with the reconnect
+// reconnect branch (World.ts:823-852 @1d25566c): a login with the reconnect
 // opcode for a player who is still in the world hands that player the new
 // client, answers with the single byte 15, and resyncs — it does not log a
 // second player in.
@@ -160,9 +132,8 @@ func TestProcessLogins_ReconnectTakesOverSession(t *testing.T) {
 	// would not carry it.
 	other.x, other.z = 3210, 3215
 	other.preventLogoutUntil = s.currentTick + 500
-	slot := other.pid
+	slot := other.slot
 	other.tele, other.jump = false, false
-	other.masks = 0 // as after a tick's ResetMasks
 
 	nc, clientConn := queuedLogin(t, s, "bob", true)
 	drained := drainConn(t, clientConn)
@@ -189,17 +160,14 @@ func TestProcessLogins_ReconnectTakesOverSession(t *testing.T) {
 	if other.session != nc.sessionUUID {
 		t.Errorf("other.session: got %q, want %q (other.session = other.client.uuid)", other.session, nc.sessionUUID)
 	}
-	if other.pid != slot || other.x != 3210 || other.z != 3215 || other.preventLogoutUntil != s.currentTick+499 {
+	if other.slot != slot || other.x != 3210 || other.z != 3215 || other.preventLogoutUntil != s.currentTick+499 {
 		t.Error("in-world state changed across the handover; the session must carry on exactly where it was")
 	}
 	if !other.tele || !other.jump {
-		t.Error("tele/jump: want both set (Player.onReconnect, Player.ts:559-561 @3c16994c)")
+		t.Error("tele/jump: want both set (Player.onReconnect, Player.ts:574-576)")
 	}
-	// At this pin Player.onReconnect (Player.ts:522-562 @3c16994c) ends with
-	// moveSpeed/tele/jump and raises no masks; later revisions add a
-	// FACE_ENTITY and an APPEARANCE resync there.
-	if other.masks&MaskAppearance != 0 {
-		t.Error("masks: APPEARANCE must not be raised by the handover at this pin")
+	if other.masks&MaskAppearance == 0 {
+		t.Error("masks: want APPEARANCE set (Player.onReconnect, Player.ts:573)")
 	}
 	if !isClientConnected(other) {
 		t.Error("the player must report connected again")
@@ -214,7 +182,7 @@ func TestProcessLogins_ReconnectTakesOverSession(t *testing.T) {
 
 // TestProcessLogins_ReconnectClosesStillOpenOldSocket: when the old socket
 // is still open (the client reconnected before the server noticed the drop),
-// it is closed as part of the handover (World.ts:870-873).
+// it is closed as part of the handover (World.ts:829-832).
 func TestProcessLogins_ReconnectClosesStillOpenOldSocket(t *testing.T) {
 	s := newTestServer(t)
 	other, _ := inWorldPlayer(t, s, "bob")
@@ -261,7 +229,7 @@ func assertRejected(t *testing.T, s *Server, c *client, wantPlayers int) {
 	}
 }
 
-// TestProcessLogins_AlreadyLoggedIn_RejectsWith5 pins World.ts:895-908: a
+// TestProcessLogins_AlreadyLoggedIn_RejectsWith5 pins World.ts:855-867: a
 // NON-reconnect login for a username that is in the world gets reply 5.
 func TestProcessLogins_AlreadyLoggedIn_RejectsWith5(t *testing.T) {
 	s := newTestServer(t)
@@ -282,7 +250,7 @@ func TestProcessLogins_AlreadyLoggedIn_RejectsWith5(t *testing.T) {
 	}
 }
 
-// TestProcessLogins_SaveStillFlushing_RejectsWith5 pins World.ts:851-861:
+// TestProcessLogins_SaveStillFlushing_RejectsWith5 pins World.ts:811-820:
 // `if (this.logoutRequests.has(player.username))`.
 func TestProcessLogins_SaveStillFlushing_RejectsWith5(t *testing.T) {
 	s := newTestServer(t)
@@ -299,7 +267,7 @@ func TestProcessLogins_SaveStillFlushing_RejectsWith5(t *testing.T) {
 	assertRejected(t, s, c, 0)
 }
 
-// TestProcessLogins_ShutdownSoon_RejectsWith14 pins World.ts:910-918:
+// TestProcessLogins_ShutdownSoon_RejectsWith14 pins World.ts:870-877:
 // forceLogout(player, 14) — the login server is told to drop the session it
 // accepted, and the client gets reply 14.
 func TestProcessLogins_ShutdownSoon_RejectsWith14(t *testing.T) {
@@ -350,7 +318,7 @@ func TestProcessLogins_ShutdownSoon_StillAllowsReconnect(t *testing.T) {
 	}
 }
 
-// TestProcessLogins_WorldFull_RejectsWith7 pins World.ts:920-932:
+// TestProcessLogins_WorldFull_RejectsWith7 pins World.ts:880-889:
 // forceLogout(player, 7) when no slot is free. goscape used to have already
 // answered "login OK" by then, and sent a game-protocol logout instead —
 // leaving the login server believing the account was still logged in.
@@ -358,7 +326,7 @@ func TestProcessLogins_WorldFull_RejectsWith7(t *testing.T) {
 	s := newTestServer(t)
 	fake := newFakeLoginClient()
 	s.loginClient = fake
-	s.players = newPlayerList(2) // exactly one usable pid (1): TS PlayerList has indexPadding 1
+	s.players = newPlayerList(3) // exactly one usable slot
 	inWorldPlayer(t, s, "alice")
 
 	c, clientConn := queuedLogin(t, s, "bob", false)
@@ -381,8 +349,8 @@ func TestProcessLogins_WorldFull_RejectsWith7(t *testing.T) {
 }
 
 // TestDisconnectedPlayerGetsNoOutput pins World.processClientsOut's `if
-// (!isClientConnected(player)) continue;` (World.ts:1113-1116) and
-// Player.write's early return (Player.ts:2160-2166 @3c16994c).
+// (!isClientConnected(player)) continue;` (World.ts:1101-1104) and
+// NetworkPlayer.write's early return (Player.ts:2239-2245).
 func TestDisconnectedPlayerGetsNoOutput(t *testing.T) {
 	s := newTestServer(t)
 	p, _ := inWorldPlayer(t, s, "bob")
@@ -418,7 +386,7 @@ func TestProcessLogins_ReconnectForVanishedPlayer_RejectsWith11(t *testing.T) {
 // TestProcessLogins_ReconnectWithSaveButNoPlayer_LogsInNormally: a
 // reconnect for which the login server DID return the save (the player was
 // not in this world) falls through to the normal login, as in TS — reply
-// [2] for a non-staff account at this pin.
+// [2, staff, 1].
 func TestProcessLogins_ReconnectWithSaveButNoPlayer_LogsInNormally(t *testing.T) {
 	s := newTestServer(t)
 
@@ -428,8 +396,8 @@ func TestProcessLogins_ReconnectWithSaveButNoPlayer_LogsInNormally(t *testing.T)
 	_ = c.flushWrite()
 	wire := <-drained
 
-	if len(wire) < 1 || wire[0] != loginresp.OpOK.Opcode {
-		t.Fatalf("reply: got % x, want it to open with [2]", wire[:min(len(wire), 1)])
+	if len(wire) == 0 || wire[0] != loginresp.OpOK.Opcode {
+		t.Fatalf("reply: got % x, want 2", wire[:min(len(wire), 3)])
 	}
 	if s.playerInWorldByUsername("bob") == nil {
 		t.Error("player did not enter the world")
@@ -454,14 +422,14 @@ func reconnectAs(t *testing.T, s *Server, username string) *client {
 // longer notices that player's socket closing.
 //
 // A socket's close event detaches it from `client.player`
-// (TcpServer.ts:43-50 @3c16994c), and `client.player` is the NetworkPlayer
-// that was constructed with the socket (NetworkPlayer.ts:50-55) — for a
+// (TcpServer.ts:47-50 @1d25566c), and `client.player` is the NetworkPlayer
+// that was constructed with the socket (NetworkPlayer.ts:47-53) — for a
 // reconnect, the provisional player that processLogins discards after
-// `other.client = player.client` (World.ts:875-878). The player in the world
+// `other.client = player.client` (World.ts:839-843). The player in the world
 // keeps the dead socket, isClientConnected stays true, decodeIn refreshes
 // lastConnected every tick, and the 50-tick no-connection logout never
 // starts. Only the 100-tick no-response timeout — a forced logout that also
-// overrides preventLogoutUntil (World.ts:783-786, 803) — lets the player go.
+// overrides preventLogoutUntil (World.ts:744-747, 764) — lets the player go.
 //
 // From RUNNING both servers (scenario "linger" of the whole-server diff): a
 // reconnected player whose socket closed after the tick-44 input was still
@@ -529,16 +497,15 @@ func TestFirstSocketCloseIsStillNoticed(t *testing.T) {
 }
 
 // TestReconnectReattachesFriendsStream: Engine-TS posts player_login to the
-// friend thread on a reconnect too (World.ts:884-889 @3c16994c), and the
+// friend thread on a reconnect too (World.ts:847-852 @1d25566c), and the
 // friend server answers every PLAYER_LOGIN with the player's friend list and
-// ignore list (FriendServer.ts:136-137), which reach the client as
-// UPDATE_FRIENDLIST rows and UPDATE_IGNORELIST (there is no
-// FRIENDLIST_LOADED packet at this pin). In
+// ignore list (FriendServer.ts:138-139), which reach the client as
+// UPDATE_FRIENDLIST rows and UPDATE_IGNORELIST. In
 // goscape those snapshots are sent when the player's update stream
 // attaches, so a reconnect must attach a fresh one.
 //
-// By reading at this pin; the whole-server run is the serverdiff "linger"
-// scenario.
+// From RUNNING both servers: after each reconnect Engine-TS sent
+// an (empty) UPDATE_IGNORELIST; goscape sent nothing.
 func TestReconnectReattachesFriendsStream(t *testing.T) {
 	s := newTestServer(t)
 	fake := newFakeFriendsClient()

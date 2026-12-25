@@ -1,9 +1,7 @@
 package world
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/script"
@@ -18,12 +16,6 @@ import (
 // JS runtime, iterating with `for (const node of list.all())` and — like
 // Player.processQueue — unlinking the current node before running its
 // "script". Each scenario's script appends and/or unlinks other nodes.
-// This branch's src/util/LinkList.ts and Linkable.ts (@3c16994c) differ from
-// those files only in comments and the import path, and its processQueue
-// (explicit head()/next() with the cursor saved around the script) walks the
-// same way, so the recordings apply here unchanged.
-// TestProcessPlayerQueue_WeakPassEndsAfterQueueWalk covers the one place
-// where this pin's loops do not behave like all().
 //
 // An earlier version of this file asserted that a plain index loop over the
 // live slice was equivalent ("TS 244 cursor save/restore is a NO-OP for
@@ -142,7 +134,7 @@ func queueTestPlayer(t *testing.T, run func(s *Server, p *Player, f *script.Scri
 	s.scriptProvider = script.NewProvider()
 	p, _ := newTestPlayer(t)
 	p.client.server = s
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	fired := &[]string{}
 	s.runScriptFn = func(f *script.ScriptFile, _ script.ActivePlayer, _ any, _ script.ServerTriggerType, _ bool, _ []int, _ []string) {
@@ -211,7 +203,7 @@ func TestProcessPlayerQueue_SelfRequeueWithDelay(t *testing.T) {
 }
 
 // TestProcessPlayerQueue_AppendWhileEarlierEntryFires is the "queue speedup"
-// the TS comment calls authentic (Player.ts:877-881): queued while a
+// the TS comment calls authentic (Player.ts:892-896): queued while a
 // NON-last entry runs, the new entry is reached in the same pass.
 func TestProcessPlayerQueue_AppendWhileEarlierEntryFires(t *testing.T) {
 	sfA := &script.ScriptFile{Name: "A"}
@@ -300,142 +292,5 @@ func TestProcessPlayerQueue_WeakQueuedDuringNonWeakPassFiresSameTick(t *testing.
 	s.processPlayerQueue(p)
 	if want := []string{"N", "W", "N2"}; !slices.Equal(*fired, want) {
 		t.Fatalf("tick 2: fired %v, want %v", *fired, want)
-	}
-}
-
-// TestProcessPlayerQueue_WeakPassEndsAfterQueueWalk pins a quirk of this pin
-// (Engine-TS 3c16994c). A LinkList has one shared cursor, and GETQUEUE
-// (PlayerOps.ts:903-918) and CLEARQUEUE (Player.unlinkQueuedScript,
-// Player.ts:838-857) walk queue AND weakQueue with it, leaving both cursors
-// null. Player.processQueue saves and restores `this.queue.cursor` around the
-// script (Player.ts:892,900), so the non-weak pass is unaffected.
-// Player.processWeakQueue saves and restores the same `this.queue.cursor`
-// (Player.ts:911,916) — not weakQueue's — so a weak-queue script that runs
-// getqueue or clearqueue ends the weak pass: the entries behind it are not
-// visited, and their delays are not decremented, until the next tick.
-//
-// The expectations are OBSERVATIONS, recorded by running this pin's
-// LinkList.ts/Linkable.ts under a JS runtime through loops copied from
-// Player.processQueue / processWeakQueue, with a script body that walks the
-// two lists the way GETQUEUE and unlinkQueuedScript do:
-//
-//	weak getqueue first:          ran=[A]     weak=[B@0,C@1]
-//	weak getqueue middle:         ran=[A,B]   weak=[C@0,D@2]
-//	weak clearqueue next:         ran=[A]     weak=[C@0]
-//	weak clearqueue other:        ran=[A]     weak=[B@0,C@3]
-//	weak not fired then getqueue: ran=[B]     weak=[A@1,C@0]
-//	strong getqueue:              ran=[A,B,W] queue=[C@0]
-//	strong clearqueue weak:       ran=[A,X]
-func TestProcessPlayerQueue_WeakPassEndsAfterQueueWalk(t *testing.T) {
-	type ent struct {
-		name  string
-		delay int
-		weak  bool
-	}
-	for _, tc := range []struct {
-		name    string
-		entries []ent
-		// body maps a script name to what it does when it runs:
-		// "getqueue", or "clearqueue:<name>".
-		body      map[string]string
-		wantRan   []string
-		wantQueue []string // name@delay of what is left, in order
-	}{
-		{
-			name:      "weak getqueue first",
-			entries:   []ent{{"A", 0, true}, {"B", 0, true}, {"C", 1, true}},
-			body:      map[string]string{"A": "getqueue"},
-			wantRan:   []string{"A"},
-			wantQueue: []string{"B@0", "C@1"},
-		},
-		{
-			name:      "weak getqueue middle",
-			entries:   []ent{{"A", 0, true}, {"B", 0, true}, {"C", 0, true}, {"D", 2, true}},
-			body:      map[string]string{"B": "getqueue"},
-			wantRan:   []string{"A", "B"},
-			wantQueue: []string{"C@0", "D@2"},
-		},
-		{
-			name:      "weak clearqueue next",
-			entries:   []ent{{"A", 0, true}, {"B", 0, true}, {"C", 0, true}},
-			body:      map[string]string{"A": "clearqueue:B"},
-			wantRan:   []string{"A"},
-			wantQueue: []string{"C@0"},
-		},
-		{
-			name:      "weak clearqueue other",
-			entries:   []ent{{"A", 0, true}, {"B", 0, true}, {"C", 3, true}},
-			body:      map[string]string{"A": "clearqueue:Z"},
-			wantRan:   []string{"A"},
-			wantQueue: []string{"B@0", "C@3"},
-		},
-		{
-			name:      "weak not fired then getqueue",
-			entries:   []ent{{"A", 2, true}, {"B", 0, true}, {"C", 0, true}},
-			body:      map[string]string{"A": "getqueue", "B": "getqueue"},
-			wantRan:   []string{"B"},
-			wantQueue: []string{"A@1", "C@0"},
-		},
-		{
-			// The non-weak pass protects its cursor: nothing is cut short,
-			// and the weak pass that follows starts from the head as usual.
-			name:      "strong getqueue",
-			entries:   []ent{{"A", 0, false}, {"B", 0, false}, {"C", 1, false}, {"W", 0, true}},
-			body:      map[string]string{"A": "getqueue"},
-			wantRan:   []string{"A", "B", "W"},
-			wantQueue: []string{"C@0"},
-		},
-		{
-			name:      "strong clearqueue weak",
-			entries:   []ent{{"A", 0, false}, {"W", 0, true}, {"X", 0, true}},
-			body:      map[string]string{"A": "clearqueue:W"},
-			wantRan:   []string{"A", "X"},
-			wantQueue: nil,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ids := map[string]int{}
-			var s *Server
-			var p *Player
-			var fired *[]string
-			s, p, fired = queueTestPlayer(t, func(_ *Server, p *Player, f *script.ScriptFile) {
-				op, arg, _ := strings.Cut(tc.body[f.Name], ":")
-				switch op {
-				case "getqueue":
-					p.QueueCount(ids[f.Name])
-				case "clearqueue":
-					// An unregistered name resolves to no script; TS walks
-					// the lists all the same.
-					id, ok := ids[arg]
-					if !ok {
-						id = 9999
-					}
-					p.UnlinkQueuedScript(id)
-				}
-			})
-			for i, e := range tc.entries {
-				sf := &script.ScriptFile{Name: e.name, LookupKey: uint32(0x100 + i)}
-				s.scriptProvider.Register(sf)
-				ids[e.name] = i
-				typ := script.QueueNormal
-				if e.weak {
-					typ = script.QueueWeak
-				}
-				p.EnqueueScriptFile(sf, e.delay, nil, nil, typ)
-			}
-
-			s.processPlayerQueue(p)
-
-			if !slices.Equal(*fired, tc.wantRan) {
-				t.Errorf("ran %v, want %v", *fired, tc.wantRan)
-			}
-			var left []string
-			for _, r := range p.queue {
-				left = append(left, fmt.Sprintf("%s@%d", r.Script.Name, r.Delay))
-			}
-			if !slices.Equal(left, tc.wantQueue) {
-				t.Errorf("queue left %v, want %v", left, tc.wantQueue)
-			}
-		})
 	}
 }

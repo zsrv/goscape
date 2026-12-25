@@ -25,7 +25,17 @@ func (p *Player) SpotAnim(id, height, delay int) {
 	p.masks |= rsbuf.MaskSpotAnim
 }
 
+// ExactMove drives an exact-move animation between two tiles. Mirrors TS
+// Player.exactMove (Engine-TS/src/engine/entity/Player.ts:2102-2111 @dee467c8).
+//
+// rev-274: TS replaced the old inline coord/lastStep/tele writes with a
+// single teleport(endX, endZ, level) call at the TOP of the function — the
+// player's true tile becomes the END tile BEFORE the exact-move mask fields
+// are set. We port that order faithfully: Teleport first, then stamp the
+// exact-move fields + mask. (goscape's pre-274 ExactMove omitted the coord
+// update entirely; the teleport-first call closes that gap and matches TS.)
 func (p *Player) ExactMove(sX, sZ, eX, eZ, begin, finish, dir int) {
+	p.Teleport(eX, eZ, p.level)
 	p.exactStartX = sX
 	p.exactStartZ = sZ
 	p.exactEndX = eX
@@ -34,30 +44,6 @@ func (p *Player) ExactMove(sX, sZ, eX, eZ, begin, finish, dir int) {
 	p.exactFinish = finish
 	p.exactDir = dir
 	p.masks |= rsbuf.MaskExactMove
-
-	// TS Player.exactMove (Player.ts:2033-2038 @3c16994c) then puts the
-	// player on the end tile:
-	//
-	//	// todo: interpolate over time? instant teleport? verify with true tile on osrs
-	//	this.x = endX;
-	//	this.z = endZ;
-	//	this.lastStepX = this.x - 1;
-	//	this.lastStepZ = this.z;
-	//	this.tele = true;
-	//
-	// goscape set the mask fields and stopped, so the client slid the player
-	// to the end of the move while the server still had them at the start:
-	// the next step, interaction or zone update was computed from the wrong
-	// tile. At this pin it is a bare coordinate write, NOT teleport() — no
-	// level change, no focus, and no refreshZonePresence, so the zone the
-	// player is listed in and their collision tile are left as they were
-	// until the next movement refreshes them, as in TS here. (The 274 pin
-	// replaced these five lines with `this.teleport(endX, endZ, this.level)`.)
-	p.x = eX
-	p.z = eZ
-	p.lastStepX = p.x - 1
-	p.lastStepZ = p.z
-	p.tele = true
 }
 
 func (p *Player) FaceCoord(x, z int) {
@@ -66,18 +52,13 @@ func (p *Player) FaceCoord(x, z int) {
 	p.masks |= rsbuf.MaskFaceCoord
 }
 
-func (p *Player) SetFaceEntity(entityIndex int) {
-	p.faceEntity = entityIndex
-	p.masks |= rsbuf.MaskFaceEntity
-}
-
 // UnsetMapFlag is the script-facing form of TS Player.unsetMapFlag
-// (Player.ts:2168-2171 @3c16994c):
+// (Player.ts:2247-2250 @1d25566c):
 //
 //	this.clearWaypoints();
 //	this.write(new UnsetMapFlag());
 //
-// called by P_EXACTMOVE (PlayerOps.ts:888). It must clear the waypoint queue
+// called by P_EXACTMOVE (PlayerOps.ts:945). It must clear the waypoint queue
 // as well as send the packet: this used to send the packet only, so an
 // exact-move issued while waypoints were still queued (from a queue or timer
 // script — op/ap scripts have already cleared them) left the player walking
@@ -104,7 +85,7 @@ func (p *Player) UnsetMapFlag() {
 // per-step focus).
 //
 // walkDir/runDir, lastTickX/Z + lastLevel and stepsTaken ARE reset here, as
-// in TS resetPathingEntity (PathingEntity.ts:580-589 @3c16994c). They used to
+// in TS resetPathingEntity (PathingEntity.ts:593-602 @1d25566c). They used to
 // be written at the top of resolveMovement instead, which is only equivalent
 // if resolveMovement runs for every player every tick with nothing moving the
 // player before it. Neither holds: a teleport from a queue, timer or op
@@ -133,12 +114,13 @@ func (p *Player) UnsetMapFlag() {
 // Also clears one-shot movement intents (tele, jump) so a single-tick
 // teleport emission doesn't repeat next tick.
 //
-// The trailing-clear mirrors TS PathingEntity.ts:611-614 byte-for-byte:
-// both engines arm the entitymask bit at TICK END (Go's ResetMasks via
-// tick.go processCleanup; TS's resetPathingEntity via World.ts:1138
-// World.processCleanup which itself runs after processClientsOut at
-// World.ts:1122). The armed mask is consumed by the NEXT tick's info-
-// pass in both engines — identical timing, identical observable
+// The trailing setFaceEntity() call mirrors TS PathingEntity.ts:626
+// @2e3bcf43 (ee28c1aa replaced the old `if (!this.target && faceEntity
+// !== -1)` clear at L611-614): both engines arm the entitymask bit at
+// TICK END (Go's ResetMasks via tick.go processCleanup; TS's
+// resetPathingEntity via World.processCleanup which itself runs after
+// processClientsOut). The armed mask is consumed by the NEXT tick's
+// info-pass in both engines — identical timing, identical observable
 // behavior. Closes NAI-91's "player keeps facing NPC after walking
 // away" smoke residual.
 //
@@ -148,7 +130,7 @@ func (p *Player) UnsetMapFlag() {
 // lag exists. See docs/PORTING-CLOSED.md NAI-91 closure row.)
 func (p *Player) ResetMasks() {
 	p.masks = 0
-	// TS PathingEntity.resetPathingEntity (PathingEntity.ts:580-589).
+	// TS PathingEntity.resetPathingEntity (PathingEntity.ts:593-602).
 	p.walkDir = -1
 	p.runDir = -1
 	p.tele = false
@@ -205,10 +187,12 @@ func (p *Player) ResetMasks() {
 	p.exactBegin = -1
 	p.exactFinish = -1
 	p.exactDir = -1
-	if p.target == nil && p.faceEntity != -1 {
-		p.masks |= p.entitymask
-		p.faceEntity = -1
-	}
+	// ee28c1aa @2e3bcf43: the old `if (!this.target && this.faceEntity !==
+	// -1)` block at the resetPathingEntity tail was replaced by
+	// `this.setFaceEntity();` (TS PathingEntity.ts:626) — facing is now
+	// re-derived from the CURRENT target every tick end: live Player/Npc
+	// target refreshes, nil/Loc/Obj target clears. See face_entity.go.
+	p.setFaceEntity()
 	// TS Player.ts:460 — this.protect = false in resetEntity. Defensive
 	// tick-end clear of the Player-level protect gate. A suspended
 	// protected script's resume cycle next tick re-establishes the gate

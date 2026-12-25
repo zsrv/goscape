@@ -58,13 +58,13 @@ func TestNpcMoveRestrictBehavior(t *testing.T) {
 		wantFlag  int
 		wantStrat *collision.Type // nil => getCollisionStrategy returns nil
 	}{
-		{"NORMAL", objtype.MoveRestrictNormal, collision.FlagBlockNPCs, &normal},
+		{"NORMAL", objtype.MoveRestrictNormal, collision.FlagBlockNpcAndPlayers | collision.FlagPlayerOcc, &normal},
 		{"BLOCKED", objtype.MoveRestrictBlocked, collision.FlagOpen, &blocked},
-		{"BLOCKED_NORMAL", objtype.MoveRestrictBlockedNormal, collision.FlagBlockNPCs, &los},
-		{"INDOORS", objtype.MoveRestrictIndoors, collision.FlagBlockNPCs, &indoors},
-		{"OUTDOORS", objtype.MoveRestrictOutdoors, collision.FlagBlockNPCs, &outdoors},
+		{"BLOCKED_NORMAL", objtype.MoveRestrictBlockedNormal, collision.FlagBlockNpcAndPlayers | collision.FlagPlayerOcc, &los},
+		{"INDOORS", objtype.MoveRestrictIndoors, collision.FlagBlockNpcAndPlayers | collision.FlagPlayerOcc, &indoors},
+		{"OUTDOORS", objtype.MoveRestrictOutdoors, collision.FlagBlockNpcAndPlayers | collision.FlagPlayerOcc, &outdoors},
 		{"NOMOVE", objtype.MoveRestrictNoMove, collision.FlagNull, nil},
-		{"PASSTHRU", objtype.MoveRestrictPassthru, collision.FlagOpen, &normal},
+		{"PASSTHRU", objtype.MoveRestrictPassthru, collision.FlagBlockNpcAndPlayers, &normal},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,30 +83,15 @@ func TestNpcMoveRestrictBehavior(t *testing.T) {
 	}
 }
 
-// TestPlayerMoveRestrictCollisionStrategy pins Player.getCollisionStrategy (its
-// own copy of the PathingEntity.ts:558-575 switch), driving moveRestrict by the
-// raw canonical value via cast so it catches the same enum shift.
+// TestPlayerMoveRestrictCollisionStrategy pins the rev-254 (2787f1fb)
+// Player contract: moveRestrict left PathingEntity, and the base
+// getCollisionStrategy (PathingEntity.ts:567-587) only switches on
+// moverestrict for Npc — a Player is unconditionally CollisionType.NORMAL.
+// (Supersedes the pre-rev-254 per-value player switch pins.)
 func TestPlayerMoveRestrictCollisionStrategy(t *testing.T) {
-	los := collision.TypeLineOfSight
-	indoors := collision.TypeIndoors
-	outdoors := collision.TypeOutdoors
-
-	cases := []struct {
-		name      string
-		raw       int
-		wantStrat *collision.Type
-	}{
-		{"BLOCKED_NORMAL", objtype.MoveRestrictBlockedNormal, &los},
-		{"INDOORS", objtype.MoveRestrictIndoors, &indoors},
-		{"OUTDOORS", objtype.MoveRestrictOutdoors, &outdoors},
-		{"NOMOVE", objtype.MoveRestrictNoMove, nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			p := &Player{moveRestrict: MoveRestrict(c.raw)}
-			assertCollisionStrategy(t, p.getCollisionStrategy(), c.wantStrat)
-		})
-	}
+	normal := collision.TypeNormal
+	p := &Player{}
+	assertCollisionStrategy(t, p.getCollisionStrategy(), &normal)
 }
 
 func assertCollisionStrategy(t *testing.T, got, want *collision.Type) {

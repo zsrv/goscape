@@ -156,7 +156,7 @@ func TestValidateTarget_NpcDelayed_False(t *testing.T) {
 // Obj.IsValidFor) — something the NPC path cannot do.
 func TestValidateTarget_ObjPrivateReveal(t *testing.T) {
 	p := validateTargetTestPlayer()
-	// TS `this.target.isValid(this.hash64)` (Player.ts:1210 @3c16994c): the
+	// TS `this.target.isValid(this.hash64)` (Player.ts:1244 @1d25566c): the
 	// key is the hash64. The uid is given the "other player" number to show
 	// it plays no part.
 	p.username37 = 555
@@ -244,7 +244,7 @@ func TestProcessInteraction_Changetype_ClearsInteraction(t *testing.T) {
 }
 
 // TestValidateTarget_RemovedStaticLoc_False pins TS Player.validateTarget's
-// `return this.target.isValid(this.hash64)` (Player.ts:1199-1211) for a Loc:
+// `return this.target.isValid(this.hash64)` (Player.ts:1233-1245) for a Loc:
 // Entity.isValid is `this.isActive`. A static loc another player has just
 // removed stays in its zone's list, inactive, until it respawns; a player
 // still walking to it must lose the interaction rather than run its op script.
@@ -264,9 +264,9 @@ func TestValidateTarget_RemovedStaticLoc_False(t *testing.T) {
 }
 
 // TestSetInteraction_RefusesInvalidTarget pins the entry gate of TS
-// PathingEntity.setInteraction (PathingEntity.ts:513-516 @3c16994c):
-// `if (!target.isValid(this instanceof Player ? this.hash64 : undefined))
-// return false;` — nothing about the current interaction changes.
+// PathingEntity.setInteraction (PathingEntity.ts:534-537 @1d25566c):
+// `if (!target.isValid(this.hash64)) return false;` — nothing about the
+// current interaction changes.
 func TestSetInteraction_RefusesInvalidTarget(t *testing.T) {
 	keep := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 5, 10, 0)
 	keep.IsActive = true

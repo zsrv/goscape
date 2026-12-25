@@ -23,28 +23,7 @@ const defaultTickRate = 600 * time.Millisecond
 const (
 	timeoutNoResponse   = 100 // ticks = 60s at 600ms
 	timeoutNoConnection = 50  // ticks = 30s at 600ms
-
-	// timeoutDebugSocket replaces both of the above on a world run with
-	// node_debug_socket (see logoutTimeouts).
-	timeoutDebugSocket = 60000
 )
-
-// logoutTimeouts returns the two logout thresholds, in ticks. TS World.ts
-// :126-127 @3c16994c:
-//
-//	TIMEOUT_NO_CONNECTION = Environment.NODE_DEBUG_SOCKET ? 60000 : 50;  // 30s with no connection
-//	TIMEOUT_NO_RESPONSE   = Environment.NODE_DEBUG_SOCKET ? 60000 : 100; // 60s without any response
-//
-// With NODE_DEBUG_SOCKET a player whose client is paused in a debugger (or
-// has dropped) is kept for ten hours instead of being logged out after 30 or
-// 60 seconds. goscape's node_debug_socket only lifted the socket read
-// deadline; the tick still logged the player out on the normal schedule.
-func (s *Server) logoutTimeouts() (noConnection, noResponse int) {
-	if s.cfg.NodeDebugSocket {
-		return timeoutDebugSocket, timeoutDebugSocket
-	}
-	return timeoutNoConnection, timeoutNoResponse
-}
 
 // invStockRate is the decay interval for unlisted shop stock (general
 // stores). Mirrors TS World.INV_STOCKRATE (World.ts:122) = 100 ticks (~1m).
@@ -136,10 +115,10 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 		// snapshotCycleStats then copies cycleStats → lastCycleStats so
 		// the MAP_LAST* debug script ops always see a consistent prior-tick
 		// snapshot rather than a partially-updated current tick.
-		s.cycleStats[statCycle] = int(time.Since(start).Milliseconds()) // TS W.ts:487
-		s.snapshotCycleStats()                                          // TS W.ts:489-500
+		s.cycleStats[statCycle] = uint16(time.Since(start).Milliseconds()) // TS W.ts:487
+		s.snapshotCycleStats()                                             // TS W.ts:489-500
 		if s.metrics != nil {
-			// TS World.cycle, "push stats to prometheus".
+			// TS W.ts:476-493, "push stats to prometheus".
 			s.metrics.recordCycle(&s.cycleStats, s.getTotalPlayers(), len(s.npcLoop))
 		}
 		if s.cfg.NodeDebugProfile {
@@ -186,11 +165,11 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 func (s *Server) tickOnce() {
 	// Cycle-stat instrumentation: zero the ten timing entries at tick
 	// start. The two bandwidth counters are reset at their own TS points
-	// (World.ts:632, 1099). Mirrors the implicit zero that TS achieves by
+	// (World.ts:604, 1099). Mirrors the implicit zero that TS achieves by
 	// assigning cycleStats[X] = Date.now() - start once per section.
 	s.resetCycleTimes()
 
-	// The order below is TS World.cycle (World.ts:366-406 @3c16994c):
+	// The order below is TS World.cycle (World.ts:340-380 @1d25566c):
 	//
 	//	processWorld();          // world queue, delayed objs, npc player-hunt
 	//	processClientsIn();
@@ -205,7 +184,7 @@ func (s *Server) tickOnce() {
 	// late; a delayed obj was invisible to that tick's npc obj-hunt; and
 	// player A's whole turn did not precede player B's.
 
-	// ── WORLD (TS World.processWorld, World.ts:558-620) ──────────────
+	// ── WORLD (TS World.processWorld, World.ts:531-592) ──────────────
 	// - world queue
 	t0 := time.Now()
 	s.processWorldQueue()
@@ -217,28 +196,28 @@ func (s *Server) tickOnce() {
 	s.processNpcHuntPlayers()
 	s.addCycleTime(statWorld, t0)
 
-	// ── CLIENT_IN (TS World.processClientsIn, World.ts:626-691) ──────
-	// BANDWIDTH_IN reset matches TS World.ts:629 (before the player loop
+	// ── CLIENT_IN (TS World.processClientsIn, World.ts:598-646) ──────
+	// BANDWIDTH_IN reset matches TS World.ts:604 (before the player loop
 	// that accumulates bytes-read into cycleStats[BANDWIDTH_IN]).
 	t0 = time.Now()
 	s.cycleStats[statBandwidthIn] = 0
 	s.processClientsIn()
 	s.addCycleTime(statClientIn, t0)
 
-	// Spawn triggers, despawn triggers (TS World.ts:384). No TS stat bucket
+	// Spawn triggers, despawn triggers (TS World.ts:356). No TS stat bucket
 	// of its own; folded into WORLD.
 	t0 = time.Now()
 	s.processNpcEventQueue()
 	s.addCycleTime(statWorld, t0)
 
-	// ── NPC (TS World.processNpcs, World.ts:711-722) ─────────────────
+	// ── NPC (TS World.processNpcs, World.ts:665-676) ─────────────────
 	// Before the players: a player's processInteraction must see where the
 	// npcs are THIS tick (NAI-217).
 	t0 = time.Now()
 	s.processNpcs()
 	s.addCycleTime(statNpc, t0)
 
-	// ── PLAYER (TS World.processPlayers, World.ts:733-776) ───────────
+	// ── PLAYER (TS World.processPlayers, World.ts:687-736) ───────────
 	t0 = time.Now()
 	s.processPlayers()
 	s.addCycleTime(statPlayer, t0)
@@ -283,6 +262,10 @@ func (s *Server) tickOnce() {
 	s.processCleanup()
 	s.addCycleTime(statCleanup, t0)
 
+	if s.mapUpdateTick != -1 && s.currentTick >= s.mapUpdateTick {
+		s.processMapUpdate()
+	}
+
 	// processSessionLogs counts only toward CYCLE (like TS's
 	// session-log block at W.ts:462-485, which runs after CLEANUP and
 	// before the CYCLE measurement).
@@ -291,11 +274,13 @@ func (s *Server) tickOnce() {
 
 // snapshotPlayers returns a stable copy of s.players for one tick pass
 // to iterate: passes like processLogouts remove players from the live
-// registry mid-iteration, so ranging players.all() directly would skip
-// entries. (PlayerList.all() iterates over the entities array by index;
-// a concurrent remove zeroes the slot, and the iterator would skip that
-// slot on re-entry — but snapshotting is simpler and preserves the
-// existing tick-goroutine ownership invariant.)
+// registry mid-iteration, so ranging players.all() directly would
+// misbehave. (playerList.all() ranges the playerLoop bucket slices —
+// rev-254 processing order, bucket then login order — and a concurrent
+// loopUnlink shifts bucket entries under the range. The TS HashTable
+// iterator instead pre-reads node.next before yielding; snapshotting is
+// simpler and preserves the existing tick-goroutine ownership
+// invariant.)
 //
 // The copy lands in s.playerScratch, reused across passes — pre-PERF-1
 // each of the 13 passes allocated a fresh slice, ~13 allocs/tick scaling
@@ -339,11 +324,11 @@ func (s *Server) processLogins() {
 	for _, p := range batch {
 		// The reply to an accepted login is decided here, on the tick, in
 		// TS's order: first what World.onLoginMessage does with the login
-		// server's answer (World.ts:1929-1976 @3c16994c), then
-		// World.processLogins (World.ts:848-976). queueLogin has sent
+		// server's answer (World.ts:1911-1958 @1d25566c), then
+		// World.processLogins (World.ts:808-956). queueLogin has sent
 		// nothing yet.
 
-		// onLoginMessage L1929-1930, 1963-1976:
+		// onLoginMessage L1911-1912, 1945-1958:
 		//
 		//	try {
 		//	    const player = PlayerLoading.load(username, new Packet(save), client);
@@ -369,7 +354,7 @@ func (s *Server) processLogins() {
 		}
 
 		// prevent logging in if a player save is being flushed
-		// (onLoginMessage L1940-1945 and processLogins L851-861: the same
+		// (onLoginMessage L1922-1927 and processLogins L811-820: the same
 		// test, reply 5 both times).
 		if s.isUsernameLoggingOut(p.username) {
 			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - old session is mid-logout")
@@ -377,9 +362,9 @@ func (s *Server) processLogins() {
 			continue
 		}
 
-		// onLoginMessage L1947-1959:
+		// onLoginMessage L1929-1941:
 		//
-		//	if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+		//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
 		//	    // in a p2p zone when logging into f2p
 		//	    if (player.members) {
 		//	        client.send(Uint8Array.from([17]));
@@ -403,12 +388,12 @@ func (s *Server) processLogins() {
 		}
 
 		if other := s.playerInWorldByUsername(p.username); other != nil {
-			// reconnect a new socket with player in the world (L864-893).
+			// reconnect a new socket with player in the world (L823-852).
 			if p.reconnecting {
 				s.reconnectPlayer(other, p)
 				continue
 			}
-			// player already logged in (L895-908).
+			// player already logged in (L855-867).
 			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - already logged in")
 			s.rejectQueuedLogin(p, loginresp.OpDuplicate.Opcode)
 			continue
@@ -421,7 +406,7 @@ func (s *Server) processLogins() {
 		// login with the empty save, i.e. a blank default character under
 		// the account's name, whose next save would overwrite the real one
 		// (upstream has the corresponding rejection commented out at
-		// World.ts:1916-1921 @3c16994c). The window is a tick wide and the mid-logout
+		// World.ts:1900-1905). The window is a tick wide and the mid-logout
 		// check above covers most of it; for the rest, turn the client away
 		// with reply 11 and let it log in again normally.
 		if p.reconnecting && p.client.reconnectHasSave {
@@ -430,14 +415,14 @@ func (s *Server) processLogins() {
 			continue
 		}
 
-		// prevent logging in when the server is shutting down (L910-918).
+		// prevent logging in when the server is shutting down (L870-877).
 		if s.shutdownSoon() {
 			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - server is shutting down")
 			s.forceLogoutQueuedLogin(p, loginresp.OpUpdateInProgress.Opcode)
 			continue
 		}
 
-		// normal login process (L920-932).
+		// normal login process (L880-889).
 		if err := s.addPlayer(p); err != nil {
 			// world full
 			p.AddSessionLog(LoggerEventTypeEngine, "Tried to log in - world full")
@@ -445,28 +430,23 @@ func (s *Server) processLogins() {
 			continue
 		}
 
-		// L934-950. The reply is unencrypted and must be the first thing on
+		// L893-907. The reply is unencrypted and must be the first thing on
 		// the wire; every packet the login burst below writes follows it in
-		// the same buffer. At this pin it is ONE byte, chosen by staff level
-		// (World.ts:943-949 @3c16994c):
-		//   staffModLevel >= 2 → 19 (supermod/admin)
-		//   staffModLevel >= 1 → 18 (mod — right-click report abuse)
-		//   else              → 2  (normal)
-		// (Later revisions send [2, min(staff, 2), 1] instead.)
+		// the same buffer. One byte at this revision, which tells the client
+		// the staff tier.
 		if isClientConnected(p) {
 			if p.reconnecting {
 				p.AddSessionLog(LoggerEventTypeModerator, "Logged in (client reports reconnecting)")
 			} else {
 				p.AddSessionLog(LoggerEventTypeModerator, "Logged in")
 			}
-			switch {
-			case p.client.staffModLevel >= 2:
-				p.client.bufw.WriteByte(loginresp.OpLoginOKSupermod.Opcode)
-			case p.client.staffModLevel >= 1:
-				p.client.bufw.WriteByte(loginresp.OpLoginOKWithRights.Opcode)
-			default:
-				p.client.bufw.WriteByte(loginresp.OpOK.Opcode)
+			reply := loginresp.OpOK.Opcode
+			if p.client.staffModLevel >= 2 {
+				reply = loginresp.OpLoginOKSupermod.Opcode
+			} else if p.client.staffModLevel >= 1 {
+				reply = loginresp.OpLoginOKWithRights.Opcode
 			}
+			p.client.bufw.WriteByte(reply)
 		}
 
 		p.lastConnected = s.currentTick
@@ -486,43 +466,44 @@ func (s *Server) processLogins() {
 		s.startFriendsSubscriber(p)
 
 		// The APPEARANCE mask is NOT set here. processLogins sets only tele
-		// and moveClickRequest (World.ts:957-958 @3c16994c); the mask is
-		// buildAppearance's (Player.ts:1847-1850), which the [login] script
+		// and moveClickRequest (World.ts:940-941 @1d25566c); the mask is
+		// buildAppearance's (Player.ts:1915-1918), which the [login] script
 		// calls through BUILDAPPEARANCE. goscape set it for every login, so
 		// a player whose login script does not build an appearance — or a
 		// world with no scripts at all — was sent an appearance block in its
 		// first PLAYER_INFO where the reference sends none (RUN: both servers
 		// started on a script pack with one damaged script, which leaves the
 		// reference with no scripts; `login-new`, first PLAYER_INFO
-		// `e3664000` against goscape's 59 bytes).
+		// `e3664000` against goscape's 61 bytes).
 
-		// L957-958: `player.tele = true; player.moveClickRequest = false;`.
+		// L924-925: `player.tele = true; player.moveClickRequest = false;`.
 		// The first PLAYER_INFO places the local player with a teleport
 		// block. jump is NOT set: on a login TS sends that block (and the
 		// add-leaf other players see) with jump = 0. Only onReconnect sets
-		// it (Player.ts:562). goscape set both.
+		// it (Player.ts:577). goscape set both.
 		p.tele = true
 		p.moveClickRequest = false
 
-		// L961: `player.onLogin()` — always, including for a client that
+		// L929: `player.onLogin()` — always, including for a client that
 		// used the reconnect opcode but found no player of its own in the
-		// world (the `if (player.reconnecting)` block at L864 only takes
+		// world (the `if (player.reconnecting)` block at L825 only takes
 		// over an existing session; with none, control reaches here).
 		// goscape ran the onReconnect resync on that path, which leaves out
 		// CHAT_FILTER_SETTINGS and UPDATE_PID.
 		onLogin(s, p)
 
-		// L963-965.
+		// L931-933.
 		if s.shutdownTick != -1 {
 			sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
 		}
 
-		// NAI-73: allocate the InputTracking state machine.
+		// The input tracking counts from the tick the player enters the
+		// world on.
+		p.input = NewInputTracking(p, s.currentTick)
 		// session is normally assigned in newPlayer() from the
 		// PlayerLoginResponse.session_uuid; the "headless" fallback
 		// below covers standalone-world and unit-test paths that bypass
 		// the login bridge.
-		p.input = NewInputTracking(p, s.currentTick)
 		if p.session == "" {
 			p.session = "headless"
 		}
@@ -530,8 +511,8 @@ func (s *Server) processLogins() {
 }
 
 // initLoginPlayer gives a queued login the state the TS Player constructor
-// builds before PlayerLoading.load fills it in (Player.ts:419-448
-// @3c16994c): an empty inventory table and registry-sized, type-seeded
+// builds before PlayerLoading.load fills it in (Player.ts:418-447
+// @1d25566c): an empty inventory table and registry-sized, type-seeded
 // varps. The worn inventory is created up front; TS creates every inventory
 // lazily in getInventory.
 func (s *Server) initLoginPlayer(p *Player) {
@@ -576,21 +557,24 @@ func (s *Server) initPlayerVarps(p *Player) {
 func (s *Server) processLogouts() {
 	players := s.snapshotPlayers()
 
-	noConnection, noResponse := s.logoutTimeouts()
 	for _, p := range players {
 		force := false
 		if s.shutdown() {
-			// TS World.ts:782-785: `if (this.shutdown || this.currentTick -
+			// TS World.ts:743-746: `if (this.shutdown || this.currentTick -
 			// player.lastResponse >= World.TIMEOUT_NO_RESPONSE)` — "world
 			// shutdown or x-logged / timed out for 60s: force logout".
 			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
 			force = true
 			p.setCloseReason(closeReasonCodeShutdown)
-		} else if s.currentTick-p.lastResponse >= noResponse {
+		} else if s.currentTick-p.lastResponse >= timeoutNoResponse {
 			p.markLoggingOut(eventspb.LogoutEvent_REASON_CONNECTION_LOST)
 			force = true
 			p.setCloseReason(closeReasonCodeTimeout)
-		} else if s.currentTick-p.lastConnected >= noConnection {
+		} else if s.loggedOutForMap(p) {
+			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
+			force = true
+			p.setCloseReason(closeReasonCodeShutdown)
+		} else if s.currentTick-p.lastConnected >= timeoutNoConnection {
 			p.requestIdleLogout = true
 			p.setCloseReason(closeReasonCodeTimeout)
 		}
@@ -676,16 +660,18 @@ func (s *Server) processLogouts() {
 	}
 }
 
-// processPlayers is TS World.processPlayers (World.ts:733-776 @3c16994c):
+// processPlayers is TS World.processPlayers (World.ts:687-736 @1d25566c):
 // every player takes their WHOLE turn before the next player starts.
 //
-//	for (const player of this.players) {
+//	for (const player of this.playerLoop.all()) {
 //	    if (player.delayed && this.currentTick >= player.delayedUntil) player.delayed = false;
 //	    // resume suspended script
 //	    player.processQueues();
 //	    if (!player.loggingOut) { processTimers(NORMAL); processTimers(SOFT); }
 //	    player.processEngineQueue();
+//	    player.setFaceEntity(); player.reorientEntity();
 //	    player.processInteraction();          // interactions + movement
+//	    player.reorient();
 //	    player.updateEnergy();
 //	    if ((player.masks & EXACT_MOVE) == 0) player.validateDistanceWalked();
 //	}
@@ -727,12 +713,18 @@ func (s *Server) processPlayerTurn(p *Player) {
 	}
 	// - engine queue
 	s.processPlayerEngineQueue(p)
-	// (No facing step here at this pin: the turn goes straight from the
-	// engine queue to processInteraction, World.ts:755-758 @3c16994c. Later
-	// revisions call setFaceEntity() in between.)
+	// Face the interaction target — both halves, the same tick the op set
+	// the target and before processInteraction can clear it: the
+	// FACE_ENTITY mask, plus the serverside faceAngle toward a pathing
+	// target (for new observers).
+	p.setFaceEntity()
+	p.reorientEntity()
 	// - interactions
 	// - movement
 	p.processInteraction()
+	// After movement: face a loc/obj target if we walked over and held
+	// still (needs stepsTaken).
+	p.reorient()
 	// - run energy
 	p.updateEnergy()
 	if p.masks&MaskExactMove == 0 {
@@ -741,7 +733,7 @@ func (s *Server) processPlayerTurn(p *Player) {
 }
 
 // resumePlayerScript expires an elapsed delay and resumes the player's
-// suspended script (TS World.ts:737-742).
+// suspended script (TS World.ts:691-696).
 func (s *Server) resumePlayerScript(p *Player) {
 	if p.delayed && s.currentTick >= p.delayedUntil {
 		p.delayed = false
@@ -754,19 +746,19 @@ func (s *Server) resumePlayerScript(p *Player) {
 
 // resumeSuspended is TS `player.executeScript(player.activeScript, true,
 // true)`, the form of every resume of a script suspended on a player
-// (World.ts:742, ResumePauseButtonHandler.ts:12, ResumePCountDialogHandler.ts:15,
-// IfButtonHandler.ts:24 @3c16994c). Player.runScript with protect = true
-// adds ProtectedActivePlayer to the state and sets player.protect before the
-// script goes on — WHOEVER started the script.
+// (World.ts:696, ResumePauseButtonHandler.ts:12, ResumePCountDialogHandler.ts:15,
+// IfButtonHandler.ts:28 @1d25566c). Player.runScript with protect = true
+// (Player.ts:2178-2181) adds ProtectedActivePlayer to the state and sets
+// player.protect before the script goes on — WHOEVER started the script.
 //
 // A suspended script holds no protected pointer (script.ReleaseProtected
 // after every run): this resume is what gives the primary one back. A script
 // an NPC had started, which holds protected access only by p_finduid, used
-// to come back without it, and its next protected command failed the pointer
-// check that the reference, having put the pointer back, passes: the witch
-// of Witch's House says "Stop! Thief!" and the player is never thrown out
-// ("P_DELAY: script not protected"). RUN on both servers: tools/serverdiff
-// scenario `witch`.
+// to come back without it, and the run-time pointer guard (DEVIATION
+// SYNC289-D5) aborted it at its next protected command: the witch of Witch's
+// House says "Stop! Thief!" and the player is never thrown out ("P_DELAY:
+// script not protected"). RUN on both servers: tools/serverdiff scenario
+// `witch`.
 func (s *Server) resumeSuspended(p *Player) {
 	state := p.activeScript
 	state.Execution = script.Running
@@ -814,12 +806,11 @@ func (s *Server) processPlayerQueue(p *Player) {
 // `this.weakQueue`), in insertion order. goscape keeps both kinds in one
 // slice; filtering by kind preserves each list's own order.
 //
-// Mirrors TS Player.processQueue / processWeakQueue (Player.ts:876-918
-// @3c16994c), including HOW the list is walked. At this pin both are explicit
-// cursor loops, `for (let request = this.queue.head(); request !== null;
-// request = this.queue.next())`, over a LinkList whose cursor is cached
-// before each body runs. linkListWalk reproduces that (see its doc comment);
-// the cases that matter here are:
+// Mirrors TS Player.processQueue / processWeakQueue (Player.ts:897-927
+// @1d25566c), including HOW the list is walked: `for (const request of
+// this.queue.all())` iterates a LinkList whose cursor is cached before each
+// body runs. linkListWalk reproduces that (see its doc comment); the cases
+// that matter here are:
 //
 //   - A script that re-queues itself (or queues a follow-up of the same kind)
 //     while it is the LAST entry is not picked up in this pass. With delay N
@@ -835,27 +826,10 @@ func (s *Server) processPlayerQueue(p *Player) {
 //   - An entry removed by the running script (clearqueue, or the weak-queue
 //     clear in closeModal) while the cursor is parked on it is still visited
 //     once, and ends the pass.
-//
-// One thing is particular to this pin. A LinkList has a single shared cursor,
-// and GETQUEUE and CLEARQUEUE walk both lists with it. processQueue protects
-// its loop by saving `this.queue.cursor` before the script and restoring it
-// after (Player.ts:892,900). processWeakQueue has the same two lines, still
-// naming `this.queue` (Player.ts:911,916) — so the weakQueue cursor is NOT
-// protected: a weak-queue script that runs getqueue or clearqueue leaves it
-// null, the loop's next() returns null, and the rest of the weak queue is not
-// visited (nor its delays decremented) until the next tick. Later revisions
-// iterate with all(), which saves the right cursor. The weak pass below ends
-// the same way; Player.weakQueueWalks is how it knows.
 func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 	match := func(r *playerQueueRequest) bool { return (r.Type == script.QueueWeak) == weak }
-	// cursorLost: the weak pass's cursor was nulled by a walk inside a script
-	// (see above). The TS loop has ended; the remaining visits do nothing.
-	cursorLost := false
 	linkListWalk(&p.queue, playerQueueSeq, match, func(req *playerQueueRequest, _ bool) {
-		if cursorLost {
-			return
-		}
-		// TS Player.ts:882-886 — logout-acceleration for LONG entries
+		// TS Player.ts:899-902 — logout-acceleration for LONG entries
 		// marked ACCELERATE (args[0] == 0). Force-fires this tick by
 		// zeroing the remaining delay before the post-decrement runs.
 		// Weak entries are not LONG (distinct enum values), so this
@@ -864,7 +838,7 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 			len(req.IntArgs) > 0 && req.IntArgs[0] == 0 {
 			req.Delay = 0
 		}
-		// TS Player.ts:888 / :907 — `const delay = request.delay--;`
+		// TS Player.ts:904 / :918 — `const delay = request.delay--;`
 		// reads the PRE-decrement value, then decrements; the gate is
 		// `delay <= 0`. So a queue entry enqueued with delay=N fires after
 		// N ticks, not N-1.
@@ -889,7 +863,7 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 			return
 		}
 		if queueType == script.QueueLong && len(intArgs) > 0 {
-			// TS Player.ts:894-896 — LONG's first int arg is the
+			// TS Player.ts:907-909 — LONG's first int arg is the
 			// logoutAction indicator (0 = ACCELERATE, others reserved).
 			// Strip before the script sees it. The prepend happens at
 			// LONGQUEUE enqueue (handlers.go) and LONGQUEUEVARARG enqueue
@@ -897,21 +871,17 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 			// symmetric.
 			intArgs = intArgs[1:]
 		}
-		// TS Player.ts:898,914 — processQueue + processWeakQueue both fire
+		// TS Player.ts:911,923 — processQueue + processWeakQueue both fire
 		// scripts as protected (executeScript(script, true)), as
 		// ServerTriggerType.QUEUE.
-		walks := p.weakQueueWalks
 		s.runScriptFn(sf, p, nil, script.TriggerQueue, true, intArgs, stringArgs)
-		if weak && p.weakQueueWalks != walks {
-			cursorLost = true
-		}
 	})
 }
 
 // processPlayerEngineQueue drains one player's engineQueue (NAI-144).
-// Mirrors TS Player.processEngineQueue (Player.ts:646-656 @3c16994c):
+// Mirrors TS Player.processEngineQueue (Player.ts:660-670 @1d25566c):
 //
-//	for (let request = this.engineQueue.head(); request !== null; request = this.engineQueue.next()) {
+//	for (const request of this.engineQueue.all()) {
 //	    const delay = request.delay--;
 //	    if (this.canAccess() && delay <= 0) {
 //	        const script = ScriptRunner.init(request.script, this, null, request.args);
@@ -922,10 +892,7 @@ func (s *Server) processPlayerQueueForType(p *Player, weak bool) {
 //
 // The list is walked with LinkList cursor semantics (linkListWalk): an engine
 // entry queued by the last entry's script waits for the next tick. Unlike the
-// normal queues, the entry is unlinked AFTER its script has run. The loop
-// does not save the cursor, but no script command walks the engine queue
-// (GETQUEUE and CLEARQUEUE walk queue and weakQueue only), so there is
-// nothing to reproduce.
+// normal queues, the entry is unlinked AFTER its script has run.
 //
 // Distinct from processPlayerQueue: no QueueStrong modal-close pre-pass.
 //
@@ -959,8 +926,8 @@ func (s *Server) processPlayerEngineQueue(p *Player) {
 	})
 }
 
-// processPlayerTimersOf is TS Player.processTimers(type) (Player.ts:938-954
-// @3c16994c) for one player:
+// processPlayerTimersOf is TS Player.processTimers(type) (Player.ts:945-961
+// @1d25566c) for one player:
 //
 //	for (const timer of this.timers.values()) {
 //	    if (type !== timer.type) continue;
@@ -1046,9 +1013,9 @@ func (s *Server) processClientsOut() {
 	//
 	//	this.cycleStats[WorldStat.BANDWIDTH_OUT] = 0; // reset bandwidth counter
 	//
-	// (World.ts:1111 @3c16994c). TS, like goscape, writes packets all
+	// (World.ts:1099 @1d25566c). TS, like goscape, writes packets all
 	// through the cycle and counts each as it is written
-	// (NetworkPlayer.writeInner, NetworkPlayer.ts:231), so this reset
+	// (NetworkPlayer.writeInner, NetworkPlayer.ts:227), so this reset
 	// discards whatever was counted before client-out: the stat a cycle
 	// reports is the bytes written from here to the end-of-cycle snapshot —
 	// the info, zone, inventory and stat updates — and not the login burst,
@@ -1059,7 +1026,7 @@ func (s *Server) processClientsOut() {
 	players := s.snapshotPlayers()
 
 	for _, p := range players {
-		// TS World.processClientsOut (World.ts:1113-1116 @3c16994c):
+		// TS World.processClientsOut (World.ts:1101-1104 @1d25566c):
 		// `if (!isClientConnected(player)) continue;` — a player whose
 		// socket has closed gets no map/info/zone/inv/stat updates at all,
 		// so that state is still pending when a reconnect takes the
@@ -1072,11 +1039,18 @@ func (s *Server) processClientsOut() {
 }
 
 func (s *Server) processInfo() {
+	// rev-274 perf gate (TS World.ts:979-981 @dee467c8): an empty world has
+	// no observers, so the info-processing pass (player reorient/rebuild +
+	// rsbuf player/npc compute) can produce no visible work. Short-circuit
+	// before doing any of it. TS: `if (this.getTotalPlayers() === 0) return;`.
+	if s.getTotalPlayers() == 0 {
+		return
+	}
+
 	players := s.snapshotPlayers()
 
-	// NAI-66: TS World.ts:995 — per-tick refocus before rsbuf compute.
-	// Refocuses on a moved PathingEntity target or clears the cached
-	// Loc/Obj targetX/Z when the player took zero steps this tick.
+	// facing (reorientEntity/reorient) runs in the player's turn
+	// (processPlayers), not here. TS World.ts:992 @4c95f87e (e31a8719).
 	//
 	// NAI-93: TS World.ts:996 — buildArea.rebuildNormal() runs in this
 	// loop, BEFORE the ComputePlayer calls below, so the
@@ -1086,11 +1060,10 @@ func (s *Server) processInfo() {
 	// TS comment at World.ts:996 verbatim: "set origin before compute
 	// player is why this is above."
 	for _, p := range players {
-		p.reorient()
 		p.buildArea.rebuildNormal()
 	}
 
-	// World.ts:1017 @3c16994c:
+	// World.ts:1004 @1d25566c:
 	//
 	//	const appearance = player.masks & PlayerInfoProt.APPEARANCE ? player.generateAppearance()
 	//	    : (player.appearanceBuf ?? player.generateAppearance());
@@ -1107,17 +1080,14 @@ func (s *Server) processInfo() {
 		}
 	}
 
-	// NAI-66: TS World.ts:1046 — npc-side per-tick refocus.
-	for _, n := range s.npcLoop {
-		n.reorient()
-	}
-
 	// Hand every player and npc to rsbuf, which caches each one's mask
-	// payloads for this tick (TS rsbuf.computePlayer / computeNpc,
-	// World.ts:1019, 1068 @3c16994c — at this pin the external
-	// @2004scape/rsbuf crate); PlayerInfo.Encode and NpcInfo.Encode read
-	// them. Pushed AFTER all per-player movement + appearance regen is
-	// finalized so coord/originX/originZ/appearanceBuf are stable.
+	// payloads for this tick (TS rsbuf.computePlayer / computeNpc →
+	// PLAYER_RENDERER / NPC_RENDERER.computeInfo, rsbuf/index.ts:118, 247
+	// @1d25566c); PlayerInfo.Encode and NpcInfo.Encode read them. Pushed
+	// AFTER all per-player movement + appearance regen is finalized so
+	// coord/originX/originZ/appearanceBuf are stable. Npc facing
+	// (reorientEntity/reorient) runs in Npc.turn(), not here (TS
+	// World.ts:1045 @4c95f87e, e31a8719).
 	if s.rsbuf != nil {
 		for _, p := range players {
 			if p == nil {
@@ -1132,7 +1102,7 @@ func (s *Server) processInfo() {
 			// (faceAngle; -1 until the player's first focus(), when the forced
 			// low-def FACE_COORD falls back to the player's own tile).
 			pFaceX, pFaceZ := p.effectiveFaceCoord()
-			s.rsbuf.ComputePlayer(int32(p.pid),
+			s.rsbuf.ComputePlayer(int32(p.slot),
 				p.x, p.level, p.z,
 				p.originX, p.originZ,
 				p.tele, p.jump,
@@ -1210,7 +1180,7 @@ func (s *Server) processNpcs() {
 	// counterpart to the despawn-comment claim at npc_ai.go:46-48.
 	//
 	// The walk is LIVE, like TS's `for (const npc of this.npcs)` over the
-	// EntityList's ids array (EntityList.ts:37-47 @3c16994c): an npc that a
+	// EntityList's ids array (EntityList.ts:36-46 @1d25566c): an npc that a
 	// turn adds is itself given a turn this tick when its nid is HIGHER than
 	// the nid being processed, and not when it is lower (the iterator has
 	// already passed that slot). s.npcLoop is kept in ascending nid order
@@ -1255,7 +1225,7 @@ func (s *Server) walkNpcLoopLive(visit func(*Npc)) {
 // World.processZones (Engine-TS/.../World.ts:961-986).
 //
 // The tracker is walked LIVE, as TS walks its LinkList (`for (const event
-// of this.locObjTracker.all())`, World.ts:983): the successor is taken
+// of this.locObjTracker.all())`, World.ts:966): the successor is taken
 // before each turn runs, so a turn may unlink its own entry, and an entry a
 // turn appends is reached later in the same pass — unless it was appended
 // while the last entry was being processed. That matters now that the
@@ -1304,24 +1274,29 @@ func (s *Server) processCleanup() {
 		// either) — nor at login: Engine-TS never unfocuses a player.
 		p.socialProtect = false
 		p.reportAbuseProtect = false
-		// Clear per-player inventory update flags at end-of-tick — AFTER every
-		// player's updateInvs (in processInfo) has read them. Clearing inside
-		// updateInvs would let the first-processed player consume the flag and
-		// starve a cross-player listener (a trade offer shown to the partner
-		// via invother_transmit). Mirrors TS World.ts:1140-1147.
+		// Clear per-player inventory update tracking at end-of-tick — AFTER
+		// every player's updateInvs (in processInfo) has read both the update
+		// flag and the dirty-slot set. Clearing inside updateInvs would let the
+		// first-processed player consume them and starve a cross-player listener
+		// (a trade offer shown to the partner via invother_transmit). 274:
+		// ResetTracking clears both inv.update and inv.dirtySlots. Mirrors TS
+		// World.ts:1140 (inv.resetTracking()).
 		for _, inv := range p.invs {
 			if inv != nil {
-				inv.Update = false
+				inv.ResetTracking()
 			}
 		}
 	}
-	// World-shared inventories: clear the update flag, then restock/decay shop
-	// stock. Mirrors TS World.ts:1155-1190.
+	// World-shared inventories: reset tracking, then restock/decay shop stock.
+	// 274: ResetTracking clears both inv.update and inv.dirtySlots; the restock
+	// add/remove below re-dirty exactly the slots they touch, so the next
+	// tick's partial update carries only the restocked slots. Mirrors TS
+	// World.ts:1151-1186.
 	for _, inv := range s.invs {
 		if inv == nil {
 			continue
 		}
-		inv.Update = false
+		inv.ResetTracking()
 		if s.invTypes == nil || inv.Type < 0 || inv.Type >= len(s.invTypes.Configs) {
 			continue
 		}
@@ -1344,24 +1319,26 @@ func (s *Server) processCleanup() {
 			// pass it.
 			switch {
 			case hasStockCount && rateHit && item.Count < int(invType.StockCount[index]):
-				// Below min → restock one at this slot. Stackable mirrors TS,
-				// which reads ObjType.stackable inside add() (World.ts:1173 →
-				// Inventory.ts:159). Inert for stackall shops (every shipped
-				// restock shop is stackall), but correct for a non-stackall
-				// restock shop stocking a stackable obj.
+				// Below min → restock one at this slot. 274: bare 3-param add
+				// (beginSlot=index) — TS World.ts:1170 `inv.add(item.id, 1,
+				// index)`. Stackable mirrors TS, which reads ObjType.stackable
+				// inside add() (Inventory.ts:108-109); inert for stackall shops
+				// (every shipped restock shop is stackall), but correct for a
+				// non-stackall restock shop stocking a stackable obj.
 				stackable := false
 				if ot := s.objTypeFor(item.Id); ot != nil {
 					stackable = ot.Stackable
 				}
-				inv.Add(item.Id, 1, inventory.AddOpts{BeginSlot: index, AssureFullInsertion: true, Stackable: stackable})
+				inv.Add(item.Id, 1, index, stackable)
 				inv.Update = true
 			case hasStockCount && rateHit && item.Count > int(invType.StockCount[index]):
-				// Above min → decay one.
-				inv.Remove(item.Id, 1, inventory.RemoveOpts{BeginSlot: index, AssureFullRemoval: true})
+				// Above min → decay one. 274: bare 3-param remove (TS
+				// World.ts:1176 `inv.remove(item.id, 1, index)`).
+				inv.Remove(item.Id, 1, index)
 				inv.Update = true
 			case invType.AllStock && (!hasStockCount || invType.StockCount[index] == 0) && s.currentTick%invStockRate == 0:
 				// Unlisted stock (e.g. general stores) decays one per minute.
-				inv.Remove(item.Id, 1, inventory.RemoveOpts{BeginSlot: index, AssureFullRemoval: true})
+				inv.Remove(item.Id, 1, index)
 				inv.Update = true
 			}
 		}

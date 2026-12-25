@@ -17,14 +17,11 @@ import (
 // observable format.
 //
 // Why it exists: incremental packing is keyed on SOURCE mtimes, so it cannot
-// see that the PACKER changed. This was observed on rev-274, where an engine
-// sync moved npc wanderrange/maxrange and extracheck_var to new opcodes and a
-// plain `make pack` afterwards left 2,909 artifacts unrebuilt, including a
-// hunt.dat still carrying pre-sync opcodes. The server then refused to boot on
-// the loud path and would have served wrong bytes on the quiet one. Nothing
-// about that hazard is specific to that sync or that branch: any change to a
-// packed byte on any branch reaches the same trap, which is why the guard is
-// back-ported here rather than left where it was found.
+// see that the PACKER changed. The rev-274 engine sync (2026-08-31) moved npc
+// wanderrange/maxrange to opcodes 26/27 and extracheck_var to 19-21; a plain
+// `make pack` afterwards left 2,909 artifacts unrebuilt, including a hunt.dat
+// still carrying pre-sync opcodes from June. The server then refused to boot
+// on the loud path and would have served wrong bytes on the quiet one.
 //
 // You do not have to remember to bump this unprompted:
 // TestPackFormatVersionGolden in format_stamp_test.go hashes the packers'
@@ -34,14 +31,14 @@ import (
 //
 // History:
 //
-//	1 — initial, at Engine-TS 3c16994c / Content cbcfe670.
-const FormatVersion = 1
+//	1 — initial, at Engine-TS 1d25566c / Content 2b62ae68d.
+//	2 — Engine-TS fba2f4a3: the member order and sheets of the media archive,
+//	    optimised scripts, new model flags in the version list.
+const FormatVersion = 2
 
-// formatStampName is the stamp file, placed under a .stamps/ directory: the
-// data/pack/.stamps/*.txt layout later Engine-TS uses for its own stamps
-// (tools/pack/FsCache.ts:165 at the rev-274 pin). The packer at this pin,
-// 3c16994c, writes no stamps, so here the directory is goscape's alone.
-// There TS stamps
+// formatStampName is the stamp file, placed under a .stamps/ directory to
+// mirror TS's data/pack/.stamps/*.txt layout (FsCache.ts:165 @1d25566c) so the
+// two trees stay comparable side by side. TS stamps
 // "<packer source path>=<mtime>"; goscape stamps a format version instead —
 // DEVIATION PSG-D2, forced by goscape shipping a compiled binary with no .go
 // files at runtime. The mechanism is equivalent in effect; only the identity

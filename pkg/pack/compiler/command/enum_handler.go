@@ -49,17 +49,12 @@ func (h *EnumCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		}
 	}
 
-	// Type-hint arg 3 with the resolved input type. The jar this pin runs,
-	// EnumCommandHandler.typeCheck (bytecode offsets 33-132):
-	//
-	//	val inputType = (inputTypeExpr?.type as? MetaType.Type)?.inner
-	//	checkArgument(3, inputType)
-	//
-	// — a null hint when the first argument named no type; only the expected
-	// tuple below falls back to `any`. goscape hinted the key `any`, under
-	// which a constant is parsed and typed. RUN (testdata/vectors245.2
-	// n-enum-16): `enum(foo, obj, cocktail_guide_title, ^myconst)` is "'foo'
-	// is not a valid type." and "Unable to infer type for '^myconst'.".
+	// Type-hint arg 3 with the resolved input type: `checkArgument(3,
+	// inputType)`, where inputType is undefined — no hint at all — when the
+	// first argument named no type. (goscape hinted `any` there, under which
+	// a literal is typed otherwise: RUN, `enum(foo, obj, e, 1)` is the one
+	// diagnostic "'foo' is not a valid type." in the bundled compiler.) The
+	// expected tuple below does fall back to `any`.
 	ctx.CheckArgument(3, inputType, false)
 	inputHint := inputType
 	if inputHint == nil {

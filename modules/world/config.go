@@ -67,7 +67,6 @@ type Config struct {
 	// is on. nil = the world records none and does not time its scripts.
 	Meter             metric.Meter `yaml:"-"`
 	LogLevel          *log.Level   `yaml:"log_level"`
-	LogFormat         string       `yaml:"log_format"`
 	NodeDebugprocChar string       `yaml:"node_debugproc_char"`
 	TCPListenNetwork  string       `yaml:"tcp_listen_network"`
 	TCPListenAddress  string       `yaml:"tcp_listen_address"`
@@ -89,37 +88,34 @@ type Config struct {
 	// (same pattern as RSAPrivateKeyPath): lets an embedder that runs from a
 	// cwd other than the goscape repo root (e.g. a singleplayer binary)
 	// point at an absolute path instead.
-	WordEncPath                      string             `yaml:"wordenc_path"`
-	LoginServerAddress               string             `yaml:"login_server_address"`
-	FriendsServerAddress             string             `yaml:"friends_server_address"`
-	NodeMaxNPCs                      int                `yaml:"node_max_npcs"`
-	TCPServerWriteTimeout            time.Duration      `yaml:"tcp_server_write_timeout"`
-	TCPKeepAlivePeriod               time.Duration      `yaml:"tcp_keepalive_period"`
-	NodeWalktriggerSetting           WalkTriggerSetting `yaml:"node_walktrigger_setting"`
-	TCPServerReadTimeout             time.Duration      `yaml:"tcp_server_read_timeout"`
-	ServerGracefulShutdownTimeout    time.Duration      `yaml:"graceful_shutdown_timeout"`
-	NodeID                           int                `yaml:"node_id"`
-	NodeMaxConnected                 int                `yaml:"node_max_connected"`
-	NodeXPRate                       int                `yaml:"node_xp_rate"`
-	NodeMaxPlayers                   int                `yaml:"node_max_players"`
-	TCPListenPort                    int                `yaml:"tcp_listen_port"`
-	NodeLimitBytesPerTrackingSession int                `yaml:"node_limit_bytes_per_tracking_session"`
-	NodeMinimumWealthValueEvent      int                `yaml:"node_minimum_wealth_value_event"`
-	NodeMembers                      bool               `yaml:"node_members"`
-	LoginServerEnabled               bool               `yaml:"login_server_enabled"`
-	FriendsServerEnabled             bool               `yaml:"friends_server_enabled"`
-	NodeDebugProfile                 bool               `yaml:"node_debug_profile"`
-	NodeDebugSocket                  bool               `yaml:"node_debug_socket"`
-	NodeClientRoutefinder            bool               `yaml:"node_client_routefinder"`
-	NodeDebug                        bool               `yaml:"node_debug"`
-	NodeSubmitInput                  bool               `yaml:"node_submit_input"`
-	NodeProduction                   bool               `yaml:"node_production"`
-	ContentWatch                     bool               `yaml:"content_watch"`
-	Enable                           bool               `yaml:"enable"`
+	WordEncPath                 string        `yaml:"wordenc_path"`
+	LoginServerAddress          string        `yaml:"login_server_address"`
+	FriendsServerAddress        string        `yaml:"friends_server_address"`
+	TCPServerWriteTimeout       time.Duration `yaml:"tcp_server_write_timeout"`
+	TCPKeepAlivePeriod          time.Duration `yaml:"tcp_keepalive_period"`
+	TCPServerReadTimeout        time.Duration `yaml:"tcp_server_read_timeout"`
+	NodeID                      int           `yaml:"node_id"`
+	NodeMaxConnected            int           `yaml:"node_max_connected"`
+	NodeXPRate                  int           `yaml:"node_xp_rate"`
+	TCPListenPort               int           `yaml:"tcp_listen_port"`
+	NodeMinimumWealthValueEvent int           `yaml:"node_minimum_wealth_value_event"`
+	NodeRatelimitAddressLogin   int           `yaml:"node_ratelimit_address_login"`
+	NodeRatelimitDeviceLogin    int           `yaml:"node_ratelimit_device_login"`
+	NodeMembers                 bool          `yaml:"node_members"`
+	LoginServerEnabled          bool          `yaml:"login_server_enabled"`
+	FriendsServerEnabled        bool          `yaml:"friends_server_enabled"`
+	NodeDebugProfile            bool          `yaml:"node_debug_profile"`
+	NodeDebugSocket             bool          `yaml:"node_debug_socket"`
+	NodeClientRoutefinder       bool          `yaml:"node_client_routefinder"`
+	NodeDebug                   bool          `yaml:"node_debug"`
+	NodeProduction              bool          `yaml:"node_production"`
+	ContentWatch                bool          `yaml:"content_watch"`
+	Enable                      bool          `yaml:"enable"`
 	// BuildVerify, BuildVerifyFolder and BuildVerifyPack are Engine-TS's
-	// BUILD_VERIFY, BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK (all true by
-	// default, Environment.ts:103-107 @3c16994c). They govern the world's
-	// in-process pack (::rebuild and content_watch): see pkg/pack.Verify.
+	// build.verify / build.verifyFolder / build.verifyPack (BUILD_VERIFY,
+	// BUILD_VERIFY_FOLDER, BUILD_VERIFY_PACK in a legacy .env; all true by
+	// default, WorldConfig.ts:138-140). They govern the world's in-process
+	// pack (::rebuild and content_watch): see pkg/pack.Verify.
 	BuildVerify       bool `yaml:"build_verify"`
 	BuildVerifyFolder bool `yaml:"build_verify_folder"`
 	BuildVerifyPack   bool `yaml:"build_verify_pack"`
@@ -137,7 +133,6 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	//f.StringVar(&c.Config.MinVersion, "ondemand.http-tls-min-version", "", "HTTP TLS Min Version.")
 	f.IntVar(&c.TCPListenPort, "world.tcp-listen-port", 43594, "TCP world server listen port")
 	//f.IntVar(&c.Config.HTTPConnLimit, "ondemand.http-conn-limit", 0, "Maximum number of simultaneous http connections, <=0 to disable")
-	f.DurationVar(&c.ServerGracefulShutdownTimeout, "world.graceful-shutdown-timeout", 30*time.Second, "Timeout for graceful shutdowns")
 	// logger-transport-3 (2026-05-28 audit): TS TcpServer.ts:19 sets the
 	// idle-socket timeout to 30000 ms via `s.setTimeout(30000)`. The pre-fix
 	// 5s default disconnected idle clients 6x more aggressively than TS,
@@ -153,27 +148,29 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.NodeMembers, "world.node-members", true, "Whether members content is available on this world")
 	f.IntVar(&c.NodeXPRate, "world.node-xp-rate", 1, "addxp multiplier")
 	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Whether to run in production mode")
-	f.BoolVar(&c.NodeSubmitInput, "world.node-submit-input", false, "Whether clients should be instructed to submit detailed tracking events to the server")
-	f.IntVar(&c.NodeLimitBytesPerTrackingSession, "world.node-limit-bytes-per-tracking-session", 50_000, "Maximum approximate number of bytes allowed per single input tracking session")
-	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "")
+	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "A drop or pickup worth less than this is not recorded as a wealth event")
 	f.BoolVar(&c.NodeDebug, "world.node-debug", true, "Extra debug info, e.g. missing triggers")
-	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "")
+	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "Warn about slow ticks and about scripts that take more than 1ms, and log the size of the world every 100 ticks")
 	f.BoolVar(&c.NodeDebugSocket, "world.node-debug-socket", false, "")
 	f.BoolVar(&c.NodeClientRoutefinder, "world.node-client-route-finder", true, "")
-	f.IntVar((*int)(&c.NodeWalktriggerSetting), "world.node-walk-trigger-setting", int(WalkTriggerSettingPlayerpacket), "WalkTriggerSetting: 0=PLAYERPACKET (default), 1=PLAYERSETUP, 2=PLAYERMOVEMENT")
 	f.StringVar(&c.NodeProfile, "world.node-profile", "main", "")
 	f.StringVar(&c.CachePath, "world.cache-path", "./data/pack", "Cache root; gamemap loads map-pack files from <path>/maps/")
 	f.StringVar(&c.ContentPath, "world.content-path", "", "Source content root for ::rebuild's in-process PackAll. Empty disables the cheat.")
 	f.StringVar(&c.RSAPrivateKeyPath, "world.rsa-private-key-path", "", "Optional PEM RSA private key (PKCS#1/PKCS#8) for login decryption, replacing the built-in default key. The client must carry the matching public key. Empty uses the built-in key.")
 	f.StringVar(&c.WordEncPath, "world.wordenc-path", "data/raw/wordenc", "Path to the wordenc jagfile (chat word-censoring filter data), resolved against the process working directory. Default is the TS-faithful hardcoded relative path; override for embedders that run from a different cwd.")
 	f.BoolVar(&c.ContentWatch, "world.content-watch", false, "Watch ContentPath subdirs and auto-trigger ::rebuild on changes (debounced 1s). Requires --world.content-path.")
-	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when packed data does not match the checksum pinned for the reference content, or when a config and its pack/<type>.pack disagree. Content other than the pinned reference tree needs false.")
+	f.BoolVar(&c.BuildVerify, "world.build-verify", true, "Mirror of TS BUILD_VERIFY: the in-process pack (::rebuild, content watch) fails when a packed archive does not match the checksum pinned for the reference content, or when a transmitted config and its pack/<type>.pack disagree. Content other than the pinned reference tree needs false.")
 	f.BoolVar(&c.BuildVerifyFolder, "world.build-verify-folder", true, "Mirror of TS BUILD_VERIFY_FOLDER: the in-process pack fails when a script, config or interface file is not inside a scripts, configs or interfaces directory.")
 	f.BoolVar(&c.BuildVerifyPack, "world.build-verify-pack", true, "Mirror of TS BUILD_VERIFY_PACK: the in-process pack fails when pack/texture.pack names a texture with no file under textures/.")
-	f.IntVar(&c.NodeMaxPlayers, "world.node-max-players", 2047, "")
 	f.IntVar(&c.NodeMaxConnected, "world.node-max-connected", 1000, "")
-	f.IntVar(&c.NodeMaxNPCs, "world.node-max-npcs", 8191, "")
 	f.StringVar(&c.NodeDebugprocChar, "world.node-debugproc-char", "~", "")
+	// rev-254 A4 login rate limits (TS Environment.ts:57-58 @2e3bcf43).
+	// Only active in production mode (NodeProduction) — TS gates both
+	// checks on NODE_PRODUCTION (World.ts:2107/2172). 0 disables. The
+	// 60s/15s windows are TS-hardcoded TTLCache options (World.ts:176-177),
+	// not config — see login_ratelimit.go.
+	f.IntVar(&c.NodeRatelimitAddressLogin, "world.node-ratelimit-address-login", 30, "Mirror of TS NODE_RATELIMIT_ADDRESS_LOGIN: max op-14 login attempts per remote IP inside a sliding 60s window (production mode only; 0 disables). Exceeded -> reply 16 + close.")
+	f.IntVar(&c.NodeRatelimitDeviceLogin, "world.node-ratelimit-device-login", 5, "Mirror of TS NODE_RATELIMIT_DEVICE_LOGIN: max op-16/18 login attempts per uid@IP inside a sliding 15s window (production mode only; 0 disables). Exceeded -> reply 16 + close.")
 
 	f.StringVar(&c.LoginServerAddress, "world.login-server-address", "127.0.0.1:2004", "Login server gRPC address.")
 	f.BoolVar(&c.LoginServerEnabled, "world.login-server-enabled", true, "Whether to connect to the login server.")

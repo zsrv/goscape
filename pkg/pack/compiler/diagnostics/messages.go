@@ -36,6 +36,9 @@ const (
 	MessageGenericTypeMismatch     = "Type mismatch: '%s' was given but '%s' was expected."
 	MessageGenericUnresolvedSymbol = "'%s' could not be resolved to a symbol."
 	MessageArithmeticInvalidType   = "Type mismatch: '%s' was given but 'int' or 'long' was expected."
+	// MessageIntegerValueOutOfRange mirrors TS INTEGER_VALUE_OUT_OF_RANGE
+	// (runescript 0.9.7).
+	MessageIntegerValueOutOfRange = "Integer value is out of range for type '%s'."
 
 	// Script node specific
 	MessageScriptRedeclaration             = "[%s,%s] is already defined."
@@ -54,6 +57,7 @@ const (
 	// Switch statement
 	MessageSwitchInvalidType      = "'%s' is not allowed within a switch statement."
 	MessageSwitchDuplicateDefault = "Duplicate default label."
+	MessageSwitchDuplicateCase    = "Duplicate case label is ignored because a later case uses the same value."
 	MessageSwitchCaseNotConstant  = "Switch case value is not a constant expression."
 
 	// Assignment
@@ -68,7 +72,9 @@ const (
 
 	// Binary expr
 	MessageBinopInvalidTypes = "Operator '%s' cannot be applied to '%s', '%s'."
-	MessageBinopTupleType    = "%s side of binary expressions can only have one type but has '%s'."
+	// MessageNullAmbiguous mirrors TS NULL_AMBIGUOUS (runescript 0.9.7).
+	MessageNullAmbiguous  = "Cannot infer type of 'null' from context."
+	MessageBinopTupleType = "%s side of binary expressions can only have one type but has '%s'."
 
 	// Call expr
 	MessageCommandReferenceUnresolved      = "'%s' cannot be resolved to a command."
@@ -115,15 +121,13 @@ const (
 	MessagePointerCorruptedLoc  = "%s corrupted here."
 	MessagePointerRequiredLoc   = "%s required here."
 
-	// Mapzone / zone subjects. The texts are the jar's (PreTypeChecking's
-	// string constants, READ with `strings`; RUN: testdata/vectors245.2
-	// r-zone-*): lower case, no colon, no full stop. The later TypeScript
-	// compiler words them differently ("Mapzone subject must be of the form:
-	// 'level_mx_mz'.", "Mapzone affect all level, just specify '0'.").
-	MessageMapzoneSubjectForm        = "mapzone subject must be of the form 'level_mx_mz'"
-	MessageMapzoneInvalidCoord       = "Invalid mapzone coord"
-	MessageMapzoneOnlyLevelZero      = "mapzone affects all levels, just specify 0"
-	MessageZoneSubjectForm           = "zone subject must be of the form 'level_mx_mz_lx_lz'"
-	MessageZoneInvalidCoord          = "Invalid zone coord"
+	// Mapzone / zone parse — TS uses inline string literals at ScriptRegistration
+	// L294/300/304/326/333/339; exposed as constants here for consistency with
+	// the rest of the messages surface.
+	MessageMapzoneSubjectForm        = "Mapzone subject must be of the form: 'level_mx_mz'."
+	MessageMapzoneInvalidCoord       = "Invalid mapzone coord."
+	MessageMapzoneOnlyLevelZero      = "Mapzone affect all level, just specify '0'."
+	MessageZoneSubjectForm           = "Zone subject must be of the form: 'level_mx_mz_lx_lz'."
+	MessageZoneInvalidCoord          = "Invalid zone coord."
 	MessageZoneLocalCoordMultipleOf8 = "Local zone coord must be a multiple of 8"
 )

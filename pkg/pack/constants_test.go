@@ -40,8 +40,8 @@ func TestLoadConstants_HappyPath(t *testing.T) {
 	}
 }
 
-// TestLoadConstants_LineRules pins loadConstants (PackShared.ts:264-288
-// @3c16994c) line by line. Empty lines and lines starting with `//` are
+// TestLoadConstants_LineRules pins loadConstants (PackShared.ts:322-350 @
+// 1d25566c) line by line. Empty lines and lines starting with `//` are
 // skipped; parts are trimmed; a trailing comment is part of the value.
 func TestLoadConstants_LineRules(t *testing.T) {
 	dir := t.TempDir()
@@ -59,7 +59,7 @@ func TestLoadConstants_LineRules(t *testing.T) {
 }
 
 // TestLoadConstants_BadDeclarations pins the `parts.length !== 2` throw
-// (PackShared.ts:272-274 @3c16994c). Go used to skip whitespace-only and indented
+// (PackShared.ts:334-336). Go used to skip whitespace-only and indented
 // comment lines and to accept a value containing `=`; TS rejects all three.
 func TestLoadConstants_BadDeclarations(t *testing.T) {
 	for _, body := range []string{

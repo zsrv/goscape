@@ -10,9 +10,9 @@ import (
 // make([]*Player)+copy — ~13 allocs/tick (~22/s at 600ms ticks, scaling
 // with player count).
 func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
-	s := &Server{players: newPlayerList(maxPlayerListSize)}
+	s := &Server{players: newPlayerList(2048)}
 	for i := range 128 {
-		s.players.set(i+1, &Player{pid: i + 1})
+		s.players.set(i+1, &Player{slot: i + 1})
 	}
 
 	// Warm the scratch to steady state.
@@ -34,8 +34,8 @@ func TestSnapshotPlayersZeroAllocSteadyState(t *testing.T) {
 // the live registry mutates mid-iteration (processLogouts removes players
 // from the live playerList while ranging the snapshot).
 func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
-	a, b, c := &Player{pid: 1}, &Player{pid: 2}, &Player{pid: 3}
-	s := &Server{players: newPlayerList(maxPlayerListSize)}
+	a, b, c := &Player{slot: 1}, &Player{slot: 2}, &Player{slot: 3}
+	s := &Server{players: newPlayerList(2048)}
 	s.players.set(1, a)
 	s.players.set(2, b)
 	s.players.set(3, c)
@@ -46,7 +46,7 @@ func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 	}
 
 	// Remove b from the live registry (what removePlayerInternal does).
-	s.players.remove(2)
+	s.players.remove(b)
 	if len(snap) != 3 || snap[0] != a || snap[1] != b || snap[2] != c {
 		t.Errorf("snapshot mutated by live-registry remove; want stable copy")
 	}
@@ -63,15 +63,15 @@ func TestSnapshotPlayersCopiesAndDecouples(t *testing.T) {
 // length must be nil'd so departed players aren't kept reachable by the
 // scratch's spare capacity for the rest of the process lifetime.
 func TestSnapshotPlayersClearsStaleTail(t *testing.T) {
-	s := &Server{players: newPlayerList(maxPlayerListSize)}
+	s := &Server{players: newPlayerList(2048)}
 	for i := range 8 {
-		s.players.set(i+1, &Player{pid: i + 1})
+		s.players.set(i+1, &Player{slot: i + 1})
 	}
 	s.snapshotPlayers() // scratch now holds 8 player pointers
 
 	// "Log out" 6 players.
 	for i := 3; i <= 8; i++ {
-		s.players.remove(i)
+		s.players.remove(s.players.get(i))
 	}
 	s.snapshotPlayers()
 
@@ -88,9 +88,9 @@ func TestSnapshotPlayersClearsStaleTail(t *testing.T) {
 func BenchmarkSnapshotPlayers(b *testing.B) {
 	for _, n := range []int{50, 500} {
 		b.Run(map[int]string{50: "players50", 500: "players500"}[n], func(b *testing.B) {
-			s := &Server{players: newPlayerList(maxPlayerListSize)}
+			s := &Server{players: newPlayerList(2048)}
 			for i := range n {
-				s.players.set(i+1, &Player{pid: i + 1})
+				s.players.set(i+1, &Player{slot: i + 1})
 			}
 			b.ReportAllocs()
 			for b.Loop() {

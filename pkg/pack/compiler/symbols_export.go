@@ -1,9 +1,22 @@
 // Package compiler — WriteCompilerSymbols generates the 32 .sym files that
-// CompilerSymbols.ts produces at 9aadcec4. These are pack-pipeline OUTPUT
-// artifacts: written after configs+interface are packed, before the RuneScript
-// compiler jar is invoked.
+// CompilerSymbols.ts produced at this revision (9aadcec4). These are
+// pack-pipeline OUTPUT artifacts: written after configs+interface are packed,
+// before the script compiler runs.
 //
-// CompilerSymbols.ts reference: Engine-TS@9aadcec4 tools/pack/CompilerSymbols.ts
+// GO-ONLY FEATURE as of the rev-254 pin (Engine-TS 2e3bcf43): upstream
+// DELETED tools/pack/CompilerSymbols.ts — the @lostcityrs/runescript 0.9.x
+// compiler consumes symbols in-memory (CompilerTypeInfo) and writes no .sym
+// files; the 254 reference cache has NO data/symbols directory. goscape
+// KEEPS this export (controller-approved decision, rev-254 A16) because the
+// on-disk .sym files remain useful for debugging and external tooling. There
+// is no upstream baseline to byte-compare against any more — the
+// GOSCAPE_REF*-driven parity gate was retired at A16; coverage lives in the
+// self-consistency format test (symbols_export_ref_parity_test.go).
+//
+// PORTING-EXCEPTION (symbols-export-go-only, see docs/PORTING.md).
+//
+// CompilerSymbols.ts reference (historical): Engine-TS@9aadcec4
+// tools/pack/CompilerSymbols.ts.
 package compiler
 
 import (
@@ -21,12 +34,17 @@ import (
 // CompilerSymbols.ts generateCompilerSymbols() at Engine-TS@9aadcec4.
 //
 // srcDir:     content root — has scripts/ (*.constant files) and pack/
-// (*.pack files). In packall: the content directory.
+//
+//	(*.pack files). In packall: the content directory.
+//
 // outDir:     the data/pack directory holding packed server/*.dat files
-// consumed by InvType, Component, VarP, VarN, VarS, Param, DbTable
-// loaders. In packall: outDir (same as packall.PackAll outDir).
+//
+//	consumed by InvType, Component, VarP, VarN, VarS, Param, DbTable
+//	loaders. In packall: outDir (same as packall.PackAll outDir).
+//
 // symbolsDir: destination directory; created if absent. In packall: sibling
-// of outDir named "symbols" (e.g. data/pack → data/symbols).
+//
+//	of outDir named "symbols" (e.g. data/pack → data/symbols).
 //
 // All writes are atomic at the file level: each .sym is written in full then
 // saved. Missing pack files silently produce empty .sym output (mirrors TS
@@ -287,7 +305,8 @@ func WriteCompilerSymbols(srcDir, outDir, symbolsDir string) error {
 	}
 
 	// ── fontmetrics.sym ──────────────────────────────────────────────────────
-	// CompilerSymbols.ts:404-405.
+	// CompilerSymbols.ts:404-405. rev-274 (Compiler.ts @ dee467c8) renamed
+	// the four font asset names to *_full.
 	if err := writeIndexedSym(symbolsDir, "fontmetrics", []string{"p11", "p12", "b12", "q8"}); err != nil {
 		return err
 	}
@@ -299,16 +318,14 @@ func WriteCompilerSymbols(srcDir, outDir, symbolsDir string) error {
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
-// loadCompilerConstantsOrdered walks scriptsDir recursively for *.constant
-// files (in filepath.WalkDir order, which is lexicographic on Linux) and
-// returns the constants as an ordered slice of [name, value] pairs, in the
-// order they were inserted (per-file line order, last-writer-wins for
-// duplicates: only the LAST entry for a given name appears, at its last
-// position). The result follows TS FsCache.ts listDir alphabetical traversal
-// order + within-file line order, matching the reference constant.sym output.
+// loadCompilerConstantsOrdered returns the compiler constants as an ordered
+// slice of [name, value] pairs, in insertion order (file order, then line
+// order; last-writer-wins for duplicates: only the LAST entry for a given
+// name appears, at its last position).
 //
 // This is intentionally separate from loadCompilerConstants (which returns
-// a map) so the exporter can produce an ordered constant.sym.
+// a map) so the exporter can produce an ordered constant.sym. Both read
+// through forEachCompilerConstant.
 func loadCompilerConstantsOrdered(scriptsDir string) ([][2]string, error) {
 	// Two-pass: first collect all (name, value, seqNo) triples tracking
 	// insertion position; last-writer-wins replaces value + position.
@@ -319,52 +336,15 @@ func loadCompilerConstantsOrdered(scriptsDir string) ([][2]string, error) {
 	m := map[string]*entry{}
 	seq := 0
 
-	info, err := os.Stat(scriptsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	err := forEachCompilerConstant(scriptsDir, func(name, value string) {
+		if e, ok := m[name]; ok {
+			// Last-writer-wins: update value + move to current position.
+			e.value = value
+			e.seq = seq
+		} else {
+			m[name] = &entry{value: value, seq: seq}
 		}
-		return nil, fmt.Errorf("stat %s: %w", scriptsDir, err)
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
-	}
-
-	err = filepath.WalkDir(followRootLink(scriptsDir), func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".constant") {
-			return nil
-		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return fmt.Errorf("read %s: %w", path, readErr)
-		}
-		for lineNo, raw := range strings.Split(string(data), "\n") {
-			line := strings.TrimSuffix(raw, "\r")
-			if len(line) == 0 || strings.HasPrefix(line, "//") {
-				continue
-			}
-			parts := strings.SplitN(line, "=", 3)
-			if len(parts) < 2 {
-				return fmt.Errorf("%s:%d: line missing '=': %q", path, lineNo+1, line)
-			}
-			name := strings.TrimPrefix(strings.TrimSpace(parts[0]), "^")
-			value := strings.TrimSpace(parts[1])
-			if len(value) >= 2 && strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"") {
-				value = value[1 : len(value)-1]
-			}
-			if e, ok := m[name]; ok {
-				// Last-writer-wins: update value + move to current position.
-				e.value = value
-				e.seq = seq
-			} else {
-				m[name] = &entry{value: value, seq: seq}
-			}
-			seq++
-		}
-		return nil
+		seq++
 	})
 	if err != nil {
 		return nil, err
@@ -405,35 +385,53 @@ func writeConstantSym(symbolsDir string, constants [][2]string) error {
 	return writeSym(symbolsDir, "constant", sb.String())
 }
 
-// writeSimpleSym writes a sym file of `id\tname\n` lines from a pack read
-// by Load, in one of the two shapes CompilerSymbols.ts has (@3c16994c):
+// writeSimpleSym writes a sym file with format `id\tname\n` for each entry
+// in info.Map. If skipEmpty, entries absent from info.Map (i.e. not assigned)
+// between 0 and info.Max are omitted. If !skipEmpty, every id 0..lastId is
+// written (raw-iteration semantics for struct/enum/hunt/mesanim/synth).
 //
-//   - skipEmpty (seq, idk, spotanim, loc, category, runescript, dbrow):
-//     `if (!names[i]) continue` — only ids with a non-empty name;
-//   - otherwise (npc, obj, struct, enum, hunt, mesanim, synth): every slot
-//     0 .. length-1, `${i}\t${names[i]}` — a slot without a name is written
-//     "undefined", one with an empty name is written empty.
+// Loop bound and bounds semantics:
+//   - skipEmpty=true  (seq/idk/spotanim/loc/category/runescript/dbrow):
+//     iterate 0..Max inclusive; absent ids are skipped. TypeInfo.Max may
+//     equal lastId (not lastId+1) for sequentially-packed files, so we use
+//     `<= Max` (same as all TypeInfo enrichment helpers in symbols.go).
+//   - skipEmpty=false (npc/obj/struct/enum/hunt/mesanim/synth):
+//     iterate 0..lastKey (the maximum id in Map) inclusive. TypeInfo.Max can
+//     be lastId+1 (when the update condition `Max < id` fired for the last
+//     entry), in which case iterating `<= Max` would write an extra empty-name
+//     entry at id=Max. Using the actual max key avoids the spurious extra line.
+//
+// Note: for npc and obj, TS uses a simple slice (loadPack) with no skip;
+// for those we iterate 0..len-1 writing every slot including empty string ""
+// (they are never empty in practice for valid content). skipEmpty=false
+// reproduces that.
 func writeSimpleSym(symbolsDir, name string, info *TypeInfo, skipEmpty bool) error {
+	if info.Max < 0 || len(info.Map) == 0 {
+		return writeSym(symbolsDir, name, "")
+	}
 	var sb strings.Builder
 	if skipEmpty {
-		// `if (!names[i]) continue`: an id with no line, no name or an empty
-		// name is not in Map.
+		// Use <= Max (inclusive) — some files leave Max == lastId.
 		for i := 0; i <= info.Max; i++ {
-			if v, ok := info.Map[i]; ok {
-				fmt.Fprintf(&sb, "%d\t%s\n", i, v)
+			v, ok := info.Map[i]
+			if !ok {
+				continue
+			}
+			fmt.Fprintf(&sb, "%d\t%s\n", i, v)
+		}
+	} else {
+		// Find the actual maximum key to avoid writing a spurious empty entry
+		// at id=Max when Max == lastId+1 (sequential even-id files).
+		lastKey := 0
+		for k := range info.Map {
+			if k > lastKey {
+				lastKey = k
 			}
 		}
-		return writeSym(symbolsDir, name, sb.String())
-	}
-	// Every slot of the array is written, as the template literal renders
-	// it: a slot no line names (or one named by a line with no '=') is
-	// `undefined`.
-	for i := range info.Len {
-		v, ok := info.Map[i]
-		if !ok && !info.Blank[i] {
-			v = "undefined"
+		for i := 0; i <= lastKey; i++ {
+			v := info.Map[i] // empty string if absent (TS: sparse array slot = undefined → "")
+			fmt.Fprintf(&sb, "%d\t%s\n", i, v)
 		}
-		fmt.Fprintf(&sb, "%d\t%s\n", i, v)
 	}
 	return writeSym(symbolsDir, name, sb.String())
 }
@@ -492,7 +490,7 @@ func writeInvSyms(symbolsDir string, invInfo *TypeInfo, configs *objtype.InvType
 // Additionally, overlay entries are ALSO written to interface.sym
 // ("temporary: until compiler updates", CompilerSymbols.ts:145-148).
 //
-// Skips: absent entries (empty-skip) and "null:null".
+// Skips: absent entries (empty-skip) and "null:null" (handled by Load).
 func writeInterfaceSyms(
 	symbolsDir string,
 	compInfo *TypeInfo,
@@ -501,7 +499,7 @@ func writeInterfaceSyms(
 	var comSB, ifSB, overlaySB strings.Builder
 	for i := 0; i <= compInfo.Max; i++ {
 		baseName, ok := compInfo.Map[i]
-		if !ok || baseName == "null:null" { // CompilerSymbols.ts:130-132 @3c16994c
+		if !ok {
 			continue
 		}
 		// Resolve name = com.comName || pack name.

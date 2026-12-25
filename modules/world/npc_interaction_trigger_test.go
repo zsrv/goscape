@@ -12,9 +12,9 @@ import (
 // newActivePlayer builds a Player in the "live session" state for use as
 // an npc-target: active, default visibility, attached client. Mirrors
 // the post-NAI-11-Task-4 IsValid semantics.
-func newActivePlayer(pid int) *Player {
+func newActivePlayer(slot int) *Player {
 	return &Player{
-		pid:        pid,
+		slot:       slot,
 		active:     true,
 		visibility: rsbuf.VisibilityDefault,
 		client:     &client{},
@@ -236,7 +236,7 @@ func TestFireAiOpTriggerObjHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:875-888): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerObjNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -321,7 +321,7 @@ func TestFireAiOpTriggerLocHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:875-888): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerLocNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -410,7 +410,7 @@ func TestFireAiOpTriggerNpcHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:875-888): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerNpcNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)
@@ -492,7 +492,7 @@ func TestFireAiOpTriggerPlayerHappyPath(t *testing.T) {
 	}
 }
 
-// TS Npc.tryInteract (Npc.ts:875-888): `if (script) { executeScript } return
+// TS Npc.tryInteract (Npc.ts:943-956): `if (script) { executeScript } return
 // true;` — a mode with no script keeps its target.
 func TestFireAiOpTriggerPlayerNoScriptKeepsTarget(t *testing.T) {
 	s := newServerForScriptTest(t)

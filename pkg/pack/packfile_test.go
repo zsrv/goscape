@@ -275,8 +275,8 @@ func TestPackFileGetByIDMissingReturnsEmpty(t *testing.T) {
 //	| +    for (const name of pack.names) {
 //	| +        if (Environment.BUILD_VERIFY && !configNames.has(name) ...
 //
-// This function is the check itself; the BUILD_VERIFY gate is its caller's —
-// validateConfigPack.
+// This function is the check itself; the `build.verify` gate (and, since
+// rev-254, the `transmitted` one again) is its caller's — validateConfigPack.
 func TestValidateConfigPackNames_UniversalGate(t *testing.T) {
 	// Pack contains "ghost_name" which is NOT in any source config file.
 	pf := &PackFile{
@@ -387,47 +387,84 @@ func validatorFixture(t *testing.T, packType, packContent string, files ...strin
 	return srcDir
 }
 
-// TestRegistry_FilesPackMissingIDLine pins validateFilesPack
-// (PackFile.ts:11-44 @3c16994c): a source file with no id line fails the pack for the
-// verified families, with the TS message.
-func TestRegistry_FilesPackMissingIDLine(t *testing.T) {
+// TestRegistry_FilesPackMissingIDs pins declareFileIds (tools/pack/Pipeline.ts
+// @ fba2f4a3) under build.verify: source files without an id fail the pack,
+// all of them named, and nothing is written.
+func TestRegistry_FilesPackMissingIDs(t *testing.T) {
 	for _, tc := range []struct {
 		packType string
 		ensure   func(*Registry) (*PackFile, error)
-		file     string
+		files    []string
+		want     string
 	}{
-		{"model", (*Registry).EnsureModel, "models/sub/extra.ob2"},
-		{"animset", (*Registry).EnsureAnimSet, "models/extra.anim"},
-		{"midi", (*Registry).EnsureMidi, "songs/extra.mid"},
-		{"midi", (*Registry).EnsureMidi, "jingles/extra.mid"},
-		{"synth", (*Registry).EnsureSynth, "synth/a/extra.synth"},
+		{"model", (*Registry).EnsureModel, []string{"models/a/extra.ob2", "models/b/more.ob2"}, "extra, more"},
+		{"animset", (*Registry).EnsureAnimSet, []string{"models/extra.anim"}, "extra"},
+		{"midi", (*Registry).EnsureMidi, []string{"songs/tune.mid", "jingles/ding.mid"}, "ding, tune"},
+		{"synth", (*Registry).EnsureSynth, []string{"synth/a/extra.synth"}, "extra"},
+		{"map", (*Registry).EnsureMap, []string{"maps/m50_50.jm2", "maps/readme.jm2"}, "m50_50, l50_50"},
 	} {
-		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
+		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.files...)
 		_, err := tc.ensure(NewPackRegistry(srcDir, DefaultVerify()))
-		want := tc.packType + ": extra is missing an ID line, you may need to edit " + srcDir + "/pack/" + tc.packType + ".pack"
-		if err == nil || err.Error() != want {
-			t.Errorf("%s: err = %v, want %q", tc.file, err, want)
+		want := "Missing " + tc.packType + " IDs in " + srcDir + "/pack/" + tc.packType + ".pack: " + tc.want
+		if err == nil || err.Error() != want || !errors.Is(err, ErrVerify) {
+			t.Errorf("%s: err = %v, want %q", tc.packType, err, want)
+		}
+		if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", tc.packType+".pack")); string(got) != "0=known\n" {
+			t.Errorf("%s.pack = %q, want it untouched", tc.packType, got)
 		}
 	}
 }
 
-// TestRegistry_FilesPackUnverifiedFamilies pins verify=false for anim,
-// base and map (PackFile.ts:192,193,205 @3c16994c): unlisted sources are accepted.
-func TestRegistry_FilesPackUnverifiedFamilies(t *testing.T) {
+// TestRegistry_FilesPackAssignsIDs: without build.verify they are given the
+// lowest free ids, in the order they are listed, and the pack is saved. A
+// sound also goes to the end of synth.order.
+func TestRegistry_FilesPackAssignsIDs(t *testing.T) {
 	for _, tc := range []struct {
 		packType string
 		ensure   func(*Registry) (*PackFile, error)
-		file     string
+		files    []string
+		want     string
 	}{
-		{"anim", (*Registry).EnsureAnim, "models/extra.frame"},
-		{"base", (*Registry).EnsureBase, "models/extra.base"},
-		{"map", (*Registry).EnsureMap, "maps/extra.jm2"},
+		{"model", (*Registry).EnsureModel, []string{"models/a/extra.ob2", "models/b/more.ob2", "models/known.ob2"}, "0=known\n1=extra\n2=gap\n3=more\n"},
+		{"map", (*Registry).EnsureMap, []string{"maps/m50_50.jm2"}, "0=known\n1=m50_50\n2=gap\n3=l50_50\n"},
+		{"synth", (*Registry).EnsureSynth, []string{"synth/a.synth", "synth/b.synth"}, "0=known\n1=a\n2=gap\n3=b\n"},
 	} {
-		srcDir := validatorFixture(t, tc.packType, "0=known\n", tc.file)
-		pf, err := tc.ensure(NewPackRegistry(srcDir, DefaultVerify()))
-		if err != nil || pf.GetByName("known") != 0 {
-			t.Errorf("%s: pf=%v err=%v, want the pack loaded without error", tc.packType, pf, err)
+		srcDir := validatorFixture(t, tc.packType, "0=known\n2=gap\n", tc.files...)
+		if tc.packType == "synth" {
+			writeFile(t, filepath.Join(srcDir, "pack", "synth.order"), "2\n0\n")
 		}
+		if _, err := tc.ensure(NewPackRegistry(srcDir, Verify{SkipBuild: true})); err != nil {
+			t.Fatalf("%s: %v", tc.packType, err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", tc.packType+".pack")); string(got) != tc.want {
+			t.Errorf("%s.pack = %q, want %q", tc.packType, got, tc.want)
+		}
+		if tc.packType == "synth" {
+			if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", "synth.order")); string(got) != "2\n0\n1\n3\n" {
+				t.Errorf("synth.order = %q", got)
+			}
+		}
+	}
+}
+
+// TestRegistry_InterfaceAssignsIDs pins declareInterfaces
+// (tools/pack/interface/Interfaces.ts @ fba2f4a3): without build.verify a new
+// component gets an id and its place after the last of its interface, a new
+// interface goes to the end.
+func TestRegistry_InterfaceAssignsIDs(t *testing.T) {
+	srcDir := validatorFixture(t, "interface", "0=bank\n1=bank:a\n2=shop\n3=shop:a\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "interface.order"), "0\n1\n2\n3\n")
+	writeFile(t, filepath.Join(srcDir, "scripts", "interfaces", "bank.if"), "[a]\ntype=text\n[b]\ntype=text\n")
+	writeFile(t, filepath.Join(srcDir, "scripts", "interfaces", "new.if"), "[a]\ntype=text\n")
+	ClearFsCache()
+	if _, err := NewPackRegistry(srcDir, Verify{SkipBuild: true}).EnsureInterface(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", "interface.pack")); string(got) != "0=bank\n1=bank:a\n2=shop\n3=shop:a\n4=bank:b\n5=new\n6=new:a\n" {
+		t.Errorf("interface.pack = %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(srcDir, "pack", "interface.order")); string(got) != "0\n1\n4\n2\n3\n5\n6\n" {
+		t.Errorf("interface.order = %q", got)
 	}
 }
 
@@ -441,7 +478,7 @@ func TestRegistry_FilesPackWithoutValidation(t *testing.T) {
 	}
 }
 
-// TestRegistry_ImagePack pins validateImagePack (PackFile.ts:46-76 @3c16994c): files
+// TestRegistry_ImagePack pins validateImagePack (PackFile.ts:93-128): files
 // under a `meta` directory need no id line but count as present on disk,
 // and a pack name with no file is rejected.
 func TestRegistry_ImagePack(t *testing.T) {
@@ -471,11 +508,11 @@ func TestRegistry_ImagePack(t *testing.T) {
 
 // TestRegistry_ImagePackVerifyPackOff pins the gate on that last check:
 //
-//	if (Environment.BUILD_VERIFY_PACK) {
+//	if (Environment.build.verifyPack) {
 //	    for (const name of pack.names) {
 //	        if (!fileNames.has(name)) { throw ... was not found on your disk ... }
 //
-// (PackFile.ts:67-73 @3c16994c). With BUILD_VERIFY_PACK off a pack name
+// (PackFile.ts:120-126 @1d25566c). With build.verifyPack off a pack name
 // with no file is accepted; neither of the other two settings touches it,
 // and an unlisted FILE is rejected regardless. goscape used to run the
 // check unconditionally.
@@ -483,7 +520,7 @@ func TestRegistry_ImagePackVerifyPackOff(t *testing.T) {
 	srcDir := validatorFixture(t, "texture", "0=door\n1=gone\n", "textures/door.png")
 	pf, err := NewPackRegistry(srcDir, Verify{SkipPack: true}).EnsureTexture()
 	if err != nil {
-		t.Fatalf("BUILD_VERIFY_PACK off: err = %v, want the pack loaded", err)
+		t.Fatalf("build.verifyPack off: err = %v, want the pack loaded", err)
 	}
 	if pf.GetByName("gone") != 1 {
 		t.Errorf("gone = %d, want id 1 kept", pf.GetByName("gone"))
@@ -491,7 +528,7 @@ func TestRegistry_ImagePackVerifyPackOff(t *testing.T) {
 
 	srcDir = validatorFixture(t, "texture", "0=door\n1=gone\n", "textures/door.png")
 	if _, err := NewPackRegistry(srcDir, Verify{SkipBuild: true, SkipFolder: true}).EnsureTexture(); !errors.Is(err, ErrVerify) {
-		t.Errorf("BUILD_VERIFY and BUILD_VERIFY_FOLDER off, BUILD_VERIFY_PACK on: err = %v, want an ErrVerify", err)
+		t.Errorf("build.verify and build.verifyFolder off, build.verifyPack on: err = %v, want an ErrVerify", err)
 	}
 
 	srcDir = validatorFixture(t, "texture", "0=door\n", "textures/door.png", "textures/extra.png")
@@ -503,7 +540,7 @@ func TestRegistry_ImagePackVerifyPackOff(t *testing.T) {
 }
 
 // TestRegistry_ValidatorSavesCanonicalPack pins the trailing pack.save()
-// (PackFile.ts:43,75 @3c16994c): a validated pack is rewritten in canonical form,
+// (PackFile.ts:90,127): a validated pack is rewritten in canonical form,
 // and an already-canonical file is left untouched (writeFileIfChanged).
 func TestRegistry_ValidatorSavesCanonicalPack(t *testing.T) {
 	srcDir := validatorFixture(t, "model", "# comment\r\n2=b\r\n0=a\r\n")

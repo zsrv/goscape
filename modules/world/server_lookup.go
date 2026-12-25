@@ -125,7 +125,7 @@ func (s *Server) LookupPlayerByUsername(name string) *Player {
 }
 
 // lookupPlayerByUsernameIncludingPending is TS World.getPlayerByUsername
-// (World.ts:1706-1719 @3c16994c) in full: the registered players first, then
+// (World.ts:1691-1706 @1d25566c) in full: the registered players first, then
 // the players that have been accepted but not yet given a slot
 // (`this.newPlayers`). Must be called from the tick goroutine.
 func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
@@ -142,8 +142,8 @@ func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
 	return nil
 }
 
-// notifyPlayerBan mirrors TS World.notifyPlayerBan (World.ts:2294-2310
-// @3c16994c): the ban takes effect on this world at once — the target, if
+// notifyPlayerBan mirrors TS World.notifyPlayerBan (World.ts:2307-2323
+// @1d25566c): the ban takes effect on this world at once — the target, if
 // online here, is logged out — and is then recorded with the login service.
 //
 //	const other = this.getPlayerByUsername(username);
@@ -162,13 +162,13 @@ func (s *Server) notifyPlayerBan(staff, username string, until time.Time) {
 	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
 		other.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 		other.setCloseReason(closeReasonCodeKick)
-		logoutAndClose(other) // TS World.ts:2298-2301
+		logoutAndClose(other) // TS World.ts:2311-2314
 	}
 	s.loginBridgeMod.NotifyPlayerBan(staff, username, until)
 }
 
-// notifyPlayerMute mirrors TS World.notifyPlayerMute (World.ts:2312-2324
-// @3c16994c): the target, if online here, is muted immediately
+// notifyPlayerMute mirrors TS World.notifyPlayerMute (World.ts:2325-2337
+// @1d25566c): the target, if online here, is muted immediately
 // (`other.muted_until = new Date(until)`), and the mute is recorded with the
 // login service so it survives a relog (see client.mutedUntil).
 func (s *Server) notifyPlayerMute(staff, username string, until time.Time) {

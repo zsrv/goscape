@@ -202,6 +202,34 @@ func TestCloseModalNullsActiveScriptOnCountDialog(t *testing.T) {
 	}
 }
 
+// TestCloseModalDropsWaitingScriptWithoutModal: a script can wait for a count
+// or a button with no modal open; closing drops it too, because the check
+// comes before the no-modal return (Player.ts:768-776 @fba2f4a3). A script
+// that waits for something else stays.
+func TestCloseModalDropsWaitingScriptWithoutModal(t *testing.T) {
+	for _, tc := range []struct {
+		exec    script.Execution
+		dropped bool
+	}{
+		{script.CountDialog, true},
+		{script.PauseButton, true},
+		{script.Suspended, false},
+	} {
+		p, _ := newTestPlayer(t)
+		p.activeScript = &script.ScriptState{Script: &script.ScriptFile{Name: "waiting"}, Execution: tc.exec}
+		p.resumeButtons = []int{1, 2}
+
+		p.CloseModal(true)
+
+		if got := p.activeScript == nil; got != tc.dropped {
+			t.Errorf("execution %v: dropped = %v, want %v", tc.exec, got, tc.dropped)
+		}
+		if got := len(p.resumeButtons) == 0; got != tc.dropped {
+			t.Errorf("execution %v: resume buttons cleared = %v, want %v", tc.exec, got, tc.dropped)
+		}
+	}
+}
+
 // TestCloseModalNullsActiveScriptOnPauseButton pins PAUSEBUTTON-suspended
 // activeScript is nulled on CloseModal. Closes NAI-52-F1.
 func TestCloseModalNullsActiveScriptOnPauseButton(t *testing.T) {
@@ -662,7 +690,7 @@ func TestCloseModalNoListenersStillClosesAndWritesIfClose(t *testing.T) {
 }
 
 // TestCloseModal_ProtectClearedBeforeNoModalReturn pins the order of TS
-// Player.closeModal's opening lines (Player.ts:746-756 @3c16994c):
+// Player.closeModal's opening lines (Player.ts:760-770 @1d25566c):
 //
 //	if (clearWeakQueue) { this.weakQueue.clear(); }
 //	if (!this.delayed) { this.protect = false; }
@@ -694,7 +722,7 @@ func TestCloseModal_ProtectClearedBeforeNoModalReturn(t *testing.T) {
 
 // TestCloseModal_IfCloseFallsBackToGlobalScript pins TS
 // `ScriptProvider.getByTrigger(ServerTriggerType.IF_CLOSE, this.modalMain)`
-// (Player.ts:768 @3c16994c): getByTrigger tries the interface's own script,
+// (Player.ts:783 @1d25566c): getByTrigger tries the interface's own script,
 // then the global [if_close,_]. goscape used the specific-only lookup.
 func TestCloseModal_IfCloseFallsBackToGlobalScript(t *testing.T) {
 	s := newTestServer(t)

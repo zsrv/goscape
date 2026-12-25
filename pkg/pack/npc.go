@@ -20,7 +20,8 @@ var npcStringKeys = map[string]struct{}{
 }
 
 // npcNumberKeys is the set of keys parsed as signed/unsigned integers via
-// TS parseInt (accepts 0x-prefixed hex). TS source: NpcConfig.ts:18-27.
+// TS parseInt (accepts 0x-prefixed hex).
+// TS source: NpcConfig.ts:18-29 @ 2e3bcf43.
 //
 // Range constraints (TS L61-87) are honoured by the parser.
 var npcNumberKeys = map[string]struct{}{
@@ -151,7 +152,7 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 
 		// `recol{N}{s|d}` — TS L110-116 reads index from key[5] as digit
 		// (rejects > 9) and parses value as a plain int.
-		// TS NpcConfig.ts:112-118. The `parseInt(key[5]) > 9` guard can
+		// TS NpcConfig.ts:113-119. The `parseInt(key[5]) > 9` guard can
 		// never fire (one character), so every recol-prefixed key is valid,
 		// and the value is a bare parseInt with no NaN check: a value with
 		// no number is NaN, written by p2 as 0.
@@ -286,7 +287,7 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 				delayStr = parts[1]
 			}
 			coordParts := strings.Split(coordStr, "_")
-			// TS NpcConfig.ts:241-252 (parseConfigCoord).
+			// TS NpcConfig.ts:242-253 (parseConfigCoord).
 			level, mX, mZ, lX, lZ, ok := parseConfigCoord(coordParts)
 			if !ok {
 				return nil, true, fmt.Errorf("patrol coord invalid or out of range: %s", coordStr)
@@ -308,7 +309,7 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 // into separate server + client PackedData buffers per NpcConfig.ts:267-510.
 //
 // Server gets: opcodes 18 (category), 74-79 (attack/defence/strength/
-// hitpoints/ranged/magic), 200-204 (wanderrange/maxrange/huntrange/timer/
+// hitpoints/ranged/magic), 26-27 (wanderrange/maxrange), 202-204 (huntrange/timer/
 // respawnrate), 206 (moverestrict), 207 (attackrange), 208 (blockwalk),
 // 209 (huntmode), 210 (defaultmode), 211 (members), 212 (patrol trailer),
 // 213 (givechase), 214 (regenrate), 249 (params), 250 (debugname).
@@ -318,9 +319,9 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 // a TS oversight; mirrored here for byte-exact parity.
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
-// modelFlags is indexed by model id (size = Model PackFile max). Every
-// model1..N and head1..N value sets modelFlags[v]|=0x2 (TS NpcConfig.ts:296,300).
-// May be nil (existing callers pass nil; nil is a safe no-op).
+// modelFlags is accepted for TS ConfigPackCallback parity and not written:
+// what an npc's models are flagged for depends on where the npc is used
+// (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
 func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
@@ -353,25 +354,17 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 					name = &s
 				case strings.HasPrefix(key, "model"):
 					// TS L291-294: index = parseInt(key after "model") - 1.
-					// A suffix that is not an index only sets a JS property;
-					// the model flag below is still written.
+					// A suffix that is not an index only sets a JS property.
 					v := line.Value.(int)
 					if idx, ok := keySuffixIndex(key[len("model"):]); ok {
 						models = setSparse(models, idx, v)
 					}
-					if modelFlags != nil {
-						modelFlags[v] |= 0x2 // todo: use context from script compiler
-					}
 				case npcHeadKeyRE.MatchString(key):
 					// TS L295-298: head\d+; index = parseInt(after "head") - 1.
-					// A suffix that is not an index only sets a JS property;
-					// the model flag below is still written.
+					// A suffix that is not an index only sets a JS property.
 					v := line.Value.(int)
 					if idx, ok := keySuffixIndex(key[len("head"):]); ok {
 						heads = setSparse(heads, idx, v)
-					}
-					if modelFlags != nil {
-						modelFlags[v] |= 0x2 // todo: use context from script compiler
 					}
 				case strings.HasPrefix(key, "recol"):
 					// TS L297-303: index = parseInt(key.substring("recol", len-1)) - 1;
@@ -414,6 +407,14 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 					}
 				case key == "category":
 					server.P1(18)
+					server.P2(uint16(line.Value.(int)))
+				// Moved from server opcodes 200/201 by Engine-TS 8139461a
+				// (TS NpcConfig.ts:334-341 @1d25566c).
+				case key == "wanderrange":
+					server.P1(26)
+					server.P2(uint16(line.Value.(int)))
+				case key == "maxrange":
+					server.P1(27)
 					server.P2(uint16(line.Value.(int)))
 				case strings.HasPrefix(key, "op"):
 					n, perr := strconv.Atoi(key[2:])
@@ -476,15 +477,9 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 					client.P1(101)
 					client.P1(uint8(line.Value.(int)))
 				case key == "headicon":
-					// TS NpcConfig.ts:388-390.
+					// TS NpcConfig.ts:391-393 @ 2e3bcf43.
 					client.P1(102)
 					client.P2(uint16(line.Value.(int)))
-				case key == "wanderrange":
-					server.P1(200)
-					server.P2(uint16(line.Value.(int)))
-				case key == "maxrange":
-					server.P1(201)
-					server.P2(uint16(line.Value.(int)))
 				case key == "huntrange":
 					// TS L384-386: emits p1, not p2 (mirrored verbatim).
 					server.P1(202)

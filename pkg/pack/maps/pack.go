@@ -4,6 +4,7 @@ package maps
 import (
 	"cmp"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,9 +13,15 @@ import (
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/gziputil"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pack"
+	"github.com/zsrv/goscape/pkg/pack/worldmap"
 )
+
+// packWorldmap is the worldmap entrypoint called at the end of Pack
+// (TS Pack.js:383-385 @ 2e3bcf43). Package var so unit tests with
+// synthetic map trees (no flo.dat/sprites/fonts fixtures) can stub it;
+// production always runs worldmap.Pack.
+var packWorldmap = worldmap.Pack
 
 // Pack ports TS map/Pack.js:packMaps at revision 244.
 //
@@ -34,19 +41,12 @@ import (
 //
 // cache is the FileStream for archive-4 writes. Nil-safe per above.
 //
-// modelFlags is the shared model flags slice (indexed by model ID).
-// When non-nil, bits are set for NPC model/head references found in each
-// map file. Nil-safe. (TS Pack.js:394-403 @ 9aadcec4.)
-//
 // NPC/OBJ emission order: level 0..3 → x 0..63 → z 0..63 ascending,
 // mirroring the 244 nested-array iteration. (TS Pack.js:366-447 @ 9aadcec4.)
 // This replaced the 225 Map-insertion-order iteration. The Go struct
 // representation (map[int][]int etc.) is kept; the output is equivalent.
 //
-// NPC type validation: when outDir contains a packed npc.dat, each NPC
-// id in a map is checked against LoadNPCTypes(outDir). A missing type is
-// a fatal error (TS Pack.js:390-393 @ 9aadcec4 via printFatalError). Go
-// idiom: return the error rather than calling os.Exit.
+// checks are what a map is held against besides; see Checks.
 //
 // Per-artifact rebuild conditions (TS Pack.js:120-135,140,281,361,413 @ 9aadcec4):
 // each output artifact is independently gated on its own freshness check.
@@ -54,7 +54,7 @@ import (
 //
 // NAI-213-D-PACKMAPS-PRINTWARN-LOG: TS uses printWarning for malformed
 // lines; goscape silently skips them (parser-side guards). Permanent.
-func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, modelFlags []int) error {
+func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, checks Checks) error {
 	mapsSrc := filepath.Join(srcDir, "maps")
 	if !pack.FileExists(mapsSrc) {
 		return nil
@@ -80,26 +80,48 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 
-	// Load NPC types for validation (TS Pack.js:364 NpcType.load('data/pack')).
-	// LoadNPCTypes is called once before the loop when the packed npc.dat exists.
-	// When absent (e.g. first run before PackConfigs) the maps stage has no NPC
-	// to validate or the npc block will be freshness-skipped; treat as nil.
-	var npcTypes *objtype.NPCTypeConfigs
-	if pack.FileExists(filepath.Join(outDir, "server", "npc.dat")) {
-		var err error
-		npcTypes, err = objtype.LoadNPCTypes(outDir)
-		if err != nil {
-			return fmt.Errorf("maps.Pack: load npc types: %w", err)
-		}
-	}
+	// 254: packMaps owns the worldmap rebuild (TS Pack.js:189 @ 2e3bcf43:
+	// rebuildWorldmap = !fs.existsSync('data/pack/mapview/worldmap.jag');
+	// :222 sets it on any map rebuild; :383-385 packs it after the loop).
+	// At 244/245.2 the worldmap was a standalone tool outside packAll.
+	// PSG: this gate is presence-only, so unlike the ShouldBuild* helpers it
+	// does not see the format latch on its own — worldmap.jag would survive a
+	// packer-format change untouched. It was one of the artifacts left stale
+	// by the rev-274 sync. See pack.FormatVersion.
+	rebuildWorldmap := pack.ForceRebuild() || !pack.FileExists(filepath.Join(outDir, "mapview", "worldmap.jag"))
 
-	files := pack.ListFilesExt(mapsSrc, ".jm2")
+	// 254: TS packMaps iterates the MapPack registry in ID order, not the
+	// source directory (Pack.js:179-197 @ 2e3bcf43: for id 0..MapPack.max,
+	// keep names starting with 'm'; a registered map whose .jm2 is missing
+	// warns and skips). The cache.write(4,...) sequence — and therefore the
+	// main_file_cache.dat block layout and idx4 — depends on this order.
+	// When mapPack is nil (unit tests without a registry) fall back to the
+	// sorted directory scan; production callers always pass the registry.
+	var files []string
+	if mapPack != nil {
+		for id := range mapPack.Max {
+			name := mapPack.GetByID(id)
+			if !strings.HasPrefix(name, "m") {
+				continue
+			}
+			f := filepath.Join(mapsSrc, name+".jm2")
+			if !pack.FileExists(f) {
+				slog.Warn("missing map " + name)
+				continue
+			}
+			files = append(files, f)
+		}
+	} else {
+		files = pack.ListFilesExt(mapsSrc, ".jm2")
+	}
+	squares := make(map[string]bool, len(files))
 	for _, file := range files {
 		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		if len(base) < 2 {
 			continue
 		}
 		mapXZ := base[1:] // drop leading "m"
+		squares[mapXZ] = true
 
 		clientMap := filepath.Join(mapsClient, "m"+mapXZ)
 		clientLoc := filepath.Join(mapsClient, "l"+mapXZ)
@@ -121,9 +143,16 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		needNpc := pack.ShouldBuildFile(file, serverNpc)
 		needObj := pack.ShouldBuildFile(file, serverObj)
 
-		if !needLand && !needLoc && !needNpc && !needObj && cache == nil {
-			// All outputs are fresh and no cache writes needed.
-			continue
+		if !needLand && !needLoc && !needNpc && !needObj {
+			if cache == nil {
+				// All outputs are fresh and no cache writes needed.
+				continue
+			}
+		} else {
+			// Any rebuilt artifact marks the worldmap stale (TS Pack.js:222
+			// @ 2e3bcf43 sets rebuildWorldmap inside the needsRebuild branch;
+			// goscape's per-artifact freshness maps to "any need* fired").
+			rebuildWorldmap = true
 		}
 
 		// Parse source file (shared across all four output artifacts).
@@ -138,6 +167,9 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		m := readMap(lines)
+		if err := checks.ids(m, file); err != nil {
+			return err
+		}
 
 		if needLand {
 			if err := writeLand(m, clientMap, serverMap); err != nil {
@@ -150,7 +182,7 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		if needNpc {
-			if err := writeNpcs(m, serverNpc, mapXZ, npcTypes, modelFlags); err != nil {
+			if err := writeNpcs(m, serverNpc); err != nil {
 				return err
 			}
 		}
@@ -181,6 +213,123 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 				}
 				cache.Write(4, lID, lBytes, 1)
 			}
+		}
+	}
+
+	// A square whose source is gone leaves the pack with it; the world loads
+	// every square it finds a file for. TS drops the keys it did not write
+	// (Maps.ts `if (all) ... record(..., null)` @fba2f4a3).
+	for _, dir := range []string{mapsClient, mapsServer} {
+		stale, err := removeStaleSquares(dir, squares)
+		if err != nil {
+			return fmt.Errorf("maps.Pack: %w", err)
+		}
+		rebuildWorldmap = rebuildWorldmap || stale
+	}
+
+	if err := checks.sums(mapsServer); err != nil {
+		return err
+	}
+
+	// TS Pack.js:383-385 @ 2e3bcf43: if (rebuildWorldmap) await packWorldmap().
+	if rebuildWorldmap {
+		if err := packWorldmap(srcDir, outDir); err != nil {
+			return fmt.Errorf("maps.Pack: worldmap: %w", err)
+		}
+	}
+	return nil
+}
+
+// removeStaleSquares deletes the files of the mapsquares that are not in
+// keep from a loose maps directory and reports whether there were any.
+func removeStaleSquares(dir string, keep map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	removed := false
+	for _, e := range entries {
+		var part string
+		var x, z int
+		if n, _ := fmt.Sscanf(e.Name(), "%1s%d_%d", &part, &x, &z); n != 3 || !strings.Contains("mlno", part) || keep[e.Name()[1:]] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return removed, err
+		}
+		removed = true
+	}
+	return removed, nil
+}
+
+// PackServerMaps packs the server-side loose map streams that the runtime
+// GameMap reads — <outDir>/server/maps/{m,l,n,o}<XZ> plus the multiway.csv /
+// free2play.csv CSVs — from every <srcDir>/maps/*.jm2.
+//
+// It is the production Pack's per-mapsquare encode loop WITHOUT the
+// client-cache registry ordering, archive-4 cache writes, id
+// checks, or worldmap rebuild — none of which the server-side collision
+// map needs. It reuses the same writeLand/writeLocs/writeNpcs/writeObjs
+// encoders Pack uses (so the server-stream bytes are identical), but does not
+// require any sprites/fonts/flo config in outDir.
+//
+// Client gzip files are written alongside (the shared encoders emit both) and
+// can be ignored by server-only callers. A missing <srcDir>/maps is a no-op.
+//
+// Intended for callers that need only the loose server maps a fresh GameMap
+// consumes (e.g. integration tests pointing gamemap.Init at a temp dir);
+// production cache builds use Pack.
+func PackServerMaps(srcDir, outDir string) error {
+	mapsSrc := filepath.Join(srcDir, "maps")
+	if !pack.FileExists(mapsSrc) {
+		return nil
+	}
+
+	mapsClient := filepath.Join(outDir, "client", "maps")
+	mapsServer := filepath.Join(outDir, "server", "maps")
+	if err := os.MkdirAll(mapsClient, 0o755); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(mapsServer, 0o755); err != nil {
+		return err
+	}
+
+	for _, name := range []string{"multiway.csv", "free2play.csv"} {
+		if err := copyIfExists(filepath.Join(mapsSrc, name), filepath.Join(mapsServer, name)); err != nil {
+			return err
+		}
+	}
+
+	for _, file := range pack.ListFilesExt(mapsSrc, ".jm2") {
+		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		if len(base) < 2 {
+			continue
+		}
+		mapXZ := base[1:] // drop leading "m"
+
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		lines := []string{}
+		for line := range strings.SplitSeq(strings.ReplaceAll(string(raw), "\r", ""), "\n") {
+			if line != "" {
+				lines = append(lines, line)
+			}
+		}
+		m := readMap(lines)
+
+		if err := writeLand(m, filepath.Join(mapsClient, "m"+mapXZ), filepath.Join(mapsServer, "m"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeLocs(m, filepath.Join(mapsClient, "l"+mapXZ), filepath.Join(mapsServer, "l"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeNpcs(m, filepath.Join(mapsServer, "n"+mapXZ)); err != nil {
+			return err
+		}
+		if err := writeObjs(m, filepath.Join(mapsServer, "o"+mapXZ)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -351,89 +500,42 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 
 // writeNpcs encodes NPC spawn data and writes raw bytes to path.
 //
-// Rev-244 emission order: level 0..3 → x 0..63 → z 0..63 ascending.
-// (TS Pack.js:366-411 @ 9aadcec4 — nested array traversal replaces
-// 225's Map-insertion-order iteration.)
+// Emission order is the order in which each tile first appears in the
+// source's NPC section: TS iterates the JS Map readMap filled
+// (map/Pack.js:436-442 @ 1d25566c). The rev-244..254 packer walked nested
+// level/x/z arrays instead, and this function kept doing so after the pin
+// moved; the two only agree for a source that is already sorted that way.
 //
-// NPC type validation: for each id, checks npcTypes.Configs[id] exists.
-// Missing type → error "m<XZ>: NPC type does not exist: <id>".
-// (TS Pack.js:390-393 @ 9aadcec4 — printFatalError → Go return error.)
-//
-// modelFlags: for each NpcType.Models and NpcType.Heads entry, sets
-// modelFlags[model] |= 0x4. (TS Pack.js:394-403 @ 9aadcec4.)
-func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, modelFlags []int) error {
+// TS map/Maps.ts packMaps @fba2f4a3.
+func writeNpcs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
-	// TS Pack.js:366-407 @ 9aadcec4: nested for level/x/z loops.
-	for level := range 4 {
-		for x := range 64 {
-			for z := range 64 {
-				key := packKey(level, x, z)
-				ids, ok := m.Npc[key]
-				if !ok {
-					continue
-				}
-				pos := uint16((level << 12) | (x << 6) | z)
-				out.P2(pos)
-				out.P1(uint8(len(ids)))
-				for _, id := range ids {
-					out.P2(uint16(id))
-
-					// TS Pack.js:390-403 @ 9aadcec4: NPC type validation + modelFlags.
-					if npcTypes != nil {
-						if id < 0 || id >= len(npcTypes.Configs) || npcTypes.Configs[id] == nil {
-							return fmt.Errorf("m%s: NPC type does not exist: %d", mapXZ, id)
-						}
-						npc := npcTypes.Configs[id]
-						if modelFlags != nil {
-							for _, model := range npc.Models {
-								mid := int(model)
-								if mid < len(modelFlags) {
-									modelFlags[mid] |= 0x4
-								}
-							}
-							for _, model := range npc.Heads {
-								mid := int(model)
-								if mid < len(modelFlags) {
-									modelFlags[mid] |= 0x4
-								}
-							}
-						}
-					}
-				}
-			}
+	for _, key := range m.NpcOrder {
+		ids := m.Npc[key]
+		out.P2(uint16(key))
+		out.P1(uint8(len(ids)))
+		for _, id := range ids {
+			out.P2(uint16(id))
 		}
 	}
 	return os.WriteFile(path, out.Data, 0o644)
 }
 
-// writeObjs encodes OBJ spawn data and writes raw bytes to path.
-//
-// Rev-244 emission order: level 0..3 → x 0..63 → z 0..63 ascending.
-// (TS Pack.js:416-447 @ 9aadcec4 — nested array traversal replaces
-// 225's Map-insertion-order iteration.)
+// writeObjs encodes OBJ spawn data and writes raw bytes to path, in the
+// order each tile first appears in the source's OBJ section (TS iterates
+// the JS Map, map/Pack.js:452-459 @ 1d25566c).
 func writeObjs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
-	// TS Pack.js:416-447 @ 9aadcec4: nested for level/x/z loops.
-	for level := range 4 {
-		for x := range 64 {
-			for z := range 64 {
-				key := packKey(level, x, z)
-				objs, ok := m.Obj[key]
-				if !ok {
-					continue
-				}
-				pos := uint16(((level & 0x3) << 12) | ((x & 0x3f) << 6) | (z & 0x3f))
-				out.P2(pos)
-				out.P1(uint8(len(objs)))
-				for _, o := range objs {
-					out.P2(uint16(o.ID))
-					out.P1(uint8(o.Count))
-				}
-			}
+	for _, key := range m.ObjOrder {
+		objs := m.Obj[key]
+		out.P2(uint16(key))
+		out.P1(uint8(len(objs)))
+		for _, o := range objs {
+			out.P2(uint16(o.ID))
+			out.P1(uint8(o.Count))
 		}
 	}
 	return os.WriteFile(path, out.Data, 0o644)

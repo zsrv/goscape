@@ -1,20 +1,23 @@
-// NumberOps, StringOps, DebugOps, EnumOps, the *ConfigOps and DbOps:
-// commands that read no entity.
+// NumberOps, StringOps, DebugOps, EnumOps, StructOps, the *ConfigOps and
+// DbOps: commands that read no entity.
 import NumberOps from '#/engine/script/handlers/NumberOps.js';
 import StringOps from '#/engine/script/handlers/StringOps.js';
 import DebugOps from '#/engine/script/handlers/DebugOps.js';
 import EnumOps from '#/engine/script/handlers/EnumOps.js';
+import StructOps from '#/engine/script/handlers/StructOps.js';
 import LocConfigOps from '#/engine/script/handlers/LocConfigOps.js';
 import NpcConfigOps from '#/engine/script/handlers/NpcConfigOps.js';
 import ObjConfigOps from '#/engine/script/handlers/ObjConfigOps.js';
 import DbOps from '#/engine/script/handlers/DbOps.js';
-import { Suite, DOC, PREPS, resetHeader, tok, W, Environment, onWorldReset } from './harness.mts';
+import JavaRandom from '#/util/JavaRandom.js';
+import { Suite, DOC, PREPS, alts, resetHeader, tok, TOK } from './harness.mts';
 import * as C from './cfgs.mts';
 
 const ANY = ['-'];
 
 export function numberOps(dir: string) {
     resetHeader();
+    (JavaRandom as any).nextDouble = () => 0.5;
     const s = new Suite(NumberOps, 'NumberOps');
     const BIN = ['7,2', '-7,2', '7,-2', '-7,-2', '0,0', '7,0', '0,7', '-7,0', '2147483647,1', '-2147483648,-1', '-2147483648,1', '2147483647,2147483647', '-2147483648,-2147483648', '65536,65536', '46341,46341', '123456789,987654321', 'N,N', '1,N'];
     for (const op of ['ADD', 'SUB', 'MULTIPLY', 'DIVIDE', 'MODULO', 'AND', 'OR', 'MIN', 'MAX', 'ADDPERCENT']) s.add(op, '7,2', { setups: ANY, noalts: true, extra: BIN });
@@ -45,12 +48,20 @@ export function numberOps(dir: string) {
     s.add('COS_DEG', '0', { setups: ANY, noalts: true, extra: ANG });
     s.add('ATAN2_DEG', '1,1', { setups: ANY, noalts: true, extra: ['0,1', '1,0', '0,0', '-1,1', '1,-1', '-1,-1', '0,-1', '-1,0', '100,-100', '3,4', '4,3', '-3,4', '2147483647,1', '1,2147483647', '-2147483648,-2147483648'] });
     s.add('ABS', '5', { setups: ANY, noalts: true, extra: ['-5', '0', '-2147483648', '2147483647', 'N'] });
-    s.write(dir, 'ts245_numberops_vectors.txt', [...DOC, '', 'NumberOps.ts. RANDOM and RANDOMINC draw from JavaRandom, which every call', 'starts from the seed floor(0.5 * 2^48).']);
+    // the two clock commands: only how many ints they push can be compared
+    s.add('DATE_MINUTES', '', { setups: ANY, mask: true });
+    s.add('DATE_RUNEDAY', '', { setups: ANY, mask: true });
+    s.write(dir, 'ts245_numberops_vectors.txt', [...DOC, '', 'NumberOps.ts. JavaRandom.nextDouble() is fixed at 0.5 (RANDOM, RANDOMINC).', 'DATE_MINUTES and DATE_RUNEDAY read the clock: their result is written "*".']);
 }
 
 export function stringOps(dir: string) {
     resetHeader();
     const s = new Suite(StringOps, 'StringOps');
+    C.font('FONT', 1);
+    C.font('FONTQ', 3);
+    tok('FONTCOUNT', C.FontType.count);
+    const mes = C.mesanim('MESANIM', C.all<any>(C.MesanimType)[0]);
+    alts('FONT', ['FONTQ', 'FONTCOUNT', 'N', 'X']);
     const NUMS = ['0', '5', '-5', 'N', '2147483647', '-2147483648'];
     s.add('APPEND_NUM', '5', { setups: ANY, noalts: true, extra: NUMS, strs: ['x'], strAlts: [['']] });
     s.add('APPEND_SIGNNUM', '5', { setups: ANY, noalts: true, extra: NUMS, strs: ['x'], strAlts: [['']] });
@@ -64,7 +75,38 @@ export function stringOps(dir: string) {
     s.add('SUBSTRING', '1,3', { setups: ANY, noalts: true, extra: ['0,5', '0,0', '3,1', '-1,3', 'N,N', '2,99', '99,100', '5,5', '0,N', '4,2', '-5,-2', '1,2'], strs: ['hello'], strAlts: [[''], ['éàx']] });
     s.add('STRING_INDEXOF_CHAR', '108', { setups: ANY, noalts: true, extra: ['104', '111', '122', '0', 'N', '65644', '233', '128512'], strs: ['hello'], strAlts: [[''], ['éaÿ']] });
     s.add('STRING_INDEXOF_STRING', '', { setups: ANY, strs: ['ll', 'hello'], strAlts: [['', 'hello'], ['hello', 'll'], ['z', 'hello'], ['', ''], ['o', 'hello'], ['hello', 'hello'], ['é', 'aéb'], ['b', 'aéb']] });
-    s.write(dir, 'ts245_stringops_vectors.txt', [...DOC, '', 'StringOps.ts.']);
+    const TEXTS = [
+        ['The quick brown fox jumps over the lazy dog and keeps running until the line is far too long to fit.'],
+        [''],
+        ['short'],
+        [`<p,${mes.debugname}>Hello there, adventurer. What brings you to these parts on such a fine day?`],
+        ['<p,nosuchmesanim>Hello'],
+        ['<p,unterminated'],
+        ['one|two|three'],
+        ['@red@coloured text that is long enough to wrap around the line at least once or twice, I hope'],
+        ['supercalifragilisticexpialidociousandthensomemorewithoutanyspacesatallinthisverylongword'],
+        ['a  b'],
+        [' leading'],
+        ['trailing '],
+        ['|'],
+        ['@str@struck @bla@text that is long enough to wrap around the line at least once or twice']
+    ];
+    // linesPerPage <= 0 cannot be run: `while (lines.length > 0) pages.push(lines.splice(0, linesPerPage))`
+    // (StringOps.ts:91-93) never ends and the process dies out of memory.
+    s.add('SPLIT_INIT', '200,2,FONT', { setups: ANY, noalts: true, extra: ['0,2,FONT', 'N,2,FONT', '200,1,FONT', '50,3,FONT', '2147483647,4,FONT', '200,2,FONTQ', '200,2,FONTCOUNT', '200,2,N', '200,2,X'], strs: TEXTS[0], strAlts: TEXTS.slice(1) });
+    PREPS.split = (fx, arg) => {
+        fx.state.splitPages = arg === 'two' ? [['a', 'b'], ['c']] : arg === 'four' ? [['a', 'b', 'c', 'd']] : arg === 'emptypage' ? [[]] : [];
+        fx.state.splitMesanim = arg === 'none' ? -1 : mes.id;
+    };
+    PREPS.splitanim = (fx, arg) => {
+        fx.state.splitMesanim = Number(arg in TOK ? TOK[arg] : arg);
+    };
+    const pages = [['split=two'], ['split=none'], ['split=four'], ['split=emptypage'], ['split=two', 'splitanim=-1'], ['split=two', 'splitanim=X']];
+    s.add('SPLIT_GET', '0,0', { setups: ANY, noalts: true, extra: ['0,1', '1,0', '0,2', '1,1', '2,0', 'N,0', '0,N', '99,99'], prep: pages.slice(0, 2) });
+    s.add('SPLIT_PAGECOUNT', '', { setups: ANY, prep: pages.slice(0, 2) });
+    s.add('SPLIT_LINECOUNT', '0', { setups: ANY, noalts: true, extra: ['1', '2', 'N'], prep: pages.slice(0, 2) });
+    s.add('SPLIT_GETANIM', '0', { setups: ANY, noalts: true, extra: ['1', '2', 'N'], prep: pages });
+    s.write(dir, 'ts245_stringops_vectors.txt', [...DOC, '', 'StringOps.ts. prep split=two: splitPages [["a","b"],["c"]] with the mesanim', 'bound; split=four: one page of four lines; split=emptypage: one page of', 'none; split=none: no pages, no mesanim; splitanim=<id> overrides the mesanim.']);
 }
 
 export function debugOps(dir: string) {
@@ -72,23 +114,9 @@ export function debugOps(dir: string) {
     const s = new Suite(DebugOps, 'DebugOps');
     s.add('ERROR', '', { setups: ANY, strs: ['boom'], strAlts: [['']] });
     s.add('CONSOLE', '', { setups: ANY, strs: ['hello'], strAlts: [['']] });
-    // the cycle statistics the MAP_LAST* commands read: slot i holds 1000 + i
-    onWorldReset(() => {
-        for (let i = 0; i < W.lastCycleStats.length; i++) W.lastCycleStats[i] = 0;
-    });
-    PREPS.cyclestats = () => {
-        for (let i = 0; i < W.lastCycleStats.length; i++) W.lastCycleStats[i] = 1000 + i;
-    };
-    PREPS.production = (_fx, arg) => {
-        (Environment as any).NODE_PRODUCTION = arg !== '0';
-    };
-    s.add('MAP_PRODUCTION', '', { setups: ANY, prep: [[], ['production=1']] });
-    for (const op of ['MAP_LASTCLOCK', 'MAP_LASTWORLD', 'MAP_LASTCLIENTIN', 'MAP_LASTNPC', 'MAP_LASTPLAYER', 'MAP_LASTLOGOUT', 'MAP_LASTLOGIN', 'MAP_LASTZONE', 'MAP_LASTCLIENTOUT', 'MAP_LASTCLEANUP', 'MAP_LASTBANDWIDTHIN', 'MAP_LASTBANDWIDTHOUT']) {
-        s.add(op, '', { setups: ANY, prep: [['cyclestats'], []] });
-    }
     s.add('TIMESPENT', '', { setups: ANY });
     s.add('GETTIMESPENT', '1', { setups: ANY, noalts: true, extra: ['0', 'N', '2'], mask: true });
-    s.write(dir, 'ts245_debugops_vectors.txt', [...DOC, '', 'DebugOps.ts. GETTIMESPENT reads the clock: its result is written "*".', 'prep cyclestats: World.lastCycleStats[i] holds 1000 + i (it is all zeroes', 'otherwise); production=1 runs the call on a live world.']);
+    s.write(dir, 'ts245_debugops_vectors.txt', [...DOC, '', 'DebugOps.ts. GETTIMESPENT reads the clock: its result is written "*".']);
 }
 
 export function enumOps(dir: string) {
@@ -130,7 +158,7 @@ export function enumOps(dir: string) {
     s.write(dir, 'ts245_enumops_vectors.txt', [...DOC, '', 'EnumOps.ts.']);
 }
 
-export function paramTokens(holderParams: Map<number, any> | null, prefix: string): string[] {
+function paramTokens(holderParams: Map<number, any> | null, prefix: string): string[] {
     const params = C.all<any>(C.ParamType);
     const has = (id: number) => !!holderParams && holderParams.has(id);
     const out: string[] = [];
@@ -147,6 +175,21 @@ export function paramTokens(holderParams: Map<number, any> | null, prefix: strin
     put('PSTRNULL', params.find(p => p.isString() && !has(p.id) && p.defaultString === null));
     tok('PARAMCOUNT', C.ParamType.count);
     return [...out, 'X', 'N', 'PARAMCOUNT'];
+}
+
+export function structOps(dir: string) {
+    resetHeader();
+    const s = new Suite(StructOps, 'StructOps');
+    const params = C.all<any>(C.ParamType);
+    const structs = C.all<any>(C.StructType);
+    const st: any = structs.find(t => t.params && [...t.params.keys()].some(k => params[k].isString()) && [...t.params.keys()].some(k => !params[k].isString())) ?? structs.find(t => t.params && t.params.size > 0);
+    C.struct('STRUCT', st);
+    tok('STRUCTCOUNT', C.StructType.count);
+    const P = paramTokens(st.params, 'S');
+    const extra: string[] = [];
+    for (const st2 of ['STRUCT', 'X', 'N', 'STRUCTCOUNT']) for (const p of P) extra.push(`${st2},${p}`);
+    s.add('STRUCT_PARAM', `STRUCT,${P[0]}`, { setups: ANY, noalts: true, extra });
+    s.write(dir, 'ts245_structops_vectors.txt', [...DOC, '', 'StructOps.ts.']);
 }
 
 export function configOps(dir: string) {
@@ -193,15 +236,6 @@ export function configOps(dir: string) {
     tok('NPCCOUNT', C.NpcType.count);
     nids.push('X', 'N', 'NPCCOUNT');
     for (const op of ['NC_NAME', 'NC_CATEGORY', 'NC_DESC', 'NC_DEBUGNAME', 'NC_SIZE', 'NC_VISLEVEL']) s.add(op, 'NPCP', { setups: ANY, noalts: true, extra: nids });
-    // no npc of this content has a name that is absent or empty: the first npc is given each in turn
-    const npName = np.name;
-    onWorldReset(() => {
-        np.name = npName;
-    });
-    PREPS.npcname = (_fx, arg) => {
-        np.name = arg === 'empty' ? '' : null;
-    };
-    s.add('NC_NAME', 'NPCP', { setups: ANY, noalts: true, prep: [['npcname=empty'], ['npcname=null']] });
     P = paramTokens(np.params, 'N');
     extra = [];
     for (const a of nids) for (const p of P) extra.push(`${a},${p}`);
@@ -209,7 +243,7 @@ export function configOps(dir: string) {
     extra = [];
     for (const a of nids) for (const o of ['1', '2', '3', '4', '5', '0', 'N', '6', '-2', '100']) extra.push(`${a},${o}`);
     s.add('NC_OP', 'NPCP,1', { setups: ANY, noalts: true, extra });
-    s.write(dir, 'ts245_npcconfigops_vectors.txt', [...DOC, '', 'NpcConfigOps.ts. prep npcname=empty: the first npc type has the empty string', 'for a name; npcname=null: it has none.']);
+    s.write(dir, 'ts245_npcconfigops_vectors.txt', [...DOC, '', 'NpcConfigOps.ts.']);
 
     // ObjConfigOps
     resetHeader();

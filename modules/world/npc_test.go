@@ -955,47 +955,71 @@ func TestSetAnimEqualPriorityOverwrites_Npc(t *testing.T) {
 }
 
 func TestNpc_BlockWalkFlag_PerMoveRestrict(t *testing.T) {
-	// Mirrors TS Npc.blockWalkFlag (Npc.ts:381-398). goscape MoveRestrict
-	// has no BLOCKED_NORMAL — that branch is skipped.
+	// Mirrors TS Npc.blockWalkFlag (Npc.ts:395-418 @1d25566c), which
+	// Engine-TS 8139461a rewrote around two ORTHOGONAL opt-outs on top of an
+	// always-present hard block:
+	//
+	//   blockwalk=none        -> no NPC_OCC    (walks through npcs)
+	//   moverestrict=passthru -> no PLAYER_OCC (walks through players)
+	//
+	// Both dimensions are covered here; the pre-8139461a test only varied
+	// moverestrict, which would leave the blockwalk opt-out unpinned.
+	const hard = collision.FlagBlockNpcAndPlayers
 	cases := []struct {
-		mr   MoveRestrict
-		want int
+		mr        MoveRestrict
+		blockWalk int
+		want      int
 	}{
-		{MoveRestrictNormal, collision.FlagBlockNPCs},
-		{MoveRestrictBlocked, collision.FlagOpen},
-		{MoveRestrictIndoors, collision.FlagBlockNPCs},
-		{MoveRestrictOutdoors, collision.FlagBlockNPCs},
-		{MoveRestrictNoMove, collision.FlagNull},
-		{MoveRestrictPassthru, collision.FlagOpen},
+		// blockwalk=none: npc occupancy opted out.
+		{MoveRestrictNormal, objtype.BlockWalkNone, hard | collision.FlagPlayerOcc},
+		{MoveRestrictBlockedNormal, objtype.BlockWalkNone, hard | collision.FlagPlayerOcc},
+		{MoveRestrictIndoors, objtype.BlockWalkNone, hard | collision.FlagPlayerOcc},
+		{MoveRestrictOutdoors, objtype.BlockWalkNone, hard | collision.FlagPlayerOcc},
+		// blockwalk set: npc occupancy applies.
+		{MoveRestrictNormal, objtype.BlockWalkNPC, hard | collision.FlagNpcOcc | collision.FlagPlayerOcc},
+		{MoveRestrictBlockedNormal, objtype.BlockWalkAll, hard | collision.FlagNpcOcc | collision.FlagPlayerOcc},
+		// passthru: player occupancy opted out, independently of blockwalk.
+		{MoveRestrictPassthru, objtype.BlockWalkNone, hard},
+		{MoveRestrictPassthru, objtype.BlockWalkNPC, hard | collision.FlagNpcOcc},
+		// early-return arms are unaffected by either opt-out.
+		{MoveRestrictBlocked, objtype.BlockWalkNPC, collision.FlagOpen},
+		{MoveRestrictNoMove, objtype.BlockWalkNPC, collision.FlagNull},
 	}
 	for _, tc := range cases {
-		t.Run(fmt.Sprintf("MR%d", tc.mr), func(t *testing.T) {
-			n := &Npc{}
-			n.moveRestrict = tc.mr
+		t.Run(fmt.Sprintf("MR%d_BW%d", tc.mr, tc.blockWalk), func(t *testing.T) {
+			n := &Npc{
+				typ:       &objtype.NpcType{MoveRestrict: int(tc.mr)},
+				blockWalk: tc.blockWalk,
+			}
 			if got := n.blockWalkFlag(); got != tc.want {
-				t.Errorf("blockWalkFlag(%v) = %d, want %d", tc.mr, got, tc.want)
+				t.Errorf("blockWalkFlag(mr=%v, blockwalk=%v) = %d, want %d", tc.mr, tc.blockWalk, got, tc.want)
 			}
 		})
 	}
 }
 
 func TestNpc_GetCollisionStrategy_PerMoveRestrict(t *testing.T) {
-	// Mirrors TS PathingEntity.getCollisionStrategy (PathingEntity.ts:558-575).
+	// Mirrors TS PathingEntity.getCollisionStrategy at the rev-254 pin
+	// (PathingEntity.ts:567-587, 2787f1fb): the Npc branch reads
+	// moverestrict LIVE from NpcType; an unknown value falls through to
+	// NORMAL (pre-2787f1fb: nil). Full-fidelity enum incl.
+	// BLOCKED_NORMAL → LINE_OF_SIGHT.
 	cases := []struct {
 		mr   MoveRestrict
 		want *collision.Type
 	}{
 		{MoveRestrictNormal, ptrTypeNpc(collision.TypeNormal)},
 		{MoveRestrictBlocked, ptrTypeNpc(collision.TypeBlocked)},
+		{MoveRestrictBlockedNormal, ptrTypeNpc(collision.TypeLineOfSight)},
 		{MoveRestrictIndoors, ptrTypeNpc(collision.TypeIndoors)},
 		{MoveRestrictOutdoors, ptrTypeNpc(collision.TypeOutdoors)},
 		{MoveRestrictNoMove, nil},
 		{MoveRestrictPassthru, ptrTypeNpc(collision.TypeNormal)},
+		{MoveRestrict(99), ptrTypeNpc(collision.TypeNormal)}, // unknown → NORMAL (TS L586)
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("MR%d", tc.mr), func(t *testing.T) {
-			n := &Npc{}
-			n.moveRestrict = tc.mr
+			n := &Npc{typ: &objtype.NpcType{MoveRestrict: int(tc.mr)}}
 			got := n.getCollisionStrategy()
 			if (got == nil) != (tc.want == nil) {
 				t.Fatalf("getCollisionStrategy(%v) nil-mismatch: got %v want %v", tc.mr, got, tc.want)
@@ -1043,5 +1067,29 @@ func TestNpcCleanup(t *testing.T) {
 	}
 	if n.queue != nil {
 		t.Errorf("queue: got %v, want nil", n.queue)
+	}
+}
+
+// TestNpcCleanupClearsDelayPair pins the fields Engine-TS 8139461a added to
+// Npc.cleanup (Npc.ts:198-199 @1d25566c). The Npc struct is reused across
+// respawn cycles, so an npc removed mid-delay must not come back still
+// delayed until a tick number from its previous life.
+func TestNpcCleanupClearsDelayPair(t *testing.T) {
+	n := &Npc{
+		nid:          5,
+		uid:          9,
+		delayed:      true,
+		delayedUntil: 1234,
+	}
+	n.Cleanup()
+
+	if n.delayed {
+		t.Error("delayed: got true, want false after Cleanup")
+	}
+	if n.delayedUntil != -1 {
+		t.Errorf("delayedUntil: got %d, want -1 after Cleanup", n.delayedUntil)
+	}
+	if n.activeScript != nil {
+		t.Error("activeScript: got non-nil, want nil after Cleanup")
 	}
 }

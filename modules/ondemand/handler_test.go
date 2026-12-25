@@ -3,6 +3,7 @@ package ondemand
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/io/filestream"
 )
 
 // TestRootHandlerCrcEndpointServesOnEveryRequest pins the fix for the
@@ -342,36 +344,74 @@ func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
 	}
 }
 
-// TestRootHandler_RootIs404 pins TS web.ts:50-62 @3c16994c: a request for /
-// that is not a WebSocket upgrade gets `new Response(null, { status: 404 })`.
-// (The 302 to /rs2.cgi is the 274 pin's.)
-//
-// TestRootHandler_NoWorldmapRoute: this pin's web.ts has no /worldmap.jag
-// route (later pins add one); the path falls through to the public files
-// like any other and ends as a 404 even when the packed archive exists.
-func TestRootHandler_RootIs404(t *testing.T) {
+// TestRootHandler_RootRedirectsToRs2Cgi pins TS web.ts:82-87 @1d25566c:
+// `fastify.route({ method: 'GET', url: '/', handler: (_req, reply) =>
+// reply.redirect('/rs2.cgi', 302), ... })`.
+func TestRootHandler_RootRedirectsToRs2Cgi(t *testing.T) {
 	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
 	rr := httptest.NewRecorder()
 	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rr.Code)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302", rr.Code)
+	}
+	if got := rr.Header().Get("Location"); got != "/rs2.cgi" {
+		t.Errorf("Location = %q, want /rs2.cgi", got)
 	}
 }
 
-func TestRootHandler_NoWorldmapRoute(t *testing.T) {
-	cacheDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(cacheDir, "mapview"), 0o755); err != nil {
-		t.Fatal(err)
+// TestRootHandler_ArchiveAfterRebuild: a rebuild of the running world puts new
+// cache files in place of the ones that are open, and announces them with a new
+// CRC table. The archives are served from the new files from then on (TS
+// OnDemand.reloadCache @fba2f4a3), and from the old ones until then.
+func TestRootHandler_ArchiveAfterRebuild(t *testing.T) {
+	prev := cache.CRC()
+	t.Cleanup(func() { cache.SetCRCForTest(prev) })
+	dir := t.TempDir()
+	pack := func(text string) {
+		t.Helper()
+		built := t.TempDir()
+		fs, err := filestream.New(built, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fs.Write(0, 2, []byte(text), 0) || fs.Close() != nil {
+			t.Fatal("cannot write the cache")
+		}
+		files, err := os.ReadDir(built)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if err := os.Rename(filepath.Join(built, f.Name()), filepath.Join(dir, f.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if err := os.WriteFile(filepath.Join(cacheDir, "mapview", "worldmap.jag"), []byte("JAG"), 0o644); err != nil {
-		t.Fatal(err)
+	get := func(a *OnDemand) string {
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/config%d", cache.CRC().Table[2]), nil))
+		return rr.Body.String()
 	}
-	a := &OnDemand{log: discardLogger(), cfg: Config{Debug: true, CachePath: cacheDir, PublicDir: t.TempDir()}}
-	rr := httptest.NewRecorder()
-	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/worldmap.jag", nil))
 
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rr.Code)
+	pack("old config")
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 1}})
+	fs, err := filestream.New(dir, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &OnDemand{log: discardLogger(), cfg: Config{CachePath: dir}, cache: fs, cacheOf: cache.CRC()}
+	t.Cleanup(func() { _ = a.Close() })
+	if got := get(a); got != "old config" {
+		t.Fatalf("before the rebuild: %q", got)
+	}
+
+	pack("new config")
+	if got := get(a); got != "old config" {
+		t.Errorf("before the new CRC table: %q, want the old file", got)
+	}
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0, 2}})
+	if got := get(a); got != "new config" {
+		t.Errorf("after the rebuild: %q, want the new file", got)
 	}
 }

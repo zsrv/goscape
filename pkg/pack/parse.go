@@ -11,16 +11,21 @@ import (
 // LoadDirExt / LoadDirExtFull.
 type LoadDirCallback func(lines []string, file string)
 
-// LoadFile returns the file's lines with all \r stripped (split on \n),
-// or nil if the path is missing.
+// LoadFile returns the file's lines, or nil if the path is missing.
 //
-// TS source: Parse.ts:17-23 (3c16994c). Routes through readTextNormalize
-// so mid-line \r bytes are stripped before splitting.
+// TS source: Parse.ts:7-13 @ 1d25566c —
+// readTextFile(path).split(/\r?\n/). A lone \r that is not followed by
+// \n stays in the line (the rev-244 pin stripped every \r; this one does
+// not).
 func LoadFile(path string) []string {
 	if !FileExists(path) {
 		return nil
 	}
-	return strings.Split(readTextNormalize(path), "\n")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return splitLinesCRLF("")
+	}
+	return splitLinesCRLF(string(data))
 }
 
 // LoadFileFull returns LoadFile's output with single-line ("//") and
@@ -97,8 +102,7 @@ func LoadFileFull(path string) ([]string, error) {
 	}
 
 	if multiLineComments > 0 {
-		// Engine-TS's words (tools/pack/Parse.ts:93)
-		return nil, fmt.Errorf("%s has an unclosed multi-line comment! Line: %d", path, multiCommentStart)
+		return nil, fmt.Errorf("%s has an unclosed multi-line comment starting at line %d", path, multiCommentStart)
 	}
 	return lines, nil
 }
@@ -171,12 +175,12 @@ func LoadDirExtFull(path, ext string, cb LoadDirCallback) error {
 	return nil
 }
 
-// LoadFileConfigLines returns the config-relevant lines of path using the TS
-// readConfigs line contract, NOT the loadFileFull one: lines are taken
-// verbatim off the reader with no trimming and no comment stripping, and only
-// fully-empty lines and lines whose first characters are "//" are skipped.
+// LoadFileConfigLines returns the lines of path as TS readConfigs reads them,
+// NOT as loadFileFull does: verbatim off the reader with no trimming and no
+// comment stripping. The caller skips empty lines and those that start with
+// "//"; they are here so that an index is a line number.
 //
-// TS PackShared.readConfigs (PackShared.ts:141-257 @3c16994c) drives config
+// TS PackShared.readConfigs (PackShared.ts:217-260 @1d25566c) drives config
 // parsing straight from readline.createInterface — it never calls loadFileFull.
 // That distinction is observable: a config value may legitimately end in
 // whitespace, and loadFileFull's per-line .trim() would silently eat it.
@@ -190,15 +194,7 @@ func LoadFileConfigLines(path string) []string {
 	if err != nil {
 		return []string{}
 	}
-	raw := splitLinesReadline(string(data))
-	lines := make([]string, 0, len(raw))
-	for _, line := range raw {
-		if len(line) == 0 || strings.HasPrefix(line, "//") {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	return lines
+	return splitLinesReadline(string(data))
 }
 
 // LoadDirExtConfig is LoadDirExt over LoadFileConfigLines — the config-family
@@ -255,39 +251,22 @@ func ReadConfigs(srcDir, ext string) (map[string][]string, error) {
 	return configs, nil
 }
 
-// readTextNormalize returns the file content with ALL \r stripped, or
-// "" if the file does not exist.
-//
-// TS source: Parse.ts:6-12 (3c16994c). Behavioural delta vs the 225
-// contract: a stray \r NOT followed by \n (mid-line or trailing on
-// the last line) is stripped rather than preserved in the line content.
-func readTextNormalize(path string) string {
-	if !FileExists(path) {
-		return ""
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return strings.ReplaceAll(string(data), "\r", "")
-}
-
+// splitLinesCRLF ports String.prototype.split(/\r?\n/), the line split of
+// Parse.ts loadFile and every NameMap.ts reader at 1d25566c: the separator
+// is \n or \r\n, so a \r survives anywhere else — mid-line, or at the end
+// of a last line that has no \n.
 func splitLinesCRLF(s string) []string {
-	// TS 244: .replace(/\r/g, '').split('\n') — strip ALL \r first,
-	// then split on \n.  The previous contract (split /\r?\n/ via
-	// TrimSuffix) only handled \r\n pairs; a mid-line \r was
-	// preserved in the line content.
-	//
-	// TS source: Parse.ts:6-12 + NameMap.ts:11-12,26-27,44-45,59
-	// (3c16994c).
-	return strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+	lines := strings.Split(s, "\n")
+	for i := range len(lines) - 1 {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
+	}
+	return lines
 }
 
 // decodeASCII ports Node's 'ascii' decoding, which the NameMap.ts readers
-// (.if, .order, .pack, .constant; NameMap.ts:8,22,43,59 @3c16994c) pass to
-// readFileSync: every byte is taken with bit 7 cleared, so a UTF-8 "é"
-// (C3 A9) reads as "C)" rather than as one character. The \r removal and
-// the split happen after it, on the decoded text, as in TS.
+// (.if, .order, .pack, .constant) pass to readFileSync: every byte is
+// taken with bit 7 cleared, so a UTF-8 "é" (C3 A9) reads as "C)" rather
+// than as one character.
 func decodeASCII(data []byte) string {
 	out := make([]byte, len(data))
 	for i, b := range data {

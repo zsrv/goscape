@@ -153,6 +153,9 @@ func parseUnpackFlags(name string, args []string, stderr io.Writer, showPackDir,
 			"Pack output directory (compare/worldmap/config merge path).\n\t\tFor config: the merge-compare path is used only when <pack-dir>/main_file_cache.dat exists.")
 	}
 	if showRevision {
+		// TS hardcodes the revision tag at the unpackConfigs call site:
+		// '274' at Unpack.ts:356 @dee467c8 ('254' at Unpack.ts:356
+		// @43e02957; '245' at Unpack.ts:368 @3c16994c).
 		fs.StringVar(&f.revision, "revision", "245",
 			"Revision tag embedded in config output path (scripts/_unpack/<revision>/…).")
 	}

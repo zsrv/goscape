@@ -25,10 +25,10 @@ func TestApPlayerTriggerForOp(t *testing.T) {
 		{2, script.TriggerApPlayer2, true},
 		{3, script.TriggerApPlayer3, true},
 		{4, script.TriggerApPlayer4, true},
+		{5, script.TriggerApPlayer5, true},
 		{targetOpPlayerT, script.TriggerApPlayerT, true},
 		{targetOpPlayerU, script.TriggerApPlayerU, true},
 		{0, 0, false},
-		{5, 0, false}, // no OPPLAYER5 wire packet from the client
 		{-1, 0, false},
 	}
 	for _, c := range cases {
@@ -43,19 +43,20 @@ func TestApPlayerTriggerForOp(t *testing.T) {
 }
 
 // buildOpPlayerHintPlScript returns an [opplayer1,_]-style script that
-// hints the player whose uid is targetUID. 244 contract: HINT_PLAYER pops
-// a uid and resolves it via World.getPlayerByUid (PlayerOps.ts:967-974);
-// the script pushes the uid as a constant.
+// hints the secondary active player. 2e3bcf43 (254 pin-advance) contract:
+// HINT_PL pops nothing and reads state.activePlayer2.slot (the OPPLAYER
+// trigger binds the clicked player into the secondary slot) — the 244-era
+// pop-a-uid form is gone.
 //
 // trigger should be the OPPLAYER trigger (TriggerOpPlayer1..4 / T / U).
-func buildOpPlayerHintPlScript(trigger script.ServerTriggerType, targetUID int) *script.ScriptFile {
+func buildOpPlayerHintPlScript(trigger script.ServerTriggerType) *script.ScriptFile {
 	return &script.ScriptFile{
 		Name:             "[opplayer1,_]",
 		LookupKey:        script.LookupKeyForGlobal(trigger),
-		Opcodes:          []script.Opcode{script.OpPushConstantInt, script.OpHintPlayer, script.OpReturn},
-		IntOperands:      []int32{int32(targetUID), 0, 0},
-		StringOperands:   []string{"", "", ""},
-		InstructionCount: 3,
+		Opcodes:          []script.Opcode{script.OpHintPl, script.OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
 	}
 }
 
@@ -73,12 +74,12 @@ func newPlayerTriggerFixture(t *testing.T) (s *Server, clicker, target *Player, 
 	clicker, clickerConn = newTestPlayer(t)
 	clicker.client.server = s
 	clicker.client.encryptor = io2.New([4]uint32{5, 6, 7, 8})
-	clicker.pid = 1
+	clicker.slot = 1
 
 	target, targetConn = newTestPlayer(t)
 	target.client.server = s
 	target.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	target.pid = 2
+	target.slot = 2
 
 	clicker.SetInteraction(InteractionEngine, target, 1, -1)
 	clicker.interacted = true // simulate reach
@@ -89,15 +90,15 @@ func newPlayerTriggerFixture(t *testing.T) (s *Server, clicker, target *Player, 
 // dispatch pipeline for the OPPLAYER trigger family (NAI-70).
 //
 // Registering an [opplayer1,_] script that pushes target.uid and runs
-// HINT_PLAYER (244 contract: pops uid, resolves via PlayerLookup,
+// HINT_PL (244 contract: pops uid, resolves via PlayerLookup,
 // PlayerOps.ts:967-974) and observing the resulting HINT_ARROW packet on the
 // CLICKER's wire proves:
 //   - fireOpTriggerPlayer invoked runScript, which in turn executed the script.
 //   - state.Self = clicker (`p`), since HintPlayer is dispatched on
 //     state.Self's *Player and the wire packet lands on clicker's conn.
-//   - The uid→pid lookup resolved target correctly (slot on the wire = target.pid).
+//   - The uid→pid lookup resolved target correctly (slot on the wire = target.slot).
 //
-// Note (244): HINT_PLAYER no longer reads Self2; uid is popped from the int
+// Note (244): HINT_PL no longer reads Self2; uid is popped from the int
 // stack. Self2 binding (buildPlayerScriptState sets activePlayer2 = target,
 // script.go:55-59, mirroring ScriptRunner.ts:84-87) is preserved by the engine
 // but is no longer directly observable via this opcode. The pipeline coverage
@@ -107,18 +108,18 @@ func newPlayerTriggerFixture(t *testing.T) (s *Server, clicker, target *Player, 
 func TestFireOpTriggerPlayer_ScriptFiresAndHintsTarget(t *testing.T) {
 	s, clicker, target, clickerConn, _ := newPlayerTriggerFixture(t)
 
-	// 244: HINT_PLAYER resolves target by uid. Register target so
+	// 244: HINT_PL resolves target by uid. Register target so
 	// LookupPlayerByUID can find it.
 	const targetUID = 42
 	target.uid = targetUID
 	target.active = true
-	s.players.set(target.pid, target)
+	s.players.set(target.slot, target)
 
 	// Compute expected first wire byte using a parallel encryptor seeded
 	// identically to clicker.client.encryptor (NAI-70 fixture seed).
 	wantEnc, _ := isaacPair([4]uint32{5, 6, 7, 8})
 
-	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1, targetUID))
+	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1))
 
 	received := drainConn(t, clickerConn)
 	tryFireOpTrigger(clicker)
@@ -127,8 +128,8 @@ func TestFireOpTriggerPlayer_ScriptFiresAndHintsTarget(t *testing.T) {
 
 	want := []byte{
 		byte((int(gameserver.OpHintArrow.Opcode) + int(wantEnc.GetNext())) & 0xff),
-		0x0A,                                    // p1: type = 10 (player hint)
-		byte(target.pid >> 8), byte(target.pid), // p2: slot (target's)
+		0x0A,                                      // p1: type = 10 (player hint)
+		byte(target.slot >> 8), byte(target.slot), // p2: slot (target's)
 		0x00, 0x00, // p2: 0
 		0x00, // p1: 0
 	}
@@ -176,14 +177,14 @@ func TestFireApTriggerPlayer_NoScriptSetsApRangeMinusOne(t *testing.T) {
 func TestTryFireOpTrigger_PlayerArm(t *testing.T) {
 	s, clicker, target, clickerConn, _ := newPlayerTriggerFixture(t)
 
-	// 244: HINT_PLAYER resolves target by uid. Register target so
+	// 244: HINT_PL resolves target by uid. Register target so
 	// LookupPlayerByUID can find it.
 	const targetUID = 42
 	target.uid = targetUID
 	target.active = true
-	s.players.set(target.pid, target)
+	s.players.set(target.slot, target)
 
-	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1, targetUID))
+	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1))
 
 	received := drainConn(t, clickerConn)
 	tryFireOpTrigger(clicker)
@@ -205,7 +206,7 @@ func TestTryFireOpTrigger_PlayerArm(t *testing.T) {
 // MessageGame on clicker's conn. Post-fix → script runs → marker appears.
 func TestFireOpTriggerPlayerOverridesTypeIdFromTargetSubjectCom(t *testing.T) {
 	s, clicker, other, cc1, _ := makeOpPlayerFixtureWithBothConns(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
 	const overrideTypeId = 7783
 	const marker = "opplayer1-override-fired"
@@ -235,7 +236,7 @@ func TestFireOpTriggerPlayerOverridesTypeIdFromTargetSubjectCom(t *testing.T) {
 // sets apRange = -1 per fireApTriggerPlayer).
 func TestFireApTriggerPlayerOverridesTypeIdFromTargetSubjectCom(t *testing.T) {
 	s, clicker, other, cc1, _ := makeOpPlayerFixtureWithBothConns(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
 	const overrideTypeId = 7784
 	const marker = "applayer1-override-fired"
@@ -285,8 +286,8 @@ func TestFireApTriggerPlayerClearsWaypointsOnAttackPath(t *testing.T) {
 		InstructionCount: 1,
 	})
 
-	s.players.set(target.pid, target)
-	s.players.set(clicker.pid, clicker)
+	s.players.set(target.slot, target)
+	s.players.set(clicker.slot, clicker)
 
 	fireApTriggerPlayer(clicker, s, target)
 
@@ -338,8 +339,8 @@ func TestFireApTriggerPlayer_ApRangeCalled_BindsToClicker(t *testing.T) {
 		InstructionCount: 3,
 	})
 
-	s.players.set(target.pid, target)
-	s.players.set(clicker.pid, clicker)
+	s.players.set(target.slot, target)
+	s.players.set(clicker.slot, clicker)
 
 	fireApTriggerPlayer(clicker, s, target)
 
@@ -390,8 +391,8 @@ func TestTryInteract_ApPlayer_SameTickRetryActivates(t *testing.T) {
 		InstructionCount: 3,
 	})
 
-	s.players.set(target.pid, target)
-	s.players.set(clicker.pid, clicker)
+	s.players.set(target.slot, target)
+	s.players.set(clicker.slot, clicker)
 
 	// Place clicker within AP range (5 tiles) but outside operable range (>1).
 	// Default apRange=10; 5 tiles satisfies inApproachDistance but not
@@ -460,8 +461,8 @@ func TestApTriggerPlayer_SameTickRetry_FullCycle(t *testing.T) {
 		InstructionCount: 3,
 	})
 
-	s.players.set(target.pid, target)
-	s.players.set(clicker.pid, clicker)
+	s.players.set(target.slot, target)
+	s.players.set(clicker.slot, clicker)
 
 	clicker.x = 3094
 	clicker.z = 3106
@@ -512,7 +513,7 @@ func TestApTriggerPlayer_SameTickRetry_FullCycle(t *testing.T) {
 }
 
 // TestSetInteractionScriptPlayerT_TargetsApPlayerT pins the P_OPPLAYERT
-// bridge to TS PlayerOps.ts:1137 —
+// bridge to TS PlayerOps.ts:1199 —
 // `setInteraction(Interaction.SCRIPT, target, ServerTriggerType.APPLAYERT,
 // spellId)`: the op is the fixed APPLAYERT marker and the spell is the
 // interaction's component. Before the fix the script path stored the spell

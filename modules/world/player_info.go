@@ -15,7 +15,7 @@ import (
 // s.rsbuf.PlayerInfo.Encode for the local player's PlayerInfo
 // payload, writes the result as an OpPlayerInfo packet.
 //
-// TS NetworkPlayer.updatePlayers (NetworkPlayer.ts:313-315 @3c16994c) hands
+// TS NetworkPlayer.updatePlayers (NetworkPlayer.ts:286-288 @1d25566c) hands
 // rsbuf how far the player moved since the last tick and whether it changed
 // level; rsbuf restarts the tracked-player set on a jump past the view
 // distance or a level change.
@@ -25,7 +25,7 @@ func (p *Player) updatePlayers() {
 		return
 	}
 	dx, dz, rebuild := p.infoDelta()
-	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, p.client.outPos, int32(p.pid), dx, dz, rebuild)
+	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, p.client.outPos, int32(p.slot), dx, dz, rebuild)
 	p.writeOut(gameserver.OpPlayerInfo, payload)
 
 	telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
@@ -47,7 +47,7 @@ func (p *Player) updatePlayers() {
 }
 
 // infoDelta is the movement summary TS passes to rsbuf.playerInfo and
-// rsbuf.npcInfo (NetworkPlayer.ts:314,318 @3c16994c):
+// rsbuf.npcInfo (NetworkPlayer.ts:287,291 @1d25566c):
 //
 //	Math.abs(this.lastTickX - this.x), Math.abs(this.lastTickZ - this.z),
 //	this.lastLevel !== this.level

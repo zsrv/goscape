@@ -94,7 +94,8 @@ func TestPackSpotAnimConfigs_Model(t *testing.T) {
 	}
 }
 
-func TestPackSpotAnimConfigs_HasAlpha_TrueEmits(t *testing.T) {
+// TestPackSpotAnimConfigs_HasAlpha pins client opcode 3.
+func TestPackSpotAnimConfigs_HasAlpha(t *testing.T) {
 	pf := spotanimOneSlotPack("flame")
 	configs := map[string][]ConfigLine{
 		"flame": {{Key: "hasalpha", Value: true}},

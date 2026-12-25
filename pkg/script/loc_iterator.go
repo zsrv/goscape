@@ -3,7 +3,7 @@ package script
 // LocIterator is the script-VM iterator state for the LOC_FIND iterator
 // family (currently LOC_FINDALLZONE only — the LOC iterator family is
 // single-mode, unlike NpcIterator's DISTANCE/ZONE/HuntAll). Mirrors TS
-// LocIterator at ScriptIterators.ts:307-327:
+// LocIterator at ScriptIterators.ts:365-385:
 //
 //	for (const loc of World.gameMap.getZone(this.x, this.z, this.level).getAllLocsSafe(true)) {
 //	    if (World.currentTick > this.tick) {
@@ -33,7 +33,7 @@ type LocIterator struct {
 
 // NewZoneLocIterator constructs a single-zone iterator for the zone
 // containing (level, x, z). Mirrors TS LocIterator constructor at
-// ScriptIterators.ts:312-316. Nothing is read from the zone here; the
+// ScriptIterators.ts:370-374. Nothing is read from the zone here; the
 // constructor only stores center coords and tick.
 func NewZoneLocIterator(ops LocOps, tick, level, x, z int) *LocIterator {
 	return &LocIterator{
@@ -46,7 +46,7 @@ func NewZoneLocIterator(ops LocOps, tick, level, x, z int) *LocIterator {
 }
 
 // Stale reports whether the iterator was created in a prior tick. Mirrors TS
-// strict-greater-than at ScriptIterators.ts:321 (World.currentTick >
+// strict-greater-than at ScriptIterators.ts:379 (World.currentTick >
 // this.tick). Next applies it only when it has a next valid loc in hand; see
 // ErrOldIterator.
 func (it *LocIterator) Stale(currentTick int) bool {

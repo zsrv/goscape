@@ -4,6 +4,7 @@ package runescript
 import (
 	"cmp"
 	"encoding/binary"
+	"fmt"
 	"unicode"
 	"unicode/utf16"
 
@@ -122,7 +123,7 @@ func (c *BinaryScriptWriterContext) InstructionString(op *writer.ServerScriptOpc
 	c.instructionOffset++
 }
 
-// utf16Units is the one or two UTF-16 code units the JVM holds r as.
+// utf16Units is the one or two UTF-16 code units JavaScript holds r as.
 func utf16Units(r rune) []uint16 {
 	if r1, r2 := utf16.EncodeRune(r); r1 != unicode.ReplacementChar {
 		return []uint16{uint16(r1), uint16(r2)}
@@ -201,7 +202,8 @@ func (c *BinaryScriptWriterContext) Finish() []byte {
 
 // paramCodes returns the per-parameter char-code list for a DEBUGPROC's
 // Parameters field. Mirrors TS BinaryScriptWriterContext.finish L136-141
-// (TupleType.toList + code?.charCodeAt(0) ?? -1).
+// (TupleType.toList + code?.charCodeAt(0) ?? -1); a meta or array type's
+// code getter throws (typ.JSCode).
 func paramCodes(script *codegen.RuneScript) []int {
 	ss, ok := script.Symbol.(*symbol.ServerScriptSymbol)
 	if !ok || ss.Parameters == nil {
@@ -210,32 +212,34 @@ func paramCodes(script *codegen.RuneScript) []int {
 	params := typ.TupleToList(ss.Parameters)
 	out := make([]int, len(params))
 	for i, p := range params {
-		if thrown := typ.CodeGetterThrow(p); thrown != "" {
-			// The jar's ArrayType / MetaType code getters throw; RUN:
-			// `[debugproc,t](intarray $a)` and `[debugproc,d](queue $v)` end
-			// it so. goscape wrote -1 for the parameter.
-			panic(thrown)
+		code, ok := typ.JSCharCode(p)
+		if !ok {
+			code = -1
 		}
-		code, ok := p.Code()
-		if !ok || code == "" {
-			out[i] = -1
-		} else {
-			out[i] = int(typeCharCode(code))
+		// `buf.writeInt8(code, offset++)` (BinaryScriptWriterContext.finish in
+		// the bundled runescript 0.9.7) is range-checked: a parameter of a type whose code is
+		// outside ASCII — long, dbrow, dbtable, mesanim, … — throws out of
+		// the compile. RUN under node: `[debugproc,d](dbrow $v)` ends in
+		// exactly this message.
+		if code > 127 {
+			panic(fmt.Sprintf(`The value of "value" is out of range. It must be >= -128 and <= 127. Received %d`, code))
 		}
+		out[i] = code
 	}
 	return out
 }
 
 // appendNULString appends the low 8 bits of each UTF-16 code unit of s plus
-// a trailing 0x00, as the writer of the compiler this pin runs does (the jar
-// is a JVM program: its strings are UTF-16 and it writes one byte per char).
-// A character above U+00FF loses its high byte ('€' U+20AC is 0xAC), and one
-// outside the BMP is two units, so two bytes: "😀" (U+1F600, the surrogates
-// D83D DE00) is 0x3D 0x00 — a '=' and a terminator in the middle of the
-// string, which leaves the rest of the script unreadable. The jar writes
-// exactly that (RUN: `mes("😀");` decodes as the string "=" followed by
-// garbage, testdata/vectors245.2 e-s-str-28), and so does goscape now; it used
-// to write the one byte 0x00 for the pair.
+// a trailing 0x00, as the reference's writeString does
+// (BinaryScriptWriterContext.writeString in the bundled runescript 0.9.7:
+// `buf.writeUInt8(text.charCodeAt(i) & 0xff, offset++)` for i below
+// text.length). A character above U+00FF loses its high byte ('€' U+20AC is
+// 0xAC), and one outside the BMP is two units, so two bytes: "😀" (U+1F600,
+// the surrogates D83D DE00) is 0x3D 0x00 — a '=' and a terminator in the
+// middle of the string, which leaves the rest of the script unreadable. The
+// reference writes exactly that (RUN: `mes("😀");` decodes as the string "="
+// followed by garbage), and so does goscape now; it used to write the one
+// byte 0x00 for the pair.
 func appendNULString(buf []byte, s string) []byte {
 	for _, r := range s {
 		for _, unit := range utf16Units(r) {

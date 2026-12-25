@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 3c16994c (the
-# rev-245.2 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -28,7 +28,7 @@
 # the reference has them; the Go test builds its fixtures from them.
 # 
 # EnumOps.ts.
-#tok ENUMCOUNT 106
+#tok ENUMCOUNT 105
 #tok ENUMINT 1
 #tok ENUMSTR 0
 #tok N -1
@@ -47,11 +47,11 @@ ENUM	0	-		0,0,ENUMSTR,2	[]	throw:enumtype		[]		Type validation error: cocktail_g
 ENUM	0	-		105,80,ENUMINT,2	[]	throw:enumtype		[]		Type validation error: cocktail_guide_model key: 2. Expected input: 105 got: 105. Expected output: 80 got: 79
 ENUM	0	-		105,115,X,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
 ENUM	0	-		105,115,N,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
-ENUM	0	-		105,115,ENUMCOUNT,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 106.
+ENUM	0	-		105,115,ENUMCOUNT,2	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 105.
 ENUM	0	-		0,0,X,0	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
 ENUM	0	-		N,N,N,N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
 ENUM_GETOUTPUTCOUNT	0	-		ENUMSTR	[]	ok	7	[]		
 ENUM_GETOUTPUTCOUNT	0	-		ENUMINT	[]	ok	7	[]		
 ENUM_GETOUTPUTCOUNT	0	-		X	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 99999.
 ENUM_GETOUTPUTCOUNT	0	-		N	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was -1.
-ENUM_GETOUTPUTCOUNT	0	-		ENUMCOUNT	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 106.
+ENUM_GETOUTPUTCOUNT	0	-		ENUMCOUNT	[]	throw:bad:enum		[]		An input for a Enum type was not valid to use. Input was 105.

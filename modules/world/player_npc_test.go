@@ -18,7 +18,7 @@ func setupNpcInfoPlayer(t *testing.T, s *Server, slot, x, z, level int) *Player 
 	p.x, p.z, p.level = x, z, level
 	p.originX, p.originZ = x, z
 	p.lastTickX, p.lastTickZ, p.lastLevel = x, z, level
-	p.pid = slot
+	p.slot = slot
 	s.players.set(slot, p)
 	p.active = true
 	if s.rsbuf != nil {
@@ -54,8 +54,8 @@ func TestPlayerSeesNearbyNpc(t *testing.T) {
 	s.processInfo()
 	p.updateNpcs()
 
-	if !s.rsbuf.HasNpc(int32(p.pid), int32(npc.nid)) {
-		t.Errorf("player should track npc after updateNpcs; HasNpc(%d, %d) returned false", p.pid, npc.nid)
+	if !s.rsbuf.HasNpc(int32(p.slot), int32(npc.nid)) {
+		t.Errorf("player should track npc after updateNpcs; HasNpc(%d, %d) returned false", p.slot, npc.nid)
 	}
 }
 
@@ -70,7 +70,8 @@ func TestNpcSayProducesSayBlockOnTheWire(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Someone has to be sent the block.
+	// rev-274 processInfo gate (World.ts:979-981): processInfo short-circuits
+	// on an empty world, and someone has to be sent the block.
 	observer := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	npc := setupNpc(t, s, 3095, 3106, 0)
@@ -86,9 +87,8 @@ func TestNpcSayProducesSayBlockOnTheWire(t *testing.T) {
 // TestNpcChangeTypeBlockCarriesCurrentType: the CHANGE_TYPE block an observer
 // is sent names the npc's CURRENT type - the morph on the change, the base
 // type on the KEEPALL revert. TS passes npc.type to rsbuf.computeNpc
-// (World.ts:1068-1073 @3c16994c) and the renderer caches
-// NpcInfoChangeType(npc.ntype) (rsbuf crate, branch 244,
-// renderer.rs:329-335). goscape once kept
+// (World.ts:1055-1060 @1d25566c) and the renderer caches
+// NpcInfoChangeType(npc.ntype) (rsbuf/renderer.ts:183-184). goscape once kept
 // a separate id that only npc_changetype wrote, so the revert re-sent the
 // morph id and the npc never visibly changed back.
 func TestNpcChangeTypeBlockCarriesCurrentType(t *testing.T) {
@@ -137,7 +137,7 @@ func TestNpcFirstSightFaceCoordOnTheWire(t *testing.T) {
 	s.processInfo()
 	payload := infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
 
-	// FACE_COORD is the last block of an npc's update (rsbuf 244
-	// info.rs:683-707, write_blocks): two big-endian shorts.
+	// FACE_COORD is the last block of an npc's update (rsbuf/info.ts
+	// writeBlocks): two big-endian shorts.
 	wantInfoBlock(t, payload, []byte{byte(x >> 8), byte(x), byte(z >> 8), byte(z)})
 }

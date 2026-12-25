@@ -18,7 +18,7 @@ func checkFindSquareType(v int, op string) error {
 	case MapFindSquareNone, MapFindSquareLineOfWalk, MapFindSquareLineOfSight:
 		return nil
 	default:
-		return errRange("FindSquare", 0, 2, v)
+		return errRangeInput("FindSquare", 0, 2, v)
 	}
 }
 
@@ -27,7 +27,7 @@ func checkFindSquareType(v int, op string) error {
 // name (it really validates non-negative).
 func checkNumberPositive(v int, op string) error {
 	if v < 0 {
-		return errNumberNegative
+		return errNumberNegative()
 	}
 	return nil
 }

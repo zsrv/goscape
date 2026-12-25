@@ -100,22 +100,15 @@ func NewPointerChecker(
 }
 
 // Run validates every script's pointer flow, reporting diagnostics for any
-// uninitialized or corrupted-pointer use — the way the compiler this pin runs
-// does it: see jarPointerChecker (pointer_checker_jar.go). validateAllPointers
-// and the kept per-script analysis below are the later TypeScript compiler's
-// way, with its propagation of a label passed as an argument; Run goes
-// through them only when that propagation is not switched off, and the
-// server's feature level (ServerFeatures: the jar's) switches it off.
+// uninitialized or corrupted-pointer use. Mirrors TS PointerChecker.run.
+//
+// T4 ships Run as a no-op skeleton over the script list (validatePointer is
+// implemented in T5); the per-script loop is in place so T5 only needs to
+// fill in the body of validatePointer.
 func (p *PointerChecker) Run() {
-	if !p.features.DisableStaticLabelArgPropagation {
-		// the later compiler's checker, with its label-argument propagation
-		for _, s := range p.scripts {
-			p.validateAllPointers(s)
-		}
-		return
+	for _, s := range p.scripts {
+		p.validateAllPointers(s)
 	}
-	j := &jarPointerChecker{p: p, pointers: map[symbol.Symbol]*pointer.PointerHolder{}, pending: map[symbol.Symbol]struct{}{}}
-	j.run()
 }
 
 // validateAllPointers iterates PointerType.All for one script.
@@ -175,7 +168,7 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 		errorNode.Instruction.Source,
 		diagnostics.DiagnosticError,
 		msg,
-		pt.Representation,
+		pointerArg(pt),
 	))
 
 	if isCorrupted && corruptedNode.Instruction != nil {
@@ -183,10 +176,21 @@ func (p *PointerChecker) validatePointer(script *codegen.RuneScript, pt *pointer
 			corruptedNode.Instruction.Source,
 			diagnostics.DiagnosticHint,
 			diagnostics.MessagePointerCorruptedLoc,
-			pt.Representation,
+			pointerArg(pt),
 		))
 	}
 	p.logProcRequirement(errorNode, pt, analysis)
+}
+
+// pointerArg is a pointer's name as the reference's diagnostics print it.
+// PointerChecker.ts hands the name to every one of its four diagnostics
+// inside an array — `new Diagnostic(type, location, message,
+// [pointer.representation])` — and the handler formats the message with
+// util.format, whose %s prints an array the way util.inspect does:
+// "Attempt to access uninitialized pointer [ 'active_npc' ]." (RUN against
+// the bundled runescript 0.9.7 under node; goscape printed the bare name.)
+func pointerArg(pt *pointer.PointerType) string {
+	return "[ '" + pt.Representation + "' ]"
 }
 
 // cloneNodeSet returns a shallow copy of src so corrupted-set mutation does
@@ -270,7 +274,7 @@ func (p *PointerChecker) logProcRequirement(
 				required.Instruction.Source,
 				diagnostics.DiagnosticHint,
 				diagnostics.MessagePointerRequiredLoc,
-				pt.Representation,
+				pointerArg(pt),
 			))
 		}
 		return
@@ -284,7 +288,7 @@ func (p *PointerChecker) logProcRequirement(
 		required.Instruction.Source,
 		diagnostics.DiagnosticHint,
 		diagnostics.MessagePointerRequiredLoc,
-		pt.Representation,
+		pointerArg(pt),
 	))
 	p.logProcRequirement(required, pt, analysis)
 }

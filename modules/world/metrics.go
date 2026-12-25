@@ -14,7 +14,7 @@ import (
 )
 
 // The world's metrics. The first group is Engine-TS's own set
-// (src/server/Metrics.ts and src/server/login/LoginMetrics.ts @3c16994c),
+// (src/server/Metrics.ts and src/server/login/LoginMetrics.ts @1d25566c),
 // which TS serves from /prometheus through prom-client; goscape records the
 // same numbers through the OpenTelemetry meter the telemetry module installs,
 // under OpenTelemetry-style names:
@@ -37,8 +37,10 @@ import (
 //	lostcity_login_time_ms                goscape.world.login.duration
 //
 // The values are the ones TS observes: World.cycleStats at the end of the
-// cycle (World.ts:502-519), in whole milliseconds. One phase is added that TS
-// measures and does not export, cleanup.
+// cycle (World.ts:476-493), in whole milliseconds. That includes what TS's
+// numbers inherit from cycleStats being a Uint16Array: the two byte counts
+// are the cycle's total modulo 65536. One phase is added that TS measures
+// and does not export, cleanup.
 //
 // TS records them only when Environment.node.production is set. goscape
 // records them whenever the telemetry module is on, which is the switch that
@@ -158,7 +160,7 @@ func newWorldMetrics(meter metric.Meter) (*worldMetrics, error) {
 		return fail(metricPhaseDuration, err)
 	}
 	if m.io, err = meter.Int64Counter(metricNetworkIO,
-		metric.WithDescription("Bytes exchanged with game clients, as the world's cycle statistics count them."),
+		metric.WithDescription("Bytes exchanged with game clients, as the world's cycle statistics count them (each cycle's total modulo 65536)."),
 		metric.WithUnit("By")); err != nil {
 		return fail(metricNetworkIO, err)
 	}
@@ -207,9 +209,9 @@ func (s *Server) initMetrics(meter metric.Meter) error {
 }
 
 // recordCycle records one finished cycle from its statistics: the block TS
-// World.cycle runs under "push stats to prometheus" (World.ts:502-519
-// @3c16994c). Tick goroutine only.
-func (m *worldMetrics) recordCycle(stats *[numWorldStats]int, players, npcs int) {
+// World.cycle runs under "push stats to prometheus" (World.ts:476-493
+// @1d25566c). Tick goroutine only.
+func (m *worldMetrics) recordCycle(stats *[numWorldStats]uint16, players, npcs int) {
 	ctx := context.Background()
 	m.players.Record(ctx, int64(players))
 	m.npcs.Record(ctx, int64(npcs))
@@ -228,7 +230,7 @@ func (m *worldMetrics) recordCycle(stats *[numWorldStats]int, players, npcs int)
 
 // recordLogin records how long the login server took over one player login,
 // answered or failed: TS times `await client.playerLogin(...)` the same way
-// (LoginThread.ts:59-61). Safe from any goroutine.
+// (LoginThread.ts:45-47). Safe from any goroutine.
 func (m *worldMetrics) recordLogin(elapsed time.Duration) {
 	m.login.Record(context.Background(), elapsed.Milliseconds())
 }

@@ -56,11 +56,6 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger) (*Friends, error)
 	return f, nil
 }
 
-// NewFriendsService is the factory used by the dskit module manager.
-func NewFriendsService(cfg Config, dbCfg gamedb.Config, logger *slog.Logger) (services.Service, error) {
-	return New(cfg, dbCfg, logger)
-}
-
 func (f *Friends) starting(_ context.Context) error {
 	db, err := gamedb.Open(f.dbCfg, f.log)
 	if err != nil {

@@ -189,6 +189,7 @@ func TestServerLocOps_AllLocsSafe_FiltersInactiveAndReverses(t *testing.T) {
 type fakeNonLoc struct{}
 
 func (f *fakeNonLoc) LocType() int            { return 0 }
+func (f *fakeNonLoc) BaseType() int           { return 0 }
 func (f *fakeNonLoc) Coords() (int, int, int) { return 0, 0, 0 }
 func (f *fakeNonLoc) Angle() int              { return 0 }
 func (f *fakeNonLoc) Shape() int              { return 0 }

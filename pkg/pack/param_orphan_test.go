@@ -10,20 +10,20 @@ import (
 )
 
 // TestPackConfigs_OrphanParamIsAnInt: a line in pack/param.pack that no
-// .param file defines. At this pin validateConfigPack rejects it under
-// BUILD_VERIFY ("param: cand_orphan was not found in any .param files",
-// PackFile.ts:117-121 @3c16994c — the loop covers every family); with
-// BUILD_VERIFY off TS keeps the line and packParamConfigs writes a config
-// that holds nothing but its name (ParamConfig.ts:216-265). Read back, such a
+// .param file defines. param is a server-only family, so TS keeps the line
+// (validateConfigPack only drops/rejects orphans of transmitted families,
+// PackFile.ts:177-183 @ 1d25566c) and packParamConfigs writes a config that
+// holds nothing but its name (ParamConfig.ts:223-265). Read back, such a
 // param has ParamType's field default `type = ScriptVarType.INT`
-// (ParamType.ts:60), so every later step treats it as an int param.
+// (ParamType.ts:61), so every later step treats it as an int param.
 //
-// RUN at this pin, tools/pack/Build.ts (bun) over a tree holding only
-// pack/param.pack `0=cand_orphan` and a struct `[cand_struct]
-// param=cand_orphan,5`, BUILD_VERIFY=false: param.dat is `00 01 fa
-// "cand_orphan" 0a 00`; struct.dat is `00 01 f9 01 000000 00 00000005 fa
-// "cand_struct" 0a 00` — an int value. (With BUILD_VERIFY=true the same tree
-// stops at the orphan error above, RUN.)
+// RUN at the pin, tools/pack/Build.ts over the reference content with
+// `248=cand_orphan` appended to param.pack and a struct `[cand_struct]
+// param=cand_orphan,5` (build.verify on and off, same result): the pack
+// succeeds; param.dat ends `fa "cand_orphan" 0a 00`; struct.dat holds
+// `f9 01 0000f8 00 00000005 fa "cand_struct" 0a 00` — an int value; and
+// `oc_param($o, cand_orphan)` compiles as an int (it does not as a string:
+// "Type mismatch: 'int' was given but 'string' was expected.").
 //
 // goscape's NewParamType left Type at 0, which is no ScriptVarType: the
 // struct value failed to resolve and the compiler was handed a param of type

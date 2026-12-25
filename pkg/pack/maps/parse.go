@@ -3,8 +3,9 @@
 package maps
 
 import (
-	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // packKey encodes (level, x, z) per TS map/Pack.js:13-15.
@@ -29,6 +30,13 @@ type mapData struct {
 	Loc  map[int][]locEntry
 	Npc  map[int][]int
 	Obj  map[int][]objEntry
+
+	// NpcOrder and ObjOrder list the Npc / Obj keys in the order each was
+	// first seen in the source. TS holds both sections in a JS Map and the
+	// encoders iterate it (map/Pack.js:436,452 @ 1d25566c), so the packed
+	// spawn order is source order, not coordinate order.
+	NpcOrder []int
+	ObjOrder []int
 }
 
 // readMap parses TS map source lines into per-section maps. Ports
@@ -44,6 +52,20 @@ func readMap(lines []string) mapData {
 
 	for _, line := range lines {
 		if len(line) == 0 {
+			continue
+		}
+		if line[0] == '/' {
+			// Comment-line skip. The pre-restructure TS shape carried an
+			// explicit `if (line[0] === '/') continue;` (map/Pack.js:31-34
+			// @ 43e02957, MAP section). The restructured Map-based parser
+			// at 2e3bcf43 DROPPED the explicit check — there a comment
+			// line yields level = '/'-48 = -1 and a negative packKey,
+			// whose Int16Array writes are silent no-ops in JS, so the
+			// observable output is still "packs identically to none".
+			// Go has no negative-index no-op to hide behind; the explicit
+			// skip reproduces that observable behavior (and extends it to
+			// LOC/NPC/OBJ sections where a '/' line would otherwise append
+			// a garbage entry at a bogus key).
 			continue
 		}
 		if line[0] == '=' {
@@ -67,8 +89,8 @@ func readMap(lines []string) mapData {
 		sp2 := sp1 + 1 + sp2off
 
 		level := int(line[0] - '0')
-		x, _ := strconv.Atoi(line[sp1+1 : sp2])
-		z, _ := strconv.Atoi(line[sp2+1 : colon])
+		x := parseInt(line[sp1+1 : sp2])
+		z := parseInt(line[sp2+1 : colon])
 		key := packKey(level, x, z)
 		data := line[colon+2:]
 
@@ -77,26 +99,32 @@ func readMap(lines []string) mapData {
 			out.Land[key] = parseMapTile(data)
 		case "LOC":
 			parts := strings.Split(data, " ")
-			id, _ := strconv.Atoi(parts[0])
+			id := parseInt(parts[0])
 			shape := 10
 			angle := 0
 			if len(parts) > 1 {
-				shape, _ = strconv.Atoi(parts[1])
+				shape = parseInt(parts[1])
 			}
 			if len(parts) > 2 {
-				angle, _ = strconv.Atoi(parts[2])
+				angle = parseInt(parts[2])
 			}
 			out.Loc[key] = append(out.Loc[key], locEntry{ID: id, Shape: shape, Angle: angle})
 		case "NPC":
-			id, _ := strconv.Atoi(data)
+			id := parseInt(data)
+			if _, seen := out.Npc[key]; !seen {
+				out.NpcOrder = append(out.NpcOrder, key)
+			}
 			out.Npc[key] = append(out.Npc[key], id)
 		case "OBJ":
 			sp := strings.Index(data, " ")
 			if sp < 0 {
 				continue
 			}
-			id, _ := strconv.Atoi(data[:sp])
-			cnt, _ := strconv.Atoi(data[sp+1:])
+			id := parseInt(data[:sp])
+			cnt := parseInt(data[sp+1:])
+			if _, seen := out.Obj[key]; !seen {
+				out.ObjOrder = append(out.ObjOrder, key)
+			}
 			out.Obj[key] = append(out.Obj[key], objEntry{ID: id, Count: cnt})
 		}
 	}
@@ -116,21 +144,29 @@ func parseMapTile(data string) landTile {
 		info := token[1:]
 		switch typ {
 		case 'h':
-			t.H, _ = strconv.Atoi(info)
+			t.H = parseInt(info)
 		case 'o':
 			parts := strings.Split(info, ";")
-			t.OverlayID, _ = strconv.Atoi(parts[0])
+			t.OverlayID = parseInt(parts[0])
 			if len(parts) > 1 {
-				t.OverlayShape, _ = strconv.Atoi(parts[1])
+				t.OverlayShape = parseInt(parts[1])
 			}
 			if len(parts) > 2 {
-				t.OverlayRot, _ = strconv.Atoi(parts[2])
+				t.OverlayRot = parseInt(parts[2])
 			}
 		case 'f':
-			t.Flags, _ = strconv.Atoi(info)
+			t.Flags = parseInt(info)
 		case 'u':
-			t.Underlay, _ = strconv.Atoi(info)
+			t.Underlay = parseInt(info)
 		}
 	}
 	return t
+}
+
+// parseInt ports the bare parseInt(x) calls of tools/pack/map/Pack.js for
+// values that end up in a Packet write: the longest numeric prefix is read
+// ("12 " is 12, "5abc" is 5) and a field with no number at all is NaN,
+// which a write stores as 0.
+func parseInt(s string) int {
+	return jsnum.ToInt(jsnum.ParseInt(s))
 }

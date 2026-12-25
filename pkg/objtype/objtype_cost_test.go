@@ -7,7 +7,7 @@ import (
 )
 
 // TestObjTypeDecodeCostIsSigned: config code 12 is read with g4s in TS
-// (ObjType.ts:206 @3c16994c), so a cost with the top bit set is negative.
+// (ObjType.ts:206 @1d25566c), so a cost with the top bit set is negative.
 // The want values are what Engine-TS's Packet.g4s returns for the same four
 // bytes under bun. goscape read them unsigned (4294967295 for ff ff ff ff).
 func TestObjTypeDecodeCostIsSigned(t *testing.T) {

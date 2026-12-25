@@ -10,17 +10,20 @@ import (
 
 // TestPrivateMessage_EnvelopeCarriesOrigin pins the two origin fields on the
 // relayed-PM event. The request profile is deliberately NOT the "main"
-// default, because the envelope describes the ORIGINATING world (its
-// world_id is req.WorldId too), and the world sends its own
-// world.node_profile on every PrivateMessageRequest. This friends server is
-// multi-profile and holds no profile of its own — it keys its repository off
-// the same req.Profile — so the request is the only source there is.
+// default and differs from h.cfg.Profile, because the envelope describes the
+// ORIGINATING world (its world_id is req.WorldId too), and the world sends
+// its own world.node_profile on every PrivateMessageRequest. WorldConnect
+// makes the two equal in production by rejecting a mismatch; reading the
+// request keeps the event correct regardless.
 func TestPrivateMessage_EnvelopeCarriesOrigin(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
 	t.Cleanup(telemetry.Reset)
 
 	h := newTestHandler(t)
+	if h.cfg.Profile == "beta" {
+		t.Fatal("fixture profile must differ from the request profile for this test to mean anything")
+	}
 	seedAccount(t, h.repos.db, 0xAAAA)
 	seedAccount(t, h.repos.db, 0xBBBB)
 

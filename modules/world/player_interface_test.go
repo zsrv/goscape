@@ -76,7 +76,7 @@ func TestIsComponentVisible_MatchesModalMain(t *testing.T) {
 }
 
 // TestIsComponentVisible_ComparesSlotsNotStateBits pins TS
-// Player.isComponentVisible (Player.ts:2046-2048 @3c16994c): `this.modalMain
+// Player.isComponentVisible (Player.ts:2124-2126 @1d25566c): `this.modalMain
 // === com.rootLayer || ...` — the slot values, with no reference to
 // modalState. A slot left holding an id by openChatModal/openSideModal's
 // displacement keeps that interface's components visible.
@@ -177,7 +177,7 @@ func TestIsComponentVisible_NoMatchReturnsFalse(t *testing.T) {
 // TestIfSetColour_AppliesRgb24to15_OnWire verifies that IfSetColour converts
 // the 24-bit colour argument to a 15-bit value before emitting it on the wire.
 //
-// OpIfSetColour: Opcode=2, PayloadSize=4 (fixed).
+// OpIfSetColour: Opcode=183 (274), PayloadSize=4 (fixed).
 // Wire = encrypted_opcode(1) + P2(com)(2) + P2(rgb15)(2) = 5 bytes total.
 //
 // Input colour 0xFF0000 (red) must map to rgb15=0x7C00.

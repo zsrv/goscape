@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/pack"
 )
 
 // writeFile is a test helper mirroring the shape used in pkg/pack tests:
@@ -53,6 +55,31 @@ func seedMinimalPackFixture(t *testing.T, dir string) {
 	}
 }
 
+// seedWorldmapJagStub pre-creates <outDir>/mapview/worldmap.jag so the
+// 254 packMaps worldmap gate stays closed for synthetic fixtures:
+// TS Pack.js:189 @ 2e3bcf43 seeds rebuildWorldmap = !exists(worldmap.jag)
+// and only a map rebuild re-opens it. These fixtures pack no .jm2 maps
+// and carry none of the worldmap inputs (flo.dat, sprites, fonts,
+// labels.txt), so a worldmap rebuild would fail exactly as the TS
+// toolchain would on the same tree.
+//
+// PSG: the stub alone is no longer sufficient. An output tree with no packer
+// format stamp is treated as stale and forces a full rebuild, which reopens
+// the worldmap gate. Stamping the current format keeps these fixtures on the
+// incremental path they are written to exercise. See pack.FormatVersion.
+func seedWorldmapJagStub(t *testing.T, outDir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(outDir, "mapview"), 0o755); err != nil {
+		t.Fatalf("MkdirAll mapview: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "mapview", "worldmap.jag"), []byte{0}, 0o644); err != nil {
+		t.Fatalf("WriteFile worldmap.jag stub: %v", err)
+	}
+	if err := pack.WriteFormatStamp(outDir); err != nil {
+		t.Fatalf("WriteFormatStamp: %v", err)
+	}
+}
+
 // makeRawDir creates a fixture rawDir containing a synthetic wordenc blob.
 // Rev-244: wordenc.Pack reads rawDir/wordenc as an opaque blob; any content works.
 func makeRawDir(t *testing.T, dir string) string {
@@ -76,6 +103,7 @@ func TestRunPack_HappyPath(t *testing.T) {
 	seedMinimalPackFixture(t, dir)
 	rawDir := makeRawDir(t, dir)
 	outDir := filepath.Join(dir, "out")
+	seedWorldmapJagStub(t, outDir)
 
 	var stderr bytes.Buffer
 	code := runPack([]string{
@@ -155,10 +183,10 @@ func TestRunPack_HelpFlagReturns0(t *testing.T) {
 }
 
 // TestRunPack_VerifyFlagsDefaultToEngineTS pins the three pack flags at
-// Engine-TS's defaults — BUILD_VERIFY, BUILD_VERIFY_FOLDER and
-// BUILD_VERIFY_PACK are all true (Environment.ts:103-107 @3c16994c) — and
+// Engine-TS's defaults — build.verify, build.verifyFolder and
+// build.verifyPack are all true (WorldConfig.ts:138-140 @1d25566c) — and
 // that a failed verification ends the command the way tools/pack/Build.ts
-// does (Build.ts:14-19): the error is printed and the exit code is 1.
+// does: the error is printed and the exit code is 1.
 //
 // The minimal fixture is not the pinned reference tree, so it fails the
 // folder rule, then (with that off) the checksums, and packs only with both
@@ -181,6 +209,7 @@ func TestRunPack_VerifyFlagsDefaultToEngineTS(t *testing.T) {
 			seedMinimalPackFixture(t, dir)
 			rawDir := makeRawDir(t, dir)
 			outDir := filepath.Join(dir, "out")
+			seedWorldmapJagStub(t, outDir)
 
 			var stderr bytes.Buffer
 			args := append([]string{"--src-dir", dir, "--out-dir", outDir, "--raw-dir", rawDir}, tc.flags...)

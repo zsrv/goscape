@@ -2,7 +2,7 @@ package script
 
 import (
 	"encoding/binary"
-	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,20 +37,14 @@ func buildTrivialScript(name string, lookupKey uint32) []byte {
 	return buildScript(name, "test.rs2", lookupKey, 0, 0, 0, 0, instrs)
 }
 
-// A script that does not decode fails the whole load, and the diagnostic goes
-// to the injected logger (the reference prints "Failed to load script <id>,
-// something may have been partially written", ScriptProvider.ts:79-81
-// @3c16994c). Here script.idx gives script 0 ten bytes that script.dat does
-// not have: the reference decodes ten zero bytes in their place, which is
-// under a script's minimum length.
-//
-// This test used to pin a "dat truncated" diagnostic for a script that was
-// skipped while the load went on and succeeded.
 func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 	rec, lg := captureLogger()
 	p := NewProvider(lg)
 
 	dir := t.TempDir()
+	// entryCount=1 but the dat carries no blob bytes; idx declares size 10 for
+	// id 0: ten zero bytes are decoded, which throws (minimum length), and
+	// the load fails as a whole.
 	dat := buildFakeDat(CompilerVersion, [][]byte{{}})
 	idx := buildFakeIdx([]int{10})
 	if err := os.WriteFile(filepath.Join(dir, "script.dat"), dat, 0644); err != nil {
@@ -60,69 +54,96 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n, err := p.Load(dir); n != -1 || !errors.Is(err, ErrScriptPackDecode) || !errors.Is(err, ErrScriptMinLength) {
-		t.Fatalf("Load = %d, %v; want -1, ErrScriptPackDecode wrapping ErrScriptMinLength", n, err)
+	if n, err := p.Load(dir); err == nil || n != -1 {
+		t.Fatalf("Load = %d, %v; want -1 and an error", n, err)
 	}
 
 	found := false
 	for i := range rec.records {
-		if strings.HasPrefix(rec.records[i].Message, "script.Load: failed to load a script") && recordAttrs(rec.records[i])["id"] == int64(0) {
+		if strings.HasPrefix(rec.records[i].Message, "script.Load: failed to load script") {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("want the failed script's diagnostic on the injected logger; got %d records", len(rec.records))
+		t.Fatalf("want the 'failed to load script' diagnostic on the injected logger; got %d records", len(rec.records))
 	}
 }
 
-// A load replaces everything the Provider held: a script that is in the first
-// pack and not in the second is gone afterwards, by name, by key and by id
-// (ScriptProvider.parse builds new tables and assigns them,
-// ScriptProvider.ts:53-55,84-86 @3c16994c). Load used to keep the name and key
-// tables of the previous load and add to them, so a ::reload after a script
-// was deleted or renamed left the old script callable.
-func TestProviderLoad_ReplacesThePreviousPack(t *testing.T) {
-	write := func(blobs ...[]byte) string {
-		dir := t.TempDir()
-		sizes := make([]int, len(blobs))
-		for i, b := range blobs {
-			sizes[i] = len(b)
+// TestProviderParse_ReferenceBehaviour: what ScriptProvider.parse of
+// Engine-TS fba2f4a3 does with a pack, one case after the other on ONE
+// provider (the tables of a failed load are those of the load before). The
+// expected values are from RUNNING parse under node on the same bytes, and
+// then asking getByName / get (testdata/ts245gen/providerparse.mts).
+func TestProviderParse_ReferenceBehaviour(t *testing.T) {
+	be := func(n int) []byte { return binary.BigEndian.AppendUint32(nil, uint32(n)) }
+	mk := func(name string) []byte {
+		b := append([]byte(name), 0)
+		b = append(b, "t.rs2\x00\xff\xff\xff\xff\x00\x00\x00\x00\x15\x00"...)
+		b = append(b, be(1)...)
+		return append(b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	}
+	a, b, c := mk("[proc,a]"), mk("[proc,b]"), mk("[proc,c]")
+	type script struct {
+		name string
+		n    int
+	}
+	none := script{name: "none"}
+	cases := []struct {
+		label   string
+		entries int
+		sizes   []int
+		blobs   [][]byte
+		want    int // parse's result; -1 with the tables untouched
+		fails   bool
+		names   string // which of [proc,a] [proc,b] [proc,c] "" are known afterwards
+		s0, s1  script
+	}{
+		{"two good scripts", 2, []int{len(a), len(b)}, [][]byte{a, b}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+		{"second script is a 10-byte blob", 2, []int{len(a), 10}, [][]byte{c, b[:10]}, -1, true, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+		{"reload: one script, another name", 1, []int{len(c)}, [][]byte{c}, 1, false, "c", script{"[proc,c]", 1}, none},
+		{"a size of zero is no script", 2, []int{0, len(b)}, [][]byte{b}, 1, false, "b", none, script{"[proc,b]", 1}},
+		{"negative size", 2, []int{len(a), -5}, [][]byte{a}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat ends 6 bytes into the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:6]}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat ends 6 bytes before the end of the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:len(b)-6]}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat holds no blob at all, size 40", 1, []int{40}, nil, -1, true, "b", none, script{"[proc,b]", 1}},
+		// DEVIATION: the reference throws a RangeError out of parse here;
+		// Load fails the load, tables untouched.
+		{"idx has fewer sizes than the dat has entries", 3, []int{len(a), len(b)}, [][]byte{a, b}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"negative entry count", -1, []int{len(a)}, [][]byte{a}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"good pack again", 2, []int{len(a), len(b)}, [][]byte{a, b}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
+	}
+	p := NewProvider(slog.New(slog.DiscardHandler))
+	for _, tc := range cases {
+		dat := append(be(tc.entries), be(CompilerVersion)...)
+		for _, blob := range tc.blobs {
+			dat = append(dat, blob...)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "script.dat"), buildFakeDat(CompilerVersion, blobs), 0644); err != nil {
-			t.Fatal(err)
+		idx := be(tc.entries)
+		for _, size := range tc.sizes {
+			idx = append(idx, be(size)...)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "script.idx"), buildFakeIdx(sizes), 0644); err != nil {
-			t.Fatal(err)
+		got, err := p.parse(dat, idx)
+		if got != tc.want || (err != nil) != tc.fails {
+			t.Errorf("%s: parse = %d, %v; want %d, error %v", tc.label, got, err, tc.want, tc.fails)
 		}
-		return dir
-	}
-	first := write(buildTrivialScript("[proc,keep]", 0xFFFFFFFF), buildTrivialScript("[opnpc1,gone]", 0x1234), buildTrivialScript("[proc,third]", 0xFFFFFFFF))
-	second := write(buildTrivialScript("[proc,keep]", 0xFFFFFFFF))
-
-	p := NewProvider()
-	if n, err := p.Load(first); n != 3 || err != nil {
-		t.Fatalf("first load = %d, %v", n, err)
-	}
-	if n, err := p.Load(second); n != 1 || err != nil {
-		t.Fatalf("second load = %d, %v", n, err)
-	}
-	if p.GetByName("[proc,keep]") == nil {
-		t.Error("the script in both packs is gone")
-	}
-	if p.GetByName("[opnpc1,gone]") != nil || p.GetByLookupKey(0x1234) != nil || p.GetByID(1) != nil || p.GetByID(2) != nil {
-		t.Error("a script that is not in the reloaded pack can still be found")
-	}
-	if got := p.Count(); got != 1 {
-		t.Errorf("Count = %d, want 1", got)
-	}
-
-	// and a pack that fails to load leaves the provider as it was
-	bad := write(buildTrivialScript("[proc,new]", 0xFFFFFFFF), make([]byte, 10))
-	if n, err := p.Load(bad); n != -1 || err == nil {
-		t.Fatalf("load of a pack with a ten-byte script = %d, %v; want -1 and an error", n, err)
-	}
-	if p.GetByName("[proc,keep]") == nil || p.GetByName("[proc,new]") != nil || p.Count() != 1 {
-		t.Error("a failed load changed what the provider holds")
+		names := ""
+		for _, n := range []struct{ name, tag string }{{"[proc,a]", "a"}, {"[proc,b]", "b"}, {"[proc,c]", "c"}, {"", "_"}} {
+			if p.GetByName(n.name) != nil {
+				names += n.tag
+			}
+		}
+		if names != tc.names {
+			t.Errorf("%s: names known afterwards %q, want %q", tc.label, names, tc.names)
+		}
+		for id, want := range []script{tc.s0, tc.s1} {
+			got := none
+			if f := p.GetByID(uint32(id)); f != nil {
+				got = script{f.Name, len(f.Opcodes)}
+			}
+			if got != want {
+				t.Errorf("%s: script %d afterwards is %+v, want %+v", tc.label, id, got, want)
+			}
+		}
 	}
 }
 
@@ -148,11 +169,10 @@ func TestProviderRejectsVersionMismatch(t *testing.T) {
 }
 
 func TestProviderLoadRealCache(t *testing.T) {
-	// Pinned to the rev-245.2 reference cache (Server245.2-ref, compiler
-	// version 26). The repo's own data/pack is revision-specific generated
-	// output shared across worktrees; reading it directly fails this v26
-	// branch whenever another revision's pack (e.g. version 27) is present.
-	// Env-gating to GOSCAPE_REF245_DIR avoids that cross-revision-cache hazard.
+	// Pinned to the rev-274 reference cache (Engine-TS dee467c8, compiler
+	// version 27) — the repo's own data/pack is revision-specific generated
+	// output that refreshes later in the migration (Task T24); per-branch
+	// reference pinning avoids the cross-revision-cache hazard.
 	ref := os.Getenv("GOSCAPE_REF245_DIR")
 	if ref == "" {
 		t.Skip("GOSCAPE_REF245_DIR not set; skipping real-cache load")

@@ -28,28 +28,17 @@ func TestAddCycleTime_Accumulates(t *testing.T) {
 	}
 }
 
-// TestAddCycleTime_DoesNotWrap pins the counters to TS's plain number arrays
-// at this pin (`new Array(12).fill(0)`, World.ts:177-178 @3c16994c): a stat
-// past 65535 keeps counting. (The Uint16Array of later revisions wraps; this
-// test used to assert that wrap here.)
-func TestAddCycleTime_DoesNotWrap(t *testing.T) {
+// TestAddCycleTime_Uint16Wrap verifies that the counter wraps mod 65536,
+// matching TS Uint16Array truncation.
+func TestAddCycleTime_Uint16Wrap(t *testing.T) {
 	s := newTestServer(t)
+	// Seed near overflow — 10 ms past should push it over 65535.
 	s.cycleStats[statWorld] = 65530
 	s.addCycleTime(statWorld, time.Now().Add(-10*time.Millisecond))
 
-	if got := s.cycleStats[statWorld]; got < 65540 {
-		t.Errorf("cycleStats[WORLD] = %d, want >= 65540 (no wrap at 65536)", got)
-	}
-
-	// The byte counters are where it matters: one busy tick writes far more
-	// than 65535 bytes.
-	s.cycleStats[statBandwidthOut] = 0
-	for range 3 {
-		s.cycleStats[statBandwidthOut] += 40000
-	}
-	s.snapshotCycleStats()
-	if got := s.LastCycleStat(statBandwidthOut); got != 120000 {
-		t.Errorf("LastCycleStat(BANDWIDTH_OUT) = %d, want 120000", got)
+	// The result must be the wrapped value (< 65530 means it wrapped).
+	if got := s.cycleStats[statWorld]; got >= 65530 {
+		t.Errorf("cycleStats[WORLD] = %d, expected uint16 wrap (< 65530)", got)
 	}
 }
 
@@ -61,7 +50,7 @@ func TestResetCycleTimes_ZerosTimingButNotBandwidth(t *testing.T) {
 
 	// Seed all 12 entries.
 	for i := range numWorldStats {
-		s.cycleStats[i] = int(100 + i)
+		s.cycleStats[i] = uint16(100 + i)
 	}
 
 	s.resetCycleTimes()
@@ -74,10 +63,10 @@ func TestResetCycleTimes_ZerosTimingButNotBandwidth(t *testing.T) {
 	}
 
 	// Bandwidth counters must be untouched.
-	if got := s.cycleStats[statBandwidthIn]; got != int(100+statBandwidthIn) {
+	if got := s.cycleStats[statBandwidthIn]; got != uint16(100+statBandwidthIn) {
 		t.Errorf("cycleStats[BANDWIDTH_IN] = %d, want %d (not reset)", got, 100+statBandwidthIn)
 	}
-	if got := s.cycleStats[statBandwidthOut]; got != int(100+statBandwidthOut) {
+	if got := s.cycleStats[statBandwidthOut]; got != uint16(100+statBandwidthOut) {
 		t.Errorf("cycleStats[BANDWIDTH_OUT] = %d, want %d (not reset)", got, 100+statBandwidthOut)
 	}
 }
@@ -88,14 +77,14 @@ func TestSnapshotCycleStats_Copies(t *testing.T) {
 	s := newTestServer(t)
 
 	for i := range numWorldStats {
-		s.cycleStats[i] = int(200 + i)
+		s.cycleStats[i] = uint16(200 + i)
 		s.lastCycleStats[i] = 0
 	}
 
 	s.snapshotCycleStats()
 
 	for i := range numWorldStats {
-		want := int(200 + i)
+		want := uint16(200 + i)
 		if got := s.lastCycleStats[i]; got != want {
 			t.Errorf("lastCycleStats[%d] = %d after snapshot, want %d", i, got, want)
 		}
@@ -164,7 +153,7 @@ func TestCycleStats_ResetAndSnapshotPipeline(t *testing.T) {
 	}
 }
 
-// TestBandwidthOut_ResetAtHeadOfClientsOut pins TS World.ts:1111 @3c16994c:
+// TestBandwidthOut_ResetAtHeadOfClientsOut pins TS World.ts:1099 @1d25566c:
 // processClientsOut opens with `this.cycleStats[WorldStat.BANDWIDTH_OUT] =
 // 0`, so bytes written earlier in the cycle are not in the stat, and tickOnce
 // does not reset it anywhere else.
@@ -219,27 +208,42 @@ func TestBandwidthOut_NotResetAtTickStart(t *testing.T) {
 	}
 }
 
-// TestLogCycleProfile pins the three records a debug-profile world logs at
-// the end of each cycle (TS World.ts:521-525 @3c16994c).
+// TestLogCycleProfile pins what a debug-profile world logs at the end of a
+// cycle (TS World.ts:506-518 @fba2f4a3).
 func TestLogCycleProfile(t *testing.T) {
 	var buf bytes.Buffer
 	s := newTestServer(t)
 	s.logTick = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	s.currentTick = 42
-	s.tickRate = 600 * time.Millisecond
-	s.cycleStats[statCycle] = 7
 	s.cycleStats[statNpc] = 3
+	s.zoneMap.Get(0, 3200, 3200)
 
-	s.logCycleProfile()
-
-	out := buf.String()
-	for _, want := range []string{
-		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
-		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"max_npcs":8191`,
-		`"msg":"tick profile: phases"`, `"npc_ms":3`, `"cleanup_ms":0`,
+	for _, tc := range []struct {
+		name  string
+		tick  int
+		cycle uint16
+		rate  time.Duration
+		want  []string // nothing is logged if empty
+	}{
+		{"on time", 142, 600, 600 * time.Millisecond, nil},
+		{"on time, 100th", 200, 600, 600 * time.Millisecond, []string{
+			`"level":"DEBUG","msg":"tick profile","tick":200,"cycle_ms":600,"tick_rate_ms":600,"heap_mb":`, `"players":0,"npcs":0,"zones":1,"locs":0,"objs":0`,
+		}},
+		{"slow", 142, 601, 600 * time.Millisecond, []string{
+			`"level":"WARN","msg":"slow tick","tick":142,"cycle_ms":601,"tick_rate_ms":600,"world_ms":0,"client_in_ms":0,"npc_ms":3,`, `"cleanup_ms":0}`,
+		}},
+		{"as fast as it can", 142, 5, 0, nil}, // a shutdown
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("profile log missing %s:\n%s", want, out)
+		buf.Reset()
+		s.currentTick, s.cycleStats[statCycle], s.tickRate = tc.tick, tc.cycle, tc.rate
+		s.logCycleProfile()
+		out := buf.String()
+		if len(tc.want) == 0 && out != "" {
+			t.Errorf("%s: logged %s", tc.name, out)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: no %s in\n%s", tc.name, want, out)
+			}
 		}
 	}
 }

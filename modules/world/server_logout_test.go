@@ -71,7 +71,7 @@ func TestRemovePlayerOnTick_NoLoginClient_NoRPC(t *testing.T) {
 
 	s.removePlayerOnTick(p) // must not panic
 	// player slot cleared (removePlayerInternal still runs).
-	if s.players.get(p.pid) != nil {
+	if s.players.get(p.slot) != nil {
 		t.Error("removePlayerInternal must still run when loginClient is nil")
 	}
 }

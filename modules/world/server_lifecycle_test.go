@@ -13,7 +13,7 @@ import (
 // failed init of a LATER module in the dskit DAG never leaks an
 // already-bound socket from this one.
 //
-// Uses the Server245-ref pack (see ref245CacheDir in testdata_path_test.go)
+// Uses the Server245.2-ref pack (see ref245CacheDir in testdata_path_test.go)
 // because NewServer performs full cache loading (loc/obj/npc/etc. types);
 // skips when the reference checkout is unavailable, mirroring
 // TestNewServer_LoadsWordencFilter in server_wordenc_test.go.

@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// TestSlogLoggerBridgeNotifyPlayerReport pins the rev-244 report shape
-// (TS LoggerClient.ts:48-67): type=report, world, profile, username,
-// timestamp, coord, offender, reason — the 225-era session uuid key is
-// GONE (re-keyed to username at 244).
+// TestSlogLoggerBridgeNotifyPlayerReport pins the rev-254 A3 report
+// shape (TS World.ts:2309-2324 @2e3bcf43 posts session_uuid;
+// LoggerThread.ts:45-51 destructures it): type=report, world, profile,
+// session_uuid, timestamp, coord, offender, reason — the 244-era
+// username key is GONE (re-keyed back to the session UUID).
 func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
@@ -28,7 +29,7 @@ func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 		"type=report",
 		"world=10",
 		"profile=main",
-		"username=alice",
+		"session_uuid=test-session",
 		"timestamp_ms=",
 		"offender=evilbob",
 		"reason=MACROING",
@@ -38,40 +39,59 @@ func TestSlogLoggerBridgeNotifyPlayerReport(t *testing.T) {
 			t.Errorf("log output missing %q: %s", want, out)
 		}
 	}
-	if strings.Contains(out, "session=") {
-		t.Errorf("report still carries the 225 session key (re-keyed to username at 244): %s", out)
+	if strings.Contains(out, "username=") {
+		t.Errorf("report still carries the 244 username key (re-keyed to session_uuid at 254): %s", out)
 	}
 }
 
-// TestSlogLoggerBridgeSubmitInputTracking pins that SubmitInputTracking
-// emits a record with type=input_track, username, session_uuid, blob_count.
-// 244 re-shape: username + session_uuid + ALL blobs (InputTracking.ts:147,
-// World.ts:2343-2351). The old session/blob_len/blob_b64 fields are gone.
+// TestSlogLoggerBridgeSubmitInputTracking pins the record
+// shape (TS World.submitInputTracking @6a3536c5 World.ts:2436 posts
+// {type:'input_track', session_uuid: player.session, timestamp, buf:
+// base64}): the blob wrapper (username/seq/coord/blob_count) is GONE,
+// and — unlike report/session_log/wealth_event — the LoggerClient
+// inputTrack envelope does NOT stamp world/profile
+// (LoggerClient.ts:64-79 @2e3bcf43).
 func TestSlogLoggerBridgeSubmitInputTracking(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	bridge := NewSlogLoggerBridge(logger, 10, "main")
 
-	blobs := []InputTrackingBlob{
-		NewInputTrackingBlob([]byte{0x00, 0x01, 0x02}, 1, 0xC0DE),
-		NewInputTrackingBlob([]byte{0xFF}, 2, 0xBEEF),
-	}
-	bridge.SubmitInputTracking("alice", "test-session-uuid", blobs)
+	p := &Player{username: "alice", session: "test-session-uuid"}
+	bridge.SubmitInputTracking(p, []byte{0x00, 0x01, 0x02})
 
 	out := buf.String()
 	for _, want := range []string{
 		"type=input_track",
-		"world=10",
-		"profile=main",
-		"username=alice",
 		"session_uuid=test-session-uuid",
-		"blob_count=2",
-		"blobs=", // the payload attribute itself must be present
-		"seq:1",  // first blob rendered inside the blobs attribute
-		"seq:2",  // second blob present → ALL blobs emitted, not just [0]
+		"timestamp_ms=",
+		"buf=AAEC", // base64 of 00 01 02 — receiver-side encode
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log output missing %q: %s", want, out)
 		}
+	}
+	for _, gone := range []string{
+		"username=", "blob_count=", "blobs=", "seq:", "coord=",
+		"world=", "profile=",
+	} {
+		if strings.Contains(out, gone) {
+			t.Errorf("log output still carries 43e02957-era key %q: %s", gone, out)
+		}
+	}
+}
+
+// TestSlogLoggerBridgeSubmitInputTrackingHeadless pins the empty-session
+// → "headless" fallback at the receiver: TS Player.session defaults to
+// 'headless' (Player.ts:311 @2e3bcf43); goscape's zero value is "" and
+// sessionOrHeadless maps it.
+func TestSlogLoggerBridgeSubmitInputTrackingHeadless(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	bridge := NewSlogLoggerBridge(logger, 10, "main")
+
+	bridge.SubmitInputTracking(&Player{username: "headlessbot"}, []byte{0x01})
+
+	if out := buf.String(); !strings.Contains(out, "session_uuid=headless") {
+		t.Errorf("log output missing session_uuid=headless: %s", out)
 	}
 }

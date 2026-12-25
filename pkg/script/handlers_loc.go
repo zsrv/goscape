@@ -1,19 +1,20 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
 )
 
-// requireActiveLoc returns the reference's error (errNoEntity) if the
+// requireActiveLoc returns the activeLoc getter's throw if the
 // script has no ActiveLoc bound in the operand-resolved slot. All LOC_* read
 // handlers start with this check to mirror TS `checkedHandler(ActiveLoc, ...)`,
 // which resolves `.loc`/`.loc2` via the operand-aware getter.
 func requireActiveLoc(s *ScriptState, op string) error {
 	if s.activeLoc() == nil {
-		return s.errNoEntity(errNullActiveLoc)
+		return errNullActiveLoc()
 	}
 	return nil
 }
@@ -68,7 +69,7 @@ func handleLocFindAllZone(s *ScriptState) error {
 //
 // Stale-iterator semantics: as NPC_FINDNEXT — the error comes from
 // LocIterator.Next, only when the iterator is used in a later tick AND the
-// zone still has a valid loc to offer (ScriptIterators.ts:321-323; see
+// zone still has a valid loc to offer (ScriptIterators.ts:379-381; see
 // ErrOldIterator). An exhausted iterator in a later tick pushes 0.
 //
 // Pointer-set: setActiveLocSlot threads IntOperand 0/1 to choose
@@ -134,7 +135,7 @@ func handleLocFind(s *ScriptState) error {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
 	}
 	loc := s.LocOps.GetLoc(level, x, z, locId)
 	if loc == nil {
@@ -183,7 +184,7 @@ func handleLocOp(s *ScriptState) error {
 //
 //	pushInt(CoordGrid.packCoord(activeLoc.level, activeLoc.x, activeLoc.z));
 //
-// Requires an ActiveLoc; returns "LOC_COORD: no active loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 func handleLocCoord(s *ScriptState) error {
 	if err := requireActiveLoc(s, "LOC_COORD"); err != nil {
 		return err
@@ -198,7 +199,7 @@ func handleLocCoord(s *ScriptState) error {
 //
 //	pushInt(check(activeLoc.angle, LocAngleValid));
 //
-// Requires an ActiveLoc; returns "LOC_ANGLE: no active loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 func handleLocAngle(s *ScriptState) error {
 	if err := requireActiveLoc(s, "LOC_ANGLE"); err != nil {
 		return err
@@ -289,7 +290,7 @@ func handleLocName(s *ScriptState) error {
 //
 //	pushInt(check(activeLoc.shape, LocShapeValid));
 //
-// Requires an ActiveLoc; returns "LOC_SHAPE: no active loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 // Range-validates because Loc.Shape()'s mask is [0,31] — wider than
 // the LocShape valid range.
 func handleLocShape(s *ScriptState) error {
@@ -312,7 +313,7 @@ func handleLocShape(s *ScriptState) error {
 // checkInvType / checkSeqType / checkNpcType.
 func checkLocType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.LocType(id) == nil {
-		return errConfigType("Loc", id)
+		return errConfigInput("Loc", id)
 	}
 	return nil
 }
@@ -322,7 +323,7 @@ func checkLocType(s *ScriptState, id int, op string) error {
 // LOC_ADD, LOC_DEL.
 func checkDuration(v int) error {
 	if v < 1 || v > 2147483647 {
-		return errRange("Duration", 1, 2147483647, v)
+		return errRangeInput("Duration", 1, 2147483647, v)
 	}
 	return nil
 }
@@ -336,9 +337,6 @@ func checkDuration(v int) error {
 //	check(id, LocTypeValid);
 //	World.changeLoc(state.activeLoc, id, state.activeLoc.shape, state.activeLoc.angle, duration);
 func handleLocChange(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_CHANGE"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "LOC_CHANGE"); err != nil {
 		return err
 	}
@@ -351,7 +349,10 @@ func handleLocChange(s *ScriptState) error {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_CHANGE"); err != nil {
+		return err
 	}
 	return s.LocOps.ChangeLoc(s.activeLoc(), id, s.activeLoc().Shape(), s.activeLoc().Angle(), duration)
 }
@@ -363,10 +364,15 @@ func handleLocParam(s *ScriptState) error {
 	if err := requireConfigs(s, "LOC_PARAM"); err != nil {
 		return err
 	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeLoc.type, LocTypeValid)`.
+	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "LOC_PARAM"); err != nil {
+		return err
+	}
 	if err := requireActiveLoc(s, "LOC_PARAM"); err != nil {
 		return err
 	}
-	paramID := s.PopInt()
 	id := s.activeLoc().LocType()
 	if err := checkLocType(s, id, "LOC_PARAM"); err != nil {
 		return err
@@ -378,15 +384,15 @@ func handleLocParam(s *ScriptState) error {
 // handleLocDel pops [duration] and removes the ActiveLoc. Mirrors TS
 // LOC_DEL (LocOps.ts:74-77).
 func handleLocDel(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_DEL"); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	if err := checkDuration(duration); err != nil {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_DEL"); err != nil {
+		return err
 	}
 	return s.LocOps.RemoveLoc(s.activeLoc(), duration)
 }
@@ -395,18 +401,18 @@ func handleLocDel(s *ScriptState) error {
 // dispatches an animation event for the ActiveLoc. Mirrors TS LOC_ANIM
 // (LocOps.ts:50-54).
 func handleLocAnim(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_ANIM"); err != nil {
-		return err
-	}
 	if err := requireConfigs(s, "LOC_ANIM"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
 	if s.Configs.SeqType(seq) == nil {
-		return errConfigType("Seq", seq)
+		return errConfigInput("Seq", seq)
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_ANIM"); err != nil {
+		return err
 	}
 	return s.LocOps.AnimLoc(s.activeLoc(), seq)
 }
@@ -452,7 +458,7 @@ func handleLocAdd(s *ScriptState) error {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
 	}
 
 	wantLayer := int(loc.LayerOf(loc.Shape(shape)))

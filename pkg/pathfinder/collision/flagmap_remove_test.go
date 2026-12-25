@@ -5,7 +5,7 @@ import "testing"
 // TestRemoveOnUnallocatedZone_TS: removing a flag from a tile whose zone
 // has never been allocated allocates the zone and leaves the tile open.
 // The expected values are what Engine-TS's CollisionEngine
-// (engine/routefinder/CollisionEngine.ts @3c16994c) gives under bun for
+// (engine/routefinder/CollisionEngine.ts @1d25566c) gives under bun for
 // the same calls.
 //
 // goscape used to read the tile first, got FlagNull for the missing zone,

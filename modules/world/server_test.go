@@ -201,9 +201,8 @@ func TestLoginReplySendsOpOKAndTransitionsState(t *testing.T) {
 	c, clientConn := newTestClient(t)
 	c.server = s
 
-	// TS World.ts:943-949 @3c16994c: one byte, 2 for a non-staff account.
 	if got, want := loginReplyViaTick(t, s, c, clientConn), loginresp.OpOK.Opcode; got != want {
-		t.Errorf("login OK byte: got %d, want %d", got, want)
+		t.Errorf("login OK byte: got %v, want %v", got, want)
 	}
 	if c.state != ClientStateGame {
 		t.Errorf("state after queueLogin: got %v, want ClientStateGame", c.state)
@@ -216,9 +215,9 @@ func TestLoginReplyStaffSendsRightsByte(t *testing.T) {
 	c.server = s
 	c.staffModLevel = 1
 
-	// Staff level 1 is its own reply opcode, 18, at this pin.
-	if got, want := loginReplyViaTick(t, s, c, clientConn), loginresp.OpLoginOKWithRights.Opcode; got != want {
-		t.Errorf("staff login OK byte: got %d, want %d", got, want)
+	// a moderator is told so by another reply byte
+	if got, want := loginReplyViaTick(t, s, c, clientConn), byte(18); got != want {
+		t.Errorf("staff login OK byte: got %v, want %v", got, want)
 	}
 }
 
@@ -233,7 +232,6 @@ func TestGameProtTableHasExpectedOpcodes(t *testing.T) {
 		{gameclient.OpcMoveGameClick, "MOVE_GAMECLICK", -1},
 		{gameclient.OpcMoveOpClick, "MOVE_OPCLICK", -1},
 		{gameclient.OpcMoveMinimapClick, "MOVE_MINIMAPCLICK", -1},
-		{gameclient.OpcEventTracking, "EVENT_TRACKING", -2},
 	}
 	for _, tc := range cases {
 		op := gameclient.Ops[tc.opcode]
@@ -289,6 +287,26 @@ func defaultTestProvider() *script.Provider {
 
 func newTestServer(t *testing.T) *Server {
 	t.Helper()
+	return newTestServerWithDispatcher(t, true)
+}
+
+// newTestServerWithDispatcher is newTestServer's implementation,
+// parameterized on whether to start the friendsMutationDispatcher's worker
+// goroutine. startWorker=false is for tests that must observe enqueue's
+// effect in isolation (queue depth, "nothing executed yet") with no
+// concurrent drain racing the assertions — e.g.
+// TestFriendsMutationsRouteThroughDispatcher (friends_dispatcher_routing_test.go).
+//
+// Deliberately NOT implemented as "call newTestServer then overwrite
+// s.friendsMutationDispatcher with a fresh, unstarted instance": newTestServer
+// already spawns a goroutine that reads the s.friendsMutationDispatcher field
+// when IT runs, not when the goroutine is scheduled, so a post-hoc overwrite
+// races that read (a real -race failure, not just a logical bug) and, if the
+// goroutine loses the race, silently starts a second worker over the
+// "unstarted" instance. Branching startWorker before the field is ever read
+// avoids both.
+func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
+	t.Helper()
 	// Arc 18 R3 — bridgesCtx must be non-nil so tests that inject a
 	// non-nil loginClient/friendsClient and exercise removePlayerOnTick /
 	// autosavePlayers / processLogins (which now do
@@ -303,15 +321,15 @@ func newTestServer(t *testing.T) *Server {
 		locObjTracker:    newLocObjTracker(),
 		rsbuf:            rsbuf.New(),
 		shutdownTick:     -1,
+		mapUpdateTick:    -1,
 		tickRate:         defaultTickRate,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
-		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
 		bridgesCtx:       bridgesCtx,
 		bridgesCancel:    bridgesCancel,
-		players:          newPlayerList(maxPlayerListSize),
+		players:          newPlayerList(2048),
 	}
 	// R4 (Arc 18): pmCount is atomic.Uint32; init to 1 per TS World.ts:167.
 	s.pmCount.Store(1)
@@ -323,30 +341,32 @@ func newTestServer(t *testing.T) *Server {
 	s.friendsBridge = noopBridges{}
 	s.loginBridgeMod = noopBridges{}
 	s.loggerBridge = noopBridges{}
-	// arch-29.13: wire a running friendsMutationDispatcher so tests that
-	// inject a fake friendsClient and drive processLogins/removePlayerOnTick
-	// directly (tick_friends_login_test.go, server_friends_logout_test.go)
+	// arch-29.13: wire a friendsMutationDispatcher so tests that inject a
+	// fake friendsClient and drive processLogins/removePlayerOnTick directly
+	// (tick_friends_login_test.go, server_friends_logout_test.go) can
 	// observe the enqueued PlayerLogin/PlayerLogout RPC without having to
-	// spin up the full NewWorldService startingBody. Cleanup cancels
-	// bridgesCtx itself (idempotent with the bridgesCancel cleanup
-	// registered above) and waits for the worker to exit so no test leaks
-	// it into the next test.
+	// spin up the full NewWorldService startingBody. When startWorker is
+	// true, cleanup cancels bridgesCtx itself (idempotent with the
+	// bridgesCancel cleanup registered above) and waits for the worker to
+	// exit so no test leaks it into the next test.
 	s.friendsMutationDispatcher = newFriendsMutationDispatcher(s.log)
-	dispatcherDone := make(chan struct{})
-	go func() {
-		defer close(dispatcherDone)
-		s.friendsMutationDispatcher.run(s.bridgesCtx)
-	}()
-	t.Cleanup(func() {
-		bridgesCancel()
-		select {
-		case <-dispatcherDone:
-		case <-time.After(time.Second):
-			t.Fatal("friendsMutationDispatcher worker did not exit after bridgesCancel")
-		}
-	})
+	if startWorker {
+		dispatcherDone := make(chan struct{})
+		go func() {
+			defer close(dispatcherDone)
+			s.friendsMutationDispatcher.run(s.bridgesCtx)
+		}()
+		t.Cleanup(func() {
+			bridgesCancel()
+			select {
+			case <-dispatcherDone:
+			case <-time.After(time.Second):
+				t.Fatal("friendsMutationDispatcher worker did not exit after bridgesCancel")
+			}
+		})
+	}
 	s.locOps = &serverLocOps{s: s}
-	s.reloadFn = s.Reload
+	s.reloadFn = s.reload
 	s.watchSessionFn = s.runWatchSession
 	s.runScriptFn = s.runScript
 	s.tickBodyFn = s.tickOnce
@@ -384,11 +404,11 @@ func TestAddPlayerAssignsSlot(t *testing.T) {
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
-	if p.pid < 1 || p.pid > 2046 {
-		t.Errorf("pid out of range: %d", p.pid)
+	if p.slot < 1 || p.slot > 2047 {
+		t.Errorf("slot out of range: %d", p.slot)
 	}
-	if s.players.get(p.pid) != p {
-		t.Error("players.get(pid) should point to p")
+	if s.players.get(p.slot) != p {
+		t.Error("players.get(slot) should point to p")
 	}
 	if s.players.count.Load() != 1 {
 		t.Errorf("players.count: got %d, want 1", s.players.count.Load())
@@ -401,7 +421,7 @@ func TestRemovePlayerClearsSlot(t *testing.T) {
 	p := newPlayer(c)
 
 	_ = s.addPlayer(p)
-	slot := p.pid
+	slot := p.slot
 
 	s.removePlayerInternal(p)
 
@@ -416,7 +436,7 @@ func TestRemovePlayerClearsSlot(t *testing.T) {
 // TestRemovePlayerClearsNpcCollisionFootprint pins world-ops-2.
 // TS World.removePlayer (World.ts:1601) unconditionally calls
 // changeNpcCollision(width, x, z, level, false) on logout. goscape's
-// removePlayerInternal must do the same, otherwise the FlagBlockNPCs
+// removePlayerInternal must do the same, otherwise the FlagNpcOcc
 // set at the logout tile (e.g. by SetVisibility(Default)) remains
 // stuck on the map after the player is gone.
 func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
@@ -426,27 +446,26 @@ func TestRemovePlayerClearsNpcCollisionFootprint(t *testing.T) {
 	p := newPlayer(c)
 
 	_ = s.addPlayer(p)
-	// Seed FlagBlockNPCs at the player's tile, matching what
+	// Seed FlagNpcOcc at the player's tile, matching what
 	// SetVisibility(Default) (player.go:674) would have left there.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(p.x, p.z, p.level)
 	s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, true)
-	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Fatal("seed: FlagBlockNPCs must be set before removePlayerInternal")
+	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagNpcOcc) {
+		t.Fatal("seed: FlagNpcOcc must be set before removePlayerInternal")
 	}
 
 	s.removePlayerInternal(p)
 
-	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Error("TS World.removePlayer (World.ts:1601) calls changeNpcCollision(false); FlagBlockNPCs must be cleared after removePlayerInternal")
+	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagNpcOcc) {
+		t.Error("TS World.removePlayer (World.ts:1601) calls changeNpcCollision(false); FlagNpcOcc must be cleared after removePlayerInternal")
 	}
 }
 
 func TestAddPlayerWorldFull(t *testing.T) {
 	s := newTestServer(t)
 
-	// TS PlayerList(2047): pids 1..2046 (World.ts:170 @3c16994c).
-	for i := 1; i <= 2046; i++ {
-		s.players.set(i, &Player{pid: i})
+	for i := 1; i <= 2047; i++ {
+		s.players.set(i, &Player{slot: i})
 	}
 
 	c, _ := newTestClient(t)
@@ -520,7 +539,7 @@ func TestProcessLoginsDrainsNewPlayers(t *testing.T) {
 
 	s.playersMu.RLock()
 	queued := len(s.newPlayers)
-	inPlayers := s.players.count.Load()
+	inPlayers := int(s.players.count.Load())
 	s.playersMu.RUnlock()
 
 	if queued != 0 {
@@ -529,8 +548,8 @@ func TestProcessLoginsDrainsNewPlayers(t *testing.T) {
 	if inPlayers != 1 {
 		t.Errorf("players.count: got %d, want 1", inPlayers)
 	}
-	if p.pid < 1 {
-		t.Errorf("pid: got %d, want >= 1", p.pid)
+	if p.slot < 1 {
+		t.Errorf("slot: got %d, want >= 1", p.slot)
 	}
 }
 
@@ -538,7 +557,7 @@ func TestProcessLoginsWorldFullRejectsCleanly(t *testing.T) {
 	s := newTestServer(t)
 
 	for i := 1; i < len(s.players.entities); i++ {
-		s.players.set(i, &Player{pid: i})
+		s.players.set(i, &Player{slot: i})
 	}
 
 	c, clientConn := newTestClient(t)
@@ -584,9 +603,7 @@ func TestProcessLogoutsTimeoutMarksLoggingOut(t *testing.T) {
 	if !p.loggingOut {
 		t.Error("loggingOut should be true after lastResponse timeout")
 	}
-	s.playersMu.RLock()
 	still := s.players.count.Load()
-	s.playersMu.RUnlock()
 	if still != 0 {
 		t.Errorf("players.count should be 0 after logout, got %d", still)
 	}
@@ -610,13 +627,18 @@ func TestProcessInUpdatesLastConnectedWhenGameState(t *testing.T) {
 	}
 }
 
-// TestTickIterationPidOrder pins that s.players.all() yields players in
-// ascending pid (slot) order regardless of insertion order.
+// TestTickIterationLoginOrderNotSlotOrder pins the rev-254 player-loop
+// restructure (TS a8186b95 @2e3bcf43): slots are assigned lowest-free
+// (World.getNextPlayerSlot, World.ts:1634-1642) while per-tick processing
+// iterates the IP-bucketed playerLoop (HashTable.all, HashTable.ts:49-60)
+// in bucket order then insertion (login) order — slot numbers no longer
+// drive processing order. Supersedes the rev-244 pid-order pin
+// (TestTickIterationPidOrder); PORTING-EXCEPTION (gap-db-datastruct-4)
+// stays closed, now via the playerLoop port.
 //
-// TS World.ts at 244 replaces the IP-bucketed playerLoop HashTable with
-// PlayerList; per-tick processing iterates in pid order (EntityList.ts:37-48).
-// Closes PORTING-EXCEPTION (gap-db-datastruct-4).
-func TestTickIterationPidOrder(t *testing.T) {
+// net.Pipe test clients have address "pipe" → all land in the headless
+// 127.0.0.1 bucket, so iteration order here is pure login order.
+func TestTickIterationLoginOrderNotSlotOrder(t *testing.T) {
 	s := newTestServer(t)
 
 	c1, _ := newTestClient(t)
@@ -626,7 +648,7 @@ func TestTickIterationPidOrder(t *testing.T) {
 	c3, _ := newTestClient(t)
 	p3 := newPlayer(c3)
 
-	// Add three players; they occupy pids 1, 2, 3 (round-robin from a fresh list).
+	// Add three players; they occupy slots 1, 2, 3 (linear from a fresh list).
 	if err := s.addPlayer(p1); err != nil {
 		t.Fatalf("addPlayer p1: %v", err)
 	}
@@ -636,9 +658,12 @@ func TestTickIterationPidOrder(t *testing.T) {
 	if err := s.addPlayer(p3); err != nil {
 		t.Fatalf("addPlayer p3: %v", err)
 	}
+	if p1.slot != 1 || p2.slot != 2 || p3.slot != 3 {
+		t.Fatalf("linear slot assignment: got %d,%d,%d, want 1,2,3", p1.slot, p2.slot, p3.slot)
+	}
 
-	// Remove p1 so the next login can claim a higher pid than p2/p3.
-	// (headless round-robin wraps, so remove + re-add gives pid > 3)
+	// Remove p1; the next login reuses the lowest free slot (1), unlike
+	// the rev-244 round-robin which would have resumed past 3.
 	s.removePlayerInternal(p1)
 
 	c4, _ := newTestClient(t)
@@ -646,14 +671,12 @@ func TestTickIterationPidOrder(t *testing.T) {
 	if err := s.addPlayer(p4); err != nil {
 		t.Fatalf("addPlayer p4 (re-login): %v", err)
 	}
-
-	// p4 should have been inserted after p3 (pids 2 and 3 are occupied;
-	// the round-robin resumes from lastUsedIndex+1 which is > 3).
-	if p4.pid <= p2.pid || p4.pid <= p3.pid {
-		t.Fatalf("insertion order != pid order: p2.pid=%d p3.pid=%d p4.pid=%d — want p4 > p2 and p4 > p3", p2.pid, p3.pid, p4.pid)
+	if p4.slot != 1 {
+		t.Fatalf("p4.slot = %d, want 1 (lowest free slot reused)", p4.slot)
 	}
 
-	// s.players.all() must yield in ascending pid order: p2, p3, p4.
+	// s.players.all() must yield in login order — p2, p3, p4 — even
+	// though p4 holds the lowest slot number.
 	var got []*Player
 	for p := range s.players.all() {
 		got = append(got, p)
@@ -664,13 +687,7 @@ func TestTickIterationPidOrder(t *testing.T) {
 	}
 	for i, p := range got {
 		if p != want[i] {
-			t.Errorf("all()[%d]: got pid %d, want pid %d", i, p.pid, want[i].pid)
-		}
-	}
-	// Verify strictly ascending pid order.
-	for i := 1; i < len(got); i++ {
-		if got[i].pid <= got[i-1].pid {
-			t.Errorf("pid order violated at index %d: pid %d <= pid %d", i, got[i].pid, got[i-1].pid)
+			t.Errorf("all()[%d]: got slot %d, want slot %d", i, p.slot, want[i].slot)
 		}
 	}
 }
@@ -765,7 +782,7 @@ func TestLookupPlayerByUIDFound(t *testing.T) {
 		t.Fatalf("addPlayer: %v", err)
 	}
 
-	// After addPlayer, p.uid is composed from (p.username37=0, p.pid).
+	// After addPlayer, p.uid is composed from (p.username37=0, p.slot).
 	// Use p.uid as the lookup arg.
 	got := s.LookupPlayerByUID(p.uid)
 	if got != p {
@@ -780,7 +797,7 @@ func TestLookupPlayerByUIDNotFound(t *testing.T) {
 	p := newPlayer(c)
 	_ = s.addPlayer(p)
 
-	// After addPlayer, p.uid is composed from (p.username37=0, p.pid).
+	// After addPlayer, p.uid is composed from (p.username37=0, p.slot).
 	// Use a uid that won't collide.
 	notFoundUID := p.uid + 1000
 	got := s.LookupPlayerByUID(notFoundUID)
@@ -815,12 +832,12 @@ func setPlayerCountForTest(t *testing.T, s *Server, playerCount int) {
 	// Clear all existing entries first.
 	for i := range s.players.entities {
 		if s.players.entities[i] != nil {
-			s.players.remove(i)
+			s.players.remove(s.players.get(i))
 		}
 	}
 	// Fill slots 1..playerCount with placeholder entries.
 	for i := 1; i <= playerCount && i < len(s.players.entities); i++ {
-		s.players.set(i, &Player{pid: i})
+		s.players.set(i, &Player{slot: i})
 	}
 }
 
@@ -843,7 +860,7 @@ func TestScaleByPlayerCountFormula(t *testing.T) {
 		{0, 0, 0},       // zero rate
 		{0, -1, -1},     // negative rate passes through
 	}
-	s := &Server{players: newPlayerList(maxPlayerListSize)}
+	s := &Server{players: newPlayerList(2048)}
 	for _, c := range cases {
 		setPlayerCountForTest(t, s, c.playerCount)
 		got := s.scaleByPlayerCount(c.rate)
@@ -951,7 +968,7 @@ func TestLookupPlayerBySlot_Found(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	slot := 5
 	s.players.set(slot, p)
-	t.Cleanup(func() { s.players.remove(slot) })
+	t.Cleanup(func() { s.players.remove(p) })
 
 	got := s.LookupPlayerBySlot(slot)
 	if got != p {
@@ -984,7 +1001,7 @@ func TestLookupPlayerBySlot_EmptySlotReturnsNil(t *testing.T) {
 }
 
 // TestIsUsernameLoggingOut_TracksPendingSaves pins isUsernameLoggingOut as
-// TS `this.logoutRequests.has(username)` (World.ts:850, 2238 @3c16994c): the
+// TS `this.logoutRequests.has(username)` (World.ts:811, 2238 @1d25566c): the
 // set of players who have LEFT the world and whose final save is still on
 // its way to the login server.
 func TestIsUsernameLoggingOut_TracksPendingSaves(t *testing.T) {
@@ -1088,12 +1105,10 @@ func TestShouldSpawnNpc_MembersGate(t *testing.T) {
 	}
 }
 
-// TestLoginResultToRS2_Rev244RateLimits pins the 244 reply→byte contract
-// (World.ts:1871-1911): login-server response 8 (3-in-5s rate limit) →
-// client byte 16 (TOO_MANY_ATTEMPTS, World.ts:1901-1906); response 6
-// (45s hop timer) → client byte 9 (IP_LIMIT "login limit exceeded",
-// World.ts:1891-1896).
-func TestLoginResultToRS2_Rev244RateLimits(t *testing.T) {
+// TestLoginResultToRS2_RateLimits pins the bytes for the two "not now" answers:
+// 16 (too many attempts) for the rate limit and 9 (login limit exceeded) for
+// the hop timer, which only a login server of a later revision has.
+func TestLoginResultToRS2_RateLimits(t *testing.T) {
 	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED); got != loginresp.OpTooManyAttempts.Opcode {
 		t.Errorf("RATE_LIMITED: got byte %d, want %d", got, loginresp.OpTooManyAttempts.Opcode)
 	}
@@ -1115,9 +1130,9 @@ func TestLoginResultToRS2_AddressUnconfirmed(t *testing.T) {
 
 // A player has no orientation from login until their first focus():
 // Engine-TS's only unfocus() caller is resetEntity(true), which World calls
-// for npcs alone (World.ts:1318 @3c16994c), so faceAngleX/Z are still -1
+// for npcs alone (World.ts:1292 @1d25566c), so faceAngleX/Z are still -1
 // when the player is first shown to an observer and rsbuf's forced low-def
-// FACE_COORD falls back to the player's own tile (the rsbuf 244.1.0 crate, RUN).
+// FACE_COORD falls back to the player's own tile (rsbuf/info.ts:209-216).
 //
 // From RUNNING both servers: a player standing at (3223,3222) since login is
 // added to an observer's PLAYER_INFO with FACE_COORD 192f 192d on Engine-TS —

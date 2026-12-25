@@ -33,13 +33,9 @@ type Account struct {
 //	an account's rows are visible iff staff_mod_level <= 1
 //	AND (banned_until IS NULL OR banned_until < now)
 //
-// On this revision modules/login's updateHiscores only skips staff at
-// write time — 245.2 faithfully mirrors its Engine-TS pin, which lacks
-// the 244-only banned_until write-time gate (see modules/login/hiscore.go
-// and docs/PORTING.md). A banned account's stats are exported normally at
-// logout, so this read-time filter is the ONLY place a ban is honoured
-// for hiscores, and it is what makes a ban take effect on the boards
-// immediately rather than never.
+// modules/login's updateHiscores applies the same rule, but only at
+// logout. Applying it again at read time is what makes a ban take effect
+// on the boards immediately, rather than at the offender's next logout.
 //
 // Query sites that MUST carry this predicate — if one drifts, ranks
 // disagree between endpoints:

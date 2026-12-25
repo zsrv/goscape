@@ -88,7 +88,7 @@ func TestScriptError_PlayerScriptEmitsAnEvent(t *testing.T) {
 		t.Errorf("tick = %d, want 4242", ev.Tick)
 	}
 	// The report is the server's own printout, the same text the log carries.
-	for _, want := range []string{"Player script error - pid:", "name:alice", "script error: " + ev.Error, "file: broken.rs2"} {
+	for _, want := range []string{"Player alice script error: " + ev.Error + "\n", " - broken.rs2:"} {
 		if !strings.Contains(ev.Report, want) {
 			t.Errorf("report lacks %q:\n%s", want, ev.Report)
 		}
@@ -110,8 +110,10 @@ func TestScriptError_NpcAndWorldScripts(t *testing.T) {
 	n := newTestNpc(55)
 	n.typeId = 1
 	n.x, n.z, n.level = 3200, 3200, 0
-	s.logScriptError(&script.ScriptState{Script: brokenScript("[ai_queue1,rat]")}, boom, nil, n)
-	s.logScriptError(&script.ScriptState{Script: brokenScript("[proc,world_thing]")}, boom, nil, nil)
+	s.logScriptExecuteError("npc script execute error",
+		&script.ScriptState{Script: brokenScript("[ai_queue1,rat]"), OwnerNpc: n}, boom)
+	s.logScriptExecuteError("world script execute error",
+		&script.ScriptState{Script: brokenScript("[proc,world_thing]")}, boom)
 
 	got := cap.scriptErrors()
 	if len(got) != 2 {
@@ -127,7 +129,7 @@ func TestScriptError_NpcAndWorldScripts(t *testing.T) {
 	if want := int32(coordgrid.PackCoord(0, 3200, 3200)); npcEv.Coord != want {
 		t.Errorf("npc coord = %d, want %d", npcEv.Coord, want)
 	}
-	if !strings.Contains(npcEv.Report, "NPC script error - nid:55 type:1") || npcEv.Error != "boom" {
+	if !strings.HasPrefix(npcEv.Report, "NPC test (nid 55) script error: boom\n") || npcEv.Error != "boom" {
 		t.Errorf("npc report/error wrong: %q / %q", npcEv.Report, npcEv.Error)
 	}
 
@@ -154,7 +156,7 @@ func TestScriptError_RootScriptIsTheOneTheRunBeganWith(t *testing.T) {
 		Frames:  []script.Frame{{Script: root}},
 		FrameSP: 1,
 	}
-	s.logScriptError(state, errors.New("boom"), nil, nil)
+	s.logScriptExecuteError("script execute error", state, errors.New("boom"))
 
 	got := cap.scriptErrors()
 	if len(got) != 1 {

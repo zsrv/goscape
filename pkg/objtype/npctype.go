@@ -134,23 +134,20 @@ type NpcType struct {
 	ConfigType
 	Name string
 	// NameSet records that the config carried a name at all. TS keeps
-	// `name: string | null = null` (NpcType.ts:71 @3c16994c) and reads it
-	// with `??`, which tells a name that was never given (null: fall back)
-	// from one given as the empty string (kept). No npc of the 245.2
-	// content has either (rev-274's has one with the empty string), so the
-	// difference shows only on other content.
+	// `name: string | null = null` (NpcType.ts:72) and reads it with `??`,
+	// which tells a name that was never given (null: fall back) from one
+	// given as the empty string (kept). One npc in the 274 content has
+	// the latter — regicide_willothewisp1 — so the difference is real.
 	NameSet     bool
 	Desc        string
 	Size        uint8
 	Models      []uint16
 	Heads       []uint16
-	HasAnim     bool
 	ReadyAnim   int
 	WalkAnim    int
 	WalkAnimB   int
 	WalkAnimR   int
 	WalkAnimL   int
-	HasAlpha    bool
 	RecolS      []uint16
 	RecolD      []uint16
 	Op          []string
@@ -161,16 +158,19 @@ type NpcType struct {
 	VisLevel    int
 	ResizeH     uint16
 	ResizeV     uint16
+	HasAlpha    bool // code 16
 	AlwaysOnTop bool
 	Ambient     int8
 	Contrast    int8
 	HeadIcon    int
 
 	// server-side
-	RegenRate    int
-	Category     int
-	WanderRange  uint16
-	MaxRange     uint16
+	RegenRate   int
+	Category    int
+	WanderRange int
+	// MaxRange defaults to -1 (unset) and is resolved by PostDecode to
+	// WanderRange+2 — TS NpcType.ts:102,118-126 @1d25566c.
+	MaxRange     int
 	HuntRange    uint8
 	Timer        int
 	RespawnRate  uint16
@@ -185,6 +185,25 @@ type NpcType struct {
 	PatrolCoord  []uint32
 	PatrolDelay  []uint8
 	GiveChase    bool
+}
+
+// PostDecode resolves the derived defaults that cannot be expressed as struct
+// literals because they depend on other decoded fields. Mirrors TS
+// NpcType.postDecode at Engine-TS/src/cache/config/NpcType.ts:118-126
+// @1d25566c.
+//
+// Must run AFTER BOTH the server and client decode passes (TS NpcType.ts:40
+// calls it once, after decodeType(server) and decodeType(client)) — running it
+// between the two would resolve MaxRange against a WanderRange that the second
+// pass could still overwrite.
+func (t *NpcType) PostDecode() {
+	if t.MaxRange == -1 {
+		t.MaxRange = t.WanderRange + 2
+	}
+
+	if t.MaxRange < t.WanderRange {
+		t.MaxRange = t.WanderRange
+	}
 }
 
 func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
@@ -208,12 +227,16 @@ func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
 	case 14:
 		t.WalkAnim = int(dat.G2())
 	case 16:
-		t.HasAnim = true
+		t.HasAlpha = true
 	case 17:
 		t.WalkAnim = int(dat.G2())
 		t.WalkAnimB = int(dat.G2())
 		t.WalkAnimR = int(dat.G2())
 		t.WalkAnimL = int(dat.G2())
+	case 26:
+		t.WanderRange = int(dat.G2())
+	case 27:
+		t.MaxRange = int(dat.G2())
 	case 18:
 		t.Category = int(dat.G2())
 	case 30, 31, 32, 33, 34, 35, 36, 37, 38, 39:
@@ -290,10 +313,6 @@ func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
 	case 102:
 		// TS NpcType.ts:199-200
 		t.HeadIcon = int(dat.G2())
-	case 200:
-		t.WanderRange = dat.G2()
-	case 201:
-		t.MaxRange = dat.G2()
 	case 202:
 		t.HuntRange = dat.G1()
 	case 203:
@@ -359,7 +378,7 @@ func NewNpcType(id int) *NpcType {
 		RegenRate:    100,
 		Category:     -1,
 		WanderRange:  5,
-		MaxRange:     7,
+		MaxRange:     -1, // unset; PostDecode derives WanderRange+2
 		Timer:        -1,
 		RespawnRate:  100, // 1 minute
 		Stats:        []uint16{1, 1, 1, 1, 1, 1},
@@ -419,6 +438,7 @@ func parseNPCTypes(server *packet2.Packet, clientJag *io.Jagfile) (*NPCTypeConfi
 		if err := DecodeType(client, config); err != nil {
 			return nil, err
 		}
+		config.PostDecode()
 
 		configs[id] = config
 

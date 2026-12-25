@@ -16,8 +16,8 @@ func TestParseSingleExpression_IntegerLiteral(t *testing.T) {
 	if !ok {
 		t.Fatalf("got %T, want *ast.IntegerLiteral", expr)
 	}
-	if il.Value != 42 {
-		t.Errorf("Value = %d, want 42", il.Value)
+	if il.Value != "42" {
+		t.Errorf("Value = %q, want 42", il.Value)
 	}
 }
 

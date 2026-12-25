@@ -10,25 +10,18 @@ var (
 	debugOpsVectors string
 	//go:embed testdata/ts245_enumops_vectors.txt
 	enumOpsVectors string
+	//go:embed testdata/ts245_structops_vectors.txt
+	structOpsVectors string
 )
 
 func TestDebugOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, debugOpsVectors, &vecOptions{rows: 35,
-		preps: map[string]func(*vecFixture, string){
-			"production": func(fx *vecFixture, arg string) {
-				fx.world.mapProduction = 0
-				if arg != "0" {
-					fx.world.mapProduction = 1
-				}
-			},
-			"cyclestats": func(fx *vecFixture, _ string) {
-				for i := range fx.world.lastCycleStats {
-					fx.world.lastCycleStats[i] = 1000 + i
-				}
-			},
-		}})
+	replayVectors(t, debugOpsVectors, &vecOptions{rows: 9})
 }
 
 func TestEnumOps_ReferenceVectors(t *testing.T) {
 	replayVectors(t, enumOpsVectors, &vecOptions{rows: 20})
+}
+
+func TestStructOps_ReferenceVectors(t *testing.T) {
+	replayVectors(t, structOpsVectors, &vecOptions{rows: 32})
 }

@@ -17,7 +17,7 @@ var spotanimNumberKeys = map[string]struct{}{
 	"contrast": {},
 }
 
-// spotanimBooleanKeys mirrors TS SpotAnimConfig.ts:14-16 booleanKeys[].
+// spotanimBooleanKeys is the set of boolean keys (codecs/spotanim.ts @8a984057).
 var spotanimBooleanKeys = map[string]struct{}{
 	"hasalpha": {},
 }
@@ -71,7 +71,7 @@ func parseSpotAnimConfigFor(modelPack, seqPack *PackFile) ParseFn {
 			}
 			return idx, true, nil
 		}
-		// TS SpotAnimConfig.ts:80-86. The `parseInt(key[5]) > 9` guard can
+		// TS SpotAnimConfig.ts:77-83. The `parseInt(key[5]) > 9` guard can
 		// never fire (one character), so every recol-prefixed key is valid,
 		// and the value is a bare parseInt with no NaN check: NaN converts
 		// as colour 0.
@@ -137,7 +137,7 @@ func packSpotAnimConfigs(configs map[string][]ConfigLine, spotanimPack *PackFile
 				client.P1(8)
 				client.P1(uint8(line.Value.(int)))
 			case strings.HasPrefix(key, "recol"):
-				// TS SpotAnimConfig.ts:130-138: index = parseInt(key.
+				// TS SpotAnimConfig.ts:123-131: index = parseInt(key.
 				// substring(5, length - 1)) - 1, used in arithmetic (not as
 				// an array index): a suffix with no number makes the opcode
 				// NaN, which p1 writes as 0. Any key not ending in 's' is

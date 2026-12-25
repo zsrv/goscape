@@ -29,13 +29,12 @@ import (
 // newFriendsDBCfg pre-migrates a fresh central database (in an on-disk
 // file so a second *sql.DB can reopen it for persistence assertions)
 // and inserts one bare account row per username37 in seedUsernames37.
-// Central-DB re-key (this task): friends.New now opens its OWN pool
-// against the shared database: config (independent-clients model, same
-// as login.New) — AddFriend/AddIgnore and PrivateMessage's
-// ResolvePrivateMessageEndpoints resolve endpoints against the `account`
-// table, so any smoke test that exercises those RPCs meaningfully needs
-// the accounts seeded first. Mirrors the login.New pre-migrate pattern in
-// TestLoginClient_E2E_PlayerSessionIsUUID.
+// TS 274 re-key: friends.New now opens its OWN pool against the shared
+// database: config (independent-clients model, same as login.New) —
+// AddFriend/ResolvePrivateMessageEndpoints resolve both endpoints
+// against the `account` table, so any smoke test that exercises those
+// RPCs meaningfully needs the accounts seeded first. Mirrors the
+// login.New pre-migrate pattern in TestLoginClient_E2E_PlayerSessionIsUUID.
 func newFriendsDBCfg(t *testing.T, log *slog.Logger, dbPath string, seedUsernames37 ...uint64) gamedb.Config {
 	t.Helper()
 	if dbPath == "" {
@@ -87,6 +86,7 @@ func freePort(t *testing.T) int {
 func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -182,6 +182,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -325,6 +326,7 @@ func waitForPrivate(t *testing.T, disp *recordingFriendsDispatcher, d time.Durat
 func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -407,12 +409,11 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 	}
 }
 
-// TestFriendsClient_E2E_PrivateMessageEmitsEvent pins slice 6 under the
-// Kafka-only chat model (spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md): a
-// client.PrivateMessage call against a real in-process friends.Friends
-// emits the PM's PrivateChatEvent instead of persisting a private_chat
-// row; delivery is pinned by TestFriendsClient_E2E_PrivateMessageDelivery.
+// TestFriendsClient_E2E_PrivateMessageEmitsEvent pins that a
+// client.PrivateMessage call against a real in-process
+// friends.Friends emits the PM's PrivateChatEvent (Kafka-only chat,
+// spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md);
+// delivery is pinned by TestFriendsClient_E2E_PrivateMessageDelivery.
 func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
@@ -421,6 +422,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	port := freePort(t)
 	dbPath := filepath.Join(t.TempDir(), "friends.db")
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -472,8 +474,6 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 		Coord:            42,
 	})
 
-	// The RPC is synchronous, so the friends handler has emitted by the
-	// time client.PrivateMessage returns.
 	var pmEnvs []*eventspb.PlayerInputEnvelope
 	cap.mu.Lock()
 	for _, e := range cap.playerInputEnvs {
@@ -489,7 +489,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	if pc.Coord != 42 || pc.Text != "persisted" {
 		t.Errorf("event = (coord %d, %q), want (42, %q)", pc.Coord, pc.Text, "persisted")
 	}
-	// Sender/recipient ride as RESOLVED account ids.
+	// Sender/recipient ride as RESOLVED account ids (TS 274 re-key).
 	if pmEnvs[0].AccountId == 0 || pc.RecipientAccountId == 0 {
 		t.Errorf("account ids = (%d, %d), want both non-zero resolved ids",
 			pmEnvs[0].AccountId, pc.RecipientAccountId)
@@ -504,6 +504,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 func TestFriendsClient_E2E_PlayerLoginCapRejected(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        1,
@@ -581,6 +582,7 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	// follow the pattern from TestFriendsClient_E2E_SmokeAgainstFriendsServer).
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -754,6 +756,7 @@ func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-
 func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -827,7 +830,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	// (gap-world-reload-events-1 — TS World.ts:2036). Stub reloadFn to
 	// record the call without touching the (absent) test cache.
 	reloadCh := make(chan bool, 1)
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		select {
 		case reloadCh <- clearInvs:
 		default:
@@ -884,15 +887,14 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	}
 
 	cfg := login.Config{
-		GRPCListenAddress:       "127.0.0.1",
-		GRPCListenPort:          port,
-		SavePath:                savePath,
-		AutoRegister:            true,
-		AutoSubscribeMembers:    true,
-		BCryptCost:              4,
-		Enable:                  true,
-		GracefulShutdownTimeout: 5 * time.Second,
-		AuthMode:                login.AuthModeLocal,
+		GRPCListenAddress:    "127.0.0.1",
+		GRPCListenPort:       port,
+		SavePath:             savePath,
+		AutoRegister:         true,
+		AutoSubscribeMembers: true,
+		BCryptCost:           4,
+		Enable:               true,
+		AuthMode:             login.AuthModeLocal,
 	}
 	svc, err := login.New(cfg, dbCfg, log)
 	if err != nil {
@@ -963,11 +965,6 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	}
 }
 
-// (TestFriendsClient_E2E_PublicMessagePersistsRow retired — chat is
-// Kafka-only, spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md;
-// the PublicMessage RPC no longer exists. Public-chat emission is pinned
-// by modules/world TestHandleMessagePublic_EmitsPublicChatEvent.)
-
 // TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket pins NAI-182-D5
 // end-to-end: real friends-server PM RPC → real gRPC SubscribeUpdates
 // stream → emitFriendsDispatcher.OnPrivateMessage → enqueueRelayAction →
@@ -979,13 +976,15 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 // production emitFriendsDispatcher to close the loop on wire emit.
 //
 // Design note: the SubscribeUpdates stream sends an initial snapshot
-// (one empty UPDATE_IGNORELIST = 3 bytes) before delivering the PM.
-// We accumulate ALL bytes from the wire and check the PM opcode at its
-// correct position (byte 3, after the ignorelist packet) to avoid
-// conflating the two packets.
+// (an empty friendlist writes nothing, then one empty
+// UPDATE_IGNORELIST = 3 bytes) before delivering the PM. We accumulate
+// ALL bytes from the wire and check the PM opcode at its correct
+// position (byte 3, after the snapshot packet) to avoid conflating
+// the packets.
 func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,
@@ -1027,7 +1026,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	const recipient uint64 = 2222
 	p.username37 = recipient
 	p.active = true
-	p.pid = 1
+	p.slot = 1
 	p.client.server = s // required: sendMessagePrivate calls server.wordenc.Filter
 	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
@@ -1072,7 +1071,8 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	// The dispatcher enqueues on s.relayActionQueue, which is drained from
 	// the tick-goroutine seat (the test goroutine here) before the write.
 	//
-	// Wire layout (OpUpdateIgnoreList.PayloadSize == -2):
+	// Wire layout (the empty friendlist snapshot writes nothing, then the
+	// ignorelist — handler.go SubscribeUpdates):
 	//   got[0] = encrypted OpUpdateIgnoreList opcode (ISAAC advance #1)
 	//   got[1:3] = 2-byte length = 0 (empty ignorelist)
 	//   got[3] = encrypted OpMessagePrivate opcode (ISAAC advance #2)
@@ -1092,10 +1092,10 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 			}
 		})
 	}
-	// The ignore list first: it is sent after the server has registered the
+	// The lists first: they are sent after the server has registered the
 	// stream, and a message for a player without one is dropped.
 	if !receive(pmOpcodeOffset) {
-		t.Fatalf("recipient wire received only %d bytes; want the ignore list", len(got))
+		t.Fatalf("recipient wire received only %d bytes; want the %d of the first snapshot", len(got), pmOpcodeOffset)
 	}
 
 	// Sender PMs recipient.
@@ -1113,9 +1113,9 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 		t.Fatalf("recipient wire received only %d bytes (need > %d for PM opcode)", len(got), pmOpcodeOffset)
 	}
 
-	// Advance enc past ISAAC advance #1 (the UPDATE_IGNORELIST opcode).
+	// Advance enc past ISAAC advance #1 (the UPDATE_IGNORELIST opcode); #2
+	// is the PM opcode.
 	enc.GetNext()
-	// ISAAC advance #2 is the PM opcode.
 	wantOpcode := byte((int(gameserver.OpMessagePrivate.Opcode) + int(enc.GetNext())) & 0xff)
 	if got[pmOpcodeOffset] != wantOpcode {
 		t.Errorf("PM wire opcode byte (offset %d): got 0x%02x, want 0x%02x (encrypted OpMessagePrivate)",
@@ -1133,6 +1133,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
 		WorldPlayerLimit:        100,

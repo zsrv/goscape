@@ -22,12 +22,33 @@ type TypeBuilder func(*TypeOptions)
 type TypeManager struct {
 	nameToType map[string]Type
 	checkers   []TypeChecker
+	// options holds what ChangeOptions made of a type's options, for this
+	// manager only; see Options.
+	options map[Type]TypeOptions
 }
 
 func NewTypeManager() *TypeManager {
 	return &TypeManager{
 		nameToType: map[string]Type{},
+		options:    map[Type]TypeOptions{},
 	}
+}
+
+// Options returns t's options as this manager sees them: what ChangeOptions
+// made of them here, else the type's own. Every read of a type's options
+// during a compile goes through the compile's manager.
+//
+// TS keeps the options on the type object and changeOptions writes them
+// there (TypeManager.ts changeOptions); its primitive types are objects every
+// compiler instance shares, which is harmless in a single-threaded process
+// that only ever applies the same change. goscape's compiles may run at the
+// same time, so the changed options live in the manager, one per compile,
+// and the shared type objects are never written after package init.
+func (m *TypeManager) Options(t Type) TypeOptions {
+	if o, ok := m.options[t]; ok {
+		return o
+	}
+	return t.Options()
 }
 
 // Register inserts a Type under the given name. Errors on duplicate name.
@@ -74,33 +95,28 @@ func (m *TypeManager) RegisterNew(name, code string, base BaseVarType, defaultVa
 	return t, nil
 }
 
-// ChangeOptions mutates the options of a previously-registered Type via the
-// builder fn. Errors if name is unknown OR the registered Type isn't a
-// *PrimitiveType (only PrimitiveType has mutable options in the current
-// type system; ArrayType/GameVarType/MetaType/TupleType all return
-// computed/derived options).
+// ChangeOptions changes, for this manager, the options of a previously
+// registered Type via the builder fn. Errors if name is unknown OR the
+// registered Type isn't a *PrimitiveType (the only kind TS changes: the other
+// kinds' options are derived).
 //
-// CAUTION: if t was registered by passing a package-level singleton pointer
-// (e.g. RegisterByRepresentation(PrimitiveInt)), this mutates the singleton
-// globally — every other TypeManager + every consumer that reads
-// PrimitiveInt.options() across the process sees the mutation, and two
-// compiles running at once race on it. Only call ChangeOptions on Types
-// created via RegisterNew (which always allocates a fresh *PrimitiveType);
-// the compiler's own Setup no longer calls it at all.
+// The type object itself is left alone — it may be a package-level singleton
+// (PrimitiveLong is, and Setup changes its options) shared by every manager in
+// the process; the result is read back through Options.
 //
-// Mirrors TS changeOptions L77-82 (which has the same hazard — TS callers
-// rely on the convention that registry-owned types are local instances).
+// Mirrors TS changeOptions L77-82, which writes the type object.
 func (m *TypeManager) ChangeOptions(name string, build TypeBuilder) error {
 	t, ok := m.nameToType[name]
 	if !ok {
 		return fmt.Errorf("type %q not found", name)
 	}
-	switch concrete := t.(type) {
-	case *PrimitiveType:
-		build(&concrete.options)
-		return nil
+	if _, ok := t.(*PrimitiveType); !ok {
+		return fmt.Errorf("type %q is not mutable", name)
 	}
-	return fmt.Errorf("type %q is not mutable", name)
+	o := m.Options(t)
+	build(&o)
+	m.options[t] = o
+	return nil
 }
 
 // Find returns the named type or an error. AllowArray strips an "array"
@@ -117,7 +133,7 @@ func (m *TypeManager) FindOrNil(name string, allowArray bool) Type {
 	if allowArray && strings.HasSuffix(name, "array") {
 		baseName := name[:len(name)-5]
 		base := m.FindOrNil(baseName, false)
-		if base == nil || !base.Options().AllowArray {
+		if base == nil || !m.Options(base).AllowArray {
 			return nil
 		}
 		a, err := NewArrayType(base)

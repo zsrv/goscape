@@ -2,8 +2,8 @@ package script
 
 import (
 	"errors"
-	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -152,7 +152,7 @@ func (w *liveLocWorld) addKind(name string, static bool) {
 }
 func (w *liveLocWorld) setValid(n string, v bool) { w.byN[n].valid = v } // loc.isActive
 
-// remove is Zone.removeLoc (Zone.ts:241-256): unlink; a static loc is
+// remove is Zone.removeLoc (Zone.ts:266-281): unlink; a static loc is
 // re-appended at the tail; isActive = false.
 func (w *liveLocWorld) remove(name string) {
 	l := w.byN[name]
@@ -163,7 +163,7 @@ func (w *liveLocWorld) remove(name string) {
 	l.valid = false
 }
 
-// change is Zone.changeLoc (Zone.ts:229-239): isActive = true; move to tail.
+// change is Zone.changeLoc (Zone.ts:254-264): isActive = true; move to tail.
 func (w *liveLocWorld) change(name string) {
 	l := w.byN[name]
 	l.valid = true
@@ -502,7 +502,7 @@ func TestLocIterator_LiveZone_MovedLocs(t *testing.T) {
 
 // TestNpcIterator_Distance_LiveZone_TSVectors: the multi-zone scans. The tick
 // check sits before the distance / visibility / type filters
-// (ScriptIterators.ts:284-298, 271-289), so in a later tick ANY valid npc left
+// (ScriptIterators.ts:342-356, 271-289), so in a later tick ANY valid npc left
 // in the scan throws — in range or not, in the current zone or a later one.
 func TestNpcIterator_Distance_LiveZone_TSVectors(t *testing.T) {
 	const tick = 100
@@ -594,14 +594,30 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			}
 			return handleNpcFindNext
 		},
+		"NPC_FINDNEXT after NPC_FINDALLANY": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
+			w := newLiveNpcWorld()
+			w.add("a")
+			s.npcIterator = NewDistanceNpcIterator(w, nil, tick, 0, liveX, liveZ, 5, objtype.HuntVisOff, -1)
+			if exhausted {
+				drainAll(func() bool { _, ok, _ := s.npcIterator.Next(tick); return ok })
+			}
+			return handleNpcFindNext
+		},
+		"NPC_FINDNEXT after NPC_HUNTALL": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
+			w := newLiveNpcWorld()
+			w.add("a")
+			s.npcIterator = NewHuntAllNpcIterator(w, nil, nil, tick, 0, liveX, liveZ, 5, objtype.HuntVisOff)
+			if exhausted {
+				drainAll(func() bool { _, ok, _ := s.npcIterator.Next(tick); return ok })
+			}
+			return handleNpcFindNext
+		},
 		"HUNTNEXT": func(s *ScriptState, exhausted bool) func(*ScriptState) error {
 			w := newLivePlayerWorld()
 			w.add("a")
-			// At this pin HUNTALL stores into the shared huntIterator.
-			pit := NewHuntAllPlayerIterator(w, nil, tick, 0, liveX, liveZ, 0, objtype.HuntVisOff)
-			s.huntIterator = pit
+			s.playerIterator = NewHuntAllPlayerIterator(w, nil, tick, 0, liveX, liveZ, 0, objtype.HuntVisOff)
 			if exhausted {
-				drainAll(func() bool { _, ok, _ := pit.Next(tick); return ok })
+				drainAll(func() bool { _, ok, _ := s.playerIterator.Next(tick); return ok })
 			}
 			return handleHuntNext
 		},
@@ -642,10 +658,14 @@ func TestFindNextHandlers_ExhaustedIteratorInLaterTick(t *testing.T) {
 			if !errors.Is(err, ErrOldIterator) {
 				t.Fatalf("iterator with an element left in a later tick: got %v, want ErrOldIterator", err)
 			}
-			// the reference names its iterator class: HuntIterator for the
-			// two hunts, else Npc / Loc / Obj Iterator
-			class := map[string]string{"HUNTNEXT": "HuntIterator", "NPC_HUNTNEXT": "HuntIterator", "NPC_FINDNEXT": "NpcIterator", "LOC_FINDNEXT": "LocIterator", "OBJ_FINDNEXT": "ObjIterator"}[name]
-			if want := fmt.Sprintf("[%s] tried to use an old iterator. Create a new iterator instead.", class); err.Error() != want {
+			// the message names the reference's iterator class, not the
+			// command (ScriptIterators.ts @1d25566c)
+			// (ScriptIterators.ts @1d25566c), as RUN: testdata/ts245_misc_errors.txt
+			command, made, _ := strings.Cut(name, " after ")
+			if made == "" {
+				made = map[string]string{"NPC_FINDNEXT": "NPC_FINDALLZONE", "HUNTNEXT": "HUNTALL", "LOC_FINDNEXT": "LOC_FINDALLZONE", "OBJ_FINDNEXT": "OBJ_FINDALLZONE"}[name]
+			}
+			if want := miscErrorMessage(t, command, made); err.Error() != want {
 				t.Errorf("error text: got %q, want %q", err.Error(), want)
 			}
 		})
@@ -667,15 +687,14 @@ func TestRelease_ClosesIterators(t *testing.T) {
 		lw.add(n)
 		ow.add(n)
 	}
-	pit := NewHuntAllPlayerIterator(pw, nil, 0, 0, liveX, liveZ, 0, objtype.HuntVisOff)
 	s := &ScriptState{
-		npcIterator:  NewZoneNpcIterator(nw, 0, 0, liveX, liveZ),
-		huntIterator: pit, // the shared hunt slot of this pin (HUNTALL / NPC_HUNTALL)
-		locIterator:  NewZoneLocIterator(lw, 0, 0, liveX, liveZ),
-		objIterator:  NewZoneObjIterator(ow, 0, 0, liveX, liveZ),
+		npcIterator:    NewZoneNpcIterator(nw, 0, 0, liveX, liveZ),
+		playerIterator: NewHuntAllPlayerIterator(pw, nil, 0, 0, liveX, liveZ, 0, objtype.HuntVisOff),
+		locIterator:    NewZoneLocIterator(lw, 0, 0, liveX, liveZ),
+		objIterator:    NewZoneObjIterator(ow, 0, 0, liveX, liveZ),
 	}
 	s.npcIterator.Next(0)
-	pit.Next(0)
+	s.playerIterator.Next(0)
 	s.locIterator.Next(0)
 	s.objIterator.Next(0)
 
@@ -684,7 +703,7 @@ func TestRelease_ClosesIterators(t *testing.T) {
 	if _, ok, _ := s.npcIterator.Next(0); ok {
 		t.Error("npc iterator still yields after Release")
 	}
-	if _, ok, _ := pit.Next(0); ok {
+	if _, ok, _ := s.playerIterator.Next(0); ok {
 		t.Error("player iterator still yields after Release")
 	}
 	if _, ok, _ := s.locIterator.Next(0); ok {

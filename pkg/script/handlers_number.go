@@ -3,6 +3,7 @@ package script
 import (
 	"math"
 	"math/bits"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/util/random"
 )
@@ -222,7 +223,7 @@ func handleInvPow(s *ScriptState) error {
 }
 
 // invPowRoot is INVPOW's general branch: toInt32(Math.pow(n1, 1.0 / n2)) for
-// an n2 that is neither 0 nor 1..4 (NumberOps.ts:97-99 @3c16994c).
+// an n2 that is neither 0 nor 1..4 (NumberOps.ts:96-98 @1d25566c).
 //
 // The truncated result is the same whichever pow computes it — the integer
 // part of the true root — except when n1 is a perfect n2-th power, k**n2.
@@ -436,35 +437,37 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 }
 
 // -- Random --
+//
+// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape uses
+// math/rand/v2 — sequences differ but the distribution contract is the same.
+// At the 254 pin (TS NumberOps.ts:31-39 @2e3bcf43) RANDOM/RANDOMINC moved
+// off nextInt onto nextDouble:
+//
+//	[ScriptOpcode.RANDOM]:    state.pushInt(JavaRandom.nextDouble() * n);
+//	[ScriptOpcode.RANDOMINC]: state.pushInt(JavaRandom.nextDouble() * (n + 1));
+//
+// pushInt coerces via toInt32 (truncation toward zero), so:
+//   - bound > 0: uniform over [0, bound) — same as rand.IntN(bound).
+//   - bound == 0: always 0.
+//   - bound < 0: nextDouble()*bound ∈ (bound, 0], truncated toward zero —
+//     uniform over {bound+1, ..., 0}, i.e. -rand.IntN(-bound). The 43e02957
+//     RangeError on negative bounds is GONE (nextDouble has no bound guard).
 
-// handleRandom is RANDOM (NumberOps.ts:32-35 @3c16994c):
-//
-//	const a = Math.max(0, state.popInt());
-//	state.pushInt(JavaRandom.nextInt(a));
-//
-// The number comes from the java.util.Random port, not from Math.random();
-// random.JavaNextInt is that generator in a comparison run and math/rand/v2
-// otherwise. A bound of 0 — and so any negative operand — is nextInt's
-// power-of-two arm: 0, after one step of the generator.
+// randTruncDouble mirrors TS `toInt32(nextDouble() * bound)` for any sign
+// of bound (see the block comment above).
+func randTruncDouble(bound int) int {
+	return random.TruncN(bound)
+}
+
 func handleRandom(s *ScriptState) error {
-	s.PushInt(random.JavaNextInt(max(0, s.PopInt())))
+	n := s.PopInt()
+	s.PushInt(randTruncDouble(n))
 	return nil
 }
 
-// handleRandomInc is RANDOMINC (NumberOps.ts:37-40 @3c16994c):
-//
-//	const a = Math.max(0, state.popInt());
-//	state.pushInt(JavaRandom.nextInt(a + 1));
-//
-// For an operand of 2147483647 the bound is 2^31, which nextInt refuses
-// (util/JavaRandom.ts:55-59,90: RangeError "number must be > 0"); the throw
-// aborts the script, and so does the error here.
 func handleRandomInc(s *ScriptState) error {
-	bound := max(0, s.PopInt()) + 1
-	if bound > 0x7fffffff {
-		return refErr(ErrReferenceRangeError, "number must be > 0")
-	}
-	s.PushInt(random.JavaNextInt(bound))
+	n := s.PopInt()
+	s.PushInt(randTruncDouble(n + 1))
 	return nil
 }
 
@@ -611,5 +614,33 @@ func handleDistance(s *ScriptState) error {
 	} else {
 		s.PushInt(dz)
 	}
+	return nil
+}
+
+// handleDateMinutes (DATE_MINUTES, opcode 4629) pushes whole minutes elapsed
+// since the Unix epoch. Mirrors TS NumberOps.ts:181-184 @1d25566c:
+//
+//	const currentMs = performance.timeOrigin + performance.now();
+//	state.pushInt(Math.floor(currentMs / 60000));
+//
+// `performance.timeOrigin + performance.now()` is wall-clock milliseconds
+// since the epoch, so time.Now() is the direct equivalent. RuneScript
+// signature `[command,date_minutes]()(int)` (Content engine.rs2 @2b62ae68d).
+func handleDateMinutes(s *ScriptState) error {
+	s.PushInt(int(time.Now().UnixMilli() / 60000))
+	return nil
+}
+
+// handleDateRuneday (DATE_RUNEDAY, opcode 4630) pushes the "runeday": whole
+// days since the epoch, minus the 11745-day offset that anchors day 0 to
+// 2002-02-27 (RuneScape membership launch). Mirrors TS NumberOps.ts:186-189
+// @1d25566c:
+//
+//	const currentMs = performance.timeOrigin + performance.now();
+//	state.pushInt(Math.floor(currentMs / 86400000) - 11745);
+//
+// RuneScript signature `[command,date_runeday]()(int)`.
+func handleDateRuneday(s *ScriptState) error {
+	s.PushInt(int(time.Now().UnixMilli()/86400000) - 11745)
 	return nil
 }

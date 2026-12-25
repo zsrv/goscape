@@ -1,10 +1,9 @@
 package compiler
 
 import (
-	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -106,68 +105,73 @@ func TestLoad_MissingFile(t *testing.T) {
 	}
 }
 
-// TestLoad_ReferenceLoadPack replays testdata/loadpack/expected.jsonl: TS
-// NameMap.loadPack and the two loops CompilerSymbols.ts runs over its
-// result, RUN at the pin (3c16994c, bun) by testdata/loadpack/loadpack.ts
-// over pack files with holes, out-of-order and repeated ids, ids that are
-// not canonical array indices ("007", "+5", "-1", " 2", "2 ", "1e1", "0x3",
-// "04", "1.0", "NaN", "4294967295", ""), names "null" / "null:null", an
-// empty name, a line with no '=', a name with a second '=', and CRs.
-func TestLoad_ReferenceLoadPack(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata", "loadpack", "expected.jsonl"))
+// TestLoad_FilterCases: blank lines, lines with no '=' and the name "null:null"
+// are skipped; an empty name and the name "null" are kept (CompilerTypeInfo.load,
+// Compiler.ts @8a984057).
+func TestLoad_FilterCases(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mixed.pack")
+	content := "0=valid_alpha\n\n1=\n2=null\n3=null:null\nnot_an_equals_line\n4=valid_beta\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := 0
-	for line := range strings.Lines(string(data)) {
-		var c struct {
-			File, Src   string
-			Length      int
-			Every, Skip string
-		}
-		if err := json.Unmarshal([]byte(line), &c); err != nil {
-			t.Fatal(err)
-		}
-		cases++
-		dir := t.TempDir()
-		// the generator read the file as Latin-1; these are all ASCII
-		if err := os.WriteFile(filepath.Join(dir, "x.pack"), []byte(c.Src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		info, err := Load(filepath.Join(dir, "x.pack"))
-		if err != nil {
-			t.Fatalf("%s: %v", c.File, err)
-		}
-		if info.Len != c.Length {
-			t.Errorf("%s: length %d, want %d", c.File, info.Len, c.Length)
-		}
-		for name, want := range map[string]string{"every": c.Every, "skip": c.Skip} {
-			if err := writeSimpleSym(dir, name, info, name == "skip"); err != nil {
-				t.Fatal(err)
-			}
-			got, err := os.ReadFile(filepath.Join(dir, name+".sym"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(got) != want {
-				t.Errorf("%s, %s-slot loop:\n got  %q\n want %q", c.File, name, got, want)
-			}
-		}
+
+	wantMap := map[int]string{0: "valid_alpha", 1: "", 2: "null", 4: "valid_beta"}
+	if !maps.Equal(p.Map, wantMap) {
+		t.Fatalf("Map: got %v, want %v", p.Map, wantMap)
 	}
-	if cases != 7 {
-		t.Errorf("replayed %d files, want 7", cases)
+	if p.Max != 5 {
+		t.Fatalf("Max: got %d, want 5 (last Add(4, _, true) bumps 3→5)", p.Max)
 	}
 }
 
-// TestLoad_IDOutOfRange pins DEVIATION pack-id-bound: TS would build an
-// array of that length and loop over it; Load refuses the file.
-func TestLoad_IDOutOfRange(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "x.pack")
-	if err := os.WriteFile(path, []byte("0=a\n4000000000=far\n"), 0o644); err != nil {
+// TestLoad_IDsGoThroughParseInt: `const [id, name] = line.split('=');
+// pack.add(parseInt(id), name)`. The name stops at a second '='; the id is
+// whatever parseInt makes of the text before the first; and with no number in
+// it the entry lands under the key "NaN" without touching max.
+//
+// RUN, one line appended to the reference obj.pack and a script naming the
+// new obj compiled through tools/pack/Compiler.ts:
+//
+//	30010=cand_a=b    oc_name(cand_a)    -> PUSH_CONSTANT_INT 30010
+//	 30012=cand_lead  oc_name(cand_lead) -> PUSH_CONSTANT_INT 30012
+//	30013x=cand_junk  oc_name(cand_junk) -> PUSH_CONSTANT_INT 30013
+//	0x10=cand_hex     oc_name(cand_hex)  -> PUSH_CONSTANT_INT 16
+//	abc=cand_nan      oc_name(cand_nan)  -> PUSH_CONSTANT_INT 0
+//
+// goscape parsed the id strictly and dropped the last four lines, so the
+// script did not compile ("could not be resolved to a symbol").
+func TestLoad_IDsGoThroughParseInt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "obj.pack")
+	content := "0=first\n30010=cand_a=b\n 30012=cand_lead\n30013x=cand_junk\n0x10=cand_hex\nabc=cand_nan\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err == nil {
-		t.Fatal("an id of 4000000000 was accepted")
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMap := map[int]string{0: "first", 30010: "cand_a", 30012: "cand_lead", 30013: "cand_junk", 16: "cand_hex"}
+	if !maps.Equal(p.Map, wantMap) {
+		t.Errorf("Map: got %v, want %v", p.Map, wantMap)
+	}
+	if want := map[string]string{"NaN": "cand_nan"}; !maps.Equal(p.NameMap, want) {
+		t.Errorf("NameMap: got %v, want %v", p.NameMap, want)
+	}
+	// add(): -1<0 → 1; 1<30010 → 30011; 30011<30012 → 30013; 30013<30013 no;
+	// 16 no; NaN no.
+	if p.Max != 30013 {
+		t.Errorf("Max: got %d, want 30013", p.Max)
+	}
+	// The bridge carries the NaN entry to the compiler under that key.
+	if got := ToCompilerTypeInfo(p).Map["NaN"]; got != "cand_nan" {
+		t.Errorf("bridged Map[NaN]: got %q, want cand_nan", got)
 	}
 }
 

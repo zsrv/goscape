@@ -37,5 +37,5 @@ func parseCsv(s string) []string {
 //
 // TS source: tools/pack/config/PackShared.ts (packStepError export).
 func packStepError(debugname, format string, args ...any) error {
-	return fmt.Errorf("["+debugname+"] "+format, args...)
+	return fmt.Errorf("Error packing ["+debugname+"]: "+format, args...)
 }

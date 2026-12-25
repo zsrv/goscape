@@ -57,9 +57,9 @@ func (h *PlaceholderCommand) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	switch v := h.value.(type) {
 	case int:
-		cgc.Instruction(codegen.PushConstantInt, v, cgc.Expression.Source())
+		cgc.Instruction(codegen.PushConstantInt, v, noSource)
 	case string:
-		cgc.Instruction(codegen.PushConstantString, v, cgc.Expression.Source())
+		cgc.Instruction(codegen.PushConstantString, v, noSource)
 	default:
 		// Mirrors TS `throw new Error(`Unsupported value: ${this.value}`)`.
 		panic(fmt.Sprintf("PlaceholderCommand.GenerateCode: unsupported value type %T", h.value))

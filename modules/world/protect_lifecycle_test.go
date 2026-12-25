@@ -16,11 +16,10 @@ import (
 
 // TestProtectedAccess_ReferenceLifeCycle replays testdata/ts245_protect.txt:
 // small scripts RUN on the reference's own Player, Npc, World and command
-// handlers (Engine-TS 3c16994c, tools/serverdiff/ts/lift/protect.ts), each
+// handlers (Engine-TS 6a3536c5, tools/serverdiff/ts/lift/protect.ts), each
 // with the state it left after its first run and after its resume — the
 // execution, the two protected pointers, player.protect of both players, the
-// probe varps, and the first message the script's player was told (a script
-// error's first line, word for word).
+// probe varps, and whether the script's player was told of a script error.
 // goscape must leave the same.
 //
 // What the table says of the reference:
@@ -35,10 +34,7 @@ import (
 //     requires protected access: worn"), and p_finduid of the script's own
 //     player is an ordinary p_finduid — it fails while that player cannot be
 //     accessed;
-//   - a protected COMMAND tests the same pointer at this pin
-//     (checkedHandler) and aborts where a protected varp does:
-//     "p_stopaction Required pointer: ProtectedActivePlayer, current:
-//     ActivePlayer, ActiveNpc";
+//   - a protected COMMAND tests nothing at this pin and runs in all of them;
 //   - player.protect of a player a script is suspended on is the run's
 //     protect argument: false after an unprotected run that took the player
 //     with p_finduid;
@@ -72,8 +68,8 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 				state = fx.s.buildPlayerScriptState(sf, fx.p, fx.npc, script.TriggerOpNpc1, protect, nil, nil)
 				fx.s.resumeOrFinish(state, fx.p, protect)
 			}
-			if got := fx.observe(state); got != wantFirst {
-				t.Errorf("after the first run:\n  got  %s\n  want %s", got, wantFirst)
+			if got := fx.observe(state); got != protectComparable(wantFirst) {
+				t.Errorf("after the first run:\n  got  %s\n  want %s", got, protectComparable(wantFirst))
 			}
 			if wantSecond == "-" {
 				if state.Execution != script.Finished && state.Execution != script.Aborted {
@@ -88,14 +84,22 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 				fx.q.modalState = modalStateMain
 			}
 			fx.resume(state)
-			if got := fx.observe(state); got != wantSecond {
-				t.Errorf("after the resume:\n  got  %s\n  want %s", got, wantSecond)
+			if got := fx.observe(state); got != protectComparable(wantSecond) {
+				t.Errorf("after the resume:\n  got  %s\n  want %s", got, protectComparable(wantSecond))
 			}
 		})
 	}
 	if cases != 39 {
 		t.Errorf("%d cases, want 39", cases)
 	}
+}
+
+// protectComparable reduces the reference's `told "<first message>"` to
+// whether the player was told of a script error: the wording is each
+// server's own.
+func protectComparable(state string) string {
+	head, told, _ := strings.Cut(state, " told ")
+	return head + " told " + strconv.FormatBool(strings.Contains(told, "script error"))
 }
 
 type protectFixture struct {
@@ -114,15 +118,16 @@ const (
 func newProtectFixture(t *testing.T) *protectFixture {
 	t.Helper()
 	s := newTestServer(t)
+	s.cfg.NodeDebug = true // a script error is told to its player in full
 	s.worldVars = worldVarsView{s: s}
 	s.configsView = serverConfigsView{s: s}
 	s.currentTick = 100
 	s.varpTypes = &objtype.VarpTypeConfigs{
 		Configs: []*objtype.VarPlayerType{
 			{ID: protectFreeVarp, DebugName: "free", Protect: false},
-			{ID: protectProtVarp, DebugName: "mcannon", Protect: true}, // the reference's protected probe varp, named in its error
+			{ID: protectProtVarp, DebugName: "prot", Protect: true},
 		},
-		ConfigNames: map[string]int{"free": protectFreeVarp, "mcannon": protectProtVarp},
+		ConfigNames: map[string]int{"free": protectFreeVarp, "prot": protectProtVarp},
 	}
 	s.invTypes = &objtype.InvTypeConfigs{
 		Configs:     []*objtype.InvType{{ID: protectInv, DebugName: "worn", Protect: true, Size: 4}},
@@ -136,7 +141,7 @@ func newProtectFixture(t *testing.T) *protectFixture {
 		out := &bytes.Buffer{}
 		p.client.bufw = bufio.NewWriterSize(out, 1<<16)
 		p.username37 = uint64(slot)
-		p.pid = slot
+		p.slot = slot
 		p.uid = composeUID(p.username37, slot)
 		p.varps = make([]int32, 2)
 		s.players.set(slot, p)
@@ -195,7 +200,7 @@ func (fx *protectFixture) resume(state *script.ScriptState) {
 			if state.Execution != script.WorldSuspended {
 				break
 			}
-			fx.s.processWorldQueue()
+			nextWorldQueueTick(fx.s)
 		}
 	case script.NpcSuspended:
 		fx.npc.delayed = false
@@ -225,14 +230,8 @@ func (fx *protectFixture) observe(state *script.ScriptState) string {
 		return "-"
 	}
 	_ = fx.p.client.flushWrite()
-	// the first game message the player was sent: a script error's first
-	// line (no font is loaded here, so it is not wrapped), newline-terminated
-	told := ""
-	if out := fx.pOut.Bytes(); bytes.Contains(out, []byte("script error")) {
-		told = string(out[bytes.Index(out, []byte("script error")):])
-		told, _, _ = strings.Cut(told, "\n")
-	}
-	return fmt.Sprintf("%s ptr %s%s protect %s%s varp %d/%d %d/%d told %q", exec,
+	told := bytes.Contains(fx.pOut.Bytes(), []byte("script error"))
+	return fmt.Sprintf("%s ptr %s%s protect %s%s varp %d/%d %d/%d told %v", exec,
 		flag(state.Pointers&script.PtrProtectedActivePlayer != 0, "P"), flag(state.Pointers&script.PtrProtectedActivePlayer2 != 0, "Q"),
 		flag(fx.p.protect, "P"), flag(fx.q.protect, "Q"),
 		fx.p.varps[protectProtVarp], fx.p.varps[protectFreeVarp], fx.q.varps[protectProtVarp], fx.q.varps[protectFreeVarp], told)

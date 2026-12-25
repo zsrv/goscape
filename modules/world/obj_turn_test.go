@@ -60,7 +60,7 @@ func TestTurnObj_RevealAtZero_UsesReceiverPlayerSlot(t *testing.T) {
 	seedTradeableObjType(s, 995)
 
 	// Place a player at slot 3 with hash64 42. TS finds the slot with
-	// World.getPlayerByHash64(initialReceiver) (Zone.ts:321 @3c16994c); the
+	// World.getPlayerByHash64(initialReceiver) (Zone.ts:346 @1d25566c); the
 	// uid is set to something else to show it is not the key.
 	p, _ := newZoneTestPlayer(t, s, 3, 3094, 3106, 0)
 	p.username37 = 42
@@ -140,7 +140,7 @@ func TestTurnObj_RevealNegOneIsNoOp(t *testing.T) {
 // TestTurnObj_DespawnAtScheduledTick_FiresRemove verifies that the DESPAWN
 // lifecycle arm fires RemoveObj at the scheduled tick, setting IsActive=false.
 //
-// TS Obj.turn's `--this.lifecycleTick` (Obj.ts:32-35 @3c16994c) runs in every
+// TS Obj.turn's `--this.lifecycleTick` (Obj.ts:32-35 @1d25566c) runs in every
 // zone pass from the tick the duration was set, so a duration of 5 set at
 // tick 100 acts at tick 104 (T+D-1).
 func TestTurnObj_DespawnAtScheduledTick_FiresRemove(t *testing.T) {

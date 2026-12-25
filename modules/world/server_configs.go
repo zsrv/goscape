@@ -200,8 +200,8 @@ func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) 
 	return cfg.Type, cfg.Protect, true
 }
 
-// VarpName implements script.Configs.VarpName: the varp's debug name, which
-// the reference's protected-varp error carries.
+// VarpName implements script.Configs.VarpName: the varp's debugname, which
+// POP_VARP's protected-access error names (CoreOps.ts:51 @1d25566c).
 func (c serverConfigsView) VarpName(id int) string {
 	if c.s == nil || c.s.varpTypes == nil || id < 0 || id >= len(c.s.varpTypes.Configs) || c.s.varpTypes.Configs[id] == nil {
 		return ""

@@ -22,7 +22,7 @@ func TestProcessInfo_ComputePlayerPushSmoke(t *testing.T) {
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
 	// Reserve the matching rsbuf player slot so ComputePlayer's
 	// pid bounds-check writes to a real entry instead of no-op.
-	s.rsbuf.AddPlayer(int32(p.pid))
+	s.rsbuf.AddPlayer(int32(p.slot))
 
 	// Drive processInfo (the function containing the new ComputePlayer
 	// push). Should not panic.
@@ -99,14 +99,14 @@ func TestProcessInfo_PassesRealOrientationFields(t *testing.T) {
 	}
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
-	s.rsbuf.AddPlayer(int32(p.pid))
+	s.rsbuf.AddPlayer(int32(p.slot))
 
 	p.OrientationX = 1234
 	p.OrientationZ = 5678
 
 	s.processInfo()
 
-	rp := s.rsbuf.PlayerForTest(int32(p.pid))
+	rp := s.rsbuf.PlayerForTest(int32(p.slot))
 	if rp == nil {
 		t.Fatal("rsbuf player slot not populated after processInfo")
 	}
@@ -130,13 +130,13 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 	}
 
 	p := setupInfoPlayer(t, s, 1, 50, 50, 0)
-	s.rsbuf.AddPlayer(int32(p.pid))
+	s.rsbuf.AddPlayer(int32(p.slot))
 
 	p.lastAppearance = 42
 
 	s.processInfo()
 
-	rp := s.rsbuf.PlayerForTest(int32(p.pid))
+	rp := s.rsbuf.PlayerForTest(int32(p.slot))
 	if rp == nil {
 		t.Fatal("rsbuf player slot not populated after processInfo")
 	}
@@ -145,12 +145,14 @@ func TestProcessInfo_PassesRealLastAppearance(t *testing.T) {
 	}
 }
 
-// TestProcessInfoInvokesReorient pins NAI-66's per-tick wire-up on the
-// player side: a player with a *Loc target and cached targetX/Z +
-// stepsTaken == 0 must have targetX/Z cleared and faceAngleX/Z written
-// before processInfo's rsbuf ComputePlayer pass runs (ordering claim).
-// Uses a valid slot (slot=1) so ComputePlayer actually executes.
-func TestProcessInfoInvokesReorient(t *testing.T) {
+// TestProcessInfoDoesNotReorientPlayer pins TS World.ts @4c95f87e
+// (e31a8719): processInfo no longer reorients players — that moved to
+// player.reorient(), called from processPlayerReorient in the tick loop
+// (after processInteractions, before processEnergy). A player with a
+// *Loc target and cached targetX/Z + stepsTaken == 0 keeps that state
+// untouched across processInfo's rsbuf ComputePlayer pass. Uses a valid
+// slot (slot=1) so ComputePlayer actually executes.
+func TestProcessInfoDoesNotReorientPlayer(t *testing.T) {
 	s := newTestServer(t)
 
 	// setupInfoPlayer wires slot=1, active=true, adds to s.rsbuf and
@@ -162,29 +164,40 @@ func TestProcessInfoInvokesReorient(t *testing.T) {
 	p.targetX = 999
 	p.targetZ = 1001
 	p.stepsTaken = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 
 	s.processInfo()
 
-	if p.targetX != -1 {
-		t.Errorf("targetX: got %d, want -1 (reorient must clear before ComputePlayer)", p.targetX)
+	if p.targetX != 999 {
+		t.Errorf("targetX: got %d, want 999 (unchanged — processInfo must not reorient)", p.targetX)
 	}
-	if p.targetZ != -1 {
-		t.Errorf("targetZ: got %d, want -1 (reorient must clear before ComputePlayer)", p.targetZ)
+	if p.targetZ != 1001 {
+		t.Errorf("targetZ: got %d, want 1001 (unchanged — processInfo must not reorient)", p.targetZ)
 	}
-	if p.faceAngleX != 999 {
-		t.Errorf("faceAngleX: got %d, want 999 (reorient must focus before ComputePlayer)", p.faceAngleX)
+	if p.faceAngleX != preFaceX {
+		t.Errorf("faceAngleX: got %d, want %d (unchanged — processInfo must not reorient)", p.faceAngleX, preFaceX)
 	}
-	if p.faceAngleZ != 1001 {
-		t.Errorf("faceAngleZ: got %d, want 1001 (reorient must focus before ComputePlayer)", p.faceAngleZ)
+	if p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngleZ: got %d, want %d (unchanged — processInfo must not reorient)", p.faceAngleZ, preFaceZ)
 	}
 }
 
-// TestProcessInfoInvokesNpcReorient pins the NPC-side reorient wire-up
-// (TS World.ts:1046). An NPC with a *Loc target, cached targetX/Z, and
-// stepsTaken == 0 must have targetX/Z cleared and faceAngleX/Z written
-// before processInfo's rsbuf ComputeNpc pass runs.
-func TestProcessInfoInvokesNpcReorient(t *testing.T) {
+// TestProcessInfoDoesNotReorientNpc pins TS World.ts:1045 @4c95f87e
+// (e31a8719): processInfo no longer reorients npcs — that moved to
+// Npc.turn() (reorientEntity/reorient, npc_ai.go). An NPC with a *Loc
+// target, cached targetX/Z, and stepsTaken == 0 keeps that state
+// untouched across processInfo's rsbuf ComputeNpc pass.
+func TestProcessInfoDoesNotReorientNpc(t *testing.T) {
 	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	// rev-274 processInfo gate (World.ts:979-981): the info pass is skipped
+	// when the world is empty. This test exercises the NPC-side path, so it
+	// must have at least one player online.
+	_ = setupInfoPlayer(t, s, 1, 50, 52, 0)
 
 	n := makeInteractionNpc(t, s, 1, 50, 50, 0)
 
@@ -193,19 +206,20 @@ func TestProcessInfoInvokesNpcReorient(t *testing.T) {
 	n.targetX = 888
 	n.targetZ = 777
 	n.stepsTaken = 0
+	preFaceX, preFaceZ := n.faceAngleX, n.faceAngleZ
 
 	s.processInfo()
 
-	if n.targetX != -1 {
-		t.Errorf("npc targetX: got %d, want -1 (npc reorient must clear before ComputeNpc)", n.targetX)
+	if n.targetX != 888 {
+		t.Errorf("npc targetX: got %d, want 888 (unchanged — processInfo must not reorient)", n.targetX)
 	}
-	if n.targetZ != -1 {
-		t.Errorf("npc targetZ: got %d, want -1 (npc reorient must clear before ComputeNpc)", n.targetZ)
+	if n.targetZ != 777 {
+		t.Errorf("npc targetZ: got %d, want 777 (unchanged — processInfo must not reorient)", n.targetZ)
 	}
-	if n.faceAngleX != 888 {
-		t.Errorf("npc faceAngleX: got %d, want 888 (npc reorient must focus before ComputeNpc)", n.faceAngleX)
+	if n.faceAngleX != preFaceX {
+		t.Errorf("npc faceAngleX: got %d, want %d (unchanged — processInfo must not reorient)", n.faceAngleX, preFaceX)
 	}
-	if n.faceAngleZ != 777 {
-		t.Errorf("npc faceAngleZ: got %d, want 777 (npc reorient must focus before ComputeNpc)", n.faceAngleZ)
+	if n.faceAngleZ != preFaceZ {
+		t.Errorf("npc faceAngleZ: got %d, want %d (unchanged — processInfo must not reorient)", n.faceAngleZ, preFaceZ)
 	}
 }

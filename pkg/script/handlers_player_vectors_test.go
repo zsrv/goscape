@@ -23,6 +23,22 @@ func vecPlayers(fx *vecFixture, fn func(p *recPlayer)) {
 	}
 }
 
+// vecRun runs another opcode on the fixture's state, with the given ints
+// pushed and the int operand forced to operand, and discards what it pushes.
+func vecRun(fx *vecFixture, op Opcode, operand int32, ints ...int) {
+	fx.t.Helper()
+	saved := fx.s.Script.IntOperands[0]
+	fx.s.Script.IntOperands[0] = operand
+	for _, v := range ints {
+		fx.s.PushInt(v)
+	}
+	if err := handlers[op](fx.s); err != nil {
+		fx.t.Fatalf("%s: prep %s: %v", fx.row, op, err)
+	}
+	fx.s.ISP = 0
+	fx.s.Script.IntOperands[0] = saved
+}
+
 func vecPlayerPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	atoi := func(s string) int {
 		n, err := strconv.Atoi(s)
@@ -83,6 +99,10 @@ func vecPlayerPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	}
 	preps["nodebug"] = func(fx *vecFixture, _ string) { fx.s.NodeDebug = false }
 	preps["heronobody"] = func(fx *vecFixture, _ string) { vecPlayers(fx, func(p *recPlayer) { p.topContributor = 77 }) }
+	preps["hunted"] = func(fx *vecFixture, _ string) {
+		vecRun(fx, OpHuntAll, 0, vecX<<14|vecZ, 5, 0)
+	}
+	preps["huntnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpHuntNext, 0) }
 	return preps
 }
 
@@ -219,40 +239,65 @@ func vecInteract(fx *vecFixture, c vecCall, base int, spell bool) []string {
 	return []string{fmt.Sprintf("%s setInteraction(0,%s,%d)", c.recv, fx.rec.render(c.args[0]), base+c.args[1].(int))}
 }
 
+// vecProtectDeviation recognises the one kind of row where goscape differs
+// from TS on purpose throughout the player commands (SYNC289-D5): the
+// instruction's player is bound but the script holds no protected access to
+// it, the command is one the compiler requires protected access for, and
+// goscape — which keeps that requirement at run time, TS having dropped
+// checkedHandler at this pin — reports "script not protected" at the point
+// where TS, testing nothing, reads the player and carries on.
+func vecProtectDeviation(fx *vecFixture, got, want string) string {
+	if !strings.HasPrefix(got, "throw:protect") || strings.HasPrefix(want, "throw:protect") {
+		return ""
+	}
+	bound, protected := "p", "P"
+	if fx.row.operand == 1 {
+		bound, protected = "q", "Q"
+	}
+	if strings.Contains(fx.row.setup, bound) && !strings.Contains(fx.row.setup, protected) {
+		return "SYNC289-D5 protected access"
+	}
+	return ""
+}
+
 // DELIBERATE DIFFERENCES of the player commands, each pinned by its row count:
 //
+//   - SYNC289-D5 protected access: see vecProtectDeviation.
+//   - SYNC289-D5 p_pausebutton: P_PAUSEBUTTON is `state.execution =
+//     ScriptState.PAUSEBUTTON` and reads no pointer at all, so in TS it
+//     "works" with no player bound and nobody to resume the script for.
+//     goscape requires the protected player on entry.
 //   - partial-before-throw: P_DELAY assigns `player.delayed = true` and
 //     P_PREVENTLOGOUT `player.preventLogoutMessage` before the validator of
 //     their int argument throws on -1, so in TS the aborted script leaves
 //     that one field written. goscape makes both requests in one call after
 //     the validation and leaves nothing.
-//   - idk-past-array: SETIDKIT with a kit of the other gender assigns past
-//     the end of player.body in TS (slot 7..13 or -7..-1), which JavaScript
-//     allows and nothing reads; goscape's array is fixed and the write is
-//     dropped.
-//
-// Not a difference at this pin: protected access. rev-274 pins 127 rows as
-// SYNC289-D5 because TS there has no run-time test and goscape keeps one. At
-// this pin TS makes the test itself, on entry, through
-// checkedHandler(ProtectedActivePlayer, ...) — P_PAUSEBUTTON included — and
-// every such row agrees.
+//   - idk-past-array: SETIDKIT with a kit of the other gender and
+//     SETIDKCOLOUR with slot 5 assign past the end of player.body / .colors
+//     in TS, which JavaScript allows and nothing reads; goscape's arrays are
+//     fixed and the write is dropped.
 func TestPlayerOps_ReferenceVectors(t *testing.T) {
 	replayVectors(t, playerOpsVectors, &vecOptions{
 		deviation: func(fx *vecFixture, got, want string) string {
 			switch fx.row.op {
+			case "P_PAUSEBUTTON":
+				return "SYNC289-D5 p_pausebutton"
 			case "P_DELAY", "P_PREVENTLOGOUT":
-				if strings.HasPrefix(got, "throw An input number was null(-1).") && strings.HasPrefix(want, "throw An input number was null(-1).") {
+				if strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
 					return "partial-before-throw"
 				}
-			case "SETIDKIT":
+			case "SETIDKIT", "SETIDKCOLOUR":
 				if strings.HasPrefix(got, "ok") && strings.HasPrefix(want, "ok") {
 					return "idk-past-array"
 				}
 			}
-			return ""
+			return vecProtectDeviation(fx, got, want)
 		},
-		want:      map[string]int{"partial-before-throw": 8, "idk-past-array": 39},
-		rows:      10332,
+		want: map[string]int{
+			"SYNC289-D5 protected access": 113, "SYNC289-D5 p_pausebutton": 8,
+			"partial-before-throw": 8, "idk-past-array": 45,
+		},
+		rows:      10214,
 		preps:     vecPlayerPreps(t),
 		translate: vecPlayerTranslate,
 		setup: func(fx *vecFixture) {

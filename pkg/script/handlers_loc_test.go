@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 
@@ -19,9 +20,12 @@ type fakeActiveLoc struct {
 	active      bool
 	// width/length are the loc entity's own dimensions; zero means 1.
 	width, length int
+	// base is the type the loc was created as; zero means id (not changed).
+	base int
 }
 
 func (f fakeActiveLoc) LocType() int              { return f.id }
+func (f fakeActiveLoc) BaseType() int             { return cmp.Or(f.base, f.id) }
 func (f fakeActiveLoc) Coords() (x, z, level int) { return f.x, f.z, f.level }
 func (f fakeActiveLoc) Angle() int                { return f.angle }
 func (f fakeActiveLoc) Shape() int                { return f.shape }
@@ -180,7 +184,7 @@ func TestHandleLocOpRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocOp: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_OP: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -319,7 +323,7 @@ func TestHandleLocCoordRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocCoord: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_COORD: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -353,7 +357,7 @@ func TestHandleLocAngleRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocAngle: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_ANGLE: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -416,7 +420,7 @@ func TestHandleLocCategoryRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocCategory: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_CATEGORY: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -433,7 +437,7 @@ func TestHandleLocCategoryUnknownID(t *testing.T) {
 		t.Fatal("handleLocCategory: expected error, got nil")
 	}
 	if got := err.Error(); got != "An input for a Loc type was not valid to use. Input was 999." {
-		t.Errorf("error: got %q, want \"LOC_CATEGORY: An input for a Loc type was not valid to use. Input was 999.\"", got)
+		t.Errorf("error: got %q, want \"An input for a Loc type was not valid to use. Input was 999.\"", got)
 	}
 }
 
@@ -474,7 +478,7 @@ func TestHandleLocTypeRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocType: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_TYPE: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -491,7 +495,7 @@ func TestHandleLocTypeUnknownID(t *testing.T) {
 		t.Fatal("handleLocType: expected error, got nil")
 	}
 	if got := err.Error(); got != "An input for a Loc type was not valid to use. Input was 999." {
-		t.Errorf("error: got %q, want \"LOC_TYPE: An input for a Loc type was not valid to use. Input was 999.\"", got)
+		t.Errorf("error: got %q, want \"An input for a Loc type was not valid to use. Input was 999.\"", got)
 	}
 }
 
@@ -554,7 +558,7 @@ func TestHandleLocNameRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocName: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_NAME: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -590,7 +594,7 @@ func TestHandleLocShapeRequiresActiveLoc(t *testing.T) {
 		t.Fatal("handleLocShape: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_SHAPE: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -664,16 +668,19 @@ func TestHandleLocParamRequiresActiveLoc(t *testing.T) {
 	s := &ScriptState{
 		IntStack:    make([]int, StackCapacity),
 		StringStack: make([]string, StackCapacity),
-		Configs:     &fakeConfigs{locs: map[int]*objtype.LocType{}},
+		// the param is validated before the loc is read
+		// (`check(state.popInt(), ParamTypeValid)` first, LocOps.ts LOC_PARAM
+		// @1d25566c), so it has to exist for the loc to be missed
+		Configs: &fakeConfigs{locs: map[int]*objtype.LocType{}, params: map[int]*objtype.ParamType{1: objtype.NewParamType(1)}},
 	}
-	s.PushInt(1) // paramID — present so the no-active-loc gate fires before any pop
+	s.PushInt(1) // paramID
 
 	err := handleLocParam(s)
 	if err == nil {
 		t.Fatal("handleLocParam: expected error, got nil")
 	}
 	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"LOC_PARAM: no active loc\"", got)
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
 	}
 }
 
@@ -1241,9 +1248,9 @@ func TestLocFindAllZoneCoordValid(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocFindAllZone(-1): want error, got nil")
 	}
-	// Error string should be checkCoord's format; assert opcode tag.
-	if want := "LOC_FINDALLZONE"; err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
-		t.Errorf("err: got %q, want substring %q", err.Error(), want)
+	// CoordValid's message, as the handler returns it (the runner names the opcode).
+	if want := "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1."; err.Error() != want {
+		t.Errorf("err: got %q, want %q", err.Error(), want)
 	}
 }
 
@@ -1374,8 +1381,8 @@ func TestLocFindNextStaleErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("stale: want error, got nil")
 	}
-	want := "tried to use an old iterator. Create a new iterator instead."
-	if err.Error() != "[LocIterator] tried to use an old iterator. Create a new iterator instead." {
+	want := "[LocIterator] tried to use an old iterator. Create a new iterator instead."
+	if err.Error() != want {
 		t.Errorf("err: got %q, want %q", err.Error(), want)
 	}
 }
@@ -1549,7 +1556,7 @@ func TestHandleLocFindBadCoordErrors(t *testing.T) {
 		t.Fatal("handleLocFind bad coord: want error, got nil")
 	}
 	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
-		t.Errorf("error: got %q, want substring %q", err.Error(), "LOC_FIND")
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 	if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
 		t.Errorf("error: got %q, want substring %q", err.Error(), "An input for a Coord was out of range.")

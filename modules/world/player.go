@@ -1,6 +1,7 @@
 package world
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,16 +45,18 @@ const (
 	restrictedEventLimit = 2
 	afkEventRate         = 500
 
-	// afkChance1 / afkChance2 are the 244 inline decimal literals from
-	// TS World.ts:638 (pin `3c16994c`):
+	// afkChance1 / afkChance2 are the 254 named constants from TS
+	// World.ts:128-129 (pin 2e3bcf43):
 	//
-	//   player.afkEventReady = Math.random() < (player.zonesAfk() ? 0.1666 : 0.0833);
+	//   private static readonly AFK_CHANCE1: number = 1 / (120 / 5); // 1/24 - 4% chance every 5 mins: avg 1 event every 2 hrs
+	//   private static readonly AFK_CHANCE2: number = 1 / (60 / 5);  // 1/12 - 8% chance every 5 mins: avg 1 event every 1 hr while "aggro zone" hasn't changed
 	//
-	// 225 expressed these as fractions (1/24 ≈ 0.04167, 1/12 ≈ 0.08333);
-	// 244 doubled both and wrote inline decimal literals. We use the exact
-	// literals — not fractions — so the float64 representation matches TS.
-	afkChance1 = 0.0833
-	afkChance2 = 0.1666
+	// History: 225 used fractions (1/24, 1/12); 244 doubled both as inline
+	// decimal literals (0.0833 / 0.1666); the 254 pin restores the 225
+	// fractions as named constants. We use the same division expressions —
+	// not decimal literals — so the float64 representation matches TS.
+	afkChance1 = 1.0 / (120.0 / 5.0)
+	afkChance2 = 1.0 / (60.0 / 5.0)
 
 	modalStateNone = 0x0
 	modalStateMain = 0x1
@@ -99,11 +102,19 @@ type playerTimer struct {
 }
 
 // Player is the game-side representation of a connected player.
-// All fields except client and pid are owned exclusively by the tick goroutine.
+// All fields except client and slot are owned exclusively by the tick goroutine.
 type Player struct {
 	// === network (from sub-spec 1) ===
-	pid    int
+	// slot is the protocol identity (TS Player.slot @2e3bcf43; renamed
+	// from pid by upstream a8186b95: "'Slot' is a better term for the
+	// protocol (not player-aware)").
+	slot   int
 	client *client
+	// loopBucket is this player's bucket index + 1 in playerList.buckets
+	// (the playerLoop); 0 = not linked. Stands in for the intrusive TS
+	// Linkable prev/next links (Linkable.ts:3-5). Maintained exclusively
+	// by playerList.add / playerList.loopUnlink.
+	loopBucket int
 
 	// === identity ===
 	username      string
@@ -140,8 +151,10 @@ type Player struct {
 	zoneListElement *zone.Element[zone.PlayerLike]
 
 	// === movement (PathingEntity) ===
+	// moveRestrict is NOT a field: Engine-TS 2787f1fb removed it from
+	// PathingEntity — players are unconditionally NORMAL (see
+	// getCollisionStrategy).
 	moveSpeed              MoveSpeed
-	moveRestrict           MoveRestrict
 	moveStrategy           MoveStrategy
 	blockWalk              BlockWalk
 	walkDir, runDir        int
@@ -211,8 +224,8 @@ type Player struct {
 	// (script.go) + the audit log (interaction_debug.go).
 	//
 	// Set/clear lifecycle, as Player.runScript / executeScript and
-	// Npc.executeScript have it (Player.ts, Npc.ts @3c16994c; RUN:
-	// tools/serverdiff/ts/lift/protect.ts):
+	// Npc.executeScript have it (Player.ts:2171-2227, Npc.ts:225-247
+	// @1d25566c; RUN: tools/serverdiff/ts/lift/protect.ts):
 	//
 	//   - a run with protect = true — what the trigger grants, and every
 	//     resume of a script suspended on the player — sets it for the
@@ -233,18 +246,6 @@ type Player struct {
 	protect bool
 
 	queue []playerQueueRequest
-
-	// weakQueueWalks counts the complete head()/next() walks TS makes over
-	// this player's weakQueue from inside a script: GETQUEUE
-	// (PlayerOps.ts:912-916 @3c16994c) and CLEARQUEUE → unlinkQueuedScript
-	// (Player.ts:851-855 @3c16994c). A TS LinkList has ONE shared cursor,
-	// and a completed walk leaves it null. Player.processWeakQueue at this
-	// pin saves and restores `this.queue.cursor` around the script — the
-	// OTHER list's cursor (Player.ts:911,916 @3c16994c) — so after such a
-	// walk the weak pass's own next() returns null and the pass ends. The
-	// weak pass in processPlayerQueueForType compares this counter before
-	// and after each script to reproduce that. Nothing else reads it.
-	weakQueueWalks uint64
 
 	// engineQueue is the per-player TS PlayerQueueType.ENGINE drain (NAI-144).
 	// Mirrors TS Player.engineQueue (Engine-TS/.../Player.ts:343
@@ -309,8 +310,8 @@ type Player struct {
 
 	// === move-click path (NAI-77 T3) ===
 	// userPath is the most recent move-click path packed via
-	// coordgrid.PackCoord. Persisted by moveClickInner for the per-tick
-	// WalkTriggerSetting fallback (NAI-77 T3). Mirrors TS Player.userPath.
+	// coordgrid.PackCoord. Persisted by moveClickInner. Mirrors TS
+	// Player.userPath.
 	// Default: nil (no pending path).
 	userPath []int
 
@@ -362,21 +363,20 @@ type Player struct {
 	// path unported (S7e-D1).
 	allowDesign bool
 
-	// === input tracking (NAI-73) ===
-	// input is the per-player anti-cheat input-recording state machine.
-	// Mirrors TS Player.input (Player.ts:305). Allocated in processLogins;
-	// nil before login transitions to ClientStateGame.
+	// === input tracking ===
+	// input is the per-player recording of the client's input; see
+	// input_tracking.go. Mirrors TS Player.input (Player.ts:309 @6a3536c5).
+	// Allocated in processLogins; nil before that.
 	input *InputTracking
-	// trackingJitter is the input-tracking start offset drawn when the
-	// player was constructed from the login answer (client.queueLogin);
-	// hasTrackingJitter says it has not been used yet. See NewInputTracking.
+	// trackingJitter is the start offset of the first tracking session, drawn
+	// when the player was constructed from the login answer
+	// (client.queueLogin); hasTrackingJitter says it has not been used yet.
+	// See NewInputTracking.
 	trackingJitter    int
 	hasTrackingJitter bool
-	// submitInput is the per-player gate for detailed tracking-event
-	// submission. Set true by REPORT_ABUSE when reason ∈ {MACROING,
-	// BUG_ABUSE} (TS World.notifyPlayerReport, World.ts:2298-2304).
-	// Read by InputTracking.shouldSubmitTrackingDetails together with
-	// cfg.NodeSubmitInput. Mirrors TS Player.submitInput (Player.ts:306).
+	// submitInput asks for what this player's client records to be kept (TS
+	// Player.submitInput, Player.ts:310 @6a3536c5). Set by an abuse report
+	// for macroing or bug abuse, and by the friends server's RELAY_TRACK.
 	submitInput bool
 	// session is the per-player session correlation key for the logger
 	// bridge. Assigned from PlayerLoginResponse.session_uuid via
@@ -424,8 +424,12 @@ type Player struct {
 	overlay, lastOverlay int
 
 	// === resume buttons (sub-spec 5f) ===
-	// Stored by IF_SETRESUMEBUTTONS; consumed by P_PAUSEBUTTON (handlers_dialog.go:10).
-	resumeButtons [5]int
+	// Appended by IF_ADDRESUMEBUTTON; consumed by the if_button resume
+	// gate (handler_interface.go). 2e3bcf43 (254 pin-advance): growable
+	// slice mirroring TS Player.resumeButtons: number[] (was [5]int set
+	// wholesale by the deleted IF_SETRESUMEBUTTONS). Cleared in cleanup +
+	// on qualifying modal opens once Task A9 lands that machinery.
+	resumeButtons []int
 
 	// === per-tick rate limits (from sub-spec 1) ===
 	userLimit, clientLimit, restrictedLimit int
@@ -443,7 +447,7 @@ type Player struct {
 	// listener registers; safe to read, range, len-check while nil.
 	invListeners map[int]InventoryListener
 	// invListenerOrder is the order of TS's `invListeners: InventoryListener[]`
-	// (Player.ts:325 @3c16994c): the coms of invListeners, oldest first.
+	// (Player.ts:326 @1d25566c): the coms of invListeners, oldest first.
 	// invListenOnCom appends (after splicing out an existing listener on the
 	// same com), invStopListenOnCom splices. The map stays the lookup index;
 	// this slice is what every TS loop over the array iterates — updateInvs
@@ -522,7 +526,7 @@ type Player struct {
 // encodeOut mirrors TS NetworkPlayer.encodeOut(). It sends modal open/close
 // packets for any state changes since the last tick. All modal-state fields
 // start equal to their lastXxx counterparts on a new Player (all -1 per TS
-// Player.ts:349-357), so this is a no-op until state changes.
+// Player.ts:352-360), so this is a no-op until state changes.
 func (p *Player) encodeOut() {
 	modalChanged := p.modalMain != p.lastModalMain ||
 		p.modalChat != p.lastModalChat ||
@@ -587,7 +591,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	if c.encryptor == nil {
 		return
 	}
-	// TS NetworkPlayer.write (Player.ts:2160-2166 @3c16994c): `if
+	// TS NetworkPlayer.write (Player.ts:2239-2245 @1d25566c): `if
 	// (!isClientConnected(this)) return;`. A disconnected player is still
 	// in the world and scripts keep "sending" them packets; nothing is
 	// encoded, and the packet tap records nothing that was never sent.
@@ -613,7 +617,7 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 			op.Opcode, payload, time.Now())
 	}
 
-	// TS NetworkPlayer.ts:241 @3c16994c — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
+	// TS NetworkPlayer.ts:227 @1d25566c — World.cycleStats[BANDWIDTH_OUT] += buf.pos.
 	// buf.pos covers the full framed message: 1 opcode byte + 0/1/2-byte
 	// length prefix + payload bytes. The guard mirrors TS's unconditional
 	// add (processClientsOut only calls writeOut when client is connected
@@ -632,22 +636,25 @@ func (p *Player) writeOut(op gameserver.Op, payload []byte) {
 	}
 	c.outPos = n
 	if c.server != nil {
-		c.server.cycleStats[statBandwidthOut] += n
+		c.server.cycleStats[statBandwidthOut] += uint16(n)
 	}
 }
 
-// WriteEnableTracking sends the EnableTracking server packet (op 226,
-// 0 payload). Mirrors TS InputTracking.enable() at InputTracking.ts:102.
-// Called only from InputTracking.enable().
-func (p *Player) WriteEnableTracking() {
-	p.writeOut(gameserver.OpEnableTracking, nil)
-}
-
-// WriteFinishTracking sends the FinishTracking server packet (op 133,
-// 0 payload). Mirrors TS InputTracking.disable() at InputTracking.ts:114.
-// Called only from InputTracking.disable().
-func (p *Player) WriteFinishTracking() {
-	p.writeOut(gameserver.OpFinishTracking, nil)
+// playerMoveStrategy resolves the ctor-time move strategy. Mirrors TS
+// Player ctor at the rev-254 pin (Player.ts:426, f0ccbe8a):
+// `Environment.NODE_CLIENT_ROUTEFINDER ? MoveStrategy.NAIVE :
+// MoveStrategy.SMART`. With the default config (routefinder on) players are
+// NAIVE — their chase repath runs through pathToPathingTarget's NAIVE branch
+// and MoveClick queues the client-found waypoints verbatim.
+//
+// nil-guards (goscape defensive; TS reads a process-global env): bare test
+// fixtures without a wired server default to SMART, the pre-rev-254
+// zero-value behavior.
+func playerMoveStrategy(c *client) MoveStrategy {
+	if c != nil && c.server != nil && c.server.cfg.NodeClientRoutefinder {
+		return MoveStrategyNaive
+	}
+	return MoveStrategySmart
 }
 
 func newPlayer(c *client) *Player {
@@ -660,15 +667,16 @@ func newPlayer(c *client) *Player {
 		// byte of UPDATE_PID (Player.ts:501) and the warnMembersInNonMembers
 		// derivation in the LastLoginInfo handler (Player.ts:2196).
 		members:       c.members,
-		mutedUntil:    c.mutedUntil, // TS World.ts:1936 @3c16994c
+		mutedUntil:    c.mutedUntil, // TS World.ts:1919
 		username:      c.username,
 		displayName:   util.ToDisplayName(c.username),
 		username37:    util.ToBase37(c.username),
 		staffModLevel: c.staffModLevel,
 		session:       c.sessionUUID,
 		accountID:     c.accountID,
-		pid:           -1,
+		slot:          -1, // TS Player.ts: slot = -1 until login assigns one
 		uid:           -1,
+
 		x:             3094,
 		z:             3106,
 		level:         0,
@@ -685,13 +693,12 @@ func newPlayer(c *client) *Player {
 		runenergy:     10000,
 		lastRunEnergy: -1,
 		moveSpeed:     MoveSpeedInstant,
-		moveStrategy:  MoveStrategySmart,
-		moveRestrict:  MoveRestrictNormal,
-		blockWalk:     BlockWalkNpc,
+		moveStrategy:  playerMoveStrategy(c),
+		blockWalk:     BlockWalkPlayer, // TS Player.ts:422 @1d25566c
 		combatLevel:   3,
 		colors:        [5]int{0, 0, 0, 0, 0},
 		body:          [7]int{0, 10, 18, 26, 33, 36, 42},
-		// TS Player.ts:351-356 @3c16994c: every modal slot and its last-sent
+		// TS Player.ts:352-360 @1d25566c: every modal slot and its last-sent
 		// twin start at -1 ("nothing there"). goscape left main/chat/side at
 		// Go's zero, which is a valid component id.
 		modalMain:      -1,
@@ -785,15 +792,11 @@ func newPlayer(c *client) *Player {
 	return p
 }
 
-// Slot returns the player's pid. Satisfies the shared entity interface used
-// by Npc (which returns nid), Obj, and Loc — all of which implement Slot() int
-// for polymorphic zone / rsbuf dispatch. Player impl returns pid; Npc impl
-// returns nid. TS 244 naming: Player.pid (Player.ts:309).
-func (p *Player) Slot() int { return p.pid }
-
-// Pid returns the player's pid (protocol identity). Mirrors TS Player.ts:309
-// `this.pid` at rev-244.
-func (p *Player) Pid() int { return p.pid }
+// Slot returns the player's protocol slot. Satisfies the shared entity
+// interface used by Npc (which returns nid), Obj, and Loc — all of which
+// implement Slot() int for polymorphic zone / rsbuf dispatch. TS 254
+// naming: Player.slot (renamed from pid by a8186b95 @2e3bcf43).
+func (p *Player) Slot() int { return p.slot }
 
 // Coords returns the player's current absolute coordinates.
 func (p *Player) Coords() (x, z, level int) { return p.x, p.z, p.level }
@@ -820,52 +823,38 @@ func (p *Player) SetVisibility(v rsbuf.Visibility) {
 	}
 	p.visibility = v
 	s := p.client.server
+	// TS Player.setVisibility (Player.ts:1965-1975 @1d25566c): the default
+	// arm now restores PLAYER_OCC rather than npc collision, and the hidden
+	// arm clears both markers.
 	if v == rsbuf.VisibilityDefault {
-		p.blockWalk = BlockWalkNpc
-		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, true)
+		p.blockWalk = BlockWalkPlayer
+		s.gamemap.ChangePlayerOccCollision(1, p.x, p.z, p.level, true)
 	} else {
 		p.blockWalk = BlockWalkNone
 		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, false)
-		s.gamemap.ChangePlayerCollision(1, p.x, p.z, p.level, false)
+		s.gamemap.ChangePlayerOccCollision(1, p.x, p.z, p.level, false)
 	}
 	p.MessageGame(fmt.Sprintf("vis: %d", int(v)))
 }
 
 // blockWalkFlag returns the CollisionFlag this player imposes on its
 // occupied tile during pathfinding. Mirrors TS Player.blockWalkFlag
-// (Player.ts:706-708) — unconditional return regardless of moveRestrict.
+// (Player.ts:725-727 @1d25566c) — unconditional return regardless of
+// moveRestrict. 8139461a renamed the flag PLAYER -> BLOCK_NPC_AND_PLAYERS;
+// the bit is unchanged.
 func (p *Player) blockWalkFlag() int {
-	return collision.FlagBlockPlayers
+	return collision.FlagBlockNpcAndPlayers
 }
 
-// getCollisionStrategy returns the collision search type for this player,
-// or nil for MoveRestrictNoMove. Mirrors TS PathingEntity.getCollisionStrategy
-// (PathingEntity.ts:558-575).
+// getCollisionStrategy returns the collision search type for this player.
+// Mirrors TS PathingEntity.getCollisionStrategy at the rev-254 pin
+// (PathingEntity.ts:567-587, 2787f1fb): the moverestrict switch applies
+// only to Npc; everything else — players included — is unconditionally
+// CollisionType.NORMAL (never nil), so the nomove waypoint-clear branch in
+// validateAndAdvanceStep can no longer fire for players.
 func (p *Player) getCollisionStrategy() *collision.Type {
-	switch p.moveRestrict {
-	case MoveRestrictNormal:
-		t := collision.TypeNormal
-		return &t
-	case MoveRestrictBlocked:
-		t := collision.TypeBlocked
-		return &t
-	case MoveRestrictBlockedNormal:
-		t := collision.TypeLineOfSight
-		return &t
-	case MoveRestrictIndoors:
-		t := collision.TypeIndoors
-		return &t
-	case MoveRestrictOutdoors:
-		t := collision.TypeOutdoors
-		return &t
-	case MoveRestrictNoMove:
-		return nil
-	case MoveRestrictPassthru:
-		t := collision.TypeNormal
-		return &t
-	default:
-		return nil
-	}
+	t := collision.TypeNormal
+	return &t
 }
 
 // X is the script-VM ActivePlayer.X accessor. NAI-35.
@@ -953,7 +942,7 @@ func (p *Player) updateInvs() {
 	runWeightChanged := false // NEW: TS NetworkPlayer.ts:338
 	firstSeen := false        // NEW: TS NetworkPlayer.ts:339
 	// TS NetworkPlayer.updateInvs iterates the invListeners ARRAY by index
-	// (NetworkPlayer.ts:364-365 @3c16994c). Ranging the map sent the
+	// (NetworkPlayer.ts:336-337 @1d25566c). Ranging the map sent the
 	// UPDATE_INV_* packets in a different order every tick.
 	for _, com := range p.invListenerComs() {
 		l := p.invListeners[com]
@@ -972,38 +961,51 @@ func (p *Player) updateInvs() {
 			continue
 		}
 
-		if inv.Update || l.FirstSeen {
+		// 274 full/partial fork (TS NetworkPlayer.ts:341-393). needsFullUpdate
+		// is gated on FirstSeen ONLY — a SEEN listener never re-sends a full
+		// update; it sends a partial carrying exactly the dirty slots. A first-
+		// seen listener always sends the full update (even if the inv is clean,
+		// so the client gets the initial contents).
+		needsFullUpdate := l.FirstSeen
+		if needsFullUpdate {
 			sendUpdateInvFullCom(p, l.Com, inv)
-			// NEW: per-player branch only — runweight + firstSeen tracking.
-			// TS NetworkPlayer.ts:372-381. SCOPE_SHARED (Source==-1) branch
-			// does NOT count toward runWeightChanged or firstSeen — TS
-			// line 354-357 falls through after the world-inv emit.
-			if l.Source != -1 {
-				if l.FirstSeen {
-					firstSeen = true
-				}
-				if l.Type >= 0 && l.Type < len(srv.invTypes.Configs) {
-					if invType := srv.invTypes.Configs[l.Type]; invType != nil && invType.RunWeight {
-						runWeightChanged = true
-					}
-				}
+			// Flip via read-modify-write — map values are not addressable.
+			l.FirstSeen = false
+			p.invListeners[com] = l
+		} else if inv.Update {
+			// Partial update: send only the slots dirtied this tick. Mirrors TS
+			// `new UpdateInvPartial(listener.com, inv, ...inv.getDirtySlots())`.
+			sendUpdateInvPartial(p, l.Com, inv, inv.GetDirtySlots()...)
+		}
+
+		// Per-player branch only — runweight + post-login firstSeen tracking.
+		// TS NetworkPlayer.ts:368-393. The SCOPE_SHARED (Source==-1) world-inv
+		// branch does NOT count toward runWeightChanged or firstSeen.
+		if l.Source != -1 {
+			// TS NetworkPlayer.ts:371 — on a full update set firstSeen=true so
+			// run weight is re-sent between logins.
+			if needsFullUpdate {
+				firstSeen = true
 			}
-			if l.FirstSeen {
-				// Flip via read-modify-write — map values are not addressable.
-				l.FirstSeen = false
-				p.invListeners[com] = l
+			// TS NetworkPlayer.ts:376 — weight is recomputed when the inv
+			// changed OR a full update was sent (inv.update || needsFullUpdate).
+			if (inv.Update || needsFullUpdate) && l.Type >= 0 && l.Type < len(srv.invTypes.Configs) {
+				if invType := srv.invTypes.Configs[l.Type]; invType != nil && invType.RunWeight {
+					runWeightChanged = true
+				}
 			}
 		}
 	}
-	// inv.Update is deliberately NOT cleared here. A single inventory can be
-	// observed by multiple PLAYERS — e.g. a trade offer shown to its owner
-	// (inv_transmit) AND to the partner (invother_transmit on the partner's
-	// window). Clearing per-player would let whichever player is processed
-	// first consume the flag and starve the other (symptom: the trade partner
-	// processed later sees no items). Mirrors TS, which clears inv.update in
-	// the world cleanup pass after every player's info is sent
-	// (World.ts:1136-1157); goscape does the same in Server.processCleanup.
-	// NEW: TS NetworkPlayer.ts:385-393 — recompute, skip-on-no-change, emit.
+	// inv tracking (inv.Update + dirty slots) is deliberately NOT reset here. A
+	// single inventory can be observed by multiple PLAYERS — e.g. a trade offer
+	// shown to its owner (inv_transmit) AND to the partner (invother_transmit on
+	// the partner's window). Resetting per-player would let whichever player is
+	// processed first consume the dirty set and starve the other (symptom: the
+	// trade partner processed later sees no items / an empty partial). Mirrors
+	// TS, which calls inv.resetTracking() in the world cleanup pass after every
+	// player's info is sent (World.ts:1140/1151); goscape does the same in
+	// Server.processCleanup.
+	// TS NetworkPlayer.ts:385-393 — recompute, skip-on-no-change, emit.
 	if runWeightChanged {
 		before := p.runweight
 		p.calculateRunWeight()
@@ -1179,15 +1181,19 @@ func (p *Player) processIn(currentTick int) {
 	p.playtime++
 
 	if currentTick%afkEventRate == 0 {
-		// TS World.ts:638 (pin 3c16994c) — players whose afk-zone tracker has
-		// saturated (zonesAfk()) roll against afkChance2 (0.1666); everyone
-		// else rolls against afkChance1 (0.0833). Both are 244 inline literals.
+		// TS World.ts:608 (pin 2e3bcf43) — players whose afk-zone tracker has
+		// saturated (zonesAfk()) roll against AFK_CHANCE2 (1/12); everyone
+		// else rolls against AFK_CHANCE1 (1/24).
 		chance := afkChance1
 		if p.IsZonesAfk() {
 			chance = afkChance2
 		}
 		p.afkEventReady = random.Float64() < chance
 	}
+
+	// Per-tick input tracking, before anything the client sent is read
+	// (TS World.ts:627 @6a3536c5).
+	p.processInputTracking(currentTick)
 
 	// player-net-1: TS NetworkPlayer.decodeIn (NetworkPlayer.ts:55-57)
 	// clears userPath and opcalled at the very top — BEFORE the
@@ -1203,7 +1209,7 @@ func (p *Player) processIn(currentTick int) {
 		return
 	}
 	// TS World.processClientsIn: `if (isClientConnected(player) &&
-	// player.decodeIn())` (World.ts:641 @3c16994c). A player whose socket
+	// player.decodeIn())` (World.ts:617 @1d25566c). A player whose socket
 	// has closed reads nothing and — the point — does not refresh
 	// lastConnected, so processLogouts' 50-tick no-connection timeout can
 	// start counting.
@@ -1236,7 +1242,7 @@ func (p *Player) processIn(currentTick int) {
 	// loop body resets it.
 	posBefore := c.in.Pos
 	readAny := false
-	// TS NetworkPlayer.decodeIn (NetworkPlayer.ts:70-77 @3c16994c):
+	// TS NetworkPlayer.decodeIn (NetworkPlayer.ts:69-71 @1d25566c):
 	//
 	//	while (this.userLimit < USER_EVENT.limit && this.clientLimit < CLIENT_EVENT.limit &&
 	//	       this.restrictedLimit < RESTRICTED_EVENT.limit && this.read()) {}
@@ -1253,7 +1259,7 @@ func (p *Player) processIn(currentTick int) {
 		if errors.Is(err, errCloseConn) {
 			// A protocol error — an opcode that is not in the table, a
 			// 2-byte length over 1600. TS read() closes the socket and
-			// returns false (NetworkPlayer.ts:107-111, :122-127 @3c16994c): that ends
+			// returns false (NetworkPlayer.ts:100-104, :119-122): that ends
 			// the while loop like any other false, and the rest of decodeIn
 			// and of World.processClientsIn's block still runs — the bytes
 			// read this tick are counted, lastResponse is refreshed, and a
@@ -1282,40 +1288,18 @@ func (p *Player) processIn(currentTick int) {
 		// c.server is always non-nil when a player is in game (set at
 		// connection handshake in server.go); guard kept for test safety.
 		if c.server != nil {
-			c.server.cycleStats[statBandwidthIn] += delta
+			c.server.cycleStats[statBandwidthIn] += uint16(delta)
 		}
 	}
 	p.decodedThisTick = readAny // NAI-146 T1: TS decodeIn() return value
 
-	// TS World.ts:640-676 @3c16994c. The post-decode block has two `continue`
-	// statements — a delayed player that sent a walk or an op, and an op that
-	// came with no route (`player.pathToTarget(); continue;`) — and a
-	// `continue` skips what follows it in the player loop too: on such a tick
-	// the player's input tracking does not advance, so a tracking window that
-	// was due to open, close or be submitted does so a tick later.
-	//
-	// goscape ran the input tracking unconditionally. Found by the
-	// whole-server comparison (`regen`, seed 31337): the window was due on
-	// tick 199, the tick of an OPNPC2 sent with no route by a player already
-	// beside the npc; Engine-TS sent ENABLE_TRACKING on tick 200, goscape on
-	// 199.
-	if p.processPostDecode() {
-		return
-	}
-
-	// NAI-73: per-tick input-tracking dispatch. Mirrors TS World.ts:676
-	// placement (last step of per-player client-input phase iteration).
-	p.processInputTracking(currentTick)
+	p.processPostDecode() // NAI-146 T3: TS World.ts:614-627 (pin 2e3bcf43)
 }
 
-// processInputTracking dispatches per-tick input-recording state-machine
-// work. Mirrors TS Player.processInputTracking (Player.ts:1271-1273) →
-// this.input.onCycle(). Called from the end of processIn, mirroring TS
-// World.ts:646 placement (last step of the per-player iteration in the
-// client-input phase).
-//
-// Nil-guards p.input because newly-logged-in players may transition to
-// ClientStateGame before processLogins allocates their InputTracking.
+// processInputTracking advances the player's input tracking by one tick
+// (TS Player.processInputTracking → this.input.onCycle()). The nil guard is
+// for a player whose login has not been processed yet, and for tests that
+// build a Player directly.
 func (p *Player) processInputTracking(currentTick int) {
 	if p.input == nil {
 		return
@@ -1325,7 +1309,7 @@ func (p *Player) processInputTracking(currentTick int) {
 
 // readPacket reads, ISAAC-decrypts and dispatches one complete packet from
 // c.in, and charges it to a per-tick limit. It is TS NetworkPlayer.read()
-// (NetworkPlayer.ts:91-159 @3c16994c). Must be called with c.inMu held.
+// (NetworkPlayer.ts:84-153 @1d25566c). Must be called with c.inMu held.
 //
 // Return contract:
 //   - opcode  : the decrypted opcode (only meaningful when ok==true).
@@ -1337,7 +1321,7 @@ func (p *Player) processInputTracking(currentTick int) {
 //   - err     : non-nil iff the connection must be torn down. (Returning
 //     err non-nil also forces ok=false and handled=false.)
 //
-// The accounting is TS's (NetworkPlayer.ts:141-155):
+// The accounting is TS's (NetworkPlayer.ts:132-149):
 //
 //	const decoder = ClientGameProtRepository.getDecoder(packetType);
 //	if (decoder) {
@@ -1374,7 +1358,7 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 			// not consume), so the payload is everything behind it.
 			c.tapRejectedInbound(p.accountID, decrypted, c.in.Bytes()[1:])
 			// TS has already taken the opcode byte off the socket when it
-			// finds no packet type for it (NetworkPlayer.ts:96-111), so the
+			// finds no packet type for it (NetworkPlayer.ts:91-104), so the
 			// byte is part of the tick's bytesRead.
 			c.in.Next(1)
 			c.setCloseReason(closeReasonCodeProtocol)
@@ -1392,9 +1376,10 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	// `this.client.read(inBuf.data, 0, 1)` fails without reading
 	// (ClientSocket.ts:44-47), the result is not checked, and `waiting`
 	// becomes `inBuf.g1()` / `g2()` of whatever inBuf last held — the raw
-	// opcode byte just read (NetworkPlayer.ts:114-128 @3c16994c). The
-	// connection then waits for a payload of that many bytes and is never in
-	// step again. goscape waits for the length.
+	// opcode byte just read (NetworkPlayer.ts:109-118 @1d25566c). Run under
+	// bun, a MOVE_GAMECLICK (207) split after its opcode leaves the
+	// connection waiting for a 207-byte payload and never in step again.
+	// goscape waits for the length.
 	if c.waiting == -1 {
 		if c.in.Len() < 1 {
 			return -1, false, false, nil
@@ -1511,7 +1496,7 @@ func (p *Player) invListenOnCom(invType, com, source int) {
 	}
 	// TS: `const sameCom = findIndex(l => l.com === com); if (sameCom !== -1)
 	// splice(sameCom, 1);` then push — a com that changes inventory type
-	// moves to the END of the array (Player.ts:1462-1472).
+	// moves to the END of the array (Player.ts:1503-1513).
 	p.invListenerOrder = slices.DeleteFunc(p.invListenerComs(), func(c int) bool { return c == com })
 	p.invListenerOrder = append(p.invListenerOrder, com)
 	p.invListeners[com] = InventoryListener{
@@ -1593,7 +1578,7 @@ func (p *Player) clearComListeners(rootCom int) {
 		return
 	}
 	s := p.client.server
-	// TS Player.clearComListeners (Player.ts:738-743 @3c16994c):
+	// TS Player.clearComListeners (Player.ts:752-757 @1d25566c):
 	//
 	//	for (let i = 0; i < this.invListeners.length; i++) {
 	//	    const { com } = this.invListeners[i];
@@ -1634,22 +1619,32 @@ func (p *Player) IsValid() bool {
 	return p.active
 }
 
-// AddSessionLog mirrors TS Player.addSessionLog (Player.ts:633-635) +
-// NetworkPlayer.addSessionLog override (NetworkPlayer.ts:252-254) +
-// World.addSessionLog (World.ts:2250-2261). Pushes one SessionLog onto
-// Server.sessionLogs; flushed per-tick by Server.processSessionLogs.
+// sessionOrHeadless returns the player's per-login session UUID, or
+// "headless" when none is assigned. Mirrors the TS Player.session field
+// default (Player.ts:311 @2e3bcf43 `session: string = 'headless'`; the
+// NetworkPlayer ctor overwrites it with client.uuid). goscape assigns
+// p.session in newPlayer from the PlayerLoginResponse.session_uuid;
+// paths that bypass the login bridge (standalone world, unit tests,
+// direct Player construction) leave it "" — this helper maps that Go
+// zero value onto the TS ctor default.
+func (p *Player) sessionOrHeadless() string {
+	return cmp.Or(p.session, "headless")
+}
+
+// AddSessionLog mirrors TS Player.addSessionLog (Player.ts:649-651
+// @2e3bcf43) + World.addSessionLog (World.ts:2234-2243 @2e3bcf43).
+// Pushes one SessionLog onto Server.sessionLogs; flushed per-tick by
+// Server.processSessionLogs.
 //
-// Account ID threading (rev-244 B3, Player.ts:306 + SessionLog.ts:2):
-// the log entry carries p.accountID (sourced from the login reply at
-// World.ts:1932 / client.go:87-92).
+// rev-254 A3 (TS 43e02957..2e3bcf43): the log entry is keyed by
+// session_uuid ONLY — the 244-era account_id column is gone
+// (World.addSessionLog signature dropped it) and the
+// NetworkPlayer.addSessionLog override (isClientConnected /
+// 'disconnected' fork) was deleted; the parent impl passes
+// `this.session` for every player. p.session carries the per-login
+// UUID ('headless' default — see sessionOrHeadless).
 //
-// Session-string fork mirrors the TS Player/NetworkPlayer split
-// (Player.ts:634 passes 'headless'; NetworkPlayer.ts:253 passes
-// client.uuid when connected, 'disconnected' when not). goscape has one
-// Player type: client != nil → p.session (the per-login UUID);
-// client == nil → "headless".
-//
-// Variadic-arg join preserves TS quirk (World.ts:2256):
+// Variadic-arg join preserves TS quirk (World.ts:2239 @2e3bcf43):
 //
 //	event = len(args) > 0 ? message + " " + strings.Join(args, " ") : message
 //
@@ -1664,23 +1659,9 @@ func (p *Player) AddSessionLog(eventType LoggerEventType, message string, args .
 	if len(args) > 0 {
 		event = message + " " + strings.Join(args, " ")
 	}
-	// Session-string fork: live client → session UUID; no client → "headless".
-	// (NetworkPlayer.ts:253: isClientConnected check; "disconnected" resolves to
-	// p.session=="" after a disconnect race, but our nil-server guard above
-	// already gates on the server being present — keep it simple: empty session
-	// after a real disconnect still reads as the session field, which would be
-	// "disconnected" only if explicitly set. goscape uses the existing p.session
-	// value, which is the UUID assigned at login; on disconnect the client is
-	// removed but the session string stays. "headless" is only for the truly
-	// serverless code path gated above.)
-	sessionStr := p.session // client != nil path (live or just-disconnected)
-	if p.client == nil {
-		sessionStr = "headless" // unreachable via the nil-guard above; kept for clarity
-	}
 	s.sessionLogsMu.Lock()
 	s.sessionLogs = append(s.sessionLogs, SessionLog{
-		AccountID:   p.accountID,
-		SessionUUID: sessionStr,
+		SessionUUID: p.sessionOrHeadless(),
 		Timestamp:   time.Now().UnixMilli(),
 		Coord:       coordgrid.PackCoord(p.level, p.x, p.z),
 		Event:       event,

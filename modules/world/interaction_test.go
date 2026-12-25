@@ -125,9 +125,9 @@ func TestProcessInteractionNoTargetNoop(t *testing.T) {
 }
 
 // TestProcessInteractionInRangeFacesTarget verifies adjacent target fires the
-// OP trigger and auto-clears the interaction. NAI-41: faceEntity write
-// timing moved to SetInteraction-time; this test no longer pins faceEntity
-// (covered by TestSetInteractionNpcTargetSetsFaceEntity).
+// OP trigger and auto-clears the interaction. A8/ee28c1aa: faceEntity is
+// derived per-tick by setFaceEntity(); this test no longer pins faceEntity
+// (covered by face_entity_test.go).
 //
 // NAI-44 T6 cascade: pre-T5 asserted interacted==true; post-T5 auto-clear
 // (TS L1261-1263) fires when interacted && !apRangeCalled, setting target=nil
@@ -711,79 +711,61 @@ func TestProcessInteraction_NpcInRange_FiresApBranch(t *testing.T) {
 	}
 }
 
-// --- NAI-41: Player.SetInteraction face-entity TS-fidelity ---------------
-// Mirrors TS PathingEntity.setInteraction (PathingEntity.ts:530-541) and
-// the in-codebase Npc.SetInteraction template (npc_interaction.go:651-666).
+// --- A8/ee28c1aa: Player.SetInteraction no longer writes faceEntity ------
+// TS PathingEntity.setInteraction @2e3bcf43 (PathingEntity.ts:526-557)
+// has NO faceEntity arms — ee28c1aa moved facing derivation into the
+// per-tick setFaceEntity() (face_entity.go; positive pins live in
+// face_entity_test.go). These tests supersede the NAI-41
+// SetInteraction-time pins.
 
-// TestSetInteractionPlayerTargetSetsFaceEntity pins the *Player branch:
-// faceEntity = target.pid + 32768, MaskFaceEntity bit set. The +32768
-// magic encodes "this is a player slot" on the client wire.
-func TestSetInteractionPlayerTargetSetsFaceEntity(t *testing.T) {
+// TestSetInteractionPlayerTargetDoesNotWriteFaceEntity pins the removal of
+// the *Player arm: faceEntity is untouched at SetInteraction time; the
+// derivation (slot+32768) happens at the next setFaceEntity() call.
+func TestSetInteractionPlayerTargetDoesNotWriteFaceEntity(t *testing.T) {
 	s := newTestServer(t)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 
-	// Use a second player as the target. slot=-1 default would yield
-	// faceEntity=32767 — pick a non-default slot so the formula assertion
-	// catches accidental sign drops or off-by-one errors.
 	other, _ := newTestPlayer(t)
-	other.pid = 5
+	other.slot = 5
 
 	p.SetInteraction(InteractionEngine, other, 1, -1)
 
-	wantFE := other.pid + 32768 // 32773
-	if p.faceEntity != wantFE {
-		t.Errorf("faceEntity: got %d, want %d (pid+32768)", p.faceEntity, wantFE)
+	if p.faceEntity != -1 {
+		t.Errorf("faceEntity: got %d, want -1 (SetInteraction must not write — ee28c1aa)", p.faceEntity)
 	}
-	if p.masks&MaskFaceEntity == 0 {
-		t.Error("MaskFaceEntity bit should be set after SetInteraction with *Player target")
-	}
-}
-
-// TestSetInteractionNpcTargetSetsFaceEntity pins the *Npc branch:
-// faceEntity = npc.nid, MaskFaceEntity bit set, AT SetInteraction time
-// (not at contact). Supersedes the contact-time pin previously in
-// TestProcessInteractionInRangeFacesTarget.
-func TestSetInteractionNpcTargetSetsFaceEntity(t *testing.T) {
-	s := newTestServer(t)
-	npc := makeInteractionNpc(t, s, 7, 100, 100, 0)
-	p, wait := makeInteractionPlayer(t, s, 99, 100, 0)
-	defer wait()
-
-	p.SetInteraction(InteractionEngine, npc, 1, -1)
-
-	if p.faceEntity != npc.nid {
-		t.Errorf("faceEntity: got %d, want %d (npc.nid)", p.faceEntity, npc.nid)
-	}
-	if p.masks&MaskFaceEntity == 0 {
-		t.Error("MaskFaceEntity bit should be set after SetInteraction with *Npc target")
-	}
-}
-
-// TestSetInteractionFaceEntityIdempotent pins the TS idempotency check
-// at PathingEntity.ts:532 / 538 (`if (this.faceEntity !== X)`). Without
-// this check, repeated SetInteraction calls with the same target re-emit
-// MaskFaceEntity needlessly. We reset masks=0 between calls to isolate
-// the second call's mask-emission decision.
-func TestSetInteractionFaceEntityIdempotent(t *testing.T) {
-	s := newTestServer(t)
-	npc := makeInteractionNpc(t, s, 7, 100, 100, 0)
-	p, wait := makeInteractionPlayer(t, s, 99, 100, 0)
-	defer wait()
-
-	p.SetInteraction(InteractionEngine, npc, 1, -1)
-	if p.masks&MaskFaceEntity == 0 {
-		t.Fatal("first SetInteraction should set MaskFaceEntity")
-	}
-	p.masks = 0 // isolate the second call's emission decision
-
-	p.SetInteraction(InteractionEngine, npc, 1, -1)
-
 	if p.masks&MaskFaceEntity != 0 {
-		t.Error("second SetInteraction with same target must NOT re-emit MaskFaceEntity (TS idempotency check at PathingEntity.ts:532)")
+		t.Error("MaskFaceEntity bit must NOT be set by SetInteraction (ee28c1aa)")
 	}
+
+	// The tick-time derivation picks it up (TS World.ts:708).
+	p.setFaceEntity()
+	if want := other.slot + 32768; p.faceEntity != want {
+		t.Errorf("faceEntity after setFaceEntity: got %d, want %d (slot+32768)", p.faceEntity, want)
+	}
+}
+
+// TestSetInteractionNpcTargetDoesNotWriteFaceEntity pins the removal of
+// the *Npc arm — supersedes TestSetInteractionNpcTargetSetsFaceEntity
+// (NAI-41 SetInteraction-time write, removed by ee28c1aa @2e3bcf43).
+func TestSetInteractionNpcTargetDoesNotWriteFaceEntity(t *testing.T) {
+	s := newTestServer(t)
+	npc := makeInteractionNpc(t, s, 7, 100, 100, 0)
+	p, wait := makeInteractionPlayer(t, s, 99, 100, 0)
+	defer wait()
+
+	p.SetInteraction(InteractionEngine, npc, 1, -1)
+
+	if p.faceEntity != -1 {
+		t.Errorf("faceEntity: got %d, want -1 (SetInteraction must not write — ee28c1aa)", p.faceEntity)
+	}
+	if p.masks&MaskFaceEntity != 0 {
+		t.Error("MaskFaceEntity bit must NOT be set by SetInteraction (ee28c1aa)")
+	}
+
+	p.setFaceEntity()
 	if p.faceEntity != npc.nid {
-		t.Errorf("faceEntity should remain %d (npc.nid) after idempotent second call, got %d", npc.nid, p.faceEntity)
+		t.Errorf("faceEntity after setFaceEntity: got %d, want %d (npc.nid)", p.faceEntity, npc.nid)
 	}
 }
 
@@ -1029,7 +1011,7 @@ func newTestPlayerAt(t *testing.T, s *Server, slot, x, z, level int) *Player {
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.x, p.z, p.level = x, z, level
-	p.pid = slot
+	p.slot = slot
 	// Drain connection in background so wire writes don't block.
 	go func() {
 		buf := make([]byte, 4096)
@@ -1209,7 +1191,8 @@ func TestPlayerFollow_PathToPathingTarget_QueuesValidLeaderCoord(t *testing.T) {
 	})
 
 	t.Run("leader moved one step: follower queues leader's pre-step tile", func(t *testing.T) {
-		// Simulate leader's stepOnce (movement.go:140-143): capture pre-step
+		// Simulate the leader's step (lastStepX/Z now written inside
+		// refreshPlayerZonePresence, zone_refresh.go): capture pre-step
 		// coord into lastStepX/Z, then mutate x. Leader walks east one tile.
 		prevX, prevZ := leader.x, leader.z
 		leader.lastStepX = prevX
@@ -1543,12 +1526,18 @@ func TestSetInteractionObjTargetWritesTargetXZ(t *testing.T) {
 	}
 }
 
-// --- NAI-67 T1.3: Player.SetInteraction TS:528 focus() driver tests ---
+// --- NAI-67 T1.3 → e31a8719 @4c95f87e: Player.SetInteraction no longer
+// calls focus() at all (was TS PathingEntity.ts:528, removed by the
+// reorient split). These pins were rewritten from
+// "SetInteraction writes faceAngle/faceSquare" to "SetInteraction leaves
+// faceAngle/faceSquare/mask untouched, regardless of target shape or
+// InteractionKind" — the wire-visible change is now case (e) of the
+// reorient-split task: (*Player).reorient() (movement.go), not
+// SetInteraction, is what ships the face-coord mask. ---
 
-// TestSetInteractionNpcTargetWritesFaceAngleNoFaceSquare pins TS
-// PathingEntity.ts:528: Npc target (PathingEntity, not NonPathingEntity)
-// passes instant=false ⇒ faceAngle written, faceSquare/mask untouched.
-func TestSetInteractionNpcTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
+// TestSetInteractionNpcTargetDoesNotFocus pins TS PathingEntity.ts
+// setInteraction @4c95f87e: Npc target — no focus() call at all.
+func TestSetInteractionNpcTargetDoesNotFocus(t *testing.T) {
 	s := newTestServer(t)
 	npc := makeInteractionNpc(t, s, 1, 50, 60, 0)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
@@ -1556,13 +1545,12 @@ func TestSetInteractionNpcTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.masks = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 
 	p.SetInteraction(InteractionEngine, npc, 1, -1)
 
-	wantFX := coordgrid.Fine(50, 1)
-	wantFZ := coordgrid.Fine(60, 1)
-	if p.faceAngleX != wantFX || p.faceAngleZ != wantFZ {
-		t.Errorf("faceAngle: got (%d, %d), want (%d, %d)", p.faceAngleX, p.faceAngleZ, wantFX, wantFZ)
+	if p.faceAngleX != preFaceX || p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngle: got (%d, %d), want unchanged (%d, %d)", p.faceAngleX, p.faceAngleZ, preFaceX, preFaceZ)
 	}
 	if p.faceSquareX != -1 || p.faceSquareZ != -1 {
 		t.Errorf("Npc target must NOT write faceSquare (got %d, %d)", p.faceSquareX, p.faceSquareZ)
@@ -1570,12 +1558,15 @@ func TestSetInteractionNpcTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
 	if p.masks&MaskFaceCoord != 0 {
 		t.Errorf("Npc target must NOT set MaskFaceCoord (masks=%d)", p.masks)
 	}
+	// PathingEntity target: no targetX/Z cache either.
+	if p.targetX != -1 || p.targetZ != -1 {
+		t.Errorf("targetX/Z: got (%d, %d), want (-1, -1) (Npc target is pathing, no cache)", p.targetX, p.targetZ)
+	}
 }
 
-// TestSetInteractionPlayerTargetWritesFaceAngleNoFaceSquare pins TS
-// PathingEntity.ts:528: Player target (PathingEntity) passes
-// instant=false ⇒ faceAngle written, faceSquare/mask untouched.
-func TestSetInteractionPlayerTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
+// TestSetInteractionPlayerTargetDoesNotFocus pins TS PathingEntity.ts
+// setInteraction @4c95f87e: Player target — no focus() call at all.
+func TestSetInteractionPlayerTargetDoesNotFocus(t *testing.T) {
 	s := newTestServer(t)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
@@ -1584,13 +1575,12 @@ func TestSetInteractionPlayerTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.masks = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 
 	p.SetInteraction(InteractionEngine, other, 1, -1)
 
-	wantFX := coordgrid.Fine(50, 1)
-	wantFZ := coordgrid.Fine(60, 1)
-	if p.faceAngleX != wantFX || p.faceAngleZ != wantFZ {
-		t.Errorf("faceAngle: got (%d, %d), want (%d, %d)", p.faceAngleX, p.faceAngleZ, wantFX, wantFZ)
+	if p.faceAngleX != preFaceX || p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngle: got (%d, %d), want unchanged (%d, %d)", p.faceAngleX, p.faceAngleZ, preFaceX, preFaceZ)
 	}
 	if p.faceSquareX != -1 || p.faceSquareZ != -1 {
 		t.Errorf("Player target must NOT write faceSquare (got %d, %d)", p.faceSquareX, p.faceSquareZ)
@@ -1600,90 +1590,101 @@ func TestSetInteractionPlayerTargetWritesFaceAngleNoFaceSquare(t *testing.T) {
 	}
 }
 
-// TestSetInteractionLocEngineWritesFaceSquareAndMask pins TS
-// PathingEntity.ts:528: Loc target + InteractionEngine ⇒ instant=true
-// path; faceSquare = (fx, fz); MaskFaceCoord ORed in.
-func TestSetInteractionLocEngineWritesFaceSquareAndMask(t *testing.T) {
+// TestSetInteractionLocEngineDoesNotFocus pins TS PathingEntity.ts
+// setInteraction @4c95f87e: Loc target + InteractionEngine — no focus()
+// call; targetX/Z ARE still cached for (*Player).reorient() to consume.
+func TestSetInteractionLocEngineDoesNotFocus(t *testing.T) {
 	s := newTestServer(t)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.masks = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 	// 3x2 Loc at (50, 60) — non-trivial sizing exercises width/length use.
 	loc := entitypkg.NewLoc(0, 50, 60, 3, 2, entitypkg.LifecycleForever, 0, 10, 0)
 	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, loc, 1, -1)
 
-	wantFX := coordgrid.Fine(50, 3)
-	wantFZ := coordgrid.Fine(60, 2)
-	if p.faceAngleX != wantFX || p.faceAngleZ != wantFZ {
-		t.Errorf("faceAngle: got (%d, %d), want (%d, %d)", p.faceAngleX, p.faceAngleZ, wantFX, wantFZ)
+	if p.faceAngleX != preFaceX || p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngle: got (%d, %d), want unchanged (%d, %d)", p.faceAngleX, p.faceAngleZ, preFaceX, preFaceZ)
 	}
-	if p.faceSquareX != wantFX || p.faceSquareZ != wantFZ {
-		t.Errorf("faceSquare: got (%d, %d), want (%d, %d)", p.faceSquareX, p.faceSquareZ, wantFX, wantFZ)
+	if p.faceSquareX != -1 || p.faceSquareZ != -1 {
+		t.Errorf("faceSquare: got (%d, %d), want (-1, -1) — SetInteraction must not write it", p.faceSquareX, p.faceSquareZ)
 	}
-	if p.masks&MaskFaceCoord == 0 {
-		t.Errorf("MaskFaceCoord bit not set (masks=%d)", p.masks)
+	if p.masks&MaskFaceCoord != 0 {
+		t.Errorf("MaskFaceCoord bit set, want unset (masks=%d)", p.masks)
+	}
+	wantTX := coordgrid.Fine(50, 3)
+	wantTZ := coordgrid.Fine(60, 2)
+	if p.targetX != wantTX || p.targetZ != wantTZ {
+		t.Errorf("targetX/Z: got (%d, %d), want (%d, %d) — still cached for reorient()", p.targetX, p.targetZ, wantTX, wantTZ)
 	}
 }
 
-// TestSetInteractionLocScriptDoesNotWriteFaceSquare pins TS:528 — Loc
-// target + InteractionScript ⇒ instant=false (scripts don't trigger the
-// engine-face wire write).
-func TestSetInteractionLocScriptDoesNotWriteFaceSquare(t *testing.T) {
+// TestSetInteractionLocScriptDoesNotFocus pins TS PathingEntity.ts
+// setInteraction @4c95f87e: Loc target + InteractionScript — same
+// no-focus behavior as InteractionEngine (kind no longer gates focus()
+// at all, since focus() isn't called from setInteraction anymore).
+func TestSetInteractionLocScriptDoesNotFocus(t *testing.T) {
 	s := newTestServer(t)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.masks = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 	loc := entitypkg.NewLoc(0, 50, 60, 3, 2, entitypkg.LifecycleForever, 0, 10, 0)
 	loc.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionScript, loc, 1, -1)
 
-	wantFX := coordgrid.Fine(50, 3)
-	wantFZ := coordgrid.Fine(60, 2)
-	// faceAngle still written on every SetInteraction (TS:528 unconditional).
-	if p.faceAngleX != wantFX || p.faceAngleZ != wantFZ {
-		t.Errorf("faceAngle: got (%d, %d), want (%d, %d)", p.faceAngleX, p.faceAngleZ, wantFX, wantFZ)
+	if p.faceAngleX != preFaceX || p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngle: got (%d, %d), want unchanged (%d, %d)", p.faceAngleX, p.faceAngleZ, preFaceX, preFaceZ)
 	}
-	// instant=false ⇒ faceSquare/mask untouched.
 	if p.faceSquareX != -1 || p.faceSquareZ != -1 {
 		t.Errorf("InteractionScript must NOT write faceSquare (got %d, %d)", p.faceSquareX, p.faceSquareZ)
 	}
 	if p.masks&MaskFaceCoord != 0 {
 		t.Errorf("InteractionScript must NOT set MaskFaceCoord (masks=%d)", p.masks)
 	}
+	wantTX := coordgrid.Fine(50, 3)
+	wantTZ := coordgrid.Fine(60, 2)
+	if p.targetX != wantTX || p.targetZ != wantTZ {
+		t.Errorf("targetX/Z: got (%d, %d), want (%d, %d) — cache is unconditional on kind", p.targetX, p.targetZ, wantTX, wantTZ)
+	}
 }
 
-// TestSetInteractionObjEngineWritesFaceSquareAndMask pins TS:528 — Obj
-// target + InteractionEngine ⇒ instant=true. Obj is always 1x1, so
-// fine(_, 1).
-func TestSetInteractionObjEngineWritesFaceSquareAndMask(t *testing.T) {
+// TestSetInteractionObjEngineDoesNotFocus pins TS PathingEntity.ts
+// setInteraction @4c95f87e: Obj target + InteractionEngine — no focus()
+// call. Obj is always 1x1, so fine(_, 1) for the targetX/Z cache.
+func TestSetInteractionObjEngineDoesNotFocus(t *testing.T) {
 	s := newTestServer(t)
 	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
 	defer wait()
 	p.faceSquareX = -1
 	p.faceSquareZ = -1
 	p.masks = 0
+	preFaceX, preFaceZ := p.faceAngleX, p.faceAngleZ
 	obj := entitypkg.NewObj(0, 50, 60, entitypkg.LifecycleForever, 42, 1)
 	obj.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, obj, 1, -1)
 
-	wantFX := coordgrid.Fine(50, 1)
-	wantFZ := coordgrid.Fine(60, 1)
-	if p.faceAngleX != wantFX || p.faceAngleZ != wantFZ {
-		t.Errorf("faceAngle: got (%d, %d), want (%d, %d)", p.faceAngleX, p.faceAngleZ, wantFX, wantFZ)
+	if p.faceAngleX != preFaceX || p.faceAngleZ != preFaceZ {
+		t.Errorf("faceAngle: got (%d, %d), want unchanged (%d, %d)", p.faceAngleX, p.faceAngleZ, preFaceX, preFaceZ)
 	}
-	if p.faceSquareX != wantFX || p.faceSquareZ != wantFZ {
-		t.Errorf("faceSquare: got (%d, %d), want (%d, %d)", p.faceSquareX, p.faceSquareZ, wantFX, wantFZ)
+	if p.faceSquareX != -1 || p.faceSquareZ != -1 {
+		t.Errorf("faceSquare: got (%d, %d), want (-1, -1) — SetInteraction must not write it", p.faceSquareX, p.faceSquareZ)
 	}
-	if p.masks&MaskFaceCoord == 0 {
-		t.Errorf("MaskFaceCoord bit not set (masks=%d)", p.masks)
+	if p.masks&MaskFaceCoord != 0 {
+		t.Errorf("MaskFaceCoord bit set, want unset (masks=%d)", p.masks)
+	}
+	wantTX := coordgrid.Fine(50, 1)
+	wantTZ := coordgrid.Fine(60, 1)
+	if p.targetX != wantTX || p.targetZ != wantTZ {
+		t.Errorf("targetX/Z: got (%d, %d), want (%d, %d) — still cached for reorient()", p.targetX, p.targetZ, wantTX, wantTZ)
 	}
 }
 
@@ -2003,7 +2004,7 @@ func newInOperableTestServer(t *testing.T) (*Server, *objtype.LocType) {
 		zoneMap:        zone.NewZoneMap(),
 		locObjTracker:  newLocObjTracker(),
 		rsbuf:          rsbuf.New(),
-		players:        newPlayerList(maxPlayerListSize),
+		players:        newPlayerList(2048),
 	}
 	s.initChildLoggers(s.log)
 	s.friendsBridge = noopBridges{}
@@ -2551,23 +2552,28 @@ func TestPlayer_PathToTarget_NpcTarget_NoIntersect_UsesFindPathToEntity(t *testi
 	}
 }
 
-// TestPlayer_PathToTarget_NpcTarget_NodeClientRoutefinder_Intersect_UsesNaivePath
-// pins the shortcut: NodeClientRoutefinder=true AND bbox-intersect →
-// FindNaivePath instead of FindPathToEntity.
-func TestPlayer_PathToTarget_NpcTarget_NodeClientRoutefinder_Intersect_UsesNaivePath(t *testing.T) {
+// TestPlayer_PathToTarget_NpcTarget_SmartIntersect_UsesFindPathToEntity
+// pins the rev-254 (f0ccbe8a) removal of the SMART-arm NCR+intersect
+// FindNaivePath shortcut (PathingEntity.ts:463-464 at the pin): a SMART
+// player always dispatches FindPathToEntity for PathingEntity targets,
+// even when routefinder is on and the bboxes intersect. (Naive players —
+// the production default under routefinder — never reach this arm; their
+// under-target handling is pathToPathingTarget's randomWalk.)
+func TestPlayer_PathToTarget_NpcTarget_SmartIntersect_UsesFindPathToEntity(t *testing.T) {
 	srv, rec := newPathToTargetTestServer(t)
 	srv.cfg.NodeClientRoutefinder = true
 	p := newPathToTargetTestPlayer(t, srv, 100, 100, 0)
+	p.moveStrategy = MoveStrategySmart
 	npc := newPathToTargetTestNpc(t, srv, 100, 100, 0 /*size=*/, 1) // same tile = intersect
 	p.target = npc
 
 	p.pathToTarget()
 
-	if _, ok := rec.lastFindNaivePath(); !ok {
-		t.Fatalf("FindNaivePath not called (NCR + intersect should shortcut)")
+	if _, ok := rec.lastFindPathToEntity(); !ok {
+		t.Fatalf("FindPathToEntity not called (f0ccbe8a removed the NCR+intersect naive shortcut)")
 	}
-	if _, ok := rec.lastFindPathToEntity(); ok {
-		t.Errorf("FindPathToEntity unexpectedly called (intersect should shortcut)")
+	if _, ok := rec.lastFindNaivePath(); ok {
+		t.Errorf("FindNaivePath unexpectedly called (shortcut was removed by f0ccbe8a)")
 	}
 }
 
@@ -2666,9 +2672,11 @@ func TestPlayer_PathToTarget_ObjTarget_DifferentTile_UsesFindPathPlain(t *testin
 }
 
 // TestPlayer_PathToTarget_NaiveStrategy_PathingEntityTarget_UsesFindNaivePath
-// pins NAI-92 B5's NAIVE/PathingEntity dispatch. Player.blockWalkFlag is
-// unconditional FlagBlockPlayers in TS, so extraFlag is always
-// FlagBlockPlayers (verified via the recorder's extraFlag field).
+// pins the rev-254 (f0ccbe8a) NAIVE/PathingEntity dispatch: pathToTarget's
+// NAIVE arm routes through naivePathToTarget (Player.ts:1087-1103), which
+// passes the target ANGLE in the extraFlag slot (0 for non-Loc targets) and
+// hardcodes CollisionType.NORMAL — the pre-rev-254 blockWalkFlag/
+// collisionStrategy parameterization is retired.
 func TestPlayer_PathToTarget_NaiveStrategy_PathingEntityTarget_UsesFindNaivePath(t *testing.T) {
 	srv, rec := newPathToTargetTestServer(t)
 	p := newPathToTargetTestPlayer(t, srv, 100, 100, 0)
@@ -2682,8 +2690,8 @@ func TestPlayer_PathToTarget_NaiveStrategy_PathingEntityTarget_UsesFindNaivePath
 	if !ok {
 		t.Fatalf("FindNaivePath not called")
 	}
-	if call.extraFlag != p.blockWalkFlag() {
-		t.Errorf("extraFlag: got %d, want %d (Player.blockWalkFlag)", call.extraFlag, p.blockWalkFlag())
+	if call.extraFlag != 0 {
+		t.Errorf("extraFlag: got %d, want 0 (f0ccbe8a: angle slot; 0 for non-Loc targets)", call.extraFlag)
 	}
 	if call.srcWidth != 1 || call.srcLength != 1 {
 		t.Errorf("srcW/L: got (%d, %d), want (1, 1) (Player.Width/Length)", call.srcWidth, call.srcLength)
@@ -2692,7 +2700,7 @@ func TestPlayer_PathToTarget_NaiveStrategy_PathingEntityTarget_UsesFindNaivePath
 		t.Errorf("destW/L: got (%d, %d), want (1, 1) (npc.size)", call.destWidth, call.destLength)
 	}
 	if call.collisionType != collision.TypeNormal {
-		t.Errorf("collisionType: got %v, want TypeNormal (MoveRestrictNormal player)", call.collisionType)
+		t.Errorf("collisionType: got %v, want TypeNormal (hardcoded in naivePathToTarget)", call.collisionType)
 	}
 	// Negative pin: SMART arm should NOT have fired.
 	if _, ok := rec.lastFindPathToEntity(); ok {
@@ -2727,22 +2735,24 @@ func TestPlayer_PathToTarget_NaiveStrategy_LocTarget_QueuesSingleWaypoint(t *tes
 	}
 }
 
-// TestPlayer_PathToTarget_NaiveStrategy_NoMove_NoOp pins the
-// getCollisionStrategy() == nil early-return for MoveRestrictNoMove.
-func TestPlayer_PathToTarget_NaiveStrategy_NoMove_NoOp(t *testing.T) {
-	srv, rec := newPathToTargetTestServer(t)
+// TestPlayer_GetCollisionStrategy_AlwaysNormal pins the rev-254 (2787f1fb)
+// contract: moveRestrict left PathingEntity; the base getCollisionStrategy
+// switch applies only to Npc, so a player's strategy is unconditionally
+// CollisionType.NORMAL — the nomove early-returns in pathToTargetNaive /
+// pathToTargetNoStrategy and the waypoint-clear branch in
+// validateAndAdvanceStep can never fire for players.
+// (Supersedes TestPlayer_PathToTarget_NaiveStrategy_NoMove_NoOp, which
+// drove the retired p.moveRestrict field.)
+func TestPlayer_GetCollisionStrategy_AlwaysNormal(t *testing.T) {
+	srv, _ := newPathToTargetTestServer(t)
 	p := newPathToTargetTestPlayer(t, srv, 100, 100, 0)
-	p.moveStrategy = MoveStrategyNaive
-	p.moveRestrict = MoveRestrictNoMove
-	p.target = newPathToTargetTestNpc(t, srv, 105, 105, 0, 1)
 
-	p.pathToTarget()
-
-	if p.waypointIndex >= 0 {
-		t.Errorf("expected no waypoints (NoMove early return), got waypointIndex=%d", p.waypointIndex)
+	cs := p.getCollisionStrategy()
+	if cs == nil {
+		t.Fatal("getCollisionStrategy: got nil, want NORMAL (players can never be nomove per 2787f1fb)")
 	}
-	if _, ok := rec.lastFindNaivePath(); ok {
-		t.Errorf("FindNaivePath unexpectedly called for NoMove player")
+	if *cs != collision.TypeNormal {
+		t.Errorf("getCollisionStrategy: got %v, want TypeNormal", *cs)
 	}
 }
 
@@ -2774,21 +2784,9 @@ func TestPlayer_PathToTarget_NoStrategyBranch_QueuesSingleWaypoint(t *testing.T)
 	}
 }
 
-// TestPlayer_PathToTarget_NoStrategyBranch_NoMove_NoOp pins the same
-// nomove early-return for the no-strategy else branch.
-func TestPlayer_PathToTarget_NoStrategyBranch_NoMove_NoOp(t *testing.T) {
-	srv, _ := newPathToTargetTestServer(t)
-	p := newPathToTargetTestPlayer(t, srv, 100, 100, 0)
-	p.moveStrategy = MoveStrategy(99)
-	p.moveRestrict = MoveRestrictNoMove
-	p.target = newPathToTargetTestNpc(t, srv, 105, 105, 0, 1)
-
-	p.pathToTarget()
-
-	if p.waypointIndex >= 0 {
-		t.Errorf("expected no waypoints (NoMove early return), got waypointIndex=%d", p.waypointIndex)
-	}
-}
+// (TestPlayer_PathToTarget_NoStrategyBranch_NoMove_NoOp retired by
+// 2787f1fb: players can no longer be nomove — see
+// TestPlayer_GetCollisionStrategy_AlwaysNormal.)
 
 // TestPlayerInteractedDoesNotLeakAcrossIdleTick — NAI-108 Task 4 (δ) verify-and-pin.
 // TS PathingEntity.ts:587 resets interacted=false every tick. goscape
@@ -2858,7 +2856,7 @@ func newObjReachTestServer(t *testing.T) *Server {
 		zoneMap:        zone.NewZoneMap(),
 		locObjTracker:  newLocObjTracker(),
 		rsbuf:          rsbuf.New(),
-		players:        newPlayerList(maxPlayerListSize),
+		players:        newPlayerList(2048),
 	}
 	s.initChildLoggers(s.log)
 	s.friendsBridge = noopBridges{}
@@ -2947,6 +2945,12 @@ func TestPlayer_InOperableDistance_Obj_CrossLevel(t *testing.T) {
 // commit 15861a7d) — a 32x-too-large value that silently truncated
 // through uint16 and rendered as a random direction on the client.
 //
+// e31a8719 @4c95f87e: SetInteraction itself no longer focuses (see the
+// no-focus pins above); the fine-scale write it guards now happens one
+// step later, in (*Player).reorient() consuming the targetX/Z that
+// SetInteraction still caches. Drive both to keep exercising the
+// regression end-to-end.
+//
 // Pins:
 //   - faceSquareX equals coordgrid.Fine(tree.x, 1) (a single source of truth).
 //   - The resulting value fits inside uint16 with no truncation,
@@ -2964,6 +2968,8 @@ func TestSetInteractionLoc_FaceSquareUsesTSFineScale(t *testing.T) {
 	tree.IsActive = true // in its zone
 
 	p.SetInteraction(InteractionEngine, tree, 1, -1)
+	p.stepsTaken = 0
+	p.reorient() // consumes the cached targetX/Z, ships faceSquare (client=true)
 
 	wantX := coordgrid.Fine(3201, 1) // TS: 3201*2 + 1 = 6403
 	wantZ := coordgrid.Fine(3200, 1) // TS: 3200*2 + 1 = 6401
@@ -2993,7 +2999,7 @@ func TestSetInteractionLoc_FaceSquareUsesTSFineScale(t *testing.T) {
 
 // TestProcessInteraction_NoTarget_WalkingPlayerFiresWalktrigger pins the part
 // of TS Player.processInteraction that does not depend on having a target
-// (Player.ts:1240-1248 @3c16994c):
+// (Player.ts:1273-1281 @1d25566c):
 //
 //	if (!interacted) {
 //	    this.pathToPathingTarget();

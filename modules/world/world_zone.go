@@ -19,8 +19,8 @@ import (
 //
 // The footprint passed to ChangeLocCollision here and in ChangeLoc,
 // RemoveLoc and RevertLoc is the LocType's — TS `type.length, type.width`
-// with the type looked up from the loc's CURRENT id (World.ts:1374-1485
-// @3c16994c) — not the Loc entity's own Width/Length, which are fixed at
+// with the type looked up from the loc's CURRENT id (World.ts:1352-1463
+// @1d25566c) — not the Loc entity's own Width/Length, which are fixed at
 // construction from the type it was created as. They differ once a loc is
 // changed to a type of another size (a 1x1 loc swapped for a 2x2 one, or
 // the reverse): goscape then blocked or freed the wrong set of tiles, and
@@ -131,19 +131,19 @@ func (s *Server) MergeLoc(
 	s.TrackZone(z)
 }
 
-// AddObj is TS World.addObj(obj, receiver64, duration) (World.ts:1487-1522
-// @3c16994c). receiverID == zone.PublicReceiver (TS Obj.NO_RECEIVER) for an
+// AddObj is TS World.addObj(obj, receiver64, duration) (World.ts:1465-1498
+// @1d25566c). receiverID == zone.PublicReceiver (TS Obj.NO_RECEIVER) for an
 // obj everyone sees; otherwise the hash64 of the one player it is for
 // (script.ActivePlayer.Hash64(), the base-37 username). Every TS caller
 // passes `player.hash64` — never the uid — so the obj belongs to the
 // account: its owner still sees it, can still take it and is still named
 // by its reveal after logging out and back in to another slot, and whoever
 // takes over the old slot does not. The per-player filters in
-// player_zone.go compare it against Player.Hash64() (Zone.ts:137, 190).
+// player_zone.go compare it against Player.Hash64() (Zone.ts:162, 214).
 //
 // A receiver makes the obj private and starts its reveal countdown
-// (World.ts:1508-1516); without one the countdown is cleared
-// (World.ts:1518-1521). Both are set here, after the zone has the obj, as
+// (World.ts:1486-1493); without one the countdown is cleared
+// (World.ts:1495-1498). Both are set here, after the zone has the obj, as
 // in TS — not by the caller.
 //
 // duration > 0 schedules despawn via NonPathing.SetLifeCycle, registering
@@ -165,7 +165,7 @@ func (s *Server) AddObj(obj *entitypkg.Obj, receiverID, duration int, dropperAcc
 				existing.Lifecycle == entitypkg.LifecycleDespawn {
 				if nextCount := obj.Count + existing.Count; nextCount <= inventory.StackLimit {
 					s.ChangeObj(existing, existing.Count, nextCount)
-					// TS World.addObj (World.ts:1497-1498 @3c16994c):
+					// TS World.addObj (World.ts:1475-1476 @1d25566c):
 					//
 					//	// Set the lifecycle without all the extra logic surrounding it
 					//	existing.lifecycleTick = duration;
@@ -259,9 +259,9 @@ func (s *Server) RemoveObj(obj *entitypkg.Obj, duration int) {
 //
 // The OBJ_REVEAL message names the receiver's slot so that their client,
 // which already has the obj, ignores it. TS finds that slot by the obj's
-// hash64 at the moment of the reveal (Zone.ts:321 @3c16994c):
+// hash64 at the moment of the reveal (Zone.ts:346):
 //
-//	World.getPlayerByHash64(initialReceiver)?.pid ?? 0
+//	World.getPlayerByHash64(initialReceiver)?.slot ?? 0
 //
 // so it is the slot the owner holds NOW — not the one they dropped from —
 // and 0 when they are not in the world.

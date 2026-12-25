@@ -97,6 +97,18 @@ admin:
 internal_grpc:
   token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"
 {{- end }}
+{{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
+database:
+{{- if eq $g.database.backend "postgres" }}
+  backend: postgres
+  postgres:
+    dsn: {{ printf "postgres://%s:${GOSCAPE_DB_PASSWORD}@%s:%d/%s?sslmode=%s" $g.database.postgres.user (required "goscape.database.postgres.host is required when backend=postgres" $g.database.postgres.host) (int $g.database.postgres.port) $g.database.postgres.database $g.database.postgres.sslmode | quote }}
+{{- else }}
+  backend: sqlite
+  sqlite:
+    dsn: {{ printf "%s/goscape.db" $g.dataPath | quote }}
+{{- end }}
+{{- end }}
 ondemand:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "World") }}
   http_listen_network: tcp
@@ -111,18 +123,6 @@ ondemand:
   node_members: {{ $g.node.members }}
   node_port: {{ $g.ports.worldTCP }}
   node_debug: {{ $g.node.debug }}
-{{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
-database:
-{{- if eq $g.database.backend "postgres" }}
-  backend: postgres
-  postgres:
-    dsn: {{ printf "postgres://%s:${GOSCAPE_DB_PASSWORD}@%s:%d/%s?sslmode=%s" $g.database.postgres.user (required "goscape.database.postgres.host is required when backend=postgres" $g.database.postgres.host) (int $g.database.postgres.port) $g.database.postgres.database $g.database.postgres.sslmode | quote }}
-{{- else }}
-  backend: sqlite
-  sqlite:
-    dsn: {{ printf "%s/goscape.db" $g.dataPath | quote }}
-{{- end }}
-{{- end }}
 login:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   grpc_listen_address: 0.0.0.0
@@ -141,6 +141,7 @@ friends:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   grpc_listen_address: 0.0.0.0
   grpc_listen_port: {{ $g.ports.friendsGRPC }}
+  profile: {{ $g.node.profile | quote }}
 hiscore:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   http_listen_network: tcp

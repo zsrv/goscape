@@ -10,7 +10,7 @@ type Entity struct {
 	// LifecycleTick is TS Entity.lifecycleTick: a COUNTDOWN, the number of
 	// zone passes left before the next transition (-1: none scheduled). The
 	// owner's turn decrements it once per World.processZones and acts when
-	// it reaches 0 (Loc.ts:54-74, Obj.ts:26-50 @3c16994c).
+	// it reaches 0 (Loc.ts:54-74, Obj.ts:26-49 @1d25566c).
 	//
 	// It used to hold an absolute tick (set-tick + duration) tested with
 	// `== now`. That fires a tick late: TS's first decrement happens in the
@@ -44,11 +44,15 @@ func NewEntity(level, x, z, width, length int, lc Lifecycle) Entity {
 
 // SetLifecycle sets the transition countdown to `tick` zone passes, recording
 // `currentTick` as the tick on which it was set. TS Entity.setLifeCycle
-// (Entity.ts:36-39 @3c16994c). At this pin the value is stored as given: the
-// clamp to at least 1 arrived with Engine-TS 8139461a (the 274 pin), so a
-// countdown of 0 is decremented past zero by the next turn and the entity is
-// untracked without acting, as in TS here.
+// (Entity.ts:36-42 @1d25566c).
 func (e *Entity) SetLifecycle(tick, currentTick int) {
-	e.LifecycleTick = tick
+	// Every value but the -1 sentinel is clamped to at least 1 (Engine-TS
+	// 8139461a): a countdown of 0 would be decremented straight past zero
+	// and never act. -1 is "no transition scheduled", not a count.
+	if tick == -1 {
+		e.LifecycleTick = tick
+	} else {
+		e.LifecycleTick = max(1, tick)
+	}
 	e.LastLifecycleTick = currentTick
 }

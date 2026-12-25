@@ -3,8 +3,6 @@ package script
 import (
 	_ "embed"
 	"testing"
-
-	"github.com/zsrv/goscape/pkg/objtype"
 )
 
 var (
@@ -21,24 +19,7 @@ func TestLocConfigOps_ReferenceVectors(t *testing.T) {
 }
 
 func TestNpcConfigOps_ReferenceVectors(t *testing.T) {
-	// prep npcname: the first npc type with the empty string for a name, or
-	// with none — no npc of this pin's content has either.
-	var orig *objtype.NpcType
-	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 163,
-		setup: func(fx *vecFixture) {
-			id := fx.file.toks["NPCP"]
-			if orig == nil {
-				orig = fx.file.cfg.npcs[id]
-			}
-			fx.file.cfg.npcs[id] = orig
-		},
-		preps: map[string]func(*vecFixture, string){
-			"npcname": func(fx *vecFixture, arg string) {
-				changed := *orig
-				changed.Name, changed.NameSet = "", arg == "empty"
-				fx.file.cfg.npcs[changed.ID] = &changed
-			},
-		}})
+	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 161})
 }
 
 func TestObjConfigOps_ReferenceVectors(t *testing.T) {

@@ -291,7 +291,7 @@ func TestHandleMapFindSquare_TypeValidationRejectsInvalid(t *testing.T) {
 		t.Fatal("Execute: expected error for invalid type, got nil")
 	}
 	if err.Error() != "map_findsquare An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 99." {
-		t.Errorf("error %q does not mention MAP_FINDSQUARE", err.Error())
+		t.Errorf("error: got %q, want %q", err.Error(), "map_findsquare An input for a FindSquare was out of range. Range should be: 0 to 2. Input was 99.")
 	}
 }
 
@@ -314,7 +314,7 @@ func TestHandleMapFindSquare_NumberPositiveValidation(t *testing.T) {
 		t.Fatal("Execute: expected error for minRadius=-1, got nil")
 	}
 	if err.Error() != "map_findsquare An input number was negative." {
-		t.Errorf("error %q does not mention MAP_FINDSQUARE", err.Error())
+		t.Errorf("error: got %q, want %q", err.Error(), "map_findsquare An input number was negative.")
 	}
 }
 
@@ -379,23 +379,21 @@ func TestMapBlocked_MembersWorldBlockedTilePushes1(t *testing.T) {
 	}
 }
 
-// TestMapBlocked_F2PWorldNonF2PTilePushes1 was the 225 pin for the F2P-world
-// gate (MapMembers==0 && !IsFreeToPlay → push 1). The gate was deleted in
-// TS 244 (ServerOps.ts:282-286). Re-pointed to 244 contract: free-world +
-// non-F2P + unblocked tile must push 0 (isMapBlocked decides).
-// rev-244 B4 re-points this test; see TestMapBlocked_NoF2PGate244 for the
-// discriminating regression test.
+// TestMapBlocked_F2PWorldNonF2PTilePushes1 pins the F2P-world gate
+// (MapMembers==0 && !IsFreeToPlay → push 1) of TS ServerOps.ts:130-138
+// @1d25566c: a tile outside the free area reports blocked on a non-members
+// world even though its collision is clear. (TS 244/245.2 have no gate; it
+// came back at 254.)
 func TestMapBlocked_F2PWorldNonF2PTilePushes1(t *testing.T) {
 	w := &mapBlockedWorld{
 		mapMembers: 0,     // free world
-		mapBlocked: false, // tile is NOT blocked → isMapBlocked=false
-		freeToPlay: false, // tile is NOT F2P (old gate would have fired)
+		mapBlocked: false, // collision says the tile is clear
+		freeToPlay: false, // but it is a members tile
 	}
 	state := runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
 
-	// 244: gate gone → isMapBlocked(false) → push 0.
-	if state.ISP != 1 || state.IntStack[0] != 0 {
-		t.Errorf("244 no-F2P-gate: free-world non-F2P unblocked tile: got top=%d ISP=%d, want top=0 ISP=1",
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("free-world members tile: got top=%d ISP=%d, want top=1 ISP=1 (F2P gate)",
 			state.IntStack[0], state.ISP)
 	}
 }
@@ -418,20 +416,30 @@ func TestMapBlocked_F2PWorldF2PTilePushesIsBlocked(t *testing.T) {
 	}
 }
 
-// TestMapBlocked_NoF2PGate244 asserts that a free-world (MapMembers==0) +
-// non-F2P tile + UNBLOCKED tile pushes 0, not 1. TS 244 ServerOps.ts:282-286
-// deleted the F2P-world gate entirely; only isMapBlocked decides the result.
-// Discriminating condition: 225 code pushes 1 (gate fires); 244 must push 0.
-func TestMapBlocked_NoF2PGate244(t *testing.T) {
+// TestMapBlocked_F2PWorldF2PTileClearPushes0: the gate only fires for tiles
+// OUTSIDE the free area — a clear free-to-play tile on a free world is not
+// blocked — and never on a members world.
+func TestMapBlocked_F2PWorldF2PTileClearPushes0(t *testing.T) {
 	w := &mapBlockedWorld{
-		mapMembers: 0,     // free world (members==0)
-		mapBlocked: false, // tile is NOT blocked → isMapBlocked returns false
-		freeToPlay: false, // tile is NOT F2P → old gate would have fired
+		mapMembers: 0,
+		mapBlocked: false,
+		freeToPlay: true,
 	}
 	state := runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
-
 	if state.ISP != 1 || state.IntStack[0] != 0 {
-		t.Errorf("244 no-F2P-gate: free-world non-F2P unblocked tile: got top=%d ISP=%d, want top=0 ISP=1",
+		t.Errorf("free-world clear F2P tile: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+
+	// Members world, members tile, clear collision: no gate.
+	w = &mapBlockedWorld{
+		mapMembers: 1,
+		mapBlocked: false,
+		freeToPlay: false,
+	}
+	state = runMapOp(t, w, nil, OpMapBlocked, []int{(0 << 28) | (3200 << 14) | 3300})
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("members-world clear tile: got top=%d ISP=%d, want top=0 ISP=1",
 			state.IntStack[0], state.ISP)
 	}
 }
@@ -492,7 +500,7 @@ func TestSpotAnimMap_InvalidCoordErrors(t *testing.T) {
 
 	err := handleSpotAnimMap(state)
 	if err == nil || err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
-		t.Errorf("invalid coord: got %v, want SPOTANIM_MAP error", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 	if len(w.animMapCalls) != 0 {
 		t.Errorf("animMapCalls on error path: got %d, want 0", len(w.animMapCalls))
@@ -516,7 +524,7 @@ func TestSpotAnimMap_NegativeSpotanimIDErrors(t *testing.T) {
 
 	err := handleSpotAnimMap(state)
 	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was -1." {
-		t.Errorf("negative spotanim id: got %v, want SPOTANIM_MAP error", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Spotanim type was not valid to use. Input was -1.")
 	}
 }
 
@@ -588,7 +596,7 @@ func TestSpotAnimMap_UnregisteredIdRejects(t *testing.T) {
 
 	err := handleSpotAnimMap(state)
 	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was 8." {
-		t.Errorf("unregistered spotanim id: got %v, want SPOTANIM_MAP error", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Spotanim type was not valid to use. Input was 8.")
 	}
 	if len(w.animMapCalls) != 0 {
 		t.Errorf("animMapCalls on error path: got %d, want 0", len(w.animMapCalls))
@@ -618,7 +626,7 @@ func TestSpotAnimMap_NilEntryRejects(t *testing.T) {
 
 	err := handleSpotAnimMap(state)
 	if err == nil || err.Error() != "An input for a Spotanim type was not valid to use. Input was 7." {
-		t.Errorf("nil-value spotanim id: got %v, want SPOTANIM_MAP error", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Spotanim type was not valid to use. Input was 7.")
 	}
 }
 
@@ -699,6 +707,26 @@ func TestMapLocAddUnsafe_LocTypeActiveZeroSkipped(t *testing.T) {
 	if state.ISP != 1 || state.IntStack[0] != 0 {
 		t.Errorf("LocType.Active=0 wall at coord: got top=%d ISP=%d, want top=0 ISP=1 (TS line 218 skip)",
 			state.IntStack[0], state.ISP)
+	}
+}
+
+// TS ServerOps.ts @fba2f4a3 — `type.active !== 1 && type2.active !== 1`: a loc
+// that loc_change turned into another type counts if either type is active.
+func TestMapLocAddUnsafe_ChangedLocCountsByEitherType(t *testing.T) {
+	inactive, active := objtype.NewLocType(42), objtype.NewLocType(43)
+	inactive.Active, active.Active = 0, 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: inactive, 43: active}}
+	for _, tc := range []struct{ now, was, want int }{
+		{now: 42, was: 43, want: 1},
+		{now: 43, was: 42, want: 1},
+		{now: 43, was: 43, want: 1},
+		{now: 42, was: 42, want: 0},
+	} {
+		wall := fakeActiveLoc{id: tc.now, base: tc.was, x: 100, z: 100, active: true}
+		state := runMapLocAddUnsafe(t, []ActiveLoc{wall}, configs, coordgrid.PackCoord(0, 100, 100))
+		if got := state.IntStack[0]; got != tc.want {
+			t.Errorf("a loc of type %d changed to %d: got %d, want %d", tc.was, tc.now, got, tc.want)
+		}
 	}
 }
 
@@ -805,38 +833,6 @@ func TestMapLocAddUnsafe_GroundLayer2x1FootprintCoversCoord(t *testing.T) {
 	}
 }
 
-// TestMapLocAddUnsafe_GroundFootprintUsesEntityDims pins TS
-// ServerOps.ts:383-384 @3c16994c: the ground-layer footprint is walked over
-// `loc.width` x `loc.length` — the Loc ENTITY's dimensions, fixed when it
-// was created — not the current LocType's. A loc created 1x1 and later
-// changed to a 2x2 type still covers only its own tile.
-func TestMapLocAddUnsafe_GroundFootprintUsesEntityDims(t *testing.T) {
-	lt := objtype.NewLocType(42)
-	lt.Active = 1
-	lt.Width = 2
-	lt.Length = 2
-	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
-	changed := fakeActiveLoc{
-		id: 42, x: 100, z: 100, level: 0,
-		width: 1, length: 1, // entity dims; the TYPE says 2x2
-		layer:  2, // LayerGround
-		angle:  0, // AngleWest
-		active: true,
-	}
-	state := runMapLocAddUnsafe(t, []ActiveLoc{changed}, configs,
-		coordgrid.PackCoord(0, 101, 100))
-	if state.ISP != 1 || state.IntStack[0] != 0 {
-		t.Errorf("probe (101,100) beside a 1x1 entity of a 2x2 type: got top=%d ISP=%d, want top=0 ISP=1",
-			state.IntStack[0], state.ISP)
-	}
-	state = runMapLocAddUnsafe(t, []ActiveLoc{changed}, configs,
-		coordgrid.PackCoord(0, 100, 100))
-	if state.ISP != 1 || state.IntStack[0] != 1 {
-		t.Errorf("probe on the entity's own tile: got top=%d ISP=%d, want top=1 ISP=1",
-			state.IntStack[0], state.ISP)
-	}
-}
-
 // TS ServerOps.ts:234-235 — AngleNorth/AngleSouth swap width and length.
 // Anchor (100,100), Width=1, Length=2, AngleNorth → effective width=2,
 // length=1; footprint covers (100,100) and (101,100). The original
@@ -931,7 +927,7 @@ func TestMapLocAddUnsafe_NegativeCoordErrors(t *testing.T) {
 	state.PushInt(-1) // invalid coord
 	err := Execute(state)
 	if err == nil || err.Error() != "map_locaddunsafe An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
-		t.Errorf("negative coord: got err=%v, want map_locaddunsafe's Coord validator error", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "map_locaddunsafe An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -949,6 +945,286 @@ func TestMapLocAddUnsafe_ConfigsNilSkipsAllLocsPushes0(t *testing.T) {
 	if state.ISP != 1 || state.IntStack[0] != 0 {
 		t.Errorf("nil Configs: got top=%d ISP=%d, want top=0 ISP=1",
 			state.IntStack[0], state.ISP)
+	}
+}
+
+// --- rev-274: MAP_LOCADDUNSAFE neighbor-zone scan + MAP_LOC ----------------
+
+// zoneLocOps is a LocOps fixture keyed by zone (x>>3, z>>3). Unlike
+// mapLocAddUnsafeOps (which returns the same slice for every zone), this
+// fixture lets tests pin the dee467c8 south/west neighbor-zone scan:
+// AllLocsInZone (unsafe) and AllLocsSafe draw from separate per-zone maps
+// so a test can also prove WHICH iterator a handler consumed.
+type zoneLocOps struct {
+	mapLocAddUnsafeOps
+	unsafeByZone map[[2]int][]ActiveLoc
+	safeByZone   map[[2]int][]ActiveLoc
+}
+
+func (m *zoneLocOps) AllLocsInZone(level, x, z int) []ActiveLoc {
+	return m.unsafeByZone[[2]int{x >> 3, z >> 3}]
+}
+
+func (m *zoneLocOps) AllLocsSafe(level, x, z int, reverse bool) []ActiveLoc {
+	return m.safeByZone[[2]int{x >> 3, z >> 3}]
+}
+
+func (m *zoneLocOps) ZoneLocCursor(level, x, z int) ZoneCursor[ActiveLoc] {
+	return lazySliceCursor(func() []ActiveLoc { return nil })
+}
+
+// runZoneLocOp pushes packedCoord and Executes op against a zone-keyed
+// LocOps fixture.
+func runZoneLocOp(t *testing.T, op Opcode, ops LocOps, configs Configs, packedCoord int) *ScriptState {
+	t.Helper()
+	sf := &ScriptFile{
+		Name:             "test_" + op.String(),
+		Opcodes:          []Opcode{op, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := &ScriptState{
+		Script:      sf,
+		LocOps:      ops,
+		Configs:     configs,
+		IntStack:    make([]int, StackCapacity),
+		StringStack: make([]string, StackCapacity),
+	}
+	state.PushInt(packedCoord)
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	return state
+}
+
+// TestMapLocAddUnsafe_SouthWestNeighborZoneBleedFound pins the dee467c8
+// rework (TS ServerOps.ts:213-243): a 2×2 loc anchored at (95, 95) — the
+// north-east corner of zone (11, 11) — bleeds its footprint into zone
+// (12, 12) at (96, 96). Probing (96, 96) must scan the south-west
+// neighbor zones (x/z offsets -8 and 0) and find the loc.
+func TestMapLocAddUnsafe_SouthWestNeighborZoneBleedFound(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	lt.Width = 2
+	lt.Length = 2
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	straddler := fakeActiveLoc{
+		id: 42, x: 95, z: 95, level: 0,
+		width: 2, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
+		layer:  2, // LayerGround
+		angle:  0, // AngleWest (no swap)
+		active: true,
+	}
+	ops := &zoneLocOps{
+		unsafeByZone: map[[2]int][]ActiveLoc{
+			{11, 11}: {straddler},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLocAddUnsafe, ops, configs,
+		coordgrid.PackCoord(0, 96, 96))
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("2x2 loc straddling zone edge from SW: got top=%d ISP=%d, want top=1 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLocAddUnsafe_NeighborZoneNonCoveringLocMisses is the inverse:
+// the neighbor-zone loc's footprint does NOT reach the probe tile → 0.
+func TestMapLocAddUnsafe_NeighborZoneNonCoveringLocMisses(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	farLoc := fakeActiveLoc{
+		id: 42, x: 90, z: 90, level: 0,
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		unsafeByZone: map[[2]int][]ActiveLoc{
+			{11, 11}: {farLoc},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLocAddUnsafe, ops, configs,
+		coordgrid.PackCoord(0, 96, 96))
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("neighbor-zone 1x1 loc away from probe: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLocAddUnsafe_WideWallFootprintNowChecked pins the uniform
+// footprint treatment from dee467c8: the per-layer fork is gone, so a
+// WALL-layer loc with a 2×1 footprint now covers its full footprint
+// (pre-274 it was exact-anchor-match only).
+func TestMapLocAddUnsafe_WideWallFootprintNowChecked(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	lt.Width = 2
+	lt.Length = 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	wideWall := fakeActiveLoc{
+		id: 42, x: 100, z: 100, level: 0,
+		width: 2, length: 1, // the loc entity's own dims (TS loc.width/loc.length)
+		layer:  0, // LayerWall
+		angle:  0,
+		active: true,
+	}
+	state := runMapLocAddUnsafe(t, []ActiveLoc{wideWall}, configs,
+		coordgrid.PackCoord(0, 101, 100)) // one tile east of anchor
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("2x1 wall footprint covers (101,100): got top=%d ISP=%d, want top=1 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// --- rev-274: MAP_LOC (opcode 1013) unit tests -----------------------------
+
+// TestMapLoc_CoveredPushes1 — TS ServerOps.ts:245-272 @dee467c8: coord
+// covered by an active (safe-iterated) loc → 1.
+func TestMapLoc_CoveredPushes1(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	locAt := fakeActiveLoc{
+		id: 42, x: 100, z: 100, level: 0,
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		safeByZone: map[[2]int][]ActiveLoc{
+			{12, 12}: {locAt},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLoc, ops, configs, coordgrid.PackCoord(0, 100, 100))
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("covered coord: got top=%d ISP=%d, want top=1 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLoc_UncoveredPushes0 — no loc covers the probe tile → 0.
+func TestMapLoc_UncoveredPushes0(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	locElsewhere := fakeActiveLoc{
+		id: 42, x: 103, z: 100, level: 0,
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		safeByZone: map[[2]int][]ActiveLoc{
+			{12, 12}: {locElsewhere},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLoc, ops, configs, coordgrid.PackCoord(0, 100, 100))
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("uncovered coord: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLoc_UsesSafeIteratorOnly — the same covering loc is visible ONLY
+// through the unsafe iterator; MAP_LOC (getAllLocsSafe in TS) must not see
+// it → 0. Distinguishes MAP_LOC from MAP_LOCADDUNSAFE.
+func TestMapLoc_UsesSafeIteratorOnly(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	locAt := fakeActiveLoc{
+		id: 42, x: 100, z: 100, level: 0,
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		unsafeByZone: map[[2]int][]ActiveLoc{
+			{12, 12}: {locAt},
+		},
+		// safeByZone empty: the loc is not safe-iterable.
+	}
+	state := runZoneLocOp(t, OpMapLoc, ops, configs, coordgrid.PackCoord(0, 100, 100))
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("unsafe-only loc: got top=%d ISP=%d, want top=0 ISP=1 (MAP_LOC iterates safe locs)",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLoc_SouthWestNeighborZoneBleedFound — MAP_LOC shares the
+// south/west neighbor-zone scan with MAP_LOCADDUNSAFE.
+func TestMapLoc_SouthWestNeighborZoneBleedFound(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 1
+	lt.Width = 2
+	lt.Length = 2
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	straddler := fakeActiveLoc{
+		id: 42, x: 95, z: 95, level: 0,
+		width: 2, length: 2, // the loc entity's own dims (TS loc.width/loc.length)
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		safeByZone: map[[2]int][]ActiveLoc{
+			{11, 11}: {straddler},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLoc, ops, configs, coordgrid.PackCoord(0, 96, 96))
+	if state.ISP != 1 || state.IntStack[0] != 1 {
+		t.Errorf("2x2 loc straddling zone edge from SW: got top=%d ISP=%d, want top=1 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLoc_TypeActiveZeroSkipped — TS check(loc.type, LocTypeValid) +
+// type.active !== 1 → continue (ServerOps.ts:248-251 @dee467c8).
+func TestMapLoc_TypeActiveZeroSkipped(t *testing.T) {
+	lt := objtype.NewLocType(42)
+	lt.Active = 0
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: lt}}
+	locAt := fakeActiveLoc{
+		id: 42, x: 100, z: 100, level: 0,
+		layer:  2,
+		angle:  0,
+		active: true,
+	}
+	ops := &zoneLocOps{
+		safeByZone: map[[2]int][]ActiveLoc{
+			{12, 12}: {locAt},
+		},
+	}
+	state := runZoneLocOp(t, OpMapLoc, ops, configs, coordgrid.PackCoord(0, 100, 100))
+	if state.ISP != 1 || state.IntStack[0] != 0 {
+		t.Errorf("LocType.Active=0: got top=%d ISP=%d, want top=0 ISP=1",
+			state.IntStack[0], state.ISP)
+	}
+}
+
+// TestMapLoc_NegativeCoordErrors — checkCoord rejects before iteration.
+func TestMapLoc_NegativeCoordErrors(t *testing.T) {
+	sf := &ScriptFile{
+		Name:             "test_MAP_LOC",
+		Opcodes:          []Opcode{OpMapLoc, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := &ScriptState{
+		Script:      sf,
+		LocOps:      &zoneLocOps{},
+		Configs:     &fakeConfigs{},
+		IntStack:    make([]int, StackCapacity),
+		StringStack: make([]string, StackCapacity),
+	}
+	state.PushInt(-1)
+	err := Execute(state)
+	if err == nil || err.Error() != "map_loc An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "map_loc An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -1313,4 +1589,145 @@ func TestMapMultiway_NoWorld(t *testing.T) {
 	if err := handleMapMultiway(s); err == nil {
 		t.Error("MAP_MULTIWAY with nil World: want error")
 	}
+}
+
+// runFindSquare is a small driver for the rewritten MAP_FINDSQUARE.
+func runFindSquare(t *testing.T, w *mapFindSquareWorld, level, x, z, minR, maxR int, ft MapFindSquareType) int {
+	t.Helper()
+	sf := newSingleOp("map_findsquare", OpMapFindSquare)
+	state := Init(sf, nil, false, nil, nil)
+	state.World = w
+	state.PushInt(coordgrid.PackCoord(level, x, z))
+	state.PushInt(minR)
+	state.PushInt(maxR)
+	state.PushInt(int(ft))
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	return state.PopInt()
+}
+
+// TestHandleMapFindSquare_RingBoundsHonoured pins the ring filter over many
+// rolls: every result must satisfy minRadius <= chebyshev <= maxRadius. The
+// pre-8139461a code enforced the same bounds, but through two different
+// sampling strategies; this pins the invariant against the single new scan.
+func TestHandleMapFindSquare_RingBoundsHonoured(t *testing.T) {
+	w := newMapFindSquareWorld()
+	w.members = 1
+	const originX, originZ, minR, maxR = 3200, 3200, 2, 4
+
+	for range 200 {
+		got := coordgrid.UnpackCoord(runFindSquare(t, w, 0, originX, originZ, minR, maxR, MapFindSquareNone))
+		dx, dz := abs(got.X-originX), abs(got.Z-originZ)
+		if d := max(dx, dz); d < minR || d > maxR {
+			t.Fatalf("chebyshev distance %d outside [%d, %d] (dx=%d dz=%d)", d, minR, maxR, dx, dz)
+		}
+	}
+}
+
+// TestHandleMapFindSquare_NoExplicitWestBias pins the removal of the
+// west-biased column scan. Engine-TS 8139461a deleted the `maxRadius >= 10`
+// branch that walked x ascending picking one random z per column, which
+// skewed results toward low x, along with its isWithinDistanceSW term.
+//
+// The radius here is deliberately small enough that the whole ring fits under
+// MAX_TILES (a 4-radius ring is 80 tiles), so the cap cannot confine the
+// sample and any surviving bias would be the deleted one. See
+// TestHandleMapFindSquare_CapConfinesLargeRadius for what happens above the
+// cap — which IS still x-skewed, but as a consequence of the cap rather than
+// a deliberate bias, and faithfully so.
+func TestHandleMapFindSquare_NoExplicitWestBias(t *testing.T) {
+	w := newMapFindSquareWorld()
+	w.members = 1
+	const originX, originZ = 3200, 3200
+
+	var west, east int
+	for range 400 {
+		got := coordgrid.UnpackCoord(runFindSquare(t, w, 0, originX, originZ, 1, 4, MapFindSquareNone))
+		switch {
+		case got.X < originX:
+			west++
+		case got.X > originX:
+			east++
+		}
+	}
+	if west == 0 || east == 0 {
+		t.Fatalf("results confined to one side: west=%d east=%d", west, east)
+	}
+}
+
+// TestHandleMapFindSquare_CapConfinesLargeRadius pins the flip side, which is
+// easy to mistake for a bug. Above MAX_TILES the x-outer scan fills its
+// hundred candidates from the westmost columns and stops, so a large radius
+// over open terrain never samples the eastern half at all. TS behaves
+// identically — `outer:` breaks both loops at the cap — so this is faithful,
+// not a regression, and pinning it stops a future reader from "fixing" it.
+func TestHandleMapFindSquare_CapConfinesLargeRadius(t *testing.T) {
+	w := newMapFindSquareWorld()
+	w.members = 1
+	const originX, originZ, maxR = 3200, 3200, 12
+
+	for range 200 {
+		got := coordgrid.UnpackCoord(runFindSquare(t, w, 0, originX, originZ, 1, maxR, MapFindSquareNone))
+		if got.X > originX {
+			t.Fatalf("result x=%d east of origin; the cap should have stopped the scan in the western columns", got.X)
+		}
+	}
+}
+
+// TestHandleMapFindSquare_CapStopsAtMaxTiles pins the MAX_TILES cap and the
+// scan order that decides WHICH tiles are collected. The scan is
+// x-outer/z-inner and breaks out of both loops at 100, so with a large radius
+// and no blocked tiles every result must come from the first few x columns —
+// a transposed loop would sample a visibly different set.
+func TestHandleMapFindSquare_CapStopsAtMaxTiles(t *testing.T) {
+	w := newMapFindSquareWorld()
+	w.members = 1
+	const originX, originZ, maxR = 3200, 3200, 20
+
+	// The ring at minRadius 0 gives 41 z-values per column, so 100 tiles are
+	// collected within the first three x columns: 3180, 3181, 3182.
+	maxX := originX - maxR + 2
+	for range 200 {
+		got := coordgrid.UnpackCoord(runFindSquare(t, w, 0, originX, originZ, 0, maxR, MapFindSquareNone))
+		if got.X > maxX {
+			t.Fatalf("result x=%d beyond the capped scan window (max %d); scan order or cap is wrong", got.X, maxX)
+		}
+	}
+}
+
+// TestHandleMapFindSquare_UniformAcrossCandidates pins the uniform roll. With
+// only two eligible tiles both must appear over many calls; the old code
+// returned the first candidate that passed, so a fixed scan would always
+// yield the same one.
+func TestHandleMapFindSquare_UniformAcrossCandidates(t *testing.T) {
+	w := newMapFindSquareWorld()
+	w.members = 1
+	const originX, originZ = 3200, 3200
+
+	// Block the whole ring except two tiles.
+	free := map[[2]int]bool{{originX - 1, originZ}: true, {originX + 1, originZ}: true}
+	for x := originX - 1; x <= originX+1; x++ {
+		for z := originZ - 1; z <= originZ+1; z++ {
+			if !free[[2]int{x, z}] {
+				w.blockedTiles[blockKey{0, x, z}] = true
+			}
+		}
+	}
+
+	seen := map[int]int{}
+	for range 300 {
+		got := coordgrid.UnpackCoord(runFindSquare(t, w, 0, originX, originZ, 1, 1, MapFindSquareNone))
+		seen[got.X]++
+	}
+	if len(seen) != 2 {
+		t.Fatalf("expected both eligible tiles to appear, got %v", seen)
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

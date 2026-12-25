@@ -8,7 +8,7 @@ import (
 )
 
 // The four cursors below are what the script iterators walk a zone with:
-// TS Zone.getAll{Npcs,Players,Locs,Objs}Safe(true) (Zone.ts:386-416, 483-489)
+// TS Zone.getAll{Npcs,Players,Locs,Objs}Safe(true) (Zone.ts:411-441, 483-489)
 // held suspended between two `*_findnext` instructions. See script.ZoneCursor
 // for the contract. Two rules apply to every sequence (and emptiness probe)
 // handed to script.PullCursorUnlessEmpty here:
@@ -66,13 +66,13 @@ func (s *Server) ZonePlayerCursor(level, zoneX, zoneZ int) script.ZoneCursor[scr
 // ZoneLocCursor implements script.LocOps.ZoneLocCursor: a live walk of the
 // zone's loc list, last-added first, yielding each loc that is valid
 // (Loc.isValid == Entity.isActive, Entity.ts:32-34) when the walk reaches it.
-// Mirrors getAllLocsSafe(true) (Zone.ts:458-464).
+// Mirrors getAllLocsSafe(true) (Zone.ts:483-489).
 //
 // A zone's locs are a slice here and a linked list in TS;
 // script.LinkListReverse walks the slice with the linked list's cursor
 // semantics, re-reading z.Locs after every yield. It follows whatever order
 // the zone keeps: where TS moves a changed or removed static loc to the tail
-// (Zone.changeLoc / removeLoc, Zone.ts:229-256) the walk follows it there
+// (Zone.changeLoc / removeLoc, Zone.ts:254-281) the walk follows it there
 // exactly as far as pkg/zone performs that move.
 func (o *serverLocOps) ZoneLocCursor(level, x, zc int) script.ZoneCursor[script.ActiveLoc] {
 	s := o.s
@@ -90,7 +90,7 @@ func (o *serverLocOps) ZoneLocCursor(level, x, zc int) script.ZoneCursor[script.
 
 // ZoneObjCursor implements script.WorldVars.ZoneObjCursor: a live walk of
 // the zone's obj list, last-added first, yielding each obj that is valid when
-// the walk reaches it. Mirrors getAllObjsSafe(true) (Zone.ts:410-416);
+// the walk reaches it. Mirrors getAllObjsSafe(true) (Zone.ts:435-441);
 // Obj.isValid() with no hash64 is `count >= 1 && isActive` (Obj.ts:52-62).
 func (w worldVarsView) ZoneObjCursor(level, zoneX, zoneZ int) script.ZoneCursor[script.ActiveObj] {
 	s := w.s

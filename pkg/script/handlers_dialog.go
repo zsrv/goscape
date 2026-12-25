@@ -85,12 +85,9 @@ func handleLastInt(s *ScriptState) error {
 // fire* helpers in interaction_trigger.go / player_interaction_trigger.go).
 
 // handleLastItem mirrors TS PlayerOps.ts:259-279.
-//
-// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
-// the command is not wrapped in checkedHandler).
 func handleLastItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastItem, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
 	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
 		return err
@@ -100,12 +97,9 @@ func handleLastItem(s *ScriptState) error {
 }
 
 // handleLastSlot mirrors TS PlayerOps.ts:281-302.
-//
-// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
-// the command is not wrapped in checkedHandler).
 func handleLastSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
 	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
 		return err
@@ -115,12 +109,9 @@ func handleLastSlot(s *ScriptState) error {
 }
 
 // handleLastUseItem mirrors TS PlayerOps.ts:304-321.
-//
-// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
-// the command is not wrapped in checkedHandler).
 func handleLastUseItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
 	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
 		return err
@@ -130,12 +121,9 @@ func handleLastUseItem(s *ScriptState) error {
 }
 
 // handleLastUseSlot mirrors TS PlayerOps.ts:323-340.
-//
-// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
-// the command is not wrapped in checkedHandler).
 func handleLastUseSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
 	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
 		return err
@@ -145,12 +133,9 @@ func handleLastUseSlot(s *ScriptState) error {
 }
 
 // handleLastTargetSlot mirrors TS PlayerOps.ts:1026-1033.
-//
-// The trigger is tested before the player is read (PlayerOps.ts @3c16994c;
-// the command is not wrapped in checkedHandler).
 func handleLastTargetSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
 	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
 		return err
@@ -176,13 +161,13 @@ func handleCamReset(s *ScriptState) error {
 // int $amplitude, int $rate)`); goscape's PopInt returns them in reverse.
 // Mirrors TS PlayerOps.ts:220-224.
 func handleCamShake(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_SHAKE"); err != nil {
-		return err
-	}
 	rate := s.PopInt()
 	amplitude := s.PopInt()
 	random := s.PopInt()
 	axis := s.PopInt()
+	if err := requireActivePlayer(s, "CAM_SHAKE"); err != nil {
+		return err
+	}
 	s.activePlayer().CamShake(axis, random, amplitude, rate)
 	return nil
 }
@@ -194,15 +179,15 @@ func handleCamShake(s *ScriptState) error {
 // reverses, so we pop rate2, rate, height, coord. Mirrors TS
 // PlayerOps.ts:213-218.
 func handleCamMoveTo(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_MOVETO"); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
 	_, x, z, err := checkCoord(coord, "CAM_MOVETO")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_MOVETO"); err != nil {
 		return err
 	}
 	s.activePlayer().CamMoveTo(x, z, height, rate, rate2)
@@ -212,15 +197,15 @@ func handleCamMoveTo(s *ScriptState) error {
 // handleCamLookAt is identical to handleCamMoveTo except it dispatches
 // to CamLookAt (kind=1). Mirrors TS PlayerOps.ts:206-211.
 func handleCamLookAt(s *ScriptState) error {
-	if err := requireActivePlayer(s, "CAM_LOOKAT"); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
 	_, x, z, err := checkCoord(coord, "CAM_LOOKAT")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_LOOKAT"); err != nil {
 		return err
 	}
 	s.activePlayer().CamLookAt(x, z, height, rate, rate2)

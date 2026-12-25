@@ -26,9 +26,9 @@ func wealthLine(ev WealthTransaction) string {
 		}
 		return "[" + strings.Join(parts, ",") + "]"
 	}
-	out := fmt.Sprintf("t%d %d/%s c%d v%d %s", ev.EventType, ev.AccountID, ev.AccountSession, ev.Coord, ev.AccountValue, items(ev.AccountItems))
+	out := fmt.Sprintf("t%d %s c%d v%d %s", ev.EventType, ev.SessionUUID, ev.Coord, ev.AccountValue, items(ev.AccountItems))
 	if ev.RecipientSession != "" {
-		out += fmt.Sprintf(" r=%d/%s %s rv%d", ev.RecipientID, ev.RecipientSession, items(ev.RecipientItems), ev.RecipientValue)
+		out += fmt.Sprintf(" r=%s %s rv%d", ev.RecipientSession, items(ev.RecipientItems), ev.RecipientValue)
 	}
 	return out
 }
@@ -42,15 +42,15 @@ func wealthLines(events []WealthTransaction) []string {
 }
 
 // TestAddWealthEvent_FilterGroupFlush drives TS World.addWealthEvent
-// (World.ts:2262-2292 @3c16994c) and the end-of-cycle flush
-// (World.ts:471-485) through one scenario covering the minimum-value filter
+// (World.ts:2275-2305 @1d25566c) and the end-of-cycle flush
+// (World.ts:445-459) through one scenario covering the minimum-value filter
 // on drops and pickups, the three grouped types and each field of the group
 // key. The expected batch is what the two TS blocks, extracted verbatim,
 // produced under bun for the same sequence of events.
 func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 	s := newTestServer(t)
 	rec := installRecordingBridges(s)
-	s.cfg.NodeMinimumWealthValueEvent = 10 // TS default (Environment.ts:43 (NODE_MINIMUM_WEALTH_VALUE_EVENT))
+	s.cfg.NodeMinimumWealthValueEvent = 10 // TS default (WorldConfig.ts:100)
 	s.currentTick = 100
 
 	type opt struct {
@@ -68,19 +68,13 @@ func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 		return out
 	}
 	add := func(eventType, value int, items [][2]int, o opt) {
-		// Sessions "a" and "a2" are one account, as are "b" and "b2": at
-		// this pin the group key holds the ACCOUNT ids, not the sessions.
-		accountOf := map[string]int64{"a": 1, "a2": 1, "z": 26, "b": 2, "b2": 2, "c": 3}
-		session := cmp.Or(o.session, "a")
 		evt := script.WealthEvent{
-			EventType:      eventType,
-			AccountItems:   itemsOf(items),
-			AccountValue:   value,
-			AccountID:      accountOf[session],
-			AccountSession: session,
+			EventType:    eventType,
+			AccountItems: itemsOf(items),
+			AccountValue: value,
+			SessionUUID:  cmp.Or(o.session, "a"),
 		}
 		if o.recipient != "" {
-			evt.RecipientID = accountOf[o.recipient]
 			evt.RecipientSession = o.recipient
 			evt.RecipientItems = itemsOf(o.ritems)
 			evt.RecipientValue = o.rvalue
@@ -109,28 +103,24 @@ func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 	add(partyRoom, 3, [][2]int{{16, 1}}, opt{})
 	add(shopBuy, 1, [][2]int{{17, 1}}, opt{}) // small, ungrouped, not a filtered type
 	s.currentTick = 101
-	add(death, 4, [][2]int{{18, 1}}, opt{})              // same key but a later tick: new group
-	add(death, 9, [][2]int{{19, 1}}, opt{session: "a2"}) // same account, another session: the same group
-	add(pvp, 8, [][2]int{{20, 1}}, opt{recipient: "b"})  // opens a group
-	add(pvp, 6, [][2]int{{21, 1}}, opt{recipient: "b2"}) // same recipient account, another session: merges
+	add(death, 4, [][2]int{{18, 1}}, opt{}) // same key but a later tick: new group
 
 	s.processWealthEvents()
 
 	want := []string{
 		// ungrouped, in the order raised
-		"t4 1/a c7 v10 [2x1]",
-		"t5 1/a c7 v-10 [3x1]",
-		"t0 1/a c7 v3 [6x2] r=2/b [7x1] rv4",
-		"t6 1/a c7 v1 [17x1]",
+		"t4 a c7 v10 [2x1]",
+		"t5 a c7 v-10 [3x1]",
+		"t0 a c7 v3 [6x2] r=b [7x1] rv4",
+		"t6 a c7 v1 [17x1]",
 		// then the groups, in the order they were opened
-		"t3 1/a c7 v12 [4x1,8x2]",
-		"t1 1/a c7 v150 [5x1,10x1] r=2/b [9x9] rv1",
-		"t1 1/a c7 v60 [12x1] r=3/c [] rv0",
-		"t3 1/a c8 v1 [13x1]",
-		"t3 26/z c7 v2 [14x1]",
-		"t10 1/a c7 v5 [15x1,16x1]",
-		"t3 1/a c7 v13 [18x1,19x1]",
-		"t1 1/a c7 v14 [20x1,21x1] r=2/b [] rv0",
+		"t3 a c7 v12 [4x1,8x2]",
+		"t1 a c7 v150 [5x1,10x1] r=b [9x9] rv1",
+		"t1 a c7 v60 [12x1] r=c [] rv0",
+		"t3 a c8 v1 [13x1]",
+		"t3 z c7 v2 [14x1]",
+		"t10 a c7 v5 [15x1,16x1]",
+		"t3 a c7 v4 [18x1]",
 	}
 	if len(rec.submittedWealthEvents) != 1 {
 		t.Fatalf("SubmitWealthEvents calls: got %d, want 1", len(rec.submittedWealthEvents))
@@ -155,23 +145,21 @@ func TestAddWealthEvent_FilterGroupFlush(t *testing.T) {
 	}
 }
 
-// TestPlayer_AddWealthEvent pins TS NetworkPlayer.addWealthEvent
-// (NetworkPlayer.ts:256-263 @3c16994c): the event goes to the world stamped
-// with the player's packed coord, account id and session — the client's
-// uuid while the socket is open, 'disconnected' once it has closed. What the
-// caller set for the counterparty passes through.
+// TestPlayer_AddWealthEvent pins TS Player.addWealthEvent (Player.ts:652-658
+// @1d25566c): the event goes to the world stamped with the player's packed
+// coord and session.
 //
-// This replaces the tests that pinned goscape's old behaviour — appending
-// to a per-player slice (p.wealthLog) that was never read or emptied.
+// This replaces the test of the same name that pinned goscape's old
+// behaviour — appending to a per-player slice (p.wealthLog) that was never
+// read or emptied.
 func TestPlayer_AddWealthEvent(t *testing.T) {
 	s := newTestServer(t)
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.session = "sess"
-	p.accountID = 55
 	p.x, p.z, p.level = 3200, 3210, 1
 
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeTrade, AccountValue: 1000, RecipientID: 99, RecipientSession: "other"})
+	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeTrade, AccountValue: 1000})
 	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeShopSell, AccountValue: 5000})
 
 	if got := len(s.wealthTransactions); got != 2 {
@@ -179,36 +167,17 @@ func TestPlayer_AddWealthEvent(t *testing.T) {
 	}
 	for i, wantValue := range []int{1000, 5000} {
 		ev := s.wealthTransactions[i]
-		if ev.AccountValue != wantValue || ev.AccountID != 55 || ev.AccountSession != "sess" || ev.Coord != coordgrid.PackCoord(1, 3200, 3210) {
-			t.Errorf("event %d: got value=%d account=%d session=%q coord=%d", i, ev.AccountValue, ev.AccountID, ev.AccountSession, ev.Coord)
+		if ev.AccountValue != wantValue || ev.SessionUUID != "sess" || ev.Coord != coordgrid.PackCoord(1, 3200, 3210) {
+			t.Errorf("event %d: got value=%d session=%q coord=%d", i, ev.AccountValue, ev.SessionUUID, ev.Coord)
 		}
 	}
-	if ev := s.wealthTransactions[0]; ev.RecipientID != 99 || ev.RecipientSession != "other" {
-		t.Errorf("recipient: got %d/%q, want 99/other", ev.RecipientID, ev.RecipientSession)
-	}
 
-	// The socket closes; the player lingers in the world (TS swaps in a
-	// NullClientSocket) and their events read 'disconnected', as owner and
-	// as counterparty.
-	p.client.closeConn()
-	p.AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeHighAlch, AccountValue: 7})
-	if got := s.wealthTransactions[2].AccountSession; got != "disconnected" {
-		t.Errorf("AccountSession after the socket closed: got %q, want disconnected", got)
-	}
-	if got := p.RecipientSession(); got != "disconnected" {
-		t.Errorf("RecipientSession after the socket closed: got %q, want disconnected", got)
-	}
-
-	// No client at all: the base Player's 'headless' (Player.ts:641). No
-	// server (bare test fixtures): dropped, no panic.
-	if got := (&Player{}).wealthSession(); got != "headless" {
-		t.Errorf("wealthSession with no client: got %q, want headless", got)
-	}
+	// No server (bare test fixtures): dropped, no panic.
 	(&Player{}).AddWealthEvent(script.WealthEvent{EventType: script.WealthEventTypeTrade})
 }
 
 // TestProcessSessionLogs_FlushesWealthEveryTick: the wealth batch goes out
-// in the same end-of-cycle block as the session logs (World.ts:462-485),
+// in the same end-of-cycle block as the session logs (World.ts:436-459),
 // every cycle, so nothing accumulates however long a player stays online.
 func TestProcessSessionLogs_FlushesWealthEveryTick(t *testing.T) {
 	s := newTestServer(t)
@@ -230,7 +199,8 @@ func TestProcessSessionLogs_FlushesWealthEveryTick(t *testing.T) {
 }
 
 // TestSlogBridgeWealthEvent pins the default sink's record: the columns TS's
-// logger stores (LoggerServer.ts:43-66 @3c16994c).
+// logger stores (LoggerServer.ts:38-56 @1d25566c), with world and profile
+// as LoggerClient.wealthEvent stamps them.
 func TestSlogBridgeWealthEvent(t *testing.T) {
 	var buf bytes.Buffer
 	parent := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -239,9 +209,7 @@ func TestSlogBridgeWealthEvent(t *testing.T) {
 	b.SubmitWealthEvents([]WealthTransaction{
 		{Timestamp: 1234, Coord: 77, WealthEvent: script.WealthEvent{
 			EventType:        script.WealthEventTypeStake,
-			AccountID:        7,
-			AccountSession:   "s",
-			RecipientID:      8,
+			SessionUUID:      "s",
 			AccountItems:     []script.WealthItem{{ID: 995, Name: "coins", Count: 5}},
 			AccountValue:     5,
 			RecipientSession: "r",
@@ -249,11 +217,10 @@ func TestSlogBridgeWealthEvent(t *testing.T) {
 			RecipientValue:   0,
 		}},
 		{Timestamp: 1235, Coord: 78, WealthEvent: script.WealthEvent{
-			EventType:      script.WealthEventTypeLowAlch,
-			AccountID:      7,
-			AccountSession: "s",
-			AccountItems:   []script.WealthItem{{ID: 1, Name: "x", Count: 1}},
-			AccountValue:   3,
+			EventType:    script.WealthEventTypeLowAlch,
+			SessionUUID:  "s",
+			AccountItems: []script.WealthItem{{ID: 1, Name: "x", Count: 1}},
+			AccountValue: 3,
 		}},
 	})
 
@@ -262,10 +229,10 @@ func TestSlogBridgeWealthEvent(t *testing.T) {
 		t.Fatalf("records: got %d, want 2: %s", len(lines), buf.String())
 	}
 	for _, want := range []string{
-		`"type":"wealth_event"`, `"world":10`, `"profile":"main"`, `"account_id":7`, `"account_session":"s"`,
+		`"type":"wealth_event"`, `"world":10`, `"profile":"main"`, `"session_uuid":"s"`,
 		`"timestamp_ms":1234`, `"coord":77`, `"event_type":2`,
 		`"account_items":"[{\"id\":995,\"name\":\"coins\",\"count\":5}]"`, `"account_value":5`,
-		`"recipient_id":8`, `"recipient_session":"r"`, `"recipient_items":"[]"`, `"recipient_value":0`,
+		`"recipient_session":"r"`, `"recipient_items":"[]"`, `"recipient_value":0`,
 	} {
 		if !strings.Contains(lines[0], want) {
 			t.Errorf("first record missing %s: %s", want, lines[0])

@@ -20,15 +20,15 @@ type SeqType struct {
 	Delay            []int32 // per-frame delay; 0 → AnimFrame.Delay fallback (TS L105)
 	Loops            int     // -1 default
 	WalkMerge        []int32 // nil = unset; last entry = 9999999 sentinel (TS L116)
-	Stretches        bool
+	Reachforward     bool
 	Priority         int // 5 default
 	ReplaceHeldLeft  int // -1 default
 	ReplaceHeldRight int // -1 default
 	MaxLoops         int // 99 default
 	// New in 244:
-	PreanimMove       int // -1 default; code 9 g1; TS SeqType.ts:83 (Engine-TS 9aadcec4)
-	PostanimMove      int // -1 default; code 10 g1; TS SeqType.ts:84 (Engine-TS 9aadcec4)
-	DuplicateBehavior int // 0 default; code 11 g1; TS SeqType.ts:85 (Engine-TS 9aadcec4)
+	PreanimMove        int // -1 default; code 9 g1; TS SeqType.ts:83 (Engine-TS 9aadcec4)
+	PostanimMove       int // -1 default; code 10 g1; TS SeqType.ts:84 (Engine-TS 9aadcec4)
+	DuplicateBehaviour int // 0 default; code 11 g1; TS SeqType.ts:85 (Engine-TS 9aadcec4)
 
 	// precalculated for seqlength
 	// TS SeqType.ts:88 (Engine-TS 9aadcec4) — "precalculated for seqlength"
@@ -44,16 +44,30 @@ type SeqType struct {
 // TS SeqType.ts:70-88 (Engine-TS 9aadcec4)
 func NewSeqType(id int) *SeqType {
 	return &SeqType{
-		ID:                id,
-		Loops:             -1,
-		Priority:          5,
-		ReplaceHeldLeft:   -1,
-		ReplaceHeldRight:  -1,
-		MaxLoops:          99,
-		PreanimMove:       -1, // TS SeqType.ts:83 — preanim_move: number = -1
-		PostanimMove:      -1, // TS SeqType.ts:84 — postanim_move: number = -1
-		DuplicateBehavior: 0,  // TS SeqType.ts:85 — duplicatebehavior: number = 0
+		ID:                 id,
+		Loops:              -1,
+		Priority:           5,
+		ReplaceHeldLeft:    -1,
+		ReplaceHeldRight:   -1,
+		MaxLoops:           99,
+		PreanimMove:        -1, // TS SeqType.ts:83 — preanim_move: number = -1
+		PostanimMove:       -1, // TS SeqType.ts:84 — postanim_move: number = -1
+		DuplicateBehaviour: 0,  // TS SeqType.ts:85 — duplicatebehaviour: number = 0
 	}
+}
+
+// animFrameDelay is `AnimFrame.instances[id]?.delay ?? 0`: the delay of
+// anim frame id, or 0 when there is no such frame (or no frame table, which
+// test fixtures and caches without animation data have).
+func (t *SeqType) animFrameDelay(id int) int {
+	if t.animFrames == nil || id < 0 || id >= len(t.animFrames.Instances) {
+		return 0
+	}
+	frame := t.animFrames.Instances[id]
+	if frame == nil {
+		return 0
+	}
+	return frame.Delay
 }
 
 // Decode dispatches on the seq config opcode, matching TS SeqType.decode
@@ -77,30 +91,16 @@ func (t *SeqType) Decode(code uint8, dat *packet.Packet) error {
 
 			d := int32(dat.G2())
 			if d == 0 {
-				// TS L105 unconditionally derefs AnimFrame.instances[frames[i]].delay;
-				// an OOR frames[i] throws TypeError, aborting the whole config
-				// parse. Match TS by dropping the upper bounds guard so OOR panics
-				// here when the instances array IS populated (Go equivalent of TS's
-				// throw — both halt parsing on bad data; silent-default would mask
-				// data-corruption that TS would catch).
-				// cfg-media-1 (2026-05-28 audit).
-				// Two nil-guards are preserved as additive robustness
-				// (CONFIRMED-EXCEPTION in the ledger):
-				//   1. animFrames == nil: test fixtures that omit the back-ref.
-				//   2. empty Instances: 244 caches that are absent (LoadAnimFrames
-				//      returns &AnimFrameConfigs{} when main_file_cache.dat is missing).
-				//      TS avoids this via the SeqType.load lazy-init guard
-				//      ("if (!AnimFrame.instances.length) AnimFrame.load()"); if load
-				//      returns no instances the TS path would also throw, so both
-				//      cases are data errors. Production callers always have a
-				//      populated registry; the empty-Instances guard covers test
-				//      fixtures that use 225-format caches with 244 code.
-				// rev244-b1-format-window CLOSED at B6 parity (pkg/packall/parity_test.go,
-				// commit a69634e7). The two nil-guards below remain as CONFIRMED-EXCEPTION
-				// additive robustness for test fixtures using 225-format or absent caches.
-				if t.animFrames != nil && len(t.animFrames.Instances) > 0 {
-					d = int32(t.animFrames.Instances[t.Frames[i]].Delay)
-				}
+				// TS SeqType.ts:107-109 @1d25566c:
+				//
+				//	this.delay[i] = AnimFrame.instances[this.frames[i]]?.delay ?? 0;
+				//
+				// A frame id with no AnimFrame behind it (past the end of the
+				// table, or a gap in it) gives 0 here and so 1 below. Earlier
+				// TS dereferenced without the `?.` and threw; goscape mirrored
+				// that with an unguarded index, which now would turn a seq
+				// that TS loads into a panic at boot.
+				d = int32(t.animFrameDelay(int(t.Frames[i])))
 			}
 			if d == 0 {
 				d = 1 // TS L109
@@ -122,7 +122,7 @@ func (t *SeqType) Decode(code uint8, dat *packet.Packet) error {
 		}
 		t.WalkMerge[count] = 9999999 // TS L128
 	case 4:
-		t.Stretches = true
+		t.Reachforward = true
 	case 5:
 		t.Priority = int(dat.G1())
 	case 6:
@@ -138,8 +138,8 @@ func (t *SeqType) Decode(code uint8, dat *packet.Packet) error {
 		// TS SeqType.ts:141 (Engine-TS 9aadcec4) — postanim_move = dat.g1()
 		t.PostanimMove = int(dat.G1())
 	case 11:
-		// TS SeqType.ts:143 (Engine-TS 9aadcec4) — duplicatebehavior = dat.g1()
-		t.DuplicateBehavior = int(dat.G1())
+		// TS SeqType.ts:143 (Engine-TS 9aadcec4) — duplicatebehaviour = dat.g1()
+		t.DuplicateBehaviour = int(dat.G1())
 	case 250:
 		t.DebugName = dat.GJStrLF()
 	default:

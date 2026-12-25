@@ -14,10 +14,8 @@ import (
 	"github.com/zsrv/goscape/pkg/pack"
 )
 
-// soundCRCMagic is the TS sound/pack.ts:47 build-verify constant at rev-245.2
-// (Engine-TS@3c16994c). Returns to the pre-244 value (was -1415586973 at 244
-// via 9aadcec4; the 225 placeholder was identical to this 245.2 value).
-const soundCRCMagic int32 = -1570057128
+// The sounds' build-verify checksum is pack.SoundCRCMagic: it is of the saved
+// file, not of the packet before it is saved.
 
 // PackSound ports TS sound/pack.ts:packClientSound at revision 244.
 //
@@ -30,14 +28,13 @@ const soundCRCMagic int32 = -1570057128
 //
 // Wraps in a Jagfile saved to <outDir>/client/sounds.
 //
-// Build-verify: with build verification on (reg.Verify) the packed sounds must match
-// soundCRCMagic or the pack fails, before anything is saved (TS
-// sound/pack.ts:47-49 @3c16994c).
+// Build-verify: under `build.verify` (reg.Verify) the saved archive must
+// match pack.SoundCRCMagic or the pack fails (TS sound/pack.ts:63-66
+// @1d25566c).
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/sounds jagfile bytes are written to cache.Write(0, 8, data, 0),
 // mirroring TS: `cache.write(0, 8, fs.readFileSync('data/pack/client/sounds'))`.
-// Real handle is wired in T15.
 func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.FileStream) error {
 	synthPack, err := reg.EnsureSynth()
 	if err != nil {
@@ -77,11 +74,10 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 	}
 	out.P2(0xffff) // TS out.p2(-1) terminator
 
-	// TS sound/pack.ts:47-49 @3c16994c: the packet is checked before it is
-	// written into the jagfile, and a mismatch throws.
-	if err := pack.VerifyChecksum(reg.Verify, ".synth", out.Data[:out.Length()], soundCRCMagic); err != nil {
-		return err
-	}
+	// Build-verify: TS sound/pack.ts:47-49 at 9aadcec4.
+	// The synth CRC gate moved to the saved file bytes at the cache-write site
+	// below (TS sound/pack.ts:63-68 @1d25566c). It used to run here against
+	// the pre-save out packet with magic 2127412105.
 
 	jag.Write("sounds.dat", out)
 
@@ -93,11 +89,16 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 		return err
 	}
 
+	// build.verify checks the saved file (tools/pack/media/Client.ts
+	// packSounds @8a984057).
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("PackSound: read client/sounds: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "sounds", data, pack.SoundCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(clientOut)
-		if err != nil {
-			return fmt.Errorf("PackSound: read client/sounds for cache: %w", err)
-		}
 		cache.Write(0, 8, data, 0)
 	}
 	return nil

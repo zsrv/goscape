@@ -38,7 +38,7 @@ func TestResetCRCForTest_NilsSnapshot(t *testing.T) {
 // TestMakeCRCsFromFileStream pins the 244 shape: MakeCRCs reads archive 0
 // from a FileStream (dat/idx cache), not loose files.
 //
-// Shape: TS CrcTable.ts:11-27 at 9aadcec4 — count = cache.count(0); loop
+// Shape: TS CrcTable.ts at 6a3536c5 — count = cache.count(0); loop
 // i=0..count; Read(0, i, false) → nil for absent/zero-entry files → p4(0).
 // CrcBuffer is a fixed 36-byte wire buffer (4*9); count entries written,
 // remainder zero-padded. CrcTable has exactly count entries.
@@ -60,7 +60,10 @@ func TestMakeCRCsFromFileStream(t *testing.T) {
 	data4 := []byte("media archive data")
 
 	{
-		fs := filestream.New(dir, true, false)
+		fs, err := filestream.New(dir, true, false)
+		if err != nil {
+			t.Fatalf("filestream.New: %v", err)
+		}
 		if !fs.Write(0, 1, data1, 0) {
 			t.Fatal("Write(0,1) failed")
 		}
@@ -78,7 +81,9 @@ func TestMakeCRCsFromFileStream(t *testing.T) {
 	ResetCRCForTest()
 	t.Cleanup(ResetCRCForTest)
 
-	MakeCRCs(dir)
+	if err := MakeCRCs(dir); err != nil {
+		t.Fatalf("MakeCRCs: %v", err)
+	}
 
 	snap := CRC()
 	if snap == nil {
@@ -143,7 +148,9 @@ func TestMakeCRCsEmptyCache(t *testing.T) {
 	ResetCRCForTest()
 	t.Cleanup(ResetCRCForTest)
 
-	MakeCRCs(t.TempDir()) // fresh cache, count=0
+	if err := MakeCRCs(t.TempDir()); err != nil { // fresh cache, count=0
+		t.Fatalf("MakeCRCs: %v", err)
+	}
 
 	snap := CRC()
 	if snap == nil {
@@ -172,12 +179,16 @@ func TestMakeCRCsSwapIsAtomic(t *testing.T) {
 	t.Cleanup(ResetCRCForTest)
 
 	dir := t.TempDir()
-	MakeCRCs(dir)
+	if err := MakeCRCs(dir); err != nil {
+		t.Fatalf("MakeCRCs: %v", err)
+	}
 	old := CRC()
 	oldBytesCopy := append([]byte(nil), old.Bytes...)
 	oldTableCopy := append([]uint32(nil), old.Table...)
 
-	MakeCRCs(dir)
+	if err := MakeCRCs(dir); err != nil {
+		t.Fatalf("MakeCRCs: %v", err)
+	}
 	newSnap := CRC()
 	if newSnap == old {
 		t.Fatal("MakeCRCs reused the prior pointer; expected fresh snapshot")
@@ -197,7 +208,9 @@ func TestMakeCRCsPopulatesSnapshot(t *testing.T) {
 	ResetCRCForTest()
 	t.Cleanup(ResetCRCForTest)
 
-	MakeCRCs(t.TempDir())
+	if err := MakeCRCs(t.TempDir()); err != nil {
+		t.Fatalf("MakeCRCs: %v", err)
+	}
 
 	snap := CRC()
 	if snap == nil {

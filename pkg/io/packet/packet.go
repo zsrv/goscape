@@ -275,7 +275,15 @@ func (p *Packet) GJStrNUL() string {
 }
 
 // GData gets data.
+//
+// dest must have at least length bytes of capacity; GData panics loudly
+// (arch-29.7) rather than silently under-copying and still advancing Pos by
+// length — a short dest previously desynced the caller's read position with
+// no signal that fewer bytes were actually delivered.
 func (p *Packet) GData(dest []byte, length int) {
+	if len(dest) < length {
+		panic(fmt.Sprintf("packet: GData dest %d < length %d", len(dest), length))
+	}
 	copy(dest, p.Data[p.Pos:p.Pos+length])
 	p.Pos += length
 }
@@ -305,6 +313,23 @@ func (p *Packet) GSmartS() uint16 {
 	} else {
 		return uint16(p.G1())
 	}
+}
+
+// GVarInt gets a variable-length int written by PVarInt: bytes with the
+// MSB set are continuation groups carrying 7 payload bits each; the
+// first byte without the MSB terminates. Matches TS gVarInt
+// (Packet.ts:291-300 @Engine-TS 2e3bcf43): TS accumulates in int32
+// space (JS bitwise ops) and returns `(result | byte) >>> 0`; callers
+// store into an Int32Array, wrapping back to int32 — Go returns the
+// int32 bit pattern directly, which is bit-identical.
+func (p *Packet) GVarInt() int32 {
+	b := p.G1()
+	var result int32
+	for b&0x80 != 0 {
+		result = (result | int32(b&0x7F)) << 7
+		b = p.G1()
+	}
+	return result | int32(b)
 }
 
 // Writers
@@ -407,7 +432,7 @@ func (p *Packet) PBool(value bool) {
 
 // PJStr puts a JagString, terminated by terminator.
 //
-// TS Packet.pjstr (io/Packet.ts:330-337 @3c16994c) writes
+// TS Packet.pjstr (io/Packet.ts:342-349 @1d25566c) writes
 // `str.charCodeAt(i)`, truncated to a byte, for every position of a JS
 // string: one byte per UTF-16 code unit. What that means for a Go string
 // depends on where the string came from, because Go has two ways of holding
@@ -533,6 +558,29 @@ func (p *Packet) PSmartS(value int32) {
 	}
 }
 
+// PVarInt puts a variable-length int: big-endian base-128 groups, MSB
+// continuation bit on every byte except the last (which carries the
+// low 7 bits). 1 byte for 0..0x7F, up to 5 bytes for values with bit
+// 28+ set. Negative values always encode as 5 bytes (the TS bit-mask
+// checks coerce to int32, so a negative has every high group non-zero).
+// Matches TS pVarInt (Packet.ts:388-404 @Engine-TS 2e3bcf43).
+func (p *Packet) PVarInt(value int32) {
+	u := uint32(value)
+	if u&0xFFFFFF80 != 0 {
+		if u&0xFFFFC000 != 0 {
+			if u&0xFFE00000 != 0 {
+				if u&0xF0000000 != 0 {
+					p.P1(uint8(u>>28) | 0x80)
+				}
+				p.P1(uint8(u>>21) | 0x80)
+			}
+			p.P1(uint8(u>>14) | 0x80)
+		}
+		p.P1(uint8(u>>7) | 0x80)
+	}
+	p.P1(uint8(u & 0x7F))
+}
+
 // RSA
 
 // RSAEnc RSA-encrypts the buffer contents.
@@ -559,6 +607,14 @@ func (p *Packet) RSAEnc(modulus *big.Int, exponent *big.Int) {
 func (p *Packet) RSADec(modulus *big.Int, exponent *big.Int) (*Packet, error) {
 	// we aren't using BigInteger, so we have to do this manually
 	numBytes := p.G1()
+	// arch-29.7: bounds-check before GData rather than letting a declared
+	// block length longer than what's actually buffered fall through to a
+	// slice-out-of-range panic. RSADec's signature already promises an
+	// error return; honor it instead of only being safe via the caller's
+	// panic recovery (gap-login-wire-1).
+	if int(numBytes) > p.Len() {
+		return nil, fmt.Errorf("rsa block truncated: declared %d, have %d", numBytes, p.Len())
+	}
 	rsax := make([]byte, numBytes)
 	p.GData(rsax, int(numBytes))
 	if len(rsax) == 65 && rsax[0] == 0 {

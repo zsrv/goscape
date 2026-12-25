@@ -2,16 +2,22 @@
 package runescript
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
+	"sync"
+	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/parser"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
@@ -31,11 +37,17 @@ type ServerScriptCompiler struct {
 	SourcePaths  []string
 	ExcludePaths []string
 
-	TypeManager     *typ.TypeManager
-	Triggers        *trigger.TriggerManager
-	RootTable       *symbol.SymbolTable
-	DynHandlers     map[string]semantics.DynamicCommandHandler
-	SymbolLoaders   []symbol.SymbolLoader
+	TypeManager   *typ.TypeManager
+	Triggers      *trigger.TriggerManager
+	RootTable     *symbol.SymbolTable
+	DynHandlers   map[string]semantics.DynamicCommandHandler
+	SymbolLoaders []symbol.SymbolLoader
+	// MacroPaths are trees whose macro definitions (`.macro` files) are
+	// read before those of SourcePaths. The reference has SourcePaths only;
+	// set this when SourcePaths is narrower than the tree's scripts
+	// directory and the sources must still be expanded as a compile of that
+	// directory expands them.
+	MacroPaths      []string
 	CompilerSymbols map[string]*CompilerTypeInfo
 	Mapper          *SymbolMapper
 	CommandPointers map[string]*pointer.PointerHolder
@@ -74,8 +86,8 @@ func (e *InternalError) Error() string { return fmt.Sprintf("compiler: %v", e.Va
 var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
 
 // Run executes the compile pipeline. Mirrors TS ScriptCompiler.run + compile
-// L220-265: loadSymbols → parse → analyze → codegen → checkPointers → write,
-// followed by Writer.Close() if the sink implements io.Closer
+// L220-265: loadSymbols → parse → analyze → codegen → checkPointers → optimize →
+// write, followed by Writer.Close() if the sink implements io.Closer
 // (TS L221-223 `'close' in this.scriptWriter`).
 //
 // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE: TS checkPointers L388-406 returns
@@ -84,14 +96,12 @@ var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
 // is empty.
 //
 // A panic anywhere in the pipeline comes back as an *InternalError. The
-// compiler Engine-TS runs at this pin is RuneScriptCompiler.jar, a child
-// process (tools/pack/PackAll.ts:50-57 @3c16994c): when it dies — the
-// writer's `IllegalStateException: Not supported.` for a long constant, a
-// missing script id — packAll's catch rethrows "Failed to compile scripts."
-// in the dev-mode worker and swallows it elsewhere, and the engine keeps
-// running. goscape compiles in-process, where the same failure is a Go panic
-// that would take down the process, which for the in-process rebuild is the
-// game server.
+// panics in this compiler stand for TS `throw new Error(...)` — the server
+// writer's "Not supported." for a long constant, "Unsupported local variable
+// type", a missing script id — and a throw from CompileServerScript reaches
+// packAll's caller, which reports it and carries on or exits 1 (Build.ts,
+// app.ts, DevThread.ts). A Go panic would instead take down the process,
+// which for the in-process rebuild is the game server.
 func (c *ServerScriptCompiler) Run(ext string) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -133,9 +143,10 @@ func (c *ServerScriptCompiler) Run(ext string) (err error) {
 		return nil // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE early-return
 	}
 
-	if err := c.writePhase(scripts); err != nil {
-		return err
+	for _, s := range scripts {
+		optimize(s)
 	}
+	c.writePhase(scripts)
 
 	if closer, ok := c.Writer.(io.Closer); ok {
 		return closer.Close()
@@ -155,78 +166,206 @@ func (c *ServerScriptCompiler) loadSymbols() error {
 }
 
 // parsePhase walks SourcePaths recursively, parses every file with the given
-// extension, and returns the resulting ScriptFile nodes. Mirrors the jar's
-// ScriptCompiler.parse (RuneScriptKt). It has no macro pass — that came with
-// the later TypeScript compiler: a `.macro` file is a file like any other that
-// is no `.rs2`, and a `#` outside a string is the lexer's error (RUN:
-// TestParsePhase_NoMacros, testdata/vectors245.2 r-hash-*).
+// extension, and returns the resulting ScriptFile nodes. Mirrors TS
+// ScriptCompiler.parse L270-337.
+//
+// Unless the macros feature is off, the macro definitions of every file
+// whose name ends in `.macro` are read first — of all the trees, before any
+// source — and each source is then lexed as the macro pass leaves it
+// (macro.go). The diagnostics come in that order: the macro files', then
+// file by file the macro pass's and the syntax errors.
 func (c *ServerScriptCompiler) parsePhase(ext string) ([]*ast.ScriptFile, *diagnostics.Diagnostics, error) {
-	d := &diagnostics.Diagnostics{}
-	var files []*ast.ScriptFile
+	type parsed struct {
+		path string
+		p    *parser.Parser
+		node *ast.ScriptFile
+		// macros are the macro pass's errors, reported before the file is
+		// parsed; diags the syntax errors.
+		macros, diags []diagnostics.Diagnostic
+	}
+	var all []*parsed
+	var trees [][]string
 	for _, sourcePath := range c.SourcePaths {
 		paths, err := walkTopDown(sourcePath)
 		if err != nil && !os.IsNotExist(err) {
-			return nil, d, err
+			return nil, &diagnostics.Diagnostics{}, err
 		}
+		trees = append(trees, paths)
+	}
+	macros := !c.Features.DisableMacros
+	d := &diagnostics.Diagnostics{}
+	expander := newMacroExpander(newMacroTable())
+	spans := macroSpans{}
+	if macros {
+		c.attachMacroLookup(spans)
+		// the macro files: those of MacroPaths, then what else the source
+		// trees hold
+		var macroTrees [][]string
+		for _, macroPath := range c.MacroPaths {
+			paths, err := walkTopDown(macroPath)
+			if err != nil && !os.IsNotExist(err) {
+				return nil, &diagnostics.Diagnostics{}, err
+			}
+			macroTrees = append(macroTrees, paths)
+		}
+		read := map[string]bool{}
+		for _, paths := range slices.Concat(macroTrees, trees) {
+			for _, path := range paths {
+				if !strings.HasSuffix(path, ".macro") || read[path] {
+					continue
+				}
+				read[path] = true
+				if err := parseMacroFile(path, expander.table, d); err != nil {
+					return nil, &diagnostics.Diagnostics{}, err
+				}
+			}
+		}
+	}
+	for _, paths := range trees {
 		for _, path := range paths {
 			if !strings.HasSuffix(path, "."+ext) {
 				continue
 			}
 			content, rerr := os.ReadFile(path)
 			if rerr != nil {
-				return nil, d, rerr
+				return nil, &diagnostics.Diagnostics{}, rerr
 			}
-			p := parser.NewScriptFileParser(string(content), path)
-			// A file's syntax errors are reported in source order. The
-			// reference's lexer runs on demand, a token ahead of its parser,
-			// so its errors come interleaved by position; goscape's lexer
-			// has read the whole file before the parser starts, which would
-			// put every lexer error first (`mes("<5");`: the reference
-			// reports the misplaced quote at column 8, then the line end at
-			// column 11). over the sources with syntax errors in the
-			// literal fixture the first error is at the reference's position
-			// this way; the later ones and the wording are goscape's own.
+			text := string(content)
+			macroDiags := &diagnostics.Diagnostics{}
+			if macros {
+				text, spans[path] = expander.expandFile(text, path, macroDiags)
+			} else if utf8.RuneCountInString(text) > maxSourcePoints {
+				panic(errSourceArray)
+			}
+			p := parser.NewScriptFileParser(text, path)
 			fd := &diagnostics.Diagnostics{}
 			p.AddErrorListener(diagnostics.NewParserErrorListener(path, fd))
-			node := p.ParseScriptFile()
-			// the parser hands the file's errors over in the jar's order
-			// (Parser.flushErrors)
-			for _, diag := range fd.List() {
-				d.Report(diag)
+			if len(spans[path]) > 0 {
+				// DEVIATION: what macros made of a file is bounded; see
+				// macroMaxTokens.
+				if p.SetTokenLimit(macroMaxTokens); p.TokenLimitExceeded() {
+					panic(fmt.Sprintf("%s: with its macros expanded the file is more than %d tokens", path, macroMaxTokens))
+				}
 			}
-			if node != nil {
-				files = append(files, node)
+			all = append(all, &parsed{path: path, p: p, node: p.ParseScriptFile(), macros: macroDiags.List(), diags: fd.List()})
+		}
+	}
+
+	// Every file is then held to the reference's grammar (see
+	// orderSyntaxErrors) — the files goscape's own parser found nothing wrong
+	// with too, so that whether a file has a syntax error at all is the
+	// grammar's verdict and not the hand-written parser's. The files are
+	// independent; the check runs on all processors.
+	var wg sync.WaitGroup
+	work := make(chan *parsed)
+	for range min(runtime.GOMAXPROCS(0), len(all)) {
+		wg.Go(func() {
+			for f := range work {
+				f.diags = orderSyntaxErrors(f.p, f.path, f.diags)
 			}
+		})
+	}
+	for _, f := range all {
+		work <- f
+	}
+	close(work)
+	wg.Wait()
+
+	// A literal the reference's tree builder throws on ends the compile —
+	// at the first file, in order, whose tree is built: one without a parser
+	// syntax error. (The reference parses and builds file by file and the
+	// Error leaves CompileServerScript before any diagnostic is printed.)
+	for _, f := range all {
+		if text := f.p.BuilderThrow(); text != "" && !f.p.HasParserSyntaxError() {
+			panic(text)
+		}
+	}
+
+	var files []*ast.ScriptFile
+	for _, f := range all {
+		for _, diag := range slices.Concat(f.macros, f.diags) {
+			d.Report(diag)
+		}
+		if f.node != nil && len(f.diags) == 0 {
+			files = append(files, f.node)
 		}
 	}
 	return files, d, nil
 }
 
-// walkTopDown lists the files under a compiler source root the way the
-// script compiler Engine-TS runs at this pin does. That compiler is
-// RuneScriptCompiler.jar (tools/pack/PackAll.ts:49-57 @3c16994c), and its
-// walk FOLLOWS symbolic links. RUN on the jar, one-file trees:
+// attachMacroLookup tells the diagnostics handler where the macro expansions
+// of this compile are, so that it prints a diagnostic inside one at the
+// macro's use. Mirrors TS ScriptCompiler.attachMacroLookup: the handlers
+// that take one are the BaseDiagnosticsHandler and what is built on it.
+func (c *ServerScriptCompiler) attachMacroLookup(spans macroSpans) {
+	if h, ok := c.Handler.(diagnostics.MacroLookupSetter); ok {
+		h.SetMacroLookup(spans.lookup)
+	}
+}
+
+// orderSyntaxErrors puts a file's syntax errors — the lexer's and the
+// hand-written parser's — in the order they are reported in: the one the
+// reference prints first, first; the rest by position.
 //
-//   - a source root that is a symbolic link to a directory is compiled like
-//     the directory;
-//   - a symbolic link to a directory INSIDE the tree is entered too, and a
-//     symbolic link to a script file is compiled;
-//   - a link that leads back into the tree is walked level after level until
-//     the operating system refuses the path, each pass meeting the same
-//     scripts again: "[proc,v] is already defined", exit 1.
+// Where the reference's first error is follows from its grammar, not from how
+// goscape's parser happens to read a broken file: Parser.FirstSyntaxError
+// works it out (the first token the grammar cannot take, or a lexer error
+// the reference's on-demand lexer reports before its parser gets that far).
+// If none of goscape's own errors is at that position one is added there —
+// the two parsers part somewhere before it, or goscape's found nothing wrong
+// with a file the grammar does not take. The wording of every syntax
+// error, and which ones follow the first, stay goscape's own: the
+// reference's are ANTLR's token names and error recovery.
+func orderSyntaxErrors(p *parser.Parser, path string, list []diagnostics.Diagnostic) []diagnostics.Diagnostic {
+	slices.SortStableFunc(list, func(a, b diagnostics.Diagnostic) int {
+		return cmp.Or(cmp.Compare(a.SourceLocation.Line, b.SourceLocation.Line), cmp.Compare(a.SourceLocation.Column, b.SourceLocation.Column))
+	})
+	line, column, ok := p.FirstSyntaxError()
+	if !ok {
+		return list
+	}
+	at := slices.IndexFunc(list, func(diag diagnostics.Diagnostic) bool {
+		return diag.SourceLocation.Line == line && diag.SourceLocation.Column == column
+	})
+	if at < 0 {
+		first := diagnostics.Diagnostic{
+			Type:           diagnostics.DiagnosticSyntaxError,
+			SourceLocation: lexer.NodeSourceLocation{Name: path, Line: line, Column: column},
+			Message:        "%s",
+			MessageArgs:    []any{"unexpected input"},
+		}
+		return append([]diagnostics.Diagnostic{first}, list...)
+	}
+	first := list[at]
+	return append([]diagnostics.Diagnostic{first}, slices.Delete(list, at, at+1)...)
+}
+
+// walkTopDown lists every non-directory under root, depth first — the
+// runescript compiler's own walk (@lostcityrs/runescript 0.9.7,
+// ScriptCompiler.walkTopDown):
 //
-// goscape used filepath.Walk, which lstat()s: given a symlinked scripts
-// directory it visited nothing, and the pack "succeeded" with an empty
-// script.dat; a linked directory inside the tree was skipped.
+//	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+//	    const p = path.join(dir, entry.name);
+//	    if (entry.isDirectory()) files = files.concat(this.walkTopDown(p));
+//	    else files.push(p);
+//	}
 //
-// Here every entry is os.Stat'ed, so links are followed, and a looping link
-// ends the same way as in the jar — the path grows until Stat fails, and the
-// scripts met twice are reported as redefinitions.
+// readdirSync lists what root POINTS at, so a source root that is a symbolic
+// link to a directory is walked like the directory itself. A symbolic link
+// found INSIDE the tree is a Dirent that is not a directory: it is listed as a
+// file and its target is not entered (the caller then keeps it only if its
+// name carries the script extension).
 //
-// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did.
+// goscape used filepath.Walk, which lstat()s the root: given a symlinked
+// scripts directory it visited nothing, and the pack "succeeded" with an
+// empty script.dat.
+//
+// Entries are visited in name order (os.ReadDir sorts), as filepath.Walk did;
+// readdirSync's order is the file system's.
 //
 // A root that is a file rather than a directory is returned as the single
-// path: `goscape-cli compile <file.rs2>` hands the compiler one script.
+// path: `goscape-cli compile <file.rs2>` hands the compiler one script. (The
+// TS tool is only ever given directories; readdirSync would throw.)
 func walkTopDown(root string) ([]string, error) {
 	if info, err := os.Stat(root); err == nil && !info.IsDir() {
 		return []string{root}, nil
@@ -238,8 +377,7 @@ func walkTopDown(root string) ([]string, error) {
 	var files []string
 	for _, entry := range entries {
 		path := filepath.Join(root, entry.Name())
-		// os.Stat, not the Dirent: a link to a directory is a directory.
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
+		if entry.IsDir() {
 			sub, err := walkTopDown(path)
 			if err != nil {
 				return nil, err
@@ -252,20 +390,17 @@ func walkTopDown(root string) ([]string, error) {
 	return files, nil
 }
 
-// analyzePhase drives ScriptRegistration then TypeChecker over every parsed
-// file. Mirrors ScriptCompiler.analyze.
-//
-// A command has a dot form (`.npc_say`) where engine.rs2 declares one, and
-// nowhere else. Runescript 0.9.7 gives every command with pointers the other
-// form too (registerSecondaryCommands); the jar has no such step. RUN:
-// testdata/vectors245.2 r-dotcmd-*, and 93 commands of the reference's
-// engine.rs2 that goscape gave a dot form it does not declare.
+// analyzePhase drives ScriptRegistration then registerSecondaryCommands then
+// TypeChecker over every parsed file. Mirrors TS ScriptCompiler.analyze
+// L343-382.
 func (c *ServerScriptCompiler) analyzePhase(files []*ast.ScriptFile) error {
 	d := &diagnostics.Diagnostics{}
 	reg := semantics.NewScriptRegistration(c.TypeManager, c.Triggers, c.RootTable, d, c.Features)
 	for _, f := range files {
 		reg.Visit(f)
 	}
+
+	c.registerSecondaryCommands()
 
 	tc := semantics.NewTypeChecker(c.TypeManager, c.Triggers, c.RootTable, c.DynHandlers, d, c.Features)
 	for _, f := range files {
@@ -277,6 +412,44 @@ func (c *ServerScriptCompiler) analyzePhase(files []*ast.ScriptFile) error {
 		return fmt.Errorf("analyze: diagnostics reported errors")
 	}
 	return nil
+}
+
+// registerSecondaryCommands inserts alias ServerScriptSymbols for every
+// "." -prefixed entry in CommandPointers whose unprefixed base name already
+// resolves to a registered ServerScriptSymbol. Mirrors TS
+// ScriptCompiler.registerSecondaryCommands L384-412.
+func (c *ServerScriptCompiler) registerSecondaryCommands() {
+	if len(c.CommandPointers) < 1 {
+		return
+	}
+	commandType := symbol.SymbolTypeServerScript(trigger.CommandTrigger)
+	for name := range c.CommandPointers {
+		if !strings.HasPrefix(name, ".") {
+			continue
+		}
+		baseName := name[1:]
+		if baseName == "" {
+			continue
+		}
+		baseSym := c.RootTable.Find(commandType, baseName)
+		if baseSym == nil {
+			continue
+		}
+		base, ok := baseSym.(*symbol.ServerScriptSymbol)
+		if !ok {
+			continue
+		}
+		if c.RootTable.Find(commandType, name) != nil {
+			continue
+		}
+		alias := &symbol.ServerScriptSymbol{
+			Trigger:    trigger.CommandTrigger,
+			Name:       name,
+			Parameters: base.Parameters,
+			Returns:    base.Returns,
+		}
+		c.RootTable.Insert(commandType, alias)
+	}
 }
 
 // codegenPhase runs a fresh CodeGenerator per file and gathers the emitted
@@ -348,50 +521,13 @@ func (c *ServerScriptCompiler) collectOverlayInterfaces() []string {
 // writePhase writes every emitted script through BinaryWriter, skipping any
 // script whose source path is under an ExcludePaths entry. Mirrors TS
 // ScriptCompiler.write L450-465.
-//
-// A script the writer cannot encode — at this pin, one with a boolean switch
-// case key (BinaryScriptWriter.resolveSwitchKey) — ends the build with an
-// error, as it ends RuneScriptCompiler.jar with an uncaught exception and
-// exit status 1.
-//
-// DEVIATION (failed write leaves the pack alone). The jar's writer is closed
-// on the way out of that exception, and the close writes what it has: with
-// the bad script first, script.dat and script.idx are left EMPTY (0 bytes);
-// with scripts written before it, script.dat holds only those. Either way
-// the previous pack is destroyed and tools/pack/PackAll.ts:50-57 carries on
-// (it rethrows only in the dev-mode worker). goscape returns before
-// Writer.Close, so nothing is written and the existing pack stays as it
-// was.
-func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) error {
+func (c *ServerScriptCompiler) writePhase(scripts []*codegen.RuneScript) {
 	for _, s := range scripts {
 		if c.isExcluded(s.SourceName) {
 			continue
 		}
-		if err := c.writeScript(s); err != nil {
-			return err
-		}
+		c.BinaryWriter.Write(s)
 	}
-	return nil
-}
-
-// writeScript writes one script, turning the writer's
-// *UnsupportedCaseKeyError panic into an error that names the script. Any
-// other panic is an internal error and is passed on.
-func (c *ServerScriptCompiler) writeScript(s *codegen.RuneScript) (err error) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		keyErr, ok := r.(*UnsupportedCaseKeyError)
-		if !ok {
-			panic(r)
-		}
-		keyErr.Script, keyErr.Source = s.FullName, s.SourceName
-		err = keyErr
-	}()
-	c.BinaryWriter.Write(s)
-	return nil
 }
 
 // isExcluded reports whether sourceName lives under any ExcludePaths entry.

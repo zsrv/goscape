@@ -24,7 +24,7 @@ type compGateCase struct {
 	rootLayer        int  // RootLayer for the test component; placed at p.tabs[0] to satisfy IsComponentVisible
 	flagBits         int  // T-variant: ActionTarget bitmask. U-variant: 0.
 	isUVariant       bool // U: gate boolean field (Usable or Interactable). T: gate ActionTarget bits.
-	usesInteractable bool // U-variant 244: gate Interactable instead of Usable. TS OpNpcUHandler.ts:24.
+	usesInteractable bool // U-variant: gate Interactable instead of Usable (254 pin: all four U handlers use Usable).
 	comId            int  // component id referenced by payloadOK
 }
 
@@ -249,7 +249,7 @@ func TestComponentGate_OpNpcU(t *testing.T) {
 		handler:          handleOpNpcU,
 		comId:            useCom,
 		isUVariant:       true,
-		usesInteractable: true, // 244: gate changed from Usable to Interactable. TS OpNpcUHandler.ts:24.
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpNpcUHandler.ts:25.
 		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			0, npcSlot,
@@ -276,7 +276,7 @@ func TestComponentGate_OpObjU(t *testing.T) {
 		handler:          handleOpObjU,
 		comId:            useCom,
 		isUVariant:       true,
-		usesInteractable: true, // 244: gate changed from Usable to Interactable. TS OpObjUHandler.ts:22.
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpObjUHandler.ts:41.
 		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			x >> 8, x & 0xFF,
@@ -305,7 +305,7 @@ func TestComponentGate_OpLocU(t *testing.T) {
 		handler:          handleOpLocU,
 		comId:            useCom,
 		isUVariant:       true,
-		usesInteractable: true, // 244: gate uses Interactable (was Usable at 225). TS OpLocUHandler.ts:22.
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpLocUHandler.ts:41.
 		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			x >> 8, x & 0xFF,
@@ -333,7 +333,7 @@ func TestComponentGate_OpPlayerU(t *testing.T) {
 		handler:          handleOpPlayerU,
 		comId:            useCom,
 		isUVariant:       true,
-		usesInteractable: true, // 244: gate changed from Usable to Interactable. TS OpPlayerUHandler.ts:24.
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpPlayerUHandler.ts:26.
 		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			0, otherSlot,
@@ -382,10 +382,10 @@ func seedNpcAtSlot(t *testing.T, s *Server, p *Player, slot int) {
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.x, p.z, p.level = 99, 100, 0
 
-	p.pid = slot + 100 // use an offset so player slot doesn't collide with npc slot
-	s.players.set(p.pid, p)
-	s.rsbuf.AddPlayer(int32(p.pid))
-	s.rsbuf.SubscribeNpcForTest(int32(p.pid), int32(npcNid))
+	p.slot = slot + 100 // use an offset so player slot doesn't collide with npc slot
+	s.players.set(p.slot, p)
+	s.rsbuf.AddPlayer(int32(p.slot))
+	s.rsbuf.SubscribeNpcForTest(int32(p.slot), int32(npcNid))
 }
 
 // seedObjAt places an Obj at (x, z) with the given objId in the server's zone
@@ -464,20 +464,20 @@ func seedTargetPlayerAtSlot(t *testing.T, s *Server, p *Player, slot int) {
 	t.Helper()
 	other, _ := newTestPlayer(t)
 	other.client.server = s
-	other.pid = slot
+	other.slot = slot
 	s.players.set(slot, other)
 	s.rsbuf.AddPlayer(int32(slot))
 
 	// Wire the clicker player into the server.
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	p.pid = slot + 100 // avoid collision with target slot
-	s.players.set(p.pid, p)
-	s.rsbuf.AddPlayer(int32(p.pid))
+	p.slot = slot + 100 // avoid collision with target slot
+	s.players.set(p.slot, p)
+	s.rsbuf.AddPlayer(int32(p.slot))
 
 	// Make the target visible to the clicker.
-	bp := s.rsbuf.PlayerForTest(int32(p.pid))
+	bp := s.rsbuf.PlayerForTest(int32(p.slot))
 	if bp == nil {
-		t.Fatalf("rsbuf has no player at observer slot %d", p.pid)
+		t.Fatalf("rsbuf has no player at observer slot %d", p.slot)
 	}
 	bp.Build.Players.Insert(int32(slot))
 }

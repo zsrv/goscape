@@ -49,6 +49,12 @@ type Options struct {
 	// TS hardcodes "245" at the call site (Unpack.ts:368 @3c16994c).
 	Revision string
 
+	// centrepieceSuffix is what follows the loc's name in that of a
+	// centrepiece model: nothing, as the packer and the content tree have it
+	// since Engine-TS 8a984057. The unpack tool upstream had before that wrote
+	// "_8"; the comparison with it sets this.
+	centrepieceSuffix string
+
 	// Out receives printInfo / printWarning lines (bare message + "\n").
 	// nil uses io.Discard.
 	Out io.Writer
@@ -324,7 +330,7 @@ func packFileMax(pf *pack.PackFile) int {
 // ldModels sub-arrays.
 //
 // TS source: tools/unpack/config/Unpack.ts:202-292.
-func unpackModelNames(jag *jagfile.Jagfile, env *Env, srcDir string) error {
+func unpackModelNames(jag *jagfile.Jagfile, env *Env, srcDir, centrepieceSuffix string) error {
 	// TS line 203: readConfigIdx(config.read('loc.idx'), config.read('loc.dat'))
 	idxPkt, err := jag.Read("loc.idx")
 	if err != nil {
@@ -413,6 +419,9 @@ func unpackModelNames(jag *jagfile.Jagfile, env *Env, srcDir string) error {
 			// initial name = `${debugname}${LocShapeSuffix[shape]}`
 			// collision: `${debugname}i${i}${LocShapeSuffix[shape]}`
 			suffix := LocShapeSuffix[shape]
+			if shape == 10 {
+				suffix = centrepieceSuffix
+			}
 			name := debugname + suffix
 			i := 2
 			for modelPack.GetByName(name) != -1 {
@@ -545,7 +554,10 @@ func Unpack(opts Options) error {
 
 	// TS line 299: const cache = new FileStream('data/unpack')
 	// TS defaults: createNew=false, readOnly=false.
-	cache := filestream.New(opts.CacheDir, false, false)
+	cache, err := filestream.New(opts.CacheDir, false, false)
+	if err != nil {
+		return fmt.Errorf("Unpack: open cache: %w", err)
+	}
 	defer cache.Close()
 
 	// TS line 300-303: const temp = cache.read(0, 2); if (!temp) return
@@ -565,11 +577,17 @@ func Unpack(opts Options) error {
 	if opts.PackDir != "" {
 		packDatPath := filepath.Join(opts.PackDir, "main_file_cache.dat")
 		if _, err2 := os.Stat(packDatPath); err2 == nil {
-			cache2 := filestream.New(opts.PackDir, false, false)
-			temp2 := cache2.Read(0, 2, false)
-			cache2.Close()
-			if temp2 != nil {
-				jag2, _ = jagfile.NewJagfile(packet.NewPacket(temp2))
+			cache2, err3 := filestream.New(opts.PackDir, false, false)
+			if err3 != nil {
+				// Best-effort compare cache: the Stat above found it, so this
+				// is an I/O error, not "no compare cache". Carry on without.
+				errorf("open compare cache %s: %v", opts.PackDir, err3)
+			} else {
+				temp2 := cache2.Read(0, 2, false)
+				cache2.Close()
+				if temp2 != nil {
+					jag2, _ = jagfile.NewJagfile(packet.NewPacket(temp2))
+				}
 			}
 		}
 	}
@@ -614,7 +632,7 @@ func Unpack(opts Options) error {
 	}
 
 	// TS line 352: unpackModelNames('loc', unpackLocModels, config)
-	if err := unpackModelNames(jag, env, opts.SrcDir); err != nil {
+	if err := unpackModelNames(jag, env, opts.SrcDir, opts.centrepieceSuffix); err != nil {
 		return fmt.Errorf("unpackModelNames: %w", err)
 	}
 

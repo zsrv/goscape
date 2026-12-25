@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
@@ -21,29 +19,25 @@ import (
 // `pack`, on its own. For the same tree and the same packed config data it
 // writes the script.dat / script.idx the pack writes:
 //
-//   - it compiles <src-dir>/scripts, as the pack does (at this pin TS runs
-//     `java -jar RuneScriptCompiler.jar` with no arguments, PackAll.ts:49-57
-//     @3c16994c; the jar's neptune.toml names the scripts directory as its
-//     one source). A path may be given to compile less: one file or one
-//     sub-directory. Whatever is walked, a script's source name is recorded
-//     relative to <src-dir>/scripts, so its bytes are the ones the pack
-//     writes for it;
+//   - it compiles <src-dir>/scripts, as the pack does (TS runServerCompiler
+//     has no path argument at all — CompileServerScript's default source path
+//     is the scripts directory). A path may be given to compile less: one
+//     file or one sub-directory. Whatever is walked, a script's source name
+//     is recorded relative to <src-dir>/scripts, so its bytes are the ones the
+//     pack writes for it;
 //   - it first brings pack/script.pack up to date (pack.RegenScriptPack; TS
-//     regenScriptPack, run by revalidatePack before every compile,
-//     tools/pack/PackFile.ts:178-189 @3c16994c). The compiler takes script
-//     ids from that file, and a script that has none ends the compile, here
-//     as in the jar (RUN: "java.lang.IllegalStateException: Unable to find id
-//     for ServerScriptSymbol(…)", exit 1) — a script whose header does not
-//     begin its line, which Engine-TS does not number;
-//   - the symbols (compiler.LoadCompilerSymbols), the feature flags
-//     (compiler.ServerCompileFeatures — without them the reference content
-//     does not pass the pointer checker), pointer checking (on) and the
-//     writer (script.dat + script.idx under <out-dir>/server) are the
-//     pack's;
+//     regenScriptPack, run by revalidatePack before every compile). The
+//     compiler takes script ids from that file and silently leaves out a
+//     script that has none — so does TS's, RUN with a stale index: exit 0,
+//     the script missing from script.dat, a call to it compiled as
+//     GOSUB_WITH_PARAMS -1;
+//   - the symbols (compiler.LoadCompilerSymbols), the feature flags (none
+//     set), pointer checking (on) and the writer (script.dat + script.idx
+//     under <out-dir>/server) are the pack's, which are those of TS
+//     tools/pack/Compiler.ts;
 //   - --datapack-dir defaults to --out-dir, as for `pack`.
 //
-// With --check nothing is written, the script index included: the compile
-// uses the index as it would be written (pack.ScriptIndex).
+// With --check nothing is written, the script index included.
 //
 // stderr receives both flag-parse error output and slog logger
 // output. stdout is unused — compile has no human-readable success
@@ -142,88 +136,14 @@ func runCompile(args []string, stdout, stderr io.Writer) int {
 		SourcePaths: []string{path},
 		SourceRoots: []string{scriptsDir},
 		Symbols:     symbols,
-		Features:    compiler.ServerCompileFeatures(),
 		Writer: runescript.WriterConfig{
 			Jag: &runescript.JagWriterConfig{Output: writerOut},
 		},
 	}
-	if *check {
-		// the index as a compile would leave it, kept in memory (the symbol
-		// loader read the file as it is on disk). Engine-TS reads a name back
-		// up to an `=` and gives an empty name no symbol
-		// (tools/pack/NameMap.ts:19-34, CompilerSymbols.ts:252-261).
-		index, err := pack.ScriptIndex(*srcDir, pack.NoVerify())
-		if err != nil {
-			logger.Error("script index update failed", "err", err)
-			return 1
-		}
-		// a path outside <src-dir>/scripts is not in that index: its headers
-		// are numbered after it, by the same rule (a comment-stripped line
-		// that starts with `[`, up to its first `]`)
-		if extra, err := headerLines(path, scriptsDir); err != nil {
-			logger.Error("script index update failed", "err", err)
-			return 1
-		} else if len(extra) > 0 {
-			have := map[string]bool{}
-			next := 0
-			for id, name := range index {
-				have[name] = true
-				next = max(next, id+1)
-			}
-			for _, name := range extra {
-				if !have[name] {
-					have[name] = true
-					index[next] = name
-					next++
-				}
-			}
-		}
-		scripts := &runescript.CompilerTypeInfo{Map: map[string]string{}}
-		for id, name := range index {
-			if name, _, _ = strings.Cut(name, "="); name != "" {
-				scripts.Map[strconv.Itoa(id)] = name
-			}
-		}
-		symbols["runescript"] = scripts
-	}
-	if err := runescript.Compile(cfg); err != nil {
+	if _, err := runescript.Compile(cfg); err != nil {
 		logger.Error("compile failed", "err", err)
 		return 1
 	}
 	logger.Info("compile succeeded")
 	return 0
-}
-
-// headerLines returns the script header lines of the .rs2 files at path —
-// a file or a directory — as Engine-TS's index reads them, or nothing when
-// path lies inside scriptsDir (whose files the index already covers).
-func headerLines(path, scriptsDir string) ([]string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	root, err := filepath.Abs(scriptsDir)
-	if err != nil {
-		return nil, err
-	}
-	if abs == root || strings.HasPrefix(abs, root+string(filepath.Separator)) {
-		return nil, nil
-	}
-	var names []string
-	err = filepath.WalkDir(abs, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(p) != ".rs2" {
-			return err
-		}
-		lines, err := pack.LoadFileFull(p)
-		if err != nil {
-			return err
-		}
-		for _, line := range lines {
-			if strings.HasPrefix(line, "[") {
-				names = append(names, line[:strings.Index(line, "]")+1])
-			}
-		}
-		return nil
-	})
-	return names, err
 }

@@ -135,7 +135,7 @@ export function coreOps(dir: string) {
         '',
         'CoreOps.ts. The var opcodes carry the var id in the low 16 bits of the',
         'operand and "secondary" in bit 16 (tokens ending in 2). prep varp=N /',
-        'varn=N seed the vars the tokens name on every bound entity',
+        'varbase=N / varn=N seed the vars the tokens name on every bound entity',
         '(the second npc gets N+1); vars seeds the two shared vars with 4242 and',
         '"shared"; locals gives the state int locals [10,20,30] and string locals',
         '["a","b"]; frames=N pushes N call frames of script CALLER at pc 7 with',

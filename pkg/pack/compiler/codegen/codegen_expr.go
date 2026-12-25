@@ -5,7 +5,7 @@ package codegen
 
 import (
 	"fmt"
-	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -95,11 +95,13 @@ var longOperations = map[string]Opcode{
 	"|": LongOr,
 }
 
-// visitIntegerLiteral lowers an integer literal. When the literal carries a
-// Reference (resolved by type-checking), emit PushConstantSymbol; when the
-// expression type is string (enum-constant-as-string context), emit
-// PushConstantString of the decimal text; otherwise PushConstantInt.
-// Mirrors TS visitIntegerLiteral (CodeGenerator.ts L700-L720).
+// visitIntegerLiteral lowers an integer literal. Mirrors TS
+// visitIntegerLiteral (CodeGenerator.ts L676-699 @ runescript 0.9.7): a
+// literal that resolved to a symbol pushes the symbol; one typed string
+// pushes its TEXT as written (`mes(0x1F)` pushes "1F", `mes(007)` "007");
+// otherwise the number type checking gave it decides — PushConstantInt for an
+// int, PushConstantLong for a long. A literal with no number here is a
+// compiler bug and throws in TS.
 //
 // Retires NAI-207-D-INTLIT-T5-STUB: the T5 inline stub in Visit dispatch is
 // replaced by delegation to this function in T10.
@@ -111,10 +113,17 @@ func (g *CodeGenerator) visitIntegerLiteral(il *ast.IntegerLiteral) {
 	}
 	t := getExpressionType(il)
 	if t == typ.PrimitiveString {
-		g.Instruction(PushConstantString, strconv.Itoa(int(il.Value)), il.Source())
+		g.Instruction(PushConstantString, il.Value, il.Source())
 		return
 	}
-	g.Instruction(PushConstantInt, int(il.Value), il.Source())
+	switch n := il.NumberValue.(type) {
+	case int32:
+		g.Instruction(PushConstantInt, int(n), il.Source())
+	case int64:
+		g.Instruction(PushConstantLong, n, il.Source())
+	default:
+		panic("Integer literal has no numeric value: " + il.Value)
+	}
 }
 
 // visitCoordLiteral lowers a coord literal (packed int32 from N_N_N_N_N syntax).
@@ -163,44 +172,38 @@ func (g *CodeGenerator) visitCharacterLiteral(cl *ast.CharacterLiteral) {
 // PushConstantLong(-1), default → PushConstantInt(-1). When the expression
 // type is a MetaType.Hook, an extra PushConstantString("") is emitted after
 // the int. Mirrors TS visitNullLiteral (CodeGenerator.ts L743-L762).
-//
-// A string-typed null is pushed WITHOUT a line entry. The compiler this pin
-// runs (RuneScriptCompiler.jar, Engine-TS 3c16994c) writes it so — RUN:
-// `[proc,t]()(string) return(null);` on line 2 compiles to a line table of
-// (pc 1, line 2), the entry landing on the return that follows the push,
-// where an int or obj null gives (pc 0, line 2) (testdata/vectors245.2
-// p-null-string, t-string-ret against t-int-ret). The later TypeScript
-// CodeGenerator marks the line first for every null; goscape did too. Only
-// the line table differs — the line a run-time script error is reported at.
 func (g *CodeGenerator) visitNullLiteral(nl *ast.NullLiteral) {
+	g.LineInstruction(nl)
 	t := getExpressionType(nl)
 	var base typ.BaseVarType
 	var hasBase bool
 	if t != nil {
 		base, hasBase = t.BaseType()
 	}
-	if hasBase && base == typ.BaseVarString {
-		// no line: the writer's line table skips an instruction whose
-		// source line is 0 (writer.GenerateLineNumberTable)
-		src := nl.Source()
-		src.Line = 0
-		g.Instruction(PushConstantString, "null", src)
-		return
-	}
-	g.LineInstruction(nl)
 	if hasBase {
 		switch base {
+		case typ.BaseVarString:
+			// TS CodeGenerator.ts:716 @ b8c3388 passes NO source for the
+			// string-null push (instruction(PushConstantString, 'null')) —
+			// the zero NodeSourceLocation keeps it OUT of the line-number
+			// table, exactly like TS's undefined source. Surfaced at the
+			// T23 254 full-tree gate: passing nl.Source() here shifted the
+			// pc→line entries of every script with a string-typed null
+			// argument (e.g. set_player_op(null, …)).
+			g.Instruction(PushConstantString, "null", lexer.NodeSourceLocation{})
+			return
 		case typ.BaseVarLong:
-			g.Instruction(PushConstantLong, int64(-1), nl.Source())
+			// TS :719 — likewise sourceless.
+			g.Instruction(PushConstantLong, int64(-1), lexer.NodeSourceLocation{})
 			return
 		}
 	}
 	g.Instruction(PushConstantInt, -1, nl.Source())
 
 	// Hook special case: MetaType.Hook context emits trailing PushConstantString("").
-	// Mirrors TS L756-L760.
+	// Mirrors TS L725-L731; the push carries NO source (TS :730).
 	if _, isHook := typ.IsMetaHook(t); isHook {
-		g.Instruction(PushConstantString, "", nl.Source())
+		g.Instruction(PushConstantString, "", lexer.NodeSourceLocation{})
 	}
 }
 
@@ -221,17 +224,47 @@ func (g *CodeGenerator) visitStringLiteral(sl *ast.StringLiteral) {
 	g.Instruction(PushConstantString, sl.Value, sl.Source())
 }
 
-// visitJoinedString lowers an interpolated string. Emits each part in order;
-// when there are 2+ parts, emits JoinString(count) after them.
-// Mirrors TS visitJoinedStringExpression (CodeGenerator.ts L775-L783).
+// visitJoinedString lowers an interpolated string. Literal parts next to each
+// other are one push, which has the source of the last of them; when there
+// are two or more pieces after that, JoinString(count) follows.
+// Mirrors TS visitJoinedStringExpression (CodeGenerator.ts @ runescript 0.9.8).
 func (g *CodeGenerator) visitJoinedString(je *ast.JoinedStringExpression) {
-	for _, part := range je.Parts {
-		g.visitJoinedStringPart(part)
+	var constant strings.Builder
+	segments := 0
+	for i, part := range je.Parts {
+		text, literal := literalPart(part)
+		if !literal {
+			g.visitJoinedStringPart(part)
+			segments++
+			continue
+		}
+		g.LineInstruction(part)
+		constant.WriteString(text)
+		if i+1 < len(je.Parts) {
+			if _, more := literalPart(je.Parts[i+1]); more {
+				continue
+			}
+		}
+		g.Instruction(PushConstantString, constant.String(), part.Source())
+		constant.Reset()
+		segments++
 	}
-	if len(je.Parts) > 1 {
+	if segments > 1 {
 		g.LineInstruction(je)
-		g.Instruction(JoinString, len(je.Parts), je.Source())
+		g.Instruction(JoinString, segments, je.Source())
 	}
+}
+
+// literalPart is the text of a part that is written out in the source: a
+// piece of text or a <p,..> tag (in TS PTagStringPart extends BasicStringPart).
+func literalPart(part ast.StringPart) (text string, ok bool) {
+	switch p := part.(type) {
+	case *ast.BasicStringPart:
+		return p.Value, true
+	case *ast.PTagStringPart:
+		return p.Value, true
+	}
+	return "", false
 }
 
 // visitJoinedStringPart lowers one part of a JoinedStringExpression.

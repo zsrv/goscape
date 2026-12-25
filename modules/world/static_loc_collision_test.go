@@ -25,18 +25,20 @@ import (
 // Test exercises the real m48_50 / l48_50 cache. Skip-if-absent keeps the
 // test CI-portable; pattern mirrors pkg/objtype/loctype_realcache_test.go.
 func TestNAI95_StaticLocCollision_HansArea(t *testing.T) {
+	// loc.dat (and the rest of the config cache) resolves from the 274
+	// reference engine cache; the loose server maps are packed from the 274
+	// Content tree (the reference keeps maps in one file, server/maps, not
+	// loose) via goscape's own packer — see packTestServerMapsLoose.
 	cacheDir := ref245CacheDir(t)
-	if _, err := os.Stat(filepath.Join(cacheDir, "server", "maps", "m48_50")); err != nil {
-		t.Skipf("data/pack/server/maps/m48_50 unavailable: %v", err)
-	}
 	if _, err := os.Stat(filepath.Join(cacheDir, "server", "loc.dat")); err != nil {
 		t.Skipf("data/pack/server/loc.dat unavailable: %v", err)
 	}
+	mapsCacheDir := packTestServerMapsLoose(t)
 
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	s.gamemap.SetMembers(true) // members world: real-cache collision test, not F2P gating (test cache has no F2P CSV)
-	if err := s.gamemap.Init(cacheDir); err != nil {
+	if err := s.gamemap.Init(mapsCacheDir); err != nil {
 		t.Fatalf("gamemap.Init: %v", err)
 	}
 
@@ -223,7 +225,7 @@ func TestNAI96_AngleSwap_North_2x3(t *testing.T) {
 
 	// LocType: BlockWalk=true, Active=0 (LayerGround doesn't gate on active).
 	// Collision reads the footprint from the TYPE (TS `type.length,
-	// type.width`, World.ts:1374-1378), so the 2x3 goes here.
+	// type.width`, World.ts:1352-1356), so the 2x3 goes here.
 	lt := &objtype.LocType{BlockWalk: true, Active: 0, Width: 2, Length: 3}
 	s.locTypes = &objtype.LocTypeConfigs{Configs: []*objtype.LocType{nil, lt}}
 
@@ -311,7 +313,7 @@ func TestNAI96_AngleSwap_East_2x3(t *testing.T) {
 // collision calls use: the LocType's, looked up from the loc's current id —
 // TS `changeLocCollision(loc.shape, loc.angle, type.blockrange, type.length,
 // type.width, ...)` in addLoc / changeLoc / removeLoc / revertLoc
-// (World.ts:1374-1485 @3c16994c) — not the Loc entity's own width/length,
+// (World.ts:1352-1463 @1d25566c) — not the Loc entity's own width/length,
 // which are fixed at construction.
 //
 // A 1x1 loc is changed into a 2x2 type and back. With the entity's dims

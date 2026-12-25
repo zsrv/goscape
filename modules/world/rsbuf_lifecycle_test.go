@@ -2,6 +2,8 @@ package world
 
 import (
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/gamemap"
 )
 
 // Smoke test for NAI-29 Bundle 4 Task 4.2 — AddPlayer / RemovePlayer
@@ -14,21 +16,21 @@ func TestServer_PlayerLifecycleRoundTripSmoke(t *testing.T) {
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
-	if p.pid < 1 {
-		t.Fatalf("addPlayer didn't assign pid (got %d)", p.pid)
+	if p.slot < 1 {
+		t.Fatalf("addPlayer didn't assign slot (got %d)", p.slot)
 	}
-	pid := p.pid
+	slot := p.slot
 
 	s.removePlayerInternal(p)
 
 	// After removePlayer:
 	//  - s.players[slot] should be nil (existing assertion)
 	//  - s.rsbuf must not panic on follow-up queries (nil-slot guards in *Buf)
-	if s.players.get(pid) != nil {
-		t.Errorf("after removePlayer: s.players[%d] = %v, want nil", pid, s.players.get(pid))
+	if s.players.get(slot) != nil {
+		t.Errorf("after removePlayer: s.players[%d] = %v, want nil", slot, s.players.get(slot))
 	}
 	// Smoke: query rsbuf — must not panic.
-	_ = s.rsbuf.HasPlayer(int32(pid), 99)
+	_ = s.rsbuf.HasPlayer(int32(slot), 99)
 	_ = s.rsbuf.GetNpcObservers(0)
 
 	// Re-add at same slot must succeed.
@@ -107,6 +109,15 @@ func TestServer_RemoveNpcCleansRsbufSlot(t *testing.T) {
 // dead NPCs receive ComputeNpc(active=false) each tick until respawn.
 func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	// rev-274 processInfo gate (World.ts:979-981): processInfo is skipped when
+	// the world is empty. This test drives the NPC compute pass, so it needs a
+	// player online to make the world non-empty.
+	_ = setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	// Spawn a RESPAWN-lifecycle NPC (default for NewNpc).
 	n := newTestNpc(0)

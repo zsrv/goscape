@@ -2,6 +2,7 @@
 package semantics
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -236,78 +237,8 @@ func (sr *ScriptRegistration) visitScript(script *ast.Script) {
 		}
 	}
 
-	// The jar's PreTypeChecking.visitScript then visits the statements
-	// (`visit(script.statements)`, after the symbol is inserted), which in
-	// that pass does one thing: it resolves the type of every switch.
-	sr.visitSwitchTypes(script.Statements)
-
 	// L172: file-level block table assignment.
 	script.Block = sr.activeTable()
-}
-
-// visitSwitchTypes resolves the type of every switch statement under stmts,
-// in source order, and reports the ones that name no type or a type no switch
-// may be over.
-//
-// The jar this pin runs does this in its first pass, not in the type checker:
-// me.filby.neptune.runescript.compiler.semantics.PreTypeChecking.visitSwitchStatement
-// (bytecode) is
-//
-//	val typeName = switchStatement.typeToken.text.removePrefix("switch_")
-//	val type = typeManager.findOrNull(typeName)
-//	if (type == null) typeToken.reportError("'%s' is not a valid type.", typeName)
-//	else if (!type.options.allowSwitch) typeToken.reportError("'%s' is not allowed within a switch statement.", type.representation)
-//	switchStatement.condition.accept(this); visit(switchStatement.cases)
-//	switchStatement.type = type ?: MetaType.Error
-//
-// so (RUN, testdata/vectors245.2 o-sw-03, o-sw-order) the diagnostic stands
-// before every diagnostic of the type checker — `def_int $x = "a";` on the
-// line above a `switch_idk` is reported after it — and the switch's type is
-// `error`, never absent (see TypeChecker.visitSwitchStatement). goscape
-// resolved and reported in the type checker, in statement order.
-func (sr *ScriptRegistration) visitSwitchTypes(stmts []ast.Statement) {
-	for _, st := range stmts {
-		switch v := st.(type) {
-		case *ast.BlockStatement:
-			if v != nil {
-				sr.visitSwitchTypes(v.Statements)
-			}
-		case *ast.IfStatement:
-			if v != nil {
-				sr.visitSwitchTypes([]ast.Statement{v.ThenStatement, v.ElseStatement})
-			}
-		case *ast.WhileStatement:
-			if v != nil {
-				sr.visitSwitchTypes([]ast.Statement{v.ThenStatement})
-			}
-		case *ast.SwitchStatement:
-			if v == nil {
-				continue
-			}
-			v.Type = ResolveSwitchType(sr.typeManager, sr.diagnostics, v)
-			for _, c := range v.Cases {
-				if c != nil {
-					sr.visitSwitchTypes(c.Statements)
-				}
-			}
-		}
-	}
-}
-
-// ResolveSwitchType finds the type a `switch_<name>` names and reports a name
-// that is no type, or a type that may not be switched over; a switch over no
-// type has the type `error`.
-func ResolveSwitchType(tm *typ.TypeManager, d *diagnostics.Diagnostics, sw *ast.SwitchStatement) typ.Type {
-	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
-	t := tm.FindOrNil(typeName, false)
-	if t == nil {
-		diagnostics.ReportErrorAt(d, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
-		return typ.MetaError
-	}
-	if !t.Options().AllowSwitch {
-		diagnostics.ReportErrorAt(d, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
-	}
-	return t
 }
 
 // typeRefAsType unwraps an ast.TypeRef that this package wrote (always a
@@ -423,33 +354,46 @@ func (sr *ScriptRegistration) checkTypeScriptSubject(t *trigger.TriggerType, scr
 	// Unexpected mode: unreachable given sealed SubjectMode interface.
 }
 
-// NAI-205-D-MAPZONE-ATOI-STRICT: TS uses parseInt which returns NaN on
-// non-numeric input; NaN passes all numeric comparisons (NaN < 0 → false,
-// NaN > 255 → false, NaN !== 0 → true), so an input like "abc_x_y" would
-// reach the level check and emit MessageMapzoneOnlyLevelZero. Goscape uses
-// strconv.Atoi which returns an error on non-numeric input, so we emit
-// MessageMapzoneSubjectForm + return -1 at that point instead. Same
-// behaviour applies to tryParseZone. The affected input (non-numeric coord
-// component) is invalid RuneScript regardless of which diagnostic emits;
-// the stricter Go behaviour is functionally equivalent for valid programs.
-
-// tryParseMapZone parses `level_mx_mz`. Returns the packed int32 (which may
-// be -1 on parse failure). Reports diagnostics via script.Name. Mirrors TS
-// L292-318.
-// kotlinToInt is the jar's `String.toInt()` on one part of a mapzone or zone
-// subject (PreTypeChecking.kt, tryParseMapZone / tryParseZone): a part that
-// is no int of 32 bits is not a diagnostic there, it throws —
-// `[mapzone,0_50_50x]` ends the compile in java.lang.NumberFormatException:
-// For input string: "50x" (RUN: testdata/vectors245.2 r-zone-*). goscape
-// reported the subject's form instead.
-func kotlinToInt(part string) int {
-	n, err := strconv.ParseInt(part, 10, 32)
-	if err != nil || part == "+" || part == "-" {
-		panic(`java.lang.NumberFormatException: For input string: "` + part + `"`)
+// jsParseInt is JavaScript's parseInt(s, 10), which the subject parsers use:
+// leading white space is skipped, an optional sign and the leading digits are
+// read, and whatever follows them is ignored ("46:" is 46); with no digit the
+// result is NaN.
+func jsParseInt(s string) float64 {
+	s = strings.TrimLeft(s, " \t\n\v\f\r\u00a0\ufeff\u2028\u2029")
+	sign := 1.0
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		if s[0] == '-' {
+			sign = -1
+		}
+		s = s[1:]
 	}
-	return int(n)
+	n := 0
+	for n < len(s) && s[n] >= '0' && s[n] <= '9' {
+		n++
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	v, _ := strconv.ParseFloat(s[:n], 64)
+	return sign * v
 }
 
+// jsInt32 is JavaScript's ToInt32, what `<<`, `>>`, `&` and `|` make of
+// their operands: NaN and the infinities are 0, anything else wraps.
+func jsInt32(f float64) int32 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return int32(uint32(int64(math.Mod(math.Trunc(f), 4294967296))))
+}
+
+// tryParseMapZone parses `level_mx_mz`. Returns the packed int32 (-1 when the
+// subject is refused). Reports diagnostics via script.Name. Mirrors TS
+// ScriptRegistration.tryParseMapZone, parseInt and all: a part is read as far
+// as its digits go and NaN where it has none, and NaN fails no range test
+// (`[mapzoneexit,0_46:_55]` compiles in the reference, RUN: fixture vector
+// h10-02421; goscape used strconv.Atoi and refused it — the deviation
+// NAI-205-D-MAPZONE-ATOI-STRICT, withdrawn).
 func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) int32 {
 	parts := strings.Split(coord, "_")
 	if len(parts) != 3 {
@@ -457,24 +401,24 @@ func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) 
 			diagnostics.MessageMapzoneSubjectForm)
 		return -1
 	}
-	level, mx, mz := kotlinToInt(parts[0]), kotlinToInt(parts[1]), kotlinToInt(parts[2])
+	level, mx, mz := jsParseInt(parts[0]), jsParseInt(parts[1]), jsParseInt(parts[2])
 	if mx < 0 || mx > 255 || mz < 0 || mz > 255 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageMapzoneInvalidCoord)
-		return -1
 	}
-	if level != 0 {
+	if level != 0 { // NaN !== 0 too
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageMapzoneOnlyLevelZero)
 		return -1
 	}
-	x := int32(mx) << 6
-	z := int32(mz) << 6
+	x := jsInt32(mx) << 6
+	z := jsInt32(mz) << 6
 	return (z & 0x3fff) | ((x & 0x3fff) << 14)
 }
 
-// tryParseZone parses `level_mx_mz_lx_lz`. Returns packed int32 (may be -1
-// on parse failure). Mirrors TS L320-348.
+// tryParseZone parses `level_mx_mz_lx_lz`. Returns packed int32 (-1 when the
+// subject is refused). Mirrors TS ScriptRegistration.tryParseZone; see
+// tryParseMapZone for the numbers.
 func (sr *ScriptRegistration) tryParseZone(script *ast.Script, coord string) int32 {
 	parts := strings.Split(coord, "_")
 	if len(parts) != 5 {
@@ -482,22 +426,21 @@ func (sr *ScriptRegistration) tryParseZone(script *ast.Script, coord string) int
 			diagnostics.MessageZoneSubjectForm)
 		return -1
 	}
-	level, mx, mz := kotlinToInt(parts[0]), kotlinToInt(parts[1]), kotlinToInt(parts[2])
-	lx, lz := kotlinToInt(parts[3]), kotlinToInt(parts[4])
+	level, mx, mz := jsParseInt(parts[0]), jsParseInt(parts[1]), jsParseInt(parts[2])
+	lx, lz := jsParseInt(parts[3]), jsParseInt(parts[4])
 	if level < 0 || level > 3 || mx < 0 || mx > 255 || mz < 0 || mz > 255 ||
 		lx < 0 || lx > 63 || lz < 0 || lz > 63 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageZoneInvalidCoord)
-		return -1
 	}
-	if lx%8 != 0 || lz%8 != 0 {
+	if math.Mod(lx, 8) != 0 || math.Mod(lz, 8) != 0 { // NaN % 8 !== 0
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageZoneLocalCoordMultipleOf8)
 		return -1
 	}
-	x := (((int32(mx) << 6) | int32(lx)) >> 3) << 3
-	z := (((int32(mz) << 6) | int32(lz)) >> 3) << 3
-	return (z & 0x3fff) | ((x & 0x3fff) << 14) | ((int32(level) & 0x3) << 28)
+	x := (((jsInt32(mx) << 6) | jsInt32(lx)) >> 3) << 3
+	z := (((jsInt32(mz) << 6) | jsInt32(lz)) >> 3) << 3
+	return (z & 0x3fff) | ((x & 0x3fff) << 14) | ((jsInt32(level) & 0x3) << 28)
 }
 
 // resolveSubjectSymbol finds the symbol-table entry for the subject + type.
@@ -568,7 +511,7 @@ func (sr *ScriptRegistration) visitParameter(p *ast.Parameter) {
 		ty = sr.typeManager.FindOrNil(typeText, true)
 		if ty != nil && ty != typ.MetaError {
 			// TS L426: non-command + non-AllowParameter type → error.
-			if !enclosingIsCommand() && !ty.Options().AllowParameter {
+			if !enclosingIsCommand() && !sr.typeManager.Options(ty).AllowParameter {
 				diagnostics.ReportErrorAt(sr.diagnostics, p.TypeToken,
 					diagnostics.MessageLocalParameterInvalidType, ty.Representation())
 			}

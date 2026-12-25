@@ -1,11 +1,17 @@
 package world
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/pack/compiler"
+	"github.com/zsrv/goscape/pkg/packall"
 )
 
 // rebuildResult is the completion event posted by runRebuildWorker and
@@ -15,16 +21,19 @@ import (
 // success path so the next runWatchSession can detect content edits made
 // after this pack (spec 2026-05-18-content-watcher-replay §3.5).
 type rebuildResult struct {
+	pack      packall.Result
 	err       error
 	duration  time.Duration
 	startedAt time.Time
 }
 
-// rebuild is TS World.rebuild (World.ts:1852-1858 @3c16994c):
+// rebuild is TS World.rebuild (World.ts:1895-1904 @fba2f4a3):
 //
-//	if (this.devThread) {
-//	    this.devThread.postMessage({ type: 'world_rebuild' });
-//	}
+//	if (!this.devThread) return false;
+//	this.devThread.postMessage({ type: 'world_rebuild' });
+//	return true;
+//
+// Nothing reads the answer, there or here.
 //
 // TS has a dev thread only on a live-reload world; goscape has a pack
 // worker only when a content path is configured (world.go). Without one the
@@ -68,24 +77,15 @@ func (s *Server) runRebuildWorker() {
 		s.rebuildPending = false
 		s.rebuildMu.Unlock()
 
-		// TS packAll opens with `parentPort.postMessage({ type:
-		// 'dev_progress', broadcast: 'Packing changes' })` (PackAll.ts:
-		// 28-33), which the world broadcasts (World.ts:1797-1802). Handed
-		// to the tick; never blocks the worker.
-		select {
-		case s.rebuildProgress <- "Packing changes":
-		default:
-		}
-
 		start := time.Now()
-		err := s.runPack()
+		res, err := s.runPack()
 		elapsed := time.Since(start)
 
 		// Blocking send + s.quit select: back-pressure ensures tick
 		// drains and runs Reload before worker accepts the next
 		// request. Worst-case wait ≈ 1 tick.
 		select {
-		case s.rebuildResult <- rebuildResult{err: err, duration: elapsed, startedAt: start}:
+		case s.rebuildResult <- rebuildResult{pack: res, err: err, duration: elapsed, startedAt: start}:
 		case <-s.quit:
 			return
 		}
@@ -106,11 +106,11 @@ func (s *Server) runRebuildWorker() {
 }
 
 // runPack calls packFn and reports a panic inside it as the pack's error.
-// TS DevThread.processChangedFiles wraps packAll in try/catch and posts
-// `dev_failure` for whatever is thrown (DevThread.ts:23-42 @3c16994c); the
-// world broadcasts it and keeps running on the old cache. Left to unwind,
+// TS's dev thread wraps the build in try/catch and posts `dev_failure` for
+// whatever is thrown (DevThread.ts, run); the world broadcasts it and keeps
+// running on the old cache. Left to unwind,
 // a panic on this goroutine would end the server.
-func (s *Server) runPack() (err error) {
+func (s *Server) runPack() (res packall.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("rebuild: pack panicked", "panic", r, "stack", string(debug.Stack()))
@@ -120,76 +120,70 @@ func (s *Server) runPack() (err error) {
 	return s.packFn(s.cfg.ContentPath, s.cfg.CachePath, s.cfg.CachePath, "data/raw")
 }
 
-// drainRebuildEvents runs at the top of each tick: it delivers the pack
-// worker's progress line and then, if the pack has finished, its result.
-// The worker posts progress before the result, so on a tick that sees both
-// the progress line still comes first.
+// drainRebuildEvents runs at the top of each tick and hands over the result of
+// a pack that has finished.
 func (s *Server) drainRebuildEvents() {
 	select {
 	case r := <-s.rebuildResult:
-		s.drainRebuildProgress()
 		s.handleRebuildResult(r)
 	default:
-		s.drainRebuildProgress()
 	}
 }
 
-// drainRebuildProgress is the `dev_progress` arm of TS's dev-thread message
-// handler (World.ts:1797-1802 @3c16994c):
+// handleRebuildResult runs on the tick goroutine. It is the end of the TS dev
+// thread's run (DevThread.ts @fba2f4a3) and the world's handling of the
+// messages it posts (World.ts:1818-1848).
 //
-//	if (msg.broadcast) {
-//	    printDebug(msg.broadcast);
-//	    this.broadcastMes(msg.broadcast);
-//	}
-func (s *Server) drainRebuildProgress() {
-	select {
-	case msg := <-s.rebuildProgress:
-		s.log.Debug(msg)
-		s.broadcast(msg)
-	default:
-	}
-}
-
-// handleRebuildResult runs on the tick goroutine: the `dev_reload` and
-// `dev_failure` arms of TS's dev-thread message handler (World.ts:1786-1796
-// @3c16994c).
+// What players see of a rebuild, every one of them (broadcastMes): "Packed in
+// <n>ms" once it is done, nothing if nothing had changed, or the first line of
+// the error, with "Check the console for more information." if there is more of
+// it. A reload that fails is logged and tells nobody.
 //
-//	if (msg.type === 'dev_reload') {
-//	    this.reload();
-//	} else if (msg.type === 'dev_failure') {
-//	    if (msg.error) {
-//	        console.error(msg.error);
-//	        this.broadcastMes(msg.error.replaceAll(`${Environment.BUILD_SRC_DIR}/scripts/`, ''));
-//	        this.broadcastMes('Check the console for more information.');
-//	    }
+//	if (changed.size > 0 || maps.size > 0) {
+//	    const text = `Packed in ${time}`;
+//	    postMessage({ type: 'dev_progress', broadcast: text });
+//	    postMessage({ type: 'dev_reload', changed: Array.from(changed), maps: Array.from(maps) });
 //	}
 //
-// What players see of a rebuild is therefore, to EVERY player
-// (broadcastMes): "Packing changes" when the pack starts, then either
-// reload()'s own "Loaded N scripts." (debug worlds only, reload.go) or the
-// pack error and "Check the console for more information.". A reload that
-// fails is logged and tells nobody: TS's handler catches the throw and
-// console.errors it.
-//
-// goscape used to send its own "Rebuilt: <duration>." / "Rebuild failed:
-// <error>" and only to staff (modlevel >= 4) plus the player who typed
-// ::rebuild.
+// TS says it to the console only for a rebuild that a changed file under pack/
+// alone set off. goscape's watcher does not look at pack/.
 func (s *Server) handleRebuildResult(r rebuildResult) {
 	if r.err != nil {
-		s.log.Error("rebuild: PackAll failed", "err", r.err)
-		s.broadcast(strings.ReplaceAll(r.err.Error(), s.cfg.ContentPath+"/scripts/", ""))
-		s.broadcast("Check the console for more information.")
+		s.log.Error("rebuild: pack failed", "err", r.err)
+		first, _, more := strings.Cut(strings.ReplaceAll(packErrorText(r.err), s.cfg.ContentPath+"/", ""), "\n")
+		s.broadcast(first)
+		if more {
+			s.broadcast("Check the console for more information.")
+		}
 		return
 	}
-	// TS PackAll.ts:92-97: `dev_progress` with `text` only — printInfo,
-	// not broadcast.
-	s.log.Info("Reloading with changes", "pack_duration", r.duration.Round(time.Millisecond))
-	if err := s.reloadFn(true); err != nil {
-		s.log.Error("rebuild: Reload failed", "err", err)
-		return
+	if !r.pack.Empty() {
+		text := fmt.Sprintf("Packed in %dms", r.duration.Milliseconds())
+		s.log.Info(text, "changed", slices.Sorted(maps.Keys(r.pack.Changed)), "maps", len(r.pack.Maps))
+		s.broadcast(text)
+
+		err := s.reloadFn(true, r.pack.Changed)
+		// The map edits go in whether or not the reload worked (`finally`).
+		s.applyMapChanges(r.pack.Maps)
+		if err != nil {
+			s.log.Error("rebuild: reload failed", "err", err)
+			return
+		}
 	}
 	if err := writePackStamp(filepath.Join(s.cfg.CachePath, ".pack-stamp"), r.startedAt); err != nil {
 		s.log.Warn("rebuild: writePackStamp failed", "err", err)
 		// continue — next session triggers one spurious replay, self-heals.
 	}
+}
+
+// packErrorText is the message of a failed pack as TS's packer throws it: the
+// errors of the scripts one to a line, and no word of which stage failed.
+func packErrorText(err error) string {
+	if e, ok := errors.AsType[*compiler.ScriptErrors](err); ok {
+		return strings.Join(e.Lines, "\n")
+	}
+	if e, ok := errors.AsType[*packall.StageError](err); ok {
+		return e.Err.Error()
+	}
+	return err.Error()
 }

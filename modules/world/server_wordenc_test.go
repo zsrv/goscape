@@ -11,7 +11,7 @@ import (
 // Test skips when the Server245.2-ref reference cache (needed for NewServer
 // loads) is unavailable.
 //
-// Uses the Server245.2-ref pack (LoadComponentTypes expects the 245.2
+// Uses the Server245.2-ref pack (LoadComponentTypes expects the 274
 // component layout — swappable/activeOverColour; ref245CacheDir is defined
 // in testdata_path_test.go).
 //

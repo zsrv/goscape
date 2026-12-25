@@ -12,7 +12,7 @@ var (
 )
 
 func TestDbOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, dbOpsVectors, &vecOptions{rows: 744,
+	replayVectors(t, dbOpsVectors, &vecOptions{rows: 668,
 		deviation: func(fx *vecFixture, got, want string) string {
 			if fx.row.op == "DB_FIND_REFINE" && strings.Contains(got, "find_db pointer not set") && len(fx.row.prep) == 0 {
 				return "SYNC289-D5 find_db"

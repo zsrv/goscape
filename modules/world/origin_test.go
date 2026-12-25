@@ -80,8 +80,7 @@ func TestPacketReceivedEnvelopeCarriesOrigin(t *testing.T) {
 	p.client.encryptor = enc
 	p.client.server = s
 
-	// MOVE_GAMECLICK, 1-byte length prefix. Payload is
-	// ctrlHeld(1) + startX G2(2) + startZ G2(2) = 5 bytes.
+	// MOVE_GAMECLICK: opcode 207 (274), 1-byte length prefix.
 	payload := []byte{0, 0x0C, 0xA4, 0x0C, 0x8B}
 	buf := []byte{encryptOpcode(enc, gameclient.OpcMoveGameClick), byte(len(payload))}
 	buf = append(buf, payload...)
@@ -128,20 +127,15 @@ func TestTilePositionEnvelopeCarriesOrigin(t *testing.T) {
 }
 
 // TestMouseMoveEnvelopeCarriesOrigin covers handler_event_tracking.go, the
-// module's only PlayerInputEnvelope site: the windowed EVENT_TRACKING handler
-// emits the MouseMoveEvent once the blob clears every gate (size, active
-// window, ShouldSubmitTrackingDetails, per-session byte cap).
+// module's only PlayerInputEnvelope site.
 func TestMouseMoveEnvelopeCarriesOrigin(t *testing.T) {
 	s, cap := newOriginServer(t)
 	p, _ := newTestPlayer(t)
 	p.client.server = s
-	p.input = &InputTracking{player: p}
-	p.input.startTrackingAt = 0
-	p.input.endTrackingAt = 1000
+	p.input = &InputTracking{player: p, endTrackingAt: 1000}
 	p.submitInput = true
-	s.cfg.NodeLimitBytesPerTrackingSession = 50000
 
-	if _, err := handleEventTracking(p, []byte{0xAA, 0xBB, 0xCC}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0x01, 0x02}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
 	}
 	envs := cap.snapshotPlayerInput()

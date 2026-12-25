@@ -1,10 +1,7 @@
 package packall
 
 import (
-	"archive/zip"
-	"bytes"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,17 +39,16 @@ func seedWordencRaw(t *testing.T, rawDir string) {
 // Drives a fixture with minimal sources for the relevant stages through
 // the full orchestration (PackConfigs + ClientInterface + RunServerCompiler +
 // Title + Media + Texture + Wordenc + Sound + Graphics + Midi + Maps +
-// VersionList + BuildStamp + OndemandZip). Asserts each stage produced
-// its expected artifact:
+// VersionList). Asserts each stage produced its expected artifact:
 //   - PackConfigs server: <outDir>/server/obj.dat exists.
 //   - PackConfigs client: <outDir>/client/config jagfile exists.
 //   - RunServerCompiler: <outDir>/server/script.dat exists.
 //   - Sound: <outDir>/client/sounds jagfile exists.
 //   - Texture: <outDir>/client/textures jagfile exists.
 //   - Cache: main_file_cache.dat + idx0-4 exist (truncated on pack).
-//   - BuildStamp: <outDir>/server/build is exactly 4 bytes.
-//   - OndemandZip: <outDir>/ondemand.zip is a valid zip (may be empty
-//     if the minimal fixture produces no cache entries in archives 1-4).
+//
+// The BuildStamp (server/build) and OndemandZip (ondemand.zip) stages are gone:
+// upstream writes neither.
 //
 // dataPackDir is passed as outDir so RunServerCompiler reads back the
 // cache PackConfigs just wrote.
@@ -117,6 +113,23 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 	seedWordencRaw(t, rawDir)
 
 	outDir := filepath.Join(dir, "out")
+	// 254: keep the packMaps worldmap gate closed (TS Pack.js:189 seeds
+	// rebuildWorldmap = !exists(mapview/worldmap.jag); this fixture packs
+	// no .jm2 maps and carries no worldmap inputs).
+	if err := os.MkdirAll(filepath.Join(outDir, "mapview"), 0o755); err != nil {
+		t.Fatalf("MkdirAll mapview: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "mapview", "worldmap.jag"), []byte{0}, 0o644); err != nil {
+		t.Fatalf("WriteFile worldmap.jag stub: %v", err)
+	}
+	// PSG: the stub above only keeps the worldmap gate closed while the packer
+	// format matches what built this tree. An unstamped tree is treated as
+	// stale and forces a full rebuild — including worldmap, which this fixture
+	// deliberately carries no inputs for. Stamping the current format keeps
+	// this smoke on the incremental path it is written to exercise.
+	if err := pack.WriteFormatStamp(outDir); err != nil {
+		t.Fatalf("WriteFormatStamp: %v", err)
+	}
 	if err := PackAll(dir, outDir, outDir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
@@ -158,41 +171,17 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 		}
 	}
 
-	// rev-244 B6: server/build must be exactly 4 bytes.
-	if fi, err := os.Stat(filepath.Join(outDir, "server", "build")); err != nil {
-		t.Errorf("server/build missing: %v", err)
-	} else if fi.Size() != 4 {
-		t.Errorf("server/build size = %d, want 4", fi.Size())
-	}
-
-	// rev-244 B6: ondemand.zip must exist and be a valid zip.
-	zipPath := filepath.Join(outDir, "ondemand.zip")
-	zipData, err := os.ReadFile(zipPath)
-	if err != nil {
-		t.Fatalf("ondemand.zip missing: %v", err)
-	}
-	zr, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
-	if err != nil {
-		t.Fatalf("ondemand.zip is not a valid zip: %v", err)
-	}
-	// Entry names must match the "${archive}.${file}" pattern.
-	for _, f := range zr.File {
-		var archive, file int
-		if n, scanErr := fmt.Sscanf(f.Name, "%d.%d", &archive, &file); scanErr != nil || n != 2 {
-			t.Errorf("ondemand.zip entry %q: want 'archive.file' format: %v", f.Name, scanErr)
-		}
-	}
+	// No server/build and no ondemand.zip: upstream writes neither any
+	// more.
 
 	// rev-244 B6: truncation test — pack again, cache must not grow stale
 	// entries (createNew=true zeroes the cache file each run).
 	if err := PackAll(dir, outDir, outDir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll (repack): %v", err)
 	}
-	// Re-run assertions pass: build file is still 4 bytes.
-	if fi, err := os.Stat(filepath.Join(outDir, "server", "build")); err != nil {
-		t.Errorf("server/build missing after repack: %v", err)
-	} else if fi.Size() != 4 {
-		t.Errorf("server/build size after repack = %d, want 4", fi.Size())
+	// Re-run sanity: the cache .dat is still present after a clean repack.
+	if _, err := os.Stat(filepath.Join(outDir, "main_file_cache.dat")); err != nil {
+		t.Errorf("main_file_cache.dat missing after repack: %v", err)
 	}
 }
 
@@ -233,9 +222,9 @@ func TestPackAll_PackConfigsErrorPropagates(t *testing.T) {
 
 // TestPackAll_VerifyIsFatalByDefault pins how Engine-TS treats content that
 // is not the tree its checksums are pinned for: under the default settings
-// (BUILD_VERIFY / BUILD_VERIFY_FOLDER / BUILD_VERIFY_PACK all true,
-// Environment.ts:103-107 @3c16994c) the pack stops — tools/pack/Build.ts and
-// the boot pack in src/app.ts:18-32 print the error and process.exit(1).
+// (build.verify / verifyFolder / verifyPack all true, WorldConfig.ts:138-140
+// @1d25566c) packAll throws, and the callers stop — tools/pack/Build.ts and
+// the boot pack in src/app.ts:17-27 print the error and process.exit(1).
 // goscape used to print the mismatches and finish the pack.
 //
 // Each setting is what stands between a made-up tree and a pack, in the
@@ -258,7 +247,7 @@ func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
 	pack.ClearFsCache()
 	err = PackAll(dir, outDir, outDir, rawDir, pack.Verify{SkipFolder: true})
 	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "checksum mismatch!") {
-		t.Fatalf("BUILD_VERIFY_FOLDER off: err = %v, want a checksum mismatch as a pack.ErrVerify", err)
+		t.Fatalf("build.verifyFolder off: err = %v, want a checksum mismatch as a pack.ErrVerify", err)
 	}
 	if !strings.Contains(err.Error(), "PackAll: PackConfigs: ") {
 		t.Errorf("error %q does not name the failing stage", err)
@@ -266,49 +255,5 @@ func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
 	// A failed pack is not stamped as a good one.
 	if _, statErr := os.Stat(pack.FormatStampPath(outDir)); statErr == nil {
 		t.Error("format stamp written for a pack that failed verification")
-	}
-}
-
-// TestPackAll_FailedVerificationWritesNothing: TS packAll runs
-// revalidatePack before it opens the cache (PackAll.ts:35-43 @3c16994c), so a
-// pack that fails a verification leaves data/pack as it was. RUN at this pin
-// (tools/pack/Build.ts under bun over each of the three trees below): exit 1
-// and no file under data/pack every time. goscape had already created
-// main_file_cache.dat / .idx0-4 — and, when the fault was a texture.pack line
-// with no file, packed the configs as well.
-func TestPackAll_FailedVerificationWritesNothing(t *testing.T) {
-	for name, files := range map[string]map[string]string{
-		"a transmitted config without an id": {"scripts/configs/a.obj": "[zz_new]\nname=Zz\n"},
-		"a texture.pack line without a file": {"pack/texture.pack": "0=zz_notex\n"},
-		"an interface outside interfaces/":   {"scripts/a.if": "[com_0]\n", "pack/interface.pack": "0=a\n"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			src := t.TempDir()
-			for rel, body := range files {
-				p := filepath.Join(src, filepath.FromSlash(rel))
-				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			out := filepath.Join(t.TempDir(), "out")
-			pack.ClearFsCache()
-			err := PackAll(src, out, out, filepath.Join(src, "raw"), pack.DefaultVerify())
-			if !errors.Is(err, pack.ErrVerify) {
-				t.Fatalf("PackAll: err = %v, want a verification error", err)
-			}
-			var written []string
-			_ = filepath.WalkDir(out, func(p string, d os.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					written = append(written, strings.TrimPrefix(p, out))
-				}
-				return nil
-			})
-			if len(written) != 0 {
-				t.Errorf("files written by a pack that failed verification: %v", written)
-			}
-		})
 	}
 }

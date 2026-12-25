@@ -12,7 +12,7 @@ import (
 
 // TestInitialFriendlist_Order_TS pins the order of the friend list a player
 // is sent on login to Engine-TS's getFriends
-// (server/friend/FriendServerRepository.ts:131-160 @3c16994c).
+// (server/friend/FriendServerRepository.ts:130-159 @1d25566c).
 //
 // The expected lists were produced by running that class under bun, with
 // its database query stubbed to return the friend list below, through the
@@ -23,7 +23,7 @@ func TestInitialFriendlist_Order_TS(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: Config{WorldPlayerLimit: 5}, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: Config{WorldPlayerLimit: 5, Profile: "main"}, log: log}
 
 	b := jstring.ToBase37
 	// The viewer's friend list, oldest first.

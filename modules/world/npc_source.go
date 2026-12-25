@@ -23,11 +23,10 @@ func (n *Npc) CurHP() int       { return n.levels[objtype.NpcStatHitpoints] }
 func (n *Npc) BaseHP() int      { return n.baseLevels[objtype.NpcStatHitpoints] }
 
 // There is no accessor for the CHANGE_TYPE mask payload: it is the NPC's
-// CURRENT type, n.typeId. TS World.ts:1068-1073 passes npc.type to
+// CURRENT type, n.typeId. TS World.ts:1055-1060 passes npc.type to
 // rsbuf.computeNpc, which stores it as ntype, and the renderer caches
-// NpcInfoChangeType(npc.ntype) (rsbuf crate, branch 244,
-// renderer.rs:329-335); processInfo passes n.typeId the same way. It is
-// deliberately not a separate field:
+// NpcInfoChangeType(npc.ntype) (rsbuf/renderer.ts:183-184); processInfo
+// passes n.typeId the same way. It is deliberately not a separate field:
 // goscape used to keep a changeTypeID that only npc_changetype wrote, so a
 // revert (which resets typeId and raises the mask) re-sent the MORPHED id and
 // the NPC never visibly reverted.

@@ -15,61 +15,62 @@ package script
 // diverges from the other three by popping an extra logoutAction and
 // prepending it to the args slice (TS PlayerOps.ts:191).
 
-// handleStrongQueueVarArg implements STRONGQUEUEVARARG (opcode 2135):
+// handleStrongQueueVarArg implements STRONGQUEUEVARARG (opcode 2137):
 // pop popScriptArgs (top), then delay, then scriptID, and enqueue a
 // STRONG queue request. Mirrors TS PlayerOps.ts:110-120.
 //
-// Unlike fixed-arg STRONGQUEUE (TS PlayerOps.ts:97-108 / handler at
-// pkg/script/handlers.go:714-725), STRONGQUEUEVARARG does NOT check
-// NumberNotNull on delay — TS PlayerOps.ts:112 destructures both
-// scriptId and delay from popInts(2) without a check wrapper.
+// Like the fixed-arg STRONGQUEUE (rev-274: TS @dee467c8 switched it to a
+// plain popInts(3) with no check), STRONGQUEUEVARARG does NOT check
+// NumberNotNull on delay — TS destructures scriptId and delay from
+// popInts(2) without a check wrapper.
 func handleStrongQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
 	if err := requireScript(s, scriptID, "STRONGQUEUEVARARG", "queue"); err != nil {
 		return err
 	}
+	if err := requireActivePlayer(s, "STRONGQUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
 }
 
-// handleWeakQueueVarArg implements WEAKQUEUEVARARG (opcode 2134):
+// handleWeakQueueVarArg implements WEAKQUEUEVARARG (opcode 2136):
 // identical structure to STRONGQUEUEVARARG with QueueWeak. Mirrors TS
 // PlayerOps.ts:134-144.
 func handleWeakQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
 	if err := requireScript(s, scriptID, "WEAKQUEUEVARARG", "queue"); err != nil {
 		return err
 	}
+	if err := requireActivePlayer(s, "WEAKQUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueWeak)
 }
 
-// handleQueueVarArg implements QUEUEVARARG (opcode 2132): identical
+// handleQueueVarArg implements QUEUEVARARG (opcode 2134): identical
 // structure to STRONGQUEUEVARARG with QueueNormal. Mirrors TS
-// PlayerOps.ts:159-169. Does NOT check NumberNotNull on delay (TS
-// asymmetry — only the fixed-arg STRONGQUEUE checks).
+// PlayerOps.ts:159-169. Does NOT check NumberNotNull on delay — as of
+// rev-274 (TS @dee467c8) no queue op gates delay (the fixed-arg
+// STRONGQUEUE dropped its NumberNotNull check too).
 func handleQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
 	if err := requireScript(s, scriptID, "QUEUEVARARG", "queue"); err != nil {
 		return err
 	}
+	if err := requireActivePlayer(s, "QUEUEVARARG"); err != nil {
+		return err
+	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueNormal)
 }
 
-// handleLongQueueVarArg implements LONGQUEUEVARARG (opcode 2133):
+// handleLongQueueVarArg implements LONGQUEUEVARARG (opcode 2135):
 // pops popScriptArgs (top), then logoutAction, then delay, then scriptID,
 // and enqueues a LONG queue request with the args slice
 // `[logoutAction, ...intArgs]` (logoutAction prepended). Mirrors TS
@@ -79,16 +80,15 @@ func handleQueueVarArg(s *ScriptState) error {
 // the extra logoutAction popInt + prepended args slice diverges from
 // the other 3 VARARG handlers; this body is intentionally not shared.
 func handleLongQueueVarArg(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
-		return err
-	}
 	intArgs, stringArgs := popScriptArgs(s)
 	logoutAction := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	prepended := append([]int{logoutAction}, intArgs...)
 	if err := requireScript(s, scriptID, "LONGQUEUEVARARG", "queue"); err != nil {
 		return err
 	}
-	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, prepended, stringArgs, QueueLong)
+	if err := requireActivePlayer(s, "LONGQUEUEVARARG"); err != nil {
+		return err
+	}
+	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, append([]int{logoutAction}, intArgs...), stringArgs, QueueLong)
 }

@@ -32,7 +32,7 @@ func (gm *GameMap) IsFreeToPlay(x, z int) bool {
 
 // bordersFreeToPlay reports whether any of the four orthogonally-adjacent
 // tiles is F2P. Mirrors TS GameMap.bordersFreeToPlay (GameMap.ts:295-297);
-// loadGround/loadLocs use it so collision and static locs on the F2P border
+// loadGround/parseLocs use it so collision and static locs on the F2P border
 // (but in a members zone) are still built on an F2P world.
 func (gm *GameMap) bordersFreeToPlay(x, z int) bool {
 	return gm.IsFreeToPlay(x+1, z) || gm.IsFreeToPlay(x-1, z) ||

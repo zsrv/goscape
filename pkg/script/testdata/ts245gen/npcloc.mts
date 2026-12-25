@@ -27,6 +27,7 @@ function common() {
         for (const p of [fx.P1, fx.P2]) {
             if (p) {
                 World.gameMap.getZone(p.x, p.z, p.level).enter(p);
+                W.playerLoop.add(BigInt(p.slot), p);
             }
         }
         for (const n of [fx.N1, fx.N2]) {
@@ -49,8 +50,9 @@ function common() {
 export function npcOps(dir: string) {
     common();
     const npcs = C.all<any>(C.NpcType);
-    const usable = (n: any) => n.op && n.op.some((o: any) => o) && n.op.some((o: any) => !o) && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0;
-    const npcT = npcs.find(n => usable(n) && n.op[0] && !n.op[1] && n.respawnrate !== 100) ?? npcs.find(n => usable(n) && n.respawnrate !== 100) ?? npcs.find(usable);
+    const npcT = npcs.find(n => n.op && n.op[0] && !n.op[1] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100)
+        // REVISION-SPECIFIC (8a984057): no npc of the 245.2 content has op1 without op2 and params; take one with both ops.
+        ?? npcs.find(n => n.op && n.op[0] && n.size === 1 && n.category !== -1 && n.params && n.params.size > 0 && n.respawnrate !== 100);
     FIX.npcType = npcT.id;
     C.npc('FIXNPC', npcT);
     const other = C.npc('NPC2', npcs.find(n => n.id !== npcT.id && n.size === 1 && n.category !== npcT.category && n.category !== -1));
@@ -85,7 +87,7 @@ export function npcOps(dir: string) {
     tok('HUNTCOUNT', C.HuntType.count);
     tok('UID1', uidOf(1));
     // what a freshly constructed npc of the fixture type answers
-    const fresh: any = new Npc(0, X + 1, Z + 1, 1, 1, EntityLifeCycle.RESPAWN, 1, npcT.id, 0 as any, 0 as any);
+    const fresh: any = new Npc(0, X + 1, Z + 1, 1, 1, EntityLifeCycle.RESPAWN, 1, npcT.id, 0 as any);
     cfg('npcdefaults', { levels: Array.from(fresh.levels), baseLevels: Array.from(fresh.baseLevels), targetOp: fresh.targetOp, lastMovement: fresh.lastMovement });
 
     PREPS.lastmove = (fx, arg) => {
@@ -110,34 +112,19 @@ export function npcOps(dir: string) {
     PREPS.mode = (fx, arg) => {
         for (const n of [fx.N1, fx.N2]) if (n) n.targetOp = Number(arg);
     };
-    // no npc of this content has an empty or an absent name: the fixture's type is given each
-    const npcName = npcT.name;
-    onWorldReset(() => {
-        npcT.name = npcName;
-    });
-    PREPS.npcname = (_fx, arg) => {
-        npcT.name = arg === 'empty' ? '' : null;
+    PREPS.waypoint = fx => {
+        for (const n of [fx.N1, fx.N2]) {
+            if (n) {
+                n.waypoints[0] = pack(0, X + 7, Z + 7);
+                n.waypointIndex = 0;
+            }
+        }
     };
     // NPC_FINDALLZONE has run on the zone of the fixture; findnext: and NPC_FINDNEXT once
     PREPS.zoned = fx => {
         fx.state.pushInt(pack(0, X, Z));
         NpcOps[ScriptOpcode.NPC_FINDALLZONE](fx.state);
     };
-    // NPC_FINDALLANY has run around the fixture's tile: the DISTANCE form of the iterator
-    PREPS.found = fx => {
-        for (const v of [pack(0, X, Z), 5, 0]) fx.state.pushInt(v);
-        NpcOps[ScriptOpcode.NPC_FINDALLANY](fx.state);
-    };
-    // every npc slot is taken; the list is put back after the call
-    let ids: Int32Array | null = null;
-    PREPS.npcsfull = () => {
-        ids = Int32Array.from(W.npcs.ids);
-        for (let i = 0; i < W.npcs.ids.length; i++) if (W.npcs.ids[i] === -1) W.npcs.ids[i] = 0;
-    };
-    HOOKS.after.push(() => {
-        if (ids) W.npcs.ids.set(ids);
-        ids = null;
-    });
     PREPS.findnext = fx => {
         const op = fx.state.script.intOperands[0];
         fx.state.script.intOperands[0] = 0;
@@ -153,12 +140,11 @@ export function npcOps(dir: string) {
 
     N('NPC_FINDUID', 'NUID1', { noalts: true, extra: ['NUID2', 'NUIDTYPE', 'NUIDX', 'N', '0'], prep: [['world'], []] });
     N('NPC_ADD', 'C,FIXNPC,100', { noalts: true, extra: ['N,FIXNPC,100', 'C,X,100', 'C,N,100', 'C,NPCCOUNT,100', 'C,FIXNPC,0', 'C,FIXNPC,N', 'N,X,0', 'C,X,0', 'C1,NPC2,1'], setups: ['-', 'n', 'nm'] });
-    N('NPC_ADD', 'C,FIXNPC,100', { noalts: true, extra: ['C,FIXNPC,0'], setups: ['-', 'n'], prep: [['npcsfull']] });
     N('NPC_ANIM', 'SEQ,0', { noalts: true, extra: ['SEQ,N', 'X,0', 'N,0', 'N,N', 'SEQ,5'] });
     for (const op of ['NPC_BASESTAT', 'NPC_STAT']) N(op, '3', { noalts: true, extra: ['0', '5', '6', 'N', '-2'], prep: [['stats=60:50']] });
     for (const op of ['NPC_CATEGORY', 'NPC_COORD', 'NPC_DEL', 'NPC_TYPE', 'NPC_NAME', 'NPC_UID', 'NPC_ATTACKRANGE', 'NPC_INRANGE']) N(op, '');
-    N('NPC_NAME', '', { prep: [['npcname=empty'], ['npcname=null']] });
     N('NPC_GETMODE', '', { prep: [[], ['mode=5']] });
+    N('NPC_DESTINATION', '', { prep: [[], ['waypoint']] });
     N('NPC_FINDHERO', '', { setups: ['-', 'n', 'np', 'nq', 'm', 'nmpq'], prep: [[], ['world', 'hero'], ['world', 'heronobody'], ['hero']] });
     N('NPC_ARRIVEDELAY', '', { prep: [[], ['lastmove=98'], ['lastmove=99'], ['lastmove=100'], ['lastmove=101']] });
     N('NPC_DELAY', '3', { noalts: true, extra: ['0', 'N', '-2'] });
@@ -174,7 +160,7 @@ export function npcOps(dir: string) {
     N('NPC_DAMAGE', '1,5', { noalts: true, extra: ['0,5', '2,5', '3,5', 'N,5', '1,N', '1,0', 'N,N', '3,N'] });
     N('SPOTANIM_NPC', 'SPOT,50,0', { noalts: true, extra: ['SPOT,50,N', 'SPOT,N,0', 'X,50,0', 'N,50,0', 'SPOTCOUNT,50,0', 'X,N,N', 'X,N,0', 'X,50,N'] });
     for (const op of ['NPC_CHANGETYPE', 'NPC_CHANGETYPE_KEEPALL']) N(op, 'NPC2,100', { noalts: true, extra: ['X,100', 'N,100', 'NPCCOUNT,100', 'NPC2,0', 'NPC2,N', 'X,0', 'FIXNPC,1'] });
-    N('NPC_HEROPOINTS', '5', { noalts: true, extra: ['0', 'N'], setups: ['-', 'n', 'p', 'np', 'nq', 'm', 'mq', 'mp', 'nm', 'nmpq'] });
+    N('NPC_HEROPOINTS', '5', { noalts: true, extra: ['0', 'N'], setups: ['-', 'n', 'p', 'np', 'nq', 'm', 'mq', 'mp', 'nmpq'] });
     N('NPC_WALKTRIGGER', '1,7', { noalts: true, extra: ['0,7', '19,7', '20,7', 'N,7', '1,N'] });
     N('NPC_HASOP', '1', { noalts: true, extra: ['2', '5', '0', 'N', '6', '-2'] });
     // every mode, against every kind of target bound and not
@@ -197,10 +183,10 @@ export function npcOps(dir: string) {
     const find3: string[] = [];
     for (const v of V) find3.push(`CP,5,${v}`);
     find3.push('N,5,0', 'CP,N,0', 'CP,0,0', 'CFAR,5,0', 'C1,5,0', 'N,N,3', 'CP,N,3');
-    N('NPC_FINDALLANY', 'CP,5,0', { noalts: true, extra: find3, setups: ['-', 'n'], prep: W2 });
+    for (const op of ['NPC_HUNT', 'NPC_HUNTALL', 'NPC_FINDALLANY']) N(op, 'CP,5,0', { noalts: true, extra: find3, setups: ['-', 'n'], prep: W2 });
     N('NPC_FINDEXACT', 'CN1,FIXNPC', { noalts: true, extra: ['CN1,NPC2', 'CP,FIXNPC', 'CN1,X', 'CN1,N', 'N,FIXNPC', 'N,X', 'C1,FIXNPC'], setups: ['-', 'n'], prep: W2 });
     N('NPC_FINDALLZONE', 'CP', { noalts: true, extra: ['N', 'CFAR', 'C1'], setups: ['-', 'n'] });
-    N('NPC_FINDNEXT', '', { setups: ['-', 'n', 'nm'], prep: [[], ['world', 'zoned'], ['world', 'zoned', 'findnext'], ['world', 'zoned', 'findnext', 'findnext'], ['zoned'], ['world', 'zoned', 'tick=101'], ['world', 'found', 'tick=101'], ['found', 'tick=101']] });
+    N('NPC_FINDNEXT', '', { setups: ['-', 'n', 'nm'], prep: [[], ['world', 'zoned'], ['world', 'zoned', 'findnext'], ['world', 'zoned', 'findnext', 'findnext'], ['zoned'], ['world', 'zoned', 'tick=101']] });
 
     s.write(dir, 'ts245_npcops_vectors.txt', [
         ...DOC,
@@ -212,13 +198,10 @@ export function npcOps(dir: string) {
         '  world         the bound entities are in the npc list, the player list and',
         '                their zones',
         '  stats=<base>:<current>   lastmove=N   mode=N (targetOp)',
-        '  npcname=empty / =null   the fixture npc type has the empty string for a',
-        '                name / has none',
+        '  waypoint      a route is queued whose destination is (3207, 3207)',
         '  hero          the first player is the top damage dealer; heronobody: a',
         '                player who is gone',
         '  zoned         NPC_FINDALLZONE has run on the fixture\'s zone',
-        '  found         NPC_FINDALLANY has run, 5 tiles around the fixture\'s tile',
-        '  npcsfull      every slot of the npc list is taken',
         '  findnext      and NPC_FINDNEXT once more',
         '  tick=N        the world is at tick N (after the other preps)'
     ]);

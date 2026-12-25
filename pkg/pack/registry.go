@@ -14,20 +14,17 @@ package pack
 //
 // TS source: tools/pack/PackFile.ts:191-206 @ 9aadcec4 (rev-244 B6).
 type Registry struct {
-	// revalidated is set once RevalidatePack has run for this registry.
-	revalidated bool
-
 	SrcDir string
 
 	// ValidateSources attaches the TS source-file validators to the file-
 	// backed packs (model, animset, anim, base, map, midi, synth, texture),
 	// as the shared `export const` registries in tools/pack/PackFile.ts
-	// :193-222 @3c16994c do. The pack pipeline sets it (NewPackRegistry); the
+	// :278-307 do. The pack pipeline sets it (NewPackRegistry); the
 	// graphics/maps unpack tools construct validator-less local packs in TS
 	// (`new PackFile('model')`) and leave it false.
 	ValidateSources bool
 
-	// Verify is the TS BUILD_VERIFY / BUILD_VERIFY_FOLDER / BUILD_VERIFY_PACK
+	// Verify is the TS build.verify / build.verifyFolder / build.verifyPack
 	// settings every stage that takes this Registry packs under. The zero
 	// value is the TS default, all on.
 	Verify Verify
@@ -62,29 +59,25 @@ func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) 
 	return pf, nil
 }
 
-// sourceValidator returns the validator TS registers for a file-backed pack
-// type, or nil for the types that have none here (the config families are
+// sourceValidator returns the validator of a pack whose ids belong to source
+// files, or nil for the types that have none here (the config families are
 // validated by syncConfigPackNames / generateConfigPackIndexes).
 //
-// TS source: tools/pack/PackFile.ts:191-221 @3c16994c.
+// TS source: FILE_PACKS in tools/pack/Pipeline.ts @ fba2f4a3.
 func sourceValidator(srcDir, packType string, verify Verify) Validator {
 	switch packType {
 	case "interface":
 		return validateInterfacePack(verify)
-	case "animset":
-		return validateFilesPack([]string{srcDir + "/models"}, ".anim", true)
-	case "anim":
-		return validateFilesPack([]string{srcDir + "/models"}, ".frame", false)
-	case "base":
-		return validateFilesPack([]string{srcDir + "/models"}, ".base", false)
-	case "map":
-		return validateFilesPack([]string{srcDir + "/maps"}, ".jm2", false)
-	case "midi":
-		return validateFilesPack([]string{srcDir + "/jingles", srcDir + "/songs"}, ".mid", true)
 	case "model":
-		return validateFilesPack([]string{srcDir + "/models"}, ".ob2", true)
+		return validateFilesPack([]string{srcDir + "/models"}, ".ob2", verify, nil)
+	case "animset":
+		return validateFilesPack([]string{srcDir + "/models"}, ".anim", verify, nil)
+	case "midi":
+		return validateFilesPack([]string{srcDir + "/jingles", srcDir + "/songs"}, ".mid", verify, nil)
 	case "synth":
-		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", true)
+		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", verify, nil)
+	case "map":
+		return validateFilesPack([]string{srcDir + "/maps"}, ".jm2", verify, mapNames)
 	case "texture":
 		return validateImagePack(srcDir+"/textures", ".png", verify)
 	}

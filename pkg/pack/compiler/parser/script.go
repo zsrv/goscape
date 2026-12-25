@@ -1,7 +1,7 @@
 package parser
 
 import (
-	"slices"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -33,7 +33,7 @@ func (p *Parser) parseScriptFileBody() *ast.ScriptFile {
 // parseScript parses one script. Grammar:
 //
 //	script
-//	    : LBRACK trigger=identifier COMMA name=identifier MUL? RBRACK
+//	    : LBRACK trigger=identifier COMMA name=scriptName MUL? RBRACK
 //	      ((LPAREN parameterList? RPAREN) (LPAREN typeList? RPAREN)?)?
 //	      statement*
 //	    ;
@@ -55,14 +55,7 @@ func (p *Parser) parseScript() *ast.Script {
 		p.reportError(p.ts.LT(1), "expected COMMA after script trigger but found %s", p.ts.LA(1))
 		return nil
 	}
-	// The name is ONE identifier: the jar's grammar is `'[' identifier ','
-	// identifier '*'? ']'` (tools/compilerdiff/atn/parser.atn, rule script).
-	// The later TypeScript compiler reads `identifier+` and joins the words
-	// with a space (a subject like `[opheld1,dragon leather]`, refused by
-	// the checker for most triggers); in the jar the second word is a syntax
-	// error — RUN, testdata/vectors245.2 r-hdr2-*: `[proc,a b]` is "extraneous
-	// input 'b' expecting {']', '*'}" at the `b`.
-	name := p.parseIdentifier()
+	name := p.parseScriptName()
 	if name == nil {
 		return nil
 	}
@@ -80,33 +73,20 @@ func (p *Parser) parseScript() *ast.Script {
 	// present (per grammar).
 	//
 	// A `(` after the header may as well open the script's first statement,
-	// an expression in parentheses. The jar this pin runs parses with ANTLR
-	// on (the ATN of its generated RuneScriptParser, dumped)
-	//
-	//	script    : '[' identifier ',' identifier '*'? ']'
-	//	            ('(' parameterList? ')' ('(' typeList? ')')?)? statement* ;
-	//	parameter : (IDENTIFIER | TYPE_ARRAY) '$' advancedIdentifier ;
-	//	typeList  : IDENTIFIER (',' IDENTIFIER)* ;
-	//
-	// and ANTLR looks ahead until one reading is left:
+	// an expression in parentheses, and the reference's parser (ANTLR, on
+	// the grammar above) looks ahead until one reading is left:
 	//
 	//   - a parameter list is `()` or begins `type $`; anything else after
 	//     the `(` leaves only the statement — `[proc,t](foo);` is a script
 	//     without parameters whose first statement is `(foo);`;
 	//   - a type list is `()` or begins with an IDENTIFIER followed by `,`
-	//     or `)` (both readings of `()(foo);` survive to the end, and ANTLR
-	//     takes the first alternative, the list); `[proc,t]()(5);` and
-	//     `[proc,t]()(tostring(1));` are statements.
+	//     or `)`; `[proc,t]()(5);` and `[proc,t]()(tostring(1));` are
+	//     statements, and so is `(0b1)`, a number token being no IDENTIFIER.
 	//
-	// RUN against the jar (testdata/vectors245.2 n-hdr-02, -04, -11, -13):
-	// the three examples with `;` are a script whose first statement is the
-	// parenthesis — `(foo);` is "'foo' could not be resolved to a symbol.",
-	// the other two compile — and `[proc,t](int)` followed by `mes("a");`
-	// is "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
-	// type token for a parameter list and a second `(` followed by an
-	// IDENTIFIER for a type list.
-	p.headerOpen = p.headerOpen[:0]
-	p.headerParen(lexer.IDENTIFIER, lexer.TYPE_ARRAY)
+	// RUN against the bundled compiler: the two examples with `;` compile,
+	// and `[proc,t]()(0b1)` / `[proc,t](foo)` followed by `mes("a");` are
+	// "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
+	// type token for a parameter list and any second `(` for a type list.
 	la2, la3 := p.ts.LA(2), p.ts.LA(3)
 	isParamList := p.ts.LA(1) == lexer.LPAREN &&
 		(la2 == lexer.RPAREN || (la2 == lexer.IDENTIFIER || la2 == lexer.TYPE_ARRAY) && la3 == lexer.DOLLAR)
@@ -120,15 +100,6 @@ func (p *Parser) parseScript() *ast.Script {
 			p.reportError(p.ts.LT(1), "expected RPAREN to close parameter list but found %s", p.ts.LA(1))
 			return nil
 		}
-		// The second LPAREN starts the type list only when a type list can
-		// follow it (see above): `()`, or an IDENTIFIER and then `,` or `)`.
-		// Anything else and the parenthesis opens the body's first
-		// statement. RUN, the jar this pin runs: `[proc,t]()(intarray)` and
-		// `[proc,t]()(null)` followed by `return(null);` are "missing ';' at
-		// 'return'" on the next line — the `(intarray)` was read as an
-		// expression statement (testdata/vectors245.2 t-intarray-ret,
-		// t-null-ret).
-		p.headerParen(lexer.IDENTIFIER)
 		la2, la3 = p.ts.LA(2), p.ts.LA(3)
 		isTypeList := p.ts.LA(1) == lexer.LPAREN &&
 			(la2 == lexer.RPAREN || la2 == lexer.IDENTIFIER && (la3 == lexer.COMMA || la3 == lexer.RPAREN))
@@ -146,7 +117,6 @@ func (p *Parser) parseScript() *ast.Script {
 	}
 
 	statements := []ast.Statement{}
-	p.listAfter = p.ts.Before(p.ts.LT(1)).Index
 	// statement* — consume until next LBRACK (next script) or EOF.
 	for p.ts.LA(1) != lexer.LBRACK && p.ts.LA(1) != lexer.EOF {
 		start := p.ts.Index()
@@ -172,32 +142,38 @@ func (p *Parser) parseScript() *ast.Script {
 	}
 }
 
-// headerParen notes, for a `(` that may open a list of the script header
-// (first: the list's first token types) or the script's first statement, the
-// tokens at which the jar's parser is still looking ahead to tell the two
-// apart. An error there is "no viable alternative", and such a report comes
-// after every lexer error of the file (flushErrors):
-//
-//   - the token after the `(`: a list goes on with `)` or a type, a statement
-//     with an expression;
-//   - the token after `( type`: a parameter list goes on with `$`, a type
-//     list with `,` or `)`, a statement with `)`, `(` or `*`. A `*` there is
-//     the statement's, whatever follows it.
-//
-// One token further the choice is made, and an error is the chosen reading's
-// own. RUN (testdata/vectors245.2 r-hdrnv-*), each source with a `?` three
-// lines below: `[proc,a](foo = 1);`, `[proc,a](= 1);`, `[proc,a]()(foo = 1);`
-// report the `?` first and then "no viable alternative at input '(foo ='";
-// `[proc,a](1 = 1);`, `[proc,a](foo) = 1;`, `[proc,a](foo * 1);`,
-// `[proc,a]()(foo, = 1);`, `[proc,a]()(intarray = 1);` report their
-// mismatched token first.
-func (p *Parser) headerParen(first ...lexer.TokenType) {
-	if p.ts.LA(1) != lexer.LPAREN {
-		return
+// parseScriptName parses `identifier (identifier)*`. Mirrors TS
+// AstBuilder.visitScriptName: a single identifier is returned as-is;
+// multiple identifiers concatenate text with single-space separator,
+// span the full range.
+func (p *Parser) parseScriptName() *ast.Identifier {
+	first := p.parseIdentifier()
+	if first == nil {
+		return nil
 	}
-	p.headerOpen = append(p.headerOpen, p.ts.LT(2).Index)
-	if slices.Contains(first, p.ts.LA(2)) && p.ts.LA(3) != lexer.MUL {
-		p.headerOpen = append(p.headerOpen, p.ts.LT(3).Index)
+	if !isIdentifierStart(p.ts.LA(1)) {
+		return first
+	}
+	last := first
+	var text strings.Builder
+	text.WriteString(first.Text)
+	for isIdentifierStart(p.ts.LA(1)) {
+		nxt := p.parseIdentifier()
+		if nxt == nil {
+			return nil
+		}
+		text.WriteString(" " + nxt.Text)
+		last = nxt
+	}
+	return &ast.Identifier{
+		SrcLoc: lexer.NodeSourceLocation{
+			Name:      first.SrcLoc.Name,
+			Line:      first.SrcLoc.Line,
+			Column:    first.SrcLoc.Column,
+			EndLine:   last.SrcLoc.EndLine,
+			EndColumn: last.SrcLoc.EndColumn,
+		},
+		Text: text.String(),
 	}
 }
 
@@ -302,7 +278,7 @@ func (p *Parser) parseIdentifier() *ast.Identifier {
 //
 //	advancedIdentifier
 //	    : identifier
-//	    | IF | ELSE | WHILE | RETURN | CALC
+//	    | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
 //	    ;
 //
 // Same as parseIdentifier plus the extra keyword tokens.
@@ -341,13 +317,7 @@ func isAdvancedIdentifierStart(tt lexer.TokenType) bool {
 		return true
 	}
 	switch tt {
-	// No INTEGER_LITERAL: a number is no name after `$`, `%` or `^` in the
-	// grammar of the jar this pin runs (the later TypeScript grammar added
-	// it). RUN: `def_int $5 = 5;` is the syntax error "no viable alternative
-	// at input 'def_int $5'" at the 5, `%5 = 1;` and `[proc,t](int $5)`
-	// likewise (testdata/vectors245.2 e-l-tok-29, e-l-id-08, e-l-id-param);
-	// goscape compiled the first and the last.
-	case lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
+	case lexer.INTEGER_LITERAL, lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
 		return true
 	}
 	return false

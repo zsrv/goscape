@@ -1,10 +1,8 @@
 package world
 
 import (
-	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -144,9 +142,6 @@ func (p *Player) clearWeakQueue() {
 // Mirrors TS Player.unlinkQueuedScript(scriptId, type=NORMAL) at
 // Engine-TS/src/engine/entity/Player.ts:833-852. NAI-161 T1.
 func (p *Player) UnlinkQueuedScript(scriptID int) {
-	// TS walks queue and weakQueue to the end whatever the id is; see
-	// Player.weakQueueWalks for why the weak pass needs to know.
-	p.weakQueueWalks++
 	if p.client == nil || p.client.server == nil || p.client.server.scriptProvider == nil {
 		return
 	}
@@ -176,9 +171,6 @@ func (p *Player) UnlinkQueuedScript(scriptID int) {
 //
 // NAI-161 T2.
 func (p *Player) QueueCount(scriptID int) int {
-	// TS walks queue and weakQueue to the end whatever the id is; see
-	// Player.weakQueueWalks for why the weak pass needs to know.
-	p.weakQueueWalks++
 	if p.client == nil || p.client.server == nil || p.client.server.scriptProvider == nil {
 		return 0
 	}
@@ -228,7 +220,7 @@ func (p *Player) EnqueueScriptArgs(scriptID uint32, delay int, intArgs []int, st
 		// :175-177 (LONGQUEUE) — all four queue handlers throw
 		// `Unable to find queue script: ${scriptId}` when the
 		// scriptProvider lookup fails.
-		return fmt.Errorf("unable to find queue script: %d", scriptID)
+		return script.NoScriptError("queue", scriptID)
 	}
 	p.EnqueueScriptFile(sf, delay, intArgs, stringArgs, qtype)
 	return nil
@@ -248,23 +240,33 @@ func (p *Player) ClearActiveScript() {
 
 // OnScriptFinishedOrAborted handles the Finished/Aborted post-Execute
 // tail for a player-anchored script. If state is the player's current
-// activeScript, nulls it; and if no MAIN modal is open, fires
-// CloseModal(false) to auto-close any open chat / side dialogue.
+// activeScript, nulls it (and the pending resumeButtons); and if no MAIN
+// modal is open, fires CloseModal(false) to auto-close any open chat /
+// side dialogue.
 //
 // Mirrors TS Player.executeScript Finished/Aborted tail
-// (Player.ts:2143-2148). The match-guard preserves a Suspended /
-// PauseButton / CountDialog activeScript when a different fresh script
-// Finishes on the same player in the same tick. The MAIN-bit gate on
-// CloseModal preserves any open main modal while dropping chat /
-// side dialogues — TS comment: "close chat dialogues automatically
-// and leave main modals alone".
+// (Player.ts:2224-2231 @2e3bcf43, resumeButtons clear from 2dc4a811):
 //
-// NAI-54 T1.
+//	} else if (script === this.activeScript) {
+//	    this.activeScript = null;
+//	    this.resumeButtons = [];
+//	    if ((this.modalState & ModalState.MAIN) === ModalState.NONE) {
+//	        // close chat dialogues automatically and leave main modals alone
+//	        this.closeModal(false);
+//	    }
+//	}
+//
+// The match-guard preserves a Suspended / PauseButton / CountDialog
+// activeScript when a different fresh script Finishes on the same player
+// in the same tick.
+//
+// NAI-54 T1; A9 resumeButtons.
 func (p *Player) OnScriptFinishedOrAborted(state *script.ScriptState) {
 	if p.activeScript != state {
 		return
 	}
 	p.activeScript = nil
+	p.resumeButtons = nil
 	if p.modalState&modalStateMain == modalStateNone {
 		p.CloseModal(false)
 	}
@@ -362,13 +364,14 @@ func (p *Player) HintCoord(offset, x, z, height int) {
 
 // HintPlayer sends a HINT_ARROW (type=10, PL variant) wire packet to
 // the client. Encodes 6 bytes matching TS HintArrowEncoder type=10
-// branch (HintArrowEncoder.ts:28-32): p1(10), p2(pid), p2(0), p1(0).
-// Called by the HINT_PL (opcode 2029) script handler. Mirrors TS
-// Player.hintPlayer at Player.ts:2181-2183 (244).
-func (p *Player) HintPlayer(pid int) {
+// branch (HintArrowEncoder.ts:28-32): p1(10), p2(target), p2(0), p1(0).
+// Called by the HINT_PL (opcode 2029) script handler with the target
+// player's slot (TS PlayerOps HINT_PLAYER passes player.slot). Mirrors
+// TS Player.hintPlayer(target) at Player.ts:2215-2217 @2e3bcf43.
+func (p *Player) HintPlayer(target int) {
 	payload := []byte{
-		0x0A,                      // p1: type = 10 (player hint)
-		byte(pid >> 8), byte(pid), // p2: pid (big-endian)
+		0x0A,                            // p1: type = 10 (player hint)
+		byte(target >> 8), byte(target), // p2: target player slot (big-endian)
 		0x00, 0x00, // p2: 0
 		0x00, // p1: 0
 	}
@@ -405,17 +408,16 @@ func (p *Player) UID() int { return p.uid }
 // NAI-Phase2 backfill of telemetry account_id.
 func (p *Player) AccountID() int64 { return p.accountID }
 
-// RecipientSession implements script.ActivePlayer.RecipientSession: this
-// player's session as the COUNTERPARTY of a wealth event. Mirrors TS
-// `isClientConnected(toPlayer) ? toPlayer.client.uuid : 'disconnected'`
-// (InvOps.ts @3c16994c). Since a dropped connection no longer removes the
-// player, 'disconnected' is reachable: the counterparty may be lingering in
-// the world with a closed socket.
+// RecipientSession implements script.ActivePlayer.RecipientSession.
+// Returns this player's per-login session UUID ('headless' when none —
+// the TS Player.session field default, Player.ts:311 @2e3bcf43). Used
+// when this player is the COUNTERPARTY of a wealth event. Mirrors TS
+// `recipient_session: toPlayer.session` (InvOps.ts:454/489/707
+// @2e3bcf43). rev-254 A3: the 244-era isClientConnected /
+// 'disconnected' fork was deleted upstream together with the
+// NetworkPlayer addWealthEvent override.
 func (p *Player) RecipientSession() string {
-	if p.client == nil {
-		return "disconnected"
-	}
-	return p.wealthSession()
+	return p.sessionOrHeadless()
 }
 
 // CanAccess implements script.ActivePlayer.CanAccess — the P_FINDUID
@@ -517,6 +519,14 @@ func (p *Player) SetRun(v int) {
 	p.run = v
 }
 
+// SetTempRun implements script.ActivePlayer.SetTempRun. Raises the one-tick
+// temporary run flag, the same field the ctrl-held move-click path writes
+// (handlers_game.go:312-314). Mirrors TS field write at PlayerOps.ts:1277
+// @1d25566c. Backs the P_TEMPRUN opcode handler.
+func (p *Player) SetTempRun(v int) {
+	p.tempRun = v
+}
+
 // Walk implements script.ActivePlayer.Walk. Runs the server pathfinder
 // at the player's current level via the s.pathfinder() test seam and
 // replaces the waypoint queue with the result. Mirrors TS
@@ -579,7 +589,7 @@ func (p *Player) CoordPacked() int {
 
 // TeleJump instantly teleports the player to (x, z, level) with no
 // interpolation. Literal port of TS PathingEntity.teleJump
-// (PathingEntity.ts:264-268 @3c16994c):
+// (PathingEntity.ts:281-285 @1d25566c):
 //
 //	this.teleport(x, z, level);
 //	this.moveSpeed = MoveSpeed.INSTANT;
@@ -621,8 +631,8 @@ func (p *Player) Teleport(x, z, level int) {
 	} else if level > 3 {
 		level = 3
 	}
-	// D2: reject teleports to unallocated zones per PathingEntity.ts:276-281
-	// @3c16994c:
+	// D2: reject teleports to unallocated zones per PathingEntity.ts:293-298
+	// @1d25566c:
 	//
 	//	if (!isZoneAllocated(level, x, z) && (!(this instanceof Player) || this.staffModLevel < 3)) {
 	//	    if (this instanceof Player) { this.messageGame('Invalid teleport!'); }
@@ -683,11 +693,11 @@ func (p *Player) Teleport(x, z, level int) {
 // modules/world/player_masks.go which takes absolute coords and
 // applies *2+1.
 //
-// Drivers per TS: Teleport (PathingEntity.ts:289), takeStep
-// (PathingEntity.ts:220), reorient (PathingEntity.ts:353,358),
-// setInteraction (PathingEntity.ts:528). The setInteraction site is
-// the only one that ever passes instant=true — gated on
-// (target instanceof NonPathingEntity && interaction === Interaction.ENGINE).
+// Drivers per TS @4c95f87e: Teleport (PathingEntity.ts:289), takeStep
+// (PathingEntity.ts:220), reorientEntity (PathingEntity.ts:364-369,
+// client=false), reorient (PathingEntity.ts:377-388, client=true).
+// setInteraction no longer calls focus() (e31a8719) — reorient() is now
+// the only driver that ever passes instant=true.
 func (p *Player) focus(fx, fz int, instant bool) {
 	p.faceAngleX = fx
 	p.faceAngleZ = fz
@@ -699,9 +709,9 @@ func (p *Player) focus(fx, fz int, instant bool) {
 }
 
 // unfocus restores the default-south face-angle. Mirrors TS
-// PathingEntity.unfocus (PathingEntity.ts:341-344 @3c16994c); players are
+// PathingEntity.unfocus (PathingEntity.ts:358-361 @1d25566c); players are
 // 1x1. Engine-TS never reaches it for a player — its only caller is
-// resetEntity(true), which World calls for npcs alone (World.ts:1318) — so
+// resetEntity(true), which World calls for npcs alone (World.ts:1292) — so
 // nothing in goscape calls it for one either: a player's faceAngle is -1
 // until the first focus(). (goscape used to call it from addPlayer, which
 // put a different FACE_COORD on the wire than Engine-TS for every player
@@ -715,7 +725,7 @@ func (p *Player) unfocus() {
 // the active faceSquare when set, else the resting faceAngle — which is -1
 // from login until the player's first focus(), in which case rsbuf's forced
 // low-def FACE_COORD falls back to the player's own tile, as in Engine-TS
-// (the rsbuf 244.1.0 crate, RUN). Twin of (*Npc).effectiveFaceCoord.
+// (rsbuf/info.ts:209-216). Twin of (*Npc).effectiveFaceCoord.
 func (p *Player) effectiveFaceCoord() (x, z int) {
 	if p.faceSquareX == -1 && p.faceSquareZ == -1 {
 		return p.faceAngleX, p.faceAngleZ
@@ -780,8 +790,8 @@ func (p *Player) StatXP(id int) int {
 // picks up the change and emits UpdateStat.
 //
 // It is the Go side of `player.levels[stat] = value` in the five stat
-// commands (PlayerOps.ts:496-612 STAT_ADD .. STAT_HEAL @3c16994c), and
-// Player.levels is a Uint8Array (Player.ts:295): an element takes its value
+// commands (PlayerOps.ts STAT_ADD .. STAT_HEAL @1d25566c), and
+// Player.levels is a Uint8Array (Player.ts:298): an element takes its value
 // modulo 256. Four of the commands clamp into 0..255 before they assign;
 // STAT_ADD only clamps the top (`Math.min(added, 255)`), so stat_add with a
 // negative constant larger than the current level assigns a negative number
@@ -817,7 +827,7 @@ func (p *Player) SetStat(stat, level int) {
 	p.recomputeCombatLevel(true)
 }
 
-// setLevelJS is TS Player.setLevel (Player.ts:1834-1845 @3c16994c) for a
+// setLevelJS is TS Player.setLevel (Player.ts:1902-1913 @1d25566c) for a
 // level that is a JavaScript number, as ::setstat passes it — a bare
 // parseInt of what the player typed:
 //
@@ -888,15 +898,14 @@ func (p *Player) calcCombatLevel() int {
 // guarded-rebuild blocks at TS Player.ts:1821-1824 (giveExp/advanceStat
 // path) and TS Player.ts:1841-1843 (setLevel/SetStat path).
 //
-// 244 delta (TS Player.ts:1823 + 1843): both rebuild sites call
-// buildAppearance(InvType.WORN) rather than buildAppearance(this.appearanceInv).
-// Use p.client.server.invTypes.Worn when available; fall back to
-// p.appearanceInv on test paths that call this without a fully-wired
-// server (production always has client+server+invTypes bound).
-// handleIfPlayerDesign uses the analogous invTypes nil-guard, though it
-// needs no client/server guards (it is a *Server method).
+// 254 pin (TS Player.ts:1889 + 1909 @2e3bcf43): both rebuild sites call
+// buildAppearance(this.appearanceInv) — reverting the 244-era
+// buildAppearance(InvType.WORN). The handler analog
+// (IdkSaveDesignHandler.ts:55) does the same. p.appearanceInv's -1
+// sentinel (pre-login test paths) maps to Worn inside the appearance
+// builder (appearance.go), matching TS getInventory fallback behavior.
 //
-// NAI-184.
+// NAI-184 (re-pinned at the 254 advance).
 func (p *Player) recomputeCombatLevel(triggerRebuild bool) {
 	newCL := p.calcCombatLevel()
 	if newCL == p.combatLevel {
@@ -904,13 +913,8 @@ func (p *Player) recomputeCombatLevel(triggerRebuild bool) {
 	}
 	p.combatLevel = newCL
 	if triggerRebuild {
-		// 244: buildAppearance(InvType.WORN), not buildAppearance(appearanceInv).
-		// Fall back to p.appearanceInv when invTypes is unavailable (no-server test paths).
-		wornId := p.appearanceInv
-		if p.client != nil && p.client.server != nil && p.client.server.invTypes != nil {
-			wornId = p.client.server.invTypes.Worn
-		}
-		p.SetAppearanceInv(wornId)
+		// 2e3bcf43: buildAppearance(this.appearanceInv).
+		p.SetAppearanceInv(p.appearanceInv)
 	}
 }
 
@@ -1025,7 +1029,7 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 	if allowMulti {
 		xp *= p.xpRate()
 	}
-	// TS Player.addXp (Player.ts:1763-1768 @3c16994c):
+	// TS Player.addXp (Player.ts:1831-1836 @1d25566c):
 	//
 	//	this.stats[stat] += xp * multi;
 	//	if (this.stats[stat] > 2_000_000_000) { this.stats[stat] = 2_000_000_000; }
@@ -1181,12 +1185,11 @@ func (p *Player) SetWalkTrigger(scriptID int) { p.walktrigger = scriptID }
 // CloseModal clears every modal slot and flags the client to emit
 // IF_CLOSE on the next encodeOut pass. When clearWeakQueue is true
 // (TS default), drops every QueueWeak entry from p.queue before
-// processing. Early-returns if no modal is currently open. Otherwise:
-// nulls activeScript on COUNTDIALOG/PAUSEBUTTON suspends (closes
-// NAI-52-F1) and dispatches a per-slot IF_CLOSE trigger script
-// (Main → Chat → Side, TS order).
+// processing. Nulls activeScript on COUNTDIALOG/PAUSEBUTTON suspends,
+// then returns if no modal is currently open. Otherwise dispatches a
+// per-slot IF_CLOSE trigger script (Main → Chat → Side, TS order).
 //
-// Mirrors TS Player.closeModal (Player.ts:741-794). Body fully
+// Mirrors TS Player.closeModal (Player.ts:759-820 @fba2f4a3). Body fully
 // landed across NAI-53 T1-T5; per-slot clearComListeners wired in
 // NAI-64 (TS Player.ts:728-739, 767, 778, 789).
 //
@@ -1206,10 +1209,11 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 	if clearWeakQueue {
 		p.clearWeakQueue()
 	}
-	// TS Player.closeModal (Player.ts:746-756 @3c16994c):
+	// TS Player.closeModal (Player.ts:759-776 @fba2f4a3):
 	//
 	//	if (clearWeakQueue) { this.weakQueue.clear(); }
 	//	if (!this.delayed) { this.protect = false; }
+	//	... drop a script waiting for input (below) ...
 	//	if (this.modalState === ModalState.NONE) { return; }
 	//
 	// The protect clear sits BEFORE the no-modal early return and is
@@ -1226,18 +1230,31 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 		p.protect = false
 	}
 
+	// Close any input-dialogue suspended scripts. TS Player.ts:768-772
+	// @fba2f4a3:
+	//
+	//	// close any input dialogue suspended scripts.
+	//	if (this.activeScript?.execution === ScriptState.COUNTDIALOG ||
+	//	    this.activeScript?.execution === ScriptState.PAUSEBUTTON) {
+	//	    this.activeScript = null;
+	//	    this.resumeButtons = [];
+	//	}
+	//
+	// This comes before the no-modal return: a script can wait for a count or
+	// a button without a modal of its own (p_countdialog opens none), and
+	// closing drops it just the same.
+	if p.activeScript != nil &&
+		(p.activeScript.Execution == script.CountDialog ||
+			p.activeScript.Execution == script.PauseButton) {
+		p.activeScript = nil
+		p.resumeButtons = nil
+	}
+
 	if p.modalState == modalStateNone {
 		return
 	}
 
 	p.modalState = modalStateNone
-
-	// Close any input-dialogue suspended scripts. NAI-52-F1.
-	if p.activeScript != nil &&
-		(p.activeScript.Execution == script.CountDialog ||
-			p.activeScript.Execution == script.PauseButton) {
-		p.activeScript = nil
-	}
 
 	// Per-slot IF_CLOSE dispatch (Main → Chat → Side, TS order).
 	if p.client != nil && p.client.server != nil {
@@ -1279,7 +1296,7 @@ func (p *Player) runIfCloseTrigger(s *Server, slotCom int) {
 		return
 	}
 	// TS: `ScriptProvider.getByTrigger(ServerTriggerType.IF_CLOSE,
-	// this.modalMain)` (Player.ts:768, 779, 790 @3c16994c) — getByTrigger,
+	// this.modalMain)` (Player.ts:783, 794, 805 @1d25566c) — getByTrigger,
 	// which falls back to the untyped global [if_close,_] script when the
 	// interface has none of its own. goscape used the specific-only lookup.
 	sf := s.scriptProvider.GetByTrigger(script.TriggerIfClose, slotCom, -1)
@@ -1291,25 +1308,42 @@ func (p *Player) runIfCloseTrigger(s *Server, slotCom int) {
 // individually (not assigned) so unrelated bits — notably TUT (0x8) — survive,
 // matching TS Player.openMainModal (Player.ts:1928-1953 at 244 pin 9aadcec4).
 //
-// 244 delta: the "clear old suspended scripts" block (activeScript = null
-// when COUNTDIALOG or PAUSEBUTTON) is DELETED from this method at 244 —
-// a suspended script now survives a modal open. 225 had the block at
-// Player.ts:1948-1949 (e1dea19f).
+// rev-254 delta (A9): the "clear old suspended scripts" block is BACK —
+// TS 93ef2d7f re-added it (the 244 pin had deleted it) and 2dc4a811
+// extended it to clear resumeButtons. TS openMainModal Player.ts:2012-2016
+// @2e3bcf43:
+//
+//	// clear old suspended scripts
+//	if (this.activeScript?.execution === ScriptState.COUNTDIALOG ||
+//	    this.activeScript?.execution === ScriptState.PAUSEBUTTON) {
+//	    this.activeScript = null;
+//	    this.resumeButtons = [];
+//	}
 //
 // h-interface-1: TS writes `new IfClose()` per displaced slot, there and
-// then (Player.ts:1936-1947 @3c16994c for CHAT / SIDE). Player.write goes
-// straight to the socket, so the IF_CLOSE leaves at the point of the
-// if_open* call — ahead of whatever the script sends next, and ahead of the
-// tick's PLAYER_INFO, inventory and stat updates — and once PER displaced
-// slot. goscape used to raise refreshModalClose instead, which made
-// encodeOut send a single IF_CLOSE at the end of the tick, just before the
-// IF_OPEN*: the same final state on the client, a different stream.
-// refreshModalClose is now set only by CloseModal, as in TS
-// (Player.ts:798). Self-displacement of main is NOT a close (TS uses
-// |= MAIN with no prior bit check).
+// then (Player.ts:1996-2008 @1d25566c for CHAT/SIDE):
+//
+//	if ((this.modalState & ModalState.CHAT) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    ...
+//	}
+//	if ((this.modalState & ModalState.SIDE) !== ModalState.NONE) {
+//	    this.write(new IfClose());
+//	    ...
+//	}
+//
+// The IF_CLOSE goes out at the point of the if_open* call — ahead of
+// whatever the script sends next, and ahead of the tick's PLAYER_INFO,
+// inventory and stat updates — and once PER displaced slot. goscape used to
+// raise refreshModalClose instead, which made encodeOut send a single
+// IF_CLOSE at the end of the tick, just before the IF_OPEN*: same final
+// state on the client, different stream (seen in the whole-server diff when
+// a trade moves to its confirmation screen). refreshModalClose is now set
+// only by CloseModal, as in TS (Player.ts:813). Self-displacement of main
+// is NOT a close (TS uses |= MAIN with no prior bit check).
 //
 // Each displaced slot is cleared only inside its own `if` (TS
-// Player.ts:1936-1948 @3c16994c); a slot whose state bit is clear is left
+// Player.ts:1996-2008 @1d25566c); a slot whose state bit is clear is left
 // exactly as it is, stale id and all.
 func (p *Player) OpenMain(com int) {
 	if p.modalState&modalStateChat != modalStateNone {
@@ -1327,24 +1361,23 @@ func (p *Player) OpenMain(com int) {
 	p.modalState |= modalStateMain
 	p.modalMain = com
 	p.refreshModal = true
+	p.clearSuspendedDialogScript()
 }
 
 // OpenChat opens com as the chat modal. Per TS, opening chat closes any
-// currently-open main and side modals. M8: bit-wise clear/OR preserves TUT
-// (TS Player.openChat at 244, Player.ts:1967-1983 at 9aadcec4; was
-// openChatModal at 225, Player.ts:1952-1972 at e1dea19f — TS rename, Go
-// already used OpenChat: NO-OP rename).
+// currently-open main and side modals. M8: bit-wise clear/OR preserves TUT.
+// TS name at the 254 pin: openChatModal (93ef2d7f renamed openChat back to
+// the 225-style name; Go keeps OpenChat — Go-idiomatic, mapping only).
+// TS Player.openChatModal @2e3bcf43, Player.ts:2031-2053.
 //
-// 244 delta: the "clear old suspended scripts" block is DELETED —
-// suspended COUNTDIALOG/PAUSEBUTTON scripts survive a modal open.
-// 225 had the block at Player.ts:1971-1972 (e1dea19f).
+// rev-254 delta (A9): the "clear old suspended scripts" block is BACK
+// (TS Player.ts:2048-2052 — see OpenMain doc for the quote/history).
 //
 // h-interface-1: TS writes `new IfClose()` per displaced slot
-// (Player.ts:1968-1972 for MAIN, :1974-1978 for SIDE), written at once —
-// see OpenMain.
+// (Player.ts:2032-2042 for MAIN/SIDE), written at once — see OpenMain.
 //
-// Literal port, upstream's slip included. TS openChat (Player.ts:1967-1983
-// @3c16994c):
+// Literal port, upstream's slip included. TS (Player.ts:2033-2047
+// @1d25566c):
 //
 //	if ((this.modalState & ModalState.MAIN) !== ModalState.NONE) {
 //	    this.write(new IfClose());
@@ -1377,22 +1410,21 @@ func (p *Player) OpenChat(com int) {
 	p.modalState |= modalStateChat
 	p.modalChat = com
 	p.refreshModal = true
+	p.clearSuspendedDialogScript()
 }
 
 // OpenSide opens com as the side modal. Per TS, opening side closes any
 // currently-open main and chat modals. M8: bit-wise clear/OR preserves TUT
-// (TS Player.openSideModal at 244, Player.ts:1985-2001 at 9aadcec4).
+// (TS Player.openSideModal @2e3bcf43, Player.ts:2055-2077).
 //
-// 244 delta: the "clear old suspended scripts" block is DELETED —
-// suspended COUNTDIALOG/PAUSEBUTTON scripts survive a modal open.
-// 225 had the block at Player.ts:1994-1995 (e1dea19f).
+// rev-254 delta (A9): the "clear old suspended scripts" block is BACK
+// (TS Player.ts:2072-2076 — see OpenMain doc for the quote/history).
 //
 // h-interface-1: TS writes `new IfClose()` per displaced slot
-// (Player.ts:1986-1990 for MAIN, :1992-1996 for CHAT), written at once —
-// see OpenMain.
+// (Player.ts:2056-2066 for MAIN/CHAT), written at once — see OpenMain.
 //
 // Literal port, upstream's slip included (see OpenChat). TS
-// (Player.ts:1985-1999 @3c16994c) clears modalChat when it displaces MAIN
+// (Player.ts:2057-2071 @1d25566c) clears modalChat when it displaces MAIN
 // and modalSide when it displaces CHAT:
 //
 //	if (MAIN) { write(new IfClose()); modalState &= ~MAIN; this.modalChat = -1; }
@@ -1414,20 +1446,21 @@ func (p *Player) OpenSide(com int) {
 	p.modalState |= modalStateSide
 	p.modalSide = com
 	p.refreshModal = true
+	p.clearSuspendedDialogScript()
 }
 
 // OpenMainModalSide opens mainCom as the main modal and sideCom as the side
 // modal simultaneously. Per TS, this closes any currently-open chat modal.
-// M8: bit-wise clear/OR preserves TUT and existing side state (TS
-// Player.openMainModalSide at 244, Player.ts:2009-2021 at 9aadcec4; was
-// openMainSideModal at 225 — TS rename, Go OpenMainSide → OpenMainModalSide).
+// M8: bit-wise clear/OR preserves TUT and existing side state. TS name at
+// the 254 pin: openMainSideModal (93ef2d7f renamed openMainModalSide back
+// to the 225-style name; Go keeps OpenMainModalSide — mapping only).
+// TS Player.openMainSideModal @2e3bcf43, Player.ts:2085-2103.
 //
-// 244 delta: the "clear old suspended scripts" block is DELETED —
-// suspended COUNTDIALOG/PAUSEBUTTON scripts survive a modal open.
-// 225 had the block at Player.ts:2019-2020 (e1dea19f).
+// rev-254 delta (A9): the "clear old suspended scripts" block is BACK
+// (TS Player.ts:2098-2102 — see OpenMain doc for the quote/history).
 //
 // h-interface-1: TS writes `new IfClose()` only when CHAT was open
-// (Player.ts:2010-2014) — MAIN and SIDE are about to be set to new
+// (Player.ts:2086-2090) — MAIN and SIDE are about to be set to new
 // coms, so a per-slot close for them would be meaningless (TS uses
 // |= to OR them on without an IfClose). As in OpenMain, the IF_CLOSE is
 // written at once.
@@ -1442,6 +1475,31 @@ func (p *Player) OpenMainModalSide(mainCom, sideCom int) {
 	p.modalState |= modalStateSide
 	p.modalSide = sideCom
 	p.refreshModal = true
+	p.clearSuspendedDialogScript()
+}
+
+// clearSuspendedDialogScript is the shared "clear old suspended scripts"
+// tail of the four modal-open methods — TS @2e3bcf43 (93ef2d7f re-add +
+// 2dc4a811 resumeButtons):
+//
+//	// clear old suspended scripts
+//	if (this.activeScript?.execution === ScriptState.COUNTDIALOG ||
+//	    this.activeScript?.execution === ScriptState.PAUSEBUTTON) {
+//	    this.activeScript = null;
+//	    this.resumeButtons = [];
+//	}
+//
+// TS inlines the block in each method (openMainModal :2012-2016,
+// openChatModal :2048-2052, openSideModal :2072-2076, openMainSideModal
+// :2098-2102); goscape factors it to keep the four copies byte-identical.
+// openMainOverlay and openTutorial do NOT have the block.
+func (p *Player) clearSuspendedDialogScript() {
+	if p.activeScript != nil &&
+		(p.activeScript.Execution == script.CountDialog ||
+			p.activeScript.Execution == script.PauseButton) {
+		p.activeScript = nil
+		p.resumeButtons = nil
+	}
 }
 
 // OpenTutorial sets the player's tutorial-overlay component and writes
@@ -1495,11 +1553,13 @@ func (p *Player) CloseTutorial() {
 	p.writeOut(gameserver.OpTutOpen, payload)
 }
 
-// OpenOverlay sets the player's full-screen overlay interface. Mirrors TS
-// Player.openOverlay at Engine-TS/src/engine/entity/Player.ts:1955-1965
-// (rev-244 pin 9aadcec4):
+// OpenOverlay sets the player's full-screen overlay interface. TS name at
+// the 254 pin: openMainOverlay (93ef2d7f renamed openOverlay; Go keeps
+// OpenOverlay — mapping only). Mirrors TS Player.openMainOverlay at
+// Engine-TS/src/engine/entity/Player.ts:2019-2029 @2e3bcf43 (body
+// unchanged from 244; NO "clear old suspended scripts" block here):
 //
-//	openOverlay(com: number) {
+//	openMainOverlay(com: number) {
 //	    if (this.overlay === com) { return; }
 //	    if (com === -1) { this.clearComListeners(this.overlay); }
 //	    this.overlay = com;
@@ -1530,16 +1590,18 @@ func (p *Player) OpenOverlay(com int) {
 // PlayerOps.ts:694-696 + TutFlashEncoder.ts:9-11.
 //
 // No client-nil guard — matches goscape's direct-writer convention
-// (CamReset at line 189-191, HintNpc at line 201-209, WriteEnableTracking
-// at player.go:416-418); writeOut itself does not nil-guard either.
+// (CamReset at line 189-191, HintNpc at line 201-209); writeOut itself
+// does not nil-guard either.
 func (p *Player) FlashTutorial(tab int) {
 	p.writeOut(gameserver.OpTutFlash, []byte{byte(tab)})
 }
 
-// SetResumeButtons stores the 5 resume-button interface ids for later
-// consumption by P_PAUSEBUTTON. No wire op is emitted.
-func (p *Player) SetResumeButtons(b1, b2, b3, b4, b5 int) {
-	p.resumeButtons = [5]int{b1, b2, b3, b4, b5}
+// AddResumeButton appends one resume-button interface id for later
+// consumption by the if_button resume gate. No wire op is emitted.
+// Mirrors TS PlayerOps.ts IF_ADDRESUMEBUTTON @2e3bcf43
+// (`state.activePlayer.resumeButtons.push(comId)`).
+func (p *Player) AddResumeButton(comId int) {
+	p.resumeButtons = append(p.resumeButtons, comId)
 }
 
 // S5g: dialog suspension.
@@ -1759,7 +1821,7 @@ func (p *Player) SetInteractionScriptPlayer(player2 script.ActivePlayer, op int)
 // — the targetOpPlayerT sentinel selects the APPLAYERT/OPPLAYERT trigger
 // family (apPlayerTriggerForOp / tsTriggerForOpFire) and spellCom becomes
 // targetSubject.com, which the T-trigger lookup keys on. Mirrors TS
-// PlayerOps.ts:1137 and matches what the OPPLAYERT client handler does
+// PlayerOps.ts:1199 and matches what the OPPLAYERT client handler does
 // (handler_op_player.go) with InteractionEngine.
 func (p *Player) SetInteractionScriptPlayerT(player2 script.ActivePlayer, spellCom int) {
 	realPlayer2, ok := player2.(*Player)
@@ -1805,44 +1867,20 @@ func (p *Player) HeroPointsClear() {
 func (p *Player) SetBodyPart(slot, idkit int)  { p.body[slot] = idkit }
 func (p *Player) SetColorPart(slot, color int) { p.colors[slot] = color }
 
-// normalizeSongName mirrors TS Player.playSong's normalization step
-// (Engine-TS/src/engine/entity/Player.ts:1922 at 244):
+// PlaySong sends a MIDI song by TRACK ID to the client. A10 @2e3bcf43:
+// the 244-era name-based signature (normalize + midiPack registry
+// lookup) is retired — names resolve to ids at script compile time
+// (ScriptVarType MIDI; tools/pack/Compiler.ts:199). Mirrors TS
+// Player.playSong (Player.ts:1985-1987 @2e3bcf43):
 //
-//	name.toLowerCase().replaceAll(' ', '_').replace(/[^a-z0-9_-]/g, '')
+//	playSong(id: number) {
+//	    this.write(new MidiSong(id));
+//	}
 //
-// Lowercase → spaces→underscores → strip characters outside [a-z0-9_-].
-// Asymmetric with normalizeJingleName: jingles are lowercase-only (TS
-// Player.ts:1929 uses only toLowerCase()).
-func normalizeSongName(name string) string {
-	name = strings.ToLower(name)
-	name = strings.ReplaceAll(name, " ", "_")
-	var b strings.Builder
-	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// PlaySong normalizes the song name per TS Player.playSong
-// (Engine-TS/src/engine/entity/Player.ts:1919-1925 at 244), resolves
-// the pack id via the server's midiPack registry, and writes MidiSong
-// to the client. Silent no-op on empty name, id == -1, or nil server
-// (mirrors TS's `if (id !== -1)` guard at Player.ts:1921-1924).
-//
-// normalizeSongName (TS-faithful): lowercase + spaces→underscores + strip
-// /[^a-z0-9_-]/g. Asymmetric with normalizeJingleName (lowercase only).
-func (p *Player) PlaySong(name string) {
-	name = normalizeSongName(name)
-	if name == "" {
-		return
-	}
-	if p.client == nil || p.client.server == nil {
-		return
-	}
-	id := p.client.server.midiIDByName(name)
-	if id == -1 {
+// No id guard — TS writes unconditionally (the encoder p2 truncates).
+// Nil client guard is goscape-defensive for bare test players.
+func (p *Player) PlaySong(id int) {
+	if p.client == nil {
 		return
 	}
 	buf := packet.NewPacket(make([]byte, 0, 4))
@@ -1850,41 +1888,28 @@ func (p *Player) PlaySong(name string) {
 	p.writeOut(gameserver.OpMidiSong, buf.Bytes())
 }
 
-// normalizeJingleName mirrors TS Player.playJingle's normalization step
-// (Engine-TS/src/engine/entity/Player.ts:1929 at 244):
+// PlayJingle sends a short MIDI jingle by TRACK ID; the wire delay field
+// is the track's parsed length in milliseconds from the boot-time Midi
+// cache. Mirrors TS Player.playJingle (Player.ts:1989-1991 @2e3bcf43):
 //
-//	name.toLowerCase()
+//	playJingle(id: number): void {
+//	    this.write(new MidiJingle(id, Midi.getLength(id)));
+//	}
 //
-// Lowercase only — no underscore-to-space conversion. Asymmetric with
-// normalizeSongName (lowercase+strip+spaces→underscores). The asymmetry
-// is TS-faithful: jingle names match the pack file keys verbatim after
-// casing; song names have an additional space-to-underscore step.
-func normalizeJingleName(name string) string {
-	return strings.ToLower(name)
-}
-
-// PlayJingle normalizes the jingle name per TS Player.playJingle
-// (Engine-TS/src/engine/entity/Player.ts:1928-1933 at 244), resolves
-// the pack id via the server's midiPack registry, and writes MidiJingle
-// to the client. Silent no-op on empty name, id == -1, or nil server
-// (mirrors TS's `if (id !== -1)` guard at Player.ts:1930-1932).
-//
-// normalizeJingleName (TS-faithful): lowercase only. Asymmetric with
-// normalizeSongName (lowercase + spaces→underscores + strip).
-func (p *Player) PlayJingle(delay int, name string) {
-	name = normalizeJingleName(name)
-	if name == "" {
+// A10: the 244-era (delay, name) signature is retired — the script no
+// longer supplies the delay; the server derives it. Nil server (bare
+// test player) degrades the length to 0, matching the TS unknown-id
+// `lengths[id] ?? 0` posture.
+func (p *Player) PlayJingle(id int) {
+	if p.client == nil {
 		return
 	}
-	if p.client == nil || p.client.server == nil {
-		return
-	}
-	id := p.client.server.midiIDByName(name)
-	if id == -1 {
-		return
+	length := 0
+	if p.client.server != nil {
+		length = p.client.server.midi.GetLength(id)
 	}
 	buf := packet.NewPacket(make([]byte, 0, 4))
-	encodeMidiJingle(buf, id, delay)
+	encodeMidiJingle(buf, id, length)
 	p.writeOut(gameserver.OpMidiJingle, buf.Bytes())
 }
 
@@ -1918,22 +1943,18 @@ func (p *Player) ApplyDamage(amount, dmgType int) {
 	p.Damage(amount, dmgType)
 }
 
-// AddWealthEvent implements script.ActivePlayer.AddWealthEvent — TS
-// NetworkPlayer.addWealthEvent (NetworkPlayer.ts:256-263 @3c16994c):
+// AddWealthEvent is TS Player.addWealthEvent (Player.ts:652-658 @1d25566c):
 //
 //	World.addWealthEvent({
 //	    coord: CoordGrid.packCoord(this.level, this.x, this.z),
-//	    account_id: this.account_id,
-//	    account_session: isClientConnected(this) ? this.client.uuid : 'disconnected',
+//	    session_uuid: this.session,
 //	    ...event
 //	});
 //
-// The event is stamped with where the player stands, their account id and
-// their session, and handed to the world, which filters, groups and — at
-// the end of the tick — posts it to the logger (wealth_event.go). The
-// session is 'disconnected' for a player whose socket has closed and who is
-// still in the world, and 'headless' (the base Player.addWealthEvent,
-// Player.ts:637-644) for a player that never had a client.
+// The event is stamped with where the player stands and their session
+// ('headless' when none, the TS field default) and handed to the world,
+// which filters, groups and — at the end of the tick — posts it to the
+// logger (wealth_event.go).
 //
 // goscape used to append the event to a per-player slice
 // (NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY) that nothing read and nothing
@@ -1946,25 +1967,8 @@ func (p *Player) AddWealthEvent(evt script.WealthEvent) {
 	if p.client == nil || p.client.server == nil {
 		return
 	}
-	evt.AccountID = p.accountID
-	evt.AccountSession = p.wealthSession()
+	evt.SessionUUID = p.sessionOrHeadless()
 	p.client.server.addWealthEvent(coordgrid.PackCoord(p.level, p.x, p.z), evt)
-}
-
-// wealthSession is the session string TS stamps on a wealth event for this
-// player, as its owner or as its counterparty: the client's uuid while the
-// socket is open, 'disconnected' once it has closed (NetworkPlayer.ts:260;
-// InvOps.ts `isClientConnected(toPlayer) ? toPlayer.client.uuid :
-// 'disconnected'`), 'headless' for a player with no client at all.
-func (p *Player) wealthSession() string {
-	switch {
-	case p.client == nil:
-		return "headless"
-	case isClientConnected(p):
-		return p.session
-	default:
-		return "disconnected"
-	}
 }
 
 // LastLoginInfo emits a LAST_LOGIN_INFO server packet with the

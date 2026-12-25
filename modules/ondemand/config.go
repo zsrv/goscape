@@ -47,7 +47,8 @@ type Config struct {
 
 	// WebSocket toggles a / WebSocket bridge that accepts WS-framed
 	// connections and hands them off to the world module's TCP connection
-	// handler. Mirrors web.ts:125-127 in Engine-TS.
+	// handler. Mirrors the `/` wsHandler of web.ts:82-136 in Engine-TS
+	// @1d25566c.
 	WebSocket WebSocketConfig `yaml:"websocket"`
 
 	// WsTokenProtection enables the per-deployment token gate for rs2.cgi.
@@ -70,33 +71,24 @@ type WebSocketConfig struct {
 	Enable bool `yaml:"enable"`
 
 	// AllowedOrigins is the explicit Origin allowlist. Empty slice ⇒
-	// allow all (matches TS WEB_CORS_ALLOWED_ORIGINS empty default at
-	// Environment.ts:13). Non-empty ⇒ Origin header must exactly match
-	// one entry or the upgrade is rejected with 403 before handshake.
-	// Operators populate via YAML; no CLI flag (matches the slice-shape
-	// registration pattern used elsewhere in this repo).
+	// allow all (TS web.allowedOrigin defaults to '', WorldConfig.ts:87
+	// @1d25566c). Non-empty ⇒ the Origin header must exactly match one
+	// entry or the upgrade is refused with 401 before the handshake. TS
+	// has a single allowed origin (WEB_ALLOWED_ORIGIN); a list of one is
+	// the same thing. Operators populate via YAML; no CLI flag (matches
+	// the slice-shape registration pattern used elsewhere in this repo).
 	AllowedOrigins []string `yaml:"allowed_origins"`
 
-	// MaxPayloadBytes caps inbound WS message size. Mirrors TS
-	// maxPayloadLength: 2_000 at web.ts:125.
-	MaxPayloadBytes int64 `yaml:"max_payload_bytes"`
+	// TrustedProxies lists the reverse proxies in front of the bridge, as
+	// addresses or CIDRs. A player who comes through one has the address its
+	// X-Forwarded-For header gives; the header is ignored from anybody else.
+	// Empty (the default, as TS web.trustProxy '') trusts nobody. YAML only.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 
-	// WsOndemand mirrors NODE_WS_ONDEMAND (Environment.ts:62, default false).
-	// When true, WS-originated connections are permitted to enter the OnDemand
-	// (state-2) path in the world connection state machine. TS gates this at
-	// the message handler (web.ts:171-175); in goscape the WS proxy bridges
-	// raw bytes to the world conn handler which owns state dispatch, so the
-	// gate cannot be enforced at the proxy layer without WS-origin tracking
-	// plumbing. The field is recorded here for operational parity and future
-	// use — see PORTING-EXCEPTION (rev244-b3-ws-ondemand-gate).
-	// PORTING-EXCEPTION (rev244-b3-ws-ondemand-gate): TS web.ts:165-176 gates
-	// state-2 OnDemand routing on NODE_WS_ONDEMAND at the WS message layer.
-	// goscape's WS proxy delegates to worldConn.HandleConn which owns the state
-	// machine; the proxy has no visibility into client.state. Enforcing the gate
-	// world-side requires a WS-origin marker on the client struct (out of scope
-	// for B3). Config field recorded for documentation; gate is not enforced
-	// until a WS-origin marker is added to the world client. See docs/PORTING.md.
-	WsOndemand bool `yaml:"ws_ondemand"`
+	// MaxPayloadBytes caps the size of one inbound WS message. TS:
+	// `maxPayload: 1600` (web.ts:66 @1d25566c). A larger message closes
+	// the connection with status 1009.
+	MaxPayloadBytes int64 `yaml:"max_payload_bytes"`
 }
 
 // RegisterFlagsAndApplyDefaults registers flags and applies defaults.
@@ -141,14 +133,11 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.Debug, "ondemand.node-debug", true, "Whether /rs2.cgi may serve the Java applet template when plugin=1.")
 	f.BoolVar(&c.DebugStatusEnabled, "ondemand.debug-status-enabled", false, "Serve GET /debug/status (players online, tick age) on the public ondemand listener. Off by default: it is an unauthenticated load/presence oracle (SEC1 M-12).")
 
-	// WebSocket bridge (mirrors web.ts:125-127). AllowedOrigins is YAML-only
-	// to match the slice-shape registration pattern used elsewhere; empty
-	// default matches TS WEB_CORS_ALLOWED_ORIGINS empty default (allow all).
+	// WebSocket bridge (mirrors web.ts:63-136 @1d25566c). AllowedOrigins is
+	// YAML-only to match the slice-shape registration pattern used
+	// elsewhere; empty default matches TS web.allowedOrigin '' (allow all).
 	f.BoolVar(&c.WebSocket.Enable, "ondemand.websocket-enable", true, "Serve a WebSocket bridge at / that forwards binary frames to the world module's TCP connection handler.")
-	f.Int64Var(&c.WebSocket.MaxPayloadBytes, "ondemand.websocket-max-payload-bytes", 2000, "Maximum size of a single inbound WebSocket message (bytes). Matches TS web.ts:125 maxPayloadLength: 2_000.")
-	// NODE_WS_ONDEMAND (Environment.ts:62, default false). See WsOndemand doc
-	// comment above for the gate-enforcement limitation.
-	f.BoolVar(&c.WebSocket.WsOndemand, "ondemand.websocket-ws-ondemand", false, "Mirror of TS NODE_WS_ONDEMAND: permits WS-originated connections to enter the OnDemand (state-2) path. See config doc for enforcement limitation.")
+	f.Int64Var(&c.WebSocket.MaxPayloadBytes, "ondemand.websocket-max-payload-bytes", 1600, "Maximum size of a single inbound WebSocket message (bytes). Matches TS web.ts:66 maxPayload: 1600.")
 
 	// WEB_SOCKET_TOKEN_PROTECTION (Environment.ts:21, default false). PubPEM
 	// is YAML-only (operator-supplied PEM bytes; no CLI equivalent).
@@ -162,6 +151,9 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 // reads and parses the PEM at module load — a bad or missing file causes a
 // startup-fatal error rather than a per-request failure.
 func (c *Config) Validate() error {
+	if _, err := parseTrustedProxies(c.WebSocket.TrustedProxies); err != nil {
+		return err
+	}
 	if c.WsTokenProtection {
 		if len(c.PubPEM) == 0 {
 			return errors.New("ondemand: WsTokenProtection requires pub_pem to be set")

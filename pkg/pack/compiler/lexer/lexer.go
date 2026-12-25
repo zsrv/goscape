@@ -20,6 +20,16 @@ type Lexer struct {
 
 	listeners  []ErrorListener
 	tokenIndex int // 0-based; next-emitted token's Index
+
+	// errorAt holds, for each error reported, the number of tokens emitted
+	// before it: the index of the token the lexer was reading for.
+	errorAt []LexError
+	// madeEmpty: the token made last had no text (and was not EOF).
+	madeEmpty bool
+
+	// lineColAt's scan so far: the next offset to read and the line and
+	// column counted up to it. lcLine 0 means no scan yet.
+	lcNext, lcLine, lcCol int
 }
 
 // mode is the lexer-mode enum. The stack is owned by Lexer and starts
@@ -91,10 +101,30 @@ func (lx *Lexer) popMode() {
 // reportError fires SyntaxError on every registered listener. line and
 // column are 1-based (callers convert from internal 0-based col).
 func (lx *Lexer) reportError(line, column int, msg string) {
+	at := lx.tokenIndex
+	if lx.madeEmpty {
+		// reported right after an empty token made on the way (the text of a
+		// string that ends at once): the reference's lexer makes no such
+		// token, and reports while reading for the one in its place
+		at--
+	}
+	lx.errorAt = append(lx.errorAt, LexError{Line: line, Column: column, TokenIndex: at})
 	for _, l := range lx.listeners {
 		l.SyntaxError(lx.sourceName, line, column, msg)
 	}
 }
+
+// LexError is where the lexer reported an error: the position, and the index
+// (Token.Index) of the token it was on its way to when it did — the token
+// whose reading makes the reference's lexer, which reads on demand, report
+// it.
+type LexError struct {
+	Line, Column int
+	TokenIndex   int
+}
+
+// Errors returns the errors reported so far, in the order reported.
+func (lx *Lexer) Errors() []LexError { return lx.errorAt }
 
 // NextToken returns the next token. At EOF, returns EOF repeatedly —
 // callers don't need to test pos themselves.
@@ -108,6 +138,7 @@ func (lx *Lexer) reportError(line, column int, msg string) {
 // SyntaxError once and resets the mode stack to modeDefault before
 // emitting EOF.
 func (lx *Lexer) NextToken() Token {
+	lx.madeEmpty = false
 	if lx.pos >= len(lx.input) {
 		if lx.currentMode() == modeString {
 			// NAI-203-D-LEXER-ERROR-RECOVERY: EOF inside string. Fire
@@ -153,5 +184,6 @@ func (lx *Lexer) makeToken(tt TokenType, start, stop int, text string, startLn, 
 		},
 	}
 	lx.tokenIndex++
+	lx.madeEmpty = text == "" && tt != EOF
 	return tok
 }

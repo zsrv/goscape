@@ -137,39 +137,29 @@ func (tc *TypeChecker) visitWhileStatement(ws *ast.WhileStatement) {
 func (tc *TypeChecker) visitEmptyStatement(_ *ast.EmptyStatement) {
 }
 
-// visitSwitchStatement checks the condition against the switch's type and
-// walks each case (recording the first default; reporting Duplicate Default
-// for any subsequent default case).
-//
-// The type was resolved, and a name that is no type reported, by the first
-// pass (ScriptRegistration.visitSwitchTypes); a switch over no type has the
-// type `error`. In the jar this pin runs, TypeChecking.visitSwitchStatement
-// (bytecode) reads it back and uses it unconditionally:
-//
-//	val expectedType = switchStatement.type
-//	switchStatement.condition.typeHint = expectedType
-//	switchStatement.condition.visit()
-//	checkTypeMatch(switchStatement.condition, expectedType, switchStatement.condition.type)
-//
-// and visitSwitchCase hints every key with it. Under an `error` hint a
-// constant reference is `error` without a word (visitConstantVariableExpression
-// returns before it looks the constant up). goscape left the type absent and
-// hinted nothing, under which a constant is "Unable to infer type for
-// '^name'." — RUN (testdata/vectors245.2 n-sw-19, o-sw-00, o-sw-02): `switch_idk
-// (^myconst) { case ^nosuch : ... }` is the one diagnostic "'idk' is not a
-// valid type.".
+// visitSwitchStatement mirrors TS visitSwitchStatement (L278-313).
+// Resolves the switch_T type name (stripping "switch_" prefix), checks
+// it's allowed for switching, hints the condition, walks each case
+// (recording the first default; reporting Duplicate Default for any
+// subsequent default-case).
 func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
-	t := asType(sw.Type)
+	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
+	t := tc.typeManager.FindOrNil(typeName, false)
 	if t == nil {
-		// the checker run without the first pass (unit tests)
-		t = ResolveSwitchType(tc.typeManager, tc.diagnostics, sw)
-		sw.Type = t
+		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
+	} else if !tc.typeManager.Options(t).AllowSwitch {
+		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
 	}
+	sw.Type = t
 
 	if sw.Condition != nil {
 		setTypeHint(sw.Condition, t)
 		tc.Visit(sw.Condition)
-		tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
+		if t != nil {
+			tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
+		} else {
+			tc.checkTypeMatchNoType(tc.getSafeType(sw.Condition))
+		}
 	}
 
 	var defaultCase *ast.SwitchCase
@@ -197,11 +187,9 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 		diagnostics.ReportErrorAt(tc.diagnostics, sc, diagnostics.MessageCaseWithoutSwitch)
 		return
 	}
-	// the switch's type; `error` for a switch over no type (see
-	// visitSwitchStatement), so every key is hinted
-	switchType := asType(tc.currentSwitch.Type)
-	if switchType == nil {
-		switchType = typ.MetaError
+	var switchType typ.Type
+	if t, ok := tc.currentSwitch.Type.(typ.Type); ok {
+		switchType = t
 	}
 	for _, key := range sc.Keys {
 		setTypeHint(key, switchType)
@@ -210,7 +198,11 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 			diagnostics.ReportErrorAt(tc.diagnostics, key, diagnostics.MessageSwitchCaseNotConstant)
 			continue
 		}
-		tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
+		if switchType != nil {
+			tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
+		} else {
+			tc.checkTypeMatchNoType(getType(key))
+		}
 	}
 	sub := tc.table.CreateSubTable()
 	tc.scoped(sub, func() {
@@ -268,7 +260,7 @@ func (tc *TypeChecker) visitDeclarationStatement(d *ast.DeclarationStatement) {
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
 	}
 	sym := &symbol.LocalVariableSymbol{Name: name, Type: t}
@@ -305,9 +297,9 @@ func (tc *TypeChecker) visitArrayDeclarationStatement(d *ast.ArrayDeclarationSta
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
-	case t != typ.MetaError && !t.Options().AllowArray:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowArray:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalArrayInvalidType, t.Representation())
 	}
 	var wrapped typ.Type
@@ -360,26 +352,22 @@ func (tc *TypeChecker) visitAssignmentStatement(a *ast.AssignmentStatement) {
 	}
 }
 
-// visitExpressionStatement visits the inner expression, and that is all:
-// the jar this pin runs has no warning for a value nobody uses.
-// TypeChecking.visitExpressionStatement (bytecode) is the one call
-// `expressionStatement.expression.visit()`, and no class of the jar holds the
-// text "Value is discarded." — that warning, and expressionHasSideEffects
-// below, came with the later TypeScript compilers. RUN (testdata/vectors245.2
-// n-hdr-44, o-disc-00 … -07): `(1);`, `5;`, `"a";`, `$i;`, `coins;`,
-// `calc(1 + 1);`, `null;` beside an error draw nothing; goscape printed
-// "WARNING: Value is discarded." for each.
-//
-// It does not read the expression's type either (see getType: a jump inside
-// a proc has none, and reading it throws).
+// visitExpressionStatement mirrors TS visitExpressionStatement (L497-505).
+// Visits the inner expression; warns when the expression has a non-error
+// type but no side effects.
 func (tc *TypeChecker) visitExpressionStatement(es *ast.ExpressionStatement) {
 	tc.visitNodeOrNull(es.Expression)
+	t := getType(es.Expression)
+	if t == nil || t == typ.MetaError {
+		return
+	}
+	if !tc.expressionHasSideEffects(es.Expression) {
+		diagnostics.ReportAt(tc.diagnostics, es, diagnostics.DiagnosticWarning, diagnostics.MessageExpressionStatementNoSideEffect)
+	}
 }
 
 // expressionHasSideEffects mirrors TS expressionHasSideEffects (L1290-1345)
-// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Nothing calls it at this
-// pin (see visitExpressionStatement); it is kept for the branches that run a
-// TypeScript compiler. Command and
+// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Command and
 // identifier-resolving-to-command have side effects iff their return type
 // is unit-like (commandHasSideEffects). Proc/jump/clientscript always have
 // side effects. Compound expressions recurse.

@@ -51,11 +51,12 @@ type LoggerBridge interface {
 	// of the ReportAbuseReason enum value (e.g. "MACROING").
 	NotifyPlayerReport(player *Player, offender, reason string)
 
-	// SubmitInputTracking posts per-player input-recording blobs from the
-	// anti-cheat tracking subsystem (TS World.submitInputTracking at
-	// World.ts:2343-2351). 244 re-shape: username + session UUID + ALL blobs
-	// (225 sent only recordedBlobs[0]; see InputTracking.ts:141-149).
-	SubmitInputTracking(username, sessionUUID string, blobs []InputTrackingBlob)
+	// SubmitInputTracking posts one input recording of player, the bytes of
+	// an EVENT_TRACKING report as the client sent them. TS
+	// World.submitInputTracking(player, buf) (World.ts:2436 @6a3536c5): the
+	// receiver assembles the message {type: 'input_track', session_uuid:
+	// player.session, timestamp: Date.now(), buf: base64(buf)}.
+	SubmitInputTracking(player *Player, buf []byte)
 
 	// SubmitSessionLogs posts the per-tick batch of session-log entries.
 	// Mirrors TS LoggerThread 'session_log' channel (LoggerThread.ts:31-37,
@@ -64,8 +65,8 @@ type LoggerBridge interface {
 	SubmitSessionLogs(logs []SessionLog)
 
 	// SubmitWealthEvents posts the per-tick batch of wealth events.
-	// Mirrors TS LoggerThread 'wealth_event' channel (LoggerThread.ts:52-58
-	// @3c16994c, dispatched from World.cycle at World.ts:478-485). Called
+	// Mirrors TS LoggerThread 'wealth_event' channel (LoggerThread.ts:38-44
+	// @1d25566c, dispatched from World.cycle at World.ts:452-459). Called
 	// once per tick by Server.processWealthEvents when there are any.
 	SubmitWealthEvents(events []WealthTransaction)
 }
@@ -307,7 +308,7 @@ func (noopBridges) PrivateMessage(string, int32, uint32, uint64, string, int) {}
 func (noopBridges) NotifyPlayerBan(string, string, time.Time)                 {}
 func (noopBridges) NotifyPlayerMute(string, string, time.Time)                {}
 func (noopBridges) NotifyPlayerReport(*Player, string, string)                {}
-func (noopBridges) SubmitInputTracking(string, string, []InputTrackingBlob)   {}
+func (noopBridges) SubmitInputTracking(*Player, []byte)                       {}
 func (noopBridges) SubmitSessionLogs([]SessionLog)                            {}
 func (noopBridges) SubmitWealthEvents([]WealthTransaction)                    {}
 func (noopBridges) OnFriendlistUpdate(uint64, []*friendspb.FriendEntry)       {}

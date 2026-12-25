@@ -87,7 +87,7 @@ func TestLoadGround_BlockMapSquare_WritesFloorBlock(t *testing.T) {
 	// Pre-allocate the touched zone so flag reads return real values, not FlagNull.
 	gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, targetLevel)
 
-	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x1), mapX, mapZ)
+	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x1), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, targetLevel)
 	if flag&collision.FlagBlockWalk == 0 {
@@ -108,7 +108,7 @@ func TestLoadGround_RemoveRoofs_WritesRoof(t *testing.T) {
 	gm := newTestGameMap()
 	gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, targetLevel)
 
-	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x4), mapX, mapZ)
+	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x4), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, targetLevel)
 	if flag&collision.FlagRoof == 0 {
@@ -133,7 +133,7 @@ func TestLoadGround_BlockAndRemoveRoofs_BothWritten(t *testing.T) {
 	gm := newTestGameMap()
 	gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, targetLevel)
 
-	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x5), mapX, mapZ)
+	gm.loadGround(mFileWithLand(targetLevel, localX, localZ, 0x5), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, targetLevel)
 	if flag&collision.FlagRoof == 0 {
@@ -161,7 +161,7 @@ func TestLoadGround_BridgedLevel0_DropsToLevelMinus1_Skipped(t *testing.T) {
 		{0, localX, localZ}: 0x1,
 		{1, localX, localZ}: 0x2,
 	})
-	gm.loadGround(data, mapX, mapZ)
+	gm.loadGround(data, mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, 0)
 	if flag&collision.FlagBlockWalk != 0 {
@@ -183,7 +183,7 @@ func TestLoadGround_BridgedLevel1_WritesAtLevel0(t *testing.T) {
 
 	// Level 1: BLOCK_MAP_SQUARE | LINK_BELOW.
 	data := mFileWithLand(1, localX, localZ, 0x3)
-	gm.loadGround(data, mapX, mapZ)
+	gm.loadGround(data, mapX, mapZ, true)
 
 	flag0 := gm.Pathfinder.Flags.Get(absX, absZ, 0)
 	flag1 := gm.Pathfinder.Flags.Get(absX, absZ, 1)
@@ -208,7 +208,7 @@ func TestLoadGround_NonBridgedLevel1_WritesAtLevel1(t *testing.T) {
 	gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, 1)
 
 	data := mFileWithLand(1, localX, localZ, 0x1) // BLOCK only, no LINK_BELOW
-	gm.loadGround(data, mapX, mapZ)
+	gm.loadGround(data, mapX, mapZ, true)
 
 	flag1 := gm.Pathfinder.Flags.Get(absX, absZ, 1)
 	flag0 := gm.Pathfinder.Flags.Get(absX, absZ, 0)
@@ -232,7 +232,7 @@ func TestLoadGround_LinkBelowOnly_DoesNotBlock(t *testing.T) {
 	gm := newTestGameMap()
 	gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, 0)
 
-	gm.loadGround(mFileWithLand(0, localX, localZ, 0x2), mapX, mapZ)
+	gm.loadGround(mFileWithLand(0, localX, localZ, 0x2), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, 0)
 	if flag&collision.FlagBlockWalk != 0 {
@@ -291,7 +291,7 @@ func TestLoadGround_OverlayThenLand(t *testing.T) {
 			}
 		}
 	}
-	gm.loadGround(buf.Bytes(), mapX, mapZ)
+	gm.loadGround(buf.Bytes(), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, 0)
 	if flag&collision.FlagBlockWalk == 0 {
@@ -330,7 +330,7 @@ func TestLoadGround_ReservedOpcode_NoOp(t *testing.T) {
 			}
 		}
 	}
-	gm.loadGround(buf.Bytes(), mapX, mapZ)
+	gm.loadGround(buf.Bytes(), mapX, mapZ, true)
 
 	flag := gm.Pathfinder.Flags.Get(absX, absZ, 0)
 	if flag&collision.FlagBlockWalk == 0 {
@@ -339,7 +339,7 @@ func TestLoadGround_ReservedOpcode_NoOp(t *testing.T) {
 }
 
 // TestLoadLocs_UsesLocTypeWidthLength pins the post-NAI-100 behavior:
-// when SetLocTypes is called before loadLocs, the resulting *entity.Loc
+// when SetLocTypes is called before parseLocs, the resulting *entity.Loc
 // carries the LocType's W×L (not the legacy hardcoded 1×1).
 func TestLoadLocs_UsesLocTypeWidthLength(t *testing.T) {
 	const mapX, mapZ = 50, 50
@@ -356,7 +356,7 @@ func TestLoadLocs_UsesLocTypeWidthLength(t *testing.T) {
 	gm.SetLocTypes(cfgs)
 
 	data := lFileWithOneLoc(locId, 0, 0, 0, shape, angle)
-	gm.loadLocs(data, mapX, mapZ)
+	gm.staticLocs = gm.parseLocs(nil, data, mapX, mapZ, gm.locTypes)
 
 	if len(gm.staticLocs) != 1 {
 		t.Fatalf("staticLocs: got %d, want 1", len(gm.staticLocs))
@@ -379,7 +379,7 @@ func TestLoadLocs_UsesLocTypeWidthLength(t *testing.T) {
 }
 
 // TestLoadLocs_NilLocTypesFallback pins the test-fixture path:
-// when SetLocTypes was never called, loadLocs falls back to 1×1 and
+// when SetLocTypes was never called, parseLocs falls back to 1×1 and
 // does not log any "LocType" warnings (the warnings only fire when
 // gm.locTypes != nil but the entry is missing/out-of-range).
 func TestLoadLocs_NilLocTypesFallback(t *testing.T) {
@@ -392,7 +392,7 @@ func TestLoadLocs_NilLocTypesFallback(t *testing.T) {
 	// Note: no SetLocTypes call.
 
 	data := lFileWithOneLoc(locId, 0, 0, 0, shape, angle)
-	gm.loadLocs(data, mapX, mapZ)
+	gm.staticLocs = gm.parseLocs(nil, data, mapX, mapZ, gm.locTypes)
 
 	if len(gm.staticLocs) != 1 {
 		t.Fatalf("staticLocs: got %d, want 1", len(gm.staticLocs))
@@ -421,14 +421,14 @@ func TestLoadLocs_BridgedLoc_PlacedAtActualLevel(t *testing.T) {
 
 	gm := newTestGameMap()
 
-	// loadGround populates landsByMapSquare with level 1 LINK_BELOW set at (1,1,1).
+	// loadGround returns the lands with level 1 LINK_BELOW set at (1,1,1).
 	mData := mFileWithLand(1, localX, localZ, 0x2)
-	gm.loadGround(mData, mapX, mapZ)
+	lands := gm.loadGround(mData, mapX, mapZ, true)
 
-	// loadLocs places the loc at level 1 (request level), but lands[(1,1,1)]
+	// parseLocs places the loc at level 1 (request level), but lands[(1,1,1)]
 	// has LINK_BELOW set, so actualLevel = 0.
 	lData := lFileWithOneLoc(locId, 1, localX, localZ, shape, angle)
-	gm.loadLocs(lData, mapX, mapZ)
+	gm.staticLocs = gm.parseLocs(lands, lData, mapX, mapZ, gm.locTypes)
 
 	if len(gm.staticLocs) != 1 {
 		t.Fatalf("expected 1 static loc; got %d", len(gm.staticLocs))
@@ -809,7 +809,7 @@ func TestLoadGround_EmptyZones_AreAllocatedForOpenMovement(t *testing.T) {
 	const mapX, mapZ = 38, 52
 
 	gm := newTestGameMap()
-	gm.loadGround(mFileAllEmpty(), mapX, mapZ)
+	gm.loadGround(mFileAllEmpty(), mapX, mapZ, true)
 
 	// Every zone in every level should be allocated even though no tile
 	// flag triggered an explicit ChangeFloor / ChangeRoof.
@@ -870,8 +870,8 @@ func TestLoadObjs_TypeIDNilEntry_Drops(t *testing.T) {
 	}
 }
 
-// TestCanTravel_F2PGate pins TS GameMap.ts canTravel (GameMap.ts:406-411
-// @3c16994c): on a non-members world a step is refused when its DESTINATION
+// TestCanTravel_F2PGate pins TS GameMap.ts canTravel (GameMap.ts:440-445
+// @1d25566c): on a non-members world a step is refused when its DESTINATION
 // tile (x+offsetX, z+offsetZ) is outside the free-to-play area, before
 // collision is consulted. A members world never applies the gate.
 func TestCanTravel_F2PGate(t *testing.T) {

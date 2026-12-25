@@ -65,8 +65,8 @@ func TestObjDelayedQueue_DrainCallsServerAddObj(t *testing.T) {
 	if z == nil {
 		t.Fatalf("expected zone at (0,3094,3106) to exist after drain")
 	}
-	// World.addObj gives the obj the request's receiver (World.ts:598,
-	// 1512 @3c16994c); nothing set it before.
+	// World.addObj gives the obj the request's receiver (World.ts:571,
+	// 1490 @1d25566c); nothing set it before.
 	if got := obj.ReceiverID; got != receiver {
 		t.Errorf("obj.ReceiverID after drain: got %d, want %d", got, receiver)
 	}

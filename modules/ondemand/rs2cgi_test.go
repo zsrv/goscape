@@ -85,8 +85,8 @@ func TestRs2CgiJavaTemplate(t *testing.T) {
 	// html/template renders unquoted attrs with quoted values, so we check for
 	// the value-substring rather than the exact tag form.
 	for _, want := range []string{
-		"archive=rs2client.jar",
-		"code=jagex2.client.Client.class",
+		"archive=loader.jar",
+		"code=loader.class",
 		`name=portoff`,
 		`name=nodeid`,
 		`name=free`,
@@ -227,15 +227,13 @@ func TestRs2CgiTryParseIntFallback(t *testing.T) {
 	}
 }
 
-// TestRs2CgiPagesAreThisPinsViews pins both client pages against Engine-TS
-// @3c16994c, where goscape's templates were an older pin's: view/client.ejs
-// draws a 765x503 canvas (`<canvas id="canvas" width="765" height="503">`,
-// the #canvas CSS rule, the size selector's arithmetic and its max-width
-// line) with no `image-rendering: pixelated`, and view/java.ejs embeds the
-// applet as `width=765 height=503 archive=rs2client.jar
-// code=jagex2.client.Client.class`. The old templates were 789x532 and
-// loaded loader.jar / loader.class.
-func TestRs2CgiPagesAreThisPinsViews(t *testing.T) {
+// TestRs2CgiPagesAre765x503 pins the game area size of both client pages
+// against Engine-TS @1d25566c: view/client.ejs draws a 765x503 canvas
+// (`<canvas id="canvas" width="765" height="503">`, the #canvas CSS rule and
+// the size selector's arithmetic) and view/java.ejs embeds the applet at
+// `width=765 height=503`. goscape's templates were an older pin's, at
+// 789x532.
+func TestRs2CgiPagesAre765x503(t *testing.T) {
 	a := &OnDemand{log: discardLogger(), cfg: Config{NodeID: 10, Members: true, Debug: true, Port: 43594}}
 	page := func(query string) string {
 		rr := httptest.NewRecorder()
@@ -253,19 +251,18 @@ func TestRs2CgiPagesAreThisPinsViews(t *testing.T) {
 		"height: 503px;",
 		"canvas.style.width = (765 * parseInt(size)) + 'px';",
 		"canvas.style.height = (503 * parseInt(size)) + 'px';",
-		"let maxWidth = ((window.innerHeight - 120) / 503) * 765;",
-		"canvas.style.maxWidth = maxWidth + 'px';",
+		"const aspectRatio = 765 / 503;",
 	} {
 		if !strings.Contains(client, want) {
 			t.Errorf("client page missing %q", want)
 		}
 	}
 	java := page("?plugin=1")
-	if want := "<applet name=app width=765 height=503 archive=rs2client.jar code=jagex2.client.Client.class MAYSCRIPT>"; !strings.Contains(java, want) {
+	if want := "<applet name=app width=765 height=503 archive=loader.jar code=loader.class MAYSCRIPT>"; !strings.Contains(java, want) {
 		t.Errorf("java page missing %q", want)
 	}
 	for name, body := range map[string]string{"client": client, "java": java} {
-		for _, old := range []string{"789", "532", "image-rendering: pixelated", "loader.jar", "loader.class"} {
+		for _, old := range []string{"789", "532"} {
 			if strings.Contains(body, old) {
 				t.Errorf("%s page still mentions %s", name, old)
 			}

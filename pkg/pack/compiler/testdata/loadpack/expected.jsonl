@@ -1,7 +1,0 @@
-{"file":"empty.pack","src":"","length":0,"every":"","skip":""}
-{"file":"holes.pack","src":"0=zero\n1=one\n3=three\n","length":4,"every":"0\tzero\n1\tone\n2\tundefined\n3\tthree\n","skip":"0\tzero\n1\tone\n3\tthree\n"}
-{"file":"ids.pack","src":"0=a\n007=seven\n+5=plus\n-1=minus\n 2=space\n2 =trail\n1e1=exp\n0x3=hex\n4=four\n04=lead\n","length":5,"every":"0\ta\n1\tundefined\n2\tundefined\n3\tundefined\n4\tfour\n","skip":"0\ta\n4\tfour\n"}
-{"file":"nullnames.pack","src":"0=a\n1=null\n2=null:null\n3=b\n","length":4,"every":"0\ta\n1\tnull\n2\tnull:null\n3\tb\n","skip":"0\ta\n1\tnull\n2\tnull:null\n3\tb\n"}
-{"file":"nums.pack","src":"5=five\n1.0=dot\n1.5=frac\nNaN=nan\n4294967295=max\n","length":6,"every":"0\tundefined\n1\tundefined\n2\tundefined\n3\tundefined\n4\tundefined\n5\tfive\n","skip":"5\tfive\n"}
-{"file":"order.pack","src":"2=two\n0=zero\n","length":3,"every":"0\tzero\n1\tundefined\n2\ttwo\n","skip":"0\tzero\n2\ttwo\n"}
-{"file":"shapes.pack","src":"0=a=b=c\n1\n2=\n=noid\n\n\r\n3=cr\r\n4=x\n4=y\n","length":5,"every":"0\ta\n1\tundefined\n2\t\n3\tcr\n4\ty\n","skip":"0\ta\n3\tcr\n4\ty\n"}

@@ -35,21 +35,24 @@ const (
 // sight / type filters, so in a later tick any valid entity left anywhere in
 // the scan trips it, whether or not it would have been returned.
 //
-// ErrOldIterator is the class; the error an iterator returns carries the
-// reference's text, which names the TS iterator class in brackets
-// (errOldIterator).
+// ErrOldIterator is the class; the error itself carries the reference's
+// message, which names the iterator's class (errOldIterator).
 var ErrOldIterator = errors.New("old iterator")
 
-// errOldIterator is the throw of the TS iterator class named: "HuntIterator"
-// (huntall / npc_huntall), "NpcIterator", "LocIterator", "ObjIterator".
-func errOldIterator(class string) error {
-	return refErr(ErrOldIterator, "["+class+"] tried to use an old iterator. Create a new iterator instead.")
+// errOld is this iterator's throw: NpcHuntAllCommandIterator says
+// "[HuntIterator]" (ScriptIterators.ts:272 @1d25566c), NpcIterator
+// "[NpcIterator]" (:332, :343).
+func (it *NpcIterator) errOld() error {
+	if it.mode == NpcIteratorHuntAll {
+		return errOldIterator("HuntIterator")
+	}
+	return errOldIterator("NpcIterator")
 }
 
 // NpcIterator is the script-VM iterator state for the NPC_FIND iterator
 // family (NPC_FINDALL / NPC_FINDALLANY / NPC_FINDALLZONE / NPC_HUNTALL, and
 // the scans inside NPC_FINDEXACT / NPC_HUNT). Mirrors TS NpcIterator at
-// ScriptIterators.ts:239-305 and NpcHuntAllCommandIterator at 234-295.
+// ScriptIterators.ts:297-363 and NpcHuntAllCommandIterator at 234-295.
 //
 // It is a generator over LIVE zone state, like the TS one: the zone scan
 // order is fixed at construction, but each zone's npc list is only opened
@@ -111,7 +114,7 @@ type NpcIterator struct {
 }
 
 // Stale reports whether the iterator was created in a prior tick: the TS
-// comparison `World.currentTick > this.tick` (ScriptIterators.ts:274,343),
+// comparison `World.currentTick > this.tick` (ScriptIterators.ts:332,343),
 // strictly greater. It is NOT by itself a reason to fail — Next applies it
 // only when it has a next valid npc in hand; see ErrOldIterator.
 func (it *NpcIterator) Stale(currentTick int) bool {
@@ -291,7 +294,7 @@ func NewHuntAllNpcIterator(lookup NpcLookup, lv LineValidator, configs Configs, 
 // Next resumes the scan and returns the next matching NPC, (nil, false, nil)
 // when there are no more, or ErrOldIterator. now is World.currentTick as it
 // is at this call. Mirrors one next() of the TS generator
-// (ScriptIterators.ts:270-304, 264-294):
+// (ScriptIterators.ts:328-362, 264-294):
 //
 //	for each zone of the scan, x descending then z descending:
 //	    for (const npc of zone.getAllNpcsSafe(true)) {   // live, valid when reached
@@ -318,7 +321,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, errOldIterator(it.className())
+			return nil, false, it.errOld()
 		}
 		if it.passesFilter(npc) {
 			return npc, true, nil
@@ -328,7 +331,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 
 // Drain runs the rest of the scan through yield inside ONE instruction — the
 // TS `for (const npc of iterator) { ... }` of NPC_FIND, NPC_FINDCAT, NPC_HUNT
-// and NPC_FINDEXACT (NpcOps.ts:101, 318, 364, 397) — and leaves the iterator
+// and NPC_FINDEXACT (NpcOps.ts:117, 318, 364, 397) — and leaves the iterator
 // finished, whether the scan ran out or yield returned false: a for-of that
 // is left early calls return() on the generator, so nothing can resume it.
 //
@@ -351,7 +354,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 				continue
 			}
 			if it.Stale(now) {
-				return errOldIterator(it.className())
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
@@ -363,7 +366,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 		}
 		for _, npc := range it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8) {
 			if it.Stale(now) {
-				return errOldIterator(it.className())
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
@@ -423,14 +426,4 @@ func (it *NpcIterator) advanceZone() bool {
 		}
 	}
 	return true
-}
-
-// className is the TS class this iterator stands for: the NPC branch of
-// HuntIterator for npc_huntall (ScriptIterators.ts:99-101), NpcIterator for
-// npc_find / npc_findall(zone) (ScriptIterators.ts:273-275, 284-286).
-func (it *NpcIterator) className() string {
-	if it.mode == NpcIteratorHuntAll {
-		return "HuntIterator"
-	}
-	return "NpcIterator"
 }

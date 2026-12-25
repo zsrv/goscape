@@ -46,12 +46,11 @@ func TestPointers_ZeroValue(t *testing.T) {
 	}
 }
 
-// TestScriptOpcodePointers_LengthParity pins 241 entries at 245.2 pin 3c16994c.
-// Was 240 at 244 pin 9aadcec4; 245.2 adds IF_SETSCROLLPOS (+1) = 241.
+// TestScriptOpcodePointers_LengthParity pins the number of rows at 8a984057.
 func TestScriptOpcodePointers_LengthParity(t *testing.T) {
-	const wantLen = 241
+	const wantLen = 244
 	if got := len(ScriptOpcodePointers); got != wantLen {
-		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 3c16994c)", got, wantLen)
+		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 8a984057)", got, wantLen)
 	}
 }
 
@@ -81,6 +80,8 @@ func TestScriptOpcodePointers_SpotChecks(t *testing.T) {
 			want: Pointers{
 				Set:         []string{"active_player"},
 				Set2:        []string{"active_player2"},
+				Corrupt:     []string{"p_active_player"},
+				Corrupt2:    []string{"p_active_player2"},
 				Conditional: true,
 			},
 			desc: "TS:103 — Set + Set2 + Conditional=true",
@@ -179,13 +180,13 @@ func TestScriptOpcodePointers_SpotChecks(t *testing.T) {
 // ScriptOpcodePointers key is in the valid Opcode range — i.e. ≤ the
 // max Op* constant defined in pkg/script/opcode.go. Enumerating all
 // Op* constants in this test would be brittle; the weaker bound
-// (≤ OpConsole, the highest goscape constant at 244 B4)
+// (≤ OpTimeSpent, the highest goscape constant at the 254 pin)
 // catches typo cases that would assign a wildly-out-of-range value.
 //
 // If pkg/script/opcode.go adds a new Op* constant with value >
-// OpConsole, update this constant.
+// OpTimeSpent, update this constant.
 func TestScriptOpcodePointers_KeysAreBoundedOpcodes(t *testing.T) {
-	const maxOp = OpConsole // 10016 at 244 B4
+	const maxOp = OpTimeSpent // 10003 at the 254 pin 2e3bcf43
 	for op := range ScriptOpcodePointers {
 		if op > maxOp {
 			t.Errorf("ScriptOpcodePointers[op=%d]: exceeds known max Op* = %d", op, maxOp)
@@ -265,29 +266,58 @@ func TestScriptOpcodePointers_CorruptExceptActiveCallSites(t *testing.T) {
 	}
 }
 
-// TestScriptOpcodePointers_244NewRows pins the four new rows added in rev-244 B4.
-// Each shape is verified against TS ScriptOpcodePointers.ts at pin 9aadcec4.
-func TestScriptOpcodePointers_244NewRows(t *testing.T) {
+// TestScriptOpcodePointers_254PinAdvanceRows pins the rows changed at the
+// 254 pin-advance (TS ScriptOpcodePointers.ts @2e3bcf43): FINDUID gains
+// corrupt rows; NPC_FINDHERO / OBJ_ADD / OBJ_TAKEITEM REVERT to their
+// pre-254 shapes (undoing the 43e02957-era variants); IF_OPENOVERLAY is
+// unchanged. The BUFFER_FULL / NPC_HUNTNEXT / LAST_COORD rows were deleted
+// with their ops (their constants no longer exist — absence is enforced by
+// TestScriptOpcodePointers_LengthParity + the NoOrphans sweep below).
+func TestScriptOpcodePointers_254PinAdvanceRows(t *testing.T) {
 	cases := []struct {
 		op   Opcode
 		want Pointers
 		desc string
 	}{
 		{
-			op:   OpBufferFull,
-			want: Pointers{Require: []string{"active_player"}},
-			desc: "Require active_player",
-		},
-		{
-			op: OpNpcHuntNext,
+			op: OpFindUID,
 			want: Pointers{
-				Require:     []string{"find_npc"},
-				Require2:    []string{"find_npc"},
-				Set:         []string{"active_npc"},
-				Set2:        []string{"active_npc2"},
+				Set:         []string{"active_player"},
+				Set2:        []string{"active_player2"},
+				Corrupt:     []string{"p_active_player"},
+				Corrupt2:    []string{"p_active_player2"},
 				Conditional: true,
 			},
-			desc: "full quartet + Conditional=true",
+			desc: "FINDUID: corrupt rows added at 2e3bcf43",
+		},
+		{
+			op: OpNpcFindHero,
+			want: Pointers{
+				Require:     []string{"active_npc"},
+				Require2:    []string{"active_npc2"},
+				Set:         []string{"active_player"},
+				Set2:        []string{"active_player2"},
+				Conditional: true,
+			},
+			desc: "NPC_FINDHERO: reverted to pre-254 shape at 2e3bcf43",
+		},
+		{
+			op: OpObjAdd,
+			want: Pointers{
+				Require:  []string{"active_player"},
+				Require2: []string{"active_player2"},
+				Set:      []string{"active_obj"},
+				Set2:     []string{"active_obj2"},
+			},
+			desc: "OBJ_ADD: require2 reverted to active_player2 at 2e3bcf43",
+		},
+		{
+			op: OpObjTakeItem,
+			want: Pointers{
+				Require:  []string{"active_obj", "active_player"},
+				Require2: []string{"active_obj2", "active_player2"},
+			},
+			desc: "OBJ_TAKEITEM: require2 reverted to active_obj2 at 2e3bcf43",
 		},
 		{
 			op: OpIfOpenOverlay,
@@ -295,15 +325,7 @@ func TestScriptOpcodePointers_244NewRows(t *testing.T) {
 				Require:  []string{"active_player"},
 				Require2: []string{"active_player2"},
 			},
-			desc: "Require + Require2",
-		},
-		{
-			op: OpLastCoord,
-			want: Pointers{
-				Require:  []string{"active_player"},
-				Require2: []string{"active_player2"},
-			},
-			desc: "Require + Require2",
+			desc: "IF_OPENOVERLAY: unchanged across the pin-advance",
 		},
 	}
 	for _, c := range cases {

@@ -109,7 +109,8 @@ export function mesanim(token: string, s: any) {
 export function font(token: string, id: number) {
     const f: any = FontType.get(id);
     tok(token, id);
-    // drawWidth: the advance of each of the 256 char codes (FontType.ts:44-45, 116-119)
+    // REVISION-SPECIFIC (8a984057): the advance by character code is drawWidth
+    // (FontType.ts:45, :119); charAdvance is indexed by glyph slot at this pin.
     cfg('font', { id, advance: Array.from(f.drawWidth) });
     return f;
 }

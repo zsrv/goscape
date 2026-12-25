@@ -2,6 +2,7 @@ package script
 
 import (
 	_ "embed"
+	"math"
 	"testing"
 )
 
@@ -10,10 +11,15 @@ var (
 	numberOpsVectors string
 )
 
-// TestNumberOps_ReferenceVectors replays NumberOps.ts as RUN at the pin under
-// bun. No row is excused: rev-274's "pow-libm" difference (POW of 2^53 and
-// more, which V8 takes from the host's libm) does not show here — the 22 such
-// rows in the file come out of bun's Math.pow as they come out of math.Pow.
 func TestNumberOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, numberOpsVectors, &vecOptions{rows: 1320})
+	replayVectors(t, numberOpsVectors, &vecOptions{
+		rows: 1322,
+		deviation: func(fx *vecFixture, got, want string) string {
+			if fx.row.op == "POW" && math.Abs(math.Pow(float64(fx.row.ints[0]), float64(fx.row.ints[1]))) >= 1<<53 {
+				return "pow-libm"
+			}
+			return ""
+		},
+		want: map[string]int{"pow-libm": 5},
+	})
 }

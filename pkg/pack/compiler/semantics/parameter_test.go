@@ -140,12 +140,11 @@ func TestVisitParameter_NonAllowParameterType_NonCommand_EmitsLocalParameterInva
 	// Per TS ScriptRegistration.ts L427-430: when the enclosing trigger is
 	// not the CommandTrigger AND the parameter's type has
 	// Options.AllowParameter=false, emit LOCAL_PARAMETER_INVALID_TYPE.
-	// MetaAny has AllowParameter=false (a game-variable type no longer does:
-	// the jar this pin runs takes `varp $v` as a parameter).
+	// VarPlayerType has AllowParameter=false by construction (gamevar.go).
 	tm, trm, root, d := newTestFixture(t)
 	proc := makeProcTrigger()
 	_ = trm.RegisterTrigger(proc)
-	vp := typ.MetaAny
+	vp := typ.NewVarPlayerType(typ.PrimitiveInt)
 	_ = tm.RegisterByRepresentation(vp)
 
 	sr := NewScriptRegistration(tm, trm, root, d, StrictFeatureLevel{})

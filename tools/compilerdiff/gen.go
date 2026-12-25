@@ -3,223 +3,223 @@ package main
 import (
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
-	"github.com/zsrv/goscape/tools/compilerdiff/vectors"
+	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
-// The kinds of generated source, and each kind's share of a batch in
-// thousandths. The letter is the second part of a source's label,
-// `<name>-<letter>-<number>`.
-var genKinds = []struct {
-	letter string
-	share  int
-	what   string
-}{
-	{"v", 180, "typed, meant to compile, held to the pointer rules"},
-	{"u", 110, "typed, not held to the pointer rules"},
-	{"t", 110, "typed, a wrong type in one position"},
-	{"w", 150, "a random walk through the parser grammar"},
-	{"n", 180, "typed, one token mutated"},
-	{"m", 70, "grammar walk, one token mutated"},
-	{"c", 50, "reference content scripts, with stubs for what they name"},
-	{"x", 150, "reference content scripts, one token mutated"},
+// The kinds of source a batch is made of. A label is the kind's letter, the
+// batch's seed and the source's number: every source is made from (seed,
+// number) alone, so a label names its source for good.
+var kindLetters = map[string]string{
+	"valid":      "g", // written from the grammar, every expression of the type its place wants
+	"wrong":      "w", // the same with one expression of another type
+	"mutate":     "m", // a grammar source with one token changed, dropped, duplicated, swapped or inserted
+	"content":    "c", // a script of the reference content with the scripts it refers to
+	"contentmut": "d", // the same with one token mutation
+	"chars":      "h", // a grammar or content source with one character changed, dropped or inserted
+	"macro":      "x", // a grammar or content source with parts of it moved into macros (macrogen.go)
 }
 
-// generate writes n sources. The same seed gives the same sources.
-func generate(d *genData, a *atn, name string, seed uint64, n int) ([]vectors.Source, map[string]int) {
-	taken := map[string]int{}
-	out := make([]vectors.Source, 0, n)
+func kinds() []string {
+	return []string{"mix", "valid", "wrong", "mutate", "content", "contentmut", "chars", "macro", "probes", "fixture"}
+}
+
+// mix is the make-up of a mixed batch, in percent — of the sources that are
+// not macro sources: those are macroShare percent of the batch, drawn first
+// and on their own, so that the other numbers of a batch are the sources
+// they were before there were macro sources.
+var mix = []struct {
+	kind  string
+	share int
+}{{"valid", 28}, {"wrong", 14}, {"mutate", 22}, {"content", 4}, {"contentmut", 22}, {"chars", 10}}
+
+const macroShare = 12
+
+// generate makes a batch of n sources of the given kind from the seed.
+func (e *env) generate(kind string, seed uint64, n int) ([]vectors.Vector, error) {
+	switch kind {
+	case "fixture":
+		vs, err := vectors.Read(filepath.Join(e.root, fixtureDir, "vectors.txt"))
+		if err != nil {
+			return nil, err
+		}
+		for i := range vs {
+			vs[i].Verdict, vs[i].Out, vs[i].TreeOnly = "", nil, false
+		}
+		return vs, nil
+	case "probes":
+		return probes(), nil
+	}
+	if _, ok := kindLetters[kind]; !ok && kind != "mix" {
+		return nil, fmt.Errorf("unknown kind %q (one of %s)", kind, strings.Join(kinds(), ", "))
+	}
+	w, err := e.loadWorld()
+	if err != nil {
+		return nil, err
+	}
+	vs := make([]vectors.Vector, 0, n)
 	for i := range n {
-		r := rand.New(rand.NewPCG(seed, uint64(i)))
-		roll := r.IntN(1000)
-		kind := genKinds[0].letter
-		for _, k := range genKinds {
-			if roll < k.share {
-				kind = k.letter
-				break
+		k := kind
+		if kind == "mix" {
+			at := rand.New(rand.NewPCG(seed, uint64(i))).IntN(100)
+			for _, m := range mix {
+				if k = m.kind; at < m.share {
+					break
+				}
+				at -= m.share
 			}
-			roll -= k.share
+			if rand.New(rand.NewPCG(seed^0x6d6163726f, uint64(i))).IntN(100) < macroShare {
+				k = "macro"
+			}
 		}
-		var src string
-		typedSrc := func(poison, unsafePointers bool) string { return newTyped(d, r).source(poison, unsafePointers) }
-		walk := func() string {
+		vs = append(vs, vectors.Vector{Label: fmt.Sprintf("%s%d-%05d", kindLetters[k], seed, i), Src: w.make(k, seed, uint64(i))})
+	}
+	return vs, nil
+}
+
+// make writes source number i of a batch: the first attempt that can be a
+// vector's source.
+func (w *world) make(kind string, seed, i uint64) string {
+	for attempt := uint64(0); ; attempt++ {
+		rng := func(stream uint64) *rand.Rand { return rand.New(rand.NewPCG(seed<<8|stream, i<<8|attempt)) }
+		grammar := func(wrongAt int) (string, int) {
+			g := &gen{r: rng(1), w: w, wrongAt: wrongAt}
+			return g.source(), g.sites
+		}
+		content := func(r *rand.Rand) string {
 			for {
-				if s := walkSource(a, d, r, taken, 20+r.IntN(160)); len(s) > 30 {
-					return s
+				if src := w.closure(r.IntN(len(w.content)), 120); src != "" {
+					return src
 				}
 			}
 		}
-		times := func(s string) string {
-			for range 1 + r.IntN(5)/4 {
-				s, _ = mutate(r, d, s)
-			}
-			return s
-		}
+		r := rng(2)
+		var src string
 		switch kind {
-		case "v":
-			src = typedSrc(false, false)
-		case "u":
-			src = typedSrc(false, true)
-		case "t":
-			src = typedSrc(true, r.IntN(2) == 0)
-		case "w":
-			src = walk()
-		case "n":
-			src = times(typedSrc(false, r.IntN(3) == 0))
-		case "m":
-			src = times(walk())
-		case "c":
-			scripts, stubs := contentSource(r, d, 1+r.IntN(3))
-			src = scripts + stubs
-		case "x":
-			scripts, stubs := contentSource(r, d, 1+r.IntN(2))
-			src = times(scripts) + stubs
-		}
-		out = append(out, vectors.Source{Label: fmt.Sprintf("%s-%s-%05d", name, kind, i), Src: src})
-	}
-	return out, taken
-}
-
-func cmdGen(args []string) error {
-	c := newCommon("gen")
-	seed := c.fs.Uint64("seed", 1, "seed of the batch")
-	n := c.fs.Int("n", 10000, "number of sources")
-	dir := c.fs.String("dir", "", "instead of generating: make a batch of the *.rs2 files of this directory, labelled <name>-<file>; a sub-directory is one source of several files")
-	pointers := c.fs.Bool("pointers", false, "instead of generating: the pointer batch — every command's pointer requirement, broken and met every way the symbols allow")
-	if err := c.parse(args); err != nil {
-		return err
-	}
-	if *dir != "" {
-		return genFromDir(c, *dir)
-	}
-	if *pointers {
-		ref, err := openRefTree()
-		if err != nil {
-			return err
-		}
-		fixture, err := filepath.Abs(c.fixture)
-		if err != nil {
-			return err
-		}
-		d, err := loadGenData(ref, filepath.Join(fixture, "scripts", "literals.constant"))
-		if err != nil {
-			return err
-		}
-		sources := pointerSources(d, c.name)
-		fmt.Fprintf(os.Stderr, "%s: %d pointer sources\n", c.name, len(sources))
-		return writeJSONL(c.file("src.jsonl"), sources)
-	}
-	return doGen(c, *seed, *n)
-}
-
-// genFromDir makes a batch of hand-written sources.
-func genFromDir(c *common, dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	var sources []vectors.Source
-	for _, e := range entries {
-		p := filepath.Join(dir, e.Name())
-		switch {
-		case e.IsDir():
-			src := vectors.Source{Label: c.name + "-" + e.Name()}
-			err := filepath.WalkDir(p, func(f string, fe os.DirEntry, err error) error {
-				if err != nil || fe.IsDir() {
-					return err
-				}
-				b, err := os.ReadFile(f)
-				if err != nil {
-					return err
-				}
-				rel, _ := filepath.Rel(p, f)
-				src.Files = append(src.Files, vectors.File{Name: filepath.ToSlash(rel), Src: string(b)})
-				return nil
-			})
-			if err != nil {
-				return err
+		case "valid":
+			src, _ = grammar(0)
+		case "wrong":
+			_, sites := grammar(0)
+			src, _ = grammar(1 + r.IntN(max(sites, 1)))
+		case "mutate":
+			src, _ = grammar(0)
+			src = mutateToken(r, w, src)
+		case "content":
+			src = content(r)
+		case "contentmut":
+			src = mutateToken(r, w, content(r))
+		case "chars":
+			if r.IntN(2) == 0 {
+				src, _ = grammar(0)
+			} else {
+				src = content(r)
 			}
-			sources = append(sources, src)
-		case strings.HasSuffix(e.Name(), ".rs2"):
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
+			src = mutateChar(r, src)
+		case "macro":
+			if r.IntN(3) > 0 {
+				src, _ = grammar(0)
+			} else {
+				src = content(r)
 			}
-			sources = append(sources, vectors.Source{Label: c.name + "-" + strings.TrimSuffix(e.Name(), ".rs2"), Src: string(b)})
+			// its line ends are its own business
+			if src = w.macroSource(r, src); vectors.ValidSource(src) {
+				return src
+			}
+			continue
+		}
+		// now and then, other line ends
+		switch r.IntN(60) {
+		case 0:
+			src = strings.ReplaceAll(src, "\n", "\r\n")
+		case 1:
+			if kind != "valid" && kind != "content" {
+				src = strings.Replace(src, "\n", "\r", 1+r.IntN(2))
+			}
+		}
+		if !strings.HasSuffix(src, "\n") {
+			src += "\n"
+		}
+		if vectors.ValidSource(src) {
+			return src
 		}
 	}
-	fmt.Fprintf(os.Stderr, "%s: %d sources from %s\n", c.name, len(sources), dir)
-	return writeJSONL(c.file("src.jsonl"), sources)
 }
 
-func doGen(c *common, seed uint64, n int) error {
-	ref, err := openRefTree()
-	if err != nil {
-		return err
-	}
-	fixture, err := filepath.Abs(c.fixture)
-	if err != nil {
-		return err
-	}
-	d, err := loadGenData(ref, filepath.Join(fixture, "scripts", "literals.constant"))
-	if err != nil {
-		return err
-	}
-	grammar, err := toolFiles.ReadFile("atn/parser.atn")
-	if err != nil {
-		return err
-	}
-	a, err := parseATN(string(grammar))
-	if err != nil {
-		return err
-	}
-	sources, taken := generate(d, a, c.name, seed, n)
-	if err := writeJSONL(c.file("src.jsonl"), sources); err != nil {
-		return err
-	}
-	all := a.alternatives()
-	var missed []string
-	for _, alt := range all {
-		if taken[alt] == 0 {
-			missed = append(missed, alt)
+var tokenRE = regexp.MustCompile(`[a-zA-Z0-9_+.:]+|[ \t\r\n]+|.`)
+
+// tokenPool is what a mutation puts in: every token of the grammar, in the
+// forms its lexer tells apart, and characters it has no rule for.
+var tokenPool = []string{"(", ")", ":", ";", ",", "[", "]", "{", "}", "+", "-", "*", "/", ".%", "%", "&", "|", "=", "!", "$", "^", "~", "@",
+	">", ">=", "<", "<=", "if", "else", "while", "case", "default", "return", "calc", "intarray", "objarray", "def_int", "def_string", "def_obj",
+	"switch_int", "switch_obj", "0", "1", "-1", "5", "0x1F", "0b11", "0_50_50_0_0", "0_50_50", "true", "false", "'a'", "null", `"x"`, `"`, "'",
+	`\`, "#", "#foo", "//", "/*", "*/", "é", "_", ".", "..", "proc", "label", "int", "string", "obj", "coins", "$x", "%x", "^x", "~x", "@x", "x",
+	"<br>", "<", "\t", "?", "`", "calc(1 + 2)", "mes", "()", "(1)", "{}", ";;", "case default :", "return;", "1 2", "- 1", "-", "$"}
+
+// mutateToken changes one token of src: another token in its place, the
+// token dropped, written twice, swapped with the next, or a token put in
+// before it.
+func mutateToken(r *rand.Rand, w *world, src string) string {
+	toks := tokenRE.FindAllString(src, -1)
+	var at []int // the tokens that are not white space
+	for i, t := range toks {
+		if strings.TrimSpace(t) != "" {
+			at = append(at, i)
 		}
 	}
-	fmt.Fprintf(os.Stderr, "%s: %d sources, seed %d; the grammar walks took %d of the parser grammar's %d decision alternatives",
-		c.name, len(sources), seed, len(all)-len(missed), len(all))
-	if len(missed) > 0 {
-		fmt.Fprintf(os.Stderr, " (not taken, as state/edge of atn/parser.atn: %s)", strings.Join(missed, " "))
+	if len(at) == 0 {
+		return src
 	}
-	fmt.Fprintln(os.Stderr)
-	return nil
+	k := r.IntN(len(at))
+	i := at[k]
+	other := func() string {
+		switch r.IntN(10) {
+		case 0, 1, 2:
+			return toks[at[r.IntN(len(at))]] // a token of the source itself
+		case 3:
+			return pick(r, w.types)
+		case 4:
+			return pick(r, w.commands).name
+		}
+		return pick(r, tokenPool)
+	}
+	switch r.IntN(6) {
+	case 0, 1:
+		toks[i] = other()
+	case 2:
+		toks[i] = ""
+	case 3:
+		toks[i] = toks[i] + pick(r, []string{"", " "}) + toks[i]
+	case 4:
+		if k+1 < len(at) {
+			toks[i], toks[at[k+1]] = toks[at[k+1]], toks[i]
+		} else {
+			toks[i] = ""
+		}
+	case 5:
+		toks[i] = other() + pick(r, []string{"", " "}) + toks[i]
+	}
+	return strings.Join(toks, "")
 }
 
-// cmdBatch: gen, run both sides, cmp, and confirm what differs with a fresh
-// JVM per source.
-func cmdBatch(args []string) error {
-	c := newCommon("batch")
-	seed := c.fs.Uint64("seed", 1, "seed of the batch")
-	n := c.fs.Int("n", 10000, "number of sources")
-	verbose := c.fs.Int("v", 2, "sources shown per class")
-	if err := c.parse(args); err != nil {
-		return err
+var charPool = []rune("()[]{}:;,+-*/%.&|=!$^~@<>\"'\\#_ \t\n\r09azAZ?`é😀 \x00")
+
+// mutateChar changes one character of src: another in its place, the
+// character dropped, or a character put in.
+func mutateChar(r *rand.Rand, src string) string {
+	rs := []rune(src)
+	if len(rs) == 0 {
+		return src
 	}
-	if err := doGen(c, *seed, *n); err != nil {
-		return err
+	i := r.IntN(len(rs))
+	c := string(pick(r, charPool))
+	switch r.IntN(3) {
+	case 0:
+		return string(rs[:i]) + c + string(rs[i+1:])
+	case 1:
+		return string(rs[:i]) + string(rs[i+1:])
 	}
-	if err := doRun(c, "both", "", ""); err != nil {
-		return err
-	}
-	err := doCmp(c, "", vectors.Options{Bytes: true, Excerpts: true}, *verbose)
-	if err != errDiffer {
-		return err
-	}
-	if c.jvm == jvmDriver {
-		if cerr := doConfirm(c, "", ""); cerr != nil && cerr != errDiffer {
-			return cerr
-		}
-	}
-	return err
+	return string(rs[:i]) + c + string(rs[i:])
 }

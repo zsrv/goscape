@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/packall"
 )
 
 // TestRebuildWorker_Request_RunsPackAndPostsResult pins the happy path:
@@ -17,10 +19,10 @@ func TestRebuildWorker_Request_RunsPackAndPostsResult(t *testing.T) {
 
 	var calls atomic.Int32
 	var gotSrc, gotOut, gotPack string
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
 		calls.Add(1)
 		gotSrc, gotOut, gotPack = srcDir, outDir, dataPackDir
-		return nil
+		return packall.Result{}, nil
 	}
 
 	done := make(chan struct{})
@@ -62,7 +64,9 @@ func TestRebuildWorker_Request_RunsPackAndPostsResult(t *testing.T) {
 func TestRebuildWorker_PackError_PostsErrorResult(t *testing.T) {
 	s := newTestServer(t)
 	wantErr := errors.New("boom")
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error { return wantErr }
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
+		return packall.Result{}, wantErr
+	}
 
 	done := make(chan struct{})
 	go func() {
@@ -99,7 +103,7 @@ func TestRebuildWorker_BusyCoalesce_PendingTriggersSecondRun(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	var calls atomic.Int32
 
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
 		n := calls.Add(1)
 		entered <- struct{}{}
 		switch n {
@@ -110,7 +114,7 @@ func TestRebuildWorker_BusyCoalesce_PendingTriggersSecondRun(t *testing.T) {
 		default:
 			t.Errorf("unexpected third packFn invocation")
 		}
-		return nil
+		return packall.Result{}, nil
 	}
 
 	done := make(chan struct{})
@@ -173,7 +177,7 @@ func TestRebuildWorker_BusyCoalesce_PendingTriggersSecondRun(t *testing.T) {
 // causes runRebuildWorker to return promptly when idle.
 func TestRebuildWorker_QuitMidIdle_ExitsCleanly(t *testing.T) {
 	s := newTestServer(t)
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error { return nil }
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) { return packall.Result{}, nil }
 
 	done := make(chan struct{})
 	go func() {
@@ -197,10 +201,10 @@ func TestHandleRebuildResult_Success_WritesStamp(t *testing.T) {
 	s := newTestServer(t)
 	cachePath := t.TempDir()
 	s.cfg.CachePath = cachePath
-	s.reloadFn = func(clearInvs bool) error { return nil }
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error { return nil }
 
 	want := time.Unix(0, 1747569600123456789)
-	s.handleRebuildResult(rebuildResult{err: nil, duration: 42 * time.Millisecond, startedAt: want})
+	s.handleRebuildResult(rebuildResult{pack: packall.Result{Changed: map[string]bool{"obj": true}}, duration: 42 * time.Millisecond, startedAt: want})
 
 	got, ok, err := readPackStamp(filepath.Join(cachePath, ".pack-stamp"))
 	if err != nil {
@@ -256,10 +260,10 @@ func TestHandleRebuildResult_ReloadFailed_StampUntouched(t *testing.T) {
 		t.Fatalf("seed stamp: %v", err)
 	}
 
-	s.reloadFn = func(clearInvs bool) error { return errors.New("reload boom") }
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error { return errors.New("reload boom") }
 
 	s.handleRebuildResult(rebuildResult{
-		err:       nil,
+		pack:      packall.Result{Changed: map[string]bool{"obj": true}},
 		duration:  10 * time.Millisecond,
 		startedAt: time.Unix(0, 2000000000),
 	})
@@ -280,9 +284,9 @@ func TestHandleRebuildResult_ReloadFailed_StampUntouched(t *testing.T) {
 // before/after bracket the dispatchRebuildRequest call.
 func TestRunRebuildWorker_PropagatesStartedAt(t *testing.T) {
 	s := newTestServer(t)
-	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
 		time.Sleep(10 * time.Millisecond) // ensure pack-start < pack-end measurably
-		return nil
+		return packall.Result{}, nil
 	}
 
 	done := make(chan struct{})

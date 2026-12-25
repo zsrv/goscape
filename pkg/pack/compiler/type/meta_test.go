@@ -21,12 +21,10 @@ func TestMetaType_Singletons_DistinctRepresentations(t *testing.T) {
 }
 
 func TestMetaType_AnyType_Wrapping(t *testing.T) {
-	// The jar this pin runs prints MetaType.Type(MetaType.Any) as "type<any>"
-	// (RUN: testdata/vectors245.2 n-enum-nokey, n-enum-proc); the later
-	// TypeScript compilers print "type", which this test used to pin.
+	// TS MetaType.Type(MetaType.Any).representation == 'type'
 	w := NewMetaWrapping(MetaAny)
-	if got := w.Representation(); got != "type<any>" {
-		t.Fatalf("wrap(Any).rep = %q, want %q", got, "type<any>")
+	if got := w.Representation(); got != "type" {
+		t.Fatalf("wrap(Any).rep = %q, want %q", got, "type")
 	}
 }
 

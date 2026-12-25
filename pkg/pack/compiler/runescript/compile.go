@@ -4,7 +4,9 @@ package runescript
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/pointer"
@@ -22,7 +24,8 @@ type Config struct {
 	// made relative to (see BinaryScriptWriter.SourceRoots). Empty means
 	// SourcePaths. Set it when SourcePaths is narrower or wider than the
 	// tree's scripts directory and the names must still be the ones a
-	// compile of that directory records.
+	// compile of that directory records. The macro definitions (`.macro`
+	// files) of these directories are then read too, before SourcePaths'.
 	SourceRoots   []string
 	ExcludePaths  []string
 	Symbols       map[string]*CompilerTypeInfo
@@ -54,9 +57,11 @@ type Js5WriterConfig struct{ Output string }
 // CompileServerScript (ServerScriptCompilerApplication.ts L13-91): validates
 // core symbols, applies defaults for sourcePaths / checkPointers / writer,
 // constructs SymbolMapper + writer + pointer map, then invokes Setup + Run.
-func Compile(cfg Config) error {
+//
+// It returns the configs the scripts use as values, in no particular order.
+func Compile(cfg Config) ([]Reference, error) {
 	if cfg.Symbols == nil || cfg.Symbols["command"] == nil || cfg.Symbols["runescript"] == nil {
-		return errors.New("core symbols missing from compiler: provide command and runescript symbols")
+		return nil, errors.New("core symbols missing from compiler: provide command and runescript symbols")
 	}
 
 	sourcePaths := cfg.SourcePaths
@@ -72,7 +77,7 @@ func Compile(cfg Config) error {
 	jag := cfg.Writer.Jag
 	js5 := cfg.Writer.Js5
 	if jag != nil && js5 != nil {
-		return errors.New("only one of writer.jag / writer.js5 may be set")
+		return nil, errors.New("only one of writer.jag / writer.js5 may be set")
 	}
 	if jag == nil && js5 == nil {
 		jag = &JagWriterConfig{Output: "./data/pack/server"}
@@ -80,11 +85,11 @@ func Compile(cfg Config) error {
 
 	absSources, err := absAll(sourcePaths)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	absExcludes, err := absAll(excludePaths)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	mapper := NewSymbolMapper(nil)
@@ -93,31 +98,28 @@ func Compile(cfg Config) error {
 	if jag != nil {
 		absOut, err := filepath.Abs(jag.Output)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		w, err := NewJagFileScriptWriter(absOut, mapper)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		writer = w
 	} else {
 		absOut, err := filepath.Abs(js5.Output)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		w, err := NewJs5PackScriptWriter(absOut, mapper)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		writer = w
 	}
 
 	commandPointers := map[string]*pointer.PointerHolder{}
 	if err := LoadSpecialSymbols(cfg.Symbols["command"], cfg.Symbols["runescript"], mapper, commandPointers, checkPointers); err != nil {
-		if thrown, ok := errors.AsType[*InternalError](err); ok {
-			return thrown // the jar's exception, as a panic of the pipeline is reported
-		}
-		return fmt.Errorf("LoadSpecialSymbols: %w", err)
+		return nil, fmt.Errorf("LoadSpecialSymbols: %w", err)
 	}
 
 	handler := cfg.Handler
@@ -141,17 +143,23 @@ func Compile(cfg Config) error {
 	c.Setup()
 	c.BinaryWriter = NewBinaryScriptWriter(mapper, c.Writer)
 	// Record script paths relative to the roots they were found under; see
-	// BinaryScriptWriter.SourceRoots.
+	// BinaryScriptWriter.SourceRoots. The roots are also where the macro
+	// definitions are read from: a compile of one file or one directory of
+	// the tree expands it with the macros of the whole tree.
 	c.BinaryWriter.SourceRoots = c.SourcePaths
 	if len(cfg.SourceRoots) > 0 {
 		roots, err := absAll(cfg.SourceRoots)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		c.BinaryWriter.SourceRoots = roots
+		c.MacroPaths = roots
 	}
 
-	return c.Run("rs2")
+	if err := c.Run("rs2"); err != nil {
+		return nil, err
+	}
+	return slices.Collect(maps.Keys(c.BinaryWriter.References)), nil
 }
 
 // absAll resolves each path to its absolute form. Mirrors TS L68-69

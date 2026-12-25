@@ -1,260 +1,354 @@
 package main
 
 import (
-	"errors"
+	"bytes"
+	"crypto/sha256"
 	"fmt"
+	"io/fs"
+	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/zsrv/goscape/tools/compilerdiff/vectors"
+	"github.com/zsrv/goscape/pkg/pack/compiler"
+	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
-// cmdFixture works on the committed fixture (<fixture>/vectors.txt, pack/,
-// scripts/):
-//
-//	fixture -check          run the jar over every vector's source and report
-//	                        the vectors it does not reproduce
-//	fixture -add <file>     append the sources of <work>/<name>.src.jsonl whose
-//	                        label is in the file (`all`: every one), with what
-//	                        the jar made of them (<work>/<name>.jar.jsonl), and
-//	                        cut pack/ and scripts/engine.rs2 again
-//	fixture -tree <file>    mark the vectors whose label is in the file `tree`
-func cmdFixture(args []string) error {
-	c := newCommon("fixture")
-	check := c.fs.Bool("check", false, "check that the jar reproduces the fixture")
-	add := c.fs.String("add", "", "file of labels to add from the batch, or `all`")
-	tree := c.fs.String("tree", "", "file of labels to mark `tree`")
-	c.fs.Lookup("constants").DefValue = constantsFixture
-	if err := c.parse(args); err != nil {
-		return err
-	}
-	path := filepath.Join(c.fixture, "vectors.txt")
-	text, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	recs, err := vectors.ReadFixture(string(text))
-	if err != nil {
-		return err
-	}
-	switch {
-	case *check:
-		return fixtureCheck(c, recs)
-	case *add != "":
-		return fixtureAdd(c, recs, *add)
-	case *tree != "":
-		labels, err := readLabels(*tree)
-		if err != nil {
-			return err
+func mapKeys[K comparable, V any](m map[K]V) iter.Seq[K] { return maps.Keys(m) }
+
+// contentConstants lists the .constant files of the reference content, in
+// path order.
+func (e *env) contentConstants() []string {
+	var files []string
+	_ = filepath.WalkDir(filepath.Join(e.ref, "..", "content", "scripts"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".constant") {
+			files = append(files, path)
 		}
-		n := 0
-		for i := range recs {
-			if labels[recs[i].Label] && !recs[i].TreeOnly {
-				recs[i].TreeOnly = true
-				n++
-			}
-		}
-		fmt.Printf("%d vectors marked `tree`\n", n)
-		return writeFixture(path, recs)
-	}
-	return errors.New("fixture: give -check, -add or -tree")
+		return nil
+	})
+	slices.Sort(files)
+	return files
 }
 
-func readLabels(path string) (map[string]bool, error) {
-	b, err := os.ReadFile(path)
+var (
+	nameToken   = regexp.MustCompile(`[A-Za-z0-9_:+.]+`)
+	commandLine = regexp.MustCompile(`^\[command,\.?([a-z0-9_]+)\*?\]`)
+)
+
+// fixtureFiles builds the committed fixture from reference results: the
+// vectors, and the cut of the reference tree they are compiled against
+// without the reference — of pack/*.pack, of the content's constants and of
+// engine.rs2, the lines whose name occurs in a source.
+func (e *env) fixtureFiles(ref []vectors.Vector) (map[string][]byte, error) {
+	content := filepath.Join(e.ref, "..", "content")
+	files := map[string][]byte{}
+	tokens := map[string]bool{}
+	add := func(text string) {
+		for _, tok := range nameToken.FindAllString(text, -1) {
+			tokens[tok] = true
+		}
+	}
+	for _, v := range ref {
+		switch v.Verdict {
+		case vectors.Accept, vectors.Reject, vectors.Throw:
+		default:
+			return nil, fmt.Errorf("%s: the reference gave %s %q; no vector can be made of that", v.Label, v.Verdict, v.Out)
+		}
+		add(v.Src)
+	}
+	literals, err := os.ReadFile(filepath.Join(e.root, fixtureDir, "scripts", "literals.constant"))
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
-	for f := range strings.FieldsSeq(string(b)) {
-		out[f] = true
-	}
-	return out, nil
-}
+	files["scripts/literals.constant"] = literals
+	add(string(literals))
 
-func writeFixture(path string, recs []vectors.Record) error {
-	var b strings.Builder
-	for _, r := range recs {
-		b.WriteString(r.Format())
-	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
-}
-
-// fixtureCheck runs the jar over the fixture's sources, with the fixture's
-// constants, and compares what it makes of each with the record — the whole
-// record, syntax errors and their wording included.
-func fixtureCheck(c *common, recs []vectors.Record) error {
-	cfg, err := c.runConfig(false)
-	if err != nil {
-		return err
-	}
-	cfg.constants = constantsFixture
-	sources := make([]vectors.Source, len(recs))
-	for i, r := range recs {
-		sources[i] = vectors.Source{Label: r.Label, Src: r.Src}
-	}
-	results, err := runAll(cfg, "jar", sources, os.Stderr)
-	if err != nil {
-		return err
-	}
-	if err := writeJSONL(c.file("jar.jsonl"), results); err != nil {
-		return err
-	}
-	bad := 0
-	for i, r := range recs {
-		verdict, want := vectors.FixtureForm(results[i])
-		if verdict == r.Verdict && (slices.Equal(want, r.Want) || verdict == vectors.Accept && vectors.UnreadableScripts[r.Label]) {
-			continue
+	// the content's constants a source names, and the ones those name
+	var constants []string
+	for _, f := range e.contentConstants() {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
 		}
-		if bad++; bad <= 10 {
-			fmt.Printf("### %s\n%s  fixture: %s\n      %s\n  jar now: %s\n      %s\n", r.Label, indent(r.Src, 30),
-				r.Verdict, clip(strings.Join(r.Want, "\n      "), 1200), verdict, clip(strings.Join(want, "\n      "), 1200))
-		} else {
-			fmt.Printf("### %s\n", r.Label)
+		constants = append(constants, strings.Split(string(b), "\n")...)
+	}
+	kept := make([]bool, len(constants))
+	for changed := true; changed; {
+		changed = false
+		for i, line := range constants {
+			name, _, ok := strings.Cut(line, "=")
+			name = strings.TrimPrefix(strings.TrimSpace(name), "^")
+			if kept[i] || !ok || !tokens[name] {
+				continue
+			}
+			kept[i], changed = true, true
+			add(line)
 		}
 	}
-	fmt.Printf("fixture: %d vectors run on the jar (-jvm %s); %d not reproduced\n", len(recs), cfg.jvm, bad)
-	if bad > 0 {
-		return errDiffer
-	}
-	return nil
-}
-
-var nameToken = regexp.MustCompile(`[A-Za-z0-9_:+.]+`)
-
-// fixtureAdd appends vectors and cuts the fixture's pack/ and
-// scripts/engine.rs2 again: of the reference content's pack files and
-// command declarations, the lines whose name occurs in a source (or in the
-// constants), so that the fixture stays small and the test needs no
-// reference tree.
-func fixtureAdd(c *common, recs []vectors.Record, labelsFile string) error {
-	ref, err := openRefTree()
-	if err != nil {
-		return err
-	}
-	sources, err := readSources(c.file("src.jsonl"))
-	if err != nil {
-		return err
-	}
-	labels := map[string]bool{}
-	if labelsFile == "all" {
-		for _, s := range sources {
-			labels[s.Label] = true
-		}
-	} else if labels, err = readLabels(labelsFile); err != nil {
-		return err
-	}
-	results, err := readJSONL[vectors.Result](c.file("jar.jsonl"))
-	if err != nil {
-		return err
-	}
-	res := byLabel(results)
-	have := map[string]bool{}
-	for _, r := range recs {
-		have[r.Label] = true
-	}
-	added := 0
-	for _, s := range sources {
-		if !labels[s.Label] {
-			continue
-		}
-		r, ok := res[s.Label]
-		switch {
-		case have[s.Label]:
-			return fmt.Errorf("the fixture already has a vector %s", s.Label)
-		case !ok:
-			return fmt.Errorf("%s: no jar result in the batch", s.Label)
-		case len(s.Files) > 0:
-			return fmt.Errorf("%s: the fixture holds one-file sources only", s.Label)
-		case r.Verdict != vectors.Accept && r.Verdict != vectors.Reject && r.Verdict != vectors.Throw:
-			return fmt.Errorf("%s: the fixture has no form for the verdict %s", s.Label, r.Verdict)
-		}
-		verdict, want := vectors.FixtureForm(r)
-		recs = append(recs, vectors.Record{Label: s.Label, Src: s.Src, Verdict: verdict, Want: want})
-		have[s.Label] = true
-		added++
-	}
-	if err := writeFixture(filepath.Join(c.fixture, "vectors.txt"), recs); err != nil {
-		return err
-	}
-
-	tokens := map[string]bool{}
-	note := func(text string) {
-		for _, t := range nameToken.FindAllString(text, -1) {
-			tokens[t] = true
-			tokens[strings.ToLower(t)] = true
-			tokens[strings.TrimPrefix(t, ".")] = true // a command's dot form
+	var cut bytes.Buffer
+	for i, line := range constants {
+		if kept[i] {
+			cut.WriteString(strings.TrimRight(line, "\r") + "\n")
 		}
 	}
-	for _, r := range recs {
-		// the label too: the fixture's cut has always been made that way
-		note(r.Label)
-		note(r.Src)
+	if cut.Len() > 0 {
+		files["scripts/content.constant"] = append([]byte("// the reference content's constants the fixture's sources name\n"), cut.Bytes()...)
 	}
-	consts, err := os.ReadFile(filepath.Join(c.fixture, "scripts", "literals.constant"))
-	if err != nil {
-		return err
-	}
-	note(string(consts))
 
-	packDir := filepath.Join(c.fixture, "pack")
-	if err := emptyDir(packDir); err != nil {
-		return err
-	}
-	packs, err := filepath.Glob(filepath.Join(ref.content, "pack", "*.pack"))
+	packs, err := filepath.Glob(filepath.Join(content, "pack", "*.pack"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	slices.Sort(packs)
-	nPacks := 0
 	for _, p := range packs {
 		if filepath.Base(p) == "script.pack" {
 			continue
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		var keep strings.Builder
+		var keep bytes.Buffer
 		for line := range strings.Lines(string(b)) {
-			if _, name, ok := strings.Cut(strings.TrimRight(line, "\n"), "="); ok && tokens[name] {
+			if _, name, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "="); ok && tokens[name] {
 				keep.WriteString(line)
 			}
 		}
 		if keep.Len() > 0 {
-			nPacks++
-			if err := os.WriteFile(filepath.Join(packDir, filepath.Base(p)), []byte(keep.String()), 0o644); err != nil {
-				return err
+			files["pack/"+filepath.Base(p)] = keep.Bytes()
+		}
+	}
+
+	engine, err := os.ReadFile(filepath.Join(content, "scripts", "engine.rs2"))
+	if err != nil {
+		return nil, err
+	}
+	var eng bytes.Buffer
+	fmt.Fprintf(&eng, "// the commands the literal fixture's sources name, as the %s content declares them\n", pinName)
+	for line := range strings.Lines(string(engine)) {
+		if m := commandLine.FindStringSubmatch(line); m != nil && tokens[m[1]] {
+			eng.WriteString(line)
+		}
+	}
+	files["scripts/engine.rs2"] = eng.Bytes()
+	files["vectors.txt"] = vectors.Format(ref)
+	return files, nil
+}
+
+// fixture rebuilds the committed fixture: the reference compiler is run over
+// the fixture's sources (all: every one of them; otherwise only over the new
+// ones — with add, the sources of the vectors in that file whose label
+// matches labels — and the committed results stand), the cut of the
+// reference tree is made again, and a vector is marked `tree` when goscape
+// gives the reference's result on the whole tree but not on the cut. The
+// result is compared with what is committed or, with write, replaces it.
+func (e *env) fixture(write, all bool, batch int, add, labels string) error {
+	dir := filepath.Join(e.root, fixtureDir)
+	committed, err := vectors.Read(filepath.Join(dir, "vectors.txt"))
+	if err != nil {
+		return err
+	}
+	sources := slices.Clone(committed)
+	if add != "" {
+		re, err := regexp.Compile(labels)
+		if err != nil {
+			return err
+		}
+		more, err := vectors.Read(add)
+		if err != nil {
+			return err
+		}
+		have := map[string]bool{}
+		for _, v := range sources {
+			have[v.Label] = true
+		}
+		for _, v := range more {
+			if re.MatchString(v.Label) && !have[v.Label] {
+				sources = append(sources, v)
+				have[v.Label] = true
 			}
 		}
 	}
-	// a starred command (`weakqueue*`) and a dot form (`.npc_find`) go with the
-	// plain one: the sources name it, and `*` is no part of a token
-	command := regexp.MustCompile(`^\[command,\.?([a-z0-9_]+)\*?\]`)
-	eng, err := os.ReadFile(filepath.Join(ref.content, "scripts", "engine.rs2"))
+	// the reference: over every source, or — the committed results taken
+	// as they are — over the new ones
+	ref := sources
+	if all {
+		fmt.Fprintf(os.Stderr, "the reference over %d sources (%d to a process)\n", len(sources), batch)
+		if ref, err = e.runRef(sources, batch); err != nil {
+			return err
+		}
+	} else if len(sources) > len(committed) {
+		fresh, err := e.runRef(sources[len(committed):], batch)
+		if err != nil {
+			return err
+		}
+		ref = append(slices.Clone(committed), fresh...)
+	}
+	for i := range ref {
+		ref[i].TreeOnly = false
+	}
+	files, err := e.fixtureFiles(ref)
 	if err != nil {
 		return err
 	}
-	old, err := os.ReadFile(filepath.Join(c.fixture, "scripts", "engine.rs2"))
-	if err != nil {
+
+	// which vectors need the whole tree: goscape on the cut against goscape
+	// on the tree
+	stage := filepath.Join(e.work, "fixture-stage")
+	if err := os.RemoveAll(stage); err != nil {
 		return err
 	}
-	head, _, _ := strings.Cut(string(old), "\n")
-	var cut strings.Builder
-	cut.WriteString(head + "\n")
-	nCommands := 0
-	for line := range strings.Lines(string(eng)) {
-		if m := command.FindStringSubmatch(line); m != nil && tokens[m[1]] {
-			cut.WriteString(line)
-			nCommands++
+	for name, b := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(stage, name)), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(stage, name), b, 0o644); err != nil {
+			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(c.fixture, "scripts", "engine.rs2"), []byte(cut.String()), 0o644); err != nil {
+	symbols, err := compiler.LoadSourceSymbols(stage)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("fixture: %d vectors added, %d in all; %d pack files, %d commands\n", added, len(recs), nPacks, nCommands)
+	if err := os.MkdirAll(filepath.Join(stage, "w"), 0o755); err != nil {
+		return err
+	}
+	onTree, err := e.runGo(ref, false)
+	if err != nil {
+		return err
+	}
+	workDir := filepath.Join(stage, "w")
+	if err := os.MkdirAll(filepath.Join(workDir, "scripts"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "scripts", "engine.rs2"), files["scripts/engine.rs2"], 0o644); err != nil {
+		return err
+	}
+	treeOnly, differ := 0, 0
+	for i, v := range ref {
+		if classify(v, onTree[i]) != "" {
+			differ++
+			fmt.Printf("DIFFERS on the whole tree: %s (%s)\n", v.Label, classify(v, onTree[i]))
+			continue
+		}
+		verdict, out, err := vectors.Compile(workDir, symbols, v.Src)
+		if err != nil {
+			return err
+		}
+		if vectors.Differs(v, verdict, out) != "" {
+			ref[i].TreeOnly = true
+			treeOnly++
+		}
+	}
+	if err := os.RemoveAll(workDir); err != nil {
+		return err
+	}
+	files["vectors.txt"] = vectors.Format(ref)
+
+	// against what is committed
+	changed := 0
+	var names []string
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(dir, path)
+			names = append(names, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		old, _ := os.ReadFile(filepath.Join(dir, name))
+		switch b, ok := files[name]; {
+		case !ok:
+			changed++
+			fmt.Printf("  %s: committed, not made\n", name)
+		case old == nil:
+			changed++
+			fmt.Printf("  %s: made, not committed\n", name)
+		case !bytes.Equal(old, b):
+			changed++
+			fmt.Printf("  %s: differs\n", name)
+		}
+	}
+	if old := map[string]vectors.Vector{}; changed > 0 {
+		for _, v := range committed {
+			old[v.Label] = v
+		}
+		shown := 0
+		for _, v := range ref {
+			o, ok := old[v.Label]
+			if ok && (o.Verdict != v.Verdict || o.TreeOnly != v.TreeOnly || !slices.Equal(o.Out, v.Out)) {
+				if shown++; shown <= 12 {
+					fmt.Printf("  vector %s: committed %s tree=%v %q; made %s tree=%v %q\n", v.Label, o.Verdict, o.TreeOnly, clip(strings.Join(o.Out, " ¦ ")), v.Verdict, v.TreeOnly, clip(strings.Join(v.Out, " ¦ ")))
+				}
+			}
+		}
+		if shown > 0 {
+			fmt.Printf("  %d committed vectors differ from the ones made\n", shown)
+		}
+	}
+	fmt.Printf("%d vectors (%d new), %d marked tree, %d differ from goscape on the whole tree; %d files differ from the committed fixture\n",
+		len(ref), len(ref)-len(committed), treeOnly, differ, changed)
+	if !write {
+		if changed > 0 {
+			return fmt.Errorf("the fixture made is not the committed one")
+		}
+		return nil
+	}
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		b, ok := files[name]
+		if !ok {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// content compiles the whole reference content with goscape into out (the
+// scripts read in place, the name tables copied as the compiler wants them
+// beside the scripts) and prints the hashes of script.dat and script.idx.
+func (e *env) content(out string) error {
+	content := filepath.Join(e.ref, "..", "content")
+	src := filepath.Join(e.work, "content-src")
+	if err := os.RemoveAll(src); err != nil {
+		return err
+	}
+	if err := linkTree(filepath.Join(content, "pack"), filepath.Join(src, "pack"), func(name string) bool { return !strings.HasSuffix(name, ".pack") }); err != nil {
+		return err
+	}
+	if err := os.Symlink(filepath.Join(content, "scripts"), filepath.Join(src, "scripts")); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(out); err != nil {
+		return err
+	}
+	if _, err := compiler.RunServerCompiler(src, out, filepath.Join(e.ref, "data", "pack")); err != nil {
+		return err
+	}
+	for _, name := range []string{"script.dat", "script.idx"} {
+		b, err := os.ReadFile(filepath.Join(out, "server", name))
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%x  %s (%d bytes)\n", sha256.Sum256(b), name, len(b))
+	}
 	return nil
 }

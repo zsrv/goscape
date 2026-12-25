@@ -155,7 +155,7 @@ func TestServerNpcLookup_FindClosest_OnlyNpcsTheZoneYields(t *testing.T) {
 }
 
 // TestServerNpcLookup_FindClosest_TieGoesToLastInIteratorOrder pins the `<=`
-// in TS NpcOps.ts:301 (`if (npcDistance <= closestDistance)`): among NPCs at
+// in TS NpcOps.ts:366 (`if (npcDistance <= closestDistance)`): among NPCs at
 // the same distance the LAST one the iterator yields wins. Within a zone the
 // iterator runs in reverse list order, so that is the NPC that entered the
 // zone FIRST — not the highest nid, which the old scan picked.

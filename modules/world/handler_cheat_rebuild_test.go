@@ -3,13 +3,17 @@ package world
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"net"
+	"regexp"
 	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/pack/compiler"
+	"github.com/zsrv/goscape/pkg/packall"
 )
 
 // rebuildCheatFixture is a non-production world with a developer (who types
@@ -31,7 +35,7 @@ func newRebuildCheatFixture(t *testing.T) *rebuildCheatFixture {
 		p.client.server = f.s
 		p.staffModLevel = int32(staff)
 		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-		p.pid = slot
+		p.slot = slot
 		f.s.players.set(slot, p)
 		f.conns[p] = conn
 		return p
@@ -85,7 +89,7 @@ func (f *rebuildCheatFixture) awaitResult(t *testing.T) {
 }
 
 // TestHandleClientCheat_Rebuild_MessageGoesToInvokerOnly pins TS
-// ClientCheatHandler.ts:151-153 @3c16994c:
+// ClientCheatHandler.ts:151-153 @1d25566c:
 //
 //	player.messageGame('Rebuilding scripts...');
 //	World.rebuild();
@@ -97,10 +101,10 @@ func TestHandleClientCheat_Rebuild_MessageGoesToInvokerOnly(t *testing.T) {
 	f := newRebuildCheatFixture(t)
 	release := make(chan struct{})
 	entered := make(chan struct{})
-	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
+	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
 		close(entered)
 		<-release
-		return nil
+		return packall.Result{}, nil
 	}
 	f.runWorker(t)
 	t.Cleanup(func() { close(release) }) // runs before runWorker's cleanup
@@ -132,7 +136,7 @@ func TestHandleClientCheat_Rebuild_MessageGoesToInvokerOnly(t *testing.T) {
 }
 
 // TestHandleClientCheat_Rebuild_NoContentPath: TS World.rebuild posts to the
-// dev thread only `if (this.devThread)` (World.ts:1852-1858); the cheat's
+// dev thread only `if (this.devThread)` (World.ts:1829-1835); the cheat's
 // own line is sent first regardless. goscape's pack worker exists only with
 // a content path. This test used to pin a goscape-only "Rebuild failed:
 // --world.content-path is not configured." in place of the TS line.
@@ -151,75 +155,112 @@ func TestHandleClientCheat_Rebuild_NoContentPath(t *testing.T) {
 }
 
 // TestHandleClientCheat_Rebuild_Success_BroadcastsToEveryone pins what the
-// world says while a rebuild runs (World.ts:1786-1802, 276-280): the dev
-// thread's `dev_progress` broadcast "Packing changes", then — from reload()
-// on a debug world — "Loaded N scripts.". Both through broadcastMes, i.e.
-// to every player. goscape sent "Rebuilt: <duration>." to developers only.
+// world says about a rebuild (DevThread.ts, World.ts:1818-1848 @fba2f4a3):
+// nothing while it runs, "Packed in <n>ms" to every player when it changed
+// something, and nothing at all when it did not, in which case nothing is
+// reloaded either.
 func TestHandleClientCheat_Rebuild_Success_BroadcastsToEveryone(t *testing.T) {
-	f := newRebuildCheatFixture(t)
-	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error { return nil }
-	var reloadCalls atomic.Int32
-	var reloadArg atomic.Bool
-	f.s.reloadFn = func(clearInvs bool) error {
-		reloadCalls.Add(1)
-		reloadArg.Store(clearInvs)
-		// What Reload itself broadcasts on a debug world (reload.go).
-		f.s.broadcast("Loaded 3 scripts.")
-		return nil
-	}
-	f.runWorker(t)
+	for _, tc := range []struct {
+		name    string
+		changed map[string]bool
+	}{
+		{"something changed", map[string]bool{"script": true}},
+		{"nothing changed", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRebuildCheatFixture(t)
+			f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
+				return packall.Result{Changed: tc.changed}, nil
+			}
+			var reloads []map[string]bool
+			f.s.reloadFn = func(clearInvs bool, changed map[string]bool) error {
+				if !clearInvs {
+					t.Error("reloaded without clearing the shared inventories")
+				}
+				reloads = append(reloads, changed)
+				return nil
+			}
+			f.runWorker(t)
 
-	dispatchCheat(t, f.dev, "rebuild")
-	f.awaitResult(t)
+			dispatchCheat(t, f.dev, "rebuild")
+			f.awaitResult(t)
 
-	if c := reloadCalls.Load(); c != 1 || !reloadArg.Load() {
-		t.Errorf("reloadFn: called %d times with clearInvs=%v, want once with true", c, reloadArg.Load())
-	}
-	everyone := []string{"Packing changes", "Loaded 3 scripts."}
-	if got, want := f.lines(t, f.dev), append([]string{"Rebuilding scripts..."}, everyone...); !slices.Equal(got, want) {
-		t.Errorf("invoker: got %q, want %q", got, want)
-	}
-	for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
-		if got := f.lines(t, p); !slices.Equal(got, everyone) {
-			t.Errorf("%s: got %q, want %q", name, got, everyone)
-		}
+			var want []string
+			if tc.changed != nil {
+				want = []string{"Packed in #ms"}
+				if len(reloads) != 1 || !maps.Equal(reloads[0], tc.changed) {
+					t.Errorf("reloads: %v, want one of %v", reloads, tc.changed)
+				}
+			} else if len(reloads) != 0 {
+				t.Errorf("reloaded %v although nothing had changed", reloads)
+			}
+			said := func(p *Player) []string {
+				lines := f.lines(t, p)
+				for i, l := range lines {
+					lines[i] = regexp.MustCompile(`\d+ms`).ReplaceAllString(l, "#ms")
+				}
+				return lines
+			}
+			if got, want := said(f.dev), append([]string{"Rebuilding scripts..."}, want...); !slices.Equal(got, want) {
+				t.Errorf("invoker: got %q, want %q", got, want)
+			}
+			for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
+				if got := said(p); !slices.Equal(got, want) {
+					t.Errorf("%s: got %q, want %q", name, got, want)
+				}
+			}
+		})
 	}
 }
 
 // TestHandleClientCheat_Rebuild_PackError_BroadcastsToEveryone pins the
-// `dev_failure` arm (World.ts:1790-1796):
+// `dev_failure` arm (World.ts:1826-1835 @fba2f4a3):
 //
-//	this.broadcastMes(msg.error.replaceAll(`${Environment.BUILD_SRC_DIR}/scripts/`, ''));
-//	this.broadcastMes('Check the console for more information.');
+//	const lines = msg.error.replaceAll(`${Environment.build.srcDir}/`, '').split('\n');
+//	this.broadcastMes(lines[0]);
+//	if (lines.length > 1) this.broadcastMes('Check the console for more information.');
 //
-// and that reload is not run. goscape sent "Rebuild failed: <error>" to
-// developers only.
+// and that reload is not run.
 func TestHandleClientCheat_Rebuild_PackError_BroadcastsToEveryone(t *testing.T) {
-	f := newRebuildCheatFixture(t)
-	f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) error {
-		return errors.New("/content/scripts/quests/cook.rs2:12: pack boom")
-	}
-	var reloadCalls atomic.Int32
-	f.s.reloadFn = func(clearInvs bool) error {
-		reloadCalls.Add(1)
-		return nil
-	}
-	f.runWorker(t)
+	for _, tc := range []struct {
+		name     string
+		err      error
+		everyone []string
+	}{
+		{"one line", errors.New("/content/scripts/quests/cook.rs2:12: pack boom"), []string{"scripts/quests/cook.rs2:12: pack boom"}},
+		{"more lines", errors.New("/content/scripts/quests/cook.rs2:12: pack boom\nand another"), []string{"scripts/quests/cook.rs2:12: pack boom", "Check the console for more information."}},
+		{"a stage", &packall.StageError{Stage: "PackConfigs", Err: errors.New("Error packing [shop]: no")}, []string{"Error packing [shop]: no"}},
+		{"scripts", &packall.StageError{Stage: "RunServerCompiler", Err: &compiler.ScriptErrors{
+			Err: errors.New("analyze"), Lines: []string{"/content/scripts/a.rs2:1:2: first", "/content/scripts/a.rs2:3:4: second"},
+		}}, []string{"scripts/a.rs2:1:2: first", "Check the console for more information."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRebuildCheatFixture(t)
+			f.s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
+				return packall.Result{}, tc.err
+			}
+			var reloadCalls atomic.Int32
+			f.s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
+				reloadCalls.Add(1)
+				return nil
+			}
+			f.runWorker(t)
 
-	dispatchCheat(t, f.dev, "rebuild")
-	f.awaitResult(t)
+			dispatchCheat(t, f.dev, "rebuild")
+			f.awaitResult(t)
 
-	if c := reloadCalls.Load(); c != 0 {
-		t.Errorf("reloadFn called %d times on a pack error, want 0", c)
-	}
-	everyone := []string{"Packing changes", "quests/cook.rs2:12: pack boom", "Check the console for more information."}
-	if got, want := f.lines(t, f.dev), append([]string{"Rebuilding scripts..."}, everyone...); !slices.Equal(got, want) {
-		t.Errorf("invoker: got %q, want %q", got, want)
-	}
-	for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
-		if got := f.lines(t, p); !slices.Equal(got, everyone) {
-			t.Errorf("%s: got %q, want %q", name, got, everyone)
-		}
+			if c := reloadCalls.Load(); c != 0 {
+				t.Errorf("reloadFn called %d times on a pack error, want 0", c)
+			}
+			if got, want := f.lines(t, f.dev), append([]string{"Rebuilding scripts..."}, tc.everyone...); !slices.Equal(got, want) {
+				t.Errorf("invoker: got %q, want %q", got, want)
+			}
+			for name, p := range map[string]*Player{"another developer": f.otherDev, "ordinary player": f.player} {
+				if got := f.lines(t, p); !slices.Equal(got, tc.everyone) {
+					t.Errorf("%s: got %q, want %q", name, got, tc.everyone)
+				}
+			}
+		})
 	}
 }
 
@@ -229,7 +270,7 @@ func TestHandleClientCheat_Rebuild_PackError_BroadcastsToEveryone(t *testing.T) 
 // error (see server log).".
 func TestHandleRebuildResult_ReloadError_TellsNobody(t *testing.T) {
 	f := newRebuildCheatFixture(t)
-	f.s.reloadFn = func(clearInvs bool) error { return errors.New("reload boom") }
+	f.s.reloadFn = func(clearInvs bool, _ map[string]bool) error { return errors.New("reload boom") }
 
 	f.s.handleRebuildResult(rebuildResult{duration: time.Millisecond})
 

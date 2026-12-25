@@ -162,10 +162,10 @@ func TestWriteFormatStampRoundTrips(t *testing.T) {
 	}
 }
 
-// TestFormatStampPathMirrorsTSLayout pins the location. Later Engine-TS
-// writes data/pack/.stamps/*.txt (tools/pack/FsCache.ts:165 at the rev-274
-// pin). The packer at this pin, 3c16994c, writes no stamps, so here the
-// directory is goscape's alone — an entry a TS-packed tree does not have.
+// TestFormatStampPathMirrorsTSLayout pins the location. TS writes
+// data/pack/.stamps/*.txt (FsCache.ts:165 @1d25566c); keeping the same shape
+// means the two output trees can be diffed side by side without the stamp
+// directory itself showing up as a structural difference.
 func TestFormatStampPathMirrorsTSLayout(t *testing.T) {
 	got := FormatStampPath("data/pack")
 	want := filepath.Join("data", "pack", ".stamps", "pack-format.txt")

@@ -170,3 +170,32 @@ func TestGraphGenerator_PointerInversionRespectsDisable(t *testing.T) {
 		t.Fatalf("graph too small: %d", len(graph))
 	}
 }
+
+// TestGraphGenerator_EmptyNextBlock: an instruction that falls through into
+// empty blocks — a switch's last case without statements leaves one — goes on
+// to the first instruction after them (GraphGenerator.generate of runescript
+// 0.9.8; 0.9.7 had it end there).
+func TestGraphGenerator_EmptyNextBlock(t *testing.T) {
+	first := codegen.NewBlock(&codegen.Label{Name: "entry"})
+	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 0})
+	first.Add(codegen.Instruction{Opcode: codegen.Discard})
+	empty := codegen.NewBlock(&codegen.Label{Name: "empty"})
+	second := codegen.NewBlock(&codegen.Label{Name: "second"})
+	second.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 1})
+	second.Add(codegen.Instruction{Opcode: codegen.Discard})
+	last := codegen.NewBlock(&codegen.Label{Name: "last"})
+	third := codegen.NewBlock(&codegen.Label{Name: "third"})
+	third.Add(codegen.Instruction{Opcode: codegen.Return})
+
+	gg := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
+	graph := gg.Generate([]*codegen.Block{first, empty, second, last, third})
+
+	if got := len(graph); got != 6 { // start and the five instructions
+		t.Fatalf("len(graph) = %d, want 6", got)
+	}
+	for _, from := range []int{2, 4} { // the two discards
+		if next := graph[from].Next; len(next) != 1 || next[0] != graph[from+1] {
+			t.Errorf("instruction %d leads to %+v, want the first after the empty block", from, next)
+		}
+	}
+}

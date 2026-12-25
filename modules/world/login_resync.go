@@ -7,14 +7,16 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// sendUpdatePid writes one UPDATE_PID packet. TS UpdatePidEncoder (244):
-// p2(pid) pbool(members). TS passes p.pid and p.members at
-// Player.ts:501 via `new UpdatePid(this.pid, this.members)` — pid is
-// the player's slot/protocol-identity field; members is the player's own
-// membership flag. NAI-182; extended in rev-244 B2 Task 3.
-func sendUpdatePid(p *Player, pid int, members bool) {
+// sendUpdatePid writes one UPDATE_PID packet. TS UpdatePidEncoder
+// (unchanged at @2e3bcf43): p2 + pbool. The value sent is the player's
+// slot — TS passes `new UpdatePid(this.slot, this.members)` at
+// Player.ts:500 (upstream a8186b95 renamed pid → slot; the wire payload
+// semantics are unchanged, the model's first field is merely named
+// `uid` upstream). members is the player's own membership flag.
+// NAI-182; extended in rev-244 B2 Task 3.
+func sendUpdatePid(p *Player, slot int, members bool) {
 	buf := packet.NewPacket(nil)
-	buf.P2(uint16(pid))
+	buf.P2(uint16(slot))
 	if members {
 		buf.P1(1)
 	} else {
@@ -34,23 +36,22 @@ func sendResetAnims(p *Player) {
 	p.writeOut(gameserver.OpResetAnims, nil)
 }
 
-// onLogin is TS Player.onLogin (Player.ts:478-520 @3c16994c): the packets a
-// player who has just been given a pid is sent, in TS's order, then the
+// onLogin is TS Player.onLogin (Player.ts:488-534 @1d25566c): the packets a
+// player who has just been given a slot is sent, in TS's order, then the
 // [login] script.
 //
 //	REBUILD_NORMAL
 //	CHAT_FILTER_SETTINGS
 //	UPDATE_IGNORELIST([])      only without a friends server
 //	IF_CLOSE
-//	UPDATE_PID                 (TS UpdateUid192 at this pin)
+//	UPDATE_PID
 //	RESET_CLIENT_VARCACHE
 //	VARP_SMALL / VARP_LARGE for every transmitted varp
 //	RESET_ANIMS
 //	whatever the [login] script writes
 //
-// There is no FRIENDLIST_LOADED in the burst at this pin; later revisions
-// add it. TS's write() puts each packet on the socket as it is called
-// (Player.ts:2160-2166), so this is the wire order.
+// TS's write() puts each packet on the socket as it is called
+// (Player.ts:2239-2245), so this is the wire order.
 func onLogin(s *Server, p *Player) {
 	// `this.buildArea.rebuildNormal()`. A new player's origin is -1, so the
 	// reload test always fires: REBUILD_NORMAL is the first game packet a
@@ -61,16 +62,12 @@ func onLogin(s *Server, p *Player) {
 
 	sendChatFilterSettings(p, p.publicChat, p.privateChat, p.tradeDuel)
 
-	// "todo: exact order" upstream (Player.ts:495-498 @3c16994c):
-	//
-	//	if (!Environment.FRIEND_SERVER) { this.write(new UpdateIgnoreList([])); }
-	//
-	// The gate mirrors TS Environment.FRIEND_SERVER: s.friendsClient is
-	// non-nil iff FriendsServerEnabled and the client dialed. With a friends
-	// server nothing is sent here and the relayed lists arrive later;
-	// without one the client gets the empty ignore list at once. (goscape
-	// used to skip this emit altogether, DEVIATION-NAI-182-D5, on the
-	// ground that it always runs with a friends server.)
+	// "todo: exact order" upstream. Gate mirrors TS
+	// Environment.friend.enabled: s.friendsClient is non-nil iff
+	// FriendsServerEnabled and the client dialed. With a friends server
+	// nothing is sent here and the relayed lists arrive later; without one
+	// the client gets the empty ignore list at once. (FRIENDLIST_LOADED, the
+	// state of the list, is a packet of later revisions.)
 	if s.friendsClient == nil {
 		sendUpdateIgnoreList(p, nil)
 	}
@@ -79,8 +76,8 @@ func onLogin(s *Server, p *Player) {
 	// state.
 	p.writeOut(gameserver.OpIfClose, nil)
 
-	// `new UpdateUid192(this.pid, this.members)` — the UPDATE_PID packet.
-	sendUpdatePid(p, p.pid, p.members)
+	// `new UpdatePid(this.slot, this.members)`.
+	sendUpdatePid(p, p.slot, p.members)
 	sendResetClientVarCache(p)
 	if s.varpTypes != nil {
 		for i, vt := range s.varpTypes.Configs {
@@ -124,7 +121,7 @@ func onLogin(s *Server, p *Player) {
 
 // onReconnect runs the resync sequence for a player whose session a
 // reconnecting client has just taken over (reconnectPlayer). Mirrors TS
-// Player.onReconnect (Player.ts:522-562 @3c16994c).
+// Player.onReconnect (Player.ts:535-579 @1d25566c).
 func onReconnect(s *Server, p *Player) {
 	// (a) RESET_CLIENT_VARCACHE
 	sendResetClientVarCache(p)
@@ -191,10 +188,8 @@ func onReconnect(s *Server, p *Player) {
 	// (j) RESET_ANIMS.
 	sendResetAnims(p)
 
-	// (k) No mask resync at this pin (the FACE_ENTITY / APPEARANCE lines at
-	// the end of onReconnect are a later addition).
+	// (k) `this.masks |= this.entitymask; this.masks |= APPEARANCE;` and
 	// (l) `this.tele = true; this.jump = true;` are applied by the caller,
-	// reconnectPlayer. `this.moveSpeed = MoveSpeed.INSTANT` (Player.ts:559
-	// @3c16994c):
+	// reconnectPlayer. `this.moveSpeed = MoveSpeed.INSTANT` (Player.ts:575):
 	p.moveSpeed = MoveSpeedInstant
 }

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# both.sh <scenario> — the scenario on Engine-TS, then on goscape, then the comparison
-# of what the clients received and of the script errors the servers logged.
+# both.sh <scenario> — the scenario on Engine-TS, then on goscape, then the comparison.
 # MAXLINES=<n> prints more of a difference.
 . "$(dirname "$0")/env.sh"
 "$SD/run.sh" ts "$1" || echo "ts run failed"

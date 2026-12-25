@@ -23,15 +23,15 @@ func makeOpPlayerFixture(t *testing.T) (*Server, *Player, *Player, net.Conn) {
 	clicker, cc := newTestPlayer(t)
 	clicker.client.server = s
 	clicker.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	clicker.pid = 1
+	clicker.slot = 1
 	s.players.set(1, clicker)
-	s.rsbuf.AddPlayer(int32(clicker.pid))
+	s.rsbuf.AddPlayer(int32(clicker.slot))
 
 	other, _ := newTestPlayer(t)
 	other.client.server = s
-	other.pid = 2
+	other.slot = 2
 	s.players.set(2, other)
-	s.rsbuf.AddPlayer(int32(other.pid))
+	s.rsbuf.AddPlayer(int32(other.slot))
 
 	return s, clicker, other, cc
 }
@@ -46,16 +46,16 @@ func makeOpPlayerFixtureWithBothConns(t *testing.T) (*Server, *Player, *Player, 
 	clicker, cc := newTestPlayer(t)
 	clicker.client.server = s
 	clicker.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	clicker.pid = 1
+	clicker.slot = 1
 	s.players.set(1, clicker)
-	s.rsbuf.AddPlayer(int32(clicker.pid))
+	s.rsbuf.AddPlayer(int32(clicker.slot))
 
 	other, cc2 := newTestPlayer(t)
 	other.client.server = s
 	other.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	other.pid = 2
+	other.slot = 2
 	s.players.set(2, other)
-	s.rsbuf.AddPlayer(int32(other.pid))
+	s.rsbuf.AddPlayer(int32(other.slot))
 
 	return s, clicker, other, cc, cc2
 }
@@ -72,16 +72,17 @@ func rsbufSeesPlayer(t *testing.T, s *Server, observerSlot, targetSlot int) {
 	bp.Build.Players.Insert(int32(targetSlot))
 }
 
-// TestHandleOpPlayer_HappyPath_AllOps — for each of op 1..4, the handler
+// TestHandleOpPlayer_HappyPath_AllOps — for each of op 1..5, the handler
 // sets target = other, targetOp = op, targetSubject.com = -1, kind =
-// InteractionEngine.
+// InteractionEngine. 254 adds op 5 (TS OpPlayerHandler.ts:44-46 @43e02957:
+// the final else of the dispatch maps to APPLAYER5).
 func TestHandleOpPlayer_HappyPath_AllOps(t *testing.T) {
-	for op := 1; op <= 4; op++ {
+	for op := 1; op <= 5; op++ {
 		t.Run(fmt.Sprintf("op=%d", op), func(t *testing.T) {
 			s, clicker, other, _ := makeOpPlayerFixture(t)
-			rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+			rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
-			if _, err := handleOpPlayer(clicker, p2Payload(other.pid), op); err != nil {
+			if _, err := handleOpPlayer(clicker, p2Payload(other.slot), op); err != nil {
 				t.Fatalf("handleOpPlayer: %v", err)
 			}
 
@@ -97,6 +98,9 @@ func TestHandleOpPlayer_HappyPath_AllOps(t *testing.T) {
 			if clicker.interactionKind != InteractionEngine {
 				t.Errorf("interactionKind: got %v, want InteractionEngine", clicker.interactionKind)
 			}
+			if !clicker.opcalled {
+				t.Errorf("opcalled: want true for op=%d", op)
+			}
 		})
 	}
 }
@@ -106,14 +110,14 @@ func TestHandleOpPlayer_HappyPath_AllOps(t *testing.T) {
 // 244: delayed reject must NOT call clearPendingAction (TS OpPlayerHandler.ts:16-19).
 func TestHandleOpPlayer_DelayedSendsUnsetMapFlag(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	clicker.delayed = true
 	clicker.delayedUntil = 999
 	s.currentTick = 0
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
+	_, _ = handleOpPlayer(clicker, p2Payload(other.slot), 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -147,8 +151,8 @@ func TestHandleOpPlayer_TargetNotLoggedIn(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on target-not-found.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on target-not-found — TS OpPlayerHandler.ts:23)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on target-not-found — TS OpPlayerHandler.ts:23)")
 	}
 }
 
@@ -162,7 +166,7 @@ func TestHandleOpPlayer_NotVisibleViaRsbuf(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayer(clicker, p2Payload(other.pid), 1)
+	_, _ = handleOpPlayer(clicker, p2Payload(other.slot), 1)
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -173,8 +177,8 @@ func TestHandleOpPlayer_NotVisibleViaRsbuf(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on rsbuf-not-visible.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on rsbuf-not-visible — TS OpPlayerHandler.ts:29)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on rsbuf-not-visible — TS OpPlayerHandler.ts:29)")
 	}
 }
 
@@ -208,7 +212,7 @@ func opPlayerTPayload(slot, spellCom int) []byte {
 // targetOp = targetOpPlayerT, targetSubject.com = spellCom, kind = Engine.
 func TestHandleOpPlayerT_HappyPath(t *testing.T) {
 	s, clicker, other, _ := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
 	const spellCom = 7777
 
@@ -218,7 +222,7 @@ func TestHandleOpPlayerT_HappyPath(t *testing.T) {
 	})
 	clicker.tabs[0] = spellCom
 
-	if _, err := handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom)); err != nil {
+	if _, err := handleOpPlayerT(clicker, opPlayerTPayload(other.slot, spellCom)); err != nil {
 		t.Fatalf("handleOpPlayerT: %v", err)
 	}
 
@@ -241,14 +245,14 @@ func TestHandleOpPlayerT_HappyPath(t *testing.T) {
 // 244: delayed reject must NOT call clearPendingAction (TS OpPlayerTHandler.ts:16-19).
 func TestHandleOpPlayerT_DelayedSendsUnsetMapFlag(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	clicker.delayed = true
 	clicker.delayedUntil = 999
 	s.currentTick = 0
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 7777))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.slot, 7777))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -292,8 +296,8 @@ func TestHandleOpPlayerT_TargetNotLoggedIn(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on target-not-found.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on target-not-found — TS OpPlayerTHandler.ts:31)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on target-not-found — TS OpPlayerTHandler.ts:31)")
 	}
 }
 
@@ -314,7 +318,7 @@ func TestHandleOpPlayerT_TargetNotVisible(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, spellCom))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.slot, spellCom))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -325,8 +329,8 @@ func TestHandleOpPlayerT_TargetNotVisible(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on rsbuf-not-visible.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on rsbuf-not-visible — TS OpPlayerTHandler.ts:37)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on rsbuf-not-visible — TS OpPlayerTHandler.ts:37)")
 	}
 }
 
@@ -356,7 +360,7 @@ func TestHandleOpPlayerT_ComponentGate_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.pid, 8888))
+	_, _ = handleOpPlayerT(clicker, opPlayerTPayload(other.slot, 8888))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -367,8 +371,8 @@ func TestHandleOpPlayerT_ComponentGate_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on component gate reject.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on component gate — TS OpPlayerTHandler.ts:23)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on component gate — TS OpPlayerTHandler.ts:23)")
 	}
 }
 
@@ -405,7 +409,7 @@ func seedOpPlayerUInv(t *testing.T, s *Server, p *Player, invType, useCom, useOb
 // lastUseSlot = useSlot, kind = Engine.
 func TestHandleOpPlayerU_HappyPath(t *testing.T) {
 	s, clicker, other, _ := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
 	const (
 		invType = 93
@@ -416,13 +420,13 @@ func TestHandleOpPlayerU_HappyPath(t *testing.T) {
 
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		useCom: {RootLayer: useCom, Interactable: true},
+		useCom: {RootLayer: useCom, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = useCom
 
 	seedOpPlayerUInv(t, s, clicker, invType, useCom, useObj, useSlot)
 
-	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
+	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.slot, useObj, useSlot, useCom)); err != nil {
 		t.Fatalf("handleOpPlayerU: %v", err)
 	}
 
@@ -452,7 +456,7 @@ func TestHandleOpPlayerU_HappyPath(t *testing.T) {
 // NAI-62 — verifies §3.1 + §3.2 compose correctly.
 func TestHandleOpPlayerU_UseObjZeroCanonicalisation(t *testing.T) {
 	s, clicker, other, _ := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
 	const (
 		invType = 93
@@ -462,13 +466,13 @@ func TestHandleOpPlayerU_UseObjZeroCanonicalisation(t *testing.T) {
 	)
 
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		useCom: {RootLayer: useCom, Interactable: true},
+		useCom: {RootLayer: useCom, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = useCom
 
 	seedOpPlayerUInv(t, s, clicker, invType, useCom, useObj, useSlot)
 
-	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.pid, useObj, useSlot, useCom)); err != nil {
+	if _, err := handleOpPlayerU(clicker, opPlayerUPayload(other.slot, useObj, useSlot, useCom)); err != nil {
 		t.Fatalf("handleOpPlayerU: %v", err)
 	}
 
@@ -488,7 +492,7 @@ func TestHandleOpPlayerU_UseObjZeroCanonicalisation(t *testing.T) {
 // 244: delayed reject must NOT call clearPendingAction (TS OpPlayerUHandler.ts:18-20).
 func TestHandleOpPlayerU_DelayedSendsUnsetMapFlag(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 	clicker.delayed = true
 	clicker.delayedUntil = 999
@@ -497,7 +501,7 @@ func TestHandleOpPlayerU_DelayedSendsUnsetMapFlag(t *testing.T) {
 	clicker.target = clicker // sentinel: clearPendingAction would nil this; must survive
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -521,7 +525,7 @@ func TestHandleOpPlayerU_TargetNotLoggedIn(t *testing.T) {
 	// slot missingSlot is unoccupied — s.players.get(missingSlot) returns nil by default
 	// Seed component so the component gate passes; target-not-logged-in gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
@@ -546,13 +550,13 @@ func TestHandleOpPlayerU_TargetNotVisible(t *testing.T) {
 	// Deliberately do NOT call rsbufSeesPlayer.
 	// Seed component so the component gate passes; rsbuf-visibility gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -585,10 +589,10 @@ func TestHandleOpPlayerU_TruncatedPayload(t *testing.T) {
 // useCom → UnsetMapFlag, lastUseItem unmodified.
 func TestHandleOpPlayerU_InvListenerMissing(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	// Seed component so the component gate passes; listener-missing gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	if s.invs == nil {
@@ -599,7 +603,7 @@ func TestHandleOpPlayerU_InvListenerMissing(t *testing.T) {
 	clicker.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -619,10 +623,10 @@ func TestHandleOpPlayerU_InvListenerMissing(t *testing.T) {
 // UnsetMapFlag, lastUseItem unmodified.
 func TestHandleOpPlayerU_ItemNotInSlot(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	// Seed component so the component gate passes; item-mismatch gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	if s.invs == nil {
@@ -635,7 +639,7 @@ func TestHandleOpPlayerU_ItemNotInSlot(t *testing.T) {
 	clicker.lastUseItem = 77 // sentinel
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -655,12 +659,12 @@ func TestHandleOpPlayerU_ItemNotInSlot(t *testing.T) {
 // 244: TS OpPlayerUHandler.ts:23-27 combined check now calls clearPendingAction.
 func TestHandleOpPlayerU_ComponentGate_ClearsPendingAction(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	// useCom=9876 is NOT registered → nil component → component gate fires.
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 9876))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 9876))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -671,8 +675,8 @@ func TestHandleOpPlayerU_ComponentGate_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on component gate reject.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on component gate — TS OpPlayerUHandler.ts:25)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on component gate — TS OpPlayerUHandler.ts:25)")
 	}
 }
 
@@ -681,16 +685,16 @@ func TestHandleOpPlayerU_ComponentGate_ClearsPendingAction(t *testing.T) {
 // 244: TS OpPlayerUHandler.ts:31-35 listener check now calls clearPendingAction.
 func TestHandleOpPlayerU_InvListenerMissing_ClearsPendingAction(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	// NO invListenOnCom — listener-missing gate is the discriminating condition.
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -701,8 +705,8 @@ func TestHandleOpPlayerU_InvListenerMissing_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on listener-missing gate.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on listener-missing — TS OpPlayerUHandler.ts:33)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on listener-missing — TS OpPlayerUHandler.ts:33)")
 	}
 }
 
@@ -711,9 +715,9 @@ func TestHandleOpPlayerU_InvListenerMissing_ClearsPendingAction(t *testing.T) {
 // 244: TS OpPlayerUHandler.ts:37-42 combined inv check now calls clearPendingAction.
 func TestHandleOpPlayerU_ItemNotInSlot_ClearsPendingAction(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	// Register listener but put wrong item in slot — item-mismatch gate is the
@@ -728,7 +732,7 @@ func TestHandleOpPlayerU_ItemNotInSlot_ClearsPendingAction(t *testing.T) {
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -739,8 +743,8 @@ func TestHandleOpPlayerU_ItemNotInSlot_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on inv/item mismatch gate.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on item mismatch — TS OpPlayerUHandler.ts:40)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on item mismatch — TS OpPlayerUHandler.ts:40)")
 	}
 }
 
@@ -752,7 +756,7 @@ func TestHandleOpPlayerU_TargetNotLoggedIn_ClearsPendingAction(t *testing.T) {
 	const missingSlot = 99
 	// slot missingSlot is unoccupied — s.players.get(missingSlot) returns nil by default
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
@@ -770,8 +774,8 @@ func TestHandleOpPlayerU_TargetNotLoggedIn_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on target-not-found gate.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on target-not-found — TS OpPlayerUHandler.ts:46)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on target-not-found — TS OpPlayerUHandler.ts:46)")
 	}
 }
 
@@ -782,14 +786,14 @@ func TestHandleOpPlayerU_TargetNotVisible_ClearsPendingAction(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
 	// Deliberately do NOT call rsbufSeesPlayer.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 	clicker.targetOp = 99 // sentinel: cleared by ClearPendingAction
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -800,17 +804,17 @@ func TestHandleOpPlayerU_TargetNotVisible_ClearsPendingAction(t *testing.T) {
 		t.Errorf("target should remain nil; got %v", clicker.target)
 	}
 	// 244 ordering pin: clearPendingAction fires on rsbuf-not-visible gate.
-	if clicker.targetOp != -1 {
-		t.Errorf("targetOp: got %d, want -1 (clearPendingAction on rsbuf-not-visible — TS OpPlayerUHandler.ts:52)", clicker.targetOp)
+	if clicker.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on rsbuf-not-visible — TS OpPlayerUHandler.ts:52)")
 	}
 }
 
 // TestHandleOpPlayer1SetsOpcalled verifies success path sets p.opcalled=true.
 func TestHandleOpPlayer1SetsOpcalled(t *testing.T) {
 	s, clicker, other, _ := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 
-	if _, err := handleOpPlayer1(clicker, p2Payload(other.pid)); err != nil {
+	if _, err := handleOpPlayer1(clicker, p2Payload(other.slot)); err != nil {
 		t.Fatalf("handleOpPlayer1: %v", err)
 	}
 
@@ -824,10 +828,10 @@ func TestHandleOpPlayer1SetsOpcalled(t *testing.T) {
 // Mirrors TestHandleOpNpcUMembersOnFreeWorldRejected fixture.
 func TestHandleOpPlayerU_MembersOnNonMembersServer(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	// Seed component so the component gate passes; members-free-world gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -841,7 +845,7 @@ func TestHandleOpPlayerU_MembersOnNonMembersServer(t *testing.T) {
 	seedOpPlayerUInv(t, s, clicker, 93, 149, 1511, 3)
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
@@ -859,10 +863,10 @@ func TestHandleOpPlayerU_MembersOnNonMembersServer(t *testing.T) {
 // Matches TS OpPlayerUHandler.ts:66 (clearPendingAction before members check).
 func TestHandleOpPlayerU_MembersOnNonMembersServerClearsPendingAction(t *testing.T) {
 	s, clicker, other, cc := makeOpPlayerFixture(t)
-	rsbufSeesPlayer(t, s, clicker.pid, other.pid)
+	rsbufSeesPlayer(t, s, clicker.slot, other.slot)
 	// Seed component so the component gate passes; members-free-world gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	clicker.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -880,18 +884,19 @@ func TestHandleOpPlayerU_MembersOnNonMembersServerClearsPendingAction(t *testing
 	clicker.target = other
 
 	received := drainConn(t, cc)
-	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.pid, 1511, 3, 149))
+	_, _ = handleOpPlayerU(clicker, opPlayerUPayload(other.slot, 1511, 3, 149))
 	clicker.client.flushWrite()
 	got := <-received
 
 	if len(got) == 0 {
 		t.Fatal("expected MessageGame + UnsetMapFlag for members-on-free, got nothing")
 	}
-	// Ordering pin: ClearPendingAction must have run before members reject.
+	// Ordering pin: ClearPendingAction must have run before members reject
+	// (TS OpPlayerUHandler.ts:67-73 @2e3bcf43 — unchanged at the 254 pin).
 	if clicker.targetOp != -1 {
 		t.Errorf("targetOp: got %d, want -1 (cleared by ClearPendingAction before members reject)", clicker.targetOp)
 	}
 	if clicker.target != nil {
-		t.Errorf("target: got %v, want nil (cleared by ClearPendingAction before members reject)", clicker.target)
+		t.Error("target: want nil (ClearPendingAction precedes the members gate)")
 	}
 }

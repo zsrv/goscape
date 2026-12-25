@@ -21,24 +21,23 @@ func TestGameVarType_Representations(t *testing.T) {
 	}
 }
 
-// TestGameVarType_AsInThePinnedJar: default options (everything allowed) and
-// no base type or default value. RUN, the jar (testdata/vectors245.2 t-varp-*):
-// `[proc,t](varp $v) return;` compiles and counts no local; `switch_varp ($v)`
-// is refused only for the int it switches on; `if ($a = $b)` on two of them is
-// "Internal compiler error: Type has no defined base type: ...". goscape had
-// the later TypeScript compilers' all-false options and int base type
-// (TestGameVarType_OptionsAllFalse).
-func TestGameVarType_AsInThePinnedJar(t *testing.T) {
-	for _, v := range []Type{NewVarPlayerType(PrimitiveInt), NewVarBitType(PrimitiveInt), NewVarNpcType(PrimitiveInt), NewVarSharedType(PrimitiveString)} {
-		if o := v.Options(); !o.AllowSwitch || !o.AllowArray || !o.AllowDeclaration || !o.AllowParameter {
-			t.Errorf("%s options = %+v; want all true", v.Representation(), o)
-		}
-		if _, ok := v.BaseType(); ok {
-			t.Errorf("%s has a base type; want none", v.Representation())
-		}
-		if v.DefaultValue() != nil {
-			t.Errorf("%s has default value %v; want none", v.Representation(), v.DefaultValue())
-		}
+func TestGameVarType_OptionsAllFalse(t *testing.T) {
+	// Per TS GameVarType.ts L13-19: all four AllowX false.
+	v := NewVarPlayerType(PrimitiveInt)
+	o := v.Options()
+	if o.AllowSwitch || o.AllowArray || o.AllowDeclaration || o.AllowParameter {
+		t.Fatalf("varp options = %+v; want all-false", o)
+	}
+}
+
+func TestGameVarType_BaseAndDefault(t *testing.T) {
+	v := NewVarPlayerType(PrimitiveInt)
+	if dv := v.DefaultValue(); dv != -1 {
+		t.Fatalf("default = %v, want -1", dv)
+	}
+	b, ok := v.BaseType()
+	if !ok || b != BaseVarInteger {
+		t.Fatalf("baseType = (%d, %v), want (Integer, true)", b, ok)
 	}
 }
 

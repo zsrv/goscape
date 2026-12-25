@@ -140,17 +140,20 @@ func (pt *ParamType) GetType() string {
 		return "stat"
 	case ScriptVarTypeInterface:
 		return "interface"
+	case ScriptVarTypeMidi:
+		// TS ParamType.getType case ScriptVarType.MIDI → 'midi'
+		// (ParamType.ts:120-121 @2e3bcf43, added at the 254 pin).
+		return "midi"
 	default:
 		return "unknown"
 	}
 }
 
 // NewParamType allocates a ParamType slot with TS's field defaults
-// (src/cache/config/ParamType.ts:60-63 @3c16994c): type INT, defaultInt -1,
+// (src/cache/config/ParamType.ts:61-64): type INT, defaultInt -1,
 // autodisable true. They are what a param config that sets nothing has —
 // the packer writes exactly that for a pack/param.pack line no .param file
-// defines (which at this pin survives only with BUILD_VERIFY off), and TS
-// then treats the param as an int.
+// defines, and TS then treats the param as an int.
 func NewParamType(id int) *ParamType {
 	return &ParamType{
 		ID:          id,

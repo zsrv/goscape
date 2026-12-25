@@ -39,11 +39,11 @@ func (p *debugprocParam) UnmarshalJSON(b []byte) error {
 }
 
 // TestMarshalDebugprocArgsMatchTS replays testdata/debugproc/expected.json.
-// The file was produced by RUNNING Engine-TS @3c16994c under bun:
+// The file was produced by RUNNING Engine-TS @1d25566c under bun:
 // testdata/debugproc/gen.ts cuts the parameter loop out of
-// ClientCheatHandler.handle (ClientCheatHandler.ts:66-146) and the split of
+// ClientCheatHandler.handle (ClientCheatHandler.ts:67-146) and the split of
 // the arguments into int and string locals out of the ScriptState
-// constructor (ScriptState.ts:131-146), as text, and runs them on a list of
+// constructor (ScriptState.ts:134-144), as text, and runs them on a list of
 // cheats.
 //
 //	bun run testdata/debugproc/gen.ts <Engine-TS checkout> > testdata/debugproc/expected.json
@@ -74,17 +74,16 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		"COORD":  objtype.ScriptVarTypeCoord,
 	}
 
-	ran, undefinedRows := 0, 0
+	ran := 0
 	for _, tc := range cases {
 		if tc.Thrown != nil {
 			t.Fatalf("%q: TS threw %s; the test does not model that", tc.Cheat, *tc.Thrown)
 		}
 		// A STAT parameter that names no stat is `undefined` in TS, which
-		// the ScriptState constructor files under the STRING locals: an
-		// unset string local, which goscape holds as "". (These rows used
-		// to be skipped; goscape passed -1 among the ints.)
+		// the ScriptState constructor files under the STRING locals. goscape
+		// has no undefined to pass; those rows are not compared.
 		if slices.ContainsFunc(tc.Params, func(p debugprocParam) bool { return p.Undefined }) {
-			undefinedRows++
+			continue
 		}
 		ran++
 
@@ -102,10 +101,6 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 		}
 		var wantStrings []string
 		for _, v := range tc.StringLocals {
-			if v.Undefined {
-				wantStrings = append(wantStrings, "")
-				continue
-			}
 			wantStrings = append(wantStrings, *v.Str)
 		}
 
@@ -120,15 +115,12 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 	if ran == 0 {
 		t.Fatal("no case was compared")
 	}
-	if undefinedRows != 3 {
-		t.Fatalf("%d rows with an undefined STAT parameter, want the 3 of expected.json", undefinedRows)
-	}
 }
 
 // TestDebugprocScriptNameMatchesTS: which script a cheat is looked up under
 // as a debugproc, for a given node_debugproc_char. The expected values were
 // produced by RUNNING the head of ClientCheatHandler.handle and its
-// debugproc test (ClientCheatHandler.ts:46-61 @3c16994c), cut out of the
+// debugproc test (ClientCheatHandler.ts:47-62 @1d25566c), cut out of the
 // pinned file as text, under bun; "" is "not a debugproc" (the lookup was
 // never made).
 func TestDebugprocScriptNameMatchesTS(t *testing.T) {
@@ -168,15 +160,15 @@ func TestHandleClientCheat_DebugprocCharLongerThanOneCharacter(t *testing.T) {
 	stageDebugprocSuspendScript(t, s, "ping", []byte{})
 	stageDebugprocSuspendScript(t, s, "~ping", []byte{})
 
-	// Not a debugproc: no command is called "~~ping", so TS :619 `return true`.
-	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	// Not a debugproc: no command is called "~~ping", so TS :686 `return true`.
+	handlerResult(t, true, "ClientCheatHandler.ts:686")(handleClientCheat(p, cheatPayload("~~ping")))
 	if p.faceSquareX != -1 {
 		t.Errorf("faceSquareX = %d: a debugproc ran for \"~~ping\" with node_debugproc_char \"~~\"", p.faceSquareX)
 	}
 
 	// With the one-character setting the same cheat is [debugproc,~ping].
 	s.cfg.NodeDebugprocChar = "~"
-	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686")(handleClientCheat(p, cheatPayload("~~ping")))
 	if p.faceSquareX == -1 {
 		t.Error("[debugproc,~ping] did not run for \"~~ping\" with node_debugproc_char \"~\"")
 	}

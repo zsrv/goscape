@@ -3,9 +3,7 @@ package script
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"github.com/zsrv/goscape/pkg/objtype"
 	"strconv"
 	"strings"
 	"testing"
@@ -115,12 +113,10 @@ func vecEntityPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	preps["mode"] = func(fx *vecFixture, arg string) { vecNpcs(fx, func(n *recNpc) { n.targetOpField = atoi(arg) }) }
 	preps["hero"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 1 }) }
 	preps["heronobody"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 77 }) }
-	// npcname: the fixture npc type with the empty string for a name, or with
-	// none (vecEntitySetup puts the original back before every row)
-	preps["npcname"] = func(fx *vecFixture, arg string) {
-		changed := *fx.file.cfg.npcs[fx.file.toks["FIXNPC"]]
-		changed.Name, changed.NameSet = "", arg == "empty"
-		fx.file.cfg.npcs[changed.ID] = &changed
+	preps["waypoint"] = func(fx *vecFixture, _ string) {
+		vecNpcs(fx, func(n *recNpc) {
+			n.hasWaypointsValue, n.waypointDestinationValue = true, (vecX+7)<<14|(vecZ+7)
+		})
 	}
 	preps["stats"] = func(fx *vecFixture, arg string) {
 		base, cur, _ := strings.Cut(arg, ":")
@@ -149,10 +145,7 @@ var vecEntityTranslate = map[string]func(*vecFixture, vecCall) []string{
 		return []string{fmt.Sprintf("%s setInteraction(0,%s,%d)", c.recv, fx.rec.render(c.args[0]), c.args[1])}
 	},
 	// World.addNpc(new Npc(level, x, z, ..., type, ...), duration)
-	"W.AddNpcAt": func(fx *vecFixture, c vecCall) []string {
-		if fx.npcsFull { // World.getNextNid() throws before the npc is made
-			return nil
-		}
+	"W.AddNpcAt": func(_ *vecFixture, c vecCall) []string {
 		return []string{fmt.Sprintf("W addNpc(Npc(%d,%d,%d,%d),%d)", c.args[3], c.args[1], c.args[2], c.args[0], c.args[4])}
 	},
 	// World.addLoc(new Loc(level, x, z, ..., type, shape, angle), duration)
@@ -161,23 +154,11 @@ var vecEntityTranslate = map[string]func(*vecFixture, vecCall) []string{
 	},
 }
 
-// vecNpcTypes keeps each file's fixture npc type as the file declared it.
-var vecNpcTypes = map[*vecFile]*objtype.NpcType{}
-
 func vecEntitySetup(fx *vecFixture) {
-	if id, ok := fx.file.toks["FIXNPC"]; ok {
-		if vecNpcTypes[fx.file] == nil {
-			vecNpcTypes[fx.file] = fx.file.cfg.npcs[id]
-		}
-		fx.file.cfg.npcs[id] = vecNpcTypes[fx.file]
-	}
 	vecRegisterScripts(fx)
 	vecUseFlags(fx, vecEmptyFlags())
 	vecPlayerDefaults(fx)
 	vecNpcDefaults(fx)
-	// a bound player is in World.players, where getPlayerByHash64 looks
-	// (World.ts:1721-1728 @3c16994c), whether or not it has entered a zone
-	vecPlayers(fx, func(p *recPlayer) { fx.world.playersByUID[p.hash64Value] = p })
 	// a new npc / loc is what the generator renders a new one as
 	fx.world.addNpcAtFn = func(level, x, z, typeID, _ int) (ActiveNpc, error) {
 		return &mockNpc{typeID: typeID, x: x, z: z, level: level}, nil
@@ -194,22 +175,14 @@ func vecEntitySetup(fx *vecFixture) {
 func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps := vecEntityPreps(t)
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
-	preps["found"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllAny, 0, vecX<<14|vecZ, 5, 0) }
-	// the world's own error for a full npc list: modules/world errNpcsFull
-	preps["npcsfull"] = func(fx *vecFixture, _ string) {
-		fx.npcsFull = true
-		fx.world.addNpcAtFn = func(_, _, _, _, _ int) (ActiveNpc, error) {
-			return nil, errors.New("[EntityList] no space for new entities")
-		}
-	}
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5232,
+		rows:      5398,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,
 		deviation: func(fx *vecFixture, got, want string) string {
-			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw An input number was null(-1).") && strings.HasPrefix(want, "throw An input number was null(-1).") {
+			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
 				return "partial-before-throw"
 			}
 			return ""

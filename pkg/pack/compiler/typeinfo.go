@@ -6,10 +6,12 @@ package compiler
 
 import (
 	"errors"
-	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // TypeInfo holds the name/id/type-info maps for ONE symbol category
@@ -44,15 +46,6 @@ type TypeInfo struct {
 	Map     map[int]string
 	NameMap map[string]string
 
-	// Len and Blank are set by Load only. Len is the length of the array TS
-	// loadPack builds (highest array-index id + 1); Blank holds the ids whose
-	// line gives the empty string for a name ("7="). Such an id is not in
-	// Map — every loop that skips an absent id (`if (!names[i]) continue`)
-	// skips it too — but the loops that write every slot print it as empty,
-	// where an id no line names at all prints "undefined".
-	Len   int
-	Blank map[int]bool
-
 	VarType     map[int]string
 	Protect     map[int]bool
 	Require     map[int]string
@@ -73,7 +66,6 @@ func newTypeInfo() *TypeInfo {
 		Max:         -1,
 		Map:         map[int]string{},
 		NameMap:     map[string]string{},
-		Blank:       map[int]bool{},
 		VarType:     map[int]string{},
 		Protect:     map[int]bool{},
 		Require:     map[int]string{},
@@ -109,34 +101,32 @@ func (p *TypeInfo) Add(id int, name string, updateMax bool) {
 	}
 }
 
-// maxPackID bounds the ids Load accepts. TS has no bound short of the
-// largest array index (2^32 - 2), but one such line makes its array that
-// long and the loops over it run — and build a string — for as long:
-// DEVIATION pack-id-bound, an id above this is an error here instead.
-const maxPackID = 1 << 24
-
-// Load reads a .pack file (one `id=name` entry per line) the way the symbol
-// generator does: TS NameMap.loadPack (tools/pack/NameMap.ts:19-34 @3c16994c)
+// Load reads a .pack-style file (one `id=name` entry per line) and
+// returns a *TypeInfo populated via Add. It is TS CompilerTypeInfo.load
+// (tools/pack/Compiler.ts:38-58 @ 1d25566c):
 //
-//	fs.readFileSync(path, 'ascii').replace(/\r/g, '').split('\n').filter(x => x)
-//	    .reduce((acc, x) => { const [id, name] = x.split('='); acc[id] = name; return acc; }, [] as string[])
+//	const lines = readTextFile(file).split(/\r?\n/);
+//	for (const line of lines) {
+//	    if (!line.length || line.indexOf('=') === -1) continue;
+//	    const [id, name] = line.split('=');
+//	    pack.add(parseInt(id), name);
+//	}
 //
-// whose result CompilerSymbols.ts walks with `for (let i = 0; i < names.length; i++)`.
-// What that means, line by line (each case RUN, testdata/loadpack):
+// This is a second reader of the same files PackFile.Load reads, and a
+// looser one:
 //
-//   - every "\r" is removed, wherever it is; empty lines are dropped;
-//   - the id is the text before the first '=' and the name the text between
-//     the first and the second; a line with no '=' has no name (undefined);
-//   - `acc[id] = name` sets an ARRAY ELEMENT only when id is a canonical
-//     array index — "0", "17", never "007", "+5", "-1", " 2", "1e1" or "".
-//     Anything else becomes a property the loops never see: the line is
-//     dropped;
-//   - the names "null" and "null:null" are names like any other (the
-//     component loop alone skips "null:null");
-//   - a later line for the same id replaces the earlier one.
-//
-// Map holds the ids with a non-empty name, Blank those with an empty one,
-// Len the array's length; Max is kept as Add leaves it and covers every id.
+//   - the name is what lies between the first '=' and the second;
+//   - a line whose name is "null:null" is skipped (loadPack @8a984057);
+//   - an empty name, and the name "null", are entries like
+//     any other (the reference midi.pack has `171=null`; the skip for those
+//     two names was in the 225-era Compiler.ts and is gone);
+//   - the id goes through parseInt: " 12", "12x" and "0x10" are 12, 12 and
+//     16;
+//   - an id with no number at all is NaN. TS stores the name under the key
+//     "NaN" (`this.map[NaN] = name`; max is untouched, `max < NaN` being
+//     false). That key lives in NameMap here, the string-keyed half of TS's
+//     map, and the compiler's loader gives the symbol the id its NaN is
+//     written as: 0.
 //
 // Missing file → empty *TypeInfo (Max=-1), nil error. Genuine IO
 // errors (read of a directory, permission failure, etc.) → (nil, err).
@@ -150,43 +140,28 @@ func Load(path string) (*TypeInfo, error) {
 	}
 
 	p := newTypeInfo()
-	for line := range strings.SplitSeq(strings.ReplaceAll(string(data), "\r", ""), "\n") {
-		if line == "" {
+	// TS splits on /\r?\n/. strings.Split with "\n" handles \n; we strip
+	// trailing \r per-line to match the regex.
+	for raw := range strings.SplitSeq(string(data), "\n") {
+		line := strings.TrimSuffix(raw, "\r")
+		if len(line) == 0 {
 			continue
 		}
-		idStr, rest, hasName := strings.Cut(line, "=")
-		name, _, _ := strings.Cut(rest, "=")
-		id, ok := arrayIndex(idStr)
-		if !ok {
+		parts := strings.Split(line, "=")
+		if len(parts) < 2 {
 			continue
 		}
-		if id > maxPackID {
-			return nil, fmt.Errorf("%s: id %d is out of range", path, id)
+		if parts[1] == "null:null" {
+			continue // an interface id without a component
 		}
-		p.Len = max(p.Len, id+1)
-		delete(p.Map, id)
-		delete(p.Blank, id)
-		switch {
-		case !hasName: // acc[id] = undefined
-		case name == "":
-			p.Blank[id] = true
-		default:
-			p.Add(id, name, true)
+		id := jsnum.ParseInt(parts[0])
+		if math.IsNaN(id) {
+			p.NameMap["NaN"] = parts[1]
+			continue
 		}
-		p.Max = max(p.Max, id)
+		p.Add(int(id), parts[1], true)
 	}
 	return p, nil
-}
-
-// arrayIndex reports whether s is a canonical JavaScript array index — the
-// decimal form of an integer in 0 .. 2^32-2 with no sign, space or leading
-// zero — and its value.
-func arrayIndex(s string) (int, bool) {
-	n, err := strconv.ParseUint(s, 10, 32)
-	if err != nil || n == 1<<32-1 || strconv.FormatUint(n, 10) != s {
-		return 0, false
-	}
-	return int(n), true
 }
 
 // LoadArray builds a *TypeInfo by treating each slice index as an ID

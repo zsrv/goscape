@@ -11,84 +11,95 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
-// TestBuildVerifyMagicNumbers_AppearExactlyOnce pins that the two CRC
-// magic numbers from TS PackClient.ts and sound/pack.ts appear exactly
-// once each, in their expected locations. Guards against silent removal
-// or duplication.
+// TestBuildVerifyMagicNumbers_AppearExactlyOnce pins that each archive CRC
+// magic is declared exactly once, in pkg/pack/build_verify.go. Guards against
+// silent removal or a stray duplicate literal drifting out of sync.
 //
-// Rev-244 (9aadcec4): interface CRC updated from -2146838800 (225) →
-// 316858560 (PackClient.ts:21). Sound CRC updated from -1570057128 (225
-// placeholder) to the active value -1415586973.
-// Rev-245.2 (3c16994c): interface CRC updated from 316858560 →
-// 587792799 (PackClient.ts:19) to reflect swappable + activeovercolour.
-// Sound CRC returns to pre-244 value: -1415586973 → -1570057128
-// (sound/pack.ts:47 @ 3c16994c).
+// They are the numbers of Engine-TS @8a984057 (tools/pack/sprite/Images.ts,
+// tools/pack/interface/Interfaces.ts, tools/pack/media/Client.ts).
 func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
-	tests := []struct {
-		file    string
-		literal string
-	}{
-		{"clientinterface/pack.go", "587792799"},
-		{"audio/sound.go", "-1570057128"},
+	raw, err := os.ReadFile("build_verify.go")
+	if err != nil {
+		t.Fatalf("ReadFile build_verify.go: %v", err)
 	}
-	for _, tc := range tests {
-		path := filepath.Join(tc.file)
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Errorf("ReadFile %q: %v", path, err)
-			continue
-		}
-		count := strings.Count(string(raw), tc.literal)
-		if count != 1 {
-			t.Errorf("%q in %q: count=%d, want 1", tc.literal, path, count)
+	src := string(raw)
+
+	for _, literal := range []string{
+		"126707642",   // title
+		"1539972921",  // interface
+		"-1885459577", // textures
+		"-87627495",   // wordenc
+		"-1625923170", // sounds
+	} {
+		if count := strings.Count(src, literal); count != 1 {
+			t.Errorf("%q in build_verify.go: count=%d, want 1", literal, count)
 		}
 	}
 }
 
-// TestVerifyChecksum pins the TS gate every pinned checksum goes through
-// (e.g. interface/PackClient.ts:19-21 @3c16994c):
+// TestArchiveCRCMagicsAreDistinct guards the copy-paste failure mode: two
+// archives sharing a constant would make one of the gates vacuous.
+func TestArchiveCRCMagicsAreDistinct(t *testing.T) {
+	magics := map[string]int32{
+		"title":     TitleCRCMagic,
+		"interface": InterfaceCRCMagic,
+		"textures":  TextureCRCMagic,
+		"wordenc":   WordencCRCMagic,
+		"sounds":    SoundCRCMagic,
+	}
+	seen := map[int32]string{}
+	for name, v := range magics {
+		if prev, dup := seen[v]; dup {
+			t.Errorf("%s and %s share CRC magic %d", prev, name, v)
+		}
+		seen[v] = name
+	}
+}
+
+// TestVerifyChecksum pins the TS gate every pinned archive goes through
+// (e.g. sprite/title.ts:48-50 @1d25566c):
 //
-//	if (Environment.BUILD_VERIFY && !Packet.checkcrc(client.data, 0, client.pos, <magic>)) {
-//	    throw new Error('.if checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, <magic>)) {
+//	    throw new Error('<name> checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
 //	}
 //
 // It is not vacuous — one flipped byte fails it — the failure is an error
-// (goscape used to print it and carry on), and only BUILD_VERIFY switches it
-// off.
+// (goscape used to print it and carry on: VerifyArchive), and only
+// build.verify switches it off.
 func TestVerifyChecksum(t *testing.T) {
 	data := []uint8{1, 2, 3, 4, 5, 6, 7, 8}
 	good := int32(packet.GetCRC(data, 0, len(data)))
 
-	if err := VerifyChecksum(DefaultVerify(), ".if", data, good); err != nil {
+	if err := VerifyChecksum(DefaultVerify(), "title", data, good); err != nil {
 		t.Fatalf("intact data: %v", err)
 	}
 
 	corrupt := append([]uint8(nil), data...)
 	corrupt[3] ^= 0x01
-	err := VerifyChecksum(DefaultVerify(), ".if", corrupt, good)
+	err := VerifyChecksum(DefaultVerify(), "title", corrupt, good)
 	if !errors.Is(err, ErrVerify) {
-		t.Fatalf("corrupted data, BUILD_VERIFY on: err = %v, want an ErrVerify", err)
+		t.Fatalf("corrupted data, build.verify on: err = %v, want an ErrVerify", err)
 	}
-	for _, want := range []string{".if checksum mismatch!", "You can disable this safety check"} {
+	for _, want := range []string{"title checksum mismatch!", "You can disable this safety check"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}
 	}
 
-	// BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK do not switch it off...
-	if err := VerifyChecksum(Verify{SkipFolder: true, SkipPack: true}, ".if", corrupt, good); !errors.Is(err, ErrVerify) {
+	// build.verifyFolder and build.verifyPack do not switch it off...
+	if err := VerifyChecksum(Verify{SkipFolder: true, SkipPack: true}, "title", corrupt, good); !errors.Is(err, ErrVerify) {
 		t.Errorf("folder and pack off: err = %v, want an ErrVerify", err)
 	}
-	// ...BUILD_VERIFY does.
-	if err := VerifyChecksum(Verify{SkipBuild: true}, ".if", corrupt, good); err != nil {
-		t.Errorf("BUILD_VERIFY off: err = %v, want nil", err)
+	// ...build.verify does.
+	if err := VerifyChecksum(Verify{SkipBuild: true}, "title", corrupt, good); err != nil {
+		t.Errorf("build.verify off: err = %v, want nil", err)
 	}
 }
 
 // TestVerify_ZeroValueIsTheTSDefault pins the defaults of
-// src/util/Environment.ts:103-107 @3c16994c — BUILD_VERIFY,
-// BUILD_VERIFY_FOLDER and BUILD_VERIFY_PACK all true — as the zero Verify, so
-// that a Registry or PackFile built without naming one verifies everything.
+// src/util/WorldConfig.ts:138-140 @1d25566c — verify, verifyFolder and
+// verifyPack all true — as the zero Verify, so that a Registry or PackFile
+// built without naming one verifies everything.
 func TestVerify_ZeroValueIsTheTSDefault(t *testing.T) {
 	for name, v := range map[string]Verify{"zero": {}, "DefaultVerify": DefaultVerify(), "VerifySettings(true...)": VerifySettings(true, true, true)} {
 		if !v.Build() || !v.Folder() || !v.Pack() {

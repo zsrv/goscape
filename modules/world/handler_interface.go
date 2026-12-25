@@ -1,6 +1,8 @@
 package world
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
@@ -24,15 +26,19 @@ func (s *Server) lookupComponent(id int) *objtype.ComponentType {
 // handleIfButton handles client opcode 39 (IF_BUTTON).
 // Body: u16 component-id.
 //
-// Gates per TS IfButtonHandler.ts (9aadcec4):
-//   - Component must be registered
-//   - Component must be IsComponentVisible to the player
-//
-// Note: the buttonType != NO_BUTTON check was present in e1dea19f but
-// removed at 9aadcec4 — any registered, visible component passes now.
+// Gates per TS IfButtonHandler.ts:15-22 @2e3bcf43:
+//   - Component must be registered AND not buttonType NO_BUTTON (the
+//     NO_BUTTON gate was dropped at 9aadcec4/244 and RE-ADDED by 7efd4827
+//     in the 254 pin range): `if (typeof com === 'undefined' ||
+//     com.buttonType === Component.NO_BUTTON) { return false; }` — "bad
+//     client: component is not acceptable for this packet". NO_BUTTON = 0;
+//     the unconfigured default is -1 in both engines, so only an explicit
+//     buttontype=0 rejects.
+//   - Component must be IsComponentVisible to the player.
 //
 // On pass, sets lastCom and either resumes a PauseButton-suspended script
-// or fires [if_button,<comId>]. The trigger fires with protect = !root.Overlay
+// (comId in resumeButtons — TS IfButtonHandler.ts:26-29) or fires
+// [if_button,<comId>]. The trigger fires with protect = !root.Overlay
 // (root = rootLayer's component).
 func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 2 {
@@ -41,19 +47,17 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	comId := int(uint16(payload[0])<<8 | uint16(payload[1]))
 
 	com := s.lookupComponent(comId)
-	if com == nil || !p.IsComponentVisible(com) {
+	if com == nil || com.ButtonType == objtype.ButtonNone || !p.IsComponentVisible(com) {
 		return false, nil
 	}
 
 	p.lastCom = comId
 
-	for _, b := range p.resumeButtons {
-		if b == comId {
-			if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
-				s.resumeSuspended(p)
-			}
-			return true, nil
+	if slices.Contains(p.resumeButtons, comId) {
+		if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
+			s.resumeSuspended(p)
 		}
+		return true, nil
 	}
 
 	if s.scriptProvider == nil {
@@ -61,7 +65,7 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	}
 	sf := s.scriptProvider.GetByTriggerSpecific(script.TriggerIfButton, comId, -1)
 	if sf == nil {
-		// TS IfButtonHandler.ts:32-34.
+		// TS IfButtonHandler.ts:35-37.
 		s.debugNoTrigger(p, script.TriggerIfButton, com.ComName)
 		return true, nil
 	}
@@ -76,13 +80,13 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 //
 //	if (script) {
 //	    player.executeScript(...);
-//	} else if (Environment.NODE_DEBUG) {
+//	} else if (Environment.node.debug) {
 //	    player.messageGame(`No trigger for [${trigger},${subject}]`);
 //	}
 //
-// (IfButtonHandler.ts:32-34, InvButtonHandler.ts:58-60, InvButtonDHandler.ts:
-// 45-47, OpHeldHandler.ts:76-78, OpHeldTHandler.ts:57-59, OpHeldUHandler.ts:
-// 105-107 @3c16994c). On a debug world the player — a developer — is told
+// (IfButtonHandler.ts:35-37, InvButtonHandler.ts:55-57, InvButtonDHandler.ts:
+// 53-55, OpHeldHandler.ts:69-71, OpHeldTHandler.ts:65-67, OpHeldUHandler.ts:
+// 120-122 @1d25566c). On a debug world the player — a developer — is told
 // which trigger the content is missing; on any other, nothing. The name is
 // the lower-cased trigger (ServerTriggerType.toString) and the subject the
 // component's or obj's debug name.
@@ -162,14 +166,11 @@ func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) (bool, error) {
 	p.gender = gender
 	p.body = idkit
 	p.colors = color
-	// TS IfPlayerDesignHandler.ts:56: buildAppearance(InvType.WORN).
-	// Use s.invTypes.Worn when populated; fall back to p.appearanceInv
-	// (already set to Worn at login) when invTypes is nil (test paths).
-	wornId := p.appearanceInv
-	if s.invTypes != nil {
-		wornId = s.invTypes.Worn
-	}
-	p.SetAppearanceInv(wornId)
+	// 254 pin (TS IdkSaveDesignHandler.ts:55 @2e3bcf43):
+	// buildAppearance(player.appearanceInv) — reverts the 244-era
+	// buildAppearance(InvType.WORN). appearanceInv is already Worn at
+	// login (client.go); the -1 sentinel maps to Worn in appearance.go.
+	p.SetAppearanceInv(p.appearanceInv)
 	return true, nil
 }
 

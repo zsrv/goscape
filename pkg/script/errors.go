@@ -3,67 +3,138 @@ package script
 import (
 	"errors"
 	"fmt"
-	"strings"
 )
 
-// The text of a script error is the reference's.
+// RefError is what a handler, a validator or the runner returns where the
+// reference throws: an error whose text IS the message of the Error that
+// Engine-TS throws for the same condition, word for word, before
+// ScriptRunner.execute puts the opcode's name in front of it
+// (ScriptRunner.ts:170-186 @1d25566c). That text is observable — a player
+// on a debug world is sent "script error: <message>", and the server logs
+// the same line — so it is ported like any other behaviour.
 //
-// What a handler, a validator or the runner returns for a condition is the
-// message Engine-TS throws for the same condition at this pin (3c16994c),
-// character for character: `throw new Error('...')` sites, the validators of
-// ScriptValidators.ts, pointerCheck's "Required pointer: ..., current: ..."
-// (ScriptState.ts:182-189), the active-entity getters, and — for the aborts
-// that stand for an error the JavaScript engine raises by itself — the text
-// JavaScriptCore gives it under bun, as RUN. Execute prefixes the opcode's
-// name the way the catch of ScriptRunner.execute does (ScriptRunner.ts:
-// 170-185), and that line is what a player on a debug world is sent and
-// what the log carries. The handler-vector replay (*_vectors_test.go) holds
-// every one of them to the recorded reference message.
+// Class is the sentinel a caller tests with errors.Is (ErrNoActivePlayer,
+// ErrReferenceTypeError, ...); it says what kind of failure this is and has
+// no part in the text. It may be nil.
 //
-// A handler error therefore carries NO opcode tag of its own and no goscape
-// wording. The sentinels below are classes: an error built with refErr /
-// refErrf has the reference's text and still answers errors.Is(err, class).
-//
-// The few conditions the reference cannot be in (a ScriptState without a
-// World, a Provider, Configs — only a hand-built state has none) keep a
-// goscape text ("no world", "no provider", "Configs not set on ScriptState",
-// "no inv for type ...", ...), and so do the spots where goscape deliberately
-// refuses what the reference does (marked DEVIATION).
+// An error of a handler that is NOT a RefError is a condition the reference
+// does not raise at all (a nil World on a test fixture, the run-time pointer
+// guard of DEVIATION SYNC289-D5, ...): its wording is goscape's own.
+type RefError struct {
+	Text  string
+	Class error
+}
+
+func (e *RefError) Error() string { return e.Text }
+func (e *RefError) Unwrap() error { return e.Class }
+
+// throwf is `throw new Error(...)` with the reference's message.
+func throwf(format string, a ...any) error {
+	return &RefError{Text: fmt.Sprintf(format, a...)}
+}
+
+// throwAs is throwf with the class a caller can test for.
+func throwAs(class error, format string, a ...any) error {
+	return &RefError{Text: fmt.Sprintf(format, a...), Class: class}
+}
+
+// The messages of ScriptValidators.ts @1d25566c. A number is printed as
+// JavaScript prints the int32 the handler popped.
+
+// errConfigInput is ScriptInputConfigTypeValidator's throw
+// (ScriptValidators.ts:71); name is the validator's ('Loc', 'Varp', ...).
+func errConfigInput(name string, input int) error {
+	return throwAs(ErrInvalidInput, "An input for a %s type was not valid to use. Input was %d.", name, input)
+}
+
+// errRangeInput is ScriptInputRangeValidator's throw (ScriptValidators.ts:90,
+// :99 for a coord).
+func errRangeInput(name string, lo, hi, input int) error {
+	return throwAs(ErrInvalidInput, "An input for a %s was out of range. Range should be: %d to %d. Input was %d.", name, lo, hi, input)
+}
+
+// errNumberNull, errNumberNegative and errStringNull are NumberNotNull,
+// NumberPositive and StringNotNull (ScriptValidators.ts:40, :47, :54).
+func errNumberNull() error { return throwAs(ErrInvalidInput, "An input number was null(-1).") }
+func errNumberNegative() error {
+	return throwAs(ErrInvalidInput, "An input number was negative.")
+}
+func errStringNull() error { return throwAs(ErrInvalidInput, "An input string was null(-1).") }
+
+// The ScriptState getters' throws (ScriptState.ts:185-266 @1d25566c).
+func errNullActivePlayer(class error) error {
+	return throwAs(class, "Attempt to access null active_player")
+}
+func errNullActiveNpc() error { return throwAs(ErrNoActiveNpc, "Attempt to access null active_npc") }
+func errNullActiveLoc() error { return throwAs(ErrNoActiveLoc, "Attempt to access null active_loc") }
+func errNullActiveObj() error { return throwAs(ErrNoActiveObj, "Attempt to access null active_obj") }
+
+// errTypeError stands for a TypeError the JavaScript engine itself raises in
+// the reference's handler; text is what the pin's runtime prints (V8 under
+// node at this pin), as RUN.
+func errTypeError(format string, a ...any) error {
+	return throwAs(ErrReferenceTypeError, format, a...)
+}
+
+// errUndefinedRead is V8's message for reading property prop of undefined.
+func errUndefinedRead(prop string) error {
+	return errTypeError("Cannot read properties of undefined (reading '%s')", prop)
+}
+
+// Sentinels: the CLASS of a failure, for errors.Is. A handler returns a
+// RefError that carries the reference's message and unwraps to one of these.
+// A sentinel returned bare is a condition only goscape raises (see RefError),
+// and then its own text is what is shown.
 var (
-	// ErrNoActivePlayer: the active_player the instruction addresses — the
-	// primary, or the secondary of a `.`-prefixed command — is not bound
-	// (pointerCheck(ActivePlayer), `state.activePlayer`).
+	// ErrNoActivePlayer is returned by requireActivePlayer when the
+	// script has no PtrActivePlayer / s.Self bound. Mirrors TS
+	// `checkedHandler(ActivePlayer, ...)`.
 	ErrNoActivePlayer = errors.New("no active player")
 
-	// ErrNoActivePlayer2: a var instruction's secondary player is not bound
-	// ("No secondary active_player.", CoreOps.ts:30, 46).
+	// ErrNoActivePlayer2 is the secondary-slot dual of ErrNoActivePlayer,
+	// returned by requireActivePlayer2 when PtrActivePlayer2 / s.Self2 is
+	// unbound. NAI-39.
 	ErrNoActivePlayer2 = errors.New("no active player2")
 
-	// ErrScriptNotProtected: the player is bound but the script holds no
-	// protected access to it (pointerCheck(ProtectedActivePlayer) with
-	// ActivePlayer present; a protected varp or inv written without it).
+	// ErrScriptNotProtected is returned by requireProtectedActivePlayer
+	// when the script holds an ActivePlayer slot but not the protect
+	// flag. Chained after ErrNoActivePlayer so the unprotected-but-bound
+	// case reports this; the wholly-unbound case reports
+	// ErrNoActivePlayer.
 	ErrScriptNotProtected = errors.New("script not protected")
 
-	// ErrNoActiveNpc: the active_npc the instruction addresses is not bound.
-	ErrNoActiveNpc = errors.New("no active npc")
-
-	// ErrNoActiveLoc / ErrNoActiveObj: likewise for active_loc, active_obj.
+	// ErrNoActiveLoc and ErrNoActiveObj: the activeLoc / activeObj getter
+	// found nothing bound (ScriptState.ts:240-266 @1d25566c).
 	ErrNoActiveLoc = errors.New("no active loc")
 	ErrNoActiveObj = errors.New("no active obj")
 
+	// ErrInvalidInput: a ScriptValidators.ts validator rejected an input.
+	ErrInvalidInput = errors.New("invalid input")
+
+	// ErrNoScript: a command named a script the pack does not have.
+	ErrNoScript = errors.New("no such script")
+
+	// ErrUnimplemented: a command whose handler only throws 'unimplemented'.
+	ErrUnimplemented = errors.New("unimplemented")
+
+	// ErrNoActiveNpc is returned by requireActiveNpc when the script has
+	// no ActiveNpc bound. Mirrors TS `checkedHandler(ActiveNpc, ...)`.
+	ErrNoActiveNpc = errors.New("no active npc")
+
 	// ErrNoWorld is returned by handlers that need a World reference
 	// (tick counter, surface lookup, member-flag, etc.) but have
-	// s.World == nil. The reference always has a World: goscape's text.
+	// s.World == nil.
 	ErrNoWorld = errors.New("no world")
 
 	// ErrNoProvider is returned by control-flow handlers (GOSUB, JUMP,
 	// JUMP_WITH_PARAMS, GOSUB_WITH_PARAMS) when s.Provider is unbound.
-	// The reference always has a provider: goscape's text.
+	// The same sentinel covers the variant "Provider not set on
+	// ScriptState" of GETTIMER.
 	ErrNoProvider = errors.New("no provider")
 
 	// ErrTriggerUnsafe is returned by LAST_* dialog opcodes when invoked
-	// from a trigger whose allowlist does not include them. The text is the
-	// reference's whole message (PlayerOps.ts:279, 302, 321, 340, 1032).
+	// from a trigger whose allowlist does not include them. See
+	// errTriggerUnsafe.
 	ErrTriggerUnsafe = errors.New("is not safe to use in this trigger")
 
 	// ErrReferenceTypeError marks an abort that stands for a JavaScript
@@ -71,151 +142,44 @@ var (
 	// dies reading a property of undefined (an out-of-range page of
 	// splitPages, a column a dbtable does not have, ...). ScriptRunner.execute
 	// catches that like any other throw and aborts the script, so the Go
-	// handler returns an error of this class instead of answering; its text
-	// is JavaScriptCore's ("undefined is not an object (evaluating '...')"),
-	// as bun prints it at the pin.
+	// handler returns an error wrapping this one instead of answering.
 	ErrReferenceTypeError = errors.New("reference TypeError")
-
-	// ErrReferenceRangeError: the same for a JavaScript RangeError.
-	ErrReferenceRangeError = errors.New("reference RangeError")
 )
 
-// errTypeErrorUndefined is JavaScriptCore's TypeError for a property read of
-// undefined: "undefined is not an object (evaluating '<source text>')",
-// where the source text is the member expression as it stands in the
-// reference's source — the text bun prints at this pin, as RUN.
-func errTypeErrorUndefined(expr string) error {
-	return refErr(ErrReferenceTypeError, "undefined is not an object (evaluating '"+expr+"')")
+// errTriggerUnsafe is the LAST_* commands' throw outside the triggers that
+// set what they read (PlayerOps.ts:276 and on @1d25566c).
+func errTriggerUnsafe() error {
+	return throwAs(ErrTriggerUnsafe, "is not safe to use in this trigger")
 }
 
-// refError is an error with the reference's text and a goscape class.
-type refError struct {
-	msg   string
-	class error
+// errStackOverflow is GOSUB's and GOSUB_WITH_PARAMS's throw at 50 frames
+// (CoreOps.ts:227, :238 @1d25566c).
+func errStackOverflow() error { return throwf("stack overflow") }
+
+// errNoProc is the throw of GOSUB, JUMP and their _WITH_PARAMS forms for a
+// script id the provider does not have: `unable to find proc ${proc}` prints
+// the missing script itself, which is undefined (CoreOps.ts:231-258
+// @1d25566c).
+func errNoProc() error { return throwAs(ErrNoScript, "unable to find proc undefined") }
+
+// errOldIterator is a script iterator's throw when it is asked for its next
+// entity on a later tick than it was made on (ScriptIterators.ts @1d25566c);
+// name is the class the message names.
+func errOldIterator(name string) error {
+	return throwAs(ErrOldIterator, "[%s] tried to use an old iterator. Create a new iterator instead.", name)
 }
 
-func (e *refError) Error() string { return e.msg }
-func (e *refError) Unwrap() error { return e.class }
-
-// refErr is an error whose text is msg and which errors.Is(class).
-func refErr(class error, msg string) error { return &refError{msg: msg, class: class} }
-
-// refErrf is refErr with a format.
-func refErrf(class error, format string, a ...any) error {
-	return &refError{msg: fmt.Sprintf(format, a...), class: class}
+// NoScriptError is the queue and timer commands' throw for a script id the
+// provider does not have: `Unable to find ${what} script: ${id}` with what
+// "queue" or "timer" (PlayerOps.ts:105-189, :881-910 @1d25566c). The id is
+// printed as the int32 the handler popped. Exported for the ActivePlayer
+// implementation, which makes the same lookup.
+func NoScriptError(what string, scriptID uint32) error {
+	return throwAs(ErrNoScript, "Unable to find %s script: %d", what, int32(scriptID))
 }
 
-// nameText is a config's debugname in a message: `${type.debugname}` is
-// "null" for one that has none (ConfigType.ts:6), which goscape holds as "".
-func nameText(debugName string) string {
-	if debugName == "" {
-		return "null"
-	}
-	return debugName
-}
-
-// errConfigType is ScriptInputConfigTypeValidator's throw
-// (ScriptValidators.ts:75): name is the validator's ('Obj', 'Npc', 'Varp', ...).
-func errConfigType(name string, input int) error {
-	return fmt.Errorf("An input for a %s type was not valid to use. Input was %d.", name, input)
-}
-
-// errRange is ScriptInputRangeValidator's throw (ScriptValidators.ts:94, 103).
-func errRange(name string, lo, hi, input int) error {
-	return fmt.Errorf("An input for a %s was out of range. Range should be: %d to %d. Input was %d.", name, lo, hi, input)
-}
-
-// The validators without a parameter (ScriptValidators.ts:39, 46, 53).
-var (
-	errNumberNull     = errors.New("An input number was null(-1).")
-	errNumberNegative = errors.New("An input number was negative.")
-	errStringNull     = errors.New("An input string was null(-1).")
-)
-
-// The active-entity getters (ScriptState.ts:214-220, 238-244, 262-268,
-// 285-291): `state.activePlayer` and its kin throw when the slot the operand
-// selects holds nothing.
-var (
-	errNullActivePlayer = refErr(ErrNoActivePlayer, "Attempt to access null active_player")
-	errNullActiveNpc    = refErr(ErrNoActiveNpc, "Attempt to access null active_npc")
-	errNullActiveLoc    = refErr(ErrNoActiveLoc, "Attempt to access null active_loc")
-	errNullActiveObj    = refErr(ErrNoActiveObj, "Attempt to access null active_obj")
-)
-
-// pointerNames are ScriptPointerNameMap's (ScriptPointer.ts:21-33), by bit.
-var pointerNames = [...]string{
-	"ActivePlayer", "ActivePlayer2", "ProtectedActivePlayer", "ProtectedActivePlayer2",
-	"ActiveNpc", "ActiveNpc2", "ActiveLoc", "ActiveLoc2", "ActiveObj", "ActiveObj2",
-}
-
-// pointerPrint is ScriptState.pointerPrint (ScriptState.ts:196-204): the
-// names of the set flags, ", "-separated. PtrFindDb, which the reference's
-// enum does not have, is not printed.
-func pointerPrint(flags Pointer) string {
-	var b strings.Builder
-	for i, name := range pointerNames {
-		if flags&(1<<i) != 0 {
-			if b.Len() > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(name)
-		}
-	}
-	return b.String()
-}
-
-// pointerCheck is ScriptState.pointerCheck for one pointer
-// (ScriptState.ts:182-189): "Required pointer: <name>, current: <names>".
-// The class is that of the entity that is missing: for a Protected* pointer,
-// ErrScriptNotProtected when the plain player pointer is there.
-func (s *ScriptState) pointerCheck(p Pointer) error {
-	if s.Pointers&p == p {
-		return nil
-	}
-	var class error
-	switch p {
-	case PtrActivePlayer, PtrActivePlayer2:
-		class = ErrNoActivePlayer
-	case PtrProtectedActivePlayer:
-		class = ErrScriptNotProtected
-		if s.Pointers&PtrActivePlayer == 0 {
-			class = ErrNoActivePlayer
-		}
-	case PtrProtectedActivePlayer2:
-		class = ErrScriptNotProtected
-		if s.Pointers&PtrActivePlayer2 == 0 {
-			class = ErrNoActivePlayer
-		}
-	case PtrActiveNpc, PtrActiveNpc2:
-		class = ErrNoActiveNpc
-	case PtrActiveLoc, PtrActiveLoc2:
-		class = ErrNoActiveLoc
-	case PtrActiveObj, PtrActiveObj2:
-		class = ErrNoActiveObj
-	}
-	return refErrf(class, "Required pointer: %s, current: %s", pointerPrint(p), pointerPrint(s.Pointers))
-}
-
-// errNoEntity is what the instruction at PC throws when an entity it needs
-// is not there. At this pin most handlers are wrapped in
-// checkedHandler(pointer, handler) (ScriptPointer.ts:47-56), which runs
-// `state.pointerCheck(pointer[state.intOperand])` before the handler body: a
-// wrapped opcode whose pointer is not set dies there, with pointerCheck's
-// text. Otherwise the body's own read of the entity is what throws, and
-// getter is that read's error (`state.activePlayer` and its kin).
-func (s *ScriptState) errNoEntity(getter error) error {
-	if s.Script != nil && s.PC >= 0 && s.PC < len(s.Script.Opcodes) {
-		if pair, ok := checkedPointers[s.Script.Opcodes[s.PC]]; ok {
-			// `pointer[state.intOperand]` with an operand that is neither 0
-			// nor 1 is undefined, and `1 << undefined` is 1: ActivePlayer.
-			p := PtrActivePlayer
-			if operand := s.intOperand(); operand == 0 || operand == 1 {
-				p = pair[operand]
-			}
-			if err := s.pointerCheck(p); err != nil {
-				return err
-			}
-		}
-	}
-	return getter
-}
+// ErrEntityListFull is EntityList.next()'s throw when every npc id is taken
+// (EntityList.ts:33 @1d25566c): NPC_ADD asks World.getNextNid() for an id
+// before anything else is done with the new npc, so a full list aborts the
+// script with these words. WorldVars.AddNpcAt returns it.
+var ErrEntityListFull error = &RefError{Text: "[EntityList] no space for new entities"}

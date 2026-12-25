@@ -321,7 +321,7 @@ if (1 = 2) {
 } else {
 }
 `,
-			blocks: []string{"if_true_0", "if_else_0"},
+			blocks: []string{"if_true_0"}, // the else runs on into the end
 		},
 		{
 			name: "while",
@@ -336,9 +336,10 @@ while (1 < 2) {
 			src: `[proc,foo](int $x)
 switch_int ($x) {
   case 1 :
+  case 2 :
 }
 `,
-			blocks: []string{"switch_0_case_0"},
+			blocks: []string{"switch_0_case_0"}, // the last case runs on into the end
 		},
 	}
 	for _, tc := range cases {
@@ -658,10 +659,8 @@ switch_int ($x) {
 // TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys that
 // TS resolves through `reference ?? value` (CodeGenerator.ts:402-404):
 // `case null` is the key -1 (NullLiteral.ts:19 — value -1, not a missing
-// constant) and `case true`/`case false` stay booleans for the writer —
-// which, like the writer of the compiler this pin uses, then fails on them
-// (runescript.TestCompile_BooleanCaseKey_FailsInTheWriter). Go used to
-// report NULL_CONSTANT for the former.
+// constant) and `case true`/`case false` stay booleans for the writer to
+// map to 1/0. Go used to report NULL_CONSTANT for the former.
 func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
 	rs := compileForTest(t, `[proc,foo](int $x)
 switch_int ($x) {
@@ -831,31 +830,6 @@ func TestCodeGenerator_NullLiteral_IntDefault(t *testing.T) {
 	}
 }
 
-// TestCodeGenerator_NullLiteral_StringHasNoLine: a string-typed null is
-// pushed without a source line, so the line table's entry lands on the
-// instruction after it; an int-typed null carries its line. RUN, the jar this
-// pin runs: `[proc,t]()(string) return(null);` has the line table [1:2] where
-// `[proc,t]()(int) return(null);` has [0:2] (testdata/vectors245.2
-// p-null-string, t-string-ret, t-int-ret).
-func TestCodeGenerator_NullLiteral_StringHasNoLine(t *testing.T) {
-	rs := compileForTest(t, "[proc,foo]()(string)\nreturn(null);\n")
-	push := rs.Blocks[0].Instructions[0]
-	if push.Opcode != PushConstantString || push.Operand.(string) != "null" {
-		t.Fatalf("first instruction: %s %v, want the string push of \"null\"", push.Opcode.Name, push.Operand)
-	}
-	if push.Source.Line != 0 {
-		t.Errorf("string null: line %d, want none", push.Source.Line)
-	}
-	if ret := rs.Blocks[0].Instructions[1]; ret.Opcode != Return || ret.Source.Line != 2 {
-		t.Errorf("the return after it: %s at line %d, want Return at line 2", ret.Opcode.Name, ret.Source.Line)
-	}
-
-	rs = compileForTest(t, "[proc,foo]()(coord)\nreturn(null);\n")
-	if push := rs.Blocks[0].Instructions[0]; push.Opcode != PushConstantInt || push.Source.Line != 2 {
-		t.Errorf("int null: %s at line %d, want PushConstantInt at line 2", push.Opcode.Name, push.Source.Line)
-	}
-}
-
 // TestCodeGenerator_CoordLiteral pins that `return(0_50_50_0_0);` in a proc
 // with return type coord emits PushConstantInt (the packed coord value) + Return.
 func TestCodeGenerator_CoordLiteral(t *testing.T) {
@@ -940,8 +914,10 @@ func TestCodeGenerator_ClientScript_NoTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "foo"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{},
@@ -986,15 +962,19 @@ func TestCodeGenerator_ClientScript_WithTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "bar"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{
 			// A coord literal as the transmit element (int-typed for the push).
 			&ast.IntegerLiteral{
-				Value: 0,
-				Type:  typ.PrimitiveInt,
+				Value:       "0",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(0),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		Symbol: cs,

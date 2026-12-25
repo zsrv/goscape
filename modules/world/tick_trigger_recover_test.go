@@ -66,7 +66,7 @@ func TestProcessLogins_LoginTriggerPanicIsContained(t *testing.T) {
 	if p2.requestLogout {
 		t.Fatal("bystander player must not be flagged for logout")
 	}
-	if s.players.get(p2.pid) != p2 {
+	if s.players.get(p2.slot) != p2 {
 		t.Fatal("bystander player must be in the world after the batch")
 	}
 }
@@ -82,7 +82,7 @@ func TestProcessLogouts_LogoutTriggerPanicIsContained(t *testing.T) {
 	if err := s.addPlayer(p); err != nil {
 		t.Fatal(err)
 	}
-	slot := p.pid
+	slot := p.slot
 	s.runScriptFn = func(sf *script.ScriptFile, self script.ActivePlayer, target any, trigger script.ServerTriggerType, protect bool, intArgs []int, stringArgs []string) {
 		if trigger == script.TriggerLogout {
 			panic("boom: logout trigger")

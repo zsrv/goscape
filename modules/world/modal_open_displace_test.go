@@ -7,18 +7,24 @@ import (
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 )
 
-// TS Player.openMainModal / openChat / openSideModal / openMainModalSide
-// (Player.ts:1935-2029 @3c16994c) write `new IfClose()` on the spot, once
-// for every modal slot the new modal displaces, and do not touch
-// refreshModalClose (only closeModal sets it, Player.ts:798).
+// TS Player.openMainModal / openChatModal / openSideModal /
+// openMainSideModal (Player.ts:1995-2105 @1d25566c) write `new IfClose()`
+// on the spot, once for every modal slot the new modal displaces, and do not
+// touch refreshModalClose (only closeModal sets it, Player.ts:813).
 //
 // goscape raised refreshModalClose instead, so a single IF_CLOSE left at the
 // end of the tick from encodeOut. The stream differed in two ways: where the
 // IF_CLOSE sits relative to the packets the script sends after if_open*, and
 // how many there are when two slots are displaced.
 //
+// From RUNNING both servers (scenario "trade", the tick both players accept
+// the first screen and [if_openmain tradeconfirm] displaces the side
+// inventory): Engine-TS sent … IF_SETTEXT 0de50a, IF_CLOSE, IF_SETTEXT 0dcf…,
+// PLAYER_INFO, NPC_INFO, UPDATE_INV_FULL ×2, UPDATE_RUNWEIGHT,
+// IF_OPENMAIN 0d73; goscape sent the IF_CLOSE after UPDATE_RUNWEIGHT.
+//
 // The table is the output of RUNNING the four TS methods, lifted verbatim
-// from this pin's Player.ts onto a stub that counts write() calls
+// from Player.ts onto a stub that counts write() calls
 // (tools/serverdiff/ts/lift/modalopen.ts): for each set of modals already
 // open and each open call, the number of IF_CLOSE packets written inline.
 // refreshModalClose was false after every one of them.
@@ -84,7 +90,7 @@ func TestModalOpen_WritesIfCloseInlinePerDisplacedSlot(t *testing.T) {
 }
 
 // TestModalOpen_DisplacementMatchesTS walks TS's four open*Modal methods
-// (Player.ts:1935-2021 @3c16994c; openChat and openMainModalSide are this pin's names for openChatModal and openMainSideModal) through every displacement, asserting the
+// (Player.ts:1995-2104 @1d25566c) through every displacement, asserting the
 // slot values TS leaves behind — including the two methods that clear the
 // wrong slot:
 //

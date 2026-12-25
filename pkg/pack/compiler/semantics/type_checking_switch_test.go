@@ -10,18 +10,28 @@ import (
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
 
+// TestVisitSwitchStatement_InvalidType: a switch over a name that is no type
+// reports it and then, checking the int condition against the missing type,
+// ends as the reference does — a TypeError there, a panic with its text here
+// (checkTypeMatchNoType; RUN on the bundled compiler, see
+// runescript.TestCompile_SwitchOverNoType). This test used to hold that the
+// diagnostic was all that happened.
 func TestVisitSwitchStatement_InvalidType(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	cond := &ast.IntegerLiteral{Value: 0}
+	cond := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	cond.Type = typ.PrimitiveInt
 	sw := &ast.SwitchStatement{
 		TypeToken: &ast.Token{Text: "switch_nonexistent"},
 		Condition: cond,
 	}
-	tc.Visit(sw)
-	if got := len(tc.diagnostics.List()); got < 1 {
-		t.Fatal("expected at least 1 diagnostic for invalid switch type")
-	}
+	func() {
+		defer func() {
+			if r := recover(); r != NoSwitchTypeInError {
+				t.Errorf("recovered %v, want the panic %q", r, NoSwitchTypeInError)
+			}
+		}()
+		tc.Visit(sw)
+	}()
 	// MessageGenericInvalidType format string contains %s; MessageArgs[0] has the type name.
 	// Formatted message: "'nonexistent' is not a valid type."
 	found := false
@@ -47,7 +57,7 @@ func TestVisitSwitchStatement_DuplicateDefault(t *testing.T) {
 	}
 	d1 := &ast.SwitchCase{Keys: nil} // default
 	d2 := &ast.SwitchCase{Keys: nil} // duplicate default
-	cond := &ast.IntegerLiteral{Value: 0}
+	cond := &ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}
 	cond.Type = typ.PrimitiveInt
 	sw := &ast.SwitchStatement{
 		TypeToken: &ast.Token{Text: "switch_int"},
@@ -72,7 +82,7 @@ func TestVisitSwitchStatement_DuplicateDefault(t *testing.T) {
 
 func TestIsConstantExpression_IntegerLiteral(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	if !tc.isConstantExpression(&ast.IntegerLiteral{Value: 7}) {
+	if !tc.isConstantExpression(&ast.IntegerLiteral{Value: "7", Radix: ast.RadixDecimal}) {
 		t.Error("integer literal should be constant")
 	}
 }

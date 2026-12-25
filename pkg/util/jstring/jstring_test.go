@@ -30,11 +30,11 @@ func TestFromBase37ValidNameDecodes(t *testing.T) {
 }
 
 func TestToDisplayName(t *testing.T) {
-	// Expected values are what util/JString.ts @3c16994c returns under a
-	// JS runtime. This pin's toBase37 does not divide trailing zero digits
-	// out, so a name ending in '_' (a zero digit) is a multiple of 37 and
-	// decodes as "invalid_name". "alice_smith_jr" is 14 chars; the 12-char
-	// encode truncation drops the "jr" and leaves the trailing '_'.
+	// Trailing-underscore inputs round-trip post-NAI-105 divide-out-37
+	// loop in ToBase37 (TS JString.ts:21-23). "alice_smith_jr" is 14
+	// chars; the 12-char encode truncation (shared with TS, JString.ts:5)
+	// drops the trailing "jr" before the divide-out runs, so the
+	// post-fix round-trip is "Alice Smith", not "Alice Smith Jr".
 	cases := []struct {
 		in   string
 		want string
@@ -42,15 +42,11 @@ func TestToDisplayName(t *testing.T) {
 		{"", "Invalid Name"},
 		{"alice", "Alice"},
 		{"user_two", "User Two"},
-		{"USER_TWO", "User Two"},           // case-insensitive via base37 round-trip
-		{"player1", "Player1"},             // digits inside a token
-		{"alice_", "Invalid Name"},         // trailing '_' → multiple of 37
-		{"alice_smith_", "Invalid Name"},   // multi-word + trailing '_'
-		{"alice_smith_jr", "Invalid Name"}, // 14-char input, truncated at 12 → ends in '_'
-		{" bob ", "Bob"},                   // trimmed first
-		{"bob-", "Invalid Name"},           // any trailing non-alphanumeric is a zero digit
-		{"a.b", "A B"},                     // an interior one reads back as '_'
-		{"_bob", "Bob"},                    // a leading zero digit vanishes
+		{"USER_TWO", "User Two"},          // case-insensitive via base37 round-trip
+		{"player1", "Player1"},            // digits inside a token
+		{"alice_", "Alice"},               // single trailing '_'
+		{"alice_smith_", "Alice Smith"},   // multi-word + trailing '_'
+		{"alice_smith_jr", "Alice Smith"}, // 14-char input, truncated at 12
 	}
 	for _, c := range cases {
 		if got := ToDisplayName(c.in); got != c.want {
@@ -59,33 +55,32 @@ func TestToDisplayName(t *testing.T) {
 	}
 }
 
-// TestToBase37KeepsTrailingZeroDigits pins TS toBase37 at this pin
-// (util/JString.ts:1-22 @3c16994c), which has no divide-out loop: a
-// trailing character outside [A-Za-z0-9] stays in the value as a zero digit.
-// The numbers are that function's output under a JS runtime. (This test
-// used to assert the divide-out, which is the 225 and 254+ behaviour.)
-func TestToBase37KeepsTrailingZeroDigits(t *testing.T) {
+func TestToBase37DividesOutTrailing37(t *testing.T) {
+	// TS JString.ts:21-23 — after encoding, trailing factors of 37 are
+	// divided out so the stored value is never divisible by 37 (except 0).
+	// The base37 lookup maps '_' → 0; any trailing '_' makes the raw
+	// encoding divisible by 37.
+	base := ToBase37("alice")
+	if base%37 == 0 {
+		t.Fatalf("test fixture invariant: ToBase37(%q) = %d unexpectedly divisible by 37", "alice", base)
+	}
 	cases := []struct {
 		in   string
-		want uint64
+		want uint64 // expected ToBase37 output post-divide-out
 	}{
-		{"alice", 2494434},
-		{"alice_", 92294058},    // 2494434 * 37
-		{"alice__", 3414880146}, // 2494434 * 37 * 37
-		{"alice_smith_", 236801303346760551},
-		{"bob-", 121915},
-		{" bob ", 3295},
-		{"_bob", 3295},
-		{"user_two", 2042698704493},
+		{"alice", base},
+		{"alice_", base},  // single trailing '_' divided out
+		{"alice__", base}, // multiple trailing '_' divided out iteratively
 	}
 	for _, c := range cases {
 		if got := ToBase37(c.in); got != c.want {
 			t.Errorf("ToBase37(%q): got %d, want %d", c.in, got, c.want)
 		}
 	}
-	for _, in := range []string{"alice_", "bob-", "alice_smith_"} {
-		if got := ToSafeName(in); got != "invalid_name" {
-			t.Errorf("ToSafeName(%q): got %q, want invalid_name", in, got)
+	// Post-divide-out invariant: nonzero outputs are never divisible by 37.
+	for _, in := range []string{"alice_", "alice__", "alice_smith_"} {
+		if v := ToBase37(in); v != 0 && v%37 == 0 {
+			t.Errorf("ToBase37(%q) = %d post-divide-out invariant violated", in, v)
 		}
 	}
 }

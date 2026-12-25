@@ -3,7 +3,6 @@ package world
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"testing"
@@ -61,8 +60,9 @@ func TestReadPacketUnknownOpcodeReturnsErrCloseConn(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// Opcode 0 is not registered in Ops.
-	p.client.in.Write([]byte{encryptOpcode(enc, 0)})
+	// Opcode 3 is not registered in the 274 Ops table (opcode 0 — the
+	// 254-era pick here — became ANTICHEAT_OPLOGIC8 at 274).
+	p.client.in.Write([]byte{encryptOpcode(enc, 3)})
 
 	_, _, _, err := p.readPacket()
 	if !errors.Is(err, errCloseConn) {
@@ -75,7 +75,7 @@ func TestReadPacketNoTimeoutConsumesAndResetsOpcode(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// NO_TIMEOUT: opcode 107 (244), payload size 0
+	// NO_TIMEOUT: opcode 120 (274), payload size 0
 	p.client.in.Write([]byte{encryptOpcode(enc, gameclient.OpcNoTimeout)})
 
 	opcode, ok, _, err := p.readPacket()
@@ -101,7 +101,7 @@ func TestReadPacketMoveGameClickFullPacket(t *testing.T) {
 	s := newTestServer(t)
 	p.client.server = s
 
-	// MOVE_GAMECLICK: opcode 63 (244), 1-byte length prefix
+	// MOVE_GAMECLICK: opcode 207 (274), 1-byte length prefix
 	// Payload: ctrlHeld(1) + startX G2(2) + startZ G2(2) = 5 bytes
 	payload := []byte{0, 0x0C, 0xA4, 0x0C, 0x8B}
 	var buf []byte
@@ -150,15 +150,34 @@ func TestReadPacketPartialPayloadReturnsFalse(t *testing.T) {
 	}
 }
 
-func TestReadPacketEventTrackingTwoByteLenPrefix(t *testing.T) {
+// installTwoByteLenTestOp registers a synthetic -2 (2-byte length prefix)
+// row on a free opcode and returns it. No 274 client packet uses -2 — the
+// EVENT_TRACKING row (the only -2 packet at 254) was DELETED at 274 (TS
+// ClientGameProt.ts @dee467c8) — but TS NetworkPlayer.ts keeps the generic
+// -2 read branch incl. the 1600 cap (NetworkPlayer.ts:114-119 @dee467c8),
+// as does goscape's readPacket; these tests pin that machinery. NOT safe
+// with t.Parallel (mutates the package-global gameclient.Ops table).
+func installTwoByteLenTestOp(t *testing.T) uint8 {
+	t.Helper()
+	const opc uint8 = 0 // unused at this revision
+	old := gameclient.Ops[opc]
+	if old.Name != "" {
+		t.Fatalf("opcode %d unexpectedly registered as %q; pick another free opcode", opc, old.Name)
+	}
+	gameclient.Ops[opc] = gameclient.Op{Name: "TEST_TWO_BYTE_LEN", PayloadSize: -2, Category: gameclient.CategoryRestrictedEvent}
+	t.Cleanup(func() { gameclient.Ops[opc] = old })
+	return opc
+}
+
+func TestReadPacketTwoByteLenPrefix(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{99, 88, 77, 66})
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
+	opc := installTwoByteLenTestOp(t)
 
-	// EVENT_TRACKING: opcode 217 (244), -2 (2-byte length prefix)
 	payload := []byte{0x01, 0x02, 0x03, 0x04}
 	var buf []byte
-	buf = append(buf, encryptOpcode(enc, gameclient.OpcEventTracking))
+	buf = append(buf, encryptOpcode(enc, opc))
 	buf = append(buf, 0x00, byte(len(payload))) // 2-byte big-endian length
 	buf = append(buf, payload...)
 	p.client.in.Write(buf)
@@ -170,8 +189,8 @@ func TestReadPacketEventTrackingTwoByteLenPrefix(t *testing.T) {
 	if !ok {
 		t.Error("expected ok=true")
 	}
-	if opcode != int(gameclient.OpcEventTracking) {
-		t.Errorf("opcode: got %d, want %d", opcode, gameclient.OpcEventTracking)
+	if opcode != int(opc) {
+		t.Errorf("opcode: got %d, want %d", opcode, opc)
 	}
 }
 
@@ -179,10 +198,11 @@ func TestReadPacketOversizedTwoByteLenClosesConn(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{1, 1, 1, 1})
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
+	opc := installTwoByteLenTestOp(t)
 
-	// EVENT_TRACKING with 2-byte length > 1600
+	// 2-byte length > 1600
 	var buf []byte
-	buf = append(buf, encryptOpcode(enc, gameclient.OpcEventTracking))
+	buf = append(buf, encryptOpcode(enc, opc))
 	buf = append(buf, 0x07, 0x00) // 0x0700 = 1792 > 1600
 	p.client.in.Write(buf)
 
@@ -206,7 +226,7 @@ func TestProcessInUserEventRateLimit(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
 
-	// CLOSE_MODAL: opcode 187 (244), USER_EVENT, 0-byte payload — just the opcode byte
+	// CLOSE_MODAL: opcode 51 (274), USER_EVENT, 0-byte payload — just the opcode byte
 	var buf []byte
 	for range 6 {
 		buf = append(buf, encryptOpcode(enc, gameclient.OpcCloseModal))
@@ -249,47 +269,26 @@ func TestProcessInClientEventRateLimit(t *testing.T) {
 	}
 }
 
-func TestProcessInRestrictedEventRateLimit(t *testing.T) {
-	enc, dec := isaacPair([4]uint32{55, 44, 33, 22})
-	p, _ := newTestPlayer(t)
-	p.client.decryptor = dec
-
-	// EVENT_TRACKING: opcode 217 (244), RESTRICTED_EVENT, -2 (2-byte length prefix), 0 payload bytes
-	var buf []byte
-	for range 3 {
-		buf = append(buf, encryptOpcode(enc, gameclient.OpcEventTracking))
-		buf = append(buf, 0x00, 0x00) // 2-byte length = 0
-	}
-	p.client.in.Write(buf)
-
-	p.processIn(0)
-
-	if p.restrictedLimit != 2 {
-		t.Errorf("restrictedLimit: got %d, want 2", p.restrictedLimit)
-	}
-	// 3rd packet (3 bytes) remains
-	if p.client.in.Len() != 3 {
-		t.Errorf("remaining bytes: got %d, want 3", p.client.in.Len())
-	}
-}
+// The 254-era TestProcessInEventTrackingDiscarded was deleted at 274:
+// the EVENT_TRACKING row is gone from the prot table (TS ClientGameProt.ts
+// @dee467c8), so its old opcode is an unknown-opcode protocol error rather
+// than a decoder-less discard.
 
 // TestProcessIn_PacketWithoutDecoderIsNotCounted: TS NetworkPlayer.read
-// (NetworkPlayer.ts:141-155 @3c16994c) moves the per-tick counters only
+// (NetworkPlayer.ts:132-149 @1d25566c) moves the per-tick counters only
 // inside `if (decoder) { ... }`. A packet that is in the table but has no
 // decoder — ANTICHEAT_OPLOGIC1 here (CLIENT_EVENT by its model file, fixed
 // 4-byte payload, never bound in ClientGameProtRepository) — is read off the
 // socket and counts against nothing.
 //
-// ANTICHEAT_OPLOGIC1 (opcode 47, CategoryClientEvent, fixed 4-byte payload)
-// is registered in gameclient.Ops but has no entry in gameHandlers, so it
-// exercises the handler-nil branch of readPacket.
-// Five consecutive opcode-47 packets should leave clientLimit at 0 post-fix;
-// the other two limit counters likewise stay at 0 as a cross-category guard.
-//
-// Toggle-revert RED proof: drop the `if !handled { continue }` guard in
-// processIn (restore the unconditional switch). The test then reads
-// clientLimit=5 and fails with the cited assertion message.
-func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
+// This test used to be called ..._UnhandledOpcodeDoesNotConsumeClientLimit
+// and carried the claim (ledger row player-net-7) that TS counts a packet
+// "only when the dispatched handler.handle(...) returns true". That is not
+// what read() does: what decides whether a packet is counted is the DECODER,
+// and a packet whose handler returned false is still counted — against the
+// client limit if it is a user packet (TestProcessIn_PacketLimitsMatchTS).
+// The assertions were right and are unchanged; the reason was not.
+func TestProcessIn_PacketWithoutDecoderIsNotCounted(t *testing.T) {
 	enc, dec := isaacPair([4]uint32{77, 88, 99, 100})
 	p, _ := newTestPlayer(t)
 	p.client.decryptor = dec
@@ -306,7 +305,7 @@ func TestProcessIn_UnhandledOpcodeDoesNotConsumeClientLimit(t *testing.T) {
 	p.processIn(0)
 
 	if p.clientLimit != 0 {
-		t.Errorf("clientLimit: got %d, want 0; ANTICHEAT_OPLOGIC1 has no TS decoder, so it counts against no limit (NetworkPlayer.ts:141-155)", p.clientLimit)
+		t.Errorf("clientLimit: got %d, want 0; ANTICHEAT_OPLOGIC1 has no TS decoder, so it counts against no limit (NetworkPlayer.ts:132-149)", p.clientLimit)
 	}
 	if p.userLimit != 0 {
 		t.Errorf("userLimit: got %d, want 0 (cross-category leak guard)", p.userLimit)
@@ -936,26 +935,24 @@ func TestPlayer_ProtectedScriptActive_TruthTable(t *testing.T) {
 	}
 }
 
-// TestProcessInCallsInputTrackingOnCycle pins that the last line of
-// Player.processIn dispatches to InputTracking.OnCycle (TS World.ts:646
-// placement parity).
-func TestProcessInCallsInputTrackingOnCycle(t *testing.T) {
+// TestProcessInAdvancesInputTracking pins that Player.processIn runs the
+// input tracking (TS World.ts:627 @6a3536c5).
+func TestProcessInAdvancesInputTracking(t *testing.T) {
 	s := newTestServer(t)
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.client.state = ClientStateGame
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = enc
-	p.input = &InputTracking{player: p}
-	// Position the window so OnCycle should fire enable() this tick.
-	p.input.startTrackingAt = 0
-	p.input.endTrackingAt = 1000
-	p.input.enabled = false
+	p.input = &InputTracking{player: p, startTrackingAt: 7, endTrackingAt: 157}
 
-	p.processIn(0)
-
+	p.processIn(6)
+	if p.input.enabled {
+		t.Error("tracking started a tick early")
+	}
+	p.processIn(7)
 	if !p.input.enabled {
-		t.Error("input.enabled: must be true after processIn → OnCycle → enable()")
+		t.Error("tracking did not start on its tick")
 	}
 }
 
@@ -1219,53 +1216,26 @@ func TestEncodeOutTutorialIndependentOfMain(t *testing.T) {
 
 func TestPlayer_BlockWalkFlag_Unconditional(t *testing.T) {
 	// TS Player.blockWalkFlag (Player.ts:706-708) is unconditional —
-	// returns CollisionFlag.PLAYER regardless of moveRestrict. Pin that
-	// goscape behaves identically across all MoveRestrict variants.
-	cases := []MoveRestrict{
-		MoveRestrictNormal,
-		MoveRestrictBlocked,
-		MoveRestrictIndoors,
-		MoveRestrictOutdoors,
-		MoveRestrictNoMove,
-		MoveRestrictPassthru,
-	}
-	for _, mr := range cases {
-		t.Run(fmt.Sprintf("MR%d", mr), func(t *testing.T) {
-			p := &Player{}
-			p.moveRestrict = mr
-			if got := p.blockWalkFlag(); got != collision.FlagBlockPlayers {
-				t.Errorf("blockWalkFlag(%v) = %d, want FlagBlockPlayers (%d)", mr, got, collision.FlagBlockPlayers)
-			}
-		})
+	// returns CollisionFlag.PLAYER. (2787f1fb removed the PathingEntity
+	// moveRestrict field, so there is nothing left to vary.)
+	p := &Player{}
+	if got := p.blockWalkFlag(); got != collision.FlagBlockNpcAndPlayers {
+		t.Errorf("blockWalkFlag() = %d, want FlagBlockNpcAndPlayers (%d)", got, collision.FlagBlockNpcAndPlayers)
 	}
 }
 
 func TestPlayer_GetCollisionStrategy_PerMoveRestrict(t *testing.T) {
-	// Mirrors TS PathingEntity.getCollisionStrategy (PathingEntity.ts:558-575).
-	// goscape MoveRestrict has no BLOCKED_NORMAL — that branch is skipped.
-	cases := []struct {
-		mr   MoveRestrict
-		want *collision.Type
-	}{
-		{MoveRestrictNormal, ptrType(collision.TypeNormal)},
-		{MoveRestrictBlocked, ptrType(collision.TypeBlocked)},
-		{MoveRestrictIndoors, ptrType(collision.TypeIndoors)},
-		{MoveRestrictOutdoors, ptrType(collision.TypeOutdoors)},
-		{MoveRestrictNoMove, nil},
-		{MoveRestrictPassthru, ptrType(collision.TypeNormal)},
+	// rev-254 (2787f1fb): moveRestrict left PathingEntity; the base
+	// getCollisionStrategy (PathingEntity.ts:567-587) switches on
+	// moverestrict only for Npc — a Player is unconditionally NORMAL and
+	// can never be nomove. (Supersedes the pre-rev-254 per-value table.)
+	p := &Player{}
+	got := p.getCollisionStrategy()
+	if got == nil {
+		t.Fatal("getCollisionStrategy() = nil, want NORMAL (players can never be nomove)")
 	}
-	for _, tc := range cases {
-		t.Run(fmt.Sprintf("MR%d", tc.mr), func(t *testing.T) {
-			p := &Player{}
-			p.moveRestrict = tc.mr
-			got := p.getCollisionStrategy()
-			if (got == nil) != (tc.want == nil) {
-				t.Fatalf("getCollisionStrategy(%v) nil-mismatch: got %v want %v", tc.mr, got, tc.want)
-			}
-			if got != nil && *got != *tc.want {
-				t.Errorf("getCollisionStrategy(%v) = %v, want %v", tc.mr, *got, *tc.want)
-			}
-		})
+	if *got != collision.TypeNormal {
+		t.Errorf("getCollisionStrategy() = %v, want %v", *got, ptrType(collision.TypeNormal))
 	}
 }
 
@@ -1302,11 +1272,13 @@ func TestPlayerSetVisibilityDefault(t *testing.T) {
 	if p.visibility != rsbuf.VisibilityDefault {
 		t.Errorf("visibility: got %d, want VisibilityDefault", p.visibility)
 	}
-	if p.blockWalk != BlockWalkNpc {
-		t.Errorf("blockWalk: got %v, want BlockWalkNpc", p.blockWalk)
+	// TS Player.setVisibility (Player.ts:1965-1970 @1d25566c): the default arm
+	// restores the player's OWN occupancy flag, not the shared npc one.
+	if p.blockWalk != BlockWalkPlayer {
+		t.Errorf("blockWalk: got %v, want BlockWalkPlayer", p.blockWalk)
 	}
-	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Error("FlagBlockNPCs: must be set at player tile after SetVisibility(Default)")
+	if !s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagPlayerOcc) {
+		t.Error("FlagPlayerOcc: must be set at player tile after SetVisibility(Default)")
 	}
 	if !bytes.Contains(out, []byte("vis: 0")) {
 		t.Errorf("MessageGame: out missing 'vis: 0'; got %q", out)
@@ -1330,13 +1302,13 @@ func TestPlayerSetVisibilitySoftStub(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3201, 0
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(p.x, p.z, p.level)
 
-	// Initial state: defaults (visibility=Default, blockWalk=BlockWalkNpc per
-	// modules/world/player.go:556+523).
+	// Initial state: defaults (visibility=Default, blockWalk=BlockWalkPlayer
+	// per TS Player.ts:422 @1d25566c).
 	if p.visibility != rsbuf.VisibilityDefault {
 		t.Fatalf("preflight: visibility should default to Default")
 	}
-	if p.blockWalk != BlockWalkNpc {
-		t.Fatalf("preflight: blockWalk should default to BlockWalkNpc")
+	if p.blockWalk != BlockWalkPlayer {
+		t.Fatalf("preflight: blockWalk should default to BlockWalkPlayer")
 	}
 
 	received := drainConn(t, cc)
@@ -1348,8 +1320,8 @@ func TestPlayerSetVisibilitySoftStub(t *testing.T) {
 	if p.visibility != rsbuf.VisibilityDefault {
 		t.Errorf("visibility: got %d, want unchanged (Default)", p.visibility)
 	}
-	if p.blockWalk != BlockWalkNpc {
-		t.Errorf("blockWalk: got %v, want unchanged (BlockWalkNpc)", p.blockWalk)
+	if p.blockWalk != BlockWalkPlayer {
+		t.Errorf("blockWalk: got %v, want unchanged (BlockWalkPlayer)", p.blockWalk)
 	}
 
 	// Message pin: includes "vis: 1 (not implemented - you are still on vis: 0)".
@@ -1374,8 +1346,8 @@ func TestPlayerSetVisibilityHard(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3202, 0
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(p.x, p.z, p.level)
 
-	// Seed FlagBlockNPCs at the tile so we can observe the clear.
-	s.gamemap.Pathfinder.Flags.Add(p.x, p.z, p.level, collision.FlagBlockNPCs|collision.FlagBlockPlayers)
+	// Seed FlagNpcOcc at the tile so we can observe the clear.
+	s.gamemap.Pathfinder.Flags.Add(p.x, p.z, p.level, collision.FlagNpcOcc|collision.FlagBlockNpcAndPlayers)
 
 	received := drainConn(t, cc)
 	p.SetVisibility(rsbuf.VisibilityHard)
@@ -1388,12 +1360,15 @@ func TestPlayerSetVisibilityHard(t *testing.T) {
 	if p.blockWalk != BlockWalkNone {
 		t.Errorf("blockWalk: got %v, want BlockWalkNone", p.blockWalk)
 	}
-	// After HARD: both FlagBlockNPCs and FlagBlockPlayers must be cleared.
-	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockNPCs) {
-		t.Error("FlagBlockNPCs: must be cleared at player tile after SetVisibility(Hard)")
+	// After HARD both occupancy markers must be gone. TS clears npc collision
+	// AND player occupancy (Player.ts:1971-1974 @1d25566c); the npc clear
+	// retires whatever a pre-8139461a player left behind under the old shared
+	// flag, and the player-occ clear removes the marker it plants now.
+	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagNpcOcc) {
+		t.Error("FlagNpcOcc: must be cleared at player tile after SetVisibility(Hard)")
 	}
-	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagBlockPlayers) {
-		t.Error("FlagBlockPlayers: must be cleared at player tile after SetVisibility(Hard)")
+	if s.gamemap.Pathfinder.Flags.IsFlagged(p.x, p.z, p.level, collision.FlagPlayerOcc) {
+		t.Error("FlagPlayerOcc: must be cleared at player tile after SetVisibility(Hard)")
 	}
 	if !bytes.Contains(out, []byte("vis: 2")) {
 		t.Errorf("MessageGame: missing 'vis: 2'; got %q", out)
@@ -1480,7 +1455,7 @@ func TestPlayerWalk_NoPathfinder_NoOp(t *testing.T) {
 }
 
 // TestProcessIn_NoTimeoutIsNotCounted pins TS NetworkPlayer.read
-// (NetworkPlayer.ts:140-157 @3c16994c): the limit counters are touched only
+// (NetworkPlayer.ts:133-150 @1d25566c): the limit counters are touched only
 // inside `if (decoder) { ... }`, and NO_TIMEOUT — the client's keep-alive —
 // has a ClientGameProt entry but no decoder. Any number of them in one tick
 // leaves all three counters at zero and is consumed in full.

@@ -1,6 +1,6 @@
 // Reference-vector generator for goscape's pkg/script handler tests.
 //
-// Calls the real command handlers of Engine-TS (rev-245.2 pin, 3c16994c) on a
+// Calls the real command handlers of Engine-TS (rev-254 pin, 6a3536c5) on a
 // real ScriptState, one call per line, and records what each call did: the
 // operand stacks afterwards, what was thrown, what the handler asked of the
 // entities / the world, and how the script state changed.
@@ -8,35 +8,30 @@
 // To run: copy this directory into an Engine-TS checkout at the pin as
 // `gen/` (the `#/` imports resolve against that tree's package.json), then
 //
-//     cp .../testdata/ts245_objinv_vectors.txt <output directory>   # its rows are its inputs
-//     bun run gen/all.mts <output directory>
+//     node --import tsx gen/all.mts <output directory>
 //
-// (at this pin the engine runs under bun). The checkout needs its packed
-// content (`data/pack`), which World.reload() reads. Nothing is written into
-// it, but OnDemand opens `data/pack/main_file_cache.*` for update: on a
-// read-only tree, run from a directory of symbolic links into it with those
-// five files copied. The output files are
-// pkg/script/testdata/ts245_*_vectors.txt.
+// The checkout needs its packed content (`data/pack`), which World.reload()
+// reads. The output files are pkg/script/testdata/ts245_*_vectors.txt.
 import fs from 'fs';
 
 import World from '#/engine/World.js';
 import { ScriptOpcode } from '#/engine/script/ScriptOpcode.js';
 import ScriptState from '#/engine/script/ScriptState.js';
 import ScriptFile from '#/engine/script/ScriptFile.js';
+import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
 import Player from '#/engine/entity/Player.js';
 import Npc from '#/engine/entity/Npc.js';
+import HeroPoints from '#/engine/entity/HeroPoints.js';
 import Loc from '#/engine/entity/Loc.js';
 import Obj from '#/engine/entity/Obj.js';
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
 import { CoordGrid } from '#/engine/CoordGrid.js';
 import Environment from '#/util/Environment.js';
 import FontType from '#/cache/config/FontType.js';
-import JavaRandom from '#/util/JavaRandom.js';
+import Midi from '#/cache/midi/Midi.js';
 
 export const W: any = World;
-// ScriptPointer is a const enum at this pin: its members by number
-const ScriptPointer = { ActivePlayer: 0, ActivePlayer2: 1, ProtectedActivePlayer: 2, ProtectedActivePlayer2: 3, ActiveNpc: 4, ActiveNpc2: 5, ActiveLoc: 6, ActiveLoc2: 7, ActiveObj: 8, ActiveObj2: 9 };
 export { World, ScriptOpcode, ScriptState, ScriptFile, ScriptPointer, ScriptProvider, Player, Npc, Loc, Obj, EntityLifeCycle, CoordGrid, Environment };
 
 // ---------------------------------------------------------------------------
@@ -48,7 +43,7 @@ const labels = new WeakMap<object, string>();
 
 /** method names whose call is a read, not an effect (per receiver class) */
 export const IGNORE: Record<string, Set<string>> = {
-    P: new Set(['getVar', 'getVarBit', 'isValid']), // players
+    P: new Set(['getVar', 'isValid']), // players
     N: new Set(['getVar', 'isValid']), // npcs
     L: new Set(['isValid']),
     O: new Set(),
@@ -161,6 +156,13 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             return v;
         },
         set(t, prop, value) {
+            // An npc's hero points are dropped where a player's are cleared
+            // (NpcOps.ts:271 @6a3536c5); the vectors say "cleared" for both.
+            if (prop === 'heroPoints' && value === null) {
+                if (depth === 0) log.push(`${name} heroPoints.clear()`);
+                t.heroPoints.clear();
+                return true;
+            }
             if (depth === 0) log.push(`${name} ${String(prop)}=${render(value)}`);
             return Reflect.set(t, prop, value, t);
         }
@@ -193,95 +195,12 @@ function wrapWorld() {
 }
 
 // ---------------------------------------------------------------------------
-// which throw sites of the reference the calls reach
-
-/** every throw recorded so far: "File.ts:line" -> how many calls threw there */
-export const SITES = new Map<string, number>();
-/** the validators that have rejected an input: their name in the message ("Loc type", "Coord", ...) */
-export const VALIDATORS = new Map<string, number>();
-
-/**
- * The place in the reference's own source an error came from: the first frame
- * of its stack under src/, as "File.ts:line". For an explicit `throw` that is
- * the throw statement; for an error the JavaScript engine raises (a TypeError
- * reading a property of undefined) it is the expression that raised it.
- */
-export function siteOf(e: any): string {
-    const stack: string = String(e?.stack ?? '');
-    for (const line of stack.split('\n')) {
-        const m = /\/src\/(?:[\w.-]+\/)*([\w.-]+\.ts):(\d+):\d+\)?$/.exec(line);
-        if (m) return `${m[1]}:${m[2]}`;
-    }
-    return '?';
-}
-
-export function noteThrow(e: any): string {
-    const at = siteOf(e);
-    SITES.set(at, (SITES.get(at) ?? 0) + 1);
-    const msg = String(e?.message ?? e);
-    const m = /^An input for an? (\w+(?: type)?) was /.exec(msg);
-    if (m) VALIDATORS.set(m[1], (VALIDATORS.get(m[1]) ?? 0) + 1);
-    return at;
-}
-
-/**
- * Writes the coverage of the reference's throw sites by the vectors: every
- * `throw` statement of the script runtime and of the entity code the handlers
- * call into, with the number of recorded calls that threw there (0 = no vector
- * reaches it), then the places where the JavaScript engine raised an error of
- * its own, then every validator of ScriptValidators.ts.
- */
-export function writeSites(dir: string, file: string) {
-    const sources = [
-        ...fs.readdirSync('src/engine/script').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/' + f),
-        ...fs.readdirSync('src/engine/script/handlers').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/handlers/' + f),
-        'src/engine/entity/Player.ts',
-        'src/engine/Inventory.ts',
-        'src/engine/entity/EntityList.ts'
-    ].sort();
-    const out: string[] = [
-        '# Which throw sites of Engine-TS 3c16994c the handler vectors reach, written by',
-        '# testdata/ts245gen (harness.mts writeSites) from the same run that wrote the',
-        '# vector files. Tab-separated:',
-        '#   throw      File.ts:line  calls  the throw statement',
-        '#   engine     File.ts:line  calls  an error the JavaScript engine raised there',
-        '#   validator  name          calls  a validator of ScriptValidators.ts, by the name in its message',
-        '# "calls" is the number of recorded calls that threw there; 0 means no vector',
-        '# reaches the site (pkg/script/throw_sites_test.go lists why, site by site).'
-    ];
-    const seen = new Set<string>();
-    for (const src of sources) {
-        const base = src.substring(src.lastIndexOf('/') + 1);
-        const lines = fs.readFileSync(src, 'utf8').split('\n');
-        lines.forEach((text, i) => {
-            if (!/\bthrow\b/.test(text)) return;
-            const at = `${base}:${i + 1}`;
-            seen.add(at);
-            out.push(['throw', at, String(SITES.get(at) ?? 0), text.trim()].join('\t'));
-        });
-    }
-    for (const at of [...SITES.keys()].sort()) {
-        if (!seen.has(at)) out.push(['engine', at, String(SITES.get(at)), ''].join('\t'));
-    }
-    const validators = fs.readFileSync('src/engine/script/ScriptValidators.ts', 'utf8');
-    for (const m of validators.matchAll(/new ScriptInput(ConfigType|Range|Coord)Validator\((?:.*), '(\w+)'\)/g)) {
-        const name = m[1] === 'ConfigType' ? m[2] + ' type' : m[2];
-        out.push(['validator', name, String(VALIDATORS.get(name) ?? 0), ''].join('\t'));
-    }
-    fs.writeFileSync(`${dir}/${file}`, out.join('\n') + '\n');
-    console.log(`${file}: ${out.filter(l => l.startsWith('throw\t')).length} throw statements, ${out.filter(l => /^throw\t\S+\t0\t/.test(l)).length} not reached`);
-}
-
-// ---------------------------------------------------------------------------
 // error classification
 
 export function kind(e: any): string {
     const msg: string = e?.message ?? String(e);
     if (e instanceof TypeError) return 'typeerror';
     if (e instanceof RangeError) return 'rangeerror';
-    // checkedHandler (ScriptPointer.ts:47-56): the pointer test that runs before the handler
-    let ptr = /^Required pointer: (Protected)?Active(Player|Npc|Loc|Obj)2?, current:/.exec(msg);
-    if (ptr) return ptr[1] ? 'protect' : ptr[2].toLowerCase();
     if (/null active_player|player is null|No (primary|secondary) active_player/.test(msg)) return 'player';
     if (/null active_npc|No (primary|secondary) active_npc/.test(msg)) return 'npc';
     if (/null active_loc/.test(msg)) return 'loc';
@@ -306,8 +225,6 @@ export function kind(e: any): string {
     if (/^Invalid npc\.$/.test(msg)) return 'badnpc';
     if (/^Invalid idk slot/.test(msg)) return 'badslot';
     if (/tried to use an old iterator/.test(msg)) return 'olditer';
-    if (/command must result instance of/.test(msg)) return 'huntkind';
-    if (/^Invalid xp parameter/.test(msg)) return 'badxp';
     return 'other';
 }
 
@@ -394,7 +311,7 @@ export function mkPlayer(n: number): any {
     p.x = FIX.x + (n - 1);
     p.z = FIX.z;
     p.level = FIX.level;
-    p.pid = n;
+    p.slot = n;
     p.uid = uidOf(n);
     p.isActive = true;
     p.displayName = 'P' + n;
@@ -417,7 +334,7 @@ function snapshot(state: any) {
         splitMesanim: state.splitMesanim,
         db: `${state.dbTable ? state.dbTable.id : -1}/${state.dbRow}/${JSON.stringify(state.dbRowQuery)}`,
         lastInt: state.lastInt,
-        iters: [state.huntIterator, state.npcIterator, state.locIterator, state.objIterator],
+        iters: [state.playerIterator, state.npcIterator, state.locIterator, state.objIterator],
         vars: Array.from(World.vars as Int32Array),
         // PUSH_VARS reads `World.varsString[id] ?? ''`: unset and empty are one
         varsString: Array.from(World.varsString, (v: any) => v ?? '')
@@ -425,7 +342,7 @@ function snapshot(state: any) {
 }
 
 const ACT_KEYS = ['ap', 'ap2', 'an', 'an2', 'al', 'al2', 'ao', 'ao2'];
-const ITER_KEYS = ['hunt', 'npc', 'loc', 'obj'];
+const ITER_KEYS = ['player', 'npc', 'loc', 'obj'];
 
 function stateDiff(a: ReturnType<typeof snapshot>, b: ReturnType<typeof snapshot>, state: any): string[] {
     const out: string[] = [];
@@ -483,19 +400,20 @@ export function mkFixture(c: Case): Fixture {
         fx.P1 = wrapEntity(mkPlayer(1), 'P1');
         state._activePlayer = fx.P1;
         state.pointerAdd(ScriptPointer.ActivePlayer);
-        W.players.set(1, fx.P1);
+        W.players[1] = fx.P1;
     }
     if (s.includes('P')) state.pointerAdd(ScriptPointer.ProtectedActivePlayer);
     if (s.includes('q')) {
         fx.P2 = wrapEntity(mkPlayer(2), 'P2');
         state._activePlayer2 = fx.P2;
         state.pointerAdd(ScriptPointer.ActivePlayer2);
-        W.players.set(2, fx.P2);
+        W.players[2] = fx.P2;
     }
     if (s.includes('Q')) state.pointerAdd(ScriptPointer.ProtectedActivePlayer2);
     const mkNpc = (nid: number) => {
-        const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any, 0 as any);
+        const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any);
         n.isActive = true;
+        n.heroPoints = new HeroPoints(16); // made on first use since 6a3536c5
         return n;
     };
     if (s.includes('n')) {
@@ -563,14 +481,10 @@ export function runCase(handlers: any, c: Case): string {
     console.log = (...a: any[]) => {
         if (c.op === 'CONSOLE') log.push('console ' + a.map(x => render(x)).join(','));
     };
-    // every call starts the engine's java.util.Random from the seed a Math.random() of 0.5
-    // gives it (util/JavaRandom.ts:66-70): RANDOM, RANDOMINC and STAT_RANDOM draw from it
-    JavaRandom.setSeed(Math.floor(0.5 * 2 ** 48));
     try {
         handlers[(ScriptOpcode as any)[c.op]](state);
     } catch (e: any) {
         outcome = 'throw:' + kind(e);
-        noteThrow(e);
         raw = String(e?.message ?? e);
     } finally {
         console.log = realLog;
@@ -683,15 +597,12 @@ export class Suite {
     write(dir: string, file: string, doc: string[]) {
         const miss = this.missing();
         if (miss.length) throw new Error(`${this.title}: no cases for ${miss.join(', ')}`);
-        // the types of the bound npc / loc / obj are always declared (0 when not)
-        const fixed: Record<string, number> = { FIXNPC: FIX.npcType, FIXLOC: FIX.locType, FIXOBJ: FIX.objType };
-        const used = usedTokens(this.lines);
         const out = [
             ...doc.map(d => '# ' + d),
-            ...Object.keys({ ...TOK, ...fixed })
+            ...Object.keys(TOK)
                 .sort()
-                .filter(k => used.has(k) || fixed[k])
-                .map(k => `#tok ${k} ${fixed[k] ?? TOK[k]}`),
+                .filter(k => usedTokens(this.lines).has(k))
+                .map(k => `#tok ${k} ${TOK[k]}`),
             ...header,
             ...this.lines
         ];
@@ -712,15 +623,11 @@ function usedTokens(lines: string[]): Set<string> {
 export function resetHeader() {
     header.length = 0;
     dumped.clear();
-    // every suite starts from the default fixture types, whichever suites ran before it
-    FIX.npcType = 0;
-    FIX.locType = 0;
-    FIX.objType = 0;
 }
 
 export const DOC = [
-    'One line per call of a real command handler of Engine-TS 3c16994c (the',
-    'rev-245.2 pin), RUN under bun on a real ScriptState. Tab-separated:',
+    'One line per call of a real command handler of Engine-TS 6a3536c5 (the',
+    'rev-254 pin), RUN under node on a real ScriptState. Tab-separated:',
     '',
     '  COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)',
     '  outcome  ints left  strings left (JSON)  effects  thrown message',
@@ -753,17 +660,16 @@ export function init() {
     World.reload();
     // every call starts from an empty world at tick 100 on a members, non-production node
     onWorldReset(() => {
-        // not EntityList.reset(): that sets the array's length to 0, after which `count`
-        // (length - free.size, EntityList.ts:50-52) answers 0 for good
-        for (const list of [W.players, W.npcs]) {
-            for (let id = 0; id < list.ids.length; id++) if (list.ids[id] !== -1) list.remove(id);
-        }
+        W.players.fill(undefined);
+        for (const p of [...W.playerLoop.all()]) p.unlink();
+        W.npcs.reset();
         W.gameMap.zonemap.zones.clear();
         W.gameMap.zonemap.grids.clear();
         World.currentTick = 100;
-        (Environment as any).NODE_MEMBERS = true;
-        (Environment as any).NODE_PRODUCTION = false;
+        (Environment.node as any).members = true;
+        (Environment.node as any).production = false;
     });
     FontType.load('data/pack');
+    Midi.load();
     wrapWorld();
 }
