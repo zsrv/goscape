@@ -2325,3 +2325,46 @@ func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
 		t.Errorf("profile off: got %q, want nothing", got)
 	}
 }
+
+// Weak queue entries go before a suspended script is resumed, not when it
+// finishes and the chat box closes: what the resumed script queues itself has
+// to survive that (Player.ts:2209-2214 @fba2f4a3). With a main modal open
+// nothing is cleared, nor when the script is not the one the player holds.
+func TestResumeOrFinish_ClearsWeakQueueBeforeResuming(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		modal   int
+		held    bool
+		cleared bool
+	}{
+		{"resumed", 0, true, true},
+		{"resumed, chat modal open", modalStateChat, true, true},
+		{"resumed, main modal open", modalStateMain, true, false},
+		{"a script the player does not hold", 0, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.scriptProvider = script.NewProvider()
+			p, _ := newTestPlayer(t)
+			p.client.server = s
+			state := newReturnImmediatelyScript(t)
+			state.Self = p
+			if tc.held {
+				p.activeScript = state
+			}
+			p.modalState = tc.modal
+			stub := &script.ScriptFile{Name: "stub"}
+			p.queue = []playerQueueRequest{{Script: stub, Type: script.QueueStrong}, {Script: stub, Type: script.QueueWeak}}
+
+			s.resumeOrFinish(state, p, false)
+
+			weak := slices.ContainsFunc(p.queue, func(r playerQueueRequest) bool { return r.Type == script.QueueWeak })
+			if weak == tc.cleared {
+				t.Errorf("weak entry still queued = %v, want %v", weak, !tc.cleared)
+			}
+			if len(p.queue) == 0 || p.queue[0].Type != script.QueueStrong {
+				t.Error("the strong entry has gone")
+			}
+		})
+	}
+}

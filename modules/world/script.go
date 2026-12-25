@@ -223,6 +223,16 @@ func (s *Server) runScriptDiscardingSuspend(sf *script.ScriptFile, p *Player, tr
 // not survive a p_delay there.
 func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePlayer, protect bool) {
 	runner, _ := self.(*Player)
+	// TS Player.executeScript (Player.ts:2209-2214 @fba2f4a3):
+	//
+	//	// clear weakqueue here instead of later so weakqueues added by resumed
+	//	// script arent dropped in closeModal
+	//	if (script === this.activeScript && (this.modalState & ModalState.MAIN) === ModalState.NONE) {
+	//	    this.weakQueue.clear();
+	//	}
+	if runner != nil && runner.activeScript == state && runner.modalState&modalStateMain == modalStateNone {
+		runner.clearWeakQueue()
+	}
 	if protect {
 		state.GrantProtected(false)
 		if runner != nil {

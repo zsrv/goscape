@@ -202,6 +202,34 @@ func TestCloseModalNullsActiveScriptOnCountDialog(t *testing.T) {
 	}
 }
 
+// TestCloseModalDropsWaitingScriptWithoutModal: a script can wait for a count
+// or a button with no modal open; closing drops it too, because the check
+// comes before the no-modal return (Player.ts:768-776 @fba2f4a3). A script
+// that waits for something else stays.
+func TestCloseModalDropsWaitingScriptWithoutModal(t *testing.T) {
+	for _, tc := range []struct {
+		exec    script.Execution
+		dropped bool
+	}{
+		{script.CountDialog, true},
+		{script.PauseButton, true},
+		{script.Suspended, false},
+	} {
+		p, _ := newTestPlayer(t)
+		p.activeScript = &script.ScriptState{Script: &script.ScriptFile{Name: "waiting"}, Execution: tc.exec}
+		p.resumeButtons = []int{1, 2}
+
+		p.CloseModal(true)
+
+		if got := p.activeScript == nil; got != tc.dropped {
+			t.Errorf("execution %v: dropped = %v, want %v", tc.exec, got, tc.dropped)
+		}
+		if got := len(p.resumeButtons) == 0; got != tc.dropped {
+			t.Errorf("execution %v: resume buttons cleared = %v, want %v", tc.exec, got, tc.dropped)
+		}
+	}
+}
+
 // TestCloseModalNullsActiveScriptOnPauseButton pins PAUSEBUTTON-suspended
 // activeScript is nulled on CloseModal. Closes NAI-52-F1.
 func TestCloseModalNullsActiveScriptOnPauseButton(t *testing.T) {

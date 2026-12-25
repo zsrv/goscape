@@ -1254,12 +1254,11 @@ func (p *Player) SetWalkTrigger(scriptID int) { p.walktrigger = scriptID }
 // CloseModal clears every modal slot and flags the client to emit
 // IF_CLOSE on the next encodeOut pass. When clearWeakQueue is true
 // (TS default), drops every QueueWeak entry from p.queue before
-// processing. Early-returns if no modal is currently open. Otherwise:
-// nulls activeScript on COUNTDIALOG/PAUSEBUTTON suspends (closes
-// NAI-52-F1) and dispatches a per-slot IF_CLOSE trigger script
-// (Main → Chat → Side, TS order).
+// processing. Nulls activeScript on COUNTDIALOG/PAUSEBUTTON suspends,
+// then returns if no modal is currently open. Otherwise dispatches a
+// per-slot IF_CLOSE trigger script (Main → Chat → Side, TS order).
 //
-// Mirrors TS Player.closeModal (Player.ts:741-794). Body fully
+// Mirrors TS Player.closeModal (Player.ts:759-820 @fba2f4a3). Body fully
 // landed across NAI-53 T1-T5; per-slot clearComListeners wired in
 // NAI-64 (TS Player.ts:728-739, 767, 778, 789).
 //
@@ -1279,10 +1278,11 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 	if clearWeakQueue {
 		p.clearWeakQueue()
 	}
-	// TS Player.closeModal (Player.ts:760-770 @1d25566c):
+	// TS Player.closeModal (Player.ts:759-776 @fba2f4a3):
 	//
 	//	if (clearWeakQueue) { this.weakQueue.clear(); }
 	//	if (!this.delayed) { this.protect = false; }
+	//	... drop a script waiting for input (below) ...
 	//	if (this.modalState === ModalState.NONE) { return; }
 	//
 	// The protect clear sits BEFORE the no-modal early return and is
@@ -1299,14 +1299,8 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 		p.protect = false
 	}
 
-	if p.modalState == modalStateNone {
-		return
-	}
-
-	p.modalState = modalStateNone
-
-	// Close any input-dialogue suspended scripts. NAI-52-F1; A9 adds the
-	// resumeButtons clear — TS Player.ts:775-779 @2e3bcf43 (2dc4a811):
+	// Close any input-dialogue suspended scripts. TS Player.ts:768-772
+	// @fba2f4a3:
 	//
 	//	// close any input dialogue suspended scripts.
 	//	if (this.activeScript?.execution === ScriptState.COUNTDIALOG ||
@@ -1314,12 +1308,22 @@ func (p *Player) CloseModal(clearWeakQueue bool) {
 	//	    this.activeScript = null;
 	//	    this.resumeButtons = [];
 	//	}
+	//
+	// This comes before the no-modal return: a script can wait for a count or
+	// a button without a modal of its own (p_countdialog opens none), and
+	// closing drops it just the same.
 	if p.activeScript != nil &&
 		(p.activeScript.Execution == script.CountDialog ||
 			p.activeScript.Execution == script.PauseButton) {
 		p.activeScript = nil
 		p.resumeButtons = nil
 	}
+
+	if p.modalState == modalStateNone {
+		return
+	}
+
+	p.modalState = modalStateNone
 
 	// Per-slot IF_CLOSE dispatch (Main → Chat → Side, TS order).
 	if p.client != nil && p.client.server != nil {

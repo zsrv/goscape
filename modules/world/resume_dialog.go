@@ -44,7 +44,9 @@ func (s *Server) handleResumePauseButton(p *Player, buf *packet.Packet) (bool, e
 // next LAST_INT opcode can read it, then execution resumes (S5m: matches
 // TS semantics where RESUME_P_COUNTDIALOG writes state.lastInt).
 func (s *Server) handleResumeCountDialog(p *Player, buf *packet.Packet) (bool, error) {
-	count := int32(buf.G4())
+	// `new ResumePCountDialog(Math.max(0, input))`
+	// (ResumePCountDialogDecoder.ts:12 @fba2f4a3): a negative amount is 0.
+	count := max(0, int32(buf.G4()))
 
 	if p.activeScript == nil || p.activeScript.Execution != script.CountDialog {
 		return false, nil
