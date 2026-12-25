@@ -1,4 +1,4 @@
-# 245.2 reference-cache manifest: Engine-TS 8a984057 + Content 8e793e291, with
+# 245.2 reference-cache manifest: Engine-TS 8a984057 + Content ea36254da, with
 # @lostcityrs/runescript 0.9.8.
 # Taken 2026-12-25 from a build of those commits (node 26, `node --import tsx tools/pack/Build.ts`).
 # gzip members are stock zlib 1.3.1 level-6 (OS byte zeroed): see pkg/io/gziputil CompressSZGz (T17b).
@@ -43,14 +43,14 @@ abcfca534c5a5d529c8a1e240d0eb341806813938186cf0b7407f80616416bb6  data/pack/serv
 6e87275bbb7b59bfae93049b6ecce2a103fe80d5dd8c4e2477600f088e804609  data/pack/server/mesanim.idx
 01ae4cd7c672afccff258834e81c413ee9bdbd0a0cdfc163f1885690a1e212b1  data/pack/server/npc.dat
 51671cd365cc891c328e58c8b5cf80d41c19379f52249c330d9eb84a54ad92fc  data/pack/server/npc.idx
-b958b62ae74a5490144e65ec1cb387138e70f19301904f8b445953637fde13fa  data/pack/server/obj.dat
+36d590db9e71e3889238120efb98b5ced456782ac2314165bedc170d5c26bde5  data/pack/server/obj.dat
 4ced72b72e6901343e0d6cc61f7dd3d3476bc94ad065fac506fe37b40de4912e  data/pack/server/obj.idx
-4cccdf72c147457405eefcd5da4327fc05141df42afba6cbc6c7f5765e1ed513  data/pack/server/param.dat
-21c0ae8abb52f09e6623392e922361624bfabe2fd39c990171968946ac8e04c3  data/pack/server/param.idx
-14cedec41982459f0a0fa1a9afe4641e0b674a82c866aa321bdc6e160eac5c24  data/pack/server/script.dat
-456ef9872310035534326d7fb4a0445a2a1157c35169cd793c794114bd1ee553  data/pack/server/script.idx
-f73da914f47d67e01fefdf6d61c442edfcbefd66a3e4d3dc3b80f3fefb3b5715  data/pack/server/seq.dat
-9d57a57dd0b325c5360ff6fdd0f21e08e6de2defc05c1a9cbf2379db149bbaa4  data/pack/server/seq.idx
+dcc8aee12dc24d25767604bd94e8013d4c8b3d1271a9d34105182462c71eb7ec  data/pack/server/param.dat
+6b3f4663ae72cd720e7c6a446362615f29e75baffbaae98e2c32a07c7f7fe0be  data/pack/server/param.idx
+f5cf4224c92372a3b6ce0fc03c3ec6c938d49a6531de3e342f0f18c1e82d19ba  data/pack/server/script.dat
+19aa7d2a37cb68f870fa39b4915a4f401cb6816b696444d5c441c03c5af8493b  data/pack/server/script.idx
+4fc8faf394ba6b012ce78f3476a4e65bd0bb83b4e0c609dbdbceb2c5287969d6  data/pack/server/seq.dat
+d2b69877fea68e888a160319001faaad70eed34f7adb36b6bbd5f986fe68d47f  data/pack/server/seq.idx
 10db235468e7dfe7b2ae576c39ccec2d8a08bf69e916ad54e11013659e01538a  data/pack/server/spotanim.dat
 58a265a251f6986b8bc7635afde406be8ae6352833a423722869f44ca814f8e5  data/pack/server/spotanim.idx
 e2a29317dd04206db9f4b88165a7c6a039e1bfd34b4b5d4ef6096d935468e864  data/pack/server/struct.dat
