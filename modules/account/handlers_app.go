@@ -173,6 +173,16 @@ func (p *portal) handleCharacterCreate(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dashboard?msg="+url.QueryEscape("Character "+ch.Username+" created. Log into the game with that name and your account password."), http.StatusFound)
 }
 
+// characterNames are the account's characters for the password check, which
+// goes on without them when they cannot be read.
+func (p *portal) characterNames(r *http.Request, accountID int64) []Character {
+	chars, err := p.store.CharactersByAccount(r.Context(), accountID)
+	if err != nil {
+		p.log.Warn("characters not read for the password check", slog.Any("err", err))
+	}
+	return chars
+}
+
 func (p *portal) handleSettingsForm(w http.ResponseWriter, r *http.Request) {
 	p.renderSettings(w, r, "", "")
 }
@@ -189,7 +199,7 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 		fail("the new passwords don't match")
 		return
 	}
-	if err := ValidPortalPassword(newPW); err != nil {
+	if err := p.validPassword(newPW, acct.Email, p.characterNames(r, acct.ID)); err != nil {
 		fail(err.Error())
 		return
 	}

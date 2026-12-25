@@ -106,7 +106,7 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	}
 
 	if _, err := client.PostForm(base+"/register", url.Values{
-		"email": {"e2e@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"}, "csrf": {anonCSRF},
+		"email": {"e2e@example.com"}, "password": {"goodpass33!"}, "password2": {"goodpass33!"}, "csrf": {anonCSRF},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	}
 	// Log in and create the character through the real portal.
 	if _, err := client.PostForm(base+"/login", url.Values{
-		"email": {"e2e@example.com"}, "password": {"hunter22!"}, "csrf": {anonCSRF},
+		"email": {"e2e@example.com"}, "password": {"goodpass33!"}, "csrf": {anonCSRF},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 
 	lresp, err := lc.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
 		NodeId: 10, Profile: "main", Username: "e2ehero",
-		Password: "hunter22!", RemoteAddress: "127.0.0.1:9", Uid: 1,
+		Password: "goodpass33!", RemoteAddress: "127.0.0.1:9", Uid: 1,
 	})
 	if err != nil {
 		t.Fatalf("PlayerLogin: %v", err)

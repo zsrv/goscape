@@ -63,7 +63,7 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 		fail("error: the passwords don't match")
 		return
 	}
-	if err := ValidPortalPassword(password); err != nil {
+	if err := p.validPassword(password, email, nil); err != nil {
 		fail("error: " + err.Error())
 		return
 	}
@@ -442,7 +442,16 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		fail("the passwords don't match")
 		return
 	}
-	if err := ValidPortalPassword(password); err != nil {
+	// The link names the account, and with it the words a guesser knows. A
+	// link that names none fails below, whatever the password.
+	var email string
+	var characters []Character
+	if id, err := p.store.PeekToken(r.Context(), TokenPurposeResetPassword, HashToken(token)); err == nil {
+		if acct, err := p.store.AccountByID(r.Context(), id); err == nil {
+			email, characters = acct.Email, p.characterNames(r, id)
+		}
+	}
+	if err := p.validPassword(password, email, characters); err != nil {
 		fail(err.Error())
 		return
 	}
