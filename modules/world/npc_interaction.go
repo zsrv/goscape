@@ -907,22 +907,20 @@ func (n *Npc) validateTarget() bool {
 }
 
 // targetWithinMaxRange enforces the per-mode maxrange rules on n.target.
-// Five branches: PLAYERFOLLOW (always true), PLAYERESCAPE (AND-gated
-// retreat using NPC-to-start AND target-to-start), OP (maxrange+1 with
-// corner-removal quirk), AP (maxrange + attackrange SW-distance), default
-// (maxrange+1 SW-distance). Matches TS Npc.targetWithinMaxRange at
-// Engine-TS/.../Npc.ts:629-680.
+// Four branches: PLAYERESCAPE (AND-gated retreat using NPC-to-start AND
+// target-to-start), OP (maxrange+1 with corner-removal quirk), AP (maxrange +
+// attackrange SW-distance), default (maxrange+1 SW-distance). Matches TS
+// Npc.targetWithinMaxRange (Npc.ts:651-695 @fba2f4a3).
+//
+// PLAYERFOLLOW takes the default branch: an npc that follows a player gives up
+// once the player is more than maxrange+1 from where the npc spawned. Until
+// upstream's sync of 2026-12-12 it was exempt and followed without limit.
 func (n *Npc) targetWithinMaxRange() bool {
 	if n.target == nil {
 		return true
 	}
 	if n.typ == nil {
 		return false
-	}
-
-	// TS :633-635 — PLAYERFOLLOW has no retreat bound.
-	if n.targetOp == objtype.NPCModePlayerFollow {
-		return true
 	}
 
 	maxrng := int(n.typ.MaxRange)

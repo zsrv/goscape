@@ -271,6 +271,9 @@ func TestNpcTurnHuntAndConsumeSetsTarget(t *testing.T) {
 	//   - Place the NPC at a known coord with a configured huntRange.
 	n.lifecycle = NpcLifecycleForever
 	n.x, n.z, n.level = 3094, 3106, 0
+	// PLAYERFOLLOW lets go of a target further than MaxRange+1 from the spawn.
+	n.startX, n.startZ = n.x, n.z
+	n.typ.MaxRange = 10
 	n.huntRange = 10
 
 	// Configure the hunt for NPC-type hunt.
