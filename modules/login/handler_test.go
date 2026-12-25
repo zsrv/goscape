@@ -1,6 +1,9 @@
 package login
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -897,6 +900,59 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	}
 }
 
+// A save that the login server refuses is kept next to the good one, which stays
+// as it is, and does not reach the hiscores; the logout itself goes through.
+// TS LoginServer.writeSave @fba2f4a3.
+func TestRefusedSaveIsKept(t *testing.T) {
+	good := makeSaveWithStats(500, [objtype.PlayerStatCount]int32{})
+	older := makeSaveWithStats(100, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	corrupt := makeSaveWithStats(900, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	corrupt[30]++
+
+	for name, refused := range map[string][]byte{"older": older, "corrupt": corrupt} {
+		for _, autosave := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s autosave=%v", name, autosave), func(t *testing.T) {
+				h, _ := newTestHandler(t)
+				id := int(insertTestAccount(t, h.db, "zezima", "pw"))
+				dir := filepath.Join(h.cfg.SavePath, "main")
+				read := func(file string) []byte {
+					b, err := os.ReadFile(filepath.Join(dir, file))
+					if err != nil && !errors.Is(err, os.ErrNotExist) {
+						t.Fatal(err)
+					}
+					return b
+				}
+				save := func(b []byte) {
+					var err error
+					if autosave {
+						_, err = h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{Profile: "main", Username: "zezima", Save: b})
+					} else {
+						_, err = h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{NodeId: 1, Profile: "main", Username: "zezima", Save: b})
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				save(good)
+				if !bytes.Equal(read("zezima.sav"), good) || read("zezima.sav.rejected") != nil {
+					t.Fatal("the good save is not in place, or was refused")
+				}
+				save(refused)
+				if !bytes.Equal(read("zezima.sav"), good) {
+					t.Error("the refused save replaced the good one")
+				}
+				if !bytes.Equal(read("zezima.sav.rejected"), refused) {
+					t.Error("no copy of the refused save")
+				}
+				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); found {
+					t.Error("the refused save is in the hiscores")
+				}
+			})
+		}
+	}
+}
+
 // requireCode fails the test unless err is a gRPC status with the given code.
 func requireCode(t *testing.T, err error, want codes.Code) {
 	t.Helper()
@@ -1295,7 +1351,7 @@ func TestPlayerLogin_M25_PerProfileLogoutTime(t *testing.T) {
 		t.Fatalf("first login: resp=%v err=%v", resp, err)
 	}
 	// Graceful logout on main with NO save written → logout_time stamped
-	// per-profile on main only. (PlayerLogout's persistSaveIfValid skips
+	// per-profile on main only. (PlayerLogout's persistSave refuses
 	// an invalid save without error.)
 	if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
 		NodeId: 10, Profile: "main", Username: "bob", Save: []byte("bad"),
