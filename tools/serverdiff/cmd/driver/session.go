@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -193,10 +194,14 @@ func (s *session) raw(b []byte) {
 func (s *session) login(user, pass string, reconnect bool) {
 	s.raw([]byte{14, 0})
 	hs := s.readExactly(17, 5*time.Second)
-	s.h.logf("%s< HANDSHAKE %s", s.name, hex.EncodeToString(hs))
+	// The two seed words are the server's own randomness (node:crypto,
+	// crypto/rand), different on every run and every side: the transcript
+	// shows that they came, not what they are. They have to go back as the last
+	// two words of the client's seed (Client.java login).
+	s.h.logf("%s< HANDSHAKE %s+seed", s.name, hex.EncodeToString(hs[:9]))
 
 	s.seedCounter++
-	seed := [4]uint32{0x11111111 * s.seedCounter, 0x22222222, 0x33333333, 0x44444444 + uint32(len(s.name))}
+	seed := [4]uint32{0x11111111 * s.seedCounter, 0x22222222, binary.BigEndian.Uint32(hs[9:]), binary.BigEndian.Uint32(hs[13:])}
 	req := loginreq.GameLogin{
 		Username:  user,
 		Password:  pass,

@@ -87,6 +87,7 @@ func TestHandleLogin_RequestCarriesWorldRevision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalBinary: %v", err)
 	}
+	c.loginSeed = &[2]uint32{3, 4} // as op 14 left it
 	c.bufferData(data)
 
 	// net.Pipe is unbuffered — drain the reject byte so the flush inside

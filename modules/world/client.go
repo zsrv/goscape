@@ -55,6 +55,10 @@ type client struct {
 	state     ClientState
 	opcode    int
 	waiting   int
+	// loginSeed is the seed handed out on login op 14, nil when there is none
+	// to use: it is taken by the login attempt that follows (TS
+	// ClientSocket.loginSeed).
+	loginSeed *[2]uint32
 	// staffModLevel is the moderator/admin tier set from the login server's
 	// gRPC response (server.go:546 — resp.GetStaffModLevel()). Copied onto
 	// Player at newPlayer(). Read by handleClientCheat for the staff-only

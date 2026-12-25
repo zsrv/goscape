@@ -1,6 +1,7 @@
 package world
 
 import (
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -59,6 +60,13 @@ func TestHandleLogin_TruncatedRSABlock_RejectsWithClientOutOfDate(t *testing.T) 
 
 	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatalf("SetDeadline: %v", err)
+	}
+	// Op 14 first: a login without the seed of a handshake gets another reply.
+	if _, err := client.Write([]byte{14, 0}); err != nil {
+		t.Fatalf("write op 14: %v", err)
+	}
+	if _, err := io.ReadFull(client, make([]byte, 17)); err != nil {
+		t.Fatalf("read the op 14 reply: %v", err)
 	}
 	if _, err := client.Write(malformed); err != nil {
 		t.Fatalf("write malformed login packet: %v", err)

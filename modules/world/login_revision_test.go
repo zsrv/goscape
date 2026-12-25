@@ -86,6 +86,7 @@ func TestHandleLogin_RevisionGate274(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c, clientConn := newTestClient(t)
+			c.loginSeed = &[2]uint32{3, 4} // as op 14 left it; the block carries 1, 2, 3, 4
 			c.bufferData(buildRawLoginRequest(tc.revBytes, sentinel))
 
 			received := make(chan byte, 1)
