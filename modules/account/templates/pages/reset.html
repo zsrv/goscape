@@ -6,10 +6,10 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="token" value="{{.Data.Token}}">
   <label>New password
-    <input type="password" name="password" required minlength="8" maxlength="20">
+    <input type="password" name="password" required minlength="8" maxlength="20" autocomplete="new-password">
     <span class="muted">8-20 characters, no spaces (game-client compatible).</span>
   </label>
-  <label>Repeat new password <input type="password" name="password2" required maxlength="20"></label>
+  <label>Repeat new password <input type="password" name="password2" required maxlength="20" autocomplete="new-password"></label>
   <button type="submit">Set password</button>
 </form>
 {{end}}

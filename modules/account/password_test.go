@@ -49,7 +49,8 @@ func TestValidPortalPassword(t *testing.T) {
 		pw string
 		ok bool
 	}{
-		{"abcd1234", true},
+		{"abcd1234", false}, // among the first anybody tries; see guessable_test.go
+		{"tin7kettle", true},
 		{"exactly-twenty-chs20", true},
 		{"short7!", false},                        // < 8
 		{"this-is-way-longer-than-twenty", false}, // > 20 (client cap)
