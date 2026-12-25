@@ -84,6 +84,26 @@ import (
 // internally. NO-OP at the boundary; CLOSES the B1-deferred DevThread row +
 // B3-deferred app.ts packAll row.
 func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) error {
+	return packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir(outDir), verify)
+}
+
+// symbolsDir is a sibling of outDir named "symbols" (e.g. data/pack →
+// data/symbols), TS's historical 'data/symbols' output path.
+func symbolsDir(outDir string) string {
+	return filepath.Join(filepath.Dir(outDir), "symbols")
+}
+
+// StageError is the error of one stage of the pack. What the stage says, Err,
+// is what Engine-TS throws and tells the players of a live-reload world.
+type StageError struct {
+	Stage string
+	Err   error
+}
+
+func (e *StageError) Error() string { return "PackAll: " + e.Stage + ": " + e.Err.Error() }
+func (e *StageError) Unwrap() error { return e.Err }
+
+func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack.Verify) error {
 	pack.ClearFsCache()
 
 	// PSG: incremental freshness is keyed on SOURCE mtimes, so it cannot see
@@ -106,7 +126,7 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) err
 	// TS PackAll.ts:38-40: modelFlags zeroed to ModelPack.max before cache open.
 	reg := pack.NewPackRegistry(srcDir, verify)
 	if _, err := reg.EnsureModel(); err != nil {
-		return fmt.Errorf("PackAll: EnsureModel: %w", err)
+		return &StageError{"EnsureModel", err}
 	}
 	modelFlags := make([]int, reg.Model.Max)
 
@@ -114,15 +134,15 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) err
 	// createNew=true truncates the cache on every pack (TS parity).
 	cache, err := filestream.New(outDir, true, false)
 	if err != nil {
-		return fmt.Errorf("PackAll: open cache: %w", err)
+		return &StageError{"open cache", err}
 	}
 	defer cache.Close()
 
 	if err := pack.PackConfigsForPackAll(srcDir, outDir, reg, modelFlags, cache); err != nil {
-		return fmt.Errorf("PackAll: PackConfigs: %w", err)
+		return &StageError{"PackConfigs", err}
 	}
 	if err := clientinterface.Pack(reg, srcDir, outDir, modelFlags, cache); err != nil {
-		return fmt.Errorf("PackAll: ClientInterface: %w", err)
+		return &StageError{"ClientInterface", err}
 	}
 	// TS PackAll.ts:49 @ 9aadcec4: generateCompilerSymbols() ran BEFORE
 	// the RuneScriptCompiler jar invocation. At the rev-254 pin (2e3bcf43)
@@ -132,52 +152,49 @@ func PackAll(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) err
 	// exception in pkg/pack/compiler/symbols_export.go / docs/PORTING.md.
 	// The full-tree parity manifest (testdata/ref274_manifest.txt) EXCLUDES
 	// data/symbols/ (no upstream baseline exists; the retired pre-254
-	// manifest included it). symbolsDir is a sibling of outDir named "symbols"
-	// (e.g. data/pack → data/symbols), matching TS's historical hardcoded
-	// 'data/symbols' output path.
-	symbolsDir := filepath.Join(filepath.Dir(outDir), "symbols")
+	// manifest included it).
 	if err := compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir); err != nil {
-		return fmt.Errorf("PackAll: WriteCompilerSymbols: %w", err)
+		return &StageError{"WriteCompilerSymbols", err}
 	}
 	if err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir); err != nil {
-		return fmt.Errorf("PackAll: RunServerCompiler: %w", err)
+		return &StageError{"RunServerCompiler", err}
 	}
 	if err := sprites.PackTitle(srcDir, outDir, cache, verify); err != nil {
-		return fmt.Errorf("PackAll: Title: %w", err)
+		return &StageError{"Title", err}
 	}
 	if err := sprites.PackMedia(srcDir, outDir, cache); err != nil {
-		return fmt.Errorf("PackAll: Media: %w", err)
+		return &StageError{"Media", err}
 	}
 	if err := sprites.PackTexture(reg, srcDir, outDir, cache); err != nil {
-		return fmt.Errorf("PackAll: Texture: %w", err)
+		return &StageError{"Texture", err}
 	}
 	// wordenc.Pack reads from rawDir/wordenc (TS-faithful convention).
 	if err := wordenc.Pack(rawDir, cache, verify); err != nil {
-		return fmt.Errorf("PackAll: Wordenc: %w", err)
+		return &StageError{"Wordenc", err}
 	}
 	if err := audio.PackSound(reg, srcDir, outDir, cache); err != nil {
-		return fmt.Errorf("PackAll: Sound: %w", err)
+		return &StageError{"Sound", err}
 	}
 	// modelFlags threaded from PackConfigs (TS PackAll.ts:65 @ 9aadcec4).
 	if err := graphics.Pack(reg, srcDir, modelFlags, cache, nil); err != nil {
-		return fmt.Errorf("PackAll: Graphics: %w", err)
+		return &StageError{"Graphics", err}
 	}
 	if err := audio.PackMidi(reg, srcDir, cache); err != nil {
-		return fmt.Errorf("PackAll: Midi: %w", err)
+		return &StageError{"Midi", err}
 	}
 	// EnsureMap so the mapPack is available for cache write-back keying.
 	// maps.Pack skips cache writes when mapPack is nil; with a live cache
 	// we must supply the real PackFile. TS PackAll.ts:69 @ 9aadcec4.
 	if _, err := reg.EnsureMap(); err != nil {
-		return fmt.Errorf("PackAll: EnsureMap: %w", err)
+		return &StageError{"EnsureMap", err}
 	}
 	// modelFlags threaded from PackConfigs (TS PackAll.ts:69 @ 9aadcec4).
 	if err := maps.Pack(srcDir, outDir, reg.Map, cache, modelFlags); err != nil {
-		return fmt.Errorf("PackAll: Maps: %w", err)
+		return &StageError{"Maps", err}
 	}
 	// modelFlags threaded from PackConfigs + maps.Pack (TS PackAll.ts:71 @ 9aadcec4).
 	if err := versionlist.Pack(reg, srcDir, outDir, modelFlags, cache); err != nil {
-		return fmt.Errorf("PackAll: VersionList: %w", err)
+		return &StageError{"VersionList", err}
 	}
 
 	// rev-274: server/build stamp + ondemand.zip emission removed — see the

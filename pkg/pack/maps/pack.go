@@ -135,12 +135,14 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 	} else {
 		files = pack.ListFilesExt(mapsSrc, ".jm2")
 	}
+	squares := make(map[string]bool, len(files))
 	for _, file := range files {
 		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		if len(base) < 2 {
 			continue
 		}
 		mapXZ := base[1:] // drop leading "m"
+		squares[mapXZ] = true
 
 		clientMap := filepath.Join(mapsClient, "m"+mapXZ)
 		clientLoc := filepath.Join(mapsClient, "l"+mapXZ)
@@ -232,6 +234,17 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 
+	// A square whose source is gone leaves the pack with it; the world loads
+	// every square it finds a file for. TS drops the keys it did not write
+	// (Maps.ts `if (all) ... record(..., null)` @fba2f4a3).
+	for _, dir := range []string{mapsClient, mapsServer} {
+		stale, err := removeStaleSquares(dir, squares)
+		if err != nil {
+			return fmt.Errorf("maps.Pack: %w", err)
+		}
+		rebuildWorldmap = rebuildWorldmap || stale
+	}
+
 	// TS Pack.js:383-385 @ 2e3bcf43: if (rebuildWorldmap) await packWorldmap().
 	if rebuildWorldmap {
 		if err := packWorldmap(srcDir, outDir); err != nil {
@@ -239,6 +252,28 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 	return nil
+}
+
+// removeStaleSquares deletes the files of the mapsquares that are not in
+// keep from a loose maps directory and reports whether there were any.
+func removeStaleSquares(dir string, keep map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	removed := false
+	for _, e := range entries {
+		var part string
+		var x, z int
+		if n, _ := fmt.Sscanf(e.Name(), "%1s%d_%d", &part, &x, &z); n != 3 || !strings.Contains("mlno", part) || keep[e.Name()[1:]] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return removed, err
+		}
+		removed = true
+	}
+	return removed, nil
 }
 
 // PackServerMaps packs the server-side loose map streams that the runtime

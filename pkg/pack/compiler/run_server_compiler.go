@@ -2,10 +2,15 @@
 package compiler
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
+	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 )
 
@@ -67,10 +72,48 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 			Jag: &runescript.JagWriterConfig{Output: serverOut},
 		},
 	}
+	var printed bytes.Buffer
+	cfg.Handler = &diagnostics.BaseDiagnosticsHandler{Out: io.MultiWriter(os.Stdout, &printed)}
 	if err := runescript.Compile(cfg); err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+		return newScriptErrors(err, printed.String(), srcDir)
 	}
 	return nil
+}
+
+// ScriptErrors is a compile of the scripts that failed. The diagnostics
+// themselves, with the source lines they point at, have been printed by then.
+type ScriptErrors struct {
+	Err error
+	// Lines are the errors as Engine-TS's packer reports them, each
+	// "<file>:<line>:<column>: <message>" with the file as srcDir names it.
+	Lines []string
+}
+
+func (e *ScriptErrors) Error() string { return "RunServerCompiler: " + e.Err.Error() }
+func (e *ScriptErrors) Unwrap() error { return e.Err }
+
+var diagnosticLine = regexp.MustCompile(`^(.+:\d+:\d+): ([A-Z_]+): (.*)$`)
+
+// newScriptErrors picks the errors out of what the compiler printed, as TS
+// Compiler.ts compileScripts does (@fba2f4a3): everything but the warnings.
+func newScriptErrors(err error, printed, srcDir string) *ScriptErrors {
+	e := &ScriptErrors{Err: err}
+	abs, absErr := filepath.Abs(srcDir)
+	for line := range strings.Lines(printed) {
+		m := diagnosticLine.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
+		if m == nil || m[2] == "WARNING" {
+			continue
+		}
+		at := m[1]
+		if absErr == nil {
+			at = strings.Replace(at, abs, srcDir, 1)
+		}
+		e.Lines = append(e.Lines, at+": "+m[3])
+	}
+	if len(e.Lines) == 0 {
+		e.Lines = []string{"Script compiler failed", err.Error()}
+	}
+	return e
 }
 
 // pointerNameAliases maps the "_2"-suffixed names from pkg/script.Pointers

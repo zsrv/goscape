@@ -39,7 +39,7 @@ func registerVerifyFlags(fs *flag.FlagSet) func() pack.Verify {
 }
 
 // runPack implements the `pack` verb: parses flags, calls
-// packall.PackAll, returns an exit code.
+// packall.Build, returns an exit code.
 //
 // stderr receives both flag-parse error output and slog logger
 // output. stdout is unused — pack has no human-readable success
@@ -48,7 +48,7 @@ func registerVerifyFlags(fs *flag.FlagSet) func() pack.Verify {
 // Exit codes:
 //
 //	0 — success (or `-h`/`--help` print)
-//	1 — logger init failed or packall.PackAll returned an error. A failed
+//	1 — logger init failed or packall.Build returned an error. A failed
 //	    build verification is one of those: Engine-TS's tools/pack/Build.ts
 //	    prints the error and exits 1.
 //	2 — flag parse error
@@ -96,7 +96,7 @@ func runPack(args []string, stdout, stderr io.Writer) int {
 		"out_dir", *outDir,
 		"datapack_dir", dpd,
 	)
-	if err := packall.PackAll(*srcDir, *outDir, dpd, *rawDir, verify()); err != nil {
+	if _, err := packall.Build(*srcDir, *outDir, dpd, *rawDir, verify()); err != nil {
 		if errors.Is(err, pack.ErrVerify) {
 			logger.Error("pack failed: build verification", "err", err,
 				"hint", "the content did not pass Engine-TS's build verification, which is on by default and "+

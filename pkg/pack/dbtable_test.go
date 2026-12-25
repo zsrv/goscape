@@ -303,7 +303,7 @@ func TestPackDbTableConfigs_DefaultBeforeColumnErrors(t *testing.T) {
 		},
 	}
 	_, err := packDbTableConfigs(configs, pf, buildParamLookupsForDbRowTest(t), nil)
-	want := `[t_one] Could not assign default to column "score" - column does not exist`
+	want := `Error packing [t_one]: Could not assign default to column "score" - column does not exist`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}
