@@ -22,7 +22,7 @@ import (
 // TestPackAll_Ref274FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 274 content and asserts that the output
 // matches the reference cache built by Engine-TS fba2f4a3 from Content
-// 77056a8b9.
+// cc79618bf.
 //
 // The test is skipped unless GOSCAPE_REF274_DIR is set to the engine directory
 // of a Server274-ref checkout, e.g.:
