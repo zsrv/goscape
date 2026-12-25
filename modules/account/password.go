@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -72,7 +74,10 @@ func VerifyPassword(password, phc string) (bool, error) {
 // password is also typed into the Java client's login screen, which
 // caps passwords at 20 characters and cannot enter spaces or
 // non-ASCII — hence the unusual upper bound.
-func ValidPortalPassword(password string) error {
+//
+// known are words somebody guessing at this account would try: its address,
+// its characters' names. See guessable.
+func ValidPortalPassword(password string, known ...string) error {
 	if len(password) < 8 || len(password) > 20 {
 		return fmt.Errorf("password must be 8-20 characters (the game client caps passwords at 20)")
 	}
@@ -81,5 +86,28 @@ func ValidPortalPassword(password string) error {
 			return fmt.Errorf("password may only contain printable ASCII characters (no spaces) so it can be typed in the game client")
 		}
 	}
+	if guessable(password, known...) {
+		return errGuessablePassword
+	}
 	return nil
+}
+
+// errGuessablePassword is shown to the person choosing the password.
+var errGuessablePassword = errors.New("that password is one of the first somebody would try: choose something less common, such as two or three short words that have nothing to do with each other")
+
+// validPassword is ValidPortalPassword for the account that logs in with
+// email and owns characters; the site's own name counts as known too.
+func (p *portal) validPassword(password, email string, characters []Character) error {
+	local, _, _ := strings.Cut(email, "@")
+	known := append([]string{local}, strings.FieldsFunc(local, func(r rune) bool { return strings.ContainsRune("._-+", r) })...)
+	for _, c := range characters {
+		known = append(known, c.Username)
+	}
+	if u, err := url.Parse(p.cfg.PublicURL); err == nil {
+		// account.example.com: "account" and "example", not "com".
+		if labels := strings.Split(u.Hostname(), "."); len(labels) > 1 {
+			known = append(known, labels[:len(labels)-1]...)
+		}
+	}
+	return ValidPortalPassword(password, known...)
 }
