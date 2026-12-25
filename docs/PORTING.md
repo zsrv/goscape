@@ -2617,7 +2617,7 @@ starts at rev-274's `9208aa8c`. Most of what upstream calls "289" was on its
   other being `newpair` (`RSBUF-D1`). New: `effects`, and with scripts and locs
   of our own, since no config of the content uses them yet, `probe-multiloc`
   and `probe-bigbank`, both identical.
-- **Script compiler** (`tools/compilerdiff`): the 9,944 vectors and 20,000 more
+- **Script compiler** (`tools/compilerdiff`): the 9,944 vectors and 10,000 more
   random sources, none different.
 - **Still upstream's gap as well as ours**: nothing in the content uses
   `multiloc` or shows an obj's team, so both have been seen working only with
