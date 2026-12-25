@@ -557,6 +557,26 @@ func (p *Player) processWalktrigger() {
 	s.runScriptDiscardingSuspend(sf, p, script.TriggerWalkTrigger)
 }
 
+// targetIsUseWith reports whether the interaction uses an inventory item on
+// its target: TS targetOp === APPLAYERU, APNPCU, APLOCU or APOBJU.
+func (p *Player) targetIsUseWith() bool {
+	switch p.targetOp {
+	case targetOpPlayerU, targetOpNpcU, targetOpLocU, targetOpObjU:
+		return true
+	}
+	return false
+}
+
+// hasLastUseItem is `this.getInventory(InvType.INV)?.hasAt(this.lastUseSlot,
+// this.lastUseItem)`: false as well for a player who has no main inventory.
+func (p *Player) hasLastUseItem(s *Server) bool {
+	if s.invTypes == nil {
+		return false
+	}
+	inv := p.invs[s.invTypes.Inv]
+	return inv != nil && inv.HasAt(p.lastUseSlot, p.lastUseItem)
+}
+
 // tryInteract is the contact/approach-distance dispatch unifying the
 // OP and AP arms that processInteraction previously inlined. Mirrors
 // LostCityRS/Engine-TS Player.tryInteract at Player.ts:1113-1184.
@@ -606,6 +626,15 @@ func (p *Player) tryInteract(allowOpScenery bool) bool {
 
 	opTrigger := getOpTrigger(p, srv)
 	apTrigger := getApTrigger(p, srv)
+
+	// TS Player.tryInteract (Player.ts:1167-1173 @fba2f4a3): the item being
+	// used on the target has to be where it was when the player clicked. It
+	// may have left the slot while they walked over.
+	if p.targetIsUseWith() && !p.hasLastUseItem(srv) {
+		p.ClearInteraction()
+		recordTryInteractBranch(p, 0)
+		return false
+	}
 
 	tx, tz, _ := p.target.Coords()
 	tw, tl := approachTargetSize(p.target)
