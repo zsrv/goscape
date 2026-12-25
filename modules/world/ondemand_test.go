@@ -146,6 +146,8 @@ func TestOnDemandRejectsBadRequest(t *testing.T) {
 	for _, bad := range [][]byte{
 		{4, 0, 0, 0}, // archive > 3
 		{0, 0, 0, 3}, // priority > 2
+		{0, 0, 0, 9},
+		{0, 0, 0, 11}, // 10 is the keepalive
 	} {
 		closed := false
 		od := newOnDemand(nil)
@@ -156,20 +158,29 @@ func TestOnDemandRejectsBadRequest(t *testing.T) {
 	}
 }
 
-// TestOnDemandClosesOnClientKeepalive pins that we MATCH the pristine TS
-// reference (Engine-TS OnDemand.ts onClientData) for the client's no-timeout
-// keepalive frame [0,0,0,10]: priority 10 > 2 is rejected → connection closed,
-// with no out-of-range on the [3]-wide priority queues (the guard returns before
-// queues[priority]). The keepalive is deliberately NOT special-cased here —
-// doing so would diverge from the reference engine. The goscape-client recovers
-// from the close on its next frame (its F2 send-retry cadence), so this is the
-// intended server behavior, not a bug to "fix".
-func TestOnDemandClosesOnClientKeepalive(t *testing.T) {
+// TestOnDemandKeepaliveIsSkipped: priority 10 is the client's keepalive
+// (OnDemand.ts:80-83 @fba2f4a3). The frame is stepped over — also between two
+// requests, and whatever its archive and file say — and the connection stays.
+// Until that pin the server closed it as a bad priority and the client came
+// back for the rest.
+func TestOnDemandKeepaliveIsSkipped(t *testing.T) {
 	closed := false
 	od := newOnDemand(nil)
-	od.onClientData(newTestODClient(&closed), []byte{0, 0, 0, 10})
-	if !closed {
-		t.Fatal("client keepalive [0,0,0,10] must close the connection, matching the pristine TS reference")
+	c := newTestODClient(&closed)
+	buf := []byte{
+		0, 0, 0, 10,
+		0, 0, 1, 2, // urgent
+		9, 1, 2, 10, // keepalive, archive out of range
+		0, 0, 2, 2, // urgent
+	}
+	if consumed := od.onClientData(c, buf); consumed != len(buf) {
+		t.Errorf("consumed = %d, want %d", consumed, len(buf))
+	}
+	if closed {
+		t.Fatal("a keepalive closed the connection")
+	}
+	if p0, p1, p2 := od.queueLens(t, c.id()); p0 != 0 || p1 != 0 || p2 != 2 {
+		t.Errorf("queues: p0=%d p1=%d p2=%d, want only the two requests, in p2", p0, p1, p2)
 	}
 }
 

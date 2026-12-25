@@ -489,6 +489,8 @@ func (od *onDemand) run(stop <-chan struct{}) {
 //
 // Rejection (OnDemandThread.ts:92-95): archive∉[0,3] || priority∉[0,2] → close
 // the connection and return immediately, abandoning remaining buffer bytes.
+// Priority 10 is the client's keepalive: the frame is skipped, whatever its
+// archive and file say.
 //
 // Signals the pump once after enqueuing so a request is served immediately
 // (the fix for slow NPC chat-head model delivery — no 50ms wait).
@@ -499,6 +501,12 @@ func (od *onDemand) onClientData(c odClient, data []byte) (consumed int) {
 		archive := int(data[i])
 		file := int(data[i+1])<<8 | int(data[i+2])
 		priority := int(data[i+3])
+
+		// keepalive (OnDemand.ts:80-83 @fba2f4a3)
+		if priority == 10 {
+			consumed += 4
+			continue
+		}
 
 		od.mu.Lock()
 		ok := od.enqueue(c, archive, file, priority)
