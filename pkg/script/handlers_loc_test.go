@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 
@@ -19,9 +20,12 @@ type fakeActiveLoc struct {
 	active      bool
 	// width/length are the loc entity's own dimensions; zero means 1.
 	width, length int
+	// base is the type the loc was created as; zero means id (not changed).
+	base int
 }
 
 func (f fakeActiveLoc) LocType() int              { return f.id }
+func (f fakeActiveLoc) BaseType() int             { return cmp.Or(f.base, f.id) }
 func (f fakeActiveLoc) Coords() (x, z, level int) { return f.x, f.z, f.level }
 func (f fakeActiveLoc) Angle() int                { return f.angle }
 func (f fakeActiveLoc) Shape() int                { return f.shape }

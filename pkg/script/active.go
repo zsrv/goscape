@@ -1205,6 +1205,7 @@ type ActiveNpc interface {
 // (S6j fireOpTriggerLoc) and LOC_FIND (future).
 type ActiveLoc interface {
 	LocType() int              // returns the LocType ID (from packed Loc.CurrentInfo bitfield)
+	BaseType() int             // the LocType ID the loc was created as (TS loc.type2); consumed by MAP_LOCADDUNSAFE
 	Coords() (x, z, level int) // world position; consumed by LOC_COORD
 	Angle() int                // rotation (0=west, 1=north, 2=east, 3=south); consumed by LOC_ANGLE
 	Shape() int                // shape (0..22 valid range); consumed by LOC_SHAPE

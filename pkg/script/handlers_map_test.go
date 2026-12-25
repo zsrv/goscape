@@ -710,6 +710,26 @@ func TestMapLocAddUnsafe_LocTypeActiveZeroSkipped(t *testing.T) {
 	}
 }
 
+// TS ServerOps.ts @fba2f4a3 — `type.active !== 1 && type2.active !== 1`: a loc
+// that loc_change turned into another type counts if either type is active.
+func TestMapLocAddUnsafe_ChangedLocCountsByEitherType(t *testing.T) {
+	inactive, active := objtype.NewLocType(42), objtype.NewLocType(43)
+	inactive.Active, active.Active = 0, 1
+	configs := &fakeConfigs{locs: map[int]*objtype.LocType{42: inactive, 43: active}}
+	for _, tc := range []struct{ now, was, want int }{
+		{now: 42, was: 43, want: 1},
+		{now: 43, was: 42, want: 1},
+		{now: 43, was: 43, want: 1},
+		{now: 42, was: 42, want: 0},
+	} {
+		wall := fakeActiveLoc{id: tc.now, base: tc.was, x: 100, z: 100, active: true}
+		state := runMapLocAddUnsafe(t, []ActiveLoc{wall}, configs, coordgrid.PackCoord(0, 100, 100))
+		if got := state.IntStack[0]; got != tc.want {
+			t.Errorf("a loc of type %d changed to %d: got %d, want %d", tc.was, tc.now, got, tc.want)
+		}
+	}
+}
+
 // TS ServerOps.ts:224 — !loc.isActive && layer === LocLayer.WALL → continue.
 // Distinguishes from TS line 218: this loc HAS LocType.Active=1, but its
 // runtime IsActive flag (Loc.IsActive, zone-managed) is false.

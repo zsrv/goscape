@@ -369,7 +369,10 @@ func locFootprintCovers(l ActiveLoc, x, z int) bool {
 //
 // Per-loc filter (TS L219 + L225):
 //
-//   - LocType.Active != 1 → skip the loc entirely (no occupancy check).
+//   - Neither the loc's current type nor the type it was created as has
+//     Active == 1 → skip the loc entirely (no occupancy check). loc_change
+//     can leave the two with different values (@fba2f4a3); going by the
+//     current type alone let a loc be added on top of a changed one.
 //   - !loc.Active() && layer == LayerWall → skip the loc entirely
 //     (inactive walls only; inactive ground / ground-decor locs ARE
 //     checked).
@@ -393,11 +396,12 @@ func handleMapLocAddUnsafe(s *ScriptState) error {
 	for xo := -8; xo <= 0; xo += 8 {
 		for zo := -8; zo <= 0; zo += 8 {
 			for _, l := range s.LocOps.AllLocsInZone(level, x+xo, z+zo) {
-				var lt *objtype.LocType
+				var lt, base *objtype.LocType
 				if s.Configs != nil {
 					lt = s.Configs.LocType(l.LocType())
+					base = s.Configs.LocType(l.BaseType())
 				}
-				if lt == nil || lt.Active != 1 {
+				if lt == nil || base == nil || (lt.Active != 1 && base.Active != 1) {
 					continue
 				}
 				if !l.Active() && l.Layer() == int(loc.LayerWall) {

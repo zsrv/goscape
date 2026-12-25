@@ -48,6 +48,10 @@ func packLocInfo(typ, shape, angle int) int {
 // Type returns the LocType id (bits 0..13 of CurrentInfo).
 func (l *Loc) Type() int { return l.CurrentInfo & 0x3FFF }
 
+// BaseType returns the LocType id the loc was created as (bits 0..13 of
+// BaseInfo) — TS Loc.type2 (Loc.ts:46-48 @fba2f4a3).
+func (l *Loc) BaseType() int { return l.BaseInfo & 0x3FFF }
+
 // Shape returns the loc shape (bits 14..18 of CurrentInfo).
 func (l *Loc) Shape() int { return (l.CurrentInfo >> 14) & 0x1F }
 

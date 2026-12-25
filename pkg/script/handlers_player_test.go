@@ -28,6 +28,7 @@ type mockActiveLoc struct {
 }
 
 func (m *mockActiveLoc) LocType() int              { return m.locType }
+func (m *mockActiveLoc) BaseType() int             { return m.locType }
 func (m *mockActiveLoc) Coords() (x, z, level int) { return m.x, m.z, m.level }
 func (m *mockActiveLoc) Angle() int                { return m.angle }
 func (m *mockActiveLoc) Shape() int                { return m.shape }

@@ -998,6 +998,11 @@ func (r *recLoc) LocType() int {
 	return r.mockActiveLoc.LocType()
 }
 
+func (r *recLoc) BaseType() int {
+	r.rec.call(r.label, "BaseType", true)
+	return r.mockActiveLoc.BaseType()
+}
+
 func (r *recLoc) Coords() (int, int, int) {
 	r.rec.call(r.label, "Coords", true)
 	return r.mockActiveLoc.Coords()
