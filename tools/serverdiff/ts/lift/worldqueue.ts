@@ -1,28 +1,29 @@
-// The world-queue loop of World.processWorld (World.ts:535-560 @1d25566c),
-// lifted onto the reference's own LinkList and EntityQueueState, to learn on
-// which passes a self-requeueing world script fires.
+// The world-queue loop of World.processWorld (World.ts:548-573 @fba2f4a3),
+// lifted onto the reference's own LinkList and WorldQueueRequest, to learn on
+// which ticks a self-requeueing world script runs.
 import LinkList from '#/datastruct/LinkList.js';
-import { EntityQueueState } from '#/engine/entity/PlayerQueueRequest.js';
+import * as WorldQueue from '#/engine/WorldQueue.js';
 
 const WORLD_SUSPENDED = 6;
 const FINISHED = 1;
+const Request = Object.values(WorldQueue)[0] as any;
 
 type Fake = { name: string; rounds: number; delayArg: number; fired: number[] };
 
-function run(label: string, setup: (enqueue: (s: Fake, delay: number) => void) => Fake[], passes: number) {
-    const queue = new LinkList<EntityQueueState>();
-    // World.enqueueScript (World.ts:1249-1251)
-    const enqueue = (s: Fake, delay: number = 0) => queue.addTail(new EntityQueueState(s as any, delay + 1));
+function run(label: string, setup: (enqueue: (s: Fake, delay: number) => void) => Fake[], ticks: number) {
+    const queue = new LinkList<any>();
+    let currentTick = 0;
+    // World.enqueueScript (World.ts:1307-1309)
+    const enqueue = (s: Fake, delay: number = 0) => queue.addTail(new Request(s, currentTick + delay + 1));
     const scripts = setup(enqueue);
-    for (let pass = 1; pass <= passes; pass++) {
+    for (currentTick = 1; currentTick <= ticks; currentTick++) {
         for (const request of queue.all()) {
-            const delay = request.delay--;
-            if (delay > 0) {
+            if (currentTick < request.executionTick) {
                 continue;
             }
-            const script = request.script as unknown as Fake;
+            const script = request.script as Fake;
             // ScriptRunner.execute: one more round, suspends to the world until done
-            script.fired.push(pass);
+            script.fired.push(currentTick);
             script.rounds--;
             const state = script.rounds > 0 ? WORLD_SUSPENDED : FINISHED;
             request.unlink();

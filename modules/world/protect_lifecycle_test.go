@@ -199,7 +199,7 @@ func (fx *protectFixture) resume(state *script.ScriptState) {
 			if state.Execution != script.WorldSuspended {
 				break
 			}
-			fx.s.processWorldQueue()
+			nextWorldQueueTick(fx.s)
 		}
 	case script.NpcSuspended:
 		fx.npc.delayed = false

@@ -14,9 +14,8 @@ import (
 func TestProcessWorldQueueReleasesTerminalState(t *testing.T) {
 	s := newTestServer(t)
 	state := newReturnImmediatelyScript(t)
-	s.EnqueueWorldScript(state, 0) // stored as delay=1 per TS World.enqueueScript
-	s.processWorldQueue()          // tick 1: delay gate, no fire
-	s.processWorldQueue()          // tick 2: fires; script returns → Finished
+	s.EnqueueWorldScript(state, 0)
+	nextWorldQueueTick(s) // fires; script returns → Finished
 	if state.Execution != script.Finished {
 		t.Fatalf("precondition: Execution = %v, want Finished", state.Execution)
 	}
@@ -29,7 +28,7 @@ func TestEnqueuedWorldScriptRetainsBuffersWhileWaiting(t *testing.T) {
 	s := newTestServer(t)
 	state := newReturnImmediatelyScript(t)
 	s.EnqueueWorldScript(state, 3)
-	s.processWorldQueue() // still waiting
+	nextWorldQueueTick(s) // still waiting
 	if state.IntStack == nil {
 		t.Error("waiting world-queue state lost its buffers (premature Release)")
 	}

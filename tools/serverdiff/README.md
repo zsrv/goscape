@@ -182,7 +182,7 @@ keeps both (192 and 201).
 4. Reference logic can be lifted and run on its own, next to the reference's
    modules: `cd $SERVERDIFF_WORK/ts && node --import tsx lift/worldqueue.ts`
    is the world-queue loop on the reference's `LinkList`; its output is the
-   expected values of `TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor`.
+   expected values of `TestProcessWorldQueue_SelfRequeue`.
 
 ## What is where
 
@@ -285,9 +285,10 @@ packets and the four keep-alives of a scene rebuild included.
   alone before believing such a difference.
 - `-quiet` (12 ms of silence on every connection) is how the driver decides a
   tick's output is complete. Rerun before believing a TICKS-only difference.
-- Random draws made off the tick would break the lockstep. The only ones in
-  either server are the two login-seed words, drawn on the connection path
-  while no tick runs.
+- Random draws made off the tick would break the lockstep; neither server
+  makes any. (The two login-seed words come from the system's random source,
+  so a transcript shows `+seed` for them; the driver puts them into its login
+  block, where both servers check them.)
 - Engine-TS answers logins from a worker thread. `-settle` is what guarantees
   the answer is queued before the tick that should admit the player; raise it
   on a slow machine.
