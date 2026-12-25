@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,6 +69,7 @@ func TestSharedLoginConfig(t *testing.T) {
 		"parent domain":                       {"https://account.example.com", "example.com", nil, ""},
 		"the portal's own host":               {"https://account.example.com", "account.example.com", nil, ""},
 		"a sibling's origin":                  {"https://account.example.com", "example.com", []string{"https://www.example.com"}, ""},
+		"an international name as sent":       {"https://account.example.com", "", []string{"https://xn--exmple-cua.com"}, ""},
 		"origin with a port":                  {"http://localhost:8081", "", []string{"http://localhost:3000"}, ""},
 		"http origin beside an http portal":   {"http://account.example.com", "", []string{"http://www.example.com"}, ""},
 
@@ -81,13 +83,15 @@ func TestSharedLoginConfig(t *testing.T) {
 		"an address":                     {"http://192.0.2.10:8081", "192.0.2.10", nil, "at least two labels"},
 		"public_url that is no url":      {"nonsense", "example.com", nil, "public_url"},
 
-		"origin with a path":           {"https://account.example.com", "", []string{"https://www.example.com/"}, "nothing more"},
-		"origin with a query":          {"https://account.example.com", "", []string{"https://www.example.com?x=1"}, "nothing more"},
-		"origin in upper case":         {"https://account.example.com", "", []string{"https://WWW.example.com"}, "nothing more"},
-		"origin without a scheme":      {"https://account.example.com", "", []string{"www.example.com"}, "must be an origin"},
-		"origin of another scheme":     {"https://account.example.com", "", []string{"ftp://www.example.com"}, "must be an origin"},
-		"origin with the default port": {"https://account.example.com", "", []string{"https://www.example.com:443"}, "default port"},
-		"http origin, https portal":    {"https://account.example.com", "", []string{"http://www.example.com"}, "must be https"},
+		"origin with a path":                    {"https://account.example.com", "", []string{"https://www.example.com/"}, "nothing more"},
+		"origin with a query":                   {"https://account.example.com", "", []string{"https://www.example.com?x=1"}, "nothing more"},
+		"origin in upper case":                  {"https://account.example.com", "", []string{"https://WWW.example.com"}, "nothing more"},
+		"origin without a scheme":               {"https://account.example.com", "", []string{"www.example.com"}, "must be an origin"},
+		"origin of another scheme":              {"https://account.example.com", "", []string{"ftp://www.example.com"}, "must be an origin"},
+		"origin with the default port":          {"https://account.example.com", "", []string{"https://www.example.com:443"}, "default port"},
+		"http origin, https portal":             {"https://account.example.com", "", []string{"http://www.example.com"}, "must be https"},
+		"an international name as text":         {"https://account.example.com", "", []string{"https://www.exämple.com"}, "xn--"},
+		"origin that ends a header's directive": {"https://account.example.com", "", []string{"https://a;script-src"}, "no browser sends"},
 	} {
 		c := defaultConfig(t)
 		c.Enable, c.PublicURL = true, tc.public
@@ -307,6 +311,54 @@ func TestAPISession_CORS(t *testing.T) {
 
 // return_to takes a person back to the website after a login, and only to
 // the website.
+// formMayEndAt is what a Chromium-based browser asks before it follows the
+// redirect after a form: is the target in the form-action of the page the
+// form was on? Go's client asks nothing of the kind, so a login that goes
+// nowhere in a browser passes a test that only looks at the redirect.
+func formMayEndAt(t *testing.T, page *http.Response, location string) bool {
+	t.Helper()
+	target, err := url.Parse(location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for directive := range strings.SplitSeq(page.Header.Get("Content-Security-Policy"), ";") {
+		if sources, ok := strings.CutPrefix(strings.TrimSpace(directive), "form-action "); ok {
+			if target.Host == "" { // on the portal
+				return slices.Contains(strings.Fields(sources), "'self'")
+			}
+			return slices.Contains(strings.Fields(sources), target.Scheme+"://"+target.Host)
+		}
+	}
+	return true // no form-action, no limit
+}
+
+// The portal names the website's origins in form-action, and nothing when
+// there are none.
+func TestContentSecurityPolicy_FormAction(t *testing.T) {
+	for _, tc := range []struct {
+		origins []string
+		want    string
+	}{
+		{nil, "form-action 'self';"},
+		{[]string{siteOrigin, "https://play.portal.test"}, "form-action 'self' " + siteOrigin + " https://play.portal.test;"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			_, _, srv, c := sitePortal(t, func(cfg *Config) { cfg.Website.Origins = tc.origins })
+			resp, err := c.Get(srv.URL + "/login")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if got := resp.Header.Get("Content-Security-Policy"); !strings.Contains(got, tc.want) {
+				t.Errorf("policy %q does not hold %q", got, tc.want)
+			}
+			if formMayEndAt(t, resp, "https://evil.test/") {
+				t.Error("a form may end up anywhere")
+			}
+		})
+	}
+}
+
 func TestLogin_ReturnsToTheWebsite(t *testing.T) {
 	p, s, srv, c := sitePortal(t, nil)
 	verifiedAccount(t, s, "a@example.com")
@@ -317,6 +369,9 @@ func TestLogin_ReturnsToTheWebsite(t *testing.T) {
 	resp, _ := c.Get(srv.URL + "/login?return_to=" + url.QueryEscape(back))
 	if body := readBody(t, resp); !strings.Contains(body, `name="return_to" value="https://www.portal.test/hiscores?skill=overall"`) {
 		t.Fatalf("the login form does not carry return_to: %q", body)
+	}
+	if !formMayEndAt(t, resp, back) {
+		t.Fatalf("a browser would log in and then refuse to go back to the website: %q", resp.Header.Get("Content-Security-Policy"))
 	}
 	resp, _ = c.Get(srv.URL + "/login?return_to=" + url.QueryEscape("https://evil.test/"))
 	if body := readBody(t, resp); strings.Contains(body, "return_to") || strings.Contains(body, "evil.test") {
@@ -385,6 +440,9 @@ func TestLogin_ReturnsToTheWebsite_TwoFactor(t *testing.T) {
 	resp, _ = c.Get(srv.URL + step)
 	if body := readBody(t, resp); !strings.Contains(body, `name="return_to" value="https://www.portal.test/news"`) {
 		t.Fatalf("the code form does not carry return_to: %q", body)
+	}
+	if !formMayEndAt(t, resp, back) {
+		t.Fatalf("a browser would log in and then refuse to go back to the website: %q", resp.Header.Get("Content-Security-Policy"))
 	}
 	resp = postForm(t, c, srv.URL+"/login/2fa", url.Values{"code": {f.code()}, "return_to": {back}})
 	resp.Body.Close()
