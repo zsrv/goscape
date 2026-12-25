@@ -386,7 +386,7 @@ func (b *BinaryScriptWriter) WriteJump(sym symbol.Symbol) {
 func (b *BinaryScriptWriter) WriteCommand(sym symbol.Symbol) {
 	op := b.IdProvider.Get(sym)
 	if op == -1 {
-		panic(fmt.Sprintf("BinaryScriptWriter: missing opcode id for command %q", sym.SymbolName()))
+		panic("Missing opcode id for command " + sym.SymbolName())
 	}
 	secondary := 0
 	if strings.HasPrefix(sym.SymbolName(), ".") {

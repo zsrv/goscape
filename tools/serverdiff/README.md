@@ -101,9 +101,9 @@ It must be 0; `all.sh` prints it with each scenario's summary.
 servers LOGGED for scripts that failed (`errlog.py`): the report Engine-TS
 prints with `console.error` against the "report" attribute of goscape's record.
 
-At fba2f4a3, default seed, with `itest`, `trackskip` and `newpair` added
-(39 scenarios): 38 identical, 53 connections, 50,821 packets over 6,492 ticks,
-no pointer-guard refusal; `linger-overlap` differs as described next.
+At fba2f4a3, default seed (36 scenarios): 35 are identical, with 49
+connections and 45,069 packets over 5,322 ticks, no pointer-guard refusal;
+`linger-overlap` differs as described next.
 
 One scenario is EXPECTED to differ on this branch:
 
@@ -314,6 +314,8 @@ hands or from the player's queue — and compares the MESSAGE_GAME lines and the
 log. The compiler refuses a command with nothing bound, so
 `probe/probepointers.ts` removes the pointer table's entries of `last_slot`,
 `npc_say` and `mes` before it runs; everything else is the reference's.
+`probe/probebuild.ts` keeps the packer's process alive until it is done (node 26
+ends it early otherwise).
 
 At fba2f4a3, default seed: identical, STREAM and TICKS (1022 packets), and the
 31 logged reports.

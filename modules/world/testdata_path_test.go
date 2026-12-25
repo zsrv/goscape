@@ -77,6 +77,15 @@ var (
 	looseMapsErr  error
 )
 
+// TestMain removes what packTestServerMapsLoose packed for the whole process.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if looseMapsDir != "" {
+		_ = os.RemoveAll(looseMapsDir)
+	}
+	os.Exit(code)
+}
+
 // packTestServerMapsLoose packs the rev-274 Content's maps into a temporary
 // cache directory with the loose server/maps/ layout (m/l/n/o + CSVs) that
 // gamemap.Init reads, using goscape's own pkg/pack/maps packer — the exact
@@ -87,7 +96,8 @@ var (
 // map-dependent collision/pathing tests (NAI-95, NAI-101) without reading the
 // upstream build-infra zip. The result is cached per test process (~1.3s to
 // pack all 483 mapsquares) and shared via t.TempDir-independent storage
-// (os.MkdirTemp) so it survives across the subtests of every caller.
+// (os.MkdirTemp) so it survives across the subtests of every caller; TestMain
+// removes it.
 //
 // Skips the test when the Content worktree is absent.
 func packTestServerMapsLoose(t *testing.T) string {
@@ -105,15 +115,12 @@ func packTestServerMapsLoose(t *testing.T) string {
 			looseMapsErr = err
 			return
 		}
+		looseMapsDir = out
 		// PackServerMaps writes only the loose server m/l/n/o streams + CSVs
 		// that gamemap.Init reads — the same byte-parity-verified encoders the
 		// production Pack uses, without the worldmap rebuild or NPC validation
 		// (which would need config artifacts these collision tests don't load).
-		if err := packmaps.PackServerMaps(content, out); err != nil {
-			looseMapsErr = err
-			return
-		}
-		looseMapsDir = out
+		looseMapsErr = packmaps.PackServerMaps(content, out)
 	})
 	if looseMapsErr != nil {
 		t.Fatalf("packTestServerMapsLoose: %v", looseMapsErr)

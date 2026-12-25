@@ -1,5 +1,5 @@
 {
- "pin": "1d25566c",
+ "pin": "fba2f4a3",
  "source": "src/engine/entity/NetworkPlayer.ts decodeIn()/read(), run under bun by gen.ts",
  "limits": {
   "client": 20,
