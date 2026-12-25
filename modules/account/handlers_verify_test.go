@@ -27,7 +27,7 @@ func TestVerifyEmailFlow(t *testing.T) {
 
 	// Register → mail carries the verify link.
 	postForm(t, client, srv.URL+"/register", url.Values{
-		"email": {"v@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
+		"email": {"v@example.com"}, "password": {"goodpass33!"}, "password2": {"goodpass33!"},
 	})
 	p.mailWG.Wait()
 	link := extractLink(t, mailer.last(t).Body, "http://portal.test/verify-email?token=")
@@ -69,7 +69,7 @@ func TestVerifyEmailFlow(t *testing.T) {
 	mailer2 := p2.mailer.(*recordingMailer)
 	srv2, client2 := portalClient(t, p2)
 	postForm(t, client2, srv2.URL+"/register", url.Values{
-		"email": {"r@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
+		"email": {"r@example.com"}, "password": {"goodpass33!"}, "password2": {"goodpass33!"},
 	})
 	p2.mailWG.Wait()
 	before := len(mailer2.sent)

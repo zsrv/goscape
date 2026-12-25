@@ -95,7 +95,7 @@ func TestRegisterFlow(t *testing.T) {
 	// Successful registration creates the account and sends a
 	// verification mail.
 	resp = postForm(t, client, srv.URL+"/register", url.Values{
-		"email": {"new@example.com"}, "password": {"hunter22!"}, "password2": {"hunter22!"},
+		"email": {"new@example.com"}, "password": {"goodpass33!"}, "password2": {"goodpass33!"},
 	})
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("register: %d", resp.StatusCode)
@@ -112,9 +112,9 @@ func TestRegisterFlow(t *testing.T) {
 
 	// Password mismatch / policy violations re-render with an error.
 	for _, form := range []url.Values{
-		{"email": {"x@example.com"}, "password": {"hunter22!"}, "password2": {"different1!"}},
+		{"email": {"x@example.com"}, "password": {"goodpass33!"}, "password2": {"different1!"}},
 		{"email": {"x@example.com"}, "password": {"short"}, "password2": {"short"}},
-		{"email": {"not-an-email"}, "password": {"hunter22!"}, "password2": {"hunter22!"}},
+		{"email": {"not-an-email"}, "password": {"goodpass33!"}, "password2": {"goodpass33!"}},
 	} {
 		resp = postForm(t, client, srv.URL+"/register", form)
 		if resp.StatusCode != http.StatusOK || !strings.Contains(readBody(t, resp), "error") {
