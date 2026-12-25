@@ -386,6 +386,13 @@ func (f *FileStream) Write(archive, file int, data []byte, version int) bool {
 		sector = nextSector
 	}
 
+	// A read after a write returns what was written, not what an earlier read
+	// remembered. TS remembers data itself (FileStream.ts:214 @fba2f4a3);
+	// forgetting the old entry gives the same bytes without holding on to
+	// every file a packer writes, and a decompressing read still gets them
+	// decompressed.
+	delete(f.packed[archive], file)
+
 	return true
 }
 

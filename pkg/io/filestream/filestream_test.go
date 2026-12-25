@@ -234,3 +234,27 @@ func TestPackedCache(t *testing.T) {
 		t.Fatal("second Read did not come from the packed cache")
 	}
 }
+
+// A read after a write returns what was written, not what an earlier read of
+// the same file remembered (FileStream.ts:214 @fba2f4a3).
+func TestWriteForgetsPackedCache(t *testing.T) {
+	for _, version := range []int{0, 7} {
+		fs, err := New(t.TempDir(), true, false)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		defer fs.Close()
+
+		fs.Write(1, 0, []byte("first"), version)
+		fs.Read(1, 0, false) // remembered
+		fs.Write(1, 0, []byte("second one"), version)
+
+		want := []byte("second one")
+		if version != 0 {
+			want = append(want, 0, byte(version))
+		}
+		if got := fs.Read(1, 0, false); !bytes.Equal(got, want) {
+			t.Errorf("version %d: Read = %q, want %q", version, got, want)
+		}
+	}
+}
