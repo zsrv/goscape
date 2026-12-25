@@ -492,8 +492,9 @@ world:
   node_debugproc_char: '~'
   # Profile name. CLI: --world.node-profile (default: main)
   node_profile: main
-  # Log each tick's timings, and warn about any script that takes more than
-  # 1ms. CLI: --world.node-debug-profile (default: false)
+  # Warn about a tick that takes longer than the tick rate, with the time of
+  # each phase, and about any script that takes more than 1ms; every 100 ticks,
+  # log the size of the world at debug level. CLI: --world.node-debug-profile (default: false)
   node_debug_profile: false
   # CLI: --world.node-debug-socket (default: false)
   node_debug_socket: false

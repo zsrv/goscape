@@ -1,6 +1,9 @@
 package world
 
 import (
+	"math"
+	"time"
+
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 )
@@ -20,6 +23,11 @@ func sendUpdateRebootTimer(p *Player, ticks int) {
 // NAI-182.
 func (s *Server) rebootTimer(duration int) {
 	s.shutdownTick = s.currentTick + duration
+	if duration > 0 {
+		s.log.Info("server shutting down", "seconds", math.Ceil((time.Duration(duration) * defaultTickRate).Seconds()))
+	} else {
+		s.log.Info("server shutting down now")
+	}
 	for p := range s.players.all() {
 		sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
 	}

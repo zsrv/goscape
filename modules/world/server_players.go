@@ -364,6 +364,12 @@ func (s *Server) saveAllOnShutdown() {
 // waitForSaveFlush blocks until all in-flight save RPCs complete or
 // playerSaveFlushTimeout elapses, whichever comes first.
 func (s *Server) waitForSaveFlush() {
+	s.logoutRequestsMu.Lock()
+	pending := len(s.logoutRequests)
+	s.logoutRequestsMu.Unlock()
+	if pending > 0 {
+		s.log.Info("waiting on player saves", "players", pending)
+	}
 	done := make(chan struct{})
 	go func() {
 		s.saveWg.Wait()

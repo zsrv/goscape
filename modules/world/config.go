@@ -150,7 +150,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Whether to run in production mode")
 	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "A drop or pickup worth less than this is not recorded as a wealth event")
 	f.BoolVar(&c.NodeDebug, "world.node-debug", true, "Extra debug info, e.g. missing triggers")
-	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "Log each tick's timings and warn about scripts that take more than 1ms")
+	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "Warn about slow ticks and about scripts that take more than 1ms, and log the size of the world every 100 ticks")
 	f.BoolVar(&c.NodeDebugSocket, "world.node-debug-socket", false, "")
 	f.BoolVar(&c.NodeClientRoutefinder, "world.node-client-route-finder", true, "")
 	f.StringVar(&c.NodeProfile, "world.node-profile", "main", "")
