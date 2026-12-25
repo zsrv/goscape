@@ -30,6 +30,23 @@
   <button type="submit">Change email address</button>
 </form>
 
+<h2>Where you are logged in</h2>
+<p class="muted">These browsers are logged in to this website as you. Logging one out does not log anybody out of the game, and somebody who knows your password can log in again: if you do not recognise one, change your password above, which ends all of them.</p>
+<div class="scroll"><table><tr><th>Browser</th><th></th><th>Address</th><th>Logged in</th><th>Last used</th></tr>
+{{range .Data.Sessions}}
+<tr><td>{{.Browser}}</td><td class="nowrap">{{if .Current}}<span class="muted">this browser</span>{{else}}<form class="inline" method="post" action="/settings/sessions/end">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+  <button type="submit">Log out</button>
+</form>{{end}}</td>
+<td>{{.IP}}</td><td class="nowrap">{{.CreatedAt.Format "2006-01-02 15:04"}} UTC</td><td class="nowrap">{{if .Current}}now{{else}}{{.LastUsedAt.Format "2006-01-02 15:04"}} UTC{{end}}</td></tr>
+{{end}}</table></div>
+{{if .Data.OtherLogins}}
+<form method="post" action="/settings/sessions/end-others">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button type="submit">Log out everywhere else</button>
+</form>
+{{end}}
+
 <h2>Two-factor login</h2>
 <p><a href="/settings/2fa">Set up or change two-factor login</a> — a code from an authenticator app as well as your password.</p>
 {{end}}

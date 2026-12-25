@@ -202,6 +202,8 @@ func (p *portal) routes() http.Handler {
 	// link mailed to the new address (handlers_email.go).
 	mux.HandleFunc("POST /settings/email", p.authed(p.handleSettingsEmail))
 	mux.HandleFunc("POST /settings/email/cancel", p.authed(p.handleSettingsEmailCancel))
+	mux.HandleFunc("POST /settings/sessions/end", p.authed(p.handleSessionEnd))
+	mux.HandleFunc("POST /settings/sessions/end-others", p.authed(p.handleSessionEndOthers))
 	mux.HandleFunc("GET /confirm-email", p.public(p.handleConfirmEmailForm))
 	mux.HandleFunc("POST /confirm-email", p.publicForm(p.handleConfirmEmail))
 	mux.HandleFunc("GET /login/2fa", p.public(p.handleLogin2FAForm))
