@@ -321,7 +321,7 @@ if (1 = 2) {
 } else {
 }
 `,
-			blocks: []string{"if_true_0", "if_else_0"},
+			blocks: []string{"if_true_0"}, // the else runs on into the end
 		},
 		{
 			name: "while",
@@ -336,9 +336,10 @@ while (1 < 2) {
 			src: `[proc,foo](int $x)
 switch_int ($x) {
   case 1 :
+  case 2 :
 }
 `,
-			blocks: []string{"switch_0_case_0"},
+			blocks: []string{"switch_0_case_0"}, // the last case runs on into the end
 		},
 	}
 	for _, tc := range cases {

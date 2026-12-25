@@ -57,6 +57,7 @@ const (
 	// Switch statement
 	MessageSwitchInvalidType      = "'%s' is not allowed within a switch statement."
 	MessageSwitchDuplicateDefault = "Duplicate default label."
+	MessageSwitchDuplicateCase    = "Duplicate case label is ignored because a later case uses the same value."
 	MessageSwitchCaseNotConstant  = "Switch case value is not a constant expression."
 
 	// Assignment

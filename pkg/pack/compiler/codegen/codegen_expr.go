@@ -5,6 +5,7 @@ package codegen
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -223,17 +224,47 @@ func (g *CodeGenerator) visitStringLiteral(sl *ast.StringLiteral) {
 	g.Instruction(PushConstantString, sl.Value, sl.Source())
 }
 
-// visitJoinedString lowers an interpolated string. Emits each part in order;
-// when there are 2+ parts, emits JoinString(count) after them.
-// Mirrors TS visitJoinedStringExpression (CodeGenerator.ts L775-L783).
+// visitJoinedString lowers an interpolated string. Literal parts next to each
+// other are one push, which has the source of the last of them; when there
+// are two or more pieces after that, JoinString(count) follows.
+// Mirrors TS visitJoinedStringExpression (CodeGenerator.ts @ runescript 0.9.8).
 func (g *CodeGenerator) visitJoinedString(je *ast.JoinedStringExpression) {
-	for _, part := range je.Parts {
-		g.visitJoinedStringPart(part)
+	var constant strings.Builder
+	segments := 0
+	for i, part := range je.Parts {
+		text, literal := literalPart(part)
+		if !literal {
+			g.visitJoinedStringPart(part)
+			segments++
+			continue
+		}
+		g.LineInstruction(part)
+		constant.WriteString(text)
+		if i+1 < len(je.Parts) {
+			if _, more := literalPart(je.Parts[i+1]); more {
+				continue
+			}
+		}
+		g.Instruction(PushConstantString, constant.String(), part.Source())
+		constant.Reset()
+		segments++
 	}
-	if len(je.Parts) > 1 {
+	if segments > 1 {
 		g.LineInstruction(je)
-		g.Instruction(JoinString, len(je.Parts), je.Source())
+		g.Instruction(JoinString, segments, je.Source())
 	}
+}
+
+// literalPart is the text of a part that is written out in the source: a
+// piece of text or a <p,..> tag (in TS PTagStringPart extends BasicStringPart).
+func literalPart(part ast.StringPart) (text string, ok bool) {
+	switch p := part.(type) {
+	case *ast.BasicStringPart:
+		return p.Value, true
+	case *ast.PTagStringPart:
+		return p.Value, true
+	}
+	return "", false
 }
 
 // visitJoinedStringPart lowers one part of a JoinedStringExpression.

@@ -46,7 +46,6 @@
 61=sheepherdervar
 63=runemysteries
 64=exit_essence_mine_coord
-66=waterfall_golrie_and_puzzle
 67=hetty
 68=biohazard
 69=bioerrand
@@ -92,7 +91,6 @@
 129=shop_haggle
 132=itexam_errands
 133=itexam_bits
-134=varp_134
 135=varp_135
 136=varp_136
 138=thieving_stall_timer
@@ -121,7 +119,6 @@
 167=option_jingles
 170=option_mouse
 171=option_chat
-174=varp_174
 175=junglepotion
 176=dragonquest
 177=dragonquestvar

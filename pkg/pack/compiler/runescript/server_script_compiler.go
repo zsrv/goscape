@@ -86,8 +86,8 @@ func (e *InternalError) Error() string { return fmt.Sprintf("compiler: %v", e.Va
 var _ symbol.CompilerContext = (*ServerScriptCompiler)(nil)
 
 // Run executes the compile pipeline. Mirrors TS ScriptCompiler.run + compile
-// L220-265: loadSymbols → parse → analyze → codegen → checkPointers → write,
-// followed by Writer.Close() if the sink implements io.Closer
+// L220-265: loadSymbols → parse → analyze → codegen → checkPointers → optimize →
+// write, followed by Writer.Close() if the sink implements io.Closer
 // (TS L221-223 `'close' in this.scriptWriter`).
 //
 // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE: TS checkPointers L388-406 returns
@@ -143,6 +143,9 @@ func (c *ServerScriptCompiler) Run(ext string) (err error) {
 		return nil // NAI-210-D-EMPTYPOINTERS-RETURNS-FALSE early-return
 	}
 
+	for _, s := range scripts {
+		optimize(s)
+	}
 	c.writePhase(scripts)
 
 	if closer, ok := c.Writer.(io.Closer); ok {

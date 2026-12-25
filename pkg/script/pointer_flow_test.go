@@ -18,10 +18,10 @@ import (
 // script pack by abstract interpretation of the BYTECODE with two rule sets
 // side by side:
 //
-//   - the COMPILER's (runescript 0.9.7 PointerChecker): a trigger starts with
+//   - the COMPILER's (runescript 0.9.8 PointerChecker): a trigger starts with
 //     the pointers of its trigger type; a command needs its `require`, then
 //     loses its `corrupt` and gains its `set` — a `conditional` set only on
-//     the true edge of the `command; push 1; branch_equals` that follows it;
+//     the true edge of the test for `true` that follows it;
 //     a pop of a protected varp / varbit needs p_active_player; a varn needs
 //     active_npc; a gosub or jump is the callee's own flow (the compiler
 //     summarises it — required before set, set on every return, corrupted on
@@ -276,19 +276,20 @@ func (w *ptrWalker) walk(f *ScriptFile, id uint32, in ptrState, report bool) (pt
 		case OpBranchNot, OpBranchEquals, OpBranchLessThan, OpBranchGreaterThan, OpBranchLessThanOrEquals, OpBranchGreaterThanOrEquals:
 			taken := st
 			// GraphGenerator.checkConditional: `command; push 1; branch_equals`
-			// sets the command's pointers on the taken edge.
-			if op == OpBranchEquals && pc >= 2 && f.Opcodes[pc-1] == OpPushConstantInt {
-				if c := w.command(f.Opcodes[pc-2], f.IntOperands[pc-2]); c != nil && c.conditional {
-					switch f.IntOperands[pc-1] {
-					case 1:
-						taken.s |= c.set
-						taken.g |= c.set & ptrRuntimeFacts
-					case 0:
-						// checkInvertedConditional: `command; push 0;
-						// branch_equals` — set on the edge NOT taken.
-						st.s |= c.set
-						st.g |= c.set & ptrRuntimeFacts
+			// sets the command's pointers on the taken edge, and
+			// checkInvertedConditional: `command; push 0; branch_equals` on
+			// the edge not taken. The compiler decides that before it
+			// optimises (runescript 0.9.8), which turns many of them into a
+			// branch_not to the other side.
+			if (op == OpBranchEquals || op == OpBranchNot) && pc >= 2 && f.Opcodes[pc-1] == OpPushConstantInt {
+				c, answer := w.command(f.Opcodes[pc-2], f.IntOperands[pc-2]), f.IntOperands[pc-1]
+				if c != nil && c.conditional && (answer == 0 || answer == 1) {
+					edge := &st
+					if (answer == 1) == (op == OpBranchEquals) {
+						edge = &taken
 					}
+					edge.s |= c.set
+					edge.g |= c.set & ptrRuntimeFacts
 				}
 			}
 			next(pc+1+int(operand), taken)
@@ -490,6 +491,15 @@ func TestPointerFlow_SyntheticScripts(t *testing.T) {
 			rejected: 1},
 		{name: "an npc's trigger, p_finduid, p_delay, p_telejump: accepted, and granted",
 			scripts: []*ScriptFile{build("[ai_queue1,x]", guarded...)}},
+		{name: "the same turned round by the optimiser",
+			scripts: []*ScriptFile{build("[ai_queue1,x]",
+				ins{OpPushConstantInt, 0}, ins{OpPFindUID, 0}, ins{OpPushConstantInt, 1}, ins{OpBranchNot, 2},
+				ins{OpPushConstantInt, 0}, ins{OpPTeleJump, 0}, ins{OpReturn, 0})}},
+		{name: "and on its other side the compiler refuses p_telejump",
+			scripts: []*ScriptFile{build("[ai_queue1,x]",
+				ins{OpPushConstantInt, 0}, ins{OpPFindUID, 0}, ins{OpPushConstantInt, 0}, ins{OpBranchNot, 2},
+				ins{OpPushConstantInt, 0}, ins{OpPTeleJump, 0}, ins{OpReturn, 0})},
+			rejected: 1},
 		{name: "the same with the NPC tail clearing the protected bit at the suspension",
 			scripts: []*ScriptFile{build("[ai_queue1,x]", guarded...)}, tail: true,
 			findings: []string{"[ai_queue1,x] pc 8 P_TELEJUMP p_active_player"}},

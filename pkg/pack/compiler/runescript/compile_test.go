@@ -32,7 +32,7 @@ func TestCompile_MissingCoreSymbols_ReturnsError(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := Compile(Config{Symbols: c.symbols})
+			_, err := Compile(Config{Symbols: c.symbols})
 			if err == nil {
 				t.Errorf("Compile %s: want error, got nil", c.name)
 			}
@@ -80,7 +80,7 @@ func TestCompile_JagWriter_PinsScriptHeader(t *testing.T) {
 		Features: semantics.StrictFeatureLevel{},
 		Writer:   WriterConfig{Jag: &JagWriterConfig{Output: packDir}},
 	}
-	if err := Compile(cfg); err != nil {
+	if _, err := Compile(cfg); err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
@@ -177,7 +177,7 @@ func TestCompile_Js5Writer_PinsScriptHeader(t *testing.T) {
 		Features: semantics.StrictFeatureLevel{},
 		Writer:   WriterConfig{Js5: &Js5WriterConfig{Output: js5Out}},
 	}
-	if err := Compile(cfg); err != nil {
+	if _, err := Compile(cfg); err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
@@ -224,7 +224,7 @@ func TestCompile_HandlerInjectionUsedDuringRun(t *testing.T) {
 		"runescript": {Map: map[string]string{}},
 	}
 
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{tmpDir}, // empty dir → parsePhase walks zero files
 		Symbols:     syms,
 		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmpDir, "out")}},
@@ -253,7 +253,7 @@ func TestCompile_NilHandlerDefaultsToBase(t *testing.T) {
 		"command":    {Map: map[string]string{}},
 		"runescript": {Map: map[string]string{}},
 	}
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{tmpDir},
 		Symbols:     syms,
 		Writer:      WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(tmpDir, "out")}},
@@ -296,7 +296,7 @@ func TestCompile_WriterThrowIsAnError(t *testing.T) {
 				t.Fatal(err)
 			}
 			packDir := filepath.Join(tmp, "pack")
-			err := Compile(Config{
+			_, err := Compile(Config{
 				SourcePaths: []string{scriptsDir},
 				Symbols: map[string]*CompilerTypeInfo{
 					"command":    {Map: map[string]string{"0": "return"}, Require: map[string]string{"0": "active_player"}},
@@ -349,7 +349,7 @@ func compileOneSource(t *testing.T, src string, commands []string, symbols map[s
 	all := map[string]*CompilerTypeInfo{"command": cmds, "runescript": scripts}
 	maps.Copy(all, symbols)
 	var printed bytes.Buffer
-	err := Compile(Config{
+	_, err := Compile(Config{
 		SourcePaths: []string{scriptsDir},
 		Symbols:     all,
 		Features:    semantics.StrictFeatureLevel{},

@@ -36,10 +36,13 @@ import (
 // sourcePaths to "../content/scripts". goscape parameterizes srcDir
 // so it cannot rely on a CWD-relative default; SourcePaths is passed
 // explicitly. Permanent deviation.
-func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
+//
+// It returns the configs the scripts use as values, for the packer to know
+// which models can appear in the game without being on the map.
+func RunServerCompiler(srcDir, outDir, dataPackDir string) ([]runescript.Reference, error) {
 	loaders, err := loadConfigs(dataPackDir)
 	if err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+		return nil, fmt.Errorf("RunServerCompiler: %w", err)
 	}
 	return runServerCompilerCore(srcDir, outDir, loaders)
 }
@@ -48,10 +51,10 @@ func RunServerCompiler(srcDir, outDir, dataPackDir string) error {
 // mirroring buildSymbolsCore precedent. Takes pre-loaded *configLoaders
 // so unit tests can pass synthetic in-memory configs without writing
 // binary cache fixtures.
-func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error {
+func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) ([]runescript.Reference, error) {
 	bridged, err := bridgedSymbolsCore(srcDir, loaders)
 	if err != nil {
-		return fmt.Errorf("RunServerCompiler: %w", err)
+		return nil, fmt.Errorf("RunServerCompiler: %w", err)
 	}
 
 	serverOut := filepath.Join(outDir, "server")
@@ -60,10 +63,10 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 		Symbols:     bridged,
 		// Features is left at its zero value: every pointer-checker feature
 		// on, as at the rev-274 pin, where Compiler.ts calls
-		// CompileServerScript({ symbols }) with no feature overrides and the
-		// bundled compiler is @lostcityrs/runescript 0.9.7. That release
-		// contains both features goscape used to switch off here to mimic
-		// 0.9.4 (rev ≤ 245.2): the overlay-aware if_button/inv_button
+		// CompileServerScript with no feature overrides and the bundled
+		// compiler is @lostcityrs/runescript 0.9.8. That release contains
+		// both features goscape used to switch off here to mimic 0.9.4
+		// (rev ≤ 245.2): the overlay-aware if_button/inv_button
 		// p_active_player rule (RuneScriptTS fe0ae0a) and static label
 		// argument pointer checking (50c9bb1) — its published bundle carries
 		// `overlayInterfaces` and `staticLabelArgsByCall`. With them off,
@@ -74,10 +77,11 @@ func runServerCompilerCore(srcDir, outDir string, loaders *configLoaders) error 
 	}
 	var printed bytes.Buffer
 	cfg.Handler = &diagnostics.BaseDiagnosticsHandler{Out: io.MultiWriter(os.Stdout, &printed)}
-	if err := runescript.Compile(cfg); err != nil {
-		return newScriptErrors(err, printed.String(), srcDir)
+	references, err := runescript.Compile(cfg)
+	if err != nil {
+		return nil, newScriptErrors(err, printed.String(), srcDir)
 	}
-	return nil
+	return references, nil
 }
 
 // ScriptErrors is a compile of the scripts that failed. The diagnostics

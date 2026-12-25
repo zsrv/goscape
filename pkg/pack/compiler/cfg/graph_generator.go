@@ -100,13 +100,11 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 			if potentialConditionalPointer && inst.Opcode == codegen.BranchEquals && g.checkInvertedConditional(b.Instructions, instIdx) {
 				// Inverted pointer-set: command + push 0 + branch_equals.
 				if g.allowPointerInversion {
-					if instIdx+1 >= len(b.Instructions) {
-						panic("graph_generator: invalid inverted conditional layout")
-					}
-					next := &b.Instructions[instIdx+1]
-					nextNode := getOrCreate(nodeCache, next)
-					if next.Opcode != codegen.Branch {
-						panic("graph_generator: expected Branch opcode after inverted conditional")
+					var nextNode *InstructionNode
+					if instIdx+1 < len(b.Instructions) {
+						nextNode = getOrCreate(nodeCache, &b.Instructions[instIdx+1])
+					} else {
+						nextNode = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock)
 					}
 					commandInst := &b.Instructions[instIdx-2]
 					if commandInst.Opcode != codegen.Command {
@@ -127,7 +125,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 					case instIdx+1 < len(b.Instructions):
 						next = &b.Instructions[instIdx+1]
 					case blockIdx+1 < len(blocks):
-						next = firstOrNil(blocks[blockIdx+1])
+						next = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock).Instruction
 					default:
 						panic("graph_generator: no next instruction (inversion disabled fallback)")
 					}
@@ -140,7 +138,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 				case instIdx+1 < len(b.Instructions):
 					next = &b.Instructions[instIdx+1]
 				case blockIdx+1 < len(blocks):
-					next = firstOrNil(blocks[blockIdx+1])
+					next = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock).Instruction
 				default:
 					panic("graph_generator: no next instruction (fallthrough)")
 				}
@@ -238,6 +236,8 @@ func (g *GraphGenerator) isConditionalPointerSetter(inst *codegen.Instruction) b
 	return holder != nil && holder.ConditionalSet
 }
 
+// firstInstruction is the first instruction at or after the start of b: a
+// block may be empty, and then runs into the one after it.
 func (g *GraphGenerator) firstInstruction(
 	b *codegen.Block,
 	cache map[*codegen.Instruction]*InstructionNode,
@@ -258,25 +258,6 @@ func (g *GraphGenerator) firstInstruction(
 		}
 	}
 	panic("graph_generator: no instructions remaining")
-}
-
-// firstOrNil is the reference's `blocks[blockIdx + 1].instructions[0]`: the
-// block's first instruction, or — the block being empty — nothing.
-//
-// GraphGenerator.generate takes "the instruction after this one" from the
-// next block that way, and an empty block is no rarity: a switch case
-// without statements that is the last of its switch leaves one. JavaScript
-// reads `undefined` there and the generator makes a graph node for it, one
-// node for every such place (the node cache is keyed by instruction): a dead
-// end the paths through an empty block run into. goscape indexed the empty
-// slice and panicked — on a script the reference compiles (RUN: fixture
-// vectors r-empty-*, g2-01891). The dead end is kept: what the pointer
-// checker then sees, and misses, is the reference's.
-func firstOrNil(b *codegen.Block) *codegen.Instruction {
-	if len(b.Instructions) == 0 {
-		return nil
-	}
-	return &b.Instructions[0]
 }
 
 func firstValidInstruction(insts []codegen.Instruction) *codegen.Instruction {

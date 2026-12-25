@@ -418,7 +418,10 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 			symbolsDir := filepath.Join(filepath.Dir(outDir), "symbols")
 			return compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir)
 		}},
-		{"RunServerCompiler", func() error { return compiler.RunServerCompiler(srcDir, outDir, dataPackDir) }},
+		{"RunServerCompiler", func() error {
+			_, err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir)
+			return err
+		}},
 		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache, verify) }},
 		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache, verify) }},
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir, cache) }},

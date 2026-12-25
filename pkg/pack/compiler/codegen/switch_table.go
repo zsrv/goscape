@@ -33,3 +33,8 @@ func (s *SwitchTable) Cases() []SwitchCase {
 func (s *SwitchTable) AddCase(c SwitchCase) {
 	s.cases = append(s.cases, c)
 }
+
+// SetLabel points the case at index i at another block.
+func (s *SwitchTable) SetLabel(i int, label *Label) {
+	s.cases[i].Label = label
+}

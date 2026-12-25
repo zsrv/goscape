@@ -33,16 +33,22 @@ type BinaryScriptWriter struct {
 
 	// SourceRoots are the absolute directories the compiler walked for
 	// scripts. Each script's recorded source name is made relative to the
-	// first root containing it, so packing the same sources twice agrees
-	// byte for byte no matter where the tree was checked out — otherwise a
-	// clone into `mktemp -d` gives every build a different pack digest.
-	//
-	// Deviation from Engine-TS, which records the literal path it was given.
-	// A writer with no roots (every sink that builds its own
-	// BinaryScriptWriter) keeps the TS behaviour.
+	// first root containing it, so the output does not depend on where the
+	// tree is checked out. TS ScriptCompiler.write (runescript 0.9.8).
 	SourceRoots []string
 
+	// References are the configs the scripts written so far use as values:
+	// every config symbol a script pushes, except to compare something with.
+	References map[Reference]struct{}
+
 	ctx *BinaryScriptWriterContext // set per Write() call
+}
+
+// A Reference is a config that a script uses as a value: its type, as the
+// language names it ("npc", "loc"), and its id. TS ScriptReference.
+type Reference struct {
+	Type string
+	ID   int
 }
 
 // Compile-time check that BinaryScriptWriter satisfies OpcodeWriter.
@@ -50,18 +56,43 @@ var _ writer.OpcodeWriter = (*BinaryScriptWriter)(nil)
 
 // NewBinaryScriptWriter constructs a writer bound to idp + output.
 func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinaryScriptWriter {
-	return &BinaryScriptWriter{IdProvider: idp, Output: output}
+	return &BinaryScriptWriter{IdProvider: idp, Output: output, References: map[Reference]struct{}{}}
 }
 
 // Write is the public entry-point: compute the lookup key, drive the
 // dispatch through writer.WriteScript, then call Finish + emit via Output.
 func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) {
+	b.collectReferences(script)
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
 	writer.WriteScript(b, b.ctx.BaseContext, script)
 	data := b.ctx.Finish()
 	if b.Output != nil {
 		b.Output.OutputScript(script, data)
+	}
+}
+
+func (b *BinaryScriptWriter) collectReferences(script *codegen.RuneScript) {
+	for _, block := range script.Blocks {
+		for i, ins := range block.Instructions {
+			if ins.Opcode != codegen.PushConstantSymbol {
+				continue
+			}
+			sym, ok := ins.Operand.(*symbol.BasicSymbol)
+			if !ok {
+				continue
+			}
+			if _, isType := typ.IsMetaWrapping(sym.Type); isType {
+				continue
+			}
+			if i+1 < len(block.Instructions) {
+				switch block.Instructions[i+1].Opcode {
+				case codegen.BranchEquals, codegen.BranchNot, codegen.ObjBranchEquals, codegen.ObjBranchNot:
+					continue
+				}
+			}
+			b.References[Reference{sym.Type.Representation(), b.IdProvider.Get(sym)}] = struct{}{}
+		}
 	}
 }
 

@@ -353,7 +353,7 @@ func compileTree(t *testing.T, cfg Config, files ...string) (string, error) {
 	}
 	cfg.Writer = WriterConfig{Jag: &JagWriterConfig{Output: filepath.Join(dir, "pack")}}
 	cfg.Handler = &diagnostics.BaseDiagnosticsHandler{Out: &printed}
-	err := Compile(cfg)
+	_, err := Compile(cfg)
 	return strings.ReplaceAll(printed.String(), scripts+string(filepath.Separator), ""), err
 }
 

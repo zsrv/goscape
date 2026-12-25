@@ -138,7 +138,8 @@ carriage returns, `r-ptr-` pointer diagnostics, `r-subj-` trigger subjects,
 char literals and comments, `r-empty-` empty blocks, `r-db-`, `r-dump-`,
 `r-param-` the commands typed from their arguments, `r-val-` `nothing` and
 `unit` where a value is expected, `r-line-` line tables, `r-zone-` zone
-subjects, `r-open-` a syntax error where the parser has two readings in hand).
+subjects, `r-open-` a syntax error where the parser has two readings in hand,
+`r-opt-` what the optimiser makes of a script).
 `macroprobes.go` holds those with macro definitions: `r-md-use-` and
 `r-md-notuse-` what a use is, `r-md-head-` macros in headers, `r-md-arity-`,
 `r-md-name-`, `r-md-def-` the definition syntax, `r-md-param-`, `r-md-body-`
@@ -149,14 +150,19 @@ reference process takes.
 ## How the two compilers are run
 
 **The reference** (`ref.go`, `ref/driver.ts`): Engine-TS's own
-`tools/pack/Compiler.ts` (`runServerCompiler`), unmodified, on a content tree
+`tools/pack/script/Compiler.ts`, unmodified, on a content tree
 made of links to the reference content's `pack/*.pack` name tables, its
 `engine.rs2`, every `.constant` file of the content, the fixture's
 `literals.constant`, the source as `t.rs2` (its other files, for that source
 only, where it names them), and a `script.pack` numbering the source's scripts
-as the pack step would — from the text as written, before any macro. `-batch n` sets how many sources one
-reference process compiles (default 100; the pack step's file cache is cleared
-between two). `-batch 1` gives every source a process of its own, which is how
+as the pack step would — from the text as written, before any macro. The pack
+step gathers the name tables and constants and hands them to a child process
+that compiles; the driver does the gathering and runs the child's half. A
+script header without its `]` has no name to number: the pack step stops there
+with "Pack file has an empty name", the driver leaves it out so that the
+compiler is asked. `-batch n` sets how many sources one
+reference process compiles (default 100; what the compiler keeps
+from one run for the next is removed between two). `-batch 1` gives every source a process of its own, which is how
 the fixture was first made; `fixture -all` shows the two give the same
 vectors, and `run` reruns every source the compilers disagree on in a process
 of its own before counting it.

@@ -156,7 +156,7 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if err := compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir); err != nil {
 		return &StageError{"WriteCompilerSymbols", err}
 	}
-	if err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir); err != nil {
+	if _, err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir); err != nil {
 		return &StageError{"RunServerCompiler", err}
 	}
 	if err := sprites.PackTitle(srcDir, outDir, cache, verify); err != nil {

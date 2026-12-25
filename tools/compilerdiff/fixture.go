@@ -340,7 +340,7 @@ func (e *env) content(out string) error {
 	if err := os.RemoveAll(out); err != nil {
 		return err
 	}
-	if err := compiler.RunServerCompiler(src, out, filepath.Join(e.ref, "data", "pack")); err != nil {
+	if _, err := compiler.RunServerCompiler(src, out, filepath.Join(e.ref, "data", "pack")); err != nil {
 		return err
 	}
 	for _, name := range []string{"script.dat", "script.idx"} {

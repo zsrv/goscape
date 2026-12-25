@@ -19,12 +19,12 @@ import (
 // The compiler fixture, testdata/literals274.
 //
 // vectors.txt holds one-file sources and what the compiler this pin bundles
-// made of each: @lostcityrs/runescript 0.9.7, RUN through Engine-TS
-// 1d25566c's own tools/pack/Compiler.ts (runServerCompiler), under node 24
-// with its tsx loader, on a content tree made of the reference's pack/*.pack
+// made of each: @lostcityrs/runescript 0.9.8, RUN through Engine-TS
+// fba2f4a3's own tools/pack/script/Compiler.ts, under node 26 with its tsx
+// loader, on a content tree made of the reference's pack/*.pack
 // name tables, its engine.rs2, its .constant files, scripts/literals.constant
 // and the one source as t.rs2, with pack/script.pack numbering the source's
-// scripts in order (as the pack step's regenScriptPack would). The fixture is
+// scripts in order (as the pack step would). The fixture is
 // written by tools/compilerdiff (`compilerdiff fixture`), which runs the
 // reference; the record format is package vectors'.
 //
@@ -75,7 +75,7 @@ import (
 const literalsFixture = "testdata/literals274"
 
 // literalsCount is the number of vectors in the fixture.
-const literalsCount = 9782
+const literalsCount = 9944
 
 // literalsOnly names the environment variable that restricts both tests to
 // the vectors whose label matches a regular expression, for looking at one.
@@ -223,4 +223,48 @@ func TestLiteralVectors_ReferenceTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	runLiteralVectors(t, engine, symbols, vs)
+}
+
+// TestCompile_References: a compile tells which configs the scripts use as
+// values. One that something is only compared with is not among them, one in
+// code nothing reaches is not either, nor is a name that stands for its type
+// (runescript 0.9.8 ScriptWriter, on the optimised scripts).
+func TestCompile_References(t *testing.T) {
+	tree := literalsTree(t)
+	symbols, err := LoadSourceSymbols(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const src = `[proc,t](npc $n)
+def_npc $type = man;
+if ($n = $type) {
+    npc_add(coord, king_dragon, 5);
+}
+if ($n = hans) {
+    loc_add(coord, whistledoor, 0, centrepiece_straight, 5);
+    loc_add(coord, whistledoor, 1, centrepiece_straight, 5);
+}
+return;
+loc_add(coord, ctratgatea, 0, centrepiece_straight, 5);
+`
+	writeFile(t, filepath.Join(tree, "scripts", "t.rs2"), src)
+	symbols["runescript"] = &runescript.CompilerTypeInfo{Map: map[string]string{"0": "[proc,t]"}}
+	references, err := runescript.Compile(runescript.Config{
+		SourcePaths: []string{filepath.Join(tree, "scripts")},
+		Symbols:     symbols,
+		Writer:      runescript.WriterConfig{Jag: &runescript.JagWriterConfig{Output: t.TempDir()}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range references {
+		if r.Type == "npc" || r.Type == "loc" {
+			got = append(got, fmt.Sprintf("%s %d", r.Type, r.ID))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"loc 22", "npc 1", "npc 50"}; !slices.Equal(got, want) {
+		t.Errorf("references = %q, want %q", got, want)
+	}
 }

@@ -33,20 +33,19 @@ func (g *CodeGenerator) visitIfStatement(is *ast.IfStatement) {
 		falseTarget = ifElse
 	}
 	g.generateCondition(is.Condition, g.block, ifTrue, falseTarget)
+	g.Instruction(Branch, falseTarget, lexer.NodeSourceLocation{})
 
-	// if_true block. The trailing Branch carries no source — mirrors TS
-	// CodeGenerator.ts L254 (`this.instruction(Opcode.Branch, ifEnd)` with
-	// undefined source). A real source would inflate LineNumberTable with a
-	// spurious back-edge entry.
+	// if_true block.
 	g.bind(g.generateBlockLabel(ifTrue))
 	g.VisitNodeOrNull(is.ThenStatement)
-	g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 
-	// Optional if_else block. Trailing Branch unsourced (TS L263).
+	// Optional if_else block, which the if_true block has to step over. That
+	// Branch carries no source, as in TS: a real source would inflate
+	// LineNumberTable with a spurious back-edge entry.
 	if ifElse != nil {
+		g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 		g.bind(g.generateBlockLabel(ifElse))
 		g.VisitNodeOrNull(is.ElseStatement)
-		g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 	}
 
 	// if_end block.
@@ -60,6 +59,7 @@ func (g *CodeGenerator) visitWhileStatement(ws *ast.WhileStatement) {
 
 	startBlock := g.bind(g.generateBlockLabel(whileStart))
 	g.generateCondition(ws.Condition, startBlock, whileBody, whileEnd)
+	g.Instruction(Branch, whileEnd, lexer.NodeSourceLocation{})
 
 	g.bind(g.generateBlockLabel(whileBody))
 	g.VisitNodeOrNull(ws.ThenStatement)
@@ -102,7 +102,8 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 		g.Instruction(Branch, target, lexer.NodeSourceLocation{})
 	}
 
-	for _, caseEntry := range ss.Cases {
+	seenKeys := map[any]ast.Expression{}
+	for i, caseEntry := range ss.Cases {
 		var caseLabel *Label
 		if caseEntry.IsDefault() {
 			if switchDefault == nil {
@@ -121,6 +122,14 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 					diagnostics.MessageNullConstant, opShorthand(keyExpr))
 				continue
 			}
+			// The table finds the last case of a key, so the earlier one
+			// is the one that does nothing.
+			seen := switchKeyIdentity(k)
+			if earlier, ok := seenKeys[seen]; ok {
+				diagnostics.ReportAt(g.diagnostics, earlier, diagnostics.DiagnosticWarning,
+					diagnostics.MessageSwitchDuplicateCase)
+			}
+			seenKeys[seen] = keyExpr
 			keys = append(keys, k)
 		}
 		table.AddCase(SwitchCase{Label: caseLabel, Keys: keys})
@@ -129,11 +138,23 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 		for _, st := range caseEntry.Statements {
 			g.VisitNodeOrNull(st)
 		}
-		// Case-trailer Branch unsourced (TS L380).
-		g.Instruction(Branch, switchEnd, lexer.NodeSourceLocation{})
+		// The last case ends where the switch does. Case-trailer Branch
+		// unsourced, as in TS.
+		if i < len(ss.Cases)-1 {
+			g.Instruction(Branch, switchEnd, lexer.NodeSourceLocation{})
+		}
 	}
 
 	g.bind(g.generateBlockLabel(switchEnd))
+}
+
+// switchKeyIdentity is what tells one case key from another: a number is a
+// number whichever literal it was written as.
+func switchKeyIdentity(key any) any {
+	if v, ok := key.(int32); ok {
+		return int(v)
+	}
+	return key
 }
 
 // visitBlockStatement iterates over the block's statements. Mirrors TS
