@@ -33,6 +33,8 @@ type settingsPage struct {
 	Notice       string // a form that went through
 	PendingEmail string // an address change waiting to be confirmed
 	TwoFactor    bool   // the address form asks for a code as well
+	Sessions     []sessionRow
+	OtherLogins  bool // there is a session besides this one
 }
 
 // renderSettings renders the settings page with the account's current
@@ -48,6 +50,7 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 	if tf, err := p.store.TwoFactor(r.Context(), acct.ID); err == nil {
 		data.TwoFactor = tf.Enabled
 	}
+	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
 	p.render(w, r, "settings.html", data)
 }
 
