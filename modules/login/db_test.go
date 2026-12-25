@@ -257,8 +257,9 @@ func TestUpsertAccountLogin_PreservesLogoutState(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO account (username, password) VALUES ('bob', 'x')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO account_login (account_id, profile, node_id, logged_in, logged_out, logout_time)
-	                      VALUES (1, 'main', 11, 0, 11, '2026-06-01 12:00:00')`); err != nil {
+	seeded := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := db.Exec(db.Rebind(`INSERT INTO account_login (account_id, profile, node_id, logged_in, logged_out, logout_time)
+	                      VALUES (1, 'main', 11, 0, 11, ?)`), seeded); err != nil {
 		t.Fatal(err)
 	}
 	if err := upsertAccountLogin(t.Context(), db, 1, "main", 10); err != nil {
@@ -274,7 +275,6 @@ func TestUpsertAccountLogin_PreservesLogoutState(t *testing.T) {
 	if loggedIn != 1 || nodeID != 10 {
 		t.Errorf("upsert: logged_in=%d node_id=%d; want 1, 10", loggedIn, nodeID)
 	}
-	seeded := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	if loggedOut != 11 || !logoutTime.Valid || !logoutTime.Time.UTC().Equal(seeded) {
 		t.Errorf("logout state clobbered: logged_out=%d logout_time=%v; want 11, %v", loggedOut, logoutTime, seeded)
 	}
