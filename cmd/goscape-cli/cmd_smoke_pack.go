@@ -18,8 +18,10 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/audio"
 	"github.com/zsrv/goscape/pkg/pack/clientinterface"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
+	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 	"github.com/zsrv/goscape/pkg/pack/graphics"
 	"github.com/zsrv/goscape/pkg/pack/maps"
+	"github.com/zsrv/goscape/pkg/pack/modelflags"
 	"github.com/zsrv/goscape/pkg/pack/sprites"
 	"github.com/zsrv/goscape/pkg/pack/versionlist"
 	"github.com/zsrv/goscape/pkg/pack/wordenc"
@@ -412,14 +414,15 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		name string
 		run  func() error
 	}
+	var references []runescript.Reference
 	rest := []stage{
 		{"ClientInterface", func() error { return clientinterface.Pack(reg, srcDir, outDir, modelFlags, cache) }},
 		{"CompilerSymbols", func() error {
 			symbolsDir := filepath.Join(filepath.Dir(outDir), "symbols")
 			return compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir)
 		}},
-		{"RunServerCompiler", func() error {
-			_, err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir)
+		{"RunServerCompiler", func() (err error) {
+			references, err = compiler.RunServerCompiler(srcDir, outDir, dataPackDir)
 			return err
 		}},
 		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache, verify) }},
@@ -427,14 +430,15 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir, cache) }},
 		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache, verify) }},
 		{"Sound", func() error { return audio.PackSound(reg, srcDir, outDir, cache) }},
-		{"Graphics", func() error { return graphics.Pack(reg, srcDir, modelFlags, cache, nil) }},
+		{"Graphics", func() error { return graphics.Pack(reg, srcDir, cache) }},
 		{"Midi", func() error { return audio.PackMidi(reg, srcDir, cache) }},
 		{"Maps", func() error {
 			if _, err := reg.EnsureMap(); err != nil {
 				return err
 			}
-			return maps.Pack(srcDir, outDir, reg.Map, cache, modelFlags)
+			return maps.Pack(srcDir, outDir, reg.Map, cache, maps.ChecksFor(reg, rawDir, verify))
 		}},
+		{"ModelFlags", func() error { return modelflags.Collect(outDir, modelFlags, references) }},
 		{"VersionList", func() error { return versionlist.Pack(reg, srcDir, outDir, modelFlags, cache) }},
 		// rev-274: BuildStamp (server/build) + OndemandZip (ondemand.zip) stages
 		// retired — TS PackAll.ts (dee467c8) no longer emits either artifact.

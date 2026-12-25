@@ -4,8 +4,10 @@ package versionlist_test
 import (
 	"bytes"
 	"encoding/binary"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
@@ -240,6 +242,36 @@ func TestPack_ModelFlagsOutOfBounds(t *testing.T) {
 	}
 	if miPkt.Data[1] != 0x00 {
 		t.Errorf("model_index[1] (OOB should be 0): got 0x%02x, want 0", miPkt.Data[1])
+	}
+}
+
+// TestPack_MissingModelWarning: of the models that are not in the cache, the
+// ones something needs are warned about (TS media/VersionList.ts @fba2f4a3).
+func TestPack_MissingModelWarning(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	reg := buildRegistry(t, src)
+	reg.Model = nil
+	if err := os.WriteFile(filepath.Join(src, "pack", "model.pack"), []byte("0=there\n1=needed\n2=unused\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(src, "maps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "maps", "free2play.csv"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cache := buildCache(t, filepath.Join(tmp, "cache"))
+	defer cache.Close()
+
+	var buf bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	if err := versionlist.Pack(reg, src, filepath.Join(tmp, "out"), []int{1, 4, 0}, cache); err != nil {
+		t.Fatalf("Pack: %v", err)
+	}
+	if got := buf.String(); strings.Count(got, "missing model") != 1 || !strings.Contains(got, "missing model needed (1)") {
+		t.Errorf("logged %q, want one warning, about model 1", got)
 	}
 }
 

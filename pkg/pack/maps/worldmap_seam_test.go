@@ -47,7 +47,7 @@ func TestPack_WorldmapRebuildSeam(t *testing.T) {
 
 	// 1. Fresh pack → map rebuilt → worldmap repacked.
 	worldmapCalls = 0
-	if err := Pack(src, out, nil, nil, nil); err != nil {
+	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 	if worldmapCalls != 1 {
@@ -65,7 +65,7 @@ func TestPack_WorldmapRebuildSeam(t *testing.T) {
 	}
 	pack.ClearFsCache()
 	worldmapCalls = 0
-	if err := Pack(src, out, nil, nil, nil); err != nil {
+	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
 		t.Fatalf("Pack (fresh re-run): %v", err)
 	}
 	if worldmapCalls != 0 {
@@ -78,7 +78,7 @@ func TestPack_WorldmapRebuildSeam(t *testing.T) {
 	}
 	pack.ClearFsCache()
 	worldmapCalls = 0
-	if err := Pack(src, out, nil, nil, nil); err != nil {
+	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
 		t.Fatalf("Pack (missing jag): %v", err)
 	}
 	if worldmapCalls != 1 {

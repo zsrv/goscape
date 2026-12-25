@@ -234,13 +234,9 @@ func parseLocConfigFor(categoryPack, seqPack, texturePack *PackFile, lk *paramLo
 //     centrepiece model.
 //   - then every other shape suffix is probed in order.
 //
-// modelFlags receives 0x4 at each resolved model id, matching TS
-// LocConfig.ts:333,345. May be nil (callers that don't need flag
-// tracking pass nil).
-//
 // Returns the (model, shape) list to feed opcode 1 / 5, sorted by shape
 // (centrepiece_straight first) per TS LocConfig.ts:350-356.
-func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int, debugname string) ([]locModelShape, error) {
+func resolveLocModels(srcModels []string, modelPack *PackFile, debugname string) ([]locModelShape, error) {
 	var models []locModelShape
 	for _, raw := range srcModels {
 		// centrepiece_straight comes first in their data, so we check it
@@ -248,9 +244,6 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 		// TS LocConfig.ts:329-336 @4c95f87e (upstream 3b653372; Content
 		// dropped the _8 filename suffix in the paired rename).
 		if id := modelPack.GetByName(raw); id != -1 {
-			if modelFlags != nil {
-				modelFlags[id] |= 0x4 // TS LocConfig.ts:333
-			}
 			models = append(models, locModelShape{model: id, shape: locShapeCentrepieceStraight})
 		}
 
@@ -260,9 +253,6 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 				continue
 			}
 			if id := modelPack.GetByName(raw + LocShapeSuffix[shape]); id != -1 {
-				if modelFlags != nil {
-					modelFlags[id] |= 0x4 // TS LocConfig.ts:345
-				}
 				models = append(models, locModelShape{model: id, shape: shape})
 			}
 		}
@@ -299,9 +289,9 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, modelFlags []int,
 // Server gets: opcode 61 (category), opcode 249 (params), opcode 250
 // (debugname). Client gets everything else (1, 2, 3, 14-74).
 //
-// modelFlags is indexed by model id (size = Model PackFile max). The loc
-// packer writes 0x4 flags for model references via resolveLocModels per
-// TS LocConfig.ts:333,345 @4c95f87e.
+// modelFlags is accepted for TS ConfigPackCallback parity and not written:
+// what a loc's models are flagged for depends on where the loc is used
+// (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/LocConfig.ts:170-434.
 func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
@@ -495,7 +485,7 @@ func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFil
 			// opcode-5 form is written — p1(count) + p2(model) per entry,
 			// NO shape bytes. Any other shape mix keeps the opcode-1
 			// (model, shape) pair form.
-			models, mErr := resolveLocModels(srcModels, modelPack, modelFlags, debugname)
+			models, mErr := resolveLocModels(srcModels, modelPack, debugname)
 			if mErr != nil {
 				return nil, nil, mErr
 			}

@@ -2,6 +2,7 @@ package pack
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -1190,54 +1191,18 @@ func TestPackNpcConfigs_Headicon(t *testing.T) {
 	}
 }
 
-// TestPackNpcConfigs_ModelFlags_Model pins that model1= sets modelFlags[id]|=0x2.
-// TS NpcConfig.ts:293: `modelFlags[value] |= 0x2; // todo: use context from script compiler`
-func TestPackNpcConfigs_ModelFlags_Model(t *testing.T) {
-	npcPack := npcOneSlotPack("x")
+// TestPackNpcConfigs_ModelFlags_None: an npc's config alone flags none of its
+// models (pkg/pack/modelflags does, from where the npc is used).
+func TestPackNpcConfigs_ModelFlags_None(t *testing.T) {
 	configs := map[string][]ConfigLine{
-		"x": {
-			{Key: "model1", Value: 5},
-			{Key: "model2", Value: 7},
-		},
+		"x": {{Key: "model1", Value: 5}, {Key: "head1", Value: 3}},
 	}
-	// modelFlags slice must be large enough to cover model ids 5 and 7.
 	modelFlags := make([]int, 10)
-	_, _, err := packNpcConfigs(configs, npcPack, modelFlags)
-	if err != nil {
+	if _, _, err := packNpcConfigs(configs, npcOneSlotPack("x"), modelFlags); err != nil {
 		t.Fatal(err)
 	}
-	if modelFlags[5]&0x2 == 0 {
-		t.Fatalf("modelFlags[5]: got 0x%X, expected bit 0x2 set", modelFlags[5])
-	}
-	if modelFlags[7]&0x2 == 0 {
-		t.Fatalf("modelFlags[7]: got 0x%X, expected bit 0x2 set", modelFlags[7])
-	}
-	// Unrelated slot should be untouched.
-	if modelFlags[0] != 0 {
-		t.Fatalf("modelFlags[0]: got 0x%X, expected 0", modelFlags[0])
-	}
-}
-
-// TestPackNpcConfigs_ModelFlags_Head pins that head1= sets modelFlags[id]|=0x2.
-// TS NpcConfig.ts:297: `modelFlags[value] |= 0x2; // todo: use context from script compiler`
-func TestPackNpcConfigs_ModelFlags_Head(t *testing.T) {
-	npcPack := npcOneSlotPack("x")
-	configs := map[string][]ConfigLine{
-		"x": {
-			{Key: "head1", Value: 3},
-			{Key: "head2", Value: 9},
-		},
-	}
-	modelFlags := make([]int, 15)
-	_, _, err := packNpcConfigs(configs, npcPack, modelFlags)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if modelFlags[3]&0x2 == 0 {
-		t.Fatalf("modelFlags[3]: got 0x%X, expected bit 0x2 set", modelFlags[3])
-	}
-	if modelFlags[9]&0x2 == 0 {
-		t.Fatalf("modelFlags[9]: got 0x%X, expected bit 0x2 set", modelFlags[9])
+	if want := make([]int, 10); !slices.Equal(modelFlags, want) {
+		t.Errorf("modelFlags = %v, want none", modelFlags)
 	}
 }
 

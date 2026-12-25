@@ -2,6 +2,7 @@ package pack
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -979,6 +980,27 @@ func TestPackObjConfigs_ModelFlags_NonMembers(t *testing.T) {
 	// worn id=4 → non-members worn → 0x08
 	if modelFlags[4] != 0x08 {
 		t.Errorf("modelFlags[4] = 0x%02X, want 0x08", modelFlags[4])
+	}
+}
+
+// TestPackObjConfigs_ModelFlags_Untradeable: an untradeable obj's model goes
+// with the members' ones, its worn models do not, and of several models the
+// last is the obj's (codecs/obj.ts:321-324 @fba2f4a3).
+func TestPackObjConfigs_ModelFlags_Untradeable(t *testing.T) {
+	configs := map[string][]ConfigLine{
+		"book": {
+			{Key: "model", Value: 2},
+			{Key: "model", Value: 3},
+			{Key: "manwear", Value: objManWomanWearPair{Model: 4, Offset: 0}},
+			{Key: "tradeable", Value: false},
+		},
+	}
+	modelFlags := make([]int, 5)
+	if _, _, err := packObjConfigs(configs, objOneSlotPack("book"), modelFlags); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{0, 0, 0, 0x40, 0x08}; !slices.Equal(modelFlags, want) {
+		t.Errorf("modelFlags = %#x, want %#x", modelFlags, want)
 	}
 }
 

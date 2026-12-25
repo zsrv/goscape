@@ -319,9 +319,9 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 // a TS oversight; mirrored here for byte-exact parity.
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
-// modelFlags is indexed by model id (size = Model PackFile max). Every
-// model1..N and head1..N value sets modelFlags[v]|=0x2 (TS NpcConfig.ts:296,300).
-// May be nil (existing callers pass nil; nil is a safe no-op).
+// modelFlags is accepted for TS ConfigPackCallback parity and not written:
+// what an npc's models are flagged for depends on where the npc is used
+// (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
 func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
@@ -354,25 +354,17 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 					name = &s
 				case strings.HasPrefix(key, "model"):
 					// TS L291-294: index = parseInt(key after "model") - 1.
-					// A suffix that is not an index only sets a JS property;
-					// the model flag below is still written.
+					// A suffix that is not an index only sets a JS property.
 					v := line.Value.(int)
 					if idx, ok := keySuffixIndex(key[len("model"):]); ok {
 						models = setSparse(models, idx, v)
 					}
-					if modelFlags != nil {
-						modelFlags[v] |= 0x2 // todo: use context from script compiler
-					}
 				case npcHeadKeyRE.MatchString(key):
 					// TS L295-298: head\d+; index = parseInt(after "head") - 1.
-					// A suffix that is not an index only sets a JS property;
-					// the model flag below is still written.
+					// A suffix that is not an index only sets a JS property.
 					v := line.Value.(int)
 					if idx, ok := keySuffixIndex(key[len("head"):]); ok {
 						heads = setSparse(heads, idx, v)
-					}
-					if modelFlags != nil {
-						modelFlags[v] |= 0x2 // todo: use context from script compiler
 					}
 				case strings.HasPrefix(key, "recol"):
 					// TS L297-303: index = parseInt(key.substring("recol", len-1)) - 1;

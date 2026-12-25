@@ -80,6 +80,15 @@ type verifyError struct{ msg string }
 func (e *verifyError) Error() string        { return e.msg }
 func (e *verifyError) Is(target error) bool { return target == ErrVerify }
 
+// VerifyErrorf is an error of a check that `build.verify` switches off, with
+// the text TS gives it.
+func VerifyErrorf(format string, args ...any) error {
+	return verifyErrorf(format+"\n"+verifyHint, args...)
+}
+
+const verifyHint = "You can disable this safety check by turning build verification off " +
+	"(goscape-cli pack --verify=false, or world.build_verify: false)"
+
 func verifyErrorf(format string, args ...any) error {
 	return &verifyError{msg: fmt.Sprintf(format, args...)}
 }
@@ -140,9 +149,7 @@ func VerifyChecksum(v Verify, name string, data []uint8, expected int32) error {
 		return nil
 	}
 	if err := BuildVerify(data, len(data), expected); err != nil {
-		return verifyErrorf("%s checksum mismatch! %v\n"+
-			"You can disable this safety check by turning build verification off "+
-			"(goscape-cli pack --verify=false, or world.build_verify: false)", name, err)
+		return VerifyErrorf("%s checksum mismatch! %v", name, err)
 	}
 	return nil
 }

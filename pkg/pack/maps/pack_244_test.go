@@ -11,7 +11,6 @@ package maps
 // TS citations: tools/pack/map/Pack.js @ 9aadcec4.
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,70 +29,6 @@ func writeFile244(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("WriteFile %q: %v", path, err)
 	}
-}
-
-// buildNpcDatIntoOutDir runs PackConfigs to produce a valid npc.dat/idx
-// and client Jagfile in outDir. Each npcFixtureEntry has an id, name, and
-// optional model IDs. The function populates srcDir with the minimal
-// pack infrastructure needed and calls pack.PackConfigs.
-func buildNpcDatIntoOutDir(t *testing.T, outDir string, entries []npcFixtureEntry) {
-	t.Helper()
-	srcDir := t.TempDir()
-
-	// npc.pack.
-	npcPackLines := ""
-	for _, e := range entries {
-		npcPackLines += fmt.Sprintf("%d=%s\n", e.id, e.name)
-	}
-	writeFile244(t, filepath.Join(srcDir, "pack", "npc.pack"), npcPackLines)
-
-	// model.pack: collect all model IDs.
-	modelPack := "0=dummy_model\n"
-	modelSeen := map[int]bool{}
-	for _, e := range entries {
-		for _, mid := range e.models {
-			if !modelSeen[mid] {
-				modelSeen[mid] = true
-				modelPack += fmt.Sprintf("%d=npc_m%d\n", mid, mid)
-			}
-		}
-	}
-	writeFile244(t, filepath.Join(srcDir, "pack", "model.pack"), modelPack)
-
-	// All other required pack files (empty).
-	for _, name := range []string{
-		"loc", "seq", "category", "texture", "param", "obj", "varp", "varn",
-		"vars", "inv", "spotanim", "idk", "flo", "enum", "struct", "mesanim",
-		"dbtable", "dbrow", "interface", "animset", "anim", "base", "synth",
-		"map", "midi",
-	} {
-		writeFile244(t, filepath.Join(srcDir, "pack", name+".pack"), "")
-	}
-	writeFile244(t, filepath.Join(srcDir, "pack", "hunt.pack"), "0=default_hunt\n")
-
-	// NPC source scripts.
-	npcSrc := ""
-	for _, e := range entries {
-		npcSrc += "[" + e.name + "]\n"
-		for i, mid := range e.models {
-			_ = mid
-			// model1=, model2=, ... referencing model pack names.
-			npcSrc += fmt.Sprintf("model%d=npc_m%d\n", i+1, e.models[i])
-		}
-	}
-	writeFile244(t, filepath.Join(srcDir, "scripts", "test.npc"), npcSrc)
-	writeFile244(t, filepath.Join(srcDir, "scripts", "test.hunt"), "[default_hunt]\n")
-
-	pack.ClearFsCache()
-	if err := pack.PackConfigs(srcDir, outDir, pack.NoVerify()); err != nil {
-		t.Fatalf("buildNpcDatIntoOutDir: PackConfigs: %v", err)
-	}
-}
-
-type npcFixtureEntry struct {
-	id     int
-	name   string
-	models []int // model pack IDs (model1=, model2=, ...)
 }
 
 // TestPack_ClientFilesAreGzip pins TS Pack.js:275,356 @ 9aadcec4:
@@ -116,7 +51,7 @@ func TestPack_ClientFilesAreGzip(t *testing.T) {
 	}, "\n"))
 
 	out := filepath.Join(tmp, "out")
-	if err := Pack(src, out, nil, nil, nil); err != nil {
+	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -186,7 +121,7 @@ func TestPack_CacheWritesArchive4(t *testing.T) {
 	defer cache.Close()
 
 	out := filepath.Join(tmp, "out")
-	if err := Pack(src, out, mapPack, cache, nil); err != nil {
+	if err := Pack(src, out, mapPack, cache, Checks{}); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -244,7 +179,7 @@ func TestPack_NpcObjSourceOrder(t *testing.T) {
 	}, "\n"))
 
 	out := filepath.Join(tmp, "out")
-	if err := Pack(src, out, nil, nil, nil); err != nil {
+	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -280,75 +215,5 @@ func TestPack_NpcObjSourceOrder(t *testing.T) {
 	}
 	if string(gotObj) != string(wantObj) {
 		t.Errorf("o5050:\n got  %v\n want %v", gotObj, wantObj)
-	}
-}
-
-// TestPack_UnknownNpcTypeError pins TS Pack.js:390-393 @ 9aadcec4:
-//
-//	const type = NpcType.get(npcs[i]);
-//	if (!type) { printFatalError(`m${mapX}_${mapZ}: NPC type does not exist: ${id}`); }
-//
-// goscape returns an error (not os.Exit). Error contains map name and id.
-func TestPack_UnknownNpcTypeError(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
-	mapsDir := filepath.Join(src, "maps")
-	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// NPC id=999 — not in the packed npc.dat (only id=0 exists).
-	writeFile244(t, filepath.Join(mapsDir, "m5050.jm2"), strings.Join([]string{
-		"==== NPC ====",
-		"0 5 7: 999",
-	}, "\n"))
-
-	// Build outDir with only NPC id=0 ("rat"). NPC 999 is absent.
-	out := filepath.Join(tmp, "out")
-	buildNpcDatIntoOutDir(t, out, []npcFixtureEntry{{id: 0, name: "rat"}})
-
-	err := Pack(src, out, nil, nil, nil)
-	if err == nil {
-		t.Fatal("Pack: want error for unknown NPC id=999, got nil")
-	}
-	for _, want := range []string{"NPC type does not exist", "999"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not contain %q", err.Error(), want)
-		}
-	}
-}
-
-// TestPack_ModelFlagsSetFor0x4 pins TS Pack.js:394-403 @ 9aadcec4:
-//
-//	if (type.models) { for (const model of type.models) { modelFlags[model] |= 0x4; } }
-//	if (type.heads)  { for (const model of type.heads)  { modelFlags[model] |= 0x4; } }
-//
-// After packing a map that references NPC 0 (which has model ID 3),
-// modelFlags[3] must have bit 0x4 set.
-func TestPack_ModelFlagsSetFor0x4(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
-	mapsDir := filepath.Join(src, "maps")
-	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeFile244(t, filepath.Join(mapsDir, "m5050.jm2"), strings.Join([]string{
-		"==== NPC ====",
-		"0 5 7: 0",
-	}, "\n"))
-
-	// NPC id=0 has model ID 3.
-	out := filepath.Join(tmp, "out")
-	buildNpcDatIntoOutDir(t, out, []npcFixtureEntry{
-		{id: 0, name: "rat", models: []int{3}},
-	})
-
-	modelFlags := make([]int, 16)
-	if err := Pack(src, out, nil, nil, modelFlags); err != nil {
-		t.Fatalf("Pack: %v", err)
-	}
-
-	// modelFlags[3] must have bit 0x4 set (TS Pack.js:394-398 @ 9aadcec4).
-	if modelFlags[3]&0x4 == 0 {
-		t.Errorf("modelFlags[3] = 0x%x, want bit 0x4 set", modelFlags[3])
 	}
 }

@@ -1,9 +1,9 @@
 package packall
 
 import (
-	"archive/zip"
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -21,8 +21,8 @@ import (
 
 // TestPackAll_Ref274FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 274 content and asserts that the output
-// matches the reference cache captured from Engine-TS 1d25566c + Content
-// 2b62ae68 (Node 24 toolchain).
+// matches the reference cache built by Engine-TS fba2f4a3 from Content
+// 77056a8b9.
 //
 // The test is skipped unless GOSCAPE_REF274_DIR is set to the engine directory
 // of a Server274-ref checkout, e.g.:
@@ -40,34 +40,17 @@ import (
 // symbols baseline. goscape's .sym export is a documented Go-only feature
 // pinned by the self-consistency test (TestWriteCompilerSymbols_SelfConsistency).
 //
-// ── Structural note (274 vs prior pins) ─────────────────────────────────────
-// At the 274 pin (TS map Pack.js @dee467c8) the map packer NO LONGER writes a
-// loose maps tree. Land/loc land in the Jag store (cache.write(4, …)); the
-// raw server map data (m/l/n/o) and gzip client map data (m/l) are cached in
-// ArtifactCache zips (data/pack/.cache/maps-{server,client}.zip). goscape
-// keeps its own loose maps layout (client/maps/*, server/maps/*) AND the Jag
-// store. So the comparable surface against the 274 reference is:
+// Upstream keeps the maps in the Jag store and, for the server, in one file of
+// its own (server/maps, src/io/BlobStore.ts). goscape keeps a loose layout
+// (client/maps/*, server/maps/*) beside the Jag store. So what is compared is:
 //
-//   - main_file_cache.dat + idx0-4   (the Jag store — maps live here too)
-//   - client/{config,interface,media,sounds,textures,title,versionlist}
-//   - server/*.dat / *.idx           (loose config)
-//   - mapview/worldmap.jag
+//   - by checksum, with testdata/ref274_manifest.txt: main_file_cache.dat +
+//     idx0-4 (the client's maps are in there too), client/*, server/*.dat /
+//     *.idx and mapview/worldmap.jag, 56 files;
+//   - the loose maps against the reference's server/maps (assertion C).
 //
-// 54 of these 56 files are in testdata/ref274_manifest.txt and match
-// byte-for-byte. The other two, server/script.dat and server/script.idx, are
-// compared structurally against the reference tree (assertion D): every
-// packed script embeds the path of its source file, TS records it as an
-// absolute path of the machine that built the reference, and goscape
-// deliberately records it relative to the scripts root (docs/PORTING.md).
-// Two TS builds in different directories do not agree on those two files
-// either, so no checksum of them can be pinned.
-//
-// The reference's data/pack/.cache/* (ArtifactCache stores) and .stamps/*
-// (FsCache snapshots) are NOT-PORTED incremental-build infra (goscape does not
-// emit them). The maps BYTES those zips cache are still covered: client land/
-// loc live in the Jag store (manifest), and assertion C below cross-checks
-// goscape's loose maps tree against the .cache/maps-{server,client}.zip
-// entries — giving full byte coverage of every map file.
+// The reference's .build/ and .stamps/ directories are what upstream packs
+// incrementally from; goscape does not have them.
 //
 // Exemptions (not compared byte-for-byte against the manifest):
 //   - .stamps/pack-format.txt    — goscape's packer-format stamp (pack.BeginPack);
@@ -75,8 +58,7 @@ import (
 //   - server/maps/free2play.csv  — goscape-extra runtime copy; not in TS pack output.
 //   - server/maps/multiway.csv   — goscape-extra runtime copy; not in TS pack output.
 //     See pkg/pack/maps/pack.go for the deviation rationale.
-//   - client/maps/*, server/maps/* — goscape's own loose layout (no per-file
-//     274 reference; validated against the .cache zips in assertion C).
+//   - client/maps/*, server/maps/* — goscape's own loose layout (assertion C).
 func TestPackAll_Ref274FullTreeParity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
@@ -162,12 +144,8 @@ func TestPackAll_Ref274FullTreeParity(t *testing.T) {
 		"data/pack/server/maps/multiway.csv":  true,
 		// goscape's packer-format stamp (pack.BeginPack / format_stamp.go).
 		"data/pack/.stamps/pack-format.txt": true,
-		// Compared structurally in assertion D, not by checksum.
-		"data/pack/server/script.dat": true,
-		"data/pack/server/script.idx": true,
 	}
-	// Prefixes for goscape's own loose maps layout (no per-file 274 reference;
-	// byte-validated against the .cache artifact zips in assertion C).
+	// Prefixes for goscape's own loose maps layout (compared in assertion C).
 	looseMapPrefixes := []string{
 		"data/pack/client/maps/",
 		"data/pack/server/maps/",
@@ -199,23 +177,8 @@ func TestPackAll_Ref274FullTreeParity(t *testing.T) {
 			len(unexpected), strings.Join(unexpected, "\n  "))
 	}
 
-	// ── 4. Assertion C: loose maps tree vs the reference .cache artifact zips ─
-	// At 274 the reference packs maps into ArtifactCache zips, not a loose tree.
-	// goscape emits a loose tree; assert every entry is byte-identical to the
-	// corresponding zip member so the maps get full byte coverage.
-	//   maps-client.zip: m<XZ>, l<XZ>  (gzip)  → client/maps/<key>
-	//   maps-server.zip: m/l/n/o<XZ>   (raw)   → server/maps/<key>
-	assertLooseMapsMatchZip(t,
-		filepath.Join(ref, "data", "pack", ".cache", "maps-client.zip"),
-		filepath.Join(outDir, "client", "maps"), "client/maps")
-	assertLooseMapsMatchZip(t,
-		filepath.Join(ref, "data", "pack", ".cache", "maps-server.zip"),
-		filepath.Join(outDir, "server", "maps"), "server/maps")
-
-	// ── 5. Assertion D: script.dat / script.idx modulo the source path ───────
-	assertScriptsMatchModuloSourcePath(t,
-		filepath.Join(ref, "data", "pack", "server"),
-		filepath.Join(outDir, "server"))
+	// ── 4. Assertion C: loose maps against the reference's map store ─────────
+	assertLooseMapsMatchStore(t, filepath.Join(ref, "data", "pack", "server", "maps"), outDir)
 }
 
 // copyContentTree copies the content checkout at src to dst, skipping its
@@ -246,162 +209,98 @@ func copyContentTree(src, dst string) error {
 	})
 }
 
-// packedScript is one script.dat entry split at its two leading strings.
-type packedScript struct {
-	name, source string
-	body         []byte
+// readBlobStore reads the records of an upstream BlobStore file: a log of
+// puts (1) and deletes (2), each with the length of its key (2 bytes) and of
+// its value (4 bytes) before them (src/io/BlobStore.ts @fba2f4a3).
+func readBlobStore(file string) (map[string][]byte, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	blobs := map[string][]byte{}
+	for len(data) > 0 {
+		if len(data) < 7 {
+			return nil, fmt.Errorf("%s: %d bytes after the last record", file, len(data))
+		}
+		kind, keyLen, valueLen := data[0], int(binary.BigEndian.Uint16(data[1:])), int(binary.BigEndian.Uint32(data[3:]))
+		data = data[7:]
+		if len(data) < keyLen+valueLen {
+			return nil, fmt.Errorf("%s: a record runs past the end", file)
+		}
+		key, value := string(data[:keyLen]), data[keyLen:keyLen+valueLen]
+		data = data[keyLen+valueLen:]
+		switch kind {
+		case 1:
+			blobs[key] = value
+		case 2:
+			delete(blobs, key)
+		default:
+			return nil, fmt.Errorf("%s: a record of kind %d", file, kind)
+		}
+	}
+	return blobs, nil
 }
 
-// readPackedScripts parses <dir>/script.dat + script.idx: idx is a count
-// followed by one int32 size per script id; dat is the same count, the
-// compiler version, then the entries back to back. An entry starts with two
-// NUL-terminated strings, the script name and its source path. A zero size
-// is an unused id (nil entry).
-func readPackedScripts(dir string) (version uint32, scripts []*packedScript, err error) {
-	dat, err := os.ReadFile(filepath.Join(dir, "script.dat"))
-	if err != nil {
-		return 0, nil, err
-	}
-	idx, err := os.ReadFile(filepath.Join(dir, "script.idx"))
-	if err != nil {
-		return 0, nil, err
-	}
-	if len(idx) < 4 || len(dat) < 8 {
-		return 0, nil, fmt.Errorf("%s: script.dat/idx too short", dir)
-	}
-	count := int(binary.BigEndian.Uint32(idx))
-	if int(binary.BigEndian.Uint32(dat)) != count || len(idx) != 4+count*4 {
-		return 0, nil, fmt.Errorf("%s: script.dat and script.idx disagree on the script count", dir)
-	}
-	version = binary.BigEndian.Uint32(dat[4:])
-	off := 8
-	for i := range count {
-		size := int(binary.BigEndian.Uint32(idx[4+i*4:]))
-		if size == 0 {
-			scripts = append(scripts, nil)
-			continue
-		}
-		if off+size > len(dat) {
-			return 0, nil, fmt.Errorf("%s: script %d runs past the end of script.dat", dir, i)
-		}
-		entry := dat[off : off+size]
-		off += size
-		name, rest, ok1 := bytes.Cut(entry, []byte{0})
-		source, body, ok2 := bytes.Cut(rest, []byte{0})
-		if !ok1 || !ok2 {
-			return 0, nil, fmt.Errorf("%s: script %d has no name/source strings", dir, i)
-		}
-		scripts = append(scripts, &packedScript{name: string(name), source: string(source), body: body})
-	}
-	if off != len(dat) {
-		return 0, nil, fmt.Errorf("%s: %d trailing bytes in script.dat", dir, len(dat)-off)
-	}
-	return version, scripts, nil
-}
-
-// assertScriptsMatchModuloSourcePath compares goscape's script.dat/idx with
-// the reference's. Everything must be identical — script count, compiler
-// version, which ids are unused, every name and every body byte — except
-// the source path: the reference holds `<scripts root>/<relative path>` with
-// the scripts root of the machine that built it, goscape holds the relative
-// path alone. The root must be the same for every script.
-func assertScriptsMatchModuloSourcePath(t *testing.T, refServerDir, gotServerDir string) {
+// assertLooseMapsMatchStore compares goscape's loose map files with the
+// reference's map store: the same mapsquares, the server's four parts byte
+// for byte, and the client's two the same land and scenery compressed (their
+// compressed bytes are in the Jag store, which the manifest covers).
+func assertLooseMapsMatchStore(t *testing.T, store, outDir string) {
 	t.Helper()
-	refVersion, ref, err := readPackedScripts(refServerDir)
+	want, err := readBlobStore(store)
 	if err != nil {
-		t.Errorf("scripts: reference: %v", err)
+		t.Errorf("maps: %v", err)
 		return
 	}
-	gotVersion, got, err := readPackedScripts(gotServerDir)
-	if err != nil {
-		t.Errorf("scripts: goscape: %v", err)
-		return
-	}
-	if gotVersion != refVersion || len(got) != len(ref) {
-		t.Errorf("scripts: goscape has version %d and %d ids, reference has version %d and %d ids",
-			gotVersion, len(got), refVersion, len(ref))
-		return
+	delete(want, "ready") // says that the store is complete
+	if len(want) == 0 {
+		t.Errorf("maps: %s is empty", store)
 	}
 
-	diffs := diffPackedScripts(ref, got)
-	t.Logf("scripts: %d ids, version %d, %d differences (source paths compared relative to the reference scripts root)",
-		len(ref), refVersion, len(diffs))
+	var diffs []string
+	compare := func(dir, parts string, read func([]byte) ([]byte, error)) {
+		seen := map[string]bool{}
+		entries, err := os.ReadDir(filepath.Join(outDir, dir, "maps"))
+		if err != nil {
+			t.Errorf("maps: %v", err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasSuffix(name, ".csv") {
+				continue // goscape's copies of what the server reads besides
+			}
+			seen[name] = true
+			got, err := os.ReadFile(filepath.Join(outDir, dir, "maps", name))
+			if err == nil {
+				got, err = read(got)
+			}
+			switch wanted, ok := want[name]; {
+			case err != nil:
+				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: %v", dir, name, err))
+			case !ok:
+				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: not in the reference", dir, name))
+			case !bytes.Equal(got, wanted):
+				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: differs (%d bytes, reference %d)", dir, name, len(got), len(wanted)))
+			}
+		}
+		for name := range want {
+			if strings.Contains(parts, name[:1]) && !seen[name] {
+				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: missing", dir, name))
+			}
+		}
+	}
+	compare("server", "mlno", func(b []byte) ([]byte, error) { return b, nil })
+	compare("client", "ml", func(b []byte) ([]byte, error) {
+		r, err := gzip.NewReader(bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
+		return io.ReadAll(r)
+	})
+	t.Logf("maps: %d parts in the reference, %d differences", len(want), len(diffs))
 	if len(diffs) > 0 {
-		limit := min(len(diffs), 10)
-		t.Errorf("scripts: %d script(s) differ from the reference beyond the source path (showing first %d):\n  %s",
-			len(diffs), limit, strings.Join(diffs[:limit], "\n  "))
-	}
-}
-
-// assertLooseMapsMatchZip compares every entry of a 274 ArtifactCache map zip
-// against the corresponding loose file goscape emits under looseDir. Each zip
-// entry name (e.g. "m40_55") maps to looseDir/<name>. Reports byte mismatches,
-// missing loose files, and loose files with no zip counterpart.
-func assertLooseMapsMatchZip(t *testing.T, zipPath, looseDir, label string) {
-	t.Helper()
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		t.Errorf("%s: open artifact zip %q: %v", label, zipPath, err)
-		return
-	}
-	defer zr.Close()
-
-	zipKeys := make(map[string]bool)
-	var mismatch, missing int
-	var samples []string
-	for _, ze := range zr.File {
-		key := ze.Name
-		zipKeys[key] = true
-		rc, err := ze.Open()
-		if err != nil {
-			t.Errorf("%s: open zip entry %q: %v", label, key, err)
-			continue
-		}
-		want, err := io.ReadAll(rc)
-		rc.Close()
-		if err != nil {
-			t.Errorf("%s: read zip entry %q: %v", label, key, err)
-			continue
-		}
-		got, err := os.ReadFile(filepath.Join(looseDir, key))
-		if err != nil {
-			missing++
-			if len(samples) < 10 {
-				samples = append(samples, fmt.Sprintf("MISSING %s/%s", label, key))
-			}
-			continue
-		}
-		if !bytes.Equal(got, want) {
-			mismatch++
-			if len(samples) < 10 {
-				samples = append(samples, fmt.Sprintf("BYTE_DIFF %s/%s (zip=%d loose=%d)", label, key, len(want), len(got)))
-			}
-		}
-	}
-	t.Logf("%s: %d zip entries, %d mismatch, %d missing", label, len(zr.File), mismatch, missing)
-	if mismatch > 0 || missing > 0 {
-		t.Errorf("%s: %d byte-mismatch + %d missing loose map files vs reference zip:\n  %s",
-			label, mismatch, missing, strings.Join(samples, "\n  "))
-	}
-
-	// Loose files with no zip counterpart (excluding goscape's csv extras).
-	entries, _ := os.ReadDir(looseDir)
-	var orphan []string
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if name == "free2play.csv" || name == "multiway.csv" {
-			continue
-		}
-		if !zipKeys[name] {
-			orphan = append(orphan, name)
-		}
-	}
-	if len(orphan) > 0 {
-		slices.Sort(orphan)
-		t.Errorf("%s: %d loose map file(s) with no reference zip entry: %v", label, len(orphan), orphan)
+		slices.Sort(diffs)
+		t.Errorf("%d map file(s) differ from the reference (showing at most 10):\n  %s", len(diffs), strings.Join(diffs[:min(len(diffs), 10)], "\n  "))
 	}
 }
 
@@ -583,75 +482,4 @@ func sha256File(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// diffPackedScripts lists every way got differs from ref other than by the
-// reference's scripts-root prefix on the source path. Both slices are indexed
-// by script id and have the same length.
-func diffPackedScripts(ref, got []*packedScript) []string {
-	root, rootSet := "", false
-	var diffs []string
-	for id := range ref {
-		r, g := ref[id], got[id]
-		switch {
-		case r == nil && g == nil:
-			continue
-		case r == nil || g == nil:
-			diffs = append(diffs, fmt.Sprintf("id %d: unused on one side only", id))
-			continue
-		case g.name != r.name:
-			diffs = append(diffs, fmt.Sprintf("id %d: name %q, reference %q", id, g.name, r.name))
-			continue
-		case !bytes.Equal(g.body, r.body):
-			diffs = append(diffs, fmt.Sprintf("id %d %s: body differs (%d bytes, reference %d)", id, g.name, len(g.body), len(r.body)))
-			continue
-		}
-		prefix, ok := strings.CutSuffix(r.source, g.source)
-		if !ok || filepath.IsAbs(g.source) {
-			diffs = append(diffs, fmt.Sprintf("id %d %s: source %q is not the relative tail of reference %q", id, g.name, g.source, r.source))
-			continue
-		}
-		if !rootSet {
-			root, rootSet = prefix, true
-		}
-		if prefix != root || !strings.HasSuffix(prefix, "/scripts/") {
-			diffs = append(diffs, fmt.Sprintf("id %d %s: reference source root %q, expected the common %q", id, g.name, prefix, root))
-		}
-	}
-	return diffs
-}
-
-// TestDiffPackedScripts checks the comparison behind assertion D of the
-// full-tree gate on hand-built entries, so the gate cannot pass vacuously.
-func TestDiffPackedScripts(t *testing.T) {
-	const root = "/builds/ref/content/scripts/"
-	entry := func(name, source, body string) *packedScript {
-		return &packedScript{name: name, source: source, body: []byte(body)}
-	}
-	ref := []*packedScript{
-		entry("[proc,a]", root+"skill/scripts/a.rs2", "AAAA"),
-		nil,
-		entry("[proc,b]", root+"b.rs2", "BBBB"),
-	}
-	same := []*packedScript{
-		entry("[proc,a]", "skill/scripts/a.rs2", "AAAA"),
-		nil,
-		entry("[proc,b]", "b.rs2", "BBBB"),
-	}
-	if diffs := diffPackedScripts(ref, same); len(diffs) != 0 {
-		t.Errorf("relative paths under one root: unexpected differences %q", diffs)
-	}
-
-	for name, got := range map[string][]*packedScript{
-		"body byte":       {entry("[proc,a]", "skill/scripts/a.rs2", "AAAB"), nil, same[2]},
-		"name":            {entry("[proc,x]", "skill/scripts/a.rs2", "AAAA"), nil, same[2]},
-		"unused id":       {same[0], same[2], same[2]},
-		"other file":      {entry("[proc,a]", "skill/scripts/z.rs2", "AAAA"), nil, same[2]},
-		"absolute path":   {entry("[proc,a]", root+"skill/scripts/a.rs2", "AAAA"), nil, same[2]},
-		"different roots": {entry("[proc,a]", "scripts/a.rs2", "AAAA"), nil, same[2]},
-	} {
-		if diffs := diffPackedScripts(ref, got); len(diffs) == 0 {
-			t.Errorf("%s: difference not detected", name)
-		}
-	}
 }

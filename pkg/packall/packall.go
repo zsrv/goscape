@@ -16,6 +16,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/compiler"
 	"github.com/zsrv/goscape/pkg/pack/graphics"
 	"github.com/zsrv/goscape/pkg/pack/maps"
+	"github.com/zsrv/goscape/pkg/pack/modelflags"
 	"github.com/zsrv/goscape/pkg/pack/sprites"
 	"github.com/zsrv/goscape/pkg/pack/versionlist"
 	"github.com/zsrv/goscape/pkg/pack/wordenc"
@@ -156,7 +157,8 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if err := compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir); err != nil {
 		return &StageError{"WriteCompilerSymbols", err}
 	}
-	if _, err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir); err != nil {
+	references, err := compiler.RunServerCompiler(srcDir, outDir, dataPackDir)
+	if err != nil {
 		return &StageError{"RunServerCompiler", err}
 	}
 	if err := sprites.PackTitle(srcDir, outDir, cache, verify); err != nil {
@@ -175,8 +177,7 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if err := audio.PackSound(reg, srcDir, outDir, cache); err != nil {
 		return &StageError{"Sound", err}
 	}
-	// modelFlags threaded from PackConfigs (TS PackAll.ts:65 @ 9aadcec4).
-	if err := graphics.Pack(reg, srcDir, modelFlags, cache, nil); err != nil {
+	if err := graphics.Pack(reg, srcDir, cache); err != nil {
 		return &StageError{"Graphics", err}
 	}
 	if err := audio.PackMidi(reg, srcDir, cache); err != nil {
@@ -188,11 +189,15 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if _, err := reg.EnsureMap(); err != nil {
 		return &StageError{"EnsureMap", err}
 	}
-	// modelFlags threaded from PackConfigs (TS PackAll.ts:69 @ 9aadcec4).
-	if err := maps.Pack(srcDir, outDir, reg.Map, cache, modelFlags); err != nil {
+	if err := maps.Pack(srcDir, outDir, reg.Map, cache, maps.ChecksFor(reg, rawDir, verify)); err != nil {
 		return &StageError{"Maps", err}
 	}
-	// modelFlags threaded from PackConfigs + maps.Pack (TS PackAll.ts:71 @ 9aadcec4).
+	// The configs and interfaces have flagged the models they name; what is
+	// on the map and in the scripts comes on top (TS media/VersionList.ts
+	// @fba2f4a3).
+	if err := modelflags.Collect(outDir, modelFlags, references); err != nil {
+		return &StageError{"ModelFlags", err}
+	}
 	if err := versionlist.Pack(reg, srcDir, outDir, modelFlags, cache); err != nil {
 		return &StageError{"VersionList", err}
 	}

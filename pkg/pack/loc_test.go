@@ -826,46 +826,8 @@ func TestPackLocConfigs_DebugnameEmpty(t *testing.T) {
 	}
 }
 
-// TestPackLocConfigs_ModelFlags_0x4_ShapeSuffix pins that resolveLocModels
-// writes 0x4 into modelFlags for BOTH the raw-name centrepiece branch and
-// the per-shape suffix branch (TS LocConfig.ts:333,345 @4c95f87e; upstream
-// 3b653372 — the old directReference logic that forced raw-only resolution
-// when a shape variant existed is deleted).
-//
-// Setup: raw="wall" has a non-_8 shape variant "wall_0" (LocShapeSuffix[0]).
-// The raw-name probe finds "wall" (id=0) → centrepiece shape, modelFlags[0]
-// |= 0x4. The per-shape loop finds "wall_0" (id=1) → shape 0, modelFlags[1]
-// |= 0x4. Both are emitted now — the raw name is never dropped.
-func TestPackLocConfigs_ModelFlags_0x4_ShapeSuffix(t *testing.T) {
-	// LocShapeSuffix[0] is the suffix for shape 0.
-	suffix0 := LocShapeSuffix[0]
-	mp := newTestPF("model", map[int]string{
-		0: "wall",
-		1: "wall" + suffix0,
-	})
-	locPack := newTestPF("loc", map[int]string{0: "mywall"})
-	configs := map[string][]ConfigLine{
-		"mywall": {{Key: "model1", Value: "wall"}},
-	}
-	modelFlags := make([]int, 2)
-	_, _, err := packLocConfigs(configs, locPack, mp, modelFlags)
-	if err != nil {
-		t.Fatalf("packLocConfigs: %v", err)
-	}
-	// "wall"+suffix0 (id=1) resolved via per-shape branch → 0x4.
-	if modelFlags[1] != 0x4 {
-		t.Errorf("modelFlags[1] = 0x%x, want 0x4 (per-shape branch)", modelFlags[1])
-	}
-	// "wall" (id=0) ALSO resolved via the raw-name centrepiece branch → 0x4
-	// (no longer suppressed by directReference when a shape variant exists).
-	if modelFlags[0] != 0x4 {
-		t.Errorf("modelFlags[0] = 0x%x, want 0x4 (raw-name centrepiece branch)", modelFlags[0])
-	}
-}
-
 // TestResolveLocModels_RawNameHit pins pin (a): a raw-name hit alone (no
-// shape-suffix variants) resolves to the centrepiece shape and sets
-// modelFlags. TS LocConfig.ts:329-336 @4c95f87e (upstream 3b653372) — the
+// shape-suffix variants) resolves to the centrepiece shape. TS LocConfig.ts:329-336 @4c95f87e (upstream 3b653372) — the
 // old directReference machinery required "door_8" for this; the simplified
 // probe reads the raw name directly since Content dropped the `_8` filename
 // suffix in the paired rename.
@@ -873,16 +835,12 @@ func TestResolveLocModels_RawNameHit(t *testing.T) {
 	mp := newTestPF("model", map[int]string{
 		0: "door", // raw name only, no shape suffixes in pack
 	})
-	modelFlags := make([]int, 1)
-	models, err := resolveLocModels([]string{"door"}, mp, modelFlags, "test")
+	models, err := resolveLocModels([]string{"door"}, mp, "test")
 	if err != nil {
 		t.Fatalf("resolveLocModels: %v", err)
 	}
 	if len(models) != 1 || models[0].model != 0 || models[0].shape != locShapeCentrepieceStraight {
 		t.Fatalf("expected [{model:0 shape:10}], got %v", models)
-	}
-	if modelFlags[0] != 0x4 {
-		t.Errorf("modelFlags[0] = 0x%x, want 0x4", modelFlags[0])
 	}
 }
 
@@ -900,8 +858,7 @@ func TestResolveLocModels_RawPlusShapedVariant(t *testing.T) {
 		0: "door",
 		1: "door" + LocShapeSuffix[0],
 	})
-	modelFlags := make([]int, 2)
-	models, err := resolveLocModels([]string{"door"}, mp, modelFlags, "test")
+	models, err := resolveLocModels([]string{"door"}, mp, "test")
 	if err != nil {
 		t.Fatalf("resolveLocModels: %v", err)
 	}
@@ -911,12 +868,6 @@ func TestResolveLocModels_RawPlusShapedVariant(t *testing.T) {
 	}
 	if len(models) != len(want) || models[0] != want[0] || models[1] != want[1] {
 		t.Fatalf("got %v, want %v", models, want)
-	}
-	if modelFlags[0] != 0x4 {
-		t.Errorf("modelFlags[0] = 0x%x, want 0x4 (raw-name centrepiece)", modelFlags[0])
-	}
-	if modelFlags[1] != 0x4 {
-		t.Errorf("modelFlags[1] = 0x%x, want 0x4 (shape-suffix variant)", modelFlags[1])
 	}
 }
 
@@ -934,7 +885,7 @@ func TestResolveLocModels_MultiModelShapeSort(t *testing.T) {
 		4: "b" + LocShapeSuffix[0],
 		5: "b" + LocShapeSuffix[11],
 	})
-	models, err := resolveLocModels([]string{"a", "b"}, mp, make([]int, 6), "test")
+	models, err := resolveLocModels([]string{"a", "b"}, mp, "test")
 	if err != nil {
 		t.Fatalf("resolveLocModels: %v", err)
 	}
@@ -986,7 +937,7 @@ func TestPackLocConfigs_MultiModelShapeSort_Bytes(t *testing.T) {
 // models" (unchanged from before this task).
 func TestResolveLocModels_NoMatches(t *testing.T) {
 	mp := newTestPF("model", map[int]string{0: "unrelated"})
-	_, err := resolveLocModels([]string{"ghost"}, mp, nil, "test")
+	_, err := resolveLocModels([]string{"ghost"}, mp, "test")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

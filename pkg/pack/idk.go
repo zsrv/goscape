@@ -92,8 +92,8 @@ func parseIdkConfigFor(modelPack *PackFile) ParseFn {
 // Server side: opcode 250 + pjstr(debugname) when debugname.length > 0.
 //
 // modelFlags is indexed by model id (size = Model PackFile max). The idk
-// packer writes 0x80 flags for model/head references per
-// TS IdkConfig.ts:146,150 @ 9aadcec4.
+// packer writes 0x1 flags for model/head references per
+// TS codecs/idk.ts:41,45 @fba2f4a3.
 //
 // TS source: tools/pack/config/IdkConfig.ts:126-205.
 func packIdkConfigs(configs map[string][]ConfigLine, idkPack *PackFile, modelFlags []int) (server, client *PackedData) {
@@ -117,7 +117,7 @@ func packIdkConfigs(configs map[string][]ConfigLine, idkPack *PackFile, modelFla
 					models = setSparse(models, idx, v)
 				}
 				if modelFlags != nil {
-					modelFlags[v] |= 0x80 // TS IdkConfig.ts:146
+					modelFlags[v] |= 0x1 // TS codecs/idk.ts:41 @fba2f4a3
 				}
 			case strings.HasPrefix(key, "head"):
 				// A suffix that is not an index only sets a JS property;
@@ -127,7 +127,7 @@ func packIdkConfigs(configs map[string][]ConfigLine, idkPack *PackFile, modelFla
 					heads = setSparse(heads, idx, v)
 				}
 				if modelFlags != nil {
-					modelFlags[v] |= 0x80 // TS IdkConfig.ts:150
+					modelFlags[v] |= 0x1 // TS codecs/idk.ts:45 @fba2f4a3
 				}
 			case strings.HasPrefix(key, "recol") && strings.HasSuffix(key, "s"):
 				idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])

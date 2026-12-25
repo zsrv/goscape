@@ -6,7 +6,6 @@ package graphics
 
 import (
 	"bytes"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -67,7 +66,7 @@ func TestPack_Ob2WritesToArchive1(t *testing.T) {
 	cache := newCache(t, tmp)
 	defer cache.Close()
 
-	if err := Pack(reg, src, nil, cache, nil); err != nil {
+	if err := Pack(reg, src, cache); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -123,7 +122,7 @@ func TestPack_AnimWritesToArchive2(t *testing.T) {
 	cache := newCache(t, tmp)
 	defer cache.Close()
 
-	if err := Pack(reg, src, nil, cache, nil); err != nil {
+	if err := Pack(reg, src, cache); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -178,7 +177,7 @@ func TestPack_EmptyFileWritesEmptyEntry(t *testing.T) {
 	cache := newCache(t, tmp)
 	defer cache.Close()
 
-	if err := Pack(reg, src, nil, cache, nil); err != nil {
+	if err := Pack(reg, src, cache); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 
@@ -187,50 +186,6 @@ func TestPack_EmptyFileWritesEmptyEntry(t *testing.T) {
 	}
 	if got := cache.Read(2, 0, false); !bytes.Equal(got, []byte{0, 1}) {
 		t.Errorf("cache.Read(2, 0) = %v for an empty .anim, want the version trailer [0 1]", got)
-	}
-}
-
-// TestPack_MissingModelWarning verifies that a model id with modelFlags[id]>0
-// that is absent from the cache emits a slog Warn. TS pack.ts:22-29 @ 9aadcec4.
-func TestPack_MissingModelWarning(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
-	modelsDir := filepath.Join(src, "models")
-	if err := os.MkdirAll(modelsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	// Two models: id 0 = "m0" (not present on disk), id 1 = "m1" (not present).
-	seedPack(t, filepath.Join(src, "pack"), "model", "0=m0\n1=m1\n")
-	seedPack(t, filepath.Join(src, "pack"), "animset", "")
-
-	// modelFlags: [1, 0] — id 0 is flagged (should warn), id 1 is not.
-	modelFlags := []int{1, 0}
-
-	var buf bytes.Buffer
-	lg := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	reg := &pack.Registry{SrcDir: src}
-	cache := newCache(t, tmp)
-	defer cache.Close()
-
-	if err := Pack(reg, src, modelFlags, cache, lg); err != nil {
-		t.Fatalf("Pack: %v", err)
-	}
-
-	output := buf.String()
-	if !bytes.Contains([]byte(output), []byte("missing model")) {
-		t.Errorf("expected warning about missing model, got: %q", output)
-	}
-	// id 0 should be named in the warning.
-	if !bytes.Contains([]byte(output), []byte("m0")) {
-		t.Errorf("expected model name m0 in warning, got: %q", output)
-	}
-	// id 1 should NOT be warned (modelFlags[1] == 0).
-	// Count occurrences: only 1 warning expected.
-	count := bytes.Count([]byte(output), []byte("missing model"))
-	if count != 1 {
-		t.Errorf("expected 1 warning, got %d in: %q", count, output)
 	}
 }
 
@@ -246,7 +201,7 @@ func TestPack_NilCacheNoOp(t *testing.T) {
 	seedPack(t, filepath.Join(src, "pack"), "animset", "")
 
 	reg := &pack.Registry{SrcDir: src}
-	if err := Pack(reg, src, nil, nil, nil); err != nil {
+	if err := Pack(reg, src, nil); err != nil {
 		t.Errorf("Pack with nil cache: %v, want nil", err)
 	}
 }
@@ -274,7 +229,7 @@ func TestPack_No225JagArtifact(t *testing.T) {
 	cache := newCache(t, tmp)
 	defer cache.Close()
 
-	if err := Pack(reg, src, nil, cache, nil); err != nil {
+	if err := Pack(reg, src, cache); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
 

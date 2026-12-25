@@ -5,6 +5,7 @@ package versionlist
 import (
 	"bufio"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +36,8 @@ import (
 // midi; callers in pkg/packall pass nil until T15 wires the real FileStream).
 //
 // modelFlags is nil-safe and bounds-safe: missing entries are treated as 0,
-// matching TS `modelFlags[id] ?? 0`.
+// matching TS `modelFlags[id] ?? 0`. A model with a flag, so one the game
+// needs, that is not in the cache is warned about.
 //
 // TS source: tools/pack/versionlist/pack.ts @ 9aadcec4 (rev-244).
 func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *filestream.FileStream) error {
@@ -96,6 +98,9 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 			}
 			modelIndex.P1(uint8(flag))
 		} else {
+			if modelFlags != nil && id < len(modelFlags) && modelFlags[id] > 0 {
+				slog.Warn(fmt.Sprintf("missing model %s (%d)", modelPack.GetByID(id), id))
+			}
 			modelVersion.P2(0)
 			modelCrc.P4(0)
 			modelIndex.P1(0)

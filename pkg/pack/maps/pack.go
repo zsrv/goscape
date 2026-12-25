@@ -13,7 +13,6 @@ import (
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/gziputil"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/worldmap"
 )
@@ -42,19 +41,12 @@ var packWorldmap = worldmap.Pack
 //
 // cache is the FileStream for archive-4 writes. Nil-safe per above.
 //
-// modelFlags is the shared model flags slice (indexed by model ID).
-// When non-nil, bits are set for NPC model/head references found in each
-// map file. Nil-safe. (TS Pack.js:394-403 @ 9aadcec4.)
-//
 // NPC/OBJ emission order: level 0..3 → x 0..63 → z 0..63 ascending,
 // mirroring the 244 nested-array iteration. (TS Pack.js:366-447 @ 9aadcec4.)
 // This replaced the 225 Map-insertion-order iteration. The Go struct
 // representation (map[int][]int etc.) is kept; the output is equivalent.
 //
-// NPC type validation: when outDir contains a packed npc.dat, each NPC
-// id in a map is checked against LoadNPCTypes(outDir). A missing type is
-// a fatal error (TS Pack.js:390-393 @ 9aadcec4 via printFatalError). Go
-// idiom: return the error rather than calling os.Exit.
+// checks are what a map is held against besides; see Checks.
 //
 // Per-artifact rebuild conditions (TS Pack.js:120-135,140,281,361,413 @ 9aadcec4):
 // each output artifact is independently gated on its own freshness check.
@@ -62,7 +54,7 @@ var packWorldmap = worldmap.Pack
 //
 // NAI-213-D-PACKMAPS-PRINTWARN-LOG: TS uses printWarning for malformed
 // lines; goscape silently skips them (parser-side guards). Permanent.
-func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, modelFlags []int) error {
+func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileStream, checks Checks) error {
 	mapsSrc := filepath.Join(srcDir, "maps")
 	if !pack.FileExists(mapsSrc) {
 		return nil
@@ -85,19 +77,6 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 	for _, name := range []string{"multiway.csv", "free2play.csv"} {
 		if err := copyIfExists(filepath.Join(mapsSrc, name), filepath.Join(mapsServer, name)); err != nil {
 			return err
-		}
-	}
-
-	// Load NPC types for validation (TS Pack.js:364 NpcType.load('data/pack')).
-	// LoadNPCTypes is called once before the loop when the packed npc.dat exists.
-	// When absent (e.g. first run before PackConfigs) the maps stage has no NPC
-	// to validate or the npc block will be freshness-skipped; treat as nil.
-	var npcTypes *objtype.NPCTypeConfigs
-	if pack.FileExists(filepath.Join(outDir, "server", "npc.dat")) {
-		var err error
-		npcTypes, err = objtype.LoadNPCTypes(outDir)
-		if err != nil {
-			return fmt.Errorf("maps.Pack: load npc types: %w", err)
 		}
 	}
 
@@ -188,6 +167,9 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		m := readMap(lines)
+		if err := checks.ids(m, file); err != nil {
+			return err
+		}
 
 		if needLand {
 			if err := writeLand(m, clientMap, serverMap); err != nil {
@@ -200,7 +182,7 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			}
 		}
 		if needNpc {
-			if err := writeNpcs(m, serverNpc, mapXZ, npcTypes, modelFlags); err != nil {
+			if err := writeNpcs(m, serverNpc); err != nil {
 				return err
 			}
 		}
@@ -245,6 +227,10 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		rebuildWorldmap = rebuildWorldmap || stale
 	}
 
+	if err := checks.sums(mapsServer); err != nil {
+		return err
+	}
+
 	// TS Pack.js:383-385 @ 2e3bcf43: if (rebuildWorldmap) await packWorldmap().
 	if rebuildWorldmap {
 		if err := packWorldmap(srcDir, outDir); err != nil {
@@ -281,11 +267,11 @@ func removeStaleSquares(dir string, keep map[string]bool) (bool, error) {
 // free2play.csv CSVs — from every <srcDir>/maps/*.jm2.
 //
 // It is the production Pack's per-mapsquare encode loop WITHOUT the
-// client-cache registry ordering, archive-4 cache writes, NPC-type
-// validation, or worldmap rebuild — none of which the server-side collision
+// client-cache registry ordering, archive-4 cache writes, id
+// checks, or worldmap rebuild — none of which the server-side collision
 // map needs. It reuses the same writeLand/writeLocs/writeNpcs/writeObjs
 // encoders Pack uses (so the server-stream bytes are identical), but does not
-// require a packed npc.dat or any sprites/fonts/flo config in outDir.
+// require any sprites/fonts/flo config in outDir.
 //
 // Client gzip files are written alongside (the shared encoders emit both) and
 // can be ignored by server-only callers. A missing <srcDir>/maps is a no-op.
@@ -339,9 +325,7 @@ func PackServerMaps(srcDir, outDir string) error {
 		if err := writeLocs(m, filepath.Join(mapsClient, "l"+mapXZ), filepath.Join(mapsServer, "l"+mapXZ)); err != nil {
 			return err
 		}
-		// nil npcTypes/modelFlags: no NPC-type validation (server collision map
-		// doesn't need it; Pack validates only when a packed npc.dat exists).
-		if err := writeNpcs(m, filepath.Join(mapsServer, "n"+mapXZ), mapXZ, nil, nil); err != nil {
+		if err := writeNpcs(m, filepath.Join(mapsServer, "n"+mapXZ)); err != nil {
 			return err
 		}
 		if err := writeObjs(m, filepath.Join(mapsServer, "o"+mapXZ)); err != nil {
@@ -522,14 +506,8 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 // level/x/z arrays instead, and this function kept doing so after the pin
 // moved; the two only agree for a source that is already sorted that way.
 //
-// NPC type validation: for each id, checks npcTypes.Configs[id] exists.
-// Missing type → error "m<XZ>: NPC type does not exist: <id>". (TS reads
-// type.models off the missing type in updateModelFlags, map/Pack.js:177,
-// and dies with a TypeError.)
-//
-// modelFlags: for each NpcType.Models and NpcType.Heads entry, sets
-// modelFlags[model] |= 0x4. (TS map/Pack.js:174-190.)
-func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, modelFlags []int) error {
+// TS map/Maps.ts packMaps @fba2f4a3.
+func writeNpcs(m mapData, path string) error {
 	out := packet.Alloc(1)
 	defer out.Release()
 
@@ -539,27 +517,6 @@ func writeNpcs(m mapData, path, mapXZ string, npcTypes *objtype.NPCTypeConfigs, 
 		out.P1(uint8(len(ids)))
 		for _, id := range ids {
 			out.P2(uint16(id))
-
-			if npcTypes != nil {
-				if id < 0 || id >= len(npcTypes.Configs) || npcTypes.Configs[id] == nil {
-					return fmt.Errorf("m%s: NPC type does not exist: %d", mapXZ, id)
-				}
-				npc := npcTypes.Configs[id]
-				if modelFlags != nil {
-					for _, model := range npc.Models {
-						mid := int(model)
-						if mid < len(modelFlags) {
-							modelFlags[mid] |= 0x4
-						}
-					}
-					for _, model := range npc.Heads {
-						mid := int(model)
-						if mid < len(modelFlags) {
-							modelFlags[mid] |= 0x4
-						}
-					}
-				}
-			}
 		}
 	}
 	return os.WriteFile(path, out.Data, 0o644)
